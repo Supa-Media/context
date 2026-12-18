@@ -182,6 +182,7 @@ export const touchType: TypeScale = {
   h3: 20,
   h2: 22,
   title: 28,
+  noteTitle: 28,
   page: 34,
   display: 46,
 };

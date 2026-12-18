@@ -108,14 +108,18 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.lede, 1.55),
     color: colors.text,
   },
-  /** `.railgroup h4` — the uppercase rail section headings. */
+  /*
+    The section label, in its three places (a rail's group, a settings list's
+    group, a field or panel label). One look, sentence case, never all
+    capitals (the UI/UX guide, call 5; Sayo, 2026-12-09: "NOTES", "STATUS",
+    "TONES" all go). Drawn as the approved mock's `.grp`: 12.5, semibold, muted.
+  */
+  /** `.railgroup h4` — a rail's section heading. */
   railHead: {
     fontFamily: fonts.body,
-    fontSize: t.label,
-    lineHeight: leading(t.label, 1.55),
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.5),
     fontWeight: "600",
-    letterSpacing: tracking(t.label, 0.13),
-    textTransform: "uppercase",
     color: colors.muted,
   },
   /** `.railbtn`. */
@@ -201,21 +205,14 @@ const variantsFor = (colors: Colors) => ({
   /**
    * A grouped list's heading — the settings list's, and nothing else's yet.
    *
-   * `railHead` is 10.5pt at 0.13em in `muted`, and in a 216pt rail beside a
-   * handful of rows that is a quiet label doing a small job. In the settings
-   * list it was the *only* thing separating nineteen rows, and it was the
-   * least visible type on the screen. Bigger, heavier, and in `text2`, with
-   * the card edge underneath it now carrying the separation the heading used
-   * to carry alone.
+   * The section label, the same as `railHead` and `eyebrow` (see `railHead`).
    */
   listGroup: {
     fontFamily: fonts.body,
-    fontSize: t.label,
-    lineHeight: leading(t.label, 1.5),
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.5),
     fontWeight: "600",
-    letterSpacing: tracking(t.label, 0.05),
-    textTransform: "uppercase",
-    color: colors.text2,
+    color: colors.muted,
   },
   /**
    * The trailing value on a settings row, on a phone.
@@ -294,6 +291,38 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.label, 1.55),
     color: colors.muted,
   },
+  /**
+   * A page's title: the note page's heading, in Libron at 600 (the approved
+   * mock, Dec 9: "a folder page shares the note page's heading: a Libron
+   * title"). Every page, folder page and project draws it through `PageTitle`.
+   */
+  pageTitle: {
+    fontFamily: fonts.reading,
+    fontSize: t.title,
+    lineHeight: leading(t.title, 1.15),
+    fontWeight: "600",
+    letterSpacing: tracking(t.title, -0.01),
+    color: colors.text,
+  },
+  /** The same title on a phone. */
+  pageTitleTouch: {
+    fontFamily: fonts.reading,
+    fontSize: touchType.title,
+    lineHeight: leading(touchType.title, 1.15),
+    fontWeight: "600",
+    letterSpacing: tracking(touchType.title, -0.01),
+    color: colors.text,
+  },
+  /**
+   * The desktop status bar's words: sans, meta size (12), muted. Facts, not
+   * labels, so no tracking and no mono face (the mock's bar is prose).
+   */
+  statusBar: {
+    fontFamily: fonts.body,
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.4),
+    color: colors.muted,
+  },
   /** `.note h3`. */
   noteTitle: {
     fontFamily: fonts.display,
@@ -317,14 +346,24 @@ const variantsFor = (colors: Colors) => ({
     lineHeight: leading(t.ui, 1.55),
     color: colors.text2,
   },
-  /** `.field label` and the "Your endpoint" eyebrow. */
+  /** A field's or a panel's label: the section label (see `railHead`). */
   eyebrow: {
     fontFamily: fonts.body,
-    fontSize: t.label,
-    lineHeight: leading(t.label, 1.55),
+    fontSize: t.meta,
+    lineHeight: leading(t.meta, 1.5),
     fontWeight: "600",
-    letterSpacing: tracking(t.label, 0.06),
-    textTransform: "uppercase",
+    color: colors.muted,
+  },
+  /**
+   * A group heading on a phone page ("Today", "Previous 7 days"): sentence
+   * case, muted, semibold, no tracking. `eyebrow` stays the uppercase label
+   * everywhere else; this is the phone's home-page heading (Sayo's mock).
+   */
+  sectionHead: {
+    fontFamily: fonts.body,
+    fontSize: t.ui,
+    lineHeight: leading(t.ui, 1.4),
+    fontWeight: "600",
     color: colors.muted,
   },
   /** `.check`. */

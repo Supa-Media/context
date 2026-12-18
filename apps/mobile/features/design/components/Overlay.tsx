@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
 import { useReducedMotion } from "../useReducedMotion";
+import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { fonts, layout, radii, space, touchType } from "../tokens";
@@ -181,21 +182,31 @@ export function Overlay({
   const large = compact && onBack === undefined && title !== undefined;
   const head = (
     <View style={compact ? styles.phoneHead : styles.head}>
-      {onBack === undefined ? null : (
+      {onBack === undefined ? null : backLabel === undefined ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={onBack}
-          style={backLabel === undefined ? styles.close : styles.back}
+          style={styles.close}
           testID={testID ? `${testID}-back` : undefined}
         >
-          <Icon name="chevronLeft" size={16} color={colors.accent} />
-          {backLabel === undefined ? null : (
-            <Text variant="rail" style={styles.backLabel} numberOfLines={1}>
-              {backLabel}
-            </Text>
-          )}
+          <Icon name="chevronLeft" size={16} color={colors.noteLink} />
         </Pressable>
+      ) : (
+        /*
+          The way back is an outline button labelled with the parent ("‹ Settings"), the
+          shared Button, which rings only for keyboard focus: the focus a sheet moves
+          to its first control at load draws no box (UI guide, 3-components).
+        */
+        <Button
+          kind="quiet"
+          size="sm"
+          label={backLabel}
+          accessibilityLabel="Back"
+          leading={<Icon name="chevronLeft" size={16} color={colors.text2} />}
+          onPress={onBack}
+          testID={testID ? `${testID}-back` : undefined}
+        />
       )}
       {title === undefined || large ? null : (
         <Text
@@ -444,16 +455,6 @@ const makeStyles = (colors: Colors) =>
       paddingBottom: space.x2,
     },
     grow: { flexGrow: 1 },
-    back: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 2,
-      minHeight: layout.minTouchTarget,
-      paddingRight: space.x2,
-      marginLeft: -space.x1,
-      borderRadius: radii.md,
-    },
-    backLabel: { color: colors.accent },
     close: {
       width: layout.minTouchTarget,
       height: layout.minTouchTarget,

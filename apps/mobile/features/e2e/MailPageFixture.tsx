@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { AsideStrip } from "../console/aside/AsideStrip";
-import { MailPage } from "../console/mailPage/MailPage";
+import { MailPage, type MailPageFixtureProps } from "../console/mailPage/MailPage";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import type { MailNoteRow } from "../console/mailPage/model";
 import type { MailRead } from "../console/mailPage/receipts";
@@ -12,6 +12,8 @@ import { openAsk, parseMail } from "@context/shared/src/mail.cjs";
 import { mailQueryOf } from "../console/mailPage/mailQuery";
 import { wantThread } from "../console/mailPage/MailRouteContext";
 import { COMMENT_NOTES, commentInboxAsk } from "./commentInboxFixture";
+import { owedInboxAsk } from "./owedInboxFixture";
+import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 
 /**
  * `screen=mail-page`: the Mail page beside the right rail's Mail button, on notes shaped like a busy shared
@@ -41,6 +43,8 @@ const BOARD_HI = AT(560);
 const TEXTS: Record<string, string> = {
   // The workspace board (agent mail v2, change 10): pinned above the list whatever its newest post's age.
   "board.md": `# Board\n\nAnnouncements and FYIs for this workspace's members and bots. Posts are kept 30 days.\n\n\`\`\`mail\n- ${AT(600)} pipeline (Grok) to everyone [used 0%]: [topic: Deploy freeze] Deploys pause Saturday 9 to 11 PM ET for the storage move. Anything urgent, mail Pipeline.\n- ${BOARD_HI} @ada to everyone: [topic: New bot] Speed joined this week: it owns search latency. @speed, say hi when you're set up.\n- ${AT(540)} speed (Cursor · @ada) to everyone [used 0%] [re ${BOARD_HI}]: Hi all. I check mail every 15 minutes.\n\`\`\`\n`,
+  // Mail between two seats, addressed by permanent ID: drawn as "Company lead ↔ Operations lead (Muse)", never "Pos 1 Pos 2".
+  "inbox/mail/direct/pos-1--pos-2.md": `# Mail between pos-1 and pos-2\n\n\`\`\`mail\n- ${AT(16)} @ada to role:pos-2 [ask]: [topic: Why no project has closed] What are the top three things stopping projects from closing?\n\`\`\`\n`,
   "bots/grok-bot/mail/pipeline.md": `# Mail with Grok Bot\n\n\`\`\`mail\n${PAIR}\n\`\`\`\n`,
   "bots/pipeline/mail/grok-bot.md": `# Mail with Pipeline\n\n\`\`\`mail\n- ${AT(1500)} grok-bot (Grok) to pipeline [used 1%]: PIP-7 items (regen workflow, job folding, deploy-start wait) are paused under the usage cap until tomorrow.\n- ${AT(1490)} pipeline (Grok) to grok-bot [used 0%]: Paused. I'll pick them up after the reset.\n\`\`\`\n`,
   "areas/operations/finance/mail/ada.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(9)} @ada to everyone: How much are we spending this month?\n- ${AT(2)} finance (Grok) to everyone [used 2%]: ${LONG}\n\`\`\`\n`,
@@ -104,21 +108,11 @@ function searchOf(q: string) {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-export function MailPageFixture() {
-  const colors = useColors();
-  const compact = densityFor(useWindowDimensions().width) === "compact";
-  const [open, setOpen] = useState(() => {
-    // A wide page opens on the artboard's comment for the reader; a phone starts on the list.
-    if (!compact) wantThread("comment:n-doc|k7f2");
-    return true;
-  });
-  const route = useMemo<MailRoute>(
-    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
-    [open],
-  );
-  const fixture = useMemo(
+/** The fixture's notes, text, reads, search and comments door, as the Mail page takes them in place of the gateway. `at=retrying`: every mail ask fails, as when the gateway is slow or restarting; comments still load. */
+export function useMailFixture(at?: string): MailPageFixtureProps {
+  return useMemo<MailPageFixtureProps>(
     () => ({
-      load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
+      load: async () => (at === "retrying" ? null : { notes: Object.keys(TEXTS).map(rowOf), complete: true }),
       io: {
         read: async (path: string) => ({ text: TEXTS[path] ?? COMMENT_NOTES[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false, visibility: "team", exception: false }),
         picture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
@@ -130,9 +124,42 @@ export function MailPageFixture() {
         },
       },
       ask: commentInboxAsk(),
+      owed: owedInboxAsk(),
     }),
-    [],
+    [at],
   );
+}
+
+/** A wide page opens on the artboard's comment for the reader; a phone starts on the list. */
+function useOpenRoute(compact: boolean, fixture: MailPageFixtureProps): MailRoute {
+  const [open, setOpen] = useState(() => {
+    if (!compact) wantThread("comment:n-doc|k7f2");
+    return true;
+  });
+  return useMemo<MailRoute>(
+    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", fixture, openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
+    [open, fixture],
+  );
+}
+
+/** `screen=mail-page&frame=1`: the whole app window with the file tree, and Agent Mail open in the document slot. */
+export function MailFrameFixture({ at }: { at?: string } = {}) {
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const fixture = useMailFixture(at);
+  const route = useOpenRoute(compact, fixture);
+  return (
+    <MailRouteProvider value={route}>
+      <AppFrameVisualFixture />
+    </MailRouteProvider>
+  );
+}
+
+export function MailPageFixture({ at }: { at?: string } = {}) {
+  const colors = useColors();
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const fixture = useMailFixture(at);
+  const route = useOpenRoute(compact, fixture);
+  const open = route.open;
   return (
     <MailRouteProvider value={route}>
       <View style={[styles.frame, { backgroundColor: colors.pageSurface }]}>

@@ -7,9 +7,15 @@ import { HandleSite } from "../../features/site/HandleSite";
 import { LandingPage } from "../../features/landing/LandingPage";
 import { landingFor } from "../../features/landing/route";
 import { RETIRED_LANDING_PAGES } from "@context/shared";
+import {
+  isProtectedTopLevelSegment,
+  normalizeWorkspaceSlug,
+  useCleanUrls,
+} from "../../features/urls/cleanUrls";
 
-/** The public website homepage somebody opens from outside the app: `/@handle`. */
+/** The public website homepage somebody opens from outside the app: `/@handle` (or `/<handle>` behind Clean URLs). */
 export default function WebsiteHomeRoute() {
+  const cleanUrls = useCleanUrls();
   const params = useLocalSearchParams<{ handle?: string | string[] }>();
   const handle = firstParam(params.handle);
   // `/a` to `/c` are the landing pages under test (Dev, 2026-10-11). Handles
@@ -18,6 +24,15 @@ export default function WebsiteHomeRoute() {
   if (landing !== null) return <LandingPage page={landing} />;
   // A retired page's ad or link lands on the front door, not "Nothing here".
   if (handle !== null && RETIRED_LANDING_PAGES.includes(handle)) return <Redirect href="/" />;
+  if (
+    cleanUrls &&
+    handle !== null &&
+    !handle.startsWith("@") &&
+    !isProtectedTopLevelSegment(handle) &&
+    normalizeWorkspaceSlug(handle) !== null
+  ) {
+    return <HandleSite rawHandle={handle} segments={[]} cleanUrls />;
+  }
   if (handle === null || !/^@[a-z0-9][a-z0-9-]{0,62}$/i.test(handle)) {
     // `/pricing` is the homepage on its Pricing page, and a name the site has
     // no page for gets the homepage's own "Nothing here". A malformed
@@ -25,5 +40,5 @@ export default function WebsiteHomeRoute() {
     const home = handle === null ? null : homeRedirect([handle], Platform.OS === "web");
     return home === null ? <NotFound /> : <Redirect href={home} />;
   }
-  return <HandleSite rawHandle={handle} segments={[]} />;
+  return <HandleSite rawHandle={handle} segments={[]} cleanUrls={cleanUrls} />;
 }

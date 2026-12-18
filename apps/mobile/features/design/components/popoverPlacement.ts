@@ -68,3 +68,64 @@ export function place(
 
   return { left, top, width: size.width, height };
 }
+
+/** The space between a button and the menu that opens from it. */
+export const GAP = 4;
+
+/**
+ * What a menu opens from: a point (the pointer, a long press), or a button's
+ * window rect. A point has no width or height; a button has both.
+ */
+export interface Anchor {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
+/**
+ * Place a box from its anchor, flipping rather than clipping.
+ *
+ * With a button's rect the box hangs `GAP` below it, starting at its left
+ * edge. If it would run past the bottom it flips to `GAP` above the button;
+ * if it would run past the right edge its right edge is aligned to the
+ * button's. When neither vertical side holds the whole box, the side with more
+ * room is taken and the box is clamped to it (never below `minHeight`, after
+ * which it scrolls inside itself).
+ *
+ * With a bare point, this is `place` — the pointer rule.
+ */
+export function placeFrom(
+  anchor: Anchor,
+  size: { width: number; height: number },
+  view: Viewport,
+  options: { minHeight?: number } = {},
+): Box {
+  const { minHeight = 0 } = options;
+  if (anchor.width === undefined || anchor.height === undefined) {
+    return place(anchor.x, anchor.y, size, view, { minHeight });
+  }
+
+  const maxLeft = view.width - MARGIN - size.width;
+  let left = anchor.x;
+  if (left + size.width > view.width - MARGIN) left = anchor.x + anchor.width - size.width;
+  left = Math.max(MARGIN, Math.min(left, maxLeft));
+
+  const below = anchor.y + anchor.height + GAP;
+  const above = anchor.y - GAP;
+  const roomBelow = view.height - MARGIN - below;
+  const roomAbove = above - MARGIN;
+  const clamp = (room: number) => Math.max(minHeight, Math.min(size.height, room));
+
+  if (below + size.height <= view.height - MARGIN) {
+    return { left, top: below, width: size.width, height: size.height };
+  }
+  if (above - size.height >= MARGIN) {
+    return { left, top: above - size.height, width: size.width, height: size.height };
+  }
+  if (roomAbove > roomBelow) {
+    const height = clamp(roomAbove);
+    return { left, top: Math.max(MARGIN, above - height), width: size.width, height };
+  }
+  return { left, top: below, width: size.width, height: clamp(roomBelow) };
+}

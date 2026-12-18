@@ -29,6 +29,8 @@
  *  9. `armSharingJudge` leaving the session unjudged when no model is
  *     configured (the old fail-open). -> `switched on with no model to
  *     ask, sharing is held` fails.
+ * 11. `sitePublishOnly` ignored in `judgedGate` (2026-12-11). -> `publishing
+ *     the website runs with no words and no judge...` fails.
  * 10. `widening.js` without its `join_workspace` case (2026-12-02). ->
  *     `joining a workspace with no words from the person is not done...`,
  *     `joining a workspace the person's words don't ask for...` and
@@ -181,6 +183,23 @@ export async function runAgentEgressJudgeChecks(check) {
     check(
       "a note in a private folder made team-visible is still judged",
       privateFolder.isError === true && /person_said/.test(textOf(privateFolder)) && !teamVisible("2-areas/fourth.md"),
+    );
+
+    // Dev, 2026-12-11: publishing a site that is already on is the app's
+    // Publish button, one call with no words to pass. Turning a site on is not.
+    before = model.requests.length;
+    const published = await call(env, TOKEN_MCP, "manage", { action: "website", args: { action: "publish" } });
+    check(
+      "publishing the website runs with no words and no judge, and the skip is audited",
+      !/person_said/.test(textOf(published)) && model.requests.length === before &&
+        objectsUnder(".context/audit/").some((key) =>
+          String(world.bucket.get(key)?.body ?? "").includes('"action":"judge_skip_site_publish"'),
+        ),
+    );
+    const turnedOn = await call(env, TOKEN_MCP, "manage", { action: "website", args: { action: "on", form: "website/sign-up.md" } });
+    check(
+      "turning a website on with no words is still not done",
+      turnedOn.isError === true && /person_said/.test(textOf(turnedOn)) && model.requests.length === before,
     );
 
     model.install([verdict(true, "Asked for.")]);

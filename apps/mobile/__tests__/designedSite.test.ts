@@ -123,6 +123,34 @@ describe("a designed site page", () => {
     expect(asked.some((path) => path.includes("radio"))).toBe(false);
   });
 
+  test("a re-render with the same page keeps what the address hid and what the visitor typed", () => {
+    // A kept answer asked for again (the tab is shown again, or it went stale)
+    // hands back an equal page as a new object. That must not redraw the page:
+    // a redraw dropped `?months=` and wiped every answer (Dec 11, 2026).
+    window.history.replaceState(null, "", "/@supa/code?months=2027-01");
+    cleanups.push(() => window.history.replaceState(null, "", "/"));
+    const drawn: WebsiteDesign = {
+      ...design,
+      template:
+        '<form data-context-form="@supa/serving"><div data-context-if="months=2027-01" class="jan"><input name="answer" class="answer"></div>' +
+        '<div data-context-if="months=2027-12" class="dec">December</div><button>Send</button></form>',
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const props = { design: drawn, navigate: jest.fn<(path: string) => void>(), hrefFor: (path: string) => path };
+    act(() => root.render(createElement(DesignedSite, { ...props, view })));
+    cleanups.push(() => act(() => root.unmount()));
+    expect((container.querySelector(".dec") as HTMLElement).hidden).toBe(true);
+    (container.querySelector(".answer") as HTMLInputElement).value = "Serving";
+
+    act(() => root.render(createElement(DesignedSite, { ...props, view: { ...view } })));
+
+    expect((container.querySelector(".dec") as HTMLElement).hidden).toBe(true);
+    expect((container.querySelector(".jan") as HTMLElement).hidden).toBe(false);
+    expect((container.querySelector(".answer") as HTMLInputElement).value).toBe("Serving");
+  });
+
   test("loads only Google Fonts", () => {
     render();
     const links = [...document.head.querySelectorAll("link")].map((link) => link.getAttribute("href"));

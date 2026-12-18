@@ -23,7 +23,7 @@ import { useRowInteractions } from "./rowInteractions";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { isGroupVisibility, isListToken } from "./types";
 import { RowOpeningBar, useStillOpening } from "./RowOpening";
-import { isItem, RowExtraLead, RowExtraTrail, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
+import { RowExtraTrail, useRowExtra, useRowTrailShows } from "./folderPage/rowExtras";
 import type { FileEntry } from "./types";
 import { chatServiceMarker, chatServiceOfIcon, useChatHomeTitles } from "./chatHomeTitles";
 import { ChatServiceMark } from "./ChatServiceMark";
@@ -56,6 +56,7 @@ export function FolderRow({
   opening = false,
   trail,
   nameWidth,
+  nameMinWidth,
   nameLines = 1,
   titleAfter,
   title,
@@ -107,6 +108,8 @@ export function FolderRow({
   trail?: ReactNode;
   /** The widest the name may grow: a ranked list is as wide as its longest name up to this, and every row ends at the same edge. */
   nameWidth?: number;
+  /** The narrowest the name may be squeezed by what follows it: a ranked project's name beside a panel keeps this much. */
+  nameMinWidth?: number;
   /** Lines the name may take: two where a list is narrow and the row grows to fit. */
   nameLines?: 1 | 2;
   /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
@@ -131,7 +134,6 @@ export function FolderRow({
   // In the List view: the status dot, the count and the faces (`folderPage/rowExtras.tsx`). `undefined` in Notes.
   const extra = useRowExtra(row.path);
   const done = extra?.tone === "done";
-  const task = isItem(extra);
   // A projects List on a pointer is drawn at the Areas list's measure: 40 high, its 13 semibold name (the owner, 2026-11-24).
   const roomy = extra !== undefined && !card;
   const extraShown = useRowTrailShows(extra);
@@ -231,11 +233,8 @@ export function FolderRow({
           >
             {picked ? <Icon name="check" size={12} color={colors.surface} /> : null}
           </View>
-        ) : card && task ? (
-          // A phone's List: a task's status dot takes the icon's slot (board 13).
-          <RowExtraLead extra={extra ?? null} />
         ) : card ? (
-          <RowGlyph row={row} icon={icon} size={home === null ? 16 : 20} color={home === null ? colors.muted : colors.text2} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
+          <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={home === null ? styles.cardEmojiPointer : styles.cardEmojiPhone} plainFile />
         ) : row.kind === "folder" && onToggle !== undefined ? (
           /*
             The arrow opens the folder in place, as the tree's does (the owner,
@@ -276,22 +275,19 @@ export function FolderRow({
         <View style={styles.glyph}>
           {glyph !== undefined ? (
             glyph
-          ) : task ? (
-            // In the List a task's status dot is its icon: the two side by side were one mark too many (the owner, 2026-10-14).
-            <RowExtraLead extra={extra ?? null} />
           ) : row.kind === "folder" || isNote(row) ? (
-            <RowGlyph row={row} icon={icon} size={15} color={colors.chromeMuted} emojiStyle={styles.cardEmojiPointer} />
+            <RowGlyph row={row} icon={icon} size={ROW_ICON} color={colors.muted} emojiStyle={styles.cardEmojiPointer} />
           ) : null}
         </View>
       )}
       {home === null ? (
         titleAfter === undefined ? (
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }]}>
+          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }]}>
             <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={nameLines}>
               {label}
             </Text>
@@ -441,6 +437,8 @@ function homeDetail({ meta, sub, pinned }: PhoneRowMeta): string {
 
 /** See `FileTree`: the 8pt a 36pt row is short of the touch floor, halved. */
 const ROW_SLOP = layout.explorerRowSlop;
+/** A row's icon: one muted single-stroke size, 18 (ui-guide 4 and 2). */
+const ROW_ICON = 18;
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   /**
@@ -536,7 +534,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A finished task, in the List: still there, quieter. */
   rowNameDone: { color: colors.chromeMuted },
   // A name with words after it: the pair takes the row's room, the name shrinks first.
-  rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2 },
+  // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
+  rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
   rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
 
   /**

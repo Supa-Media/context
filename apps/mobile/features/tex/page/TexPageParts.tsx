@@ -5,6 +5,8 @@ import { fonts, texPageType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
+import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 
 /**
  * The pieces every part of the Tex page is built from, each one the mock's
@@ -43,7 +45,7 @@ export function Figure({ mood, size, testID }: { mood: Mood; size: number; testI
   );
 }
 
-type Tone = "text" | "text2" | "muted" | "accent" | "warn" | "crit" | "ok";
+type Tone = "text" | "text2" | "muted" | "accent" | "link" | "warn" | "crit" | "ok";
 
 /** One run of type. `serif` is the reading face, as the mock's thoughts and headings are set. */
 export function T({
@@ -54,7 +56,6 @@ export function T({
   serif = false,
   mono = false,
   line,
-  upper = false,
   numberOfLines,
   selectable,
   style,
@@ -68,7 +69,6 @@ export function T({
   mono?: boolean;
   /** Line height as a multiple; the mock's body is 1.5. */
   line?: number;
-  upper?: boolean;
   numberOfLines?: number;
   /** Lets the reader select and copy it, as a code they type elsewhere. */
   selectable?: boolean;
@@ -76,7 +76,7 @@ export function T({
   testID?: string;
 }) {
   const colors = useColors();
-  const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
+  const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, link: colors.noteLink, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
   return (
     <RNText
       numberOfLines={numberOfLines}
@@ -90,7 +90,6 @@ export function T({
           fontFamily: mono ? fonts.mono : serif ? fonts.reading : fonts.body,
           lineHeight: Math.round(size * (line ?? 1.5)),
         },
-        upper ? { textTransform: "uppercase", letterSpacing: size * 0.05 } : null,
         style,
       ]}
     >
@@ -99,12 +98,12 @@ export function T({
   );
 }
 
-/** `.eh`: a section's small capital heading. */
+/** A section's label: the app's one shared label (`Text` eyebrow), sentence case, as the approved mock's `.grp`. */
 export function SectionHead({ children }: { children: ReactNode }) {
   return (
-    <T size={12} weight="600" tone="muted" upper style={{ marginBottom: 4 }}>
+    <Text variant="eyebrow" style={{ marginBottom: 4 }}>
       {children}
-    </T>
+    </Text>
   );
 }
 
@@ -116,7 +115,7 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
       accessibilityRole="link"
       onPress={onPress}
       testID={testID}
-      style={{ color: colors.accent, fontWeight: "500" }}
+      style={{ color: colors.noteLink }}
     >
       {children}
     </RNText>
@@ -127,9 +126,15 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
 export function More({ children, onPress, testID, style }: { children: ReactNode; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={[{ paddingTop: 10, alignSelf: "flex-start" }, style]}>
-      <T size={13} tone="accent">
-        {children}
-      </T>
+      {(state) => {
+        // Pressable on the web also reports hover and focus.
+        const { hovered, focused } = state as typeof state & { hovered?: boolean; focused?: boolean };
+        return (
+          <T size={13} tone="link" style={hovered || focused ? { textDecorationLine: "underline" } : undefined}>
+            {children}
+          </T>
+        );
+      }}
     </Pressable>
   );
 }
@@ -153,11 +158,7 @@ export function JobRow({ title, right, onPress, testID }: { title: string; right
 export function Back({ onPress, label = "‹ Tex", testID = "tex-back" }: { onPress: () => void; label?: string; testID?: string }) {
   return (
     <View style={{ flexDirection: "row" }}>
-      <Pressable accessibilityRole="link" onPress={onPress} testID={testID}>
-        <T size={14} weight="500" tone="accent">
-          {label}
-        </T>
-      </Pressable>
+      <TextLink label={label} onPress={onPress} testID={testID} />
     </View>
   );
 }
@@ -290,7 +291,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 10,
     },
     think: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-    hint: { backgroundColor: colors.accentDim, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
+    hint: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
   });
 
 /** The styles the page's own sections share, for the screens. */

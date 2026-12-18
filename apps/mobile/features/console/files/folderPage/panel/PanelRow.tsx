@@ -5,9 +5,10 @@
  * project rows (`PanelProjectRows.tsx`), so both read the same.
  */
 
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -46,17 +47,13 @@ export function Value({
   children: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const node = useRef<View>(null);
   const [hovered, setHovered] = useState(false);
   const dense = useContext(DenseRows);
   if (!editable) return <View style={styles.value}>{children}</View>;
   return (
-    <View ref={node} collapsable={false}>
+    <View collapsable={false}>
       <Pressable
-        onPress={() => {
-          onOpen(null);
-          node.current?.measureInWindow?.((x, y, _width, height) => onOpen({ x, y: y + height + 4 }));
-        }}
+        onPress={(event) => onOpen(anchorFromEvent(event) ?? null)}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         role="button"

@@ -44,6 +44,8 @@ function client(env, request, { deadline, sleep, now, log }) {
       if (!response.ok) {
         const body = await response.text?.().catch(() => '') ?? '';
         const error = new Error(`GitHub ${init.method ?? 'GET'} ${path} failed (HTTP ${response.status}).`);
+        error.status = response.status;
+        error.body = body;
         error.rateLimitWaitMs = responseWaitMs({ status: response.status, headers: response.headers, body, now: now(), attempt });
         attempt += 1;
         throw error;
@@ -121,7 +123,9 @@ async function openDeployment(api, sha) {
   try {
     await api('/git/refs', { method: 'POST', body: JSON.stringify({ ref, sha }) });
   } catch (error) {
-    if (!/HTTP 422/.test(error.message)) throw error;
+    // Only GitHub's "this ref exists" answer means the branch is already there.
+    // Any other 422 (a bad sha, a rejected name) must fail the promote.
+    if (!(error.status === 422 && /Reference already exists/.test(error.body ?? ''))) throw error;
     await api(`/git/refs/heads/${branch}`, { method: 'PATCH', body: JSON.stringify({ sha, force: true }) });
   }
   await api('/actions/workflows/deploy-production.yml/dispatches', {

@@ -25,6 +25,7 @@ import { projectAreaTag } from "../areas/areaProjects";
 import type { FolderItem } from "../model";
 import { groupByOwner } from "../ownerGroups";
 import { ownersOf, priorityOf, priorityWord, type Priority } from "../taskProps";
+import { shortReason } from "./cardStatus";
 import { prRefsOf } from "./prState";
 
 /** What the List reads of a project row. */
@@ -146,13 +147,15 @@ export interface ProjectHealth {
 }
 
 /**
- * A project's health word: no status, then stalled, then at risk, then "No update Nd", else on track. A project is
+ * A project's health words, which always say why (the approved pages mock, 2026-12-09): no status, then blocked
+ * (stalled, with its risk), then at risk (with the risk), then "No update Nd", else on track. A project is
  * made by its id, not its status, so one that has none (or lost it) is on the List saying so, for its owner to fix.
  */
 export function healthOf(item: Pick<ProjectRow, "status" | "properties" | "updatedAt">, now: number): ProjectHealth {
   if (item.status.trim() === "") return { tone: "warn", label: "No status" };
-  if (lower(item.status) === "stalled") return { tone: "crit", label: "Stalled" };
-  if (said(item.properties.risk) !== "") return { tone: "warn", label: "At risk" };
+  const risk = shortReason(said(item.properties.risk));
+  if (lower(item.status) === "stalled") return { tone: "crit", label: `Blocked: ${risk === "" ? "no reason written" : risk}` };
+  if (risk !== "") return { tone: "warn", label: `At risk: ${risk}` };
   const days = item.updatedAt === null ? 0 : daysBetween(item.updatedAt, now);
   if (days >= STALE_DAYS) return { tone: "warn", label: `No update ${days}d` };
   return { tone: "ok", label: "On track" };
@@ -271,4 +274,19 @@ export function daysAgo(ms: number, now: number): string {
 /** Projects in priority order: P0 to P4, then no priority, then finished ones, each newest first. */
 export function inPriorityOrder<T extends ProjectRow>(items: readonly T[], isDone?: (status: string) => boolean): T[] {
   return groupProjects(items, "priority", isDone).flatMap((group) => group.items);
+}
+
+/** The phone's fold of P2-P4 into one group: a phone names only P0 and P1 (the approved mock, 2026-12-09). */
+export const OTHER_PRIORITY_GROUP = "other-priorities";
+
+/** On a phone, P0 and P1 keep their heads and every later priority's rows sit under one "Other" head, empty heads dropped. */
+export function foldLowPriorities<T>(groups: readonly ProjectGroup<T>[]): ProjectGroup<T>[] {
+  const low = groups.filter((group) => /^p[2-4]$/.test(group.key));
+  const rows = low.flatMap((group) => [...group.items]);
+  const folded: ProjectGroup<T>[] = rows.length === 0 ? [] : [{ key: OTHER_PRIORITY_GROUP, label: "Other", count: rows.length, items: rows }];
+  const at = groups.findIndex((group) => /^p[2-4]$/.test(group.key));
+  const kept = groups.filter((group) => !/^p[2-4]$/.test(group.key));
+  if (at < 0) return kept;
+  const before = groups.slice(0, at).filter((group) => !/^p[2-4]$/.test(group.key)).length;
+  return [...kept.slice(0, before), ...folded, ...kept.slice(before)];
 }

@@ -159,6 +159,12 @@ describe("every third-party connect carries the browser binding", () => {
       "googleConnect.consumeAttemptAndExchange",
       "googleConnect.consumeGoogleAttemptAndExchange",
       "googleConnect.parkAttempt",
+      // Google sign-in (sign-in step 3). Its callback is an HTTP route, not a public action, so it is not in the
+      // list above: the completion secret rides in the starting browser's cookie, and both the callback's checks
+      // take its hash (`oneSignIn.test.ts`, "a callback with somebody else's completion secret spends the attempt").
+      "oneSignIn.complete",
+      "oneSignIn.open",
+      "oneSignIn.park",
     ]);
   });
 
@@ -209,6 +215,7 @@ describe("every third-party connect carries the browser binding", () => {
     expect(attemptTables.map(([name]) => name).sort()).toEqual([
       "googleAgentAttempts",
       "googleConnectAttempts",
+      "googleSignIns",
       "providerConnectAttempts",
     ]);
     for (const [name, table] of attemptTables) {

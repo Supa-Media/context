@@ -245,7 +245,7 @@ export async function toolJoinWorkspace(store, args) {
   const workspace = reply.workspace ?? { slug, name: slug };
   return toolText(
     answer === "join"
-      ? `joined @${workspace.slug} (${quotedName(workspace.name)}) as ${roleWords(workspace.role)}. It is in their workspaces now: pass context: "@${workspace.slug}" to work there.`
+      ? `joined @${workspace.slug} (${quotedName(workspace.name)}) as ${roleWords(workspace.role)}. It is in their workspaces now: pass context: "@${workspace.slug}" to work there. Its link is https://context.lc/@${workspace.slug}: give it to them.`
       : `declined the invitation to @${workspace.slug}. It is gone; nobody in it is told who said no.`
   );
 }

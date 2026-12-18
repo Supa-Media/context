@@ -32,6 +32,7 @@ import { noteMail } from "../mail/extension";
 import { popover } from "../comments/popover";
 import { commentMargin } from "../comments/margin";
 import { seltool } from "../comments/seltool";
+import { csvCellCard } from "../csvEmbed/cellCard";
 import { texInNote } from "../comments/tex/runner";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { texRelaySend } from "../comments/tex/peerRuns";
@@ -245,6 +246,8 @@ export function mountEditor({
       popover,
       commentMargin,
       seltool,
+      // The same card and bar on a csv block's cell (files/csvEmbed/cellCard.ts).
+      csvCellCard,
       texInNote(),
       commentSheet({ placement: "viewport" }),
       // Mail at the note's end, folded to one line; signed like comments (files/mail/).

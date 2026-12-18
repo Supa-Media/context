@@ -201,8 +201,9 @@ test("a preview's Tex Worker deploys from Tex's repository, not from this plan",
   const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
   // Tex's main, or the tex branch a `Tex ref:` line names, as scripts/tex-preview-ref.mjs checked it.
   assert.match(workflow, /tex_ref="\$\(node scripts\/tex-preview-ref\.mjs "\$PR"\)"/);
-  assert.match(workflow, /gh workflow run deploy-agent-preview\.yml -R Supa-Media\/tex --ref main .* -f tex_ref="\$tex_ref"\n/);
-  assert.match(workflow, /gh run watch "\$run_id" -R Supa-Media\/tex --exit-status/);
+  assert.match(workflow, /node scripts\/tex-run\.mjs --workflow deploy-agent-preview\.yml .* --input tex_ref="\$tex_ref" \|\| code=\$\?\n/);
+  // A failed Tex run fails the preview; only GitHub's rate limit (exit 75) leaves it pending.
+  assert.match(workflow, /if \[ "\$code" = "75" \]; then\n\s+echo "PREVIEW_PENDING=true" >> "\$GITHUB_ENV"/);
   assert.doesNotMatch(workflow, /apps\/agent/);
 });
 

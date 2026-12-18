@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Icon } from "../../../design/components/Icon";
+import { PageTitle } from "../../../design/components/PageTitle";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
 import { leading, pointerType, radii, space } from "../../../design/tokens";
@@ -35,14 +36,14 @@ export function SpellingSettings() {
 
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("spelling")}
-      </Text>
+      </PageTitle>
       <Text variant="paneSub" style={styles.sub}>
         How notes look while you write, on every device you sign in on.
       </Text>
 
-      <Card style={styles.card}>
+      <View style={styles.card}>
         <Row>
           <Grow>
             <Text variant="rowTitle">Show Markdown</Text>
@@ -57,9 +58,9 @@ export function SpellingSettings() {
             testID="writing-show-markdown"
           />
         </Row>
-      </Card>
+      </View>
 
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">Check spelling</Text>
@@ -130,7 +131,7 @@ export function SpellingSettings() {
             )}
           </Grow>
         </Row>
-      </Card>
+      </View>
       {spelling.status === "failed" ? (
         <Text variant="hint" style={styles.problem} testID="spelling-offline">
           The dictionary couldn't load, so your browser's own checker is on for now.

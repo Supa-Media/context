@@ -108,7 +108,7 @@ export function WorkspaceMenu({
         <Menu<string>
           items={workspaceMenuItems(page)}
           title="Show on the map"
-          anchor={{ x: anchor.x, y: anchor.y + anchor.height + 4 }}
+          anchor={anchor}
           onSelect={pick}
           onDismiss={() => setAnchor(null)}
         />

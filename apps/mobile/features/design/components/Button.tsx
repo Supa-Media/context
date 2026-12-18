@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading, pointerType as t, radii } from "../tokens";
-import { useScheme, useThemedStyles, type Colors } from "../theme";
+import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
 import { Text, type TextVariant } from "./Text";
 
@@ -89,6 +89,12 @@ const heroLabel: Record<HeroVariant, TextVariant> = {
 
 const HEIGHT: Record<ButtonSize, number> = { sm: 28, md: 36, lg: 44 };
 const GLYPH: Record<ButtonSize, number> = { sm: 14, md: 16, lg: 18 };
+/** What each size adds above and below to reach a 44 touch target. */
+const TOUCH_SLOP: Record<ButtonSize, { top: number; bottom: number }> = {
+  sm: { top: 8, bottom: 8 },
+  md: { top: 4, bottom: 4 },
+  lg: { top: 0, bottom: 0 },
+};
 /** One corner for every size: 10 (the owner, 2026-12-08, 11:33 PM ET: "a regular solid button, 10 corners"). */
 const radiusOf = (_size: ButtonSize) => radii.control;
 
@@ -108,7 +114,8 @@ export const DialogButtonSizeContext = createContext<ButtonSize | null>(null);
 export interface ButtonProps {
   /** The words; for `kind="icon"` it is what the button announces instead. */
   label: string;
-  onPress?: () => void;
+  /** Gets the press event, so a button that opens a menu can anchor it where it was pressed. */
+  onPress?: (event: GestureResponderEvent) => void;
   kind?: ButtonKind;
   size?: ButtonSize;
   tone?: "danger";
@@ -124,6 +131,10 @@ export interface ButtonProps {
   style?: ViewStyle;
   /** Defaults to `label`; set it when the label alone is not self-describing. */
   accessibilityLabel?: string;
+  /** "menu" when the button opens a menu, so a screen reader says so. */
+  hasPopup?: "menu" | "dialog";
+  /** Whether the menu or dialog this button opens is open right now. */
+  expanded?: boolean;
   testID?: string;
 }
 
@@ -147,6 +158,8 @@ function SizedButton({
   leading,
   style,
   accessibilityLabel,
+  hasPopup,
+  expanded,
   testID,
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
@@ -158,8 +171,6 @@ function SizedButton({
     size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
   const { kind } = shape;
   const danger = shape.tone === "danger";
-  // The main action is Tex blue on paper, and cream on the dark board (the owner, 2026-12-08). No one token is both.
-  const light = useScheme() !== "dark";
   const glyphColor = hovered ? styles.iconHover.color : styles.iconRest.color;
 
   return (
@@ -167,8 +178,14 @@ function SizedButton({
       role="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
+      {...(hasPopup === undefined
+        ? {}
+        : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
+      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       disabled={disabled}
       onPress={onPress}
+      // Every press target is 44 on touch; the drawing may be smaller (UI guide, 3-components).
+      hitSlop={TOUCH_SLOP[drawn]}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -179,7 +196,6 @@ function SizedButton({
         styles[drawn],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
-        kind === "primary" && light && styles.primaryLight,
         danger && styles.danger,
         hovered && kind === "quiet" && styles.quietHover,
         hovered && kind === "primary" && styles.primaryHover,
@@ -188,6 +204,7 @@ function SizedButton({
         group?.fill === "column" && styles.fillColumn,
         pressed && styles.pressed,
         disabled && styles.disabled,
+        disabled && kind === "primary" && !danger && styles.primaryDisabled,
         style,
       ]}
     >
@@ -199,7 +216,11 @@ function SizedButton({
           <Text
             variant="mini"
             numberOfLines={1}
-            style={[styles[`${drawn}Label`], kind === "primary" && styles.primaryLabel]}
+            style={[
+              styles[`${drawn}Label`],
+              kind === "primary" && styles.primaryLabel,
+              disabled && kind === "primary" && !danger && styles.primaryDisabledLabel,
+            ]}
           >
             {label}
           </Text>
@@ -219,7 +240,13 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
     alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: "transparent",
-  },
+    /*
+      FocusRing is the focus mark, drawn only for the keyboard. The browser's own
+      outline would be a second, dark frame, and it shows for focus a sheet moves
+      at load too (the main grade, 2026-12-15).
+    */
+    outlineStyle: "none",
+  } as never,
   sm: { height: HEIGHT.sm, gap: 6, paddingHorizontal: 10, borderRadius: radiusOf("sm") },
   md: { height: HEIGHT.md, gap: 7, paddingHorizontal: 14, borderRadius: radiusOf("md") },
   lg: { height: HEIGHT.lg, gap: 8, paddingHorizontal: 18, borderRadius: radiusOf("lg") },
@@ -227,10 +254,12 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   mdLabel: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
 
-  primary: { borderColor: colors.white, backgroundColor: colors.white },
-  primaryLight: { borderColor: colors.accent, backgroundColor: colors.accent },
+  primary: { borderColor: colors.primaryFill, backgroundColor: colors.primaryFill },
+  /** A disabled primary is neutral in both themes, never a faded accent. */
+  primaryDisabled: { borderColor: colors.primaryDisabledFill, backgroundColor: colors.primaryDisabledFill, opacity: 1 },
+  primaryDisabledLabel: { color: colors.primaryDisabledLabel },
   danger: { borderColor: colors.crit, backgroundColor: colors.crit },
-  primaryLabel: { color: colors.ink },
+  primaryLabel: { color: colors.primaryLabel },
   primaryHover: { opacity: 0.9 },
 
   // Every other action: the same button as a 1px outline, no fill (the owner, 2026-12-08).
@@ -273,6 +302,11 @@ function HeroButton({
 }: ButtonProps & { variant: HeroVariant }) {
   const styles = useThemedStyles(makeStyles);
   const hoverStyles = useThemedStyles(makeHoverStyles);
+  // A filled hero is the main action, so it takes the primary's fill: Tex blue
+  // on paper, cream on the dark board (the owner, 2026-12-08). `accent` alone
+  // was the pale #8A9BF2 on dark, which the UI guide never allows as a fill,
+  // and `white` alone was a black slab on paper.
+  const filled = variant === "accent" || variant === "white" || variant === "decisionPrimary";
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -291,9 +325,11 @@ function HeroButton({
       style={({ pressed }) => [
         styles.base,
         styles[variant],
+        filled && styles.fill,
         hovered && hoverStyles[variant],
         pressed && styles.pressed,
         disabled && styles.disabled,
+        disabled && filled && styles.fillDisabled,
         style,
       ]}
     >
@@ -303,6 +339,7 @@ function HeroButton({
         style={[
           variant === "decision" && styles.decisionLabel,
           variant === "decisionPrimary" && styles.primaryLabel,
+          disabled && filled && styles.fillDisabledLabel,
           variant === "ghost" && hovered && styles.ghostLabelHover,
         ]}
       >
@@ -319,7 +356,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-  },
+    outlineStyle: "none",
+  } as never,
 
   /** `.btn-white` */
   white: {
@@ -328,8 +366,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: 27,
     borderRadius: radii.cta,
     backgroundColor: colors.white,
-    boxShadow:
-      "0 2px 0 rgba(0,0,0,.4), 0 18px 44px -18px rgba(255,255,255,.28)",
   },
 
   /**
@@ -379,7 +415,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     backgroundColor: colors.white,
   },
 
-  primaryLabel: { color: colors.ink },
+  fill: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
+  fillDisabled: { backgroundColor: colors.primaryDisabledFill, borderColor: colors.primaryDisabledFill, opacity: 1 },
+  fillDisabledLabel: { color: colors.primaryDisabledLabel },
+
+  primaryLabel: { color: colors.primaryLabel },
   decisionLabel: { color: colors.text },
   ghostLabelHover: { color: colors.text },
 
@@ -390,12 +430,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
 const makeHoverStyles = (colors: Colors) => StyleSheet.create({
   /** The same lift `white` makes, without the glow it makes it with. */
   accent: { transform: [{ translateY: -1 }] },
-  white: {
-    // `.btn-white:hover{transform:translateY(-1px)}` plus the deeper glow.
-    transform: [{ translateY: -1 }],
-    boxShadow:
-      "0 2px 0 rgba(0,0,0,.4), 0 24px 54px -18px rgba(255,255,255,.38)",
-  },
+  /** The lift alone: a filled hero is the regular primary now, so it never glows. */
+  white: { transform: [{ translateY: -1 }] },
   ghost: {},
   // Identical hover for both halves of the consent pair, for the same reason
   // their resting state is identical.

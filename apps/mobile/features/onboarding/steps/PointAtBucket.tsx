@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { leading, pointerType as t, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { ConnectForm } from "../../console/storage/ConnectForm";
@@ -74,14 +75,7 @@ export function PointAtBucket({
             testID="point-at-bucket-open"
           />
           {onPickFree ? (
-            <Text
-              role="link"
-              style={styles.link}
-              onPress={onPickFree}
-              testID="point-at-bucket-free"
-            >
-              Start on a bucket we run instead
-            </Text>
+            <TextLink label="Start on a bucket we run instead" onPress={onPickFree} testID="point-at-bucket-free" />
           ) : null}
         </View>
       )}
@@ -106,5 +100,4 @@ const makeStyles = (colors: Colors) =>
     cardSub: { color: colors.text2 },
     form: { marginTop: space.x4 },
     actions: { marginTop: space.x4, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-    link: { color: colors.accent, fontWeight: "600", textDecorationLine: "underline", fontSize: t.ui },
   });

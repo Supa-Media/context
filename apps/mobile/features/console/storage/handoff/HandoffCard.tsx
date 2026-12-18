@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Row } from "../../../design/components/Card";
+import { Row } from "../../../design/components/Card";
 import { FormError } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -77,7 +77,7 @@ export function HandoffCard({
 
   if (retained) {
     return (
-      <Card testID="storage-handoff-done" style={styles.card}>
+      <View testID="storage-handoff-done" style={styles.card}>
         <Text variant="rowTitle">{MOVED.title}</Text>
         <Text variant="rowSub" style={styles.line}>
           {MOVED.plain}
@@ -90,7 +90,7 @@ export function HandoffCard({
             <Button label={MOVED.switchBack} onPress={onSwitchBack} testID="storage-switch-back" />
           </Row>
         ) : null}
-      </Card>
+      </View>
     );
   }
 
@@ -120,7 +120,7 @@ export function HandoffCard({
     });
     const existing = existingFilesLine(storage.handoffExistingFiles);
     return (
-      <Card testID="storage-handoff-moving" style={styles.card}>
+      <View testID="storage-handoff-moving" style={styles.card}>
         <Text variant="rowTitle">
           {storage.handoffBucket === undefined
             ? "Moving to your bucket"
@@ -159,7 +159,7 @@ export function HandoffCard({
             onConfirm={() => void stop()}
           />
         ) : null}
-      </Card>
+      </View>
     );
   }
 
@@ -172,7 +172,7 @@ export function HandoffCard({
     storage.handoffBucket !== undefined
   ) {
     return (
-      <Card testID="storage-handoff-failed" style={styles.card}>
+      <View testID="storage-handoff-failed" style={styles.card}>
         <FormError
           headline={failureHeadline(storage.handoffErrorCode, 0)}
           next={describeHandoffFailure(storage.handoffErrorCode, stillLive)}
@@ -183,14 +183,14 @@ export function HandoffCard({
           onOther={onMove}
         />
         {download === null ? null : <Row style={styles.actions}>{download}</Row>}
-      </Card>
+      </View>
     );
   }
 
   if (storage.handoffStatus === "failed" && storage.handoffErrorCode !== "CANCELLED") {
     const failed = storage.handoffFailedKeys ?? [];
     return (
-      <Card testID="storage-handoff-failed" style={styles.card}>
+      <View testID="storage-handoff-failed" style={styles.card}>
         <FormError
           headline={failureHeadline(storage.handoffErrorCode, failed.length)}
           next={describeHandoffFailure(storage.handoffErrorCode, stillLive)}
@@ -208,13 +208,13 @@ export function HandoffCard({
           {owner ? <Button label="Retry" onPress={onMove} testID="storage-handoff" /> : null}
           {download}
         </Row>
-      </Card>
+      </View>
     );
   }
 
   if (ownStorage) {
     return (
-      <Card testID="storage-own-move-offer" style={styles.card}>
+      <View testID="storage-own-move-offer" style={styles.card}>
         <Text variant="rowTitle">{OWN_MOVE.title}</Text>
         {storage.handoffStatus === "failed" ? (
           <Text variant="rowSub" style={styles.line} role="status" testID="storage-handoff-stopped">
@@ -227,12 +227,12 @@ export function HandoffCard({
         <Row style={styles.actions}>
           <Button label={OWN_MOVE.move} onPress={onMove} testID="storage-own-move" />
         </Row>
-      </Card>
+      </View>
     );
   }
 
   return (
-    <Card testID="storage-handoff-offer" style={styles.card}>
+    <View testID="storage-handoff-offer" style={styles.card}>
       <Text variant="rowTitle">{TAKE_IT_WITH_YOU.title}</Text>
       {storage.handoffStatus === "failed" ? (
         <Text variant="rowSub" style={styles.line} role="status" testID="storage-handoff-stopped">
@@ -248,7 +248,7 @@ export function HandoffCard({
         ) : null}
         {download}
       </Row>
-    </Card>
+    </View>
   );
 }
 

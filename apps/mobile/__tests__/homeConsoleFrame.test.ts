@@ -148,9 +148,11 @@ function mountHome(width = 1280) {
 describe("the homepage is the console's frame", () => {
   test("the console's own controls are on it", () => {
     const home = mountHome();
-    for (const id of ["account-switcher", "browse-read", "browse-share", "console-status", "console-create"]) {
+    for (const id of ["account-switcher", "browse-read", "browse-share", "console-status"]) {
       expect({ id, drawn: home.find(id) !== null }).toEqual({ id, drawn: true });
     }
+    // The corner's + went on Dec 9 2026; its meeting and resume rows are at the top of the Meetings panel.
+    expect(home.find("console-create")).toBeNull();
     // The console's workspace name, at the foot where the app has it.
     expect(home.find("account-switcher")!.getAttribute("aria-label")).toMatch(/^Visitor, in @context/);
   });
@@ -383,13 +385,13 @@ describe("the homepage is the console's frame", () => {
     switcher, drawn as a "Sign in" pill for a visitor, and it opens the same
     rows as a bottom sheet (screen 9).
   */
-  test("a phone visitor's account slot is a Sign in pill opening the same sheet", async () => {
+  test("a phone visitor's account slot is a Sign in pill opening the same card", async () => {
     const home = mountHome(390);
     const pill = home.find("account-sign-in-pill");
     expect(pill).not.toBeNull();
     expect(pill!.textContent).toContain("Sign in");
     home.press(home.find("account-menu"));
-    expect(home.find("menu-sheet")).not.toBeNull();
+    expect(home.find("account-card")).not.toBeNull();
     // Invite-only: one row, "Sign in or join", and no "Create workspace".
     expect(home.find("switcher-sign-in")!.textContent).toContain("Sign in or join");
     expect(home.find("switcher-create-account")).toBeNull();
@@ -397,9 +399,8 @@ describe("the homepage is the console's frame", () => {
   });
 
   test("nothing on it asks the server anything", async () => {
-    const home = mountHome();
+    mountHome();
     await act(async () => {});
-    home.press(home.find("console-create"));
     await act(async () => {});
     expect(mockServer).toEqual([]);
   });

@@ -17,6 +17,8 @@ import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.c
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import { isWorkspaceObjectKey } from "./api.js";
 import { isArchivedPath, threadCounts } from "../mail/archive.js";
+import { DIRECT_NOTE } from "../mail/botPairs.js";
+import { isGroupNote } from "../mail/botGroups.js";
 
 const { parseMail } = mail;
 const { threadsOf } = mailThreads;
@@ -37,7 +39,8 @@ export function prefixesProblem(prefixes) {
 }
 
 /**
- * Every mail folder in the workspace (`<folder>/mail/` holding at least one note), at most `MAX_PREFIXES`, for a read of all agent mail.
+ * Every mail folder in the workspace (`<folder>/mail/` holding at least one note, and the direct conversations' folder once one
+ * conversation is there), at most `MAX_PREFIXES`, for a read of all agent mail.
  * Archived mail (`archive/`, `mail/archive.js`) is never one: it is a record, never counted, scored or listed.
  */
 export function mailFoldersOf(store) {
@@ -45,6 +48,8 @@ export function mailFoldersOf(store) {
   for (const row of all(store.sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path LIKE '%mail/%' AND substr(path, 1, 8) != 'archive/' ORDER BY path"))) {
     const match = typeof row.path === "string" ? /^((?:[^/]+\/)*mail\/)[^/]+$/.exec(row.path) : null;
     if (match !== null && isNotePath(row.path) && !isArchivedPath(row.path)) folders.add(match[1]);
+    // The direct conversations, two positions' or two bots' (`mail/botPairs.js`), are agent mail in one folder of their own.
+    else if (typeof row.path === "string" && (DIRECT_NOTE.test(row.path) || isGroupNote(row.path))) folders.add(row.path.slice(0, row.path.lastIndexOf("/") + 1));
     if (folders.size >= MAX_PREFIXES) break;
   }
   return [...folders];

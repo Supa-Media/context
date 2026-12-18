@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
@@ -94,7 +94,7 @@ export function OverviewPanel({
 
   return (
     <View>
-      <Card style={styles.card}>
+      <View style={styles.card}>
         <View
           style={compact ? [styles.identity, styles.identityStacked] : styles.identity}
           testID="overview-identity"
@@ -134,9 +134,9 @@ export function OverviewPanel({
             />
           </View>
         ) : null}
-      </Card>
+      </View>
 
-      <Card style={styles.facts} testID="overview-facts">
+      <View style={styles.facts} testID="overview-facts">
         <Row style={styles.firstFact}>
           <Grow>
             <Text variant="rowTitle">Address</Text>
@@ -189,7 +189,7 @@ export function OverviewPanel({
             />
           )}
         </Row>
-      </Card>
+      </View>
     </View>
   );
 }

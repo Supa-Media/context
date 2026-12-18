@@ -82,9 +82,10 @@ describe("a comment's author", () => {
     expect(node.querySelector("img")?.getAttribute("src")).toBe(LOGO);
   });
 
-  test("a bot with no logo yet wears its initial, and a delegate's reply is still the bot's", () => {
+  test("a bot with no logo yet wears the Supa mark, not a letter, and a delegate's reply is still the bot's", () => {
     directory();
-    expect(avatar("Steve Jobs").textContent).toBe("S");
+    expect(avatar("Steve Jobs").textContent).toBe("");
+    expect(avatar("Steve Jobs").querySelector("img")?.getAttribute("src")).not.toBe(LOGO);
     expect(avatar("Billy for @tess").querySelector("img")?.getAttribute("src")).toBe(LOGO);
   });
 

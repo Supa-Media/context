@@ -8,7 +8,8 @@ name: Devlog Sync
 # run before anything is written. See docs/decisions/release-communication.md.
 on:
   schedule:
-    - cron: "23 * * * *"
+    # Once a day at 09:23 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was hourly.
+    - cron: "23 9 * * *"
   workflow_dispatch:
 
 permissions:

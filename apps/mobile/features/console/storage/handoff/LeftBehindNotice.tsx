@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Row } from "../../../design/components/Card";
+import { Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import type { LeftBehind } from "./leftBehind";
 import { leftBehindLine, leftBehindMore, leftBehindTitle } from "./leftBehind";
@@ -14,7 +14,7 @@ export function LeftBehindNotice({ left, onDismiss }: { left: LeftBehind | undef
   if (left === undefined || left.count === 0) return null;
   const more = leftBehindMore(left);
   return (
-    <Card testID="storage-left-behind" style={styles.card}>
+    <View testID="storage-left-behind" style={styles.card}>
       <Text variant="rowTitle">{leftBehindTitle(left)}</Text>
       <Text variant="rowSub" style={styles.line}>
         {leftBehindLine(left)}
@@ -32,7 +32,7 @@ export function LeftBehindNotice({ left, onDismiss }: { left: LeftBehind | undef
           <Button label="Got it" onPress={onDismiss} testID="storage-left-behind-dismiss" />
         </Row>
       )}
-    </Card>
+    </View>
   );
 }
 

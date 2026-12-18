@@ -7,7 +7,7 @@
 # search does (`functions/googleMailProbe.ts:report`) and prints where each
 # stopped, counted by our own codes and Google's status and reason words.
 #
-# Every 30 minutes it also asks `functions/gmailPush.ts:stalled` how many
+# Once a day it also asks `functions/gmailPush.ts:stalled` how many
 # flagged mailboxes got pushes and no copy pass for two hours, and keeps one
 # open issue labelled gmail-push-alert while any do (2026-11-29: a landed push
 # stopped marking its mailbox due and no mail reached notes for hours, and
@@ -16,7 +16,8 @@ name: Google sync health
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # Once a day at 06:29 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was every 30 minutes.
+    - cron: "29 6 * * *"
   workflow_dispatch:
 
 concurrency:

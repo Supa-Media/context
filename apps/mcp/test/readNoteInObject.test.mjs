@@ -27,6 +27,7 @@ import { withIdLayout } from "../src/store/idLayout.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { serveCollabRead } from "../src/workspaceStore/collabRead.js";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { toolReadNote } from "../src/tools/notes/read.js";
 import { toolOpenAiFetch } from "../src/tools/notes/openAiFetch.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -40,7 +41,8 @@ const RULES = [{ prefix: "1-projects", vis: "team" }];
 
 function objectSide({ rowKey = KEY } = {}) {
   const { sql, transact } = durableSqlite();
-  const store = { sql, transact, objects: texObjects(sql), rows: workspaceRows(sql) };
+  const objects = texObjects(sql);
+  const store = { sql, transact, objects, rows: workspaceRows(sql), facts: workspaceFacts(sql, objects) };
   store.rows.pinWorkspace("ws");
   store.rows.put([{ id: "row-1", noteId: NOTE_ID, path: PATH, kind: "file", at: 1, storageKey: rowKey }]);
   store.rows.setHome("object");
@@ -110,7 +112,7 @@ async function world({ body = "# Plan\n\nFirst words.\n", edited = true, rowKey 
   const longClient = { bodies: side.client.bodies };
   side.calls.length = 0;
   logged.length = 0;
-  return { ...side, bucket, settle, logged, store: layered(routed), long: layered(route(longClient)) };
+  return { ...side, objectStore: side.store, bucket, settle, logged, store: layered(routed), long: layered(route(longClient)) };
 }
 
 const ops = (calls) => calls.map((call) => call.op);
@@ -139,6 +141,42 @@ test("a note nobody edited together is its Markdown, in one call, with the Markd
   assert.doesNotMatch(fast.content[0].text, /document_id:/);
   assert.deepEqual(ops(calls).filter((op) => op !== "head"), ["ws.collab.read"]);
   assert.equal((await read(long)).content[0].text, fast.content[0].text);
+});
+
+test("an object collaboration read reuses the decoded Markdown while its live etag matches", async () => {
+  const { objectStore } = await world();
+  const { objects } = objectStore;
+  const get = objects.get.bind(objects);
+  let bodyReads = 0;
+  objects.get = (key, options) => {
+    if (key === KEY) bodyReads += 1;
+    return get(key, options);
+  };
+  const answer = await serveCollabRead(objectStore, { path: PATH, key: KEY, noteId: NOTE_ID });
+  assert.equal(answer.collaboration.text, "# Plan\n\nSecond words.\n");
+  assert.equal(answer.markdown.text, answer.collaboration.text);
+  assert.equal(bodyReads, 1);
+  assert.deepEqual(answer.writes, []);
+});
+
+test("an object collaboration read still repairs Markdown that changes during the engine read", async () => {
+  const { objectStore } = await world();
+  const { objects } = objectStore;
+  const get = objects.get.bind(objects);
+  let changed;
+  objects.get = (key, options) => {
+    const found = get(key, options);
+    if (!changed && key.startsWith(`${COLLAB}v1/documents/`)) {
+      changed = objects.put(KEY, "# Plan\n\nOutside edits\n");
+    }
+    return found;
+  };
+  const answer = await serveCollabRead(objectStore, { path: PATH, key: KEY, noteId: NOTE_ID });
+  assert.ok(changed, "the external write ran during the read");
+  assert.notEqual((await changed).etag, answer.markdown.etag);
+  assert.equal(answer.collaboration.text, "# Plan\n\nSecond words.\n");
+  assert.equal(answer.markdown.text, answer.collaboration.text);
+  assert.equal(answer.writes.find((write) => write.key === KEY)?.etag, answer.markdown.etag);
 });
 
 test("a path read serves the live row in one call, and a call naming another note is refused", async () => {
@@ -259,4 +297,26 @@ test("ChatGPT's fetch refuses a held-back note in read_note's words, without rea
   assert.equal(answer.isError, true);
   assert.equal(answer.content[0].text, "not found");
   assert.ok(!ops(calls).includes("ws.collab.read"));
+});
+
+// Gateway object overload (2026-12-10): with note dates on, every read asked the object a second time for the note's
+// clocks (`ws.facts` `dates`), about 200 ms at the median, on half of all fetches. Where `CONTEXT_BATCH_READS` covers
+// the workspace, the clocks come back beside the text (`serve.js` `withReadClocks`) and nothing is asked again.
+// Sabotage: drop `withReadClocks` from the `ws.collab.read` case → the first case fails (the dates ask is made).
+test("with batched reads on, a read's date lines come from its one object call", async () => {
+  for (const batchReads of [true, false]) {
+    const { store, calls } = await world({ edited: false });
+    store.addDates = true;
+    store.batchReads = batchReads;
+    let asked = 0;
+    store.objectFacts = async (request) => {
+      asked += 1;
+      return { served: true, dates: { created: 1, saved: 1, style: null } };
+    };
+    const answer = await read(store);
+    assert.equal(answer.isError, undefined, answer.content[0].text);
+    assert.match(answer.content[0].text, /^modified: 1970-01-01T00:00:00\.001Z$/m, String(batchReads));
+    assert.equal(asked, batchReads ? 0 : 1, String(batchReads));
+    assert.deepEqual(ops(calls).filter((op) => op !== "head"), ["ws.collab.read"], String(batchReads));
+  }
 });

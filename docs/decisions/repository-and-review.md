@@ -283,6 +283,14 @@ The import-coverage guard now checks `deploy-staging.yml`; its unfiltered main
 push covers every bundled file, including future packages. Production deploys
 the whole backend when explicitly promoted, so it has no path filter to drift.
 
+**Amended 2026-12-17 by the owner: staging is skipped on merges, not deleted.**
+With about 15 users, staging deploys on every merge were not worth their time
+and CI cost. `Deploy Staging` and the other staging workflows stay intact but
+run only by hand (`workflow_dispatch`). Production still follows a green main
+CI. Behavior changes ship behind staff-first flags (`staff`, live check,
+`all`). The import-coverage guard passes when staging has no push trigger,
+since there is no automatic staging deploy left to under-trigger.
+
 ## No handwritten file over 1,000 lines, and the allowance only shrinks
 
 Decided 2026-09-24. The gateway entry reached 14,515 lines and 140 tracked
@@ -375,6 +383,13 @@ a check run from main's copy so a branch cannot edit its own grader, held to
 an exact workflow text by rule B2, failing closed on any API error, with a
 sign-off tied to one SHA and carried across an update from main only when the
 change's patch-id is unchanged. Bring it back as a decision here first.
+
+**One exception: bot-runner code waits for Seyi** (environments brief, Dev and
+Seyi, 2026-12-12 10:55 AM ET). Bots on Cloudflare open and auto-merge their own
+pull requests, so `.github/CODEOWNERS` names Seyi for `/infra/bot-runner/` and
+`/apps/mcp/src/botRunner/`, enforced by main's ruleset requiring code owner
+review. Every other path still merges on its checks alone
+([bot-runner](./app-and-console/bot-runner.md)).
 
 ## Auto-merge turns itself on when a pull request is ready
 

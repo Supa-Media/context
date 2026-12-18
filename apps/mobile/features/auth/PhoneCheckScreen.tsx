@@ -6,6 +6,7 @@ import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { PhoneNumberField } from "./PhoneNumberField";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { fonts, layout, leading, pointerType as t, space, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { useSwitchAccount } from "./useSwitchAccount";
@@ -186,15 +187,7 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
                 testID="phone-check-send"
               />
               {canSkip ? (
-                <Text
-                  variant="foot"
-                  role="link"
-                  style={styles.skip}
-                  onPress={() => void skip()}
-                  testID="phone-check-skip"
-                >
-                  Skip for now
-                </Text>
+                <TextLink label="Skip for now" onPress={() => void skip()} testID="phone-check-skip" style={styles.skip} />
               ) : null}
             </View>
           ) : (
@@ -216,29 +209,19 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
                   testID="phone-check-confirm"
                 />
               </View>
-              <Text
-                variant="foot"
-                role="link"
-                style={styles.link}
-                onPress={() => {
+              <TextLink label="Use a different number" onPress={() => {
                   setSentTo(null);
                   setCode("");
                   setError(null);
-                }}
-                testID="phone-check-change"
-              >
-                Use a different number
-              </Text>
+                }} testID="phone-check-change" style={styles.link} />
             </>
           )}
 
           {joined ? null : (
             <Text variant="foot" style={styles.signOut}>
               {canSkip && sentTo === null ? `${PHONE_CHECK_LATER} · ` : null}
-              <Text variant="foot" role="link" style={styles.signOutLink} onPress={useAnotherAccount} testID="phone-check-sign-out">
-                {/* Kept on one line where the sentence before it wraps. */}
-                Sign{"\u00a0"}out
-              </Text>
+              {/* Kept on one line where the sentence before it wraps. */}
+              <TextLink label={"Sign\u00a0out"} onPress={useAnotherAccount} testID="phone-check-sign-out" />
             </Text>
           )}
         </View>
@@ -274,8 +257,7 @@ const makeStyles = (colors: Colors) =>
     error: { marginTop: space.x3 },
     primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
     verifyRow: { marginTop: space.x5, flexDirection: "row", justifyContent: "space-between", gap: space.x3 },
-    link: { marginTop: space.x4, color: colors.accent, fontWeight: "600", textDecorationLine: "underline" },
-    skip: { marginTop: space.x5, color: colors.text, fontWeight: "600", textDecorationLine: "underline" },
+    link: { marginTop: space.x4 },
+    skip: { marginTop: space.x5 },
     signOut: { marginTop: space.x6, color: colors.muted },
-    signOutLink: { color: colors.muted, textDecorationLine: "underline" },
   });

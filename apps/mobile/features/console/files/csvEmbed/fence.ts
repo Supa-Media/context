@@ -29,11 +29,14 @@ export interface CsvFence {
 }
 
 /**
+ * With `touched`, the other half: the closed fences the selection is in, which show their Markdown, so the editor
+ * can put "Show table" under them (Dev's approved mock, 2026-12-11).
+ *
  * Every ```csv fence to draw right now: closed, at the margin, outside the
  * frontmatter, with something in it, and not touched by the selection.
  * An unclosed fence is somebody still typing it, and stays text.
  */
-export function csvFences(state: EditorState, frontEnd = 0): CsvFence[] {
+export function csvFences(state: EditorState, frontEnd = 0, touched = false): CsvFence[] {
   const fences: CsvFence[] = [];
   const selection = revealSelection(state);
   syntaxTree(state).iterate({
@@ -48,7 +51,7 @@ export function csvFences(state: EditorState, frontEnd = 0): CsvFence[] {
       const close = state.doc.lineAt(fence.to);
       if (open.from !== fence.from || close.to !== fence.to) return false;
       if (fence.getChildren("CodeMark").length < 2 || close.number === open.number) return false;
-      if (selectionTouches({ from: fence.from, to: fence.to }, selection)) return false;
+      if (selectionTouches({ from: fence.from, to: fence.to }, selection) !== touched) return false;
       const bodyFrom = Math.min(open.to + 1, close.from);
       const body = bodyFrom >= close.from ? "" : state.doc.sliceString(bodyFrom, close.from - 1);
       if (body.trim() === "") return false;

@@ -6,6 +6,7 @@ import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
 import { PhoneNumberField } from "./PhoneNumberField";
@@ -287,15 +288,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
         </View>
         {finishError ? <Text variant="error" role="alert" style={styles.error}>{finishError}</Text> : null}
 
-        <Text
-          variant="foot"
-          role="link"
-          style={styles.signOut}
-          onPress={() => switchAccount("/")}
-          testID="account-setup-sign-out"
-        >
-          Use another account
-        </Text>
+        <TextLink label="Use another account" onPress={() => switchAccount("/")} testID="account-setup-sign-out" tone="quiet" style={styles.signOut} />
       </View>
     </CenteredScroll>
   );

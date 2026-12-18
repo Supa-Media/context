@@ -31,6 +31,16 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
     marker: "Reached by typing the address",
   },
   {
+    route: "/console/[slug]/[...note]",
+    file: "app/(app)/console/[slug]/[...note].tsx",
+    reachable: false,
+    reason:
+      "Clean URLs (SUPA-233 Option A) editor path `/console/<workspace>/<note-path>`, " +
+      "behind the off-by-default `urls.clean-urls` feature flag. Reached via clean note " +
+      "links, router redirects, and `useNoteUrl` when the flag is enabled.",
+    marker: "Clean URLs (SUPA-233 Option A)",
+  },
+  {
     route: "/authorize",
     file: "app/authorize.tsx",
     reachable: false,
@@ -167,6 +177,17 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
       "nowhere else, so nothing in the app could reproduce one. Somebody without " +
       "a link signs in or joins the waitlist at `/login`, which is reachable.",
     marker: "the link in a friend's invite email",
+  },
+  {
+    route: "/login/google",
+    file: "app/(auth)/login/google.tsx",
+    reachable: false,
+    reason:
+      "Where Google's sign-in callback sends the browser (sign-in step 3). The Convex site's " +
+      "`/auth/google/callback` lands here with the attempt's id; it signs nobody in without the key " +
+      "the starting browser kept, so a control in the app would have no attempt to open. The way in " +
+      "is Continue with Google on `/login`.",
+    marker: "where Google's sign-in callback sends the browser",
   },
   {
     route: "/render",

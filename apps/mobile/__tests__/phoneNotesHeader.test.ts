@@ -105,8 +105,9 @@ describe("while notes are coming down", () => {
     expect(page({ downloaded: "9 notes downloaded", downloading: false }).find("phone-notes-downloading")).toBeNull();
   });
 
-  test("a row's first line loads behind a quiet bar, then shows", async () => {
+  test("a row's first line shows once it has loaded, with no grey bar before it", async () => {
     // Dev2 2026-10-18: "if it's still being downloaded maybe we should have UI to show that it's loading".
+    // The approved mock drops the grey placeholder bar (flat rows): nothing is drawn where the line will be.
     require("../features/console/home/noteLedes").forgetNoteLedes();
     let answer: (value: unknown) => void = () => {};
     const ledeSource = {
@@ -117,11 +118,11 @@ describe("while notes are coming down", () => {
     };
     const ui = page({ ledeSource, recents: [{ path: "0-inbox/a.md", at: Date.now(), kind: "edited" }] });
     const row = () => ui.container.querySelector<HTMLElement>('[data-testid="phone-inbox-note"]')!;
-    expect(ui.find("phone-inbox-lede-loading")).not.toBeNull();
+    expect(ui.find("phone-inbox-lede-loading")).toBeNull();
+    expect(row().textContent).not.toContain("Call the venue");
     await act(async () => {
       answer({ complete: true, notes: [{ path: "0-inbox/a.md", properties: {}, heading: null, lede: "Call the venue" }] });
     });
-    expect(ui.find("phone-inbox-lede-loading")).toBeNull();
     expect(row().textContent).toContain("Call the venue");
   });
 });

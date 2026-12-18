@@ -1,8 +1,13 @@
 /**
- * One card on a project's Board (the approved artboard): its priority and
+ * One card on a project's Board (the approved artboard): its priority (old look only) and
  * first tag, its name, how far along it is — a bar and "2/4" — for a
  * task that holds subtasks, when it is due, its estimate ("M"), and whose it
  * is as a face.
+ *
+ * With the Projects redesign on, a project's card keeps this body and adds its
+ * step track (`projects/CardSteps.tsx`) under its name in place of the bar and
+ * "2/4": the track is how the guide's card shows how far along it is. On Lanes,
+ * `showFace` is off because the lane's head already shows whose it is.
  *
  * Moving it is its status, two ways that land in the same write: drag it to
  * another column with a pointer (`boardDrag.web.ts`), or press its status
@@ -30,11 +35,14 @@ import { progressPercent } from "./ProgressMeter";
 import { projectAreaTag } from "./areas/areaProjects";
 import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
-import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, priorityWord } from "./taskProps";
+import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf } from "./taskProps";
 import { projectsLook } from "./projectsLook";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
+import { statusWhy } from "./statusWhy";
 import { estimateLabel } from "./EstimateCell";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import type { FolderListSource } from "../listBlock/model";
+import { CardSteps, useCardLifecycle, type CardLifecycle } from "./projects/CardSteps";
 
 export function BoardCard({
   item,
@@ -44,6 +52,9 @@ export function BoardCard({
   done,
   lifted,
   onLift,
+  lifecycleSource,
+  showFace = true,
+  hideUnless,
 }: {
   item: FolderItem;
   now: number;
@@ -53,6 +64,12 @@ export function BoardCard({
   done: boolean;
   lifted: boolean;
   onLift: (lifted: boolean) => void;
+  /** The page's source of files, to read a project's own lifecycle for its step track (redesign only). */
+  lifecycleSource?: FolderListSource;
+  /** Whether the owner's face is drawn (off on Lanes, where the lane's head already shows it). */
+  showFace?: boolean;
+  /** Drawn only when this says so of the card's own lifecycle ("Waiting on me", `projects/boardHead.ts`); absent, always drawn. */
+  hideUnless?: (lifecycle: CardLifecycle | null) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -67,11 +84,21 @@ export function BoardCard({
   const area = projectAreaTag(item.properties, null);
   const estimate = estimateOf(item.properties);
   const owners = ownersOf(item.properties);
+  // The card says why, in status words (the approved pages mock, 2026-12-09): "Waiting on Lin", "Blocked: no data".
+  const why = statusWhy(item.status, item.status === "" ? null : actions.toneOf(item.status), item.properties);
+  // "Not started" gives no reason, and its column already says it, so the card says nothing; a writer finds the
+  // status menu there under the pointer or by Tab (Mock Verifier, #674).
+  const bare = why.tone === "quiet";
   const redesign = projectsLook.redesign;
   // With the redesign on, a project's own `percent:` draws the bar when it has no subtasks to count.
   const percent = redesign && item.progress === null ? percentOf(item.properties) : null;
-  const progress = item.progress ?? (percent === null ? null : { done: percent, total: 100 });
+  // The redesign draws no bar, percent or fraction on a card: the step track says how far along it is.
+  const progress = redesign ? null : (item.progress ?? (percent === null ? null : { done: percent, total: 100 }));
+  // The step track reads the project's own lifecycle (redesign only).
+  const lifecycle = useCardLifecycle(redesign ? lifecycleSource : undefined, item.path, item.kind === "folder" ? "folder" : "note");
   const selected = actions.selected === item.path;
+  // A card outside the loop the page shows is not drawn at all (the Board's columns stay, empty).
+  if (hideUnless !== undefined && !hideUnless(lifecycle)) return null;
   return (
     <View ref={ref as never} style={lifted && styles.lifted} testID="folder-card-drag">
       <Pressable
@@ -91,16 +118,9 @@ export function BoardCard({
         style={[styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab]}
         testID="folder-card"
       >
-        {redesign ? (
-          // With the redesign on, a project says its priority in a flat Pill, "P1" (Dev, 2026-12-08); with none, no line.
-          item.priority === null ? null : (
-            <View style={styles.line}>
-              <Pill flat testID="folder-card-priority">
-                {priorityWord(item.priority)}
-              </Pill>
-            </View>
-          )
-        ) : item.priority === null && tag === undefined ? null : (
+        {/* The redesign's cards carry no priority (the approved mock; the Mock Verifier's grade of main, 2026-12-15, failed
+            "P0-P4 on every card"). Priority is the List's grouping and the panel's Priority row. */}
+        {redesign ? null : item.priority === null && tag === undefined ? null : (
           <View style={styles.line}>
             <PriorityGlyph priority={item.priority} />
             <View style={styles.push} />
@@ -116,6 +136,11 @@ export function BoardCard({
         <Text variant="body" numberOfLines={2} style={done ? styles.nameDone : styles.name}>
           {item.label}
         </Text>
+        {redesign && lifecycleSource !== undefined ? (
+          <View style={styles.steps}>
+            <CardSteps lifecycle={lifecycle} />
+          </View>
+        ) : null}
         {progress === null ? null : (
           <View
             style={styles.bar}
@@ -161,12 +186,24 @@ export function BoardCard({
               savesTo={item.creates ? NEW_FRONT_NOTE : null}
               onChoose={(value) => edit(item, "status", value)}
               variant="meta"
-              style={styles.meta}
+              style={[styles.meta, styles.why]}
+              quiet={bare}
+              lead={
+                <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+                  {why.words}
+                </StatusWords>
+              }
+              glyph
               testID="folder-card-status"
             />
           )}
-          <OwnerFace face={faceFor(actions, owners[0])} />
-          {owners.length > 1 ? (
+          {edit === null && !bare ? (
+            <StatusWords tone={why.tone} variant="meta" numberOfLines={1} style={styles.why} testID="folder-card-status-words">
+              {why.words}
+            </StatusWords>
+          ) : null}
+          {showFace ? <OwnerFace face={faceFor(actions, owners[0])} /> : null}
+          {showFace && owners.length > 1 ? (
             <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
               {`+${owners.length - 1}`}
             </Text>
@@ -179,6 +216,8 @@ export function BoardCard({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    /** The why words give way before the face: they end in an ellipsis rather than push it off the card. */
+    why: { flexShrink: 1, minWidth: 0 },
     card: {
       backgroundColor: colors.chipFill,
       borderWidth: 1,
@@ -193,17 +232,34 @@ const makeStyles = (colors: Colors) =>
     // Web only, and not in `ViewStyle`s cursor names: asserted through, as `AppFrame` does for its resize cursor.
     grab: { cursor: "grab" as unknown as ViewStyle["cursor"] },
     lifted: { opacity: 0.4 },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minWidth: 0 },
+    line: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x2,
+      minWidth: 0,
+    },
     push: { flexGrow: 1, flexShrink: 1 },
+    // Laid out at the card's width, but adds nothing to how wide the card asks to be: a long step track would otherwise
+    // widen every column of a sideways-scrolling Board (its content sizes to what the cards ask for).
+    steps: { width: 0, minWidth: "100%" },
     // A tag is a strip of paper tape (owner, 2026-11-04, `design/components/sketch`).
     tagBox: { flexShrink: 1, paddingHorizontal: space.x2, paddingVertical: 2 },
     tag: { flexShrink: 1, color: colors.text2 },
     name: { color: colors.text },
     nameDone: { color: colors.muted },
-    bar: { height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, overflow: "hidden" },
+    bar: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.lineStrong,
+      overflow: "hidden",
+    },
     fill: { height: "100%", backgroundColor: colors.accent },
     meta: { flexShrink: 1, color: colors.muted },
-    fraction: { flexShrink: 0, color: colors.muted, fontVariant: ["tabular-nums"] },
+    fraction: {
+      flexShrink: 0,
+      color: colors.muted,
+      fontVariant: ["tabular-nums"],
+    },
     estimate: {
       flexShrink: 0,
       color: colors.text2,

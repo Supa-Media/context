@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { NAMESPACE_LIMIT, PREVIEW_NAMESPACES, RESERVED_NAMESPACES, headroomFor, headroomLines, listNamespaces, summarize } from "./namespaces.mjs";
+
+const ns = (script, count = 1) => Array.from({ length: count }, (_, i) => ({ script, class: `C${i}` }));
+
+test("namespaces are counted per pull request by the complete preview Worker name", () => {
+  const summary = summarize([...ns("context-mcp-pr7", 10), ...ns("context-agent-pr7", 8), ...ns("context-mcp", 9), ...ns("context-mcp-pr07"), ...ns("context-mcp-staging", 9)]);
+  assert.equal(summary.used, 37);
+  assert.equal(summary.free, NAMESPACE_LIMIT - 37);
+  assert.equal(summary.previews, 18);
+  assert.deepEqual([...summary.byPullRequest], [["7", 18]]);
+});
+
+test("a new preview deploys only when a full preview fits above the reserve", () => {
+  const fits = NAMESPACE_LIMIT - RESERVED_NAMESPACES - PREVIEW_NAMESPACES;
+  assert.equal(headroomFor(summarize(ns("context-mcp", fits)), 5).ok, true);
+  assert.equal(headroomFor(summarize(ns("context-mcp", fits + 1)), 5).ok, false);
+  assert.equal(headroomFor(summarize(ns("context-mcp", 498)), 5).needed, PREVIEW_NAMESPACES);
+});
+
+test("an existing preview reserves headroom for its remaining namespace budget", () => {
+  const preview = ns("context-mcp-pr5", 10);
+  const required = PREVIEW_NAMESPACES - preview.length;
+  const fits = NAMESPACE_LIMIT - RESERVED_NAMESPACES - PREVIEW_NAMESPACES;
+  assert.deepEqual(headroomFor(summarize([...ns("context-mcp", fits), ...preview]), 5),
+    { ok: true, needed: required, existing: preview.length });
+  assert.deepEqual(headroomFor(summarize([...ns("context-mcp", fits + 1), ...preview]), 5),
+    { ok: false, needed: required, existing: preview.length });
+  assert.equal(headroomFor(summarize([...ns("context-mcp", fits), ...preview]), 6).ok, false);
+});
+
+test("a preview already holding its full budget can redeploy", () => {
+  const summary = summarize([...ns("context-mcp", NAMESPACE_LIMIT - PREVIEW_NAMESPACES), ...ns("context-mcp-pr5", PREVIEW_NAMESPACES)]);
+  assert.deepEqual(headroomFor(summary, 5), { ok: true, needed: 0, existing: PREVIEW_NAMESPACES });
+});
+
+test("a recreated preview starts with a full budget even if prior namespaces still appear", () => {
+  const summary = summarize([...ns("context-mcp", 450), ...ns("context-mcp-pr5", PREVIEW_NAMESPACES)]);
+  assert.deepEqual(headroomFor(summary, 5, { recreate: true }),
+    { ok: false, needed: PREVIEW_NAMESPACES, existing: 0 });
+});
+
+test("the sweep warns when headroom is low", () => {
+  assert.equal(headroomLines(summarize(ns("context-mcp", 100))).length, 1);
+  const low = headroomLines(summarize(ns("context-mcp", 450)));
+  assert.match(low[1], /^::warning::Only 50 Durable Object namespaces are free, room for about 1 more preview/);
+});
+
+test("a list that is not a list or may be truncated is refused", async () => {
+  await assert.rejects(listNamespaces({ request: async () => null }, "a"), /not a list/);
+  await assert.rejects(listNamespaces({ request: async () => ns("x", 1000) }, "a"), /cannot be trusted/);
+  assert.equal((await listNamespaces({ request: async () => ns("x", 3) }, "a")).length, 3);
+});
+
+test("verified sharing leaves six gateway classes and emulators in the account-wide pool", () => {
+  const summary = { free: 36, byPullRequest: new Map() };
+  assert.deepEqual(headroomFor(summary, 801, { shared: true }), { ok: true, needed: 13, existing: 0 });
+  assert.equal(headroomFor(summary, 801).ok, false);
+});

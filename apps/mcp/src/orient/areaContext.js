@@ -113,8 +113,8 @@ export async function areaContextSections(store, scope, rules, overrides, { entr
     if (aboveOwner === "") continue;
     const delegate = aboveOwner.startsWith("@") ? word(above.delegate) || word(above.helper) : "";
     parts.push(
-      `## Above this area\n- ${at}/ — owner ${aboveOwner}${delegate ? `, delegate ${delegate} (ask ${delegate} first)` : ""} · mail \`${at}/mail/<your name>.md\`\n` +
-        "Escalate there what this area can't settle on its own; what another area is responsible for goes in that area's mail.",
+      `## Above this area\n- ${at}/ — owner ${aboveOwner}${delegate ? `, delegate ${delegate} (ask ${delegate} first)` : ""}\n` +
+        "Escalate there what this area can't settle on its own, by mail to the position that holds it (areas take no mail): write { action: \"mail\", path: \"inbox/mail/direct\", args: { to: \"role:<position>\", text, topic } }.",
     );
     break;
   }

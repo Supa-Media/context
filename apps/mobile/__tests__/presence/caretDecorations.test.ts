@@ -96,8 +96,20 @@ describe("the caret decorations", () => {
     */
     const tool = member({ head: at(3), name: "Some Client", isAgent: true });
     const long = buildCaretDecorations([tool], 10, 1_000 + CARET_LABEL_MS * 100, moved, resolve);
-    // Drawn by its initial, then its name: never a robot (Seyi, 2026-12-03).
-    expect(label(long)).toBe("SSome Client");
+    // Drawn by its face, then its name: never a robot (2026-12-03), and since
+    // the shared face (UI/UX guide 3-components) never a letter either: a bot
+    // with no logo wears the Supa mark.
+    expect(label(long)).toBe("Some Client");
+    const widgetOf = (set: ReturnType<typeof buildCaretDecorations>) => {
+      const cursor = set.iter();
+      while (cursor.value !== null) {
+        const spec = cursor.value.spec as { widget?: { toDOM: () => HTMLElement } };
+        if (spec.widget) return spec.widget.toDOM();
+        cursor.next();
+      }
+      return null;
+    };
+    expect(widgetOf(long)!.querySelector("img")).not.toBeNull();
   });
 
   test("somebody's unbound agent is flagged as its person, never the app", () => {

@@ -186,7 +186,7 @@ describe("the answer is what gets written", () => {
     await drainScheduled(t);
 
     expect(await notePaths(t, workspaceId)).toEqual(
-      ["inbox/about.md", "projects/about.md", "areas/about.md", "resources/about.md", "archive/about.md", "index.md"].sort(),
+      ["Ask Tex.md", "People.md", "What I'm working on.md", "inbox/about.md", "projects/about.md", "areas/about.md", "resources/about.md", "archive/about.md", "index.md"].sort(),
     );
     expect(objectsOutsideNotes(backend)).toEqual([]);
     expect(await binding(t, owner, workspaceId)).toMatchObject({
@@ -216,7 +216,7 @@ describe("the answer is what gets written", () => {
     ).toMatchObject({ template: "custom", folders: ["clients", "reading"] });
     await drainScheduled(t);
 
-    expect(await notePaths(t, workspaceId)).toEqual(["clients/about.md", "index.md", "reading/about.md"]);
+    expect(await notePaths(t, workspaceId)).toEqual(["Ask Tex.md", "People.md", "What I'm working on.md", "clients/about.md", "index.md", "reading/about.md"]);
     expect(objectsOutsideNotes(backend)).toEqual([]);
     expect(await bodyAtPath(t, workspaceId, backend, "clients/about.md")).toContain("One folder per client.");
     expect(await bodyAtPath(t, workspaceId, backend, "index.md")).toContain(
@@ -622,7 +622,7 @@ describe("a scaffold that only partly lands can be finished from the console", (
     });
     await drainScheduled(t);
 
-    expect(await notePaths(t, workspaceId)).toEqual([...FOLDER_NOTE_KEYS, "index.md"].sort());
+    expect(await notePaths(t, workspaceId)).toEqual(["Ask Tex.md", "People.md", "What I'm working on.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
     expect(objectsOutsideNotes(backend)).toEqual([]);
     const row = await binding(t, owner, workspaceId);
     expect(row).toMatchObject({ scaffolded: true, scaffoldReason: "created" });
@@ -653,7 +653,7 @@ describe("a scaffold that only partly lands can be finished from the console", (
     await drainScheduled(t);
 
     expect((await binding(t, owner, workspaceId))?.scaffoldReason).toBe("created");
-    expect(await notePaths(t, workspaceId)).toEqual([...FOLDER_NOTE_KEYS, "index.md"].sort());
+    expect(await notePaths(t, workspaceId)).toEqual(["Ask Tex.md", "People.md", "What I'm working on.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
     expect(objectsOutsideNotes(backend)).toEqual([]);
   });
 
@@ -686,7 +686,7 @@ describe("a scaffold that only partly lands can be finished from the console", (
     refuse.readmes = false;
     await apply(t, owner, workspaceId, { template: "para" });
     await drainScheduled(t);
-    expect(await notePaths(t, workspaceId)).toEqual([...FOLDER_NOTE_KEYS, "index.md"].sort());
+    expect(await notePaths(t, workspaceId)).toEqual(["Ask Tex.md", "People.md", "What I'm working on.md", ...FOLDER_NOTE_KEYS, "index.md"].sort());
     expect(objectsOutsideNotes(backend)).toEqual([]);
   });
 

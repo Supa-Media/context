@@ -24,6 +24,22 @@
  * array. Anything else is left as sent, and `toolArgumentRefusal` refuses it
  * exactly as before; the result is validated in full either way.
  */
+/**
+ * Whether `value`, an object sent for a property whose schema names its verb `action` and has no `op`, names that verb
+ * `op` instead. The Lab and Tex's own actions call their verb `op`, so an agent reaches for it here too: Tex sent
+ * `site: { op: "publish" }` in a Lab replay (Dev, 2026-12-11) and was refused. Read as `action`, and still checked in full.
+ */
+function opMeantAction(property, value) {
+  const inner = property?.properties;
+  return (
+    property?.type === "object" &&
+    inner !== null && typeof inner === "object" &&
+    Object.hasOwn(inner, "action") && !Object.hasOwn(inner, "op") &&
+    value !== null && typeof value === "object" && !Array.isArray(value) &&
+    typeof value.op === "string" && value.action === undefined
+  );
+}
+
 function coercedBySchema(schema, args) {
   if (!args || typeof args !== "object" || Array.isArray(args)) return args;
   const properties = schema?.properties;
@@ -31,6 +47,12 @@ function coercedBySchema(schema, args) {
   const required = new Set(Array.isArray(schema.required) ? schema.required : []);
   let out = args;
   for (const [key, value] of Object.entries(args)) {
+    if (Object.hasOwn(properties, key) && opMeantAction(properties[key], value)) {
+      if (out === args) out = { ...args };
+      const { op, ...rest } = value;
+      out[key] = { ...rest, action: op };
+      continue;
+    }
     if (typeof value !== "string" || !Object.hasOwn(properties, key)) continue;
     if (!required.has(key) && blankIsAbsent(key, properties[key], value)) {
       if (out === args) out = { ...args };

@@ -1,0 +1,337 @@
+/**
+ * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
+ * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
+ *
+ * - `POST /runner/start` `{workspaceId, bot, owner, botName, spentUsd, raisedUsd, pausedMailed, inject}` → `{run}` or
+ *   `{skip}`. `run.env` holds placeholders only; `run.secrets` (`[{host, header, value}]`: the model credential, the
+ *   run's Context grant, the environment's network secrets and `extraSecrets`) go to Cloudflare's outbound intercepts,
+ *   never into the container (`environment.js`). `run.environment` is the card's environment (`botEnvironment.cjs`):
+ *   network, hosts, repos, setup and variables. A runner that does not say `inject: true` starts nothing.
+ *   The control plane mints a short-lived grant for the bot's person, bound to this one bot (`/gateway/bots/run-grant`,
+ *   60 minutes, like a Tex job's). The gateway then reads, as that person: the bot's card (it
+ *   must be theirs and say `runs_on: cloudflare` with a harness v1 can start), today's spend against its daily limit,
+ *   and its credential, opened from the vault here and handed to this run alone. Nothing is kept: no credential is in
+ *   the runner's Durable Object, and the grant ends with the run. A bot at its limit is paused, and its person is
+ *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
+ *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
+ *   secret is never in `env`.
+ * - `POST /runner/end` `{workspaceId, bot, owner}` → `{ok}`: the run's grant expires now.
+ * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
+ *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
+ *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
+ *   write and checked against the card as a start's is, and it ends when the write is done.
+ *
+ * - `POST /runner/alert` `{workspaceId, bot, owner, botName, why, words}` → `{ok}` or `{skip}`: the bot's health turned
+ *   bad (`infra/bot-runner/src/health.js`), and its person is mailed as the bot, once a day per problem (`alert.js`).
+ *   A grant is minted and the card checked as a start's is, and it ends when the mail is sent.
+ *
+ * The runner is trusted with ids it was handed by a workspace object (`deliver.js`); every one is checked again here
+ * against what the grant can see, so a wrong owner or bot name starts nothing.
+ */
+
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
+import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
+import { createControlPlane } from "../controlPlane.js";
+import { actorFor } from "../context/identity.js";
+import { json } from "../http/responses.js";
+import { attachLinkCalls } from "../http/routing.js";
+import { bindBot } from "../mail/boundBot.js";
+import { resolveSession, storeForSession } from "../session.js";
+import { callToolForSession } from "../tools/session.js";
+import { alertShaped, sendAlert } from "./alert.js";
+import { runnerCard } from "./cards.js";
+import { unifiedInbox } from "./unified.js";
+import { readNoteForGateway } from "../tools/dispatch.js";
+import { openAntigravity } from "./agyVault.js";
+import { openCredential } from "./credential.js";
+import { environmentOf, injectionOf } from "./environment.js";
+import { harnessOf } from "./harnesses.js";
+import { openNetworkSecrets } from "./networkSecrets.js";
+import { gitIdentityOf, githubSecrets } from "./github.js";
+
+const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbackOf } = botRunner;
+const { modelClassesOf } = modelClasses;
+const { sessionPathOf, transcriptMarkdown } = botTranscript;
+
+export const RUNNER_START_PATH = "/runner/start";
+export const RUNNER_END_PATH = "/runner/end";
+export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
+export const RUNNER_ALERT_PATH = "/runner/alert";
+
+const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
+const MAX_BODY_BYTES = 2048;
+/** A transcript's events are cut to fit inside this by the runner (`infra/bot-runner/src/transcript.js`). */
+const MAX_TRANSCRIPT_BODY_BYTES = 200000;
+
+async function bodyOf(request, max) {
+  const text = await request.text();
+  if (text.length === 0 || text.length > max) return null;
+  try {
+    const body = JSON.parse(text);
+    if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+    if (typeof body.workspaceId !== "string" || body.workspaceId === "" || body.workspaceId.length > 64) return null;
+    if (typeof body.bot !== "string" || !BOT.test(body.bot) || typeof body.owner !== "string" || !HANDLE.test(body.owner)) return null;
+    return body;
+  } catch {
+    return null;
+  }
+}
+
+const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
+
+/**
+ * The run's secrets beyond its model credential: header values the runner's outbound intercept adds to the
+ * container's requests to one host, never put in the container's environment. Today the bots' GitHub App token
+ * (`github.js`); `settings.repos`, when an environment names repositories, narrows it.
+ */
+export const defaultExtraSecrets =
+  (fetcher = fetch) =>
+  (_store, _card, settings, env) =>
+    githubSecrets(env, { repos: settings?.repos, exact: settings?.unified === true, fetcher });
+
+const SECRET_HOST = /^[a-z0-9.-]{1,253}$/;
+
+/** Only well-formed `{host, header, value}` entries are handed on. */
+function secretsOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((entry) => entry && typeof entry === "object" && typeof entry.host === "string" && SECRET_HOST.test(entry.host) && typeof entry.header === "string" && entry.header !== "" && typeof entry.value === "string" && entry.value !== "");
+}
+
+/** Serves the runner's calls. `controlPlane` is injectable for the tests. */
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
+  if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const path = new URL(request.url).pathname;
+  const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
+  if (body === null) return json({ error: "invalid_request" }, 400);
+  const owner = body.owner.replace(/^@/, "").toLowerCase();
+  const where = { owner: `@${owner}`, bot: body.bot };
+  if (path === RUNNER_END_PATH) {
+    await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot });
+    return json({ ok: true });
+  }
+  if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH && path !== RUNNER_ALERT_PATH) return json({ error: "not_found" }, 404);
+  if (path === RUNNER_ALERT_PATH && !alertShaped(body)) return json({ error: "invalid_request" }, 400);
+  if (env?.CONTEXT_BOT_RUNNER !== "on") return skip("off");
+
+  const opened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach });
+  if (opened.skipped) return opened.skipped;
+  const { grant, store, session, card, end } = opened;
+  if (path === RUNNER_ALERT_PATH) return json(await sendAlert(body, { store, session, card }, { controlPlane, callTool, bind, where, owner, log }));
+  if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end });
+
+  const primary = runSettings(card.props);
+  const primaryAdapter = harnessOf(primary.harness);
+  if (!primaryAdapter) return end("self-hosted");
+  const cloud = runsOnCloudflare(card.props);
+  // Codex, when the card's own harness can't run (`fallbackOf`): Antigravity's by default, another's when its card asks.
+  const backup = cloud ? fallbackOf(card.props) : null;
+  const ready = (adapter) => !adapter.preflight || adapter.preflight({ body, session, env, cloud });
+  const primaryReady = ready(primaryAdapter);
+  if (!primaryReady && !backup) return end(primaryAdapter.unavailable);
+  if (card.props?.paused === "true") return end("paused");
+  if (!cloud) return end(card.props?.runs_on === "cloudflare" && card.props.harness === primary.harness
+    ? primaryAdapter.unavailable ?? "self-hosted" : "self-hosted");
+  // A runner from before injection would put the credentials in the container's environment: it starts nothing.
+  if (body.inject !== true) return end("old runner");
+  const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
+  const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
+  const limitUsd = primary.dailyLimit + raised;
+  if (spent >= limitUsd) {
+    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null);
+    return end("limit", { paused: true, limitUsd, mailed: true });
+  }
+
+  // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: the backup goes
+  // first then, and the card's own harness is the backup's backup. Otherwise the card's own harness goes first.
+  const order = backup === null ? [primary] : body.fallback === true || !primaryReady ? [backup, ...(primaryReady ? [primary] : [])] : [primary, backup];
+  let settings = null;
+  let adapter = null;
+  let credential = null;
+  let refused = null;
+  const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
+  // Nothing could start: the card's own harness's reason is the one its person sees.
+  if (!primaryReady) refuse(primaryAdapter.unavailable);
+  for (const each of order) {
+    const tried = harnessOf(each.harness);
+    if (each !== primary && !ready(tried)) { refuse(tried.unavailable); continue; }
+    if (tried.eligible && !tried.eligible({ body })) { refuse(tried.unavailable); continue; }
+    const authLog = (outcome, reason) => log({ event: "run_stage", worker: "gateway", harness: each.harness, stage: "authenticate", outcome, reason });
+    authLog("started", "opening_credential");
+    let opened;
+    try {
+      opened = await tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
+    } catch (error) {
+      authLog("failed", "credential_error");
+      if (order.length === 1) throw error;
+      refuse(tried.unavailable ?? "no key", { limitUsd });
+      continue;
+    }
+    if (!opened || opened.billing !== each.billing) {
+      authLog("failed", opened ? "billing_mismatch" : "credential_unavailable");
+      refuse(opened ? "no key" : tried.unavailable ?? "no key", { limitUsd });
+      continue;
+    }
+    authLog("ok", "credential_opened");
+    settings = each;
+    adapter = tried;
+    credential = opened;
+    break;
+  }
+  if (adapter === null) return end(refused.reason, refused.extra);
+  const fellBack = settings !== primary;
+  // What this run writes is signed as the bot, not as its person's app.
+  const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
+  if (bound.ok !== true) return end("not bound", { limitUsd });
+
+  const picked = await environmentOf(card, { store, session, readNote });
+  if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
+  const environment = picked.environment;
+  const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
+  // The managed fleet gets only the selected repositories, independent of model.
+  // Preserve the original installation policy outside the unified fleet.
+  const unified = unifiedInbox(env, session.workspaceSlug);
+  const hasRepos = Array.isArray(environment?.repos) && environment.repos.length > 0;
+  const extra = unified && !hasRepos ? [] : secretsOf(await Promise.resolve()
+    .then(() => extraSecrets(store, card, { ...settings, unified, repos: environment?.repos }, env))
+    .catch(() => []));
+  if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
+    extra.some(s => s.host === host && s.header === "Authorization") &&
+    !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
+  const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
+
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  return json({
+    run: {
+      // Decide again at launch so a queued batch follows a fleet switch or rollback.
+      unified,
+      model: settings.model,
+      harness: settings.harness,
+      // Started on the card's fallback (Codex) rather than its own harness; or, on its own harness, one to fall back to.
+      ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
+      ...adapter.auth?.(credential),
+      helperLimit: settings.helperLimit,
+      // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.
+      modelClasses: modelClassesOf(card.props, { harness: settings.harness, model: settings.model, provider: settings.harness === "codex" ? "openai" : providerOf(settings.billing), modelOf }),
+      limitUsd,
+      cardPath: card.path,
+      botName: card.name,
+      mcpUrl: `${String(env?.PUBLIC_ORIGIN ?? "https://mcp.context.lc").replace(/\/+$/, "")}/mcp`,
+      // Placeholders only: the values are in `secrets`, which the runner hands to Cloudflare's outbound intercepts.
+      env: injected.env,
+      secrets: injected.secrets,
+      environment: environment === null ? null : { network: environment.network, hosts: environment.hosts, repos: environment.repos, setup: environment.setup, variables: environment.variables },
+      gitIdentity: gitIdentityOf(env, card.name),
+    },
+  });
+}
+
+/**
+ * A grant for the bot's person, bound to this bot, the session and store it opens, and the bot's card, checked as
+ * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it.
+ */
+async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
+  const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
+  const minted = await controlPlane.botRunGrant(body.workspaceId, { ...where, botName }).catch(() => null);
+  const grant = minted?.grant ?? null;
+  if (grant === null || typeof grant.accessToken !== "string") return { skipped: skip("no grant") };
+  const end = (reason, extra) => {
+    void controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+    log({ event: "skip", reason, workspaceId: body.workspaceId, bot: body.bot });
+    return skip(reason, extra);
+  };
+
+  let session;
+  let store;
+  try {
+    session = await resolve(grant.accessToken, null, controlPlane);
+    if (session.workspaceId !== body.workspaceId) return { skipped: end("wrong workspace") };
+    store = await openStore(session, env, controlPlane);
+    // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
+    // front matter can be read, and every bot reads as no one's.
+    attach(store, session, controlPlane, env);
+    store.actor = actorFor(session);
+    // The control plane minted this grant for `owner` and no one else, so that handle is the session's person. A session
+    // the person object resolves carries no personal workspace to read the name from, and without it no card is theirs.
+    if (store.actor.name === null) store.actor.name = `@${owner}`;
+  } catch {
+    return { skipped: end("no session") };
+  }
+
+  let card = null;
+  let threw = false;
+  const trace = {};
+  try {
+    card = await findCard(store, body.bot, trace);
+  } catch {
+    threw = true;
+  }
+  if (card === null || !card.mine || card.owner.replace(/^@/, "") !== owner) {
+    // Which check failed, never a path or a name: no card, a card read as another person's, or one naming another owner.
+    log({ event: "not_their_bot", workspaceId: body.workspaceId, bot: body.bot, why: threw ? "threw" : card === null ? "no_card" : !card.mine ? "not_mine" : "owner", ...counts(trace) });
+    // A card that could not be read (a busy workspace object) is not another person's: the run waits and tries again.
+    return { skipped: end(threw ? "workspace busy" : "not their bot") };
+  }
+  return { grant, store, session, card, end };
+}
+
+/**
+ * The run's transcript, scrubbed (again) and written as the bot beside its card. The path comes from the card, never
+ * from the runner, and the grant minted for the write ends either way.
+ */
+async function saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, where, end }) {
+  const startedAt = Number.isFinite(body.startedAt) ? body.startedAt : Date.now();
+  const path = sessionPathOf(card.path, startedAt);
+  if (path === null) return end("no folder");
+  const content = transcriptMarkdown({
+    botName: card.name,
+    harness: typeof body.harness === "string" ? body.harness : "claude-code",
+    model: typeof body.model === "string" ? body.model : "",
+    startedAt,
+    endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
+    exit: Number.isInteger(body.exit) ? body.exit : null,
+    diagnostics: body.diagnostics,
+    asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
+    events: Array.isArray(body.events) ? body.events : [],
+  });
+  let saved = false;
+  try {
+    const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
+    if (bound.ok === true) {
+      const answer = await callTool({ name: "write", arguments: { action: "save", args: { path, content } } }, store, session);
+      saved = answer?.isError !== true;
+    }
+  } catch {
+    saved = false;
+  }
+  await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
+  log({ event: "transcript", workspaceId: body.workspaceId, bot: body.bot, saved, events: Array.isArray(body.events) ? body.events.length : 0 });
+  return saved ? json({ ok: true, path }) : skip("not saved");
+}
+
+/** The bot tells its person, in their own mail with it, that it stopped at its limit. Once a day; best effort. */
+async function mailPause(store, session, card, { bot, spent, limitUsd, owner }, { callTool, bind }) {
+  const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
+  if (folder === null) return;
+  await bind(store, { bot, name: card.name }).catch(() => null);
+  const text = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today. Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
+  await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
+}
+
+/** Ids and reasons only: never a token, a key or a card's text. */
+/** The card lookup's counts and yes/no answers only (`cards.js` `runnerCard`), for the log. */
+function counts(trace) {
+  const out = {};
+  for (const key of ["speakers", "listed", "paths", "facts", "cards"]) if (typeof trace[key] === "number" || typeof trace[key] === "boolean") out[key] = trace[key];
+  return out;
+}
+
+function log(fields) {
+  try {
+    console.log(JSON.stringify({ event: "bot_runner_gate", ...fields }));
+  } catch {
+    // Logging never breaks the answer.
+  }
+}

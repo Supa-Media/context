@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -56,7 +56,7 @@ export function SharedLinksPanel({ view }: { view: SharesView }) {
       <Text variant="noteTitle" style={styles.heading}>
         Links you&apos;ve shared
       </Text>
-      <Card style={styles.list}>
+      <View style={styles.list}>
         {view.shares.length === 0 ? (
           <Row>
             <Grow>
@@ -72,7 +72,7 @@ export function SharedLinksPanel({ view }: { view: SharesView }) {
         {view.shares.map((share, index) => (
           <ShareRow key={share.shareId} share={share} actions={actions} first={index === 0} />
         ))}
-      </Card>
+      </View>
 
       {actions === undefined && view.readOnlyReason !== undefined ? (
         <Text variant="foot" style={styles.readOnly}>

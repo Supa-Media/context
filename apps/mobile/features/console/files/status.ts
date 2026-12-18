@@ -93,7 +93,6 @@ export type StatusTone = "quiet" | "ok" | "warn" | "crit";
 
 export interface StatusSegment {
   id:
-    | "path"
     | "connection"
     | "queue"
     | "words"
@@ -105,25 +104,6 @@ export interface StatusSegment {
   tone: StatusTone;
   /** Longer explanation for a tooltip / a tap. */
   detail?: string;
-  /**
-   * Drawn in the mono face.
-   *
-   * One segment uses it — the note's key — and it is a flag rather than a rule
-   * about the id because what earns the face is being *a path a person could
-   * type*, not being first. The tree, the breadcrumb and the share sheet draw
-   * keys the same way; a bar that drew this one in the prose face would be the
-   * only surface in the product that did.
-   */
-  /**
-   * A 6pt pip in front of the words — see `StatusBarSegment.pip`.
-   *
-   * One segment uses it: `storage`, which is the bar's only *health* claim
-   * rather than a measurement. A flag rather than "every toned segment gets
-   * one", because every segment has a tone and a row of lights is the opposite
-   * of a bar you can read at a glance.
-   */
-  pip?: boolean;
-  mono?: boolean;
 }
 
 /**
@@ -372,43 +352,6 @@ export function statusSegments(facts: StatusFacts): StatusSegment[] {
   */
   if (facts.sync !== undefined) segments.push(...syncSegments(facts.sync));
 
-  /*
-    The note's key, at the leading edge and before everything else.
-
-    **The bar had no path, and that is what made it a row of numbers.** The
-    breadcrumb above the note names the folders and the note's own title; what
-    neither says is the key this note actually has in the bucket — which is the
-    thing a person types into another client, pastes into an agent's tool call,
-    or checks when two notes have the same title in two folders. The whole
-    product is that the file is real and portable, and the one surface that
-    never moves is where its name belongs.
-
-    Leading, like `connection`, and for the opposite reason: this one is what
-    the rest of the bar is *about*, so it reads as a subject with the facts
-    after it rather than as one more fact among them.
-  */
-  if (editor.path !== null) {
-    /*
-      Contained, and the one place in this file where that matters: this is a
-      key out of a bucket we do not own, drawn at the leading edge of a row
-      whose other segments are Context's own words. An override in a filename
-      would reverse the sync claim, the word count and the storage label that
-      follow it.
-
-      `isolateForDisplay` adds nothing to a key with nothing hostile in it, so
-      the bar's whole purpose — a real key somebody copies into another client
-      — is untouched for every ordinary note. A key that DOES carry a format
-      character copies with its container, which is the honest cost and is
-      smaller than the misread it prevents.
-    */
-    segments.push({
-      id: "path",
-      text: isolateForDisplay(editor.path),
-      tone: "quiet",
-      mono: true,
-    });
-  }
-
   // Counts describe an open note. With nothing open they would be zeroes about
   // no file.
   if (editor.path !== null) {
@@ -416,6 +359,13 @@ export function statusSegments(facts: StatusFacts): StatusSegment[] {
       id: "words",
       text: plural(countWords(editor.draft), "word", "words"),
       tone: "quiet",
+      /*
+        The note's key rides here as the tooltip and the accessible name, not as
+        a drawn segment: the bar is prose now, and the key is what a person
+        copies into another client, which the tooltip and screen reader still
+        reach. `isolateForDisplay` is unchanged, so a hostile key stays contained.
+      */
+      detail: isolateForDisplay(editor.path),
     });
     /*
       NO CHARACTER COUNT.
@@ -483,9 +433,6 @@ export function statusSegments(facts: StatusFacts): StatusSegment[] {
       id: "storage",
       text: facts.storageLabel,
       tone: "quiet",
-      // The one health claim in the bar, and the only segment with a pip. See
-      // `StatusBarSegment.pip`.
-      pip: true,
       detail: "Your notes live in this bucket, which you own. Context is a tenant in it.",
     });
   }

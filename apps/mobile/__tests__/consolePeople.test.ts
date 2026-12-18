@@ -167,8 +167,8 @@ describe("render", () => {
     expect(html).toContain('<option value="waiting" >Waiting (1)</option>');
     expect(html).toContain('<select class="search" style="max-width:190px" data-act="cf" aria-label="Came from">');
     expect(html).toContain('<option value="all" selected>Came from anywhere</option>');
-    expect(html).toContain('<button class="ghost" aria-pressed="false" data-act="answered" style="">Answered the question</button>');
-    expect(html).toContain('<button class="ghost" aria-pressed="false" data-act="toldf" data-v="no" style="">Never told they\'re in</button>');
+    expect(html).toContain('<button class="tgw" aria-pressed="false" data-act="answered">Answered the question</button>');
+    expect(html).toContain('<button class="tgw" aria-pressed="false" data-act="toldf" data-v="no">Never told they\'re in</button>');
     expect(html).toContain('<button class="primary" data-act="addppl">Add people</button>');
   });
 
@@ -306,7 +306,7 @@ describe("props", () => {
     const html = props(data(), "i_pending") ?? "";
     // The artifact names the inviter: their name when they have an account here.
     expect(html).toContain("Invited by <b>Maya Lindqvist</b> on Nov 12");
-    expect(html).toContain("Not used yet");
+    expect(html).toContain("Waiting on them to join");
   });
 
   it("escapes a name with markup in the side panel", () => {

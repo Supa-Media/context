@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
@@ -23,6 +24,7 @@ import { ThreadState } from "../../../mailPage/ThreadState";
 import { stateWords } from "../../../mailPage/threads";
 import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "./areaMail";
 import { cardSlug } from "./seat";
+import { positionWords } from "../../../mailPage/positionNames";
 
 /** Threads the panel lists before "Show more" (a 300-point panel; the area's full list is in Agent Mail). */
 export const THREAD_ROWS = 5;
@@ -101,7 +103,7 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
     return [...waiting, ...rest].filter(recent);
   }, [threads]);
   const [shown, setShown] = useState(THREAD_ROWS);
-  const name = (mailName: string) => (tools.me !== undefined && cardSlug(mailName) === cardSlug(tools.me) ? "you" : mailName);
+  const name = (mailName: string) => (tools.me !== undefined && cardSlug(mailName) === cardSlug(tools.me) ? "you" : (positionWords(mailName) ?? mailName));
 
   return (
     <View style={styles.mail} testID="area-panel-mail">
@@ -147,9 +149,7 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
             style={[styles.input, fieldFont]}
             testID="area-panel-mail-input"
           />
-          <Pressable role="button" onPress={() => void start()} style={styles.send} testID="area-panel-mail-send">
-            <Text variant="treeMeta" style={styles.sendWord}>Send</Text>
-          </Pressable>
+          <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void start()} testID="area-panel-mail-send" />
         </View>
       ) : null}
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
@@ -167,7 +167,5 @@ const makeStyles = (colors: Colors) =>
     threadText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     write: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x1 },
     input: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.body, color: colors.text, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    send: { paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    sendWord: { color: colors.surface, fontWeight: "600" },
     problem: { color: colors.critText },
   });

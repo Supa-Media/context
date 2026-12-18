@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { StyleSheet } from "react-native";
 import type { CastPaceName } from "@context/shared";
 import { Icon } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
-import { PressRow } from "../design/components/PressRow";
-import { radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { anchorFromEvent } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
+import { Button } from "../design/components/Button";
+import { useColors } from "../design/theme";
 import type { StudioFrameId } from "./studioFrames";
 import { studioMoreChoice, studioMoreItems, type StudioMoreId } from "./studioMore";
 
 /**
  * The narrow header's "more" button and its menu: the app's own `Menu` (a
- * sheet on a phone), opened from a button drawn like the frame switch's.
+ * sheet on a phone), opened from the shared quiet icon button.
  * `studioMore.ts` says what it offers.
  */
 export function StudioMoreMenu({
@@ -30,8 +30,7 @@ export function StudioMoreMenu({
   onSounds: () => void;
 }) {
   const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const select = (id: StudioMoreId) => {
     const choice = studioMoreChoice(id);
     if (choice?.kind === "sounds") onSounds();
@@ -40,25 +39,17 @@ export function StudioMoreMenu({
   };
   return (
     <>
-      <PressRow
-        accessibilityLabel="Frame, pace and sounds"
-        ariaHasPopup="menu"
-        ariaExpanded={anchor !== null}
-        onPress={(event) =>
-          setAnchor({
-            x: event.nativeEvent.pageX ?? 0,
-            y: event.nativeEvent.pageY ?? 0,
-          })
-        }
-        radius={radii.lg}
-        style={[styles.button, anchor !== null || soundsOpen ? styles.on : null]}
-        hoverStyle={styles.on}
-        // 38 drawn like the frame buttons beside it; the target is 44.
-        hitSlop={3}
+      {/* The quiet icon button the mock draws: no fill at rest, a tint on hover (UI guide, 3-components). */}
+      <Button
+        kind="icon"
+        size="md"
+        label="Frame, pace and sounds"
+        hasPopup="menu"
+        expanded={anchor !== null || soundsOpen}
+        onPress={(event) => setAnchor(anchorFromEvent(event) ?? { x: 0, y: 0 })}
+        icon={({ size, color }) => <Icon name="more" size={size} color={anchor !== null || soundsOpen ? colors.text : color} />}
         testID="studio-more"
-      >
-        <Icon name="more" size={18} color={anchor !== null || soundsOpen ? colors.text : colors.muted} />
-      </PressRow>
+      />
       {anchor !== null ? (
         <Menu<StudioMoreId>
           anchor={anchor}
@@ -71,17 +62,3 @@ export function StudioMoreMenu({
     </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    // The frame switch's own button, as a square: same height, fill and radius.
-    button: {
-      alignItems: "center",
-      justifyContent: "center",
-      width: 38,
-      height: 38,
-      borderRadius: radii.lg,
-      backgroundColor: colors.chipFill,
-    },
-    on: { backgroundColor: colors.rowSelected },
-  });

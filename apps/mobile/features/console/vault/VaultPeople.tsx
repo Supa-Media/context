@@ -10,15 +10,20 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { TextField } from "../../design/components/Input";
+import { Menu } from "../../design/components/Menu";
+import { useMenuAnchor } from "../../design/components/menuAnchor";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import type { MenuItem } from "../files/menuItem";
 import { AgentFace } from "../map/live/ui/ActorFace";
-import { Segmented } from "../../vault/Segmented";
+import { PersonFace } from "../faces/PersonFace";
+import { ViewSwitch } from "../../design/components/ViewSwitch";
 import {
   LEVEL_OPTIONS,
   LEVEL_QUESTION,
@@ -84,7 +89,7 @@ export function VaultPeople({
           <Text variant="rowTitle">{client.name ?? "An AI"}</Text>
           {` · ${vaultClientLine(client, entry.proxy?.uses, now)}`}
         </Text>
-        <CutButton label="Cut off" disabled={busy} testID={`vault-cut-${client.by ?? "you"}-${client.id}`} onPress={() => onCutOff(client.id, client.by)} />
+        <CutButton label="Cut off" disabled={busy} style={{ alignSelf: "center" }} testID={`vault-cut-${client.by ?? "you"}-${client.id}`} onPress={() => onCutOff(client.id, client.by)} />
       </View>
     ));
 
@@ -94,7 +99,10 @@ export function VaultPeople({
       {rows.map((row, index) => (
         <View key={row.to} style={styles.person} testID={`vault-person-${row.to}`}>
           <View style={styles.personRow}>
-            <Face name={row.kind === "everyone" ? choices?.workspace.handle ?? "*" : row.isYou ? row.handle ?? row.name : row.name} square={row.kind !== "person"} />
+            <Face
+              name={row.kind === "everyone" ? (choices?.workspace.handle ?? "*") : row.isYou ? (row.handle ?? row.name) : row.name}
+              square={row.kind !== "person"}
+            />
             <View style={styles.who}>
               <Text variant="rowTitle" numberOfLines={1}>
                 {row.isYou ? "You" : row.name}
@@ -106,7 +114,7 @@ export function VaultPeople({
             {index === 0 || confirming === row.to ? null : (
               <View style={styles.controls}>
                 <LevelMenu row={row} busy={busy} onChange={(next) => void onGive(row.to, next)} />
-                <CutButton label="Remove" disabled={busy} testID={`vault-take-${row.to}`} onPress={() => setConfirming(row.to)} />
+                <CutButton label="Remove" disabled={busy} style={{ alignSelf: "center" }} testID={`vault-take-${row.to}`} onPress={() => setConfirming(row.to)} />
               </View>
             )}
           </View>
@@ -191,7 +199,7 @@ export function VaultPeople({
       ) : (
         <View style={styles.give}>
           <Text variant="rowTitle">{LEVEL_QUESTION}</Text>
-          <Segmented label={LEVEL_QUESTION} options={LEVEL_OPTIONS} value={level} onChange={setLevel} disabled={busy} testID="vault-give-level" />
+          <ViewSwitch role="radiogroup" label={LEVEL_QUESTION} options={LEVEL_OPTIONS} value={level} onChange={setLevel} disabled={busy} testID="vault-give-level" />
           <Text variant="rowSub" style={styles.levelHint} testID="vault-give-level-hint">
             {levelHint(level, entry.type)}
           </Text>
@@ -211,7 +219,7 @@ export function VaultPeople({
               containerStyle={styles.flex}
               testID="vault-give-input"
             />
-            <Button label="Share" variant={picked ? "dialogPrimary" : "dialog"} disabled={busy || picked === null} onPress={() => void give()} testID="vault-give" />
+            <Button label="Share" variant={picked ? "dialogPrimary" : "dialog"} disabled={busy || picked === null} style={{ alignSelf: "center" }} onPress={() => void give()} testID="vault-give" />
           </View>
           {suggestions.length > 0 ? (
             <View style={styles.list} testID="vault-give-suggestions">
@@ -247,41 +255,52 @@ export function VaultPeople({
   );
 }
 
-/** "Use only ▾": opens the two choices in place. */
+/**
+ * "Use only ▾": the trigger stays where it is, and the two choices open from it
+ * in the shared `Menu` (UI guide 3-components, "Menu") rather than in place.
+ */
 function LevelMenu({ row, busy, onChange }: { row: VaultShareRow; busy: boolean; onChange: (level: VaultLevel) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const [open, setOpen] = useState(false);
-  if (open) {
-    return (
-      <View style={styles.levels}>
-        {LEVEL_OPTIONS.map((option) => (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: option.value === row.level }}
-            disabled={busy}
-            onPress={() => {
-              setOpen(false);
-              if (option.value !== row.level) onChange(option.value);
-            }}
-            style={[styles.level, option.value === row.level && styles.levelOn]}
-            testID={`vault-level-${row.to}-${option.value}`}
-          >
-            <Text variant="mini">{levelLabel(option.value)}</Text>
-          </Pressable>
-        ))}
-      </View>
-    );
-  }
+  const trigger = useMenuAnchor();
+  const [at, setAt] = useState<Anchor | null>(null);
+  const items: MenuItem<VaultLevel>[] = LEVEL_OPTIONS.map((option) => ({
+    id: option.value,
+    label: levelLabel(option.value),
+    checked: option.value === row.level,
+    testID: `vault-level-${row.to}-${option.value}`,
+  }));
   return (
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => setOpen(true)} style={styles.level} testID={`vault-level-${row.to}`}>
-      <Text variant="mini">{levelLabel(row.level)} ▾</Text>
-    </Pressable>
+    <>
+      <Pressable
+        ref={trigger.ref}
+        accessibilityRole="button"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        disabled={busy}
+        onPress={() => trigger.measure(setAt)}
+        style={styles.level}
+        testID={`vault-level-${row.to}`}
+      >
+        <Text variant="mini">{levelLabel(row.level)} ▾</Text>
+      </Pressable>
+      {at === null ? null : (
+        <Menu
+          items={items}
+          anchor={at}
+          onSelect={(next) => {
+            if (next !== row.level) onChange(next);
+          }}
+          onDismiss={() => setAt(null)}
+        />
+      )}
+    </>
   );
 }
 
+/** A person is their face (`PersonFace`: photo, workspace icon, else the Supa mark); a group or everyone keeps its square. */
 function Face({ name, square = false }: { name: string; square?: boolean }) {
   const styles = useThemedStyles(makeStyles);
+  if (!square) return <PersonFace name={name} size={28} />;
   return (
     <View style={[styles.face, square && styles.faceSquare]}>
       <Text variant="mini" style={[styles.faceText, square && styles.faceSquareText]}>
@@ -292,22 +311,8 @@ function Face({ name, square = false }: { name: string; square?: boolean }) {
 }
 
 /** The board's Cut off and Remove: red words in a red outline, quieter than a filled button. */
-export function CutButton({ label, disabled, testID, onPress }: { label: string; disabled: boolean; testID: string; onPress: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.cut, pressed && styles.cutPressed, disabled && styles.cutDisabled]}
-      testID={testID}
-    >
-      <Text variant="mini" style={styles.cutText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+export function CutButton({ label, disabled, testID, style, onPress }: { label: string; disabled: boolean; testID: string; style?: ViewStyle; onPress: () => void }) {
+  return <Button kind="quiet" size="md" label={label} disabled={disabled} style={style} testID={testID} onPress={onPress} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -332,7 +337,6 @@ const makeStyles = (colors: Colors) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
     },
-    levelOn: { borderColor: colors.text, borderWidth: 1 },
     face: { width: 36, height: 36, borderRadius: radii.tile, backgroundColor: colors.chipFill, alignItems: "center", justifyContent: "center" },
     faceSquare: { borderRadius: radii.md, backgroundColor: colors.text },
     faceText: { color: colors.muted, fontWeight: "700" },
@@ -351,9 +355,5 @@ const makeStyles = (colors: Colors) =>
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     pressed: { backgroundColor: colors.rowSelected },
     foot: { paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-    cut: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radii.md, borderWidth: 1, borderColor: colors.critBorder },
-    cutPressed: { backgroundColor: colors.critWash },
-    cutDisabled: { opacity: 0.5 },
-    cutText: { color: colors.critText, fontWeight: "600" },
     flex: { flex: 1, minWidth: 0 },
   });

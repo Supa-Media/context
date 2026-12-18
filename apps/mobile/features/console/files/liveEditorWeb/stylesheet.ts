@@ -5,7 +5,7 @@ import { setMockTheme, themeOfGround } from "../mockFrame/host";
 import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
-import { fonts, layout } from "../../../design/tokens";
+import { fonts, layout, touchType } from "../../../design/tokens";
 import type { Colors } from "../../../design/theme";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
@@ -86,11 +86,13 @@ function adoptStyles(doc: Adopting, css: string): boolean {
 
 /** The rules, for whichever of the two ways `ensureStyles` applies them. */
 export function liveEditorCss(colors: Colors): string {
+  const dark = themeOfGround(colors.ground) === "dark";
   return `
 .cm-lp-root {
   --lp-heading: ${colors.text};
   --lp-muted: ${colors.text2};
-  --lp-link: ${colors.codeKey};
+  --lp-link: ${colors.noteLink};
+  --lp-missing: ${dark ? 0.75 : 0.55};
   --lp-code-bg: ${colors.well};
   --lp-mark: ${colors.markWash};
   --lp-tag: ${colors.text};
@@ -153,7 +155,7 @@ export function liveEditorCss(colors: Colors): string {
     this names the surface behind it rather than painting one. The checkbox's
     tick is cut out of the filled box in this colour.
   */
-  --lp-bg: ${colors.surface};
+  --lp-bg: ${colors.noteSheet};
   /*
     The face the rendered blocks are set in — a form's fields, a table's cells.
     Not the scroller's own font-family, which is set directly below: that one
@@ -202,7 +204,7 @@ export function liveEditorCss(colors: Colors): string {
     level at another.
   */
   font-size: ${layout.noteFontSize}px;
-  line-height: 1.75;
+  line-height: 24px;
   padding: 14px ${layout.notePadX}px;
   overflow: auto;
 }
@@ -281,17 +283,8 @@ export function liveEditorCss(colors: Colors): string {
     which is the same sentence in the same two colours.
   */
   .cm-lp-root { --lp-content: ${colors.text}; }
-  /*
-    Headings in the interface face on a phone, as boards 2 and 3 of the phone
-    Inbox review draw them (Dev2, 2026-10-17: EXACTLY like the mockups); the
-    prose under them stays in the reading face. The phone's own web view is
-    already all system sans, so the two phone surfaces now agree.
-  */
-  .cm-lp-root .cm-lp-h1, .cm-lp-root .cm-lp-h2, .cm-lp-root .cm-lp-h3,
-  .cm-lp-root .cm-lp-h4, .cm-lp-root .cm-lp-h5, .cm-lp-root .cm-lp-h6 {
-    font-family: ${fonts.body};
-  }
-  .cm-lp-root .cm-lp-h1 { font-weight: 700; letter-spacing: -0.01em; }
+  /* The phone's title: 28, against 32 on a pointer (livePreview.ts). */
+  .cm-lp-root .cm-lp-h1 { font-size: ${touchType.noteTitle}px; }
 }
 /*
   The line under a note's title (titleLine.ts): the Text "error" variant's

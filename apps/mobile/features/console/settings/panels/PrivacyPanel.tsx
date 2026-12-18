@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { PressRow } from "../../../design/components/Button";
-import { Card, Row } from "../../../design/components/Card";
+import { StatusWords } from "../../../design/components/StatusWords";
+import { Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { Icon } from "../../../design/components/Icon";
-import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { radii } from "../../../design/tokens";
@@ -208,7 +208,7 @@ export function PrivacyPanel({ data }: { data: ConsoleData }) {
         Who sees each folder
       </Text>
 
-      <Card>
+      <View>
         {root.state === "loading" ? (
           <Text variant="rowSub" role="status">
             Reading this workspace&apos;s rules…
@@ -247,7 +247,7 @@ export function PrivacyPanel({ data }: { data: ConsoleData }) {
             ) : null}
           </>
         )}
-      </Card>
+      </View>
 
       <Text variant="foot" style={styles.foot}>
         Nothing here is public.{" "}
@@ -359,7 +359,8 @@ function Choice({
 function VisibilityPill({ visibility }: { visibility: Visibility }) {
   const colors = useColors();
   return (
-    <Pill
+    <StatusWords
+      tone="quiet"
       leading={
         <Icon
           name={visibility === "team" ? "lockOpen" : "lock"}
@@ -369,7 +370,7 @@ function VisibilityPill({ visibility }: { visibility: Visibility }) {
       }
     >
       {visibilityWord(visibility)}
-    </Pill>
+    </StatusWords>
   );
 }
 

@@ -21,8 +21,8 @@ name: Test account mail
 
 on:
   schedule:
-    # Every four hours, at :17 to stay off the top of the hour.
-    - cron: "17 */4 * * *"
+    # Once a day at 10:17 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was every four hours.
+    - cron: "17 10 * * *"
   workflow_dispatch:
 
 permissions:

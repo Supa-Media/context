@@ -105,6 +105,10 @@ function sources(dir: string): string[] {
     // The Tex dashboard's sheet (tex.lc/admin), the same arrangement for one
     // light-only staff page; it keeps the retired defaults out on its own.
     if (full.endsWith(join("design", "tokens", "texDashboardColors.ts"))) return [];
+    // The live office's art (walls, floors, furniture, figures): a picture of a
+    // place, light in both schemes like `appSurface`; every interface colour on
+    // it still comes from the palette (Dec 16, 2026).
+    if (full.endsWith(join("design", "tokens", "officeColors.ts"))) return [];
     return /\.tsx?$/.test(entry.name) ? [full] : [];
   });
 }

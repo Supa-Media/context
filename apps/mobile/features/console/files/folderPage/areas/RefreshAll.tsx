@@ -5,9 +5,10 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMailIO } from "../../../mailPage/useMailIO";
 import type { ListNote } from "../../listBlock/model";
@@ -63,18 +64,16 @@ export function RefreshAllButton(props: RefreshAllProps) {
       ) : (
         <View style={styles.grow} />
       )}
-      <Pressable
+      <Button
+        label={running ? "Sending…" : "Refresh all"}
+        kind="quiet"
+        size="sm"
+        style={{ alignSelf: "center" }}
         onPress={() => void run()}
         disabled={running}
-        accessibilityRole="button"
         accessibilityLabel="Ask every bot here to refresh its setup, name and logo"
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.button, hovered && styles.hover, running && styles.dim]}
         testID="bots-refresh-all"
-      >
-        <Text variant="treeMeta" style={styles.word}>
-          {running ? "Sending…" : "Refresh all"}
-        </Text>
-      </Pressable>
+      />
     </View>
   );
 }
@@ -94,8 +93,4 @@ const makeStyles = (colors: Colors) =>
     bar: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     grow: { flexGrow: 1, flexShrink: 1 },
     muted: { color: colors.muted },
-    button: { paddingVertical: space.x1, paddingHorizontal: space.x3, borderRadius: radii.control, borderWidth: 1, borderColor: colors.line },
-    hover: { backgroundColor: colors.chipFill },
-    dim: { opacity: 0.6 },
-    word: { fontWeight: "600" },
   });

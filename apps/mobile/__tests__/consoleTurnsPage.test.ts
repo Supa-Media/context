@@ -156,16 +156,17 @@ describe("Turns page", () => {
     expect(unknown).toContain('<div class="l">Answered 1:1 texts</div><div class="v ">—</div>');
   });
 
-  it("draws a recent row with its pill, time and escaped name", () => {
+  it("draws a recent row with its status words, time and escaped name", () => {
     const html = render(fixture());
     // Two minutes ago is yesterday just after midnight, when the row shows the date too (`whenOf`).
     expect(html).toContain(`<td>${whenOf(answered.at)}</td>`);
     expect(whenOf(answered.at)).toContain(hm(answered.at));
     expect(html).toContain("Maya &lt;b&gt;L&lt;/b&gt;");
     expect(html).not.toContain("<b>L</b>");
-    expect(html).toContain('<span class="pill ok">Answered</span>');
-    expect(html).toContain('<span class="pill warn">Ran out of steps</span>');
-    expect(html).toContain('<span class="pill bad">Failed</span>');
+    // Status words: the tone is the class on `stw`, the words sit in `.w`, behind the guide's mark.
+    expect(html).toMatch(/<span class="stw ok"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">Answered<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw warn"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">Ran out of steps<\/span><\/span>/);
+    expect(html).toMatch(/<span class="stw bad"><svg class="mk mk-marker"[\s\S]*?<\/svg><span class="w">Failed<\/span><\/span>/);
     expect(html).toContain(`<td>${whenOf(failed.at)}</td>`);
     expect(whenOf(failed.at)).toMatch(/^[A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}$/);
     expect(html).toContain('<td class="r">4.2 s</td>');

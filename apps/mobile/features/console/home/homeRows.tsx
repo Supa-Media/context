@@ -31,7 +31,7 @@ export function Section({ label, children }: { label: string; children: ReactNod
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
-      <Text variant="eyebrow" style={styles.sectionLabel} accessibilityRole="header">
+      <Text variant="sectionHead" style={styles.sectionLabel} accessibilityRole="header">
         {label}
       </Text>
       {children}
@@ -41,15 +41,15 @@ export function Section({ label, children }: { label: string; children: ReactNod
 
 export function Card({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  // Flattened, so a list of rows and a last line after it are ruled alike.
+  // Flat (Sayo's mock): no fill, no radius; every row carries a hairline under it.
   const rows = Children.toArray(children);
   return (
-    <View style={styles.card}>
+    <View>
       {rows.map((child, index) => (
         <Fragment key={index}>
-          {/* Edge to edge, as the boards draw every list on the phone's top pages. */}
-          {index === 0 ? null : <View style={styles.rule} />}
           {child}
+          {/* Edge to edge, as the boards draw every list on the phone's top pages. */}
+          <View style={styles.rule} />
         </Fragment>
       ))}
     </View>
@@ -267,8 +267,7 @@ const makeStyles = (colors: Colors) =>
       color: colors.text,
       flexShrink: 1,
     },
-    card: { backgroundColor: colors.cardSurface, borderRadius: radii.sheet, overflow: "hidden" },
-    rule: { height: 1, backgroundColor: colors.line },
+    rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
     row: {
       flexDirection: "row",
       alignItems: "center",

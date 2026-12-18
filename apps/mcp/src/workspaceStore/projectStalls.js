@@ -23,7 +23,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
-import { ownedProjects } from "./ownedProjects.js";
+import { assigneeOf, ownedProjects } from "./ownedProjects.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName } = botFolders;
@@ -73,6 +73,18 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
     if (typeof path !== "string" || typeof root !== "string" || root === "" || !path.startsWith(`${root}/`)) return false;
     const rest = path.slice(root.length + 1).split("/");
     return rest.length === 2 && rest[1] === "about.md" && rest[0] !== "backlog";
+  }
+
+  /**
+   * The owned-project list also counts projects under projects/backlog/ (Linus, 2026-12-17, SUPA-250: tex-old-picture-replies
+   * sat "in progress" in the backlog and never showed as owned work). Stall alerts keep skipping the backlog.
+   */
+  function isOwnedProjectAbout(path, root) {
+    if (isProjectAbout(path, root)) return true;
+    if (typeof path !== "string" || typeof root !== "string" || root === "" || !path.startsWith(root + "/")) return false;
+    const rest = path.slice(root.length + 1).split("/");
+    if (rest[0] !== "backlog" || rest.at(-1) !== "about.md") return false;
+    return (rest.length === 3 || rest.length === 4) && rest.slice(1, -1).every((part) => part !== "" && !part.startsWith("_"));
   }
 
   const textOf = (noteId) => {
@@ -267,7 +279,7 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       if (root === null || typeof rows?.filesUnder !== "function") return [];
       const mail = mailJoinName(bot);
       if (mail === "") return [];
-      const listed = rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root));
+      const listed = rows.filesUnder(`${root}/`).filter((row) => isOwnedProjectAbout(row.path, root));
       // Counts only: how many project notes were read and how many are this bot's, for the check-in's own health.
       const owned = ownedProjects(
         {
@@ -285,6 +297,26 @@ export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees
       );
       console.log(JSON.stringify({ event: "owned_projects", bot: mail, root, projects: listed.length, owned: owned.length }));
       return owned;
+    },
+    /**
+     * The one holder of the project a note (a lifecycle sheet) sits in, as `bot` reads it: `{assignee, holds}`, or null
+     * when the project has no `assignee:` line (`ownedProjects.js` One holder). The nearest `about.md` up the tree, below
+     * the projects root, is the project.
+     */
+    holder(bot, path) {
+      const root = projectsRoot();
+      if (root === null || typeof path !== "string" || !path.startsWith(`${root}/`)) return null;
+      const mail = mailJoinName(bot);
+      if (mail === "") return null;
+      const parts = path.slice(root.length + 1).split("/").slice(0, -1);
+      for (let depth = parts.length; depth > 0; depth--) {
+        const props = propsAt(`${root}/${parts.slice(0, depth).join("/")}/about.md`);
+        if (props === null) continue;
+        const assignee = assigneeOf(props);
+        if (assignee === null) return null;
+        return { assignee, holds: (botMail(assignee) ?? mailJoinName(assignee)) === mail };
+      }
+      return null;
     },
     /** Read the projects now: alerts and escalations due are sent. */
     run(at = now()) {

@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "@context/convex/_generated/api";
+import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useCopy } from "../../../design/useCopy";
 import { useColors, type Colors } from "../../../design/theme";
-import { fonts, pointerType, settingsHomeType } from "../../../design/tokens";
+import { fonts, pointerType, space } from "../../../design/tokens";
+import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { PageTitle } from "../panels/FlatRows";
 import { atName } from "../../format";
 import { useWorkspaceIcons } from "../../useWorkspaceIcons";
 import { WorkspaceMark } from "../../WorkspaceMark";
@@ -34,6 +37,8 @@ export interface HomeColors {
   hair: string;
   buttonLine: string;
   blue: string;
+  /** The highlighter behind the workspace you are in: `hereWash`, the guide's own blue (section 4). */
+  highlight: string;
   danger: string;
   dangerWash: string;
   tiles: Record<"peach" | "sage" | "butter" | "lilac" | "sky" | "tint", string>;
@@ -51,6 +56,7 @@ function homeColorsFor(c: Colors): HomeColors {
       hair: c.line,
       buttonLine: c.lineStrong,
       blue: c.accentText,
+      highlight: c.hereWash,
       danger: c.critText,
       dangerWash: c.critWash,
       tiles: { peach: c.warnWash, sage: c.okWash, butter: c.markWash, lilac: c.sharedWash, sky: c.hintWash, tint: c.chipFill },
@@ -105,9 +111,7 @@ export function SettingsHome({
       {live && current !== null ? <LiveRowValueSource workspaceId={current.id} onValues={onValues} /> : null}
       {live ? <TexLineSource onLine={setTexLine} /> : null}
       <View style={styles.page}>
-        <Text role="heading" aria-level={1} style={styles.h1} testID="settings-home-title">
-          Settings
-        </Text>
+        <PageTitle testID="settings-home-title">Settings</PageTitle>
         {home.map((section) => (
           <Section
             key={section.id}
@@ -237,12 +241,20 @@ function WorkspacePicker({
               >
                 <WorkspaceMark label={atName(context.slug)} tone={context.status} icon={iconFor(context)} />
                 <View style={styles.grow}>
-                  <Text style={styles.title} numberOfLines={1}>
-                    {atName(context.slug)}
-                  </Text>
+                  {/* The workspace you are in has a highlighter swipe behind its name, not a check (UI guide, section 4). */}
+                  <SketchBox
+                    look={here ? "marker" : null}
+                    color={c.highlight}
+                    opaque
+                    seed={`workspace-here:${context.slug}`}
+                    style={styles.markBox}
+                  >
+                    <Text style={styles.title} numberOfLines={1}>
+                      {atName(context.slug)}
+                    </Text>
+                  </SketchBox>
                   <Text style={styles.line}>{workspaceCaption(context)}</Text>
                 </View>
-                {here ? <Icon name="check" size={14} color={c.text} /> : null}
               </Pressable>
             );
           })}
@@ -286,7 +298,7 @@ function Row({
         </View>
       ) : row.icon !== undefined ? (
         <View style={styles.mark} aria-hidden>
-          <Icon name={row.icon} size={18} color={c.text} />
+          <Icon name={row.icon} size={18} color={c.muted} />
         </View>
       ) : null}
       <View style={styles.grow}>
@@ -332,6 +344,14 @@ function RowAction({
   const action = row.action;
   switch (action.kind) {
     case "open":
+      /* A link is words in the link blue, no box: Writing and Messages backup (UI guide, section 3). */
+      if (action.link === true) {
+        return (
+          <Text style={styles.link} testID={`settings-action-${row.id}`}>
+            {action.label}
+          </Text>
+        );
+      }
       /* The whole row is the button; its label is drawn as one, never a button inside a button. */
       return (
         <View style={[styles.button, action.danger ? styles.buttonDanger : null]} testID={`settings-action-${row.id}`}>
@@ -351,30 +371,8 @@ function RowAction({
   }
 }
 
-function HomeButton({
-  label,
-  onPress,
-  danger = false,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-  testID?: string;
-}) {
-  const c = useHomeColors();
-  const styles = makeStyles(c);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[styles.button, danger ? styles.buttonDanger : null]}
-      testID={testID}
-    >
-      <Text style={[styles.buttonLabel, danger ? styles.buttonLabelDanger : null]}>{label}</Text>
-    </Pressable>
-  );
+function HomeButton({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return <Button kind="quiet" size="md" label={label} style={{ alignSelf: "center" }} onPress={onPress} testID={testID} />;
 }
 
 function CopyButton({ text, label, testID }: { text: string; label: string; testID?: string }) {
@@ -408,10 +406,11 @@ function makeStyles(c: HomeColors) {
 function build(c: HomeColors) {
   return StyleSheet.create({
     scroll: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 72 },
-    page: { width: "100%", maxWidth: 600, alignSelf: "center", gap: 44 },
-    h1: { fontFamily: fonts.body, fontSize: settingsHomeType.heading, lineHeight: 28, fontWeight: "600", color: c.text, marginBottom: -20 },
-    section: { gap: 4 },
-    h2: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 24, fontWeight: "600", color: c.text, marginBottom: 2 },
+    /* One 600 column; groups are 24 apart (UI guide, section 4). */
+    page: { width: "100%", maxWidth: 600, alignSelf: "center", gap: space.x6 },
+    section: { gap: space.x1 },
+    /* Sentence case, small, muted and semibold: a group's name, not a heading that shouts. */
+    h2: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: c.muted, marginBottom: 2 },
     pick: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, alignSelf: "flex-start" },
     pickName: { flexDirection: "row", alignItems: "center", gap: 6 },
     pickLabel: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 22, fontWeight: "600", color: c.text },
@@ -426,20 +425,24 @@ function build(c: HomeColors) {
     option: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: radii.sm },
     row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, minHeight: 56 },
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hair },
-    mark: { width: 20, alignItems: "center" },
+    mark: { width: 18, alignItems: "center" },
+    markBox: { alignSelf: "flex-start", paddingHorizontal: 2 },
     tile: { width: 26, height: 26, borderRadius: radii.sm, alignItems: "center", justifyContent: "center", marginHorizontal: -3 },
     tileRound: { width: 34, height: 34, borderRadius: 17, marginHorizontal: -7 },
     tileLetter: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: c.tileInk },
     grow: { flex: 1, minWidth: 0, gap: 2 },
     title: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: c.text },
     line: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: c.muted },
+    /* The quiet button: a 1px outline, 10 corners, 28 tall (UI guide, section 3). */
     button: {
+      height: 28,
+      justifyContent: "center",
       borderWidth: 1,
       borderColor: c.buttonLine,
-      borderRadius: radii.sm,
-      paddingVertical: 6,
+      borderRadius: radii.control,
       paddingHorizontal: 12,
     },
+    link: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: c.blue },
     buttonDanger: { borderColor: "transparent", backgroundColor: c.dangerWash },
     buttonLabel: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 17, fontWeight: "500", color: c.text },
     buttonLabelDanger: { color: c.danger },

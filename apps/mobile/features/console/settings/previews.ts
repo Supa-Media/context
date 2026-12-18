@@ -63,6 +63,7 @@ export function settingsPreview(
 
     // The apps say their own state on the page; a count here would need the query this list does not run.
     case "texApps":
+    case "organization":
     case "texHabits":
       return null;
 

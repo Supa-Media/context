@@ -46,8 +46,10 @@ import { NOTE_VISIBILITY_PATH } from "../src/live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH } from "../src/live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH } from "../src/live/projectListRoute.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
+import { TREE_MANIFEST_PATH } from "../src/live/treeManifestRoute.js";
 import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
 import { METRICS_PATH } from "../src/live/metricsRoute.js";
+import { SEAT_PATH } from "../src/live/seatRoute.js";
 
 /** Every route set `http/route.js` dispatches on by exact path, by name. */
 const ROUTE_SETS = {
@@ -84,8 +86,10 @@ const ROUTE_SETS = {
   FOLDER_NOTES_PATH: [FOLDER_NOTES_PATH],
   PROJECT_LIST_PATH: [PROJECT_LIST_PATH],
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
+  TREE_MANIFEST_PATH: [TREE_MANIFEST_PATH],
   MAIL_NOTES_PATH: [MAIL_NOTES_PATH],
   METRICS_PATH: [METRICS_PATH],
+  SEAT_PATH: [SEAT_PATH],
   GRANT_PATHS,
   // Exact paths `route.js` names inline.
   INLINE: ["/mcp", "/mcp/chatgpt", "/mcp/chatgpt/v2", "/inbox", "/agent", "/presence", "/collaboration", "/agent-activity", "/approvals"],

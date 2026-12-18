@@ -1,10 +1,11 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Card } from "../../../design/components/Card";
-import { Icon } from "../../../design/components/Icon";
 import { FormError } from "../../../design/components/Input";
+import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { pointerType as t } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { FaceView } from "../../faces/PersonFace";
 import { AgentIdentityFace } from "../../faces/AgentIdentityFace";
@@ -22,7 +23,6 @@ import { PanelHead } from "./PanelHead";
 import { PickMenu } from "./PickMenu";
 import { densityFor } from "../../../app/frame";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
-import { radii } from "../../../design/tokens/radii";
 
 /** The menu's key for no filter; not a name anybody can have, being empty. */
 const ANYONE = "";
@@ -92,11 +92,11 @@ export function ActivityPanel({
           />
         </View>
       ) : view.events.length === 0 ? (
-        <Card>
+        <View>
           <Text variant="rowSub">
             {view.loading ? "Loading…" : (view.readOnlyReason ?? "Nothing has happened here yet.")}
           </Text>
-        </Card>
+        </View>
       ) : (
         <>
           <View style={styles.bar}>
@@ -125,9 +125,9 @@ export function ActivityPanel({
           </View>
 
           {page.days.length === 0 ? (
-            <Card>
+            <View>
               <Text variant="rowSub">Nothing of this kind in the recent activity.</Text>
-            </Card>
+            </View>
           ) : (
             page.days.map((day) => (
               <View key={day.label}>
@@ -144,17 +144,7 @@ export function ActivityPanel({
           )}
 
           {page.hiddenRoutine > 0 || showRoutine ? (
-            <Pressable
-              role="checkbox"
-              aria-checked={showRoutine}
-              accessibilityLabel="Show routine sign-ins"
-              onPress={() => setShowRoutine((was) => !was)}
-              style={styles.routine}
-              testID="activity-show-routine"
-            >
-              <View style={[styles.box, showRoutine ? styles.boxOn : null]}>
-                {showRoutine ? <Icon name="check" size={12} color={styles.boxTick.color} /> : null}
-              </View>
+            <View style={styles.routine}>
               <Text variant="rowSub" style={styles.routineText}>
                 {showRoutine
                   ? "Show routine sign-ins"
@@ -162,7 +152,8 @@ export function ActivityPanel({
                       page.hiddenRoutineToday ? " today" : ""
                     }, all by Context keeping you signed in)`}
               </Text>
-            </Pressable>
+              <Switch style={{ alignSelf: "center" }} value={showRoutine} onValueChange={setShowRoutine} label="Show routine sign-ins" testID="activity-show-routine" />
+            </View>
           ) : null}
         </>
       )}
@@ -233,21 +224,18 @@ function ActivityRowView({ row, first }: { row: ActivityRow; first: boolean }) {
         )}
         {row.notes.length === 0 ? null : (
           <>
-            <Pressable
-              role="button"
-              aria-expanded={open}
+            <TextLink
               onPress={() => setOpen((was) => !was)}
-              style={styles.more}
+              style={[{ fontSize: t.meta }, styles.more]}
               testID={`audit-more-${row.key}`}
-            >
-              <Text variant="rowSub" style={styles.moreText}>
-                {open
+              label={
+                open
                   ? "Hide"
                   : counted
                     ? `See the ${row.notes.length} notes`
-                    : `Show all ${row.notes.length}`}
-              </Text>
-            </Pressable>
+                    : `Show all ${row.notes.length}`
+              }
+            />
             {open ? (
               <View style={styles.noteList} testID={`audit-notes-${row.key}`}>
                 {row.notes.map((name, index) => (
@@ -296,13 +284,9 @@ const makeStyles = (colors: Colors) =>
     chipText: { color: colors.text2 },
     chipTextOn: { color: colors.text, fontWeight: "600" },
     day: { marginTop: 22, marginBottom: 8 },
-    card: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.tile,
-      backgroundColor: colors.surface2,
-    },
-    row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+    /* Flat rows on the settings page (R10), not a tinted box. */
+    card: { borderBottomWidth: 1, borderBottomColor: colors.line },
+    row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12 },
     rowDivided: { borderTopWidth: 1, borderTopColor: colors.line },
     rowBody: { flex: 1, minWidth: 0 },
     sentence: { flexShrink: 1 },
@@ -311,18 +295,6 @@ const makeStyles = (colors: Colors) =>
     when: { color: colors.muted, flexShrink: 0, marginTop: 2 },
     routine: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 },
     routineText: { color: colors.text2, flexShrink: 1 },
-    box: {
-      width: 18,
-      height: 18,
-      borderRadius: 4,
-      borderWidth: 1.5,
-      borderColor: colors.muted,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    boxOn: { borderColor: colors.accent, backgroundColor: colors.accent },
-    boxTick: { color: colors.surface },
     more: { alignSelf: "flex-start", marginTop: 2 },
-    moreText: { color: colors.accent, textDecorationLine: "underline" },
     noteList: { marginTop: 6, gap: 2 },
   });

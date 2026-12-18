@@ -1,7 +1,7 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 
 import { agentPaint, spareIndexOf } from "../../agentKind";
-import { agentShown, botInitial } from "../../../../faces/botIdentity";
+import { agentShown } from "../../../../faces/botIdentity";
 import { DEFAULT_LOOK, type MapLook } from "../../look";
 import type { MapPalette } from "../palette";
 
@@ -16,7 +16,7 @@ export type Who = { id: string; kind: "person" | "agent"; name: string; bot?: st
 
 /**
  * A person's picture, or a bot's own logo (`who.kind` "agent", by `faceImages.ts` from the bot directory), or null to
- * draw the silhouette or the bot's initial.
+ * draw the silhouette (a bot too, never its initial).
  */
 export type FaceFor = (who: Who) => CanvasImageSource | null;
 
@@ -73,7 +73,7 @@ export function circle(ctx: Ctx, x: number, y: number, r: number): void {
  * A face (person) or an agent, centred on (x, y). People are a round picture
  * with a ground-coloured ring. An agent is who it is, never the app it runs
  * in (Seyi, 2026-12-03 and 2026-12-05; `faces/botIdentity.ts` `agentShown`):
- * a bot is its own logo on a rounded tile, or its initial on one until the
+ * a bot is its own logo on a rounded tile, or the faceless mark on one until the
  * logo is read; an unbound connection is its person's face, faded in a
  * dashed ring, never the person's own plain face (Seyi, 2026-12-05). The texting
  * assistant is a round teal badge with a bubble. Never a robot, and never a
@@ -141,7 +141,7 @@ function drawBot(ctx: Ctx, who: Who, name: string, x: number, y: number, scale: 
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 2;
   roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
-  ctx.fillStyle = img ? C.faceGround : botTint(name, style);
+  ctx.fillStyle = C.faceGround;
   ctx.fill();
   ctx.shadowColor = "transparent";
   if (img) {
@@ -151,11 +151,12 @@ function drawBot(ctx: Ctx, who: Who, name: string, x: number, y: number, scale: 
     ctx.drawImage(img, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2);
     ctx.restore();
   } else {
-    ctx.fillStyle = C.agent.agentGlyph;
-    ctx.font = fontOf(style, 13, 700);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    fillText(ctx, botInitial(name), 0, 1);
+    // No logo yet: the same mark a face without a picture gets (UI guide 3), never a letter on a tile.
+    ctx.save();
+    roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
+    ctx.clip();
+    silhouette(ctx, C);
+    ctx.restore();
   }
   roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
   ctx.lineWidth = 2.5;
@@ -315,10 +316,10 @@ export function drawCard(
   ctx.textBaseline = "alphabetic";
   fillText(ctx, fitText(ctx, title, w - (state === "new" ? 76 : 44)), x + 30, y + 20.5);
   if (state === "new") {
-    ctx.fillStyle = C.accent;
-    ctx.font = fontOf(style, 10, 700);
+    ctx.fillStyle = C.muted;
+    ctx.font = fontOf(style, 11, 600);
     ctx.textAlign = "right";
-    fillText(ctx, "NEW", x + w - 10, y + 20);
+    fillText(ctx, "New", x + w - 10, y + 20);
   }
 }
 

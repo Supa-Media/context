@@ -218,6 +218,27 @@ export function jobStrokes(job: DrawnJob): readonly DrawnStroke[] {
   return drawnStrokes(`job:${job}`, job, DRAWINGS[job]);
 }
 
+/**
+ * Places in the file list that are not folders of the workspace, drawn by the
+ * same hand as the job icons: Trash, the list's last row (Steve, Dec 9; the
+ * approved mock draws it Tex blue like the built-in folders).
+ */
+export type DrawnPlace = "trash";
+
+const PLACE_DRAWINGS: Readonly<Record<DrawnPlace, readonly Stroke[]>> = {
+  // A bin with its lid and handle.
+  trash: [
+    [[16, 28], [84, 28]],
+    [[39, 28], [39, 17], [61, 17], [61, 28]],
+    [[26, 28], [31, 84], [69, 84], [74, 28]],
+  ],
+};
+
+/** A place's strokes, as `jobStrokes` gives a job's. */
+export function placeStrokes(place: DrawnPlace): readonly DrawnStroke[] {
+  return drawnStrokes(`place:${place}`, place, PLACE_DRAWINGS[place]);
+}
+
 /** The SVG box every drawing is in. */
 export const JOB_ICON_VIEW_BOX = "0 0 100 100";
 

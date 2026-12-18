@@ -82,7 +82,8 @@ export async function folderNotesFromNodes(
   if (folder !== "" && !folderVisibleAtScope(folder, clearance, state.rules, state.overrides)) {
     return { kind: "folderNotes", available: true, notes: [], cursor: null, missing: [], fill: false };
   }
-  const listing = await served.list({
+  const list = !operation.subfolders && served.listLevel ? served.listLevel : served.list;
+  const listing = await list.call(served, {
     prefix,
     limit: FOLDER_PAGE_ROWS,
     ...(operation.cursor === undefined ? {} : { cursor: operation.cursor }),

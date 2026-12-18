@@ -156,6 +156,21 @@ test("callOf names the call, the tool for a tool call, and nothing a caller wrot
   assert.equal(callOf({ method: "tools/call", params: { name: "<script>" } }), "tools/call:script");
 });
 
+test("callOf tags an orient check-in held for mail as orient:wait, and only that", () => {
+  const orient = (args) => callOf({ method: "tools/call", params: { name: "orient", arguments: args } });
+  assert.equal(orient({ check: true, wait: 120 }), "tools/call:orient:wait");
+  assert.equal(orient({ check: "true", wait: "30" }), "tools/call:orient:wait", "as text, the way some apps send them");
+  assert.equal(orient({}), "tools/call:orient", "plain orient");
+  assert.equal(orient(undefined), "tools/call:orient");
+  assert.equal(orient({ check: true }), "tools/call:orient", "a check-in with no wait answers at once");
+  assert.equal(orient({ check: true, wait: 0 }), "tools/call:orient", "wait 0 holds nothing");
+  assert.equal(orient({ check: true, wait: "soon" }), "tools/call:orient");
+  assert.equal(orient({ wait: 120 }), "tools/call:orient", "wait without check:true holds nothing");
+  assert.equal(orient({ check: false, wait: 120 }), "tools/call:orient");
+  // Only orient: the same arguments on another tool name nothing new.
+  assert.equal(callOf({ method: "tools/call", params: { name: "fetch", arguments: { check: true, wait: 120 } } }), "tools/call:fetch");
+});
+
 /* ------------------------------ through the Worker ------------------------------ */
 
 const S3 = "https://s3.example.test";

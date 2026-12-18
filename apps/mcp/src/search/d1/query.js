@@ -232,6 +232,13 @@ export const RELAXED_PREFIX_MIN = 3;
  * slow path (Dev2, 2026-10-08: "we shouldn't be using index in the bucket at
  * all anymore"). `bm25()` still ranks notes holding more of the words first.
  *
+ * The words that only say how a question is asked ("the", "how", "what did we") are left out of it while one word
+ * is not. Any of the words is a match, so one of those alone matched nearly every chunk of a workspace, and the
+ * workspace object then ranked its whole table for a question they carry no meaning in: production, 2026-12-09,
+ * the any-word retry was most of a search's p95 (4.7 s against a 2 s target) in the largest workspaces, and
+ * locally, over 20,000 chunks, "how do i run the w3 benchmarks" took 85 ms with them and 12 ms without.
+ * A question of filler alone ("what is this") still asks its words, which are then all it has.
+ *
  * `null` when it would ask nothing the strict expression did not.
  */
 export function toRelaxedMatchExpression(query) {
@@ -239,7 +246,9 @@ export function toRelaxedMatchExpression(query) {
   if (strict === null) return null;
   // One word: any of the words is every word, so this is the typing expression, and the caller asks it once.
   if (tokensOf(query).length === 1) return toTypingMatchExpression(query) === strict ? null : toTypingMatchExpression(query);
-  const relaxed = withForms((forms) => tokensOf(query)
+  const content = tokensOf(query).filter((token) => !isFiller(token));
+  const asked = content.length > 0 ? content : tokensOf(query);
+  const relaxed = withForms((forms) => asked
     .flatMap((token) => [...formsOf(token, forms).map(quote), ...([...token].length >= RELAXED_PREFIX_MIN ? [`${quote(token)}*`] : [])])
     .filter((term, index, all) => all.indexOf(term) === index)
     .join(" OR "));

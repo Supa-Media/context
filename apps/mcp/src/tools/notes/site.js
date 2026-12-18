@@ -10,17 +10,24 @@
  * The owner decided (2026-10-03) that owners and editors may publish through
  * MCP, as they may press Publish in the app. Everything is decided by the
  * control plane (`apps/convex/functions/lib/websites/agentSite.ts`); this
- * file only words its answer. A draft is named by a fingerprint of what
- * Publish would release, so an agent publishes the draft it checked or is
- * told the folder changed since.
+ * file only words its answer. Publish is one call (Dev, 2026-12-11): with no
+ * `draft` it reads the status, refuses only on what stops Publish, and
+ * releases that draft, saying what went live. A `draft` (the fingerprint a
+ * status or check gave) still publishes exactly what was checked, or says
+ * the folder changed since.
  */
 
 import { ControlPlaneError } from "../../controlPlane.js";
 import { toolError, toolText } from "../results.js";
 import { SWITCH_OFF, describeOn, formPageFor } from "./siteOn.js";
+import { describeSiteMap } from "./siteMap.js";
+import { publishNow } from "./sitePublish.js";
 
 const ACTIONS = new Set(["status", "check", "publish", "screenshot", "history", "domain", "on"]);
 const SIZES = ["phone", "tablet", "desktop"];
+
+/** How to publish, in every answer that can lead to it: one call, no draft to copy. */
+const PUBLISH_HINT = 'to publish: manage { action: "website", args: { action: "publish" } }';
 
 /** One sentence for every refusal, so it says nothing about why. */
 const REFUSED =
@@ -134,6 +141,7 @@ export async function toolSiteAction(store, args, access = null) {
     if (page.refusal) return page.refusal;
     form = page.path;
   }
+  if (request.action === "publish" && request.draft === undefined) return await publishNow(store, { refused: REFUSED, off: OFF });
   let answer;
   try {
     answer = await store.site({
@@ -199,6 +207,7 @@ function describeStatus(site) {
     for (const entry of problems) lines.push(`- ${entry.path}: ${entry.problems.join(" ")}`);
   }
   lines.push(`pages: ${live.length} published when you publish, ${drafts.length} drafts.`);
+  lines.push(...describeSiteMap(site.pages));
   const editable = site.pages.filter((entry) => typeof entry.editUrl === "string" && entry.role === null);
   if (editable.length > 0) {
     lines.push(`to write a page themselves, a person opens it in the app: ${editable.map((entry) => `${entry.path} ${entry.editUrl}`).join("; ")}`);
@@ -207,7 +216,7 @@ function describeStatus(site) {
   lines.push(
     problems.length > 0
       ? "fix the problems, then check again."
-      : `to publish exactly this draft: manage { action: "website", args: { action: "publish", draft: "${site.draft}" } }`,
+      : PUBLISH_HINT,
   );
   return toolText(lines.join("\n"));
 }
@@ -260,7 +269,7 @@ function describeCheck(check) {
   lines.push(
     blocking > 0
       ? "fix the problems that stop Publish, then check again."
-      : `to publish exactly this draft: manage { action: "website", args: { action: "publish", draft: "${check.draft}" } }`,
+      : PUBLISH_HINT,
   );
   if (check.inspected) {
     const fence = check.inspected.path.endsWith(".css.md") ? "css" : "html";

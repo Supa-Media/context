@@ -27,7 +27,7 @@ export async function servedNoteCount(
   workspaceId: Id<"workspaces">,
 ): Promise<NoteCount | null> {
   try {
-    const served = await servedNodesStore(ctx as ActionCtx, workspaceId, NO_BUCKET);
+    const served = await servedNodesStore(ctx as ActionCtx, workspaceId, NO_BUCKET, "member", "tree:count");
     if (served === null) return null;
     const keys = await servedKeys(served);
     return { notes: keys.filter(isNoteKey).length, truncated: false };

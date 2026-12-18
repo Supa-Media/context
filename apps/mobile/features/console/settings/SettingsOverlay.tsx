@@ -1,11 +1,15 @@
-import { ScrollView, StyleSheet, useWindowDimensions } from "react-native";
-import { useState } from "react";
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
 import { useConvex } from "convex/react";
 import { Overlay } from "../../design/components/Overlay";
+import { Button } from "../../design/components/Button";
+import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { OrganizationSettings } from "./organization/OrganizationSettings";
+import { organizationVisible } from "./organization/visibility";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
@@ -54,7 +58,15 @@ export function SettingsOverlay({
   returned = null,
   startOnList = false,
   changeUsername = false,
+  inline = false,
 }: {
+  /**
+   * Draw settings as a page inside the window (explorer, rail and status bar
+   * stay), not as a full-window layer with its own "‹ Notes" bar (UI guide
+   * section 4 and R10, Sayo's next round, Dec 9). The caller mounts it where
+   * the note would be. Ignored on a phone, which pushes its own full page.
+   */
+  inline?: boolean;
   data: ConsoleData;
   section: SettingsSectionKey;
   /**
@@ -139,6 +151,7 @@ export function SettingsOverlay({
     current?.kind === "personal" || current?.kind === "shared" ? current.kind : null,
     {
       plugins: showPluginsSection(data),
+      organization: organizationVisible(current, data.demo),
       invitations: (data.invitations?.length ?? 0) > 0,
       premium: (sellingKnowable && selling) || returned !== null,
     },
@@ -186,7 +199,9 @@ export function SettingsOverlay({
     row already says ("Healthy"), and the owner called the screen cluttered.
     A broken bucket still announces itself on that row and on the Storage page.
   */
-  const body = account ? (
+  const body = active === "organization" && current !== null ? (
+    <OrganizationSettings key={current.id} context={current} />
+  ) : account ? (
     <AccountSection
       section={active}
       data={data}
@@ -229,7 +244,8 @@ export function SettingsOverlay({
           {atName(current?.slug ?? "this workspace")}
         </Text>
       )}
-      {body}
+      {/* One 600 column on a wide window too, as the settings home (R10); a phone is already one column. */}
+      {compact ? body : <View style={[styles.column, active === "organization" && styles.organizationColumn]}>{body}</View>}
     </ScrollView>
   );
 
@@ -237,6 +253,41 @@ export function SettingsOverlay({
     sellingKnowable && current !== null ? (
       <SellingSource workspaceId={current.id} onSelling={setSelling} />
     ) : null;
+
+  if (inline && !compact) {
+    return (
+      <InlineSettings onDismiss={onDismiss}>
+        {sellingSource}
+        {listing ? (
+          list
+        ) : (
+          <ScrollView
+            contentContainerStyle={styles.inlineBody}
+            keyboardShouldPersistTaps="handled"
+            testID="settings-pane"
+          >
+            <View style={[styles.column, active === "organization" && styles.organizationColumn]}>
+              {/*
+                The way back is an outline button labelled with the parent,
+                inside the page's own column (R10), not a bar across the window.
+              */}
+              <Button
+                kind="quiet"
+                size="sm"
+                label="Settings"
+                accessibilityLabel="Back to settings"
+                leading={<Icon name="chevronLeft" size={16} color={styles.backGlyph.color} />}
+                onPress={() => setListing(true)}
+                style={styles.back}
+                testID="settings-overlay-back"
+              />
+              {body}
+            </View>
+          </ScrollView>
+        )}
+      </InlineSettings>
+    );
+  }
 
   return (
     <Overlay
@@ -263,8 +314,37 @@ export function SettingsOverlay({
   );
 }
 
+/**
+ * Settings as a page in the window. Esc leaves it, as it leaves every page
+ * opened over a note; the explorer and the path are the other ways out.
+ */
+function InlineSettings({ onDismiss, children }: { onDismiss: () => void; children: ReactNode }) {
+  useEffect(() => {
+    // Web only, and only where the document can be listened to (a phone has neither).
+    if (Platform.OS !== "web" || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onDismiss();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onDismiss]);
+  return (
+    <View style={inlineStyles.page} testID="settings-overlay">
+      {children}
+    </View>
+  );
+}
+
+const inlineStyles = StyleSheet.create({ page: { flex: 1, minHeight: 0 } });
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     scope: { marginBottom: space.x2, color: colors.muted },
-    body: { padding: space.x6, paddingBottom: space.x8 },
+    // One centred column on every settings path, as the mock draws it: the 600 page plus its padding.
+    body: { padding: space.x6, paddingBottom: space.x8, width: "100%", maxWidth: 600 + space.x6 * 2, alignSelf: "center" },
+    inlineBody: { flexGrow: 1, paddingHorizontal: space.x6, paddingTop: space.x6, paddingBottom: space.x8 },
+    column: { width: "100%", maxWidth: 600, alignSelf: "center" },
+    organizationColumn: { maxWidth: 1280 },
+    back: { alignSelf: "flex-start", marginBottom: space.x4 },
+    backGlyph: { color: colors.text2 },
   });

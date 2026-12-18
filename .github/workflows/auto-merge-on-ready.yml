@@ -21,8 +21,8 @@
 # It holds GH_ADMIN_TOKEN (a merge made by github.token starts no workflow, so staging would never deploy), so it
 # never runs on a branch (packages/sandbox/src/trust.mjs: keys never meet branch code). workflow_run and schedule
 # run main's copy of this file, and it checks nothing out: it reads pull request metadata and calls the API. It
-# wakes when Ready signal finishes (a pull request opened, pushed, marked ready, labelled or unlabelled), and every
-# 15 minutes in case GitHub drops one. Each run sweeps every open pull request into main.
+# wakes when Ready signal finishes (a pull request opened, pushed, marked ready, labelled or unlabelled), and once a day
+# in case GitHub drops one. Each run sweeps every open pull request into main.
 
 name: Auto-merge when ready
 
@@ -31,7 +31,9 @@ on:
     workflows: ["Ready signal"]
     types: [completed]
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    # Once a day at 06:37 UTC (Seyi, 2026-12-10: no scheduled monitor more than once a day); it was every 15 minutes. Ready signal
+    # still wakes the sweep whenever a pull request changes.
+    - cron: "37 6 * * *"
   workflow_dispatch:
 
 permissions: {}

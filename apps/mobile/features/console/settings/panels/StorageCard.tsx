@@ -2,12 +2,11 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
 import { FieldList, Hint } from "../../../design/components/Field";
 import { FormError, Notice } from "../../../design/components/Input";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
-import { leading, radii, space } from "../../../design/tokens";
+import { leading, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ConsoleStorage, StorageActions } from "../../types";
 import { useArming } from "../../useArming";
@@ -103,7 +102,6 @@ export function StorageCard({
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Dot tone={verdict.tone} size={9} />
         <View style={styles.grow}>
           <Text variant="noteTitle" testID="storage-verdict">
             {verdict.title}
@@ -272,23 +270,18 @@ function joinSentences(...parts: Array<string | undefined>): string | undefined 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    card: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-    },
-    head: { flexDirection: "row", alignItems: "center", gap: space.x3, padding: space.x4 },
+    /* Flat on the settings page (R10): no box, the hairlines between its bands say where it ends. */
+    card: { borderBottomWidth: 1, borderBottomColor: colors.line },
+    head: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x4 },
     grow: { flex: 1, minWidth: 0 },
     line: { marginTop: 1 },
     band: {
       borderTopWidth: 1,
       borderTopColor: colors.line,
-      paddingHorizontal: space.x4,
       paddingVertical: space.x3,
     },
     disclosure: { flexDirection: "row", alignItems: "center", gap: 8 },
-    disclosureText: { color: colors.accent },
+    disclosureText: { color: colors.noteLink },
     details: { paddingHorizontal: space.x4, paddingBottom: space.x4 },
     notice: { marginTop: 12 },
     noticeBody: { flex: 1, minWidth: 0 },

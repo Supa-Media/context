@@ -33,6 +33,7 @@ import { withServedTree } from "./servedTree.mjs";
 const KEPT_PICTURE_PATH = ".context/agent/conversations/texts-picture.json"; // `pictureMaker.js`
 const KEPT_PHOTOS_PATH = ".context/agent/conversations/texts-photos.json"; // `pictureMaker.js`
 const RECHECK_MARKER = ".context/agent/about-recheck.json"; // `aboutRecheck.js`
+const VOICE_PROFILE = ".context/agent/voice-profile.json"; // Tex `voiceProfile.js` (SUPA-223)
 const REVIEW_MARK_PREFIX = ".context/agent/reviews/"; // `selfReview.js`
 const LOG_PREFIX = ".context/agent/log/"; // `logNames.js`
 const TURNS_PREFIX = ".context/agent/turns/"; // `loggedTurn.js`
@@ -80,6 +81,7 @@ test("each new key shape round-trips through the action", async () => {
     KEPT_PICTURE_PATH,
     KEPT_PHOTOS_PATH,
     RECHECK_MARKER,
+    VOICE_PROFILE,
     DOWNLOAD,
     routineRunsKey("routines/daily/standup.md"),
     routineRunsKey("tex/routines/weekly/Plan the week.md"),
@@ -128,6 +130,7 @@ test("a near shape, a dotted segment or the wrong operation is refused, and the 
     ["delete", KEPT_PICTURE_PATH],
     ["delete", KEPT_PHOTOS_PATH],
     ["delete", RECHECK_MARKER],
+    ["delete", VOICE_PROFILE],
     ["delete", routineRunsKey("routines/daily/standup.md")],
     ["delete", `${REVIEW_MARK_PREFIX}texts.json`],
     ["delete", `${DOWNLOADS_PREFIX}a/b.json`],

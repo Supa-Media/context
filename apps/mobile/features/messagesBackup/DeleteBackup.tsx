@@ -4,7 +4,6 @@ import { useAction, useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
 import { Text } from "../design/components/Text";
 import { space } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
@@ -49,7 +48,7 @@ function DeleteBackupRow({ workspaceId, backup }: { workspaceId: string; backup:
   };
 
   return (
-    <Card>
+    <View>
       <Pressable
         accessibilityRole="button"
         disabled={state === "deleting" || state === "deleted"}
@@ -74,7 +73,7 @@ function DeleteBackupRow({ workspaceId, backup }: { workspaceId: string; backup:
           <Button label="Keep it" onPress={() => setArmed(false)} testID="messages-delete-keep" />
         </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

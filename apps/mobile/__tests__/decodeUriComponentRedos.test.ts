@@ -28,11 +28,29 @@ function timed(run: () => void): number {
   return performance.now() - start;
 }
 
+/** The fastest of three runs, after one to warm up: one slow run on a busy machine is not the decoder's cost. */
+function fastest(run: () => void): number {
+  run();
+  return Math.min(timed(run), timed(run), timed(run));
+}
+
+/**
+ * A linear pass over the same input, on the same machine at the same moment: one regex over every `%XX`. A slow or
+ * busy runner slows it as much as the decoder, so the decoder is held to a multiple of it rather than to a wall-clock
+ * bound (250 ms flaked on main CI on 2026-12-09, measuring 296 ms). The floor keeps a sub-millisecond baseline from
+ * turning timer jitter into a failure.
+ */
+function linearBaseline(input: string): number {
+  const pass = () => input.replace(/%([0-9a-f]{2})/gi, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  return Math.max(fastest(pass), 0.5);
+}
+
 // The three shapes that blow up the old decoder (measured on 0.2.2: 3.6 KB of
-// truncated triples took 32 s, 1.2 KB of one malformed run 3.3 s, 56 KB of
-// distinct runs 0.8 s). The patched decoder takes well under a millisecond on
-// each. The bound is generous so a slow CI runner cannot flake it, and far
-// below what the old decoder needs.
+// truncated triples took 32 s, 1.2 KB of one malformed run 1.8 to 3.3 s, 56 KB
+// of distinct runs 0.7 to 0.8 s). Against the linear pass, the patched decoder
+// takes 3 to 5 times as long on each and 0.2.2 takes 200 to 35,000 times as
+// long, so a bound of 40 times sits between with room on both sides.
+const LINEAR_MULTIPLE = 40;
 const adversarial: Array<[string, string]> = [
   ["truncated three-byte sequences", "%E2%82%41".repeat(400) + "%"],
   ["one long malformed run", "%C3".repeat(400) + "%zz"],
@@ -47,13 +65,14 @@ const adversarial: Array<[string, string]> = [
 
 describe("decoding a hostile query value takes bounded time", () => {
   test.each(adversarial)("%s", (_name, input) => {
-    expect(timed(() => decode(input))).toBeLessThan(250);
+    expect(fastest(() => decode(input))).toBeLessThan(linearBaseline(input) * LINEAR_MULTIPLE);
   });
 
   test("through query-string.parse, as a link is parsed", () => {
     const [, value] = adversarial[0];
+    const query = `q=${value}&next=%2Fconsole`;
     let parsed: Record<string, unknown> = {};
-    expect(timed(() => (parsed = queryString.parse(`q=${value}&next=%2Fconsole`)))).toBeLessThan(250);
+    expect(fastest(() => (parsed = queryString.parse(query)))).toBeLessThan(linearBaseline(query) * LINEAR_MULTIPLE);
     expect(parsed.next).toBe("/console");
   });
 

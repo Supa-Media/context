@@ -46,18 +46,14 @@ function mountSection(view: MembersView): HTMLElement {
 }
 
 const view = (invitations: MembersView["invitations"]): MembersView => ({
-  members: [
-    { userId: "u1", role: "owner", name: "Nora", email: "nora@example.com", joinedAt: 0, isMe: true },
-  ],
+  members: [{ userId: "u1", role: "owner", name: "Nora", email: "nora@example.com", joinedAt: 0, isMe: true }],
   invitations,
   loading: false,
   failure: null,
 });
 
 test("a sent invitation is a row in the people list, with no second heading", () => {
-  const host = render(
-    view([{ invitationId: "i1", invitee: "@tomi", role: "editor", expiresAt: Date.now() + 5 * 86_400_000 }]),
-  );
+  const host = render(view([{ invitationId: "i1", invitee: "@tomi", role: "editor", expiresAt: Date.now() + 5 * 86_400_000 }]));
   const text = host.textContent ?? "";
   expect(text).toContain("@tomi");
   expect(text).toContain("Invited to edit · expires in");
@@ -70,7 +66,8 @@ test("with nothing sent there is no empty invitations card", () => {
 });
 
 const click = (host: HTMLElement, testID: string) =>
-  act(() => (host.querySelector(`[data-testid="${testID}"]`) as HTMLElement).click());
+  // A menu's options portal to the page (UI guide 3-components, Menu), so look there too.
+  act(() => ((host.querySelector(`[data-testid="${testID}"]`) ?? document.body.querySelector(`[data-testid="${testID}"]`)) as HTMLElement).click());
 
 function withActions(options: { iAmOwner?: boolean; coOwnersAllowed?: boolean } = {}): { view: MembersView; calls: string[] } {
   const calls: string[] = [];
@@ -106,7 +103,7 @@ test("a role is a menu in the artboard's words, and changing it calls setRole", 
   expect(host.querySelector('[data-testid="member-role-u2"]')?.textContent).toContain("Can edit");
   click(host, "member-role-u2");
   await act(async () => {
-    (host.querySelector('[data-testid="member-role-u2-option-member"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="member-role-u2-option-member"]') as HTMLElement).click();
   });
   expect(calls).toEqual(["role u2 member"]);
 });
@@ -124,7 +121,7 @@ test("Remove in the menu only arms; the Confirm beside it removes", async () => 
   expect(calls).toEqual(["remove u2"]);
 });
 
-test("the invite form opens from + Invite, and Cancel invite withdraws", async () => {
+test("the invite form opens from Invite, and Cancel invite withdraws", async () => {
   const { view: v, calls } = withActions();
   const host = mountSection(v);
   expect(host.querySelector('[data-testid="members-invite-form"]')).toBeNull();
@@ -168,7 +165,7 @@ test("the owner hands over to a co-owner after a red Confirm, or steps them down
   });
   click(host, "member-role-u3");
   await act(async () => {
-    (host.querySelector('[data-testid="member-role-u3-option-member"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="member-role-u3-option-member"]') as HTMLElement).click();
   });
   expect(calls).toEqual(["hand-over u3", "owner-role u3 member"]);
 });
@@ -178,10 +175,10 @@ test("a co-owner sees no co-owner choices on others, and can step themself down"
   const host = mountSection(v);
   expect(host.querySelector('[data-testid="member-role-u1"]')).toBeNull();
   click(host, "member-role-u2");
-  expect(host.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
+  expect(document.body.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
   click(host, "member-role-u3");
   await act(async () => {
-    (host.querySelector('[data-testid="member-role-u3-option-step-down"]') as HTMLElement).click();
+    (document.body.querySelector('[data-testid="member-role-u3-option-step-down"]') as HTMLElement).click();
   });
   expect(calls).toEqual(["owner-role u3 editor"]);
 });
@@ -189,5 +186,5 @@ test("a co-owner sees no co-owner choices on others, and can step themself down"
 test("a personal workspace offers no Co-owner…", () => {
   const host = mountSection(withActions({ coOwnersAllowed: false }).view);
   click(host, "member-role-u2");
-  expect(host.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
+  expect(document.body.querySelector('[data-testid="member-role-u2-option-co-owner"]')).toBeNull();
 });

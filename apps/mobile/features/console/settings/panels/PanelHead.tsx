@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
-import { Card } from "../../../design/components/Card";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles } from "../../../design/theme";
 import { settingsSectionLabel, type SettingsSectionKey } from "../sections";
@@ -89,12 +88,12 @@ export function WorkspaceRefusalCard({
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <Card>
+    <View>
       <Text variant="rowTitle">{title}</Text>
       <Text variant="rowSub" style={styles.rowSub}>
         {children}
       </Text>
-    </Card>
+    </View>
   );
 }
 

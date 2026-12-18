@@ -220,5 +220,5 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   hover: { backgroundColor: colors.surface3 },
   middle: { textAlign: "center", color: colors.text, fontWeight: "600" },
-  label: { color: colors.accent },
+  label: { color: colors.noteLink },
 });

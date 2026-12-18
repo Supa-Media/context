@@ -13,9 +13,30 @@ the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.
 
+Project authority is enabled for every workspace in the preview gateway. Use
+the seeded Lumio workspace to check its roles. Alpha owns it, Beta edits it,
+and Gamma is a member. Test workspace isolation with Gamma, who can access
+Lumio and has no membership in Maison Solenne.
+
 Last checked 2026-11-20 (the Tex Worker's source, 2026-11-29) against the live account, the deploy and cleanup logs,
 and the code. "Checked on every preview" means the deploy's smoke test
 (`packages/sandbox/src/smoke.mjs`) proves it each push.
+
+## Durable Object namespace routing
+
+The private Worker `context-preview-pool` runs five gateway classes that only need their own storage. Live tickets, Gmail push bookkeeping, the search-quality key, the search test set and CreditRest each have one shared namespace. A sixth namespace hosts presence rooms. The emulator uses a seventh namespace through a separate entrypoint that pins its OAuth origin to the PR. An eighth namespace records which objects belong to each PR. The preview host has no public URL, staging credentials, staging services or access to workspace storage.
+
+The private PreviewPresence service carries WebSocket upgrades. Each room uses a hash of its logical name inside the PR and generation. The room signs live authorization requests with a purpose-specific key derived from that preview's gateway credential. The callback destination comes from the physical tenant and trusted account subdomain. The gateway checks the signature and timestamp before checking the sender and recipients against current grants. Relay failures deny the frame. Room storage holds no bearer token. Verify actual callback delivery and socket teardown in a hosted preview before rollout.
+
+The trusted deployment reads the host revision and bindings from Cloudflare. Main must contain the deployment commit. The classifier compares both Git trees, following gateway imports and checking schemas, builds, bindings and migrations. A fresh UI-only preview uses the pool when the graph is unchanged. Unknown inputs, a missing host or changed object code use dedicated namespaces. Tex main uses a private PreviewCredit binding to the same per-PR credit record as the gateway, even if SearchBudget is local. A custom Tex ref keeps the gateway dedicated so the branch can bind CreditRest directly. A ref change between planning and dispatch stops the run. Existing dedicated previews stay dedicated. If a pooled gateway needs isolation, a new migration provisions its missing classes. That transition starts the six local stores empty. It does not copy the old records or delete the PR.
+
+The branch gets a service binding whose platform-supplied props identify its PR. The gateway entrypoint accepts only five named object types on tenant-scoped objects. The registry checks the public GitHub PR daily. After confirmed closure it revokes admission and purges the recorded objects in bounded batches, preserving revocation markers. An outage delays deletion. After the purge completes, an exact GitHub open-state check admits a reopened PR into a fresh generation. Old requests remain bound to revoked storage. The staging screenshot service is omitted from previews. Live screenshot integrations require a preview-local replacement.
+
+Before enabling the new deploy workflow, configure the same independent random `PREVIEW_AUTH_ROOT` (at least 32 bytes) in both trusted preview deploy environments and integrate the Tex credential reader first. Never reuse a staging key. Each new preview, including an isolated one, derives separate gateway, agent, email and storage keys by PR and purpose. Fresh JWT keys invalidate existing preview sessions on redeploy. Provider keys are omitted, so live provider calls are unavailable. A missing root stops deployment. The deploy stops before changing an unmarked gateway. Its existing encrypted records need a separate migration before redeploy. Both workflows reject legacy credential fallback. The gateway and Tex secret inventories are scrubbed before upload, and Convex removes inherited provider keys. Avoid rotating the root while encrypted preview records are needed.
+
+Manually dispatch Preview namespace host (`deploy-preview-pool.yml`) on trusted main after integration. Run it again on main after reviewing a dependency change before relying on shared routing for that revision. The existing preview budget of 20 namespaces falls to 13 for the shared route, plus eight once for the host. The Tex companion can save one more namespace per eligible PR for a one-time cost of one SearchBudget namespace. It requires a verified pooled Context binding, matching Tex inputs and its own manually deployed host at the current main revision. Other Tex objects and four environment-dependent or externally bound gateway classes remain dedicated. This first increment does not yet solve the full capacity problem.
+
+Run `node scripts/preview-pool-workerd.mjs` after installing workspace dependencies to exercise the service boundary in workerd. Local checks do not establish that Cloudflare accepted the release. Check the deployment summary, the actual service binding, and the account inventory before reporting hosted savings.
 
 ## How to use one
 
@@ -48,6 +69,14 @@ A preview is the quick way to iterate on a code change: open the pull request as
    group in the Lab with `code: "#<this pull request>"`. To pick up a new tex
    commit, push the tex branch and run `pnpm preview <this pull request>` in
    tex: about a minute, Tex's Worker only, no Preview build here.
+   An agent texts it with `tex_dev` `test_chat { op: "open", code: "#<this
+   pull request>", source: "maya" }`, then `send`: Tex's Worker starts **Lab
+   preview chat** (`.github/workflows/lab-preview-chat.yml`) on main, which
+   signs `alpha` in on this preview and carries each call to its texting
+   Worker and back (`packages/sandbox/src/lab-bridge.mjs`; about a minute to
+   start, stops after twenty minutes unused; its console grant is kept in the Actions cache and reused across runs for 40 minutes, so restarts do not spend the preview's mint budget). The console sign-in counts as a
+   Tex developer only on an isolated preview (`labWho.ts`, Context #765): on main
+   and staging it stays refused, so a preview needs a branch that contains #765.
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
    Cloudflare Access with your supa.media account, and pick a persona
    (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same
@@ -114,20 +143,26 @@ A preview is the quick way to iterate on a code change: open the pull request as
    the Gmail step on that preview (`scripts/staging-about-you-live.mjs`). It
    replaces the staging run for new numbers: since tex#445 staging Tex answers
    only the staff test persona.
+7. See Clean URLs (SUPA-233) on a preview. They are off by default on every
+   preview, as in production. Add the label `preview: clean-urls` to the pull
+   request before a push (or run Actions → Preview build on its branch): that
+   build exports the web app with `EXPO_PUBLIC_CLEAN_URLS=on`, and its deploy
+   gives the preview's router `CLEAN_URLS=on`. Other previews are untouched.
 
 ## Real, as in production
 
 | What | How it is known |
 | --- | --- |
-| Its own Convex deployment, Workers and Durable Objects (notes and the rest of the workspace's state) | Named `pr<N>`; the guards refuse any production or staging identifier (`packages/sandbox/src/guards.mjs`). A first deploy puts each Worker up once without its bindings to what does not exist yet (`packages/sandbox/src/bootstrap.mjs`). A gateway deploy that Cloudflare refuses while the texting assistant exists (an assistant built from an older Tex still binding a class the gateway now deletes) is tried again after the assistant is rebuilt from Tex's main |
+| Its own Convex deployment, preview Workers and tenant-scoped Durable Objects (notes and the rest of the workspace's state) | Named `pr<N>`; the guards refuse any production or staging identifier (`packages/sandbox/src/guards.mjs`). A first deploy puts each Worker up once without its bindings to what does not exist yet (`packages/sandbox/src/bootstrap.mjs`). A gateway deploy that Cloudflare refuses while the texting assistant exists (an assistant built from an older Tex still binding a class the gateway now deletes) is tried again after the assistant is rebuilt from Tex's main |
 | Five personas, their workspaces, memberships and 41 fixture notes, in managed buckets of their own | The seed, every preview |
 | Tex answering in the app's Tex chat | Checked on every preview |
-| A fresh sign-up's starter notes (What I'm working on, People, Ask Tex): on for everyone on a preview (and on staging), though `notes.starter-notes` is off in production until staff set it, so a new web or Tex sign-up there shows them | `apps/convex/functions/lib/workspaces/starters.ts` (`isIsolatedPreview`) |
-| Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request. Each preview run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
+| A fresh sign-up's starter notes (What I'm working on, People, Ask Tex): on for everyone, in production too (launched 2026-12-10, Sayo 2026-12-09; `notes.starter-notes` deleted), so a new web or Tex sign-up shows them | `apps/convex/functions/lib/workspaces/starters.ts` |
+| Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request. Each preview run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails. The wait is `scripts/tex-run.mjs`: conditional reads every 20 seconds, so an unchanged run costs no rate limit, and a GitHub rate limit is waited out; if it outlasts the ten-minute wait the run cancels itself and its report says pending, never failed, so re-run it once the limit resets; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
 | Tex's setup (`ai/production/`, `ai/agents/`) in the `context-lc` pin, copied from production once, when the pin has none. Label the pull request `refresh-tex-setup` to copy it again on each deploy after production's setup changed | `.github/workflows/deploy-preview.yml` ("Give the preview's pin Tex's setup"), `packages/sandbox/src/seed.mjs` `writeSetupNotes` |
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |
 | Web search, maps | Same keys as staging |
 | Kept out of search: the router on a preview (`*.workers.dev`, `*.preview.context.lc`) and on staging answers `/robots.txt` with `Disallow: /` and puts `X-Robots-Tag: noindex` on every answer | `infra/router/src/icons.ts` `isNonProductionHost`, held by `icons.test.ts` |
+| Room for a new preview: a first deploy budgets 13 or 20 free Durable Object namespaces above 20 kept for production and staging, or it stops before any Worker deploys | `packages/sandbox/src/namespaces.mjs check`; the sweep logs the count (`namespaces.mjs count`) |
 | Teardown: Workers, Workflows, Durable Objects, Convex deployment, emptied buckets, search databases, indexes and scoped R2 tokens, each checked gone | `packages/sandbox/src/teardown.mjs` `verifyGone`; a leftover fails the cleanup run |
 | A pull request that merges while its preview deploys is not torn down under that run: the cleanup sweep skips a closed pull request whose deploy run is still going, and that run's last step deletes the preview, even when cancelled. Deleting its Workers mid-run failed the run on a service binding (Cloudflare code 10143). A run that finds its pull request closed (before the first Worker, and again before the seed) skips the rest of the deploy and ends green | `packages/sandbox/src/cleanup.mjs` `deployingPullRequests`; `packages/sandbox/src/still-open.mjs`; the daily sweep is the backstop |
 

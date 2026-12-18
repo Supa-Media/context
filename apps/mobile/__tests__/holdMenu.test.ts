@@ -212,20 +212,22 @@ describe("the drawn hold menu", () => {
     expect(menu.log).toEqual(["dismiss", "open"]);
   });
 
-  test("a key closes the menu and runs its own id", () => {
+  test("a row runs its own id, and the menu closes after it", () => {
     const menu = draw(LAYOUT);
-    menu.press("hold-menu-delete");
-    menu.press("hold-menu-pin");
-    expect(menu.log).toEqual(["dismiss", "run:delete", "dismiss", "run:pin"]);
+    menu.press("menu-item-delete");
+    menu.press("menu-item-pin");
+    expect(menu.log).toEqual(["run:delete", "dismiss", "run:pin", "dismiss"]);
   });
 
   test("Select and More are drawn only when there is something behind them", () => {
     const bare = draw(LAYOUT);
-    expect(bare.find("hold-menu-select")).toBeNull();
-    expect(bare.find("hold-menu-more")).toBeNull();
+    expect(bare.find("menu-item-select")).toBeNull();
+    expect(bare.find("menu-item-more")).toBeNull();
     const full = draw(LAYOUT, { select: true, more: true });
-    full.press("hold-menu-select");
-    full.press("hold-menu-more");
-    expect(full.log).toEqual(["dismiss", "select", "more"]);
+    full.press("menu-item-select");
+    expect(full.log).toEqual(["select", "dismiss"]);
+    full.press("menu-item-more");
+    // More hands the menu to the caller, which swaps in the rest: no dismissal.
+    expect(full.log).toEqual(["select", "dismiss", "more"]);
   });
 });

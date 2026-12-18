@@ -1,9 +1,9 @@
 import { PressRow } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { SettingsSectionKey } from "../sections";
 
 /**
@@ -18,14 +18,14 @@ export function MoreCard({ onSelect }: { onSelect?: (key: SettingsSectionKey) =>
       <Text variant="eyebrow" style={styles.head}>
         More
       </Text>
-      <Card>
+      <View>
         <MoreRow
           title="Meetings on your Mac"
           sub="Record calls into notes"
           onPress={() => onSelect("meetings")}
           testID="settings-more-meetings"
         />
-      </Card>
+      </View>
     </>
   );
 }

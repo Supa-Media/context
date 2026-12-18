@@ -12,6 +12,10 @@ import { describe, expect, test } from "@jest/globals";
 import { focusFromKeyboard } from "../features/design/focusModality";
 
 describe("focus modality", () => {
+  test("focus a page moves at load, before any input, draws no ring", () => {
+    expect(focusFromKeyboard()).toBe(false);
+  });
+
   test("a key means keyboard, a press means not", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
     expect(focusFromKeyboard()).toBe(true);

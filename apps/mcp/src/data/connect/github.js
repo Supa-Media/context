@@ -21,7 +21,7 @@
  *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` counts every failed production
  *   deploy of every repository read. A failed deploy refused at its gate job (`GATE_JOBS`: Tex's "What this deploy
  *   includes") says `refused` "yes", read once from the run's jobs; every other failed deploy says "no". Failed deploys
- *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 30 days: a busy repository runs thousands a week.
+ *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 14 days (30 until 2026-12-10, when 30 days of rows passed the 5 MB sheet write cap): a busy repository runs thousands a week.
  *
  * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
  * "open to live" is `deployed - opened`. A release is a successful run of the top-level release workflow
@@ -104,7 +104,7 @@ export const GITHUB_SETS = Object.freeze([
     dataset: "workflow-runs",
     key: "id",
     date: "started",
-    keepDays: 30,
+    keepDays: 14,
     columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy"), text("refused")]),
     added: Object.freeze(["sha", "attempt", "deploy", "refused"]),
   }),

@@ -63,7 +63,6 @@ test("every row, button and the sun stay separate accessibility targets, and dis
         scheme: "dark",
         children: createElement(AccountSheet, {
           title: "@nora",
-          detail: "fixture-person-1@context.lc",
           appearance: { id: "appearance", label: "Light mode", testID: "switcher-appearance" },
           places: [row("settings", "Settings"), row("meetings", "Meetings")],
           workspaces: [{ ...row("context-nora", "@nora"), checked: true, detail: "yours" }],

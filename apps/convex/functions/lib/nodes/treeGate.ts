@@ -38,8 +38,9 @@ export async function servedStoreOrNotServed(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   audience: Audience = "member",
+  caller = "tree:gate",
 ): Promise<FileStore> {
-  const served = await servedNodesStore(ctx, workspaceId, NO_BUCKET, audience);
+  const served = await servedNodesStore(ctx, workspaceId, NO_BUCKET, audience, caller);
   if (served !== null) return served;
   throw await notServed(ctx, workspaceId);
 }

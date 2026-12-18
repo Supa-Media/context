@@ -55,6 +55,8 @@ import { authorShown, button, carryOver, composer, el, message, report } from ".
 import { sheetMentions } from "./mentionMenu";
 import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
+import { csvCellMarks } from "../csvEmbed/cellMarks";
+import { csvCellSheet } from "../csvEmbed/cellSheet";
 
 export type SheetPlacement = "viewport" | "inline";
 
@@ -341,5 +343,6 @@ class Sheet implements PluginValue {
 
 /** The phone's comment sheet and selection chip; see the header. */
 export function commentSheet(options: { placement: SheetPlacement }): Extension {
-  return ViewPlugin.define((view) => new Sheet(view, options.placement));
+  // A csv block's cells take comments the same way: their marks and keys, and their chip and sheet (files/csvEmbed/).
+  return [ViewPlugin.define((view) => new Sheet(view, options.placement)), csvCellMarks, csvCellSheet(options.placement)];
 }

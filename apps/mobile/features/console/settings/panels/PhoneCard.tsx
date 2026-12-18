@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -84,7 +84,7 @@ export function PhoneCard() {
           ? "Add one so you can sign in by text if you ever lose your email."
           : "You sign in and text the assistant with this number. Changing it needs a code from your email first."}
       </Text>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">{check.phone ?? "No phone yet"}</Text>
@@ -137,7 +137,7 @@ export function PhoneCard() {
             </Grow>
           </Row>
         ) : null}
-      </Card>
+      </View>
       {error === null ? null : (
         <Text variant="error" role="alert" style={styles.error}>
           {error}

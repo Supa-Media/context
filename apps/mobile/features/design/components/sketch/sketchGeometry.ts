@@ -10,10 +10,10 @@
  * here, for any surface to pick.
  */
 
-export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape";
+export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape" | "statusLine" | "swipe";
 
 /** One stroke: its path, its width in points, and whether it is a broad marker or a pencil line. */
-export type SketchStroke = { d: string; width: number; pen: "marker" | "pencil" | "tape"; opacity: number; dashed?: boolean };
+export type SketchStroke = { d: string; width: number; pen: "marker" | "pencil" | "tape" | "swipe"; opacity: number; dashed?: boolean };
 
 type Point = readonly [number, number];
 type Random = () => number;
@@ -113,6 +113,27 @@ export function sketchStrokes(look: SketchLook, width: number, height: number, s
         const to: Point = [width - 1 - random() * 3, y + (random() - 0.5) * mess * 3];
         return { d: pathOf(handLine(from, to, random, mess)), width: height * (pass === 0 ? 0.55 : 0.42), pen: "marker", opacity: 1 };
       });
+    }
+    case "statusLine":
+      // A status's underline (the approved pages mock): the words' full width, just under them, 1.8 in the tone.
+      return [{ d: pathOf(handLine([1, height - 1], [width - 1, height - 1.5], random, 1)), width: 1.8, pen: "pencil", opacity: 1 }];
+    case "swipe": {
+      // A blocked or failed status (the approved pages mock): one solid highlighter swipe behind the words, its ends
+      // a little past them and ragged, from just under the cap height to the descenders.
+      const j = () => (random() - 0.5) * 2.2;
+      const top = height * 0.14;
+      const bottom = height * 0.92;
+      const points: Point[] = [
+        [-3 + j(), top + j() * 0.6],
+        [width * 0.4, top - 1 + j() * 0.5],
+        [width + 3 + j(), top + 0.5 + j() * 0.6],
+        [width + 1.5 + j(), height * 0.5],
+        [width + 4 + j(), bottom + j() * 0.6],
+        [width * 0.55, bottom + 1 + j() * 0.5],
+        [-2 + j(), bottom + j() * 0.6],
+        [-1 + j(), height * 0.55],
+      ];
+      return [{ d: `${pathOf(points)}Z`, width: 0, pen: "swipe", opacity: 0.92 }];
     }
     case "underline":
       return [{ d: pathOf(handLine([6, height - 3], [width - 5, height - 3.5], random, mess)), width: 1.15, pen: "pencil", opacity: 0.7 }];

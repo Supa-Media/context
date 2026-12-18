@@ -136,13 +136,17 @@ const instant = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null
  * `modified` value where it reads as a date, else its last save.
  * Never fails a read.
  */
-export async function dateHeaderLines(store, path, text) {
-  if (store?.addDates !== true || typeof store.objectFacts !== "function") return "";
-  let dates = null;
-  try {
-    dates = (await store.objectFacts({ ask: "dates", path, clocksOnly: true }))?.dates ?? null;
-  } catch {
-    return "";
+export async function dateHeaderLines(store, path, text, known = null) {
+  if (store?.addDates !== true) return "";
+  // `known`: the clocks the object sent beside the note's text (`tools/notes/read.js`), so nothing is asked again.
+  let dates = known;
+  if (dates === null) {
+    if (typeof store.objectFacts !== "function") return "";
+    try {
+      dates = (await store.objectFacts({ ask: "dates", path, clocksOnly: true }))?.dates ?? null;
+    } catch {
+      return "";
+    }
   }
   if (!dates || typeof dates !== "object") return "";
   const own = (role) => (typeof text === "string" ? Date.parse(valueOf(text, role) ?? "") : NaN);

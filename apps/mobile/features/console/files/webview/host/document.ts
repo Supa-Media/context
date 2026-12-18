@@ -7,6 +7,7 @@
 import { EDITOR_BUNDLE } from "../bundle.generated";
 import { layout } from "../../../../design/tokens";
 import type { Colors } from "../../../../design/theme";
+import { themeOfGround } from "../../mockFrame/host";
 
 /**
  * The palette and the type scale, as the custom properties `styles.ts` draws
@@ -43,17 +44,17 @@ export function themeVars(
   compact: boolean,
 ): Record<string, string> {
   return {
-    // The ground the note sits on. `surface` rather than `ground` because that
-    // is what `NoteEditor`'s own status strip paints, and a seam between the
-    // note and the row under it is the one thing that would give the web view
-    // away.
-    "--lp-bg": colors.surface,
+    // The sheet the note sits on: the note's own colour, the same one the
+    // native pane paints behind the editor (see `noteSheet` in colors.ts).
+    "--lp-bg": colors.noteSheet,
     // The web half draws body text in `text2` beside a file tree and in `text`
     // on a phone, where the note is the whole screen. Same rule here.
     "--lp-content": compact ? colors.text : colors.text2,
     "--lp-heading": colors.text,
     "--lp-muted": colors.text2,
-    "--lp-link": colors.codeKey,
+    "--lp-link": colors.noteLink,
+    // How faded a link to a note that does not exist is; see `noteLinks.ts`.
+    "--lp-missing": themeOfGround(colors.ground) === "dark" ? "0.75" : "0.55",
     "--lp-code-bg": colors.well,
     // `==highlighted==` words; see `markWash`.
     "--lp-mark": colors.markWash,
@@ -86,6 +87,11 @@ export function themeVars(
     "--lp-warn": colors.warn,
     "--lp-ok": colors.okText,
     "--lp-accent": colors.accent,
+    // The comment sheet's one solid button, as the shared Button's primary (comments/styles.ts).
+    "--lp-primary-fill": colors.primaryFill,
+    "--lp-primary-label": colors.primaryLabel,
+    "--lp-primary-off-fill": colors.primaryDisabledFill,
+    "--lp-primary-off-label": colors.primaryDisabledLabel,
     "--lp-agent": colors.markTeam,
     // `fonts.body` is `undefined` on native on purpose — there are no bundled
     // faces and a comma-separated stack is meaningless to a native text node.
@@ -105,7 +111,10 @@ export function themeVars(
       step rather than two.
     */
     "--lp-size": "16px",
-    "--lp-leading": compact ? "1.5" : "1.75",
+    // 16px on a 24px line box on every screen (the note's body spec).
+    "--lp-leading": "1.5",
+    // The title: 28 on a phone, 32 on a pointer (touchType / pointerType noteTitle).
+    "--lp-title": compact ? "28px" : "32px",
     "--lp-pad-top": compact ? "8px" : "14px",
     "--lp-pad-x": compact ? "24px" : "16px",
     "--lp-pad-bottom": compact ? "32px" : "14px",

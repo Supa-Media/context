@@ -11,11 +11,17 @@
  *   - **Next due.** The earliest of the `due:` front matter line, the first dated timeline step after the project's
  *     last update (`projectSteps.js` `nextStepAfter`), and its soonest due open lifecycle step (`lifecycle.csv`, as
  *     the lifecycle watch keeps it), each read in Eastern Time; overdue when it has passed.
+ *   - **One holder.** A project's `assignee:` line names the one bot or person who holds it now (Dev2, 2026-12-17: "every
+ *     project should have 1 person its currently assigned to"). The assignee sees it as theirs to act on, even when it
+ *     neither owns nor builds it; an owner or builder who isn't the assignee sees it waiting on the assignee. Whoever
+ *     finishes their part passes it on by rewriting that one line. No `assignee:` line: as before.
  *   - **Privacy.** Only notes the reader may already open (`sees`); paths, statuses, priorities, the next step's name
- *     and times only, never a note's body.
+ *     and times, plus explicit blocker fields for blocked or failed projects. A blocker uses the project's own
+ *     due field, since a timeline or lifecycle deadline may belong to another step.
  */
 
 import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
+import { shortWords } from "./lifecycleAsks.js";
 import { PROJECT_ZONE, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
 /** Projects one check-in lists at most. */
@@ -42,6 +48,11 @@ export function namesIn(value) {
     .filter((each) => each !== "");
 }
 
+/** The one name a project's `assignee:` line holds, or null: the first, when someone wrote several. */
+export function assigneeOf(props) {
+  return namesIn(props?.assignee)[0] ?? null;
+}
+
 const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : value === null || value === undefined ? "" : String(value)).trim();
 
 /**
@@ -50,7 +61,7 @@ const said = (value) => (Array.isArray(value) ? value.join(", ") : typeof value 
  *   updatedAt: (row: any, props: any) => number, lifecycleDue?: (path: string) => {due: number, step: string | null} | null}} deps
  * @param {string} bot the bot's mail name
  * @param {(path: string) => boolean} sees this reader's clearance
- * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null}>}
+ * @returns {Array<{path: string, status: string, priority: string | null, role: string, due: number | null, step: string | null, blocker?: {owner: string, doneWhen: string, due: number | null}}>}
  */
 export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lifecycleDue = () => null }, bot, sees, now = Date.now()) {
   const found = [];
@@ -60,9 +71,12 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
     if (props === null || isFinished(props.status)) continue;
     const owns = namesIn(props.owner).some((name) => isBot(name, bot));
     const builds = namesIn(props.builder).some((name) => isBot(name, bot));
-    if (!owns && !builds) continue;
-    const role = owns && builds ? "owner and builder" : owns ? "owner" : "builder";
-    let due = parseDue(said(props.due), PROJECT_ZONE);
+    const assignee = assigneeOf(props);
+    const holds = assignee !== null && isBot(assignee, bot);
+    if (!owns && !builds && !holds) continue;
+    const role = owns && builds ? "owner and builder" : owns ? "owner" : builds ? "builder" : "assignee";
+    const projectDue = parseDue(said(props.due), PROJECT_ZONE);
+    let due = projectDue;
     let step = null;
     const text = textOf(row.noteId);
     if (text !== null) {
@@ -78,7 +92,21 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, updatedAt, lif
       step = open.step;
     }
     const priority = said(props.priority);
-    found.push({ path: row.path, status: said(props.status), priority: priority === "" ? null : priority, role, due, step });
+    const status = said(props.status);
+    const item = { path: row.path, status, priority: priority === "" ? null : priority, role, due, step };
+    if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
+    if (assignee !== null && !holds) {
+      // Someone else holds it: it waits on them until they pass it back.
+      item.state = "blocked";
+      item.blocker = { owner: shortWords(assignee, 80), doneWhen: "the assignee passes it to you", due: projectDue };
+    } else if (/^(blocked|failed)\b/i.test(status)) {
+      item.blocker = {
+        owner: shortWords(said(props.owner), 80),
+        doneWhen: shortWords(said(props.done_when)),
+        due: projectDue,
+      };
+    }
+    found.push(item);
   }
   // Soonest due first, then the ones with no date, each by priority (P0 first) and path.
   const rank = (item) => (item.priority !== null && /^p\d$/i.test(item.priority) ? Number(item.priority.slice(1)) : 9);

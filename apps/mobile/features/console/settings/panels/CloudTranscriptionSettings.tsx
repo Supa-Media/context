@@ -5,7 +5,7 @@ import { api } from "@context/convex/_generated/api";
 import { TRANSCRIPTION_SETTINGS_COPY } from "@context/shared";
 
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles } from "../../../design/theme";
@@ -98,7 +98,7 @@ export function CloudTranscriptionView({
       <Text variant="eyebrow" style={styles.head} accessibilityRole="header">
         {copy.title}
       </Text>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">{state === "on" ? "On" : "Off"}</Text>
@@ -125,7 +125,7 @@ export function CloudTranscriptionView({
             />
           )}
         </Row>
-      </Card>
+      </View>
       {problem ? (
         <Text variant="hint" style={styles.problem} testID="cloud-transcription-unsaved">
           Off on this device, but not saved to your account. Try again.

@@ -91,7 +91,10 @@ test("a sheet this connection can't read makes the value hidden, never a number 
 test("the area above, and heavy lifting as its person said it, or the default when nobody did", async () => {
   const { store } = await world();
   const out = said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
-  assert.match(out, /## Above this area\n- areas\/ — owner @nora, delegate Grok Bot \(ask Grok Bot first\) · mail `areas\/mail\/<your name>\.md`/);
+  assert.match(out, /## Above this area\n- areas\/ — owner @nora, delegate Grok Bot \(ask Grok Bot first\)\n/);
+  // Areas take no mail (2026-12-16): escalation goes to the position, never an area's mail note.
+  assert.match(out, /by mail to the position that holds it \(areas take no mail\)/);
+  assert.doesNotMatch(out, /areas\/mail\/<your name>\.md/);
   assert.match(out, /## Heavy lifting\nCode changes, long research and big file work go through Claude Code \(said in `areas\/people\/nora\.md`\)/);
   const { store: bare } = await world({ ...NOTES, "areas/people/nora.md": "# Nora\n" });
   assert.match(said(await toolOrient(bare, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" })), /Nobody has said where heavy lifting goes for @nora, so use Claude Code if the person has it, otherwise Codex\./);
@@ -149,7 +152,7 @@ test("pulse writes the area's routines from its modes, keeps a routine already t
   assert.match(improve, /^---\nat: 12am, 6am, 12pm, 6pm\ntimezone: America\/New_York\ntemplate: improve-metric-loop\n---\n# Improve metric loop\n/);
   // The whole job in the note itself, as Dev asked on auditing it (2026-11-27): it works in its area, files longer work
   // as a project there, and works with other areas, sub-areas and the area above through their mail.
-  for (const said of [/working here in this area/, /start it as a project in this area/, /write in that area's mail/, /Sub-areas hold their own metrics/, /goes to the area above/, /only through Context mail/, /`used:`/]) assert.match(improve, said);
+  for (const said of [/working here in this area/, /start it as a project in this area/, /mail the position that holds it/, /Sub-areas hold their own metrics/, /the position holding the area above/, /only through Context mail/, /`used:`/]) assert.match(improve, said);
   // Every six hours, as Dev asked (2026-11-27).
   assert.equal(areaRoutineWhen(areaRoutineOf("areas/finance/routines/daily/improve-metric-loop.md", "areas"), improve), "Every day at 12 am, 6 am, 12 pm and 6 pm");
   // Every template is a routine Context runs.

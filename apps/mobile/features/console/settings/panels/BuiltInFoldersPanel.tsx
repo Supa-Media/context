@@ -14,7 +14,6 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { Button } from "../../../design/components/Button";
-import { Card } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
@@ -73,13 +72,13 @@ export function BuiltInFoldersPanel({ files, sectioned }: { files: FileBrowser; 
         into Archive. Call them anything and put them anywhere. Each job belongs to one folder.
       </PanelHead>
       {read === undefined ? (
-        <Card>
+        <View>
           <Text variant="hint">Built-in folders are shown in a workspace you're signed in to.</Text>
-        </Card>
+        </View>
       ) : answer === null ? (
-        <Card>
+        <View>
           <Text variant="hint">{problem ?? "Reading…"}</Text>
-        </Card>
+        </View>
       ) : (
         <>
           {answer.guesses.length > 0 && write !== undefined ? (
@@ -93,7 +92,7 @@ export function BuiltInFoldersPanel({ files, sectioned }: { files: FileBrowser; 
                 <Text variant="eyebrow">{group.label}</Text>
                 <Text variant="meta">{group.hint}</Text>
               </View>
-              <Card style={styles.card}>
+              <View style={styles.card}>
                 {group.jobs.map((row, index) => (
                   <JobLine
                     key={row.job}
@@ -108,7 +107,7 @@ export function BuiltInFoldersPanel({ files, sectioned }: { files: FileBrowser; 
                     onAdd={() => run(() => files.addBuiltInFolder(row.job))}
                   />
                 ))}
-              </Card>
+              </View>
             </View>
           ))}
           {problem === null ? null : (
@@ -135,7 +134,7 @@ function Guesses({
   const styles = useThemedStyles(makeStyles);
   const label = (job: string) => answer.jobs.find((row) => row.job === job)?.label ?? job;
   return (
-    <Card style={styles.card} testID="folders-guesses">
+    <View style={styles.card} testID="folders-guesses">
       <Text variant="rowTitle">Which folders do these jobs?</Text>
       <Text variant="rowSub">Going by your folders' names. Nothing moves; Context just starts filing there.</Text>
       {answer.guesses.map((guess) => (
@@ -160,7 +159,7 @@ function Guesses({
           />
         </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

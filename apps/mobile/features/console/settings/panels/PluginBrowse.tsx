@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import {
@@ -117,7 +117,7 @@ export function PluginBrowse({
 
   if (!open) {
     return (
-      <Card style={styles.card} testID="plugin-browse-closed">
+      <View style={styles.card} testID="plugin-browse-closed">
         <Row style={styles.head}>
           <Grow>
             <Text variant="rowTitle">Add a plugin</Text>
@@ -141,7 +141,7 @@ export function PluginBrowse({
             }}
           />
         </Row>
-      </Card>
+      </View>
     );
   }
 
@@ -150,7 +150,7 @@ export function PluginBrowse({
   const unsearched = view.query.trim() === "";
 
   return (
-    <Card style={styles.card} testID="plugin-browse">
+    <View style={styles.card} testID="plugin-browse">
       <Row style={styles.head}>
         <Grow>
           <Text variant="rowTitle">Add a plugin</Text>
@@ -206,8 +206,8 @@ export function PluginBrowse({
               <Grow>
                 <Text variant="rowTitle">{row.name}</Text>
               </Grow>
-              {row.already === "managed" ? <Pill tone="ok">Installed here</Pill> : null}
-              {row.already === "vault" ? <Pill tone="neutral">In your vault</Pill> : null}
+              {row.already === "managed" ? <StatusWords tone="quiet">Installed here</StatusWords> : null}
+              {row.already === "vault" ? <StatusWords tone="quiet">In your vault</StatusWords> : null}
             </Row>
             <Text variant="treeMeta" style={styles.meta}>
               {[row.id, row.author].filter(Boolean).join(" · ")}
@@ -251,7 +251,7 @@ export function PluginBrowse({
       <Hint style={styles.hint}>
         <Text variant="hint">{INSTALL_NOTE}</Text>
       </Hint>
-    </Card>
+    </View>
   );
 }
 

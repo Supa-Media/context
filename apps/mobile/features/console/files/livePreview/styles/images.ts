@@ -186,8 +186,6 @@ export const imageStyles = `
   flex-direction: column;
   gap: 6px;
   font-size: ${typeScale.label}px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--lp-muted);
 }
 .cm-lp-image-alt-field {

@@ -96,7 +96,7 @@ export function renderHome(data: HomeData | undefined): string {
   const list = needs
     .map(
       (n, i) =>
-        `<button class="need" data-act="need" data-i="${i}"><span class="dt" style="background:var(--${n.tone})"></span><span class="tx">${n.html}</span><span class="where hp">${esc(n.label)}</span>${ic("next")}</button>`,
+        `<button class="need" data-act="need" data-i="${i}"><span class="tx">${n.html}</span><span class="where hp">${esc(n.label)}</span>${ic("next")}</button>`,
     )
     .join("");
   const loading = data === undefined || (data.needsLoading && needs.length === 0);

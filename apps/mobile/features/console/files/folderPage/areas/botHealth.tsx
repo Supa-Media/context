@@ -19,6 +19,10 @@
  *   three of its checks missed                       → Offline          (crit)
  *   a routine sent >1 h ago this week, no answer yet → Not answering    (warn)
  *   otherwise                                        → Online           (ok)
+ * A bot Context runs (`runs_on: cloudflare`), whatever its webhook row (Dev, 2026-12-13):
+ *   mail unread past its batch window and a run      → Offline          (crit)
+ *   a routine sent >1 h ago this week, no answer yet → Not answering    (warn)
+ *   otherwise                                        → Online           (ok)
  * Any other bot                                      → Not set up       (grey, hollow)
  * A bot whose card says `paused: true`               → Paused           (grey), never offline, whatever else is true
  *
@@ -30,9 +34,9 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from "@context/shared/src/botPresence.cjs";
-import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { StatusWords, type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
+import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
 import { cardSlug } from "./seat";
@@ -76,19 +80,38 @@ export interface ReachFacts {
   readonly minutes?: number;
   /** Its card says it is paused. */
   readonly paused?: boolean;
+  /** Context runs it (`runs_on: cloudflare`): its mail batch window in minutes. */
+  readonly managedBatch?: number;
+  /** When the oldest mail it hasn't read arrived, if any. */
+  readonly unreadSince?: number | null;
 }
 
 /** What the card adds to its health: its cadence and whether it is paused. */
-export type CardPresence = Pick<ReachFacts, "minutes" | "paused">;
+export type CardPresence = Pick<ReachFacts, "minutes" | "paused" | "managedBatch">;
 
 /** A card's cadence and pause, as its health reads them. */
-export function cardPresence(card: { readonly checksEvery?: number; readonly paused?: boolean } | null | undefined): CardPresence {
-  return { ...(card?.checksEvery === undefined ? {} : { minutes: card.checksEvery }), ...(card?.paused === true ? { paused: true } : {}) };
+export function cardPresence(card: { readonly checksEvery?: number; readonly paused?: boolean; readonly managedBatch?: number } | null | undefined): CardPresence {
+  return {
+    ...(card?.checksEvery === undefined ? {} : { minutes: card.checksEvery }),
+    ...(card?.paused === true ? { paused: true } : {}),
+    ...(card?.managedBatch === undefined ? {} : { managedBatch: card.managedBatch }),
+  };
 }
 
 const ago = (at: number, now: number) => {
   const minutes = Math.max(0, Math.round((now - at) / MINUTE));
   return minutes === 0 ? "just now" : `${minutes} min ago`;
+};
+
+/**
+ * When a managed bot last ran, relative within a day and then a clock time (UI guide 8-copy, numbers and times): "5 min
+ * ago", "3 hr ago", "yesterday 3:10 am". A managed bot stays Online however long it is quiet, so minutes alone would
+ * read "600 min ago" overnight (Urkel's review of #759).
+ */
+const since = (at: number, now: number) => {
+  if (now - at < HOUR) return ago(at, now);
+  if (now - at < 24 * HOUR) return `${Math.floor((now - at) / HOUR)} hr ago`;
+  return clockAt(at, now);
 };
 
 export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: number, reach: ReachFacts = {}): BotHealth {
@@ -102,6 +125,15 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
   const via: BotHealth["via"] = row !== null ? "webhook" : reach.reach === "mail" || checkedAt !== null ? "check" : null;
   // Paused on its card: not expected to check in, so never offline and never a bad state (agent mail v2, change 7).
   if (reach.paused === true) return { state: "paused", tone: "quiet", word: "Paused", why: checkedAt === null ? "Paused. It isn't expected to check in." : `Paused · last check ${clockAt(checkedAt, now)}`, routines, bad: false, via };
+  // Context runs it (Dev, 2026-12-13: "it should just be that it didnt miss its schedule"): no check-in cadence, and
+  // whatever webhook its card once had is not how it is reached. Offline only when mail waited unread past its batch
+  // window and a run.
+  if (reach.managedBatch !== undefined) {
+    const presence = presenceOf({ props: null, checkedAt, now, managedBatch: reach.managedBatch, unreadSince: reach.unreadSince ?? null });
+    if (presence.state === "offline") return { state: "stopped checking", tone: "crit", word: "Offline", why: `Missed a run · mail waiting since ${clockAt(presence.overdueSince ?? now, now)}`, routines, bad: true, via: "check" };
+    if (missed > 0) return { state: "not answering", tone: "warn", word: "Not answering", why: `It runs, but ${missed === 1 ? "a routine has" : `${missed} routines have`} no answer.`, routines, bad: true, via: "check" };
+    return { state: "checking", tone: "ok", word: "Online", why: checkedAt === null ? "Runs when mail arrives." : `Runs when mail arrives · last run ${since(checkedAt, now)}`, routines, bad: false, via: "check" };
+  }
   if (row === null && (reach.reach === "mail" || checkedAt !== null)) {
     if (checkedAt === null) return { state: "not checking", tone: "quiet", word: "Not checking yet", why: "It hasn't checked in yet.", routines, bad: true, via: "check" };
     const presence = presenceOf({ props: null, checkedAt, now, minutes });
@@ -182,6 +214,7 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
         ...card,
         reach: reach ?? null,
         checkedAt: checks.find((check) => key(check.bot) === key(bot))?.at ?? null,
+        unreadSince: inbox?.find((each) => key(each.bot) === key(bot))?.unreadSince ?? null,
       }),
   };
 }
@@ -232,33 +265,16 @@ export function MailCounts({ mail, testID }: { mail: BotMail | undefined; testID
 
 export const useBotHookRow = (bot: string): HookRow | null | undefined => useContext(BotLookupsContext).hookRowOf(bot);
 
-const toneColor = (colors: Colors, tone: HealthTone) => (tone === "ok" ? colors.ok : tone === "warn" ? colors.warn : tone === "crit" ? colors.crit : colors.muted);
-
-/** The dot: filled in its tone; hollow for Not set up. */
-export function HealthDot({ health, size = 8 }: { health: BotHealth; size?: number }) {
-  const colors = useColors();
-  const color = toneColor(colors, health.tone);
-  const hollow = health.state === "not set up" || health.state === "not checking";
-  return <View aria-hidden style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: color, backgroundColor: hollow ? "transparent" : color, flexShrink: 0 }} />;
+/** A health tone as `StatusWords` tone: warn waiting, crit blocked, ok on track, the rest quiet words. */
+export function healthWordsTone(tone: HealthTone): WordsTone {
+  return tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : tone === "ok" ? "ok" : "quiet";
 }
 
-/** Dot and word, as one line: "● Answering". The word takes the tone's text colour unless it is fine. */
+/** The health word as status words, one line: "Answering". */
 export function HealthWord({ health, strong = false, testID }: { health: BotHealth; strong?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const ink = health.tone === "warn" ? colors.warnText : health.tone === "crit" ? colors.critText : health.tone === "ok" && strong ? colors.okText : strong ? colors.text : colors.muted;
   return (
-    <View style={styles.line} testID={testID} accessibilityLabel={health.word}>
-      <HealthDot health={health} />
-      <Text variant={strong ? "tree" : "treeMeta"} style={[{ color: ink }, strong && styles.strong]} numberOfLines={1}>
-        {health.word}
-      </Text>
-    </View>
+    <StatusWords tone={healthWordsTone(health.tone)} variant={strong ? "tree" : "treeMeta"} testID={testID} accessibilityLabel={health.word}>
+      {health.word}
+    </StatusWords>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    line: { flexDirection: "row", alignItems: "center", gap: 6 },
-    strong: { fontWeight: "600" },
-  });

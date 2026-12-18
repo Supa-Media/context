@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Card } from "../../design/components/Card";
 import { Dot } from "../../design/components/Dot";
 import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import type { MenuItem } from "../files/menuItem";
 import { FormError } from "../../design/components/Input";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
+import { pointerType as t } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { GOOGLE_REDIRECT_ORIGINS, type GoogleSyncServices } from "./google";
 import {
@@ -220,7 +222,7 @@ function GoogleCardBody({
 
   return (
     <View>
-      <Card style={styles.card}>
+      <View style={styles.card}>
         {empty && !(actions && !loading) ? (
           <View style={styles.row}>
             <Text variant="rowSub">
@@ -239,7 +241,7 @@ function GoogleCardBody({
           />
         ))}
         {google ? <GoogleAddRow google={google} first={empty} /> : null}
-      </Card>
+      </View>
 
       {google?.state.kind === "failed" ? (
         <View style={styles.failure}>
@@ -283,7 +285,7 @@ function GoogleAccountRow({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const triggerRef = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [warning, setWarning] = useState(false);
   const status = accountStatus(connection);
@@ -332,10 +334,11 @@ function GoogleAccountRow({
     if (id === "disconnect") setConfirming(true);
   };
   const openMenu = () => {
+    // The button's own rect: `Menu` places it flush with the button's end edge, under it.
     const fallback = { x: 0, y: 0 };
     setMenu(fallback);
     triggerRef.current?.measureInWindow?.((x, y, width, height) => {
-      setMenu({ x: x + width - 220, y: y + height + 4 });
+      setMenu({ x, y, width, height });
     });
   };
 
@@ -359,29 +362,25 @@ function GoogleAccountRow({
             {sentence}
             {offerReconnect ? " " : ""}
             {offerReconnect ? (
-              <Text
-                variant="rowSub"
-                role="button"
-                onPress={starting ? undefined : reconnect}
-                style={styles.reconnect}
+              <TextLink
+                onPress={reconnect}
+                disabled={starting}
+                style={{ fontSize: t.meta }}
                 accessibilityLabel={`Reconnect ${connection.email} with Google`}
                 testID={`reconnect-google-${connection.connectionId}`}
-              >
-                {starting ? "Opening Google…" : "Reconnect"}
-              </Text>
+                label={starting ? "Opening Google…" : "Reconnect"}
+              />
             ) : null}
             {offerAi ? " " : ""}
             {offerAi ? (
-              <Text
-                variant="rowSub"
-                role="button"
-                onPress={starting ? undefined : allowAi}
-                style={styles.reconnect}
+              <TextLink
+                onPress={allowAi}
+                disabled={starting}
+                style={{ fontSize: t.meta }}
                 accessibilityLabel={`Allow AI access to ${connection.email}`}
                 testID={`allow-ai-google-${connection.connectionId}`}
-              >
-                {starting ? "Opening Google…" : "Allow AI access"}
-              </Text>
+                label={starting ? "Opening Google…" : "Allow AI access"}
+              />
             ) : null}
           </Text>
         </View>
@@ -428,19 +427,15 @@ function GoogleAccountRow({
             {reconnectWarning(services)}
           </Text>
           <View style={styles.confirmActions}>
-            <Text
-              variant="rowTitle"
-              role="button"
+            <TextLink
               onPress={() => {
                 setWarning(false);
                 void goToGoogle();
               }}
-              style={styles.reconnect}
               accessibilityLabel={`Continue to Google to reconnect ${connection.email}`}
               testID={`continue-google-${connection.connectionId}`}
-            >
-              Continue to Google
-            </Text>
+              label="Continue to Google"
+            />
             <Text
               variant="rowTitle"
               role="button"
@@ -551,7 +546,6 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: 12,
       paddingVertical: 12,
-      paddingHorizontal: 14,
       minHeight: 58,
     },
     divided: { borderTopWidth: 1, borderTopColor: colors.line },
@@ -559,7 +553,6 @@ const makeStyles = (colors: Colors) =>
     rowSub: { marginTop: 2 },
     critText: { color: colors.critText, fontWeight: "700" },
     warnText: { color: colors.warnText },
-    reconnect: { color: colors.accent, fontWeight: "700", textDecorationLine: "underline" },
     services: { flexDirection: "row", gap: 6, alignItems: "center", flexShrink: 0 },
     serviceMark: {
       width: 26,
@@ -603,7 +596,7 @@ const makeStyles = (colors: Colors) =>
     },
     addLabel: { color: colors.accent },
     failure: { marginTop: 8 },
-    note: { marginTop: 8, paddingHorizontal: 4 },
+    note: { marginTop: 8 },
   });
 
 /** "Connected" ends a sentence when another follows it on the row. */

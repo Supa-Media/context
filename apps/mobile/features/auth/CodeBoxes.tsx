@@ -26,11 +26,14 @@ export function CodeBoxes({
   value,
   onChange,
   editable = true,
+  invalid = false,
   testID,
 }: {
   value: string;
   onChange: (value: string) => void;
   editable?: boolean;
+  /** The code was refused: every box outlines in the error colour, as the shared field does (`inputError`). */
+  invalid?: boolean;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -48,6 +51,7 @@ export function CodeBoxes({
             styles.box,
             index < digits.length && styles.filled,
             focused && index === active && styles.current,
+            invalid && styles.invalid,
           ]}
         >
           <Text style={styles.digit}>{digits[index] ?? ""}</Text>
@@ -67,6 +71,7 @@ export function CodeBoxes({
         autoFocus
         caretHidden
         accessibilityLabel="Six-digit code"
+        aria-invalid={invalid}
         style={styles.input}
         testID={testID}
       />
@@ -89,6 +94,7 @@ const makeStyles = (colors: Colors) =>
     },
     filled: { borderColor: colors.accent },
     current: { borderColor: colors.accent, borderWidth: 2 },
+    invalid: { borderColor: colors.crit },
     digit: { fontFamily: fonts.mono, fontSize: t.h3, color: colors.text },
     // Covers the boxes exactly and draws nothing: taps anywhere on the row
     // focus the one field, and its own glyphs never show over the boxes.

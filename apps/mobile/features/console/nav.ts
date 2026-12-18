@@ -1,5 +1,11 @@
 import { DEFAULT_SETTINGS_SECTION, SETTINGS_HOME, isSettingsSection, type SettingsSectionKey } from "./settings/sections";
 import { inviteHref } from "../auth/redirect";
+import {
+  cleanConsolePath,
+  cleanNotePathFor,
+  normalizeWorkspaceSlug,
+  type CleanPathIndex,
+} from "@context/shared/src/cleanUrls.cjs";
 
 /**
  * The console's navigation model.
@@ -130,7 +136,22 @@ function safeDecode(segment: string): string {
   }
 }
 
-export function browseHref(slug: string): string {
+export interface CleanUrlOptions {
+  /** Enable Clean URLs (SUPA-233 Option A). Off by default. */
+  cleanUrls?: boolean;
+  /**
+   * The workspace's stored-to-clean path map (`buildCleanPathIndex`). Without
+   * it a note gets a clean path only when its stored path is already clean;
+   * any other keeps its `?note=` link, never a guessed clean path that could
+   * open a different note.
+   */
+  index?: CleanPathIndex | null;
+}
+
+export function browseHref(slug: string, options?: CleanUrlOptions): string {
+  if (options?.cleanUrls === true) {
+    return cleanConsolePath(slug) ?? `/console/${slugFromSegment(slug).toLowerCase()}`;
+  }
   return `/console/${contextSegment(slug)}`;
 }
 
@@ -171,7 +192,20 @@ export function browseHref(slug: string): string {
  * beside the one below until this was reconciled with the already-shipped
  * search deep link, which is the version every reader here now agrees with.
  */
-export function noteHref(slug: string, path: string, anchor?: string): string {
+export function noteHref(
+  slug: string,
+  path: string,
+  anchor?: string,
+  options?: CleanUrlOptions,
+): string {
+  if (options?.cleanUrls === true) {
+    const workspace = normalizeWorkspaceSlug(slugFromSegment(slug));
+    const clean = cleanNotePathFor(options.index ?? null, path);
+    if (workspace !== null && clean !== null) {
+      const suffix = anchor !== undefined && /^[a-z0-9_-]+$/i.test(anchor) ? `#${anchor}` : "";
+      return `/console/${workspace}/${clean}${suffix}`;
+    }
+  }
   const target = anchor ? `${path}#${anchor}` : path;
   return `${browseHref(slug)}?note=${encodeURIComponent(target)}`;
 }
@@ -245,6 +279,18 @@ export function noteFromQuery(value: string | string[] | undefined): string | nu
   const raw = Array.isArray(value) ? value[0] : value;
   if (typeof raw !== "string") return null;
   const safe = safeNotePath(raw);
+  return safe === null ? null : splitNoteAnchor(safe).path;
+}
+
+/**
+ * The note a clean console path (`/console/<workspace>/<note-path>`) is asking
+ * to open, read from Expo Router's `[...note]` catch-all segments, or `null`.
+ */
+export function noteFromPathSegments(value: string | string[] | undefined): string | null {
+  const parts = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+  const joined = parts.filter((part) => part !== "").join("/");
+  if (joined === "") return null;
+  const safe = safeNotePath(joined);
   return safe === null ? null : splitNoteAnchor(safe).path;
 }
 
@@ -375,9 +421,13 @@ export function searchFromQuery(params: {
  * It rides beside `?note=` and `?q=` exactly as those do, and
  * `settingsFromQuery` reads it back fail-closed.
  */
-export function settingsHref(slug: string, section?: SettingsSectionKey): string {
+export function settingsHref(
+  slug: string,
+  section?: SettingsSectionKey,
+  options?: CleanUrlOptions,
+): string {
   const key = section ?? SETTINGS_HOME; // none named: a plain open, the home
-  return `${browseHref(slug)}?settings=${encodeURIComponent(key)}`;
+  return `${browseHref(slug, options)}?settings=${encodeURIComponent(key)}`;
 }
 
 /**
@@ -494,7 +544,7 @@ export function hrefFor(route: ConsoleRoute): string {
  * which is the one destination that is always meaningful — see the module
  * comment for why that is no longer the map.
  */
-export function routeForPath(pathname: string): ConsoleRoute {
+export function routeForPath(pathname: string, options?: CleanUrlOptions): ConsoleRoute {
   const trimmed = pathname.split("?")[0]!.split("#")[0]!.replace(/\/+$/, "");
   if (trimmed === "" || trimmed === CONSOLE_ROOT) return LANDING_ROUTE;
   if (!trimmed.startsWith("/console/")) return LANDING_ROUTE;
@@ -504,6 +554,13 @@ export function routeForPath(pathname: string): ConsoleRoute {
 
   const section = APP_SECTIONS.find((candidate) => candidate.href === trimmed);
   if (section) return { kind: "app", section: section.key };
+
+  if (options?.cleanUrls === true && !head.startsWith("@") && !head.startsWith("%40")) {
+    const cleanSlug = normalizeWorkspaceSlug(head);
+    if (cleanSlug === null) return LANDING_ROUTE;
+    const view: ContextView = rest.length === 2 && rest[1] === "settings" ? "settings" : "browse";
+    return { kind: "context", slug: cleanSlug, view };
+  }
 
   // A context segment is `@slug`. Anything else at this depth is a pane name we
   // do not have, and falls back rather than inventing a context called "foo".

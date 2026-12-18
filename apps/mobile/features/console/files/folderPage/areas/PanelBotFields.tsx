@@ -16,7 +16,10 @@ import { BOT_KINDS, botLabel, setupPrompt, type OwnedArea } from "@context/share
 import { appOf } from "@context/shared/src/botApps.cjs";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { writeClipboard } from "../../../../design/clipboard";
+import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
+import type { Anchor } from "../../../../design/components/popoverPlacement";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -88,6 +91,7 @@ export function AddBotForm({
   const [name, setName] = useState("");
   const [whose, setWhose] = useState<string>(people[0] ?? "");
   const [menu, setMenu] = useState(false);
+  const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const add = async () => {
@@ -137,7 +141,7 @@ export function AddBotForm({
       <Text variant="treeMeta" style={styles.muted} testID="area-panel-add-bot-why">{appOf(app)?.why ?? ""}</Text>
       <View style={styles.row}>
         <Text variant="tree" style={styles.key}>Whose</Text>
-        <Pressable role="button" aria-haspopup="menu" accessibilityLabel="Whose bot" onPress={() => setMenu(true)} style={styles.pick} testID="area-panel-add-bot-whose">
+        <Pressable role="button" aria-haspopup="menu" accessibilityLabel="Whose bot" onPress={(event) => { setAnchor(anchorFromEvent(event)); setMenu(true); }} style={styles.pick} testID="area-panel-add-bot-whose">
           <Text variant="tree" style={whose === "" ? styles.muted : styles.value} numberOfLines={1}>{whose === "" ? "Pick a person" : label(whose)}</Text>
         </Pressable>
       </View>
@@ -159,9 +163,7 @@ export function AddBotForm({
       </View>
       {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text>}
       <View style={styles.actions}>
-        <Pressable role="button" disabled={busy} onPress={() => void add()} style={styles.primary} testID="area-panel-add-bot-save">
-          <Text variant="treeMeta" style={styles.primaryWord}>{busy ? "Adding…" : "Add bot"}</Text>
-        </Pressable>
+        <Button label={busy ? "Adding…" : "Add bot"} kind="primary" size="sm" disabled={busy} style={{ alignSelf: "center" }} onPress={() => void add()} testID="area-panel-add-bot-save" />
         <Pressable role="button" onPress={onCancel} style={styles.ghost} testID="area-panel-add-bot-cancel">
           <Text variant="treeMeta" style={styles.link}>Cancel</Text>
         </Pressable>
@@ -169,6 +171,7 @@ export function AddBotForm({
       {menu ? (
         <Menu<string>
           items={items}
+          {...(anchor === undefined ? {} : { anchor })}
           title="Whose bot"
           onSelect={(id) => {
             setMenu(false);
@@ -196,9 +199,7 @@ export function PromptBox({ title, text, testID, copyWord = "Copy prompt" }: { t
         <Pressable role="button" aria-expanded={open} onPress={() => setOpen(!open)} style={styles.flex} testID={`${testID}-toggle`}>
           <Text variant="treeMeta" style={styles.heading}>{title}</Text>
         </Pressable>
-        <Pressable role="button" onPress={() => void copy()} style={styles.primary} testID={`${testID}-copy`}>
-          <Text variant="treeMeta" style={styles.primaryWord}>{said === "Copied" ? "Copied" : copyWord}</Text>
-        </Pressable>
+        <Button label={said === "Copied" ? "Copied" : copyWord} kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void copy()} testID={`${testID}-copy`} />
       </View>
       {said !== null && said !== "Copied" ? <Text variant="treeMeta" role="alert" style={styles.problem}>{said}</Text> : null}
       <Text variant="treeMeta" selectable style={styles.promptText} numberOfLines={open ? undefined : 2} testID={`${testID}-text`}>
@@ -262,10 +263,9 @@ const makeStyles = (colors: Colors) =>
     app: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
     appOn: { borderColor: colors.text, backgroundColor: colors.text },
     actions: { flexDirection: "row", gap: space.x2, alignItems: "center" },
-    primary: { paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
     primaryWord: { color: colors.surface, fontWeight: "600" },
     ghost: { paddingVertical: 4, paddingHorizontal: space.x2 },
-    link: { color: colors.accent },
+    link: { color: colors.noteLink },
     prompt: { gap: space.x2, marginTop: space.x2 },
     promptHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     flex: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

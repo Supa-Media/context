@@ -9,7 +9,6 @@ import {
   type PendingMachineApproval,
 } from "@context/desktop-bridge";
 import { Button } from "../../design/components/Button";
-import { Card } from "../../design/components/Card";
 import { Dot } from "../../design/components/Dot";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
@@ -153,19 +152,19 @@ function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: Machine
 
   if (connection === null) {
     return (
-      <Card>
+      <View>
         <Text variant="rowTitle">{title}</Text>
         <Text variant="rowSub" style={styles.sub} testID="this-machine-loading">
           Checking whether this machine is connected…
         </Text>
-      </Card>
+      </View>
     );
   }
 
   const view = describeMachine(connection);
 
   return (
-    <Card>
+    <View>
       <View style={styles.head}>
         <View style={styles.headText}>
           <Text variant="rowTitle" testID="this-machine-title">
@@ -214,7 +213,7 @@ function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: Machine
           />
         </View>
       )}
-    </Card>
+    </View>
   );
 }
 

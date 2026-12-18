@@ -109,7 +109,7 @@ test("TOML preview keys include tables and top-level keys of env.preview only", 
 test("deployed Workers are read from wrangler deploy --name lines", () => {
   assert.deepEqual(deployedWorkers('wrangler deploy --env preview --name "context-mcp-pr$PR"\nx wrangler deploy --name "context-queue-pr$PR" y'), ["mcp", "queue"]);
   // Tex's repository deploys the preview's Tex Worker; cleanup here must still delete it.
-  assert.deepEqual(deployedWorkers('gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main -f pr="$PR"'), ["agent"]);
+  assert.deepEqual(deployedWorkers('node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000 --key "$key" --input pr="$PR"'), ["agent"]);
   assert.deepEqual(deployedWorkers('gh workflow run other.yml -R Supa-Media/tex'), []);
 });
 

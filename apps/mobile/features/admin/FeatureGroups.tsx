@@ -55,8 +55,8 @@ export function TesterGroupsPanel({ groups }: { groups: Group[] }) {
               style={[styles.field, fieldFont]}
               testID="admin-group-create-field"
             />
-            <LinkButton label="Make group" disabled={busy || name.trim() === ""} onPress={() => void submit()} testID="admin-group-create-button" />
-            <LinkButton label="Cancel" quiet onPress={close} testID="admin-group-create-cancel" />
+            <LinkButton label="Make group" disabled={busy || name.trim() === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID="admin-group-create-button" />
+            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID="admin-group-create-cancel" />
           </View>
           {problem === null ? null : <Text variant="meta" style={styles.problem}>{problem}</Text>}
         </Row>
@@ -88,7 +88,7 @@ function GroupRow({ group }: { group: Group }) {
           {group.name}
           <Text variant="meta"> · {count} {count === 1 ? "person" : "people"}</Text>
         </Text>
-        <LinkButton label="Delete group" quiet disabled={busy} onPress={() => void act(() => remove({ groupId }), "That group was not deleted.")} testID={`admin-group-${group.name}-delete`} />
+        <LinkButton label="Delete group" disabled={busy} onPress={() => void act(() => remove({ groupId }), "That group was not deleted.")} testID={`admin-group-${group.name}-delete`} />
       </View>
       <ChipLine
         chips={group.people.map((p) => ({ key: p.userId, name: p.name, onRemove: () => removePerson({ groupId, userId: p.userId as Id<"users"> }) }))}

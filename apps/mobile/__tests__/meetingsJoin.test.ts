@@ -26,12 +26,13 @@ import { setCallAudioStorage, noteCallAudioShare } from "../features/meetings/ca
  *     that needs its share prompt does not spend the press on the call` fails.
  *  2. `joinStartInput` keeping the person themself among the guests. → `the
  *     meeting is named after the event, with its guests` fails.
- *  3. `NextUpPill` ignoring the running meeting. → `a meeting already recording
- *     takes the pill away` fails.
- *  4. `NextUpPill` ignoring its Not now set. → `Not now hides that meeting
- *     and no other` fails.
+ *  3, 4. (The next-up pill's two checks left with the pill, Dec 9 2026: the floating + it sat beside is gone.)
  *  5. `mergeAnswer` dropping the meetings kept for an unanswered calendar. →
  *     `a meeting from B is kept when B is in unanswered` fails.
+ *  6. `AsideStrip` drawing the card while the Meetings tab is open. → `the card
+ *     is down while the panel shows Meetings` fails.
+ *  7. `AsideStrip` not lighting the calendar icon while the card shows. → `the
+ *     calendar icon is lit while the card points at it` fails.
  */
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -51,8 +52,8 @@ const { memoryStore } = require("../features/offline/memory") as typeof import("
 const { joinStartInput, startsWhen, openCallLabel } = require("../features/meetings/join") as typeof import("../features/meetings/join");
 const { setScheduledMeetings, clearScheduledMeetings, mergeAnswer } = require("../features/meetings/scheduled") as typeof import("../features/meetings/scheduled");
 const { MeetingLists } = require("../features/console/aside/MeetingLists") as typeof import("../features/console/aside/MeetingLists");
-const { NextUpPill, resetNextUpDismissals } = require("../features/meetings/components/NextUpPill") as typeof import("../features/meetings/components/NextUpPill");
-const { CreateButton } = require("../features/console/CreateButton") as typeof import("../features/console/CreateButton");
+const { resetNextUpDismissals } = require("../features/meetings/components/NextUpCard") as typeof import("../features/meetings/components/NextUpCard");
+const { AsideStrip } = require("../features/console/aside/AsideStrip") as typeof import("../features/console/aside/AsideStrip");
 const { OpenCallButton } = require("../features/meetings/components/OpenCallButton") as typeof import("../features/meetings/components/OpenCallButton");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -224,84 +225,119 @@ describe("the live card's call button", () => {
   });
 });
 
-describe("the next-up pill beside the +", () => {
+describe("the next-up card at the rail's calendar icon", () => {
   afterEach(() => resetNextUpDismissals());
 
-  test("names a meeting four minutes away, with the join press", async () => {
+  /** The right rail, folded unless `open`: the card points at its calendar button. */
+  function strip(props: { open?: boolean; showing?: "meetings" | "tex"; onJoin?: ((m: CalendarEvent) => void) | null } = {}) {
+    return createElement(AsideStrip, {
+      tabs: ["meetings", "tex"],
+      showing: props.showing ?? "tex",
+      recording: false,
+      open: props.open ?? false,
+      onUnfold: () => {},
+      onJoin: props.onJoin === undefined ? () => {} : props.onJoin,
+    });
+  }
+  const cardOf = () => document.body.querySelector('[data-testid="next-up"]');
+  const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+  test("names a meeting a minute away, with the join press", async () => {
     await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
     const joined: string[] = [];
-    const unmount = mount(createElement(NextUpPill, { onJoin: (m: CalendarEvent) => joined.push(m.id) }));
+    const unmount = mount(strip({ onJoin: (m: CalendarEvent) => joined.push(m.id) }));
     expect(document.body.textContent).toContain("Leadership Weekly");
-    expect(document.body.textContent).toContain("in 4 min · Google Meet");
+    expect(document.body.textContent).toContain("Starts in 1 min · Google Meet");
     expect(document.body.textContent).toContain("Join and take notes");
     press("next-up-join");
     expect(joined).toEqual(["nora@example.test:lw"]);
     unmount();
   });
 
-  test("sits on the line of the +, where a new meeting starts", async () => {
+  test("says nothing about a meeting four minutes away, outside the two-minute lead", async () => {
     await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const noop = () => {};
-    const unmount = mount(
-      createElement(CreateButton, {
-        compact: false,
-        onNewMeeting: noop,
-        onNewNote: noop,
-        onNewDrawing: noop,
-        onNewSheet: noop,
-        onNewFolder: noop,
-        beside: createElement(NextUpPill, { onJoin: noop }),
-      }),
-    );
-    const pill = document.body.querySelector('[data-testid="next-up"]');
-    const plus = document.body.querySelector('[data-testid="console-create"]');
-    expect(pill).not.toBeNull();
-    expect(plus).not.toBeNull();
-    expect(pill?.parentElement).toBe(plus?.parentElement);
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(4) })], reconnect: [] });
+    const unmount = mount(strip());
+    expect(cardOf()).toBeNull();
     unmount();
   });
 
-  test("says nothing about a meeting half an hour away", async () => {
+  test("still names a meeting nine minutes after it starts, and not ten", async () => {
     await configure();
-    const later = Date.now() + 30 * 60_000;
-    setScheduledMeetings({
-      status: "ready",
-      meetings: [meeting({ startsAt: new Date(later).toISOString(), endsAt: new Date(later + 3_600_000).toISOString() })],
-      reconnect: [],
-    });
-    const unmount = mount(createElement(NextUpPill, { onJoin: () => {} }));
-    expect(document.body.querySelector('[data-testid="next-up"]')).toBeNull();
+    const started = (minutesAgo: number) =>
+      meeting({ startsAt: minutesFromNow(-minutesAgo), endsAt: minutesFromNow(60 - minutesAgo) });
+    setScheduledMeetings({ status: "ready", meetings: [started(9)], reconnect: [] });
+    const unmount = mount(strip());
+    expect(cardOf()).not.toBeNull();
+    expect(document.body.textContent).toContain("Starting now · Google Meet");
     unmount();
+    clearScheduledMeetings();
+    setScheduledMeetings({ status: "ready", meetings: [started(10)], reconnect: [] });
+    const later = mount(strip());
+    expect(cardOf()).toBeNull();
+    later();
   });
 
   test("Not now hides that meeting and no other", async () => {
     await configure();
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const unmount = mount(createElement(NextUpPill, { onJoin: () => {} }));
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
+    const unmount = mount(strip());
     press("next-up-dismiss");
-    expect(document.body.querySelector('[data-testid="next-up"]')).toBeNull();
-    const soon = Date.now() + 6 * 60_000;
+    expect(cardOf()).toBeNull();
     act(() => {
       setScheduledMeetings({
         status: "ready",
-        meetings: [meeting({ id: "nora@example.test:other", title: "Design review", startsAt: new Date(soon).toISOString(), endsAt: new Date(soon + 1_800_000).toISOString() })],
+        meetings: [
+          meeting({ id: "nora@example.test:lw", startsAt: minutesFromNow(1) }),
+          meeting({ id: "nora@example.test:other", title: "Design review", startsAt: minutesFromNow(1), endsAt: minutesFromNow(31) }),
+        ],
         reconnect: [],
       });
     });
     expect(document.body.textContent).toContain("Design review");
+    expect(document.body.textContent).not.toContain("Leadership Weekly");
     unmount();
   });
 
-  test("a meeting already recording takes the pill away", async () => {
+  test("a meeting already recording takes the card away", async () => {
     await configure();
     await act(async () => {
       await meetings.start({ title: "Something else" });
     });
-    setScheduledMeetings({ status: "ready", meetings: [meeting()], reconnect: [] });
-    const unmount = mount(createElement(NextUpPill, { onJoin: () => {} }));
-    expect(document.body.querySelector('[data-testid="next-up"]')).toBeNull();
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
+    const unmount = mount(strip());
+    expect(cardOf()).toBeNull();
+    unmount();
+  });
+
+  test("the card is down while the panel shows Meetings, whose Today list has Join", async () => {
+    await configure();
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
+    const unmount = mount(strip({ open: true, showing: "meetings" }));
+    expect(cardOf()).toBeNull();
+    unmount();
+  });
+
+  test("the calendar icon is lit while the card points at it, and not otherwise", async () => {
+    await configure();
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
+    const unmount = mount(strip());
+    const lit = getComputedStyle(document.body.querySelector('[data-testid="aside-strip-meetings"]')!).backgroundColor;
+    const plain = getComputedStyle(document.body.querySelector('[data-testid="aside-strip-tex"]')!).backgroundColor;
+    expect(lit).not.toBe(plain);
+    unmount();
+    clearScheduledMeetings();
+    const dark = mount(strip());
+    expect(getComputedStyle(document.body.querySelector('[data-testid="aside-strip-meetings"]')!).backgroundColor).toBe(plain);
+    dark();
+  });
+
+  test("no join handler means no card", async () => {
+    await configure();
+    setScheduledMeetings({ status: "ready", meetings: [meeting({ startsAt: minutesFromNow(1) })], reconnect: [] });
+    const unmount = mount(strip({ onJoin: null }));
+    expect(cardOf()).toBeNull();
     unmount();
   });
 });

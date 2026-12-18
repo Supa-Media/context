@@ -265,7 +265,8 @@ describe("the console contains a name it did not choose", () => {
         },
       } as never);
       const segments = statusSegments({ editor: opened, storageLabel: null, now: 0 });
-      return segments.find((segment) => segment.id === "path")?.text;
+      // The key rides on the words segment's tooltip (the bar draws no path).
+      return segments.find((segment) => segment.id === "words")?.detail;
     };
     expect(pathOf(`1-projects/${HOSTILE}`)).toBe(`${FSI}1-projects/sei${RLO}fdp.md${PDI}`);
     // The ordinary key is byte-identical, which is what keeps the bar's whole

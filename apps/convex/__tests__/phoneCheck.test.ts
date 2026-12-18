@@ -418,7 +418,7 @@ describe("normalizePhone", () => {
     ["+1.555.555.0100", "+15555550100"],
   ])("%s → %s", (raw, phone) => expect(normalizePhone(raw)).toBe(phone));
 
-  test.each(["5555550100", "+0123456789", "+1", "+1555abc0100", ""])("refuses %s", (raw) => {
+  test.each(["5555550100", "+0123456789", "+1", "+1555abc0100", "+113015236005", "+155555501001", ""])("refuses %s", (raw) => {
     expect(normalizePhone(raw)).toBeNull();
   });
 });

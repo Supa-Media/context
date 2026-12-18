@@ -56,8 +56,10 @@ export interface TextFieldProps extends TextInputProps {
    * than the button under it.
    */
   size?: InputSize;
-  /** A glyph inside the box, before the words: a search field's magnifier. */
+  /** A glyph inside the box, before the words: a search field's magnifier, a handle's `@`. */
   leading?: ReactNode;
+  /** A short answer inside the box, after the words, like a handle's "✓ Available"; the words stop before it. */
+  trailing?: ReactNode;
 }
 
 export type InputSize = "sm" | "md" | "lg";
@@ -79,6 +81,7 @@ export function TextField({
   containerStyle,
   size: asked = "lg",
   leading,
+  trailing,
   ...props
 }: TextFieldProps) {
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -86,6 +89,7 @@ export function TextField({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
+  const [trailingWidth, setTrailingWidth] = useState(0);
   const labelId = testID ? `${testID}-label` : undefined;
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
@@ -150,12 +154,22 @@ export function TextField({
           styles[size],
           props.multiline ? styles[`${size}Multi` as const] : styles[`${size}One` as const],
           leading ? styles.withLeading : null,
+          trailing ? { paddingRight: trailingWidth + 18 } : null,
           focused && styles.inputFocused,
           error !== undefined && styles.inputError,
           props.style,
           fieldFont,
         ]}
       />
+      {trailing ? (
+        <View
+          style={[styles.trailing, { height: INPUT_HEIGHT[size] }]}
+          pointerEvents="none"
+          onLayout={(event) => setTrailingWidth(Math.ceil(event.nativeEvent.layout.width))}
+        >
+          {trailing}
+        </View>
+      ) : null}
       </View>
       {error !== undefined ? (
         <Text variant="error" role="alert" nativeID={describedBy} style={styles.note}>
@@ -522,28 +536,29 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     zIndex: 1,
   },
   withLeading: { paddingLeft: 30 },
+  trailing: { position: "absolute", right: 14, top: 0, justifyContent: "center", zIndex: 1 },
   inputFocused: { borderColor: colors.accent },
   inputError: { borderColor: colors.crit },
   note: { marginTop: 6 },
 
   groupHint: { marginTop: 6 },
-  options: { marginTop: 10, gap: 8 },
+  options: { marginTop: 6 },
+  // A plain row on a hairline, as the approved mock draws one-of-a-few choices: the pick is
+  // the filled ink radio and the bolder words, never a tinted box (Verifier, Dec 10, 2026).
   choice: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 11,
     paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
   },
-  choiceHover: { borderColor: colors.lineStrong, backgroundColor: colors.surface3 },
-  choiceOn: { borderColor: colors.accent, backgroundColor: colors.accentDim },
+  choiceHover: { backgroundColor: colors.surface2 },
+  choiceOn: {},
   choiceDisabled: { opacity: 0.45 },
   choiceText: { flex: 1, minWidth: 0 },
-  choiceLabelOn: { color: colors.accentText },
+  choiceLabelOn: { color: colors.text, fontWeight: "600" },
   choiceDetail: { marginTop: 3 },
   radio: {
     width: 16,
@@ -555,12 +570,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "center",
     marginTop: 2,
   },
-  radioOn: { borderColor: colors.accent },
+  radioOn: { borderColor: colors.text },
   radioPip: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.text,
   },
 
   // Square where the radio is round, so "one of these" and "any of these" are
@@ -575,7 +590,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "center",
     marginTop: 2,
   },
-  tickOn: { borderColor: colors.accent, backgroundColor: colors.accent },
+  tickOn: { borderColor: colors.text, backgroundColor: colors.text },
   tickMark: {
     width: 8,
     height: 8,

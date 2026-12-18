@@ -1,24 +1,26 @@
 /**
- * A status as a marker swipe behind its word, in its group's colour — grey
- * for Not started, the accent for In progress, green for Done, amber for a
- * word nobody has placed yet — the note chips' look (owner, 2026-11-04,
- * `design/components/sketch`). "No status" is muted words with no swipe,
- * since it is the absence of one rather than a word.
+ * A status group's word as status words (the UI/UX guide, sections 2 and 7, approved Dec 9, 2026: no pills, badges,
+ * tinted tags or dots). Not started and No status read as quiet words; In progress is on track, a green pencil
+ * underline; Done is plain grey; a word nobody has placed yet waits, an amber underline. Blue never means a status.
  *
- * Colour is never the only signal: the word is always there, and a board
- * and a list also say the group in words above it.
+ * Colour is never the only signal: the word is always there, and a board and a list also say the group in words
+ * above it. `toneColor` stays for the group headings that are tinted with it.
  */
 
-import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
-import { SketchBox } from "../../../design/components/sketch/SketchBox";
-import { Text } from "../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import type { StyleProp, ViewStyle } from "react-native";
+import { StatusWords, type StatusTone as WordsTone } from "../../../design/components/StatusWords";
+import type { Colors } from "../../../design/theme";
 import { groupLabel } from "../listBlock/words";
 import type { StatusGroup } from "./statuses";
 
 export type StatusTone = StatusGroup | "unplaced";
 
-export function StatusPill({
+/** A group onto status words' tone, the one mapping every status word on a folder page uses. */
+export function groupWordsTone(tone: StatusTone): WordsTone {
+  return tone === "not-started" ? "quiet" : tone === "in-progress" ? "ok" : tone === "done" ? "done" : "waiting";
+}
+
+export function StatusGroupWords({
   value,
   tone,
   style,
@@ -30,32 +32,20 @@ export function StatusPill({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const none = value === "";
   return (
-    <SketchBox
-      look={none ? null : "marker"}
-      color={toneColor(colors, tone)}
-      seed={`status:${value}`}
-      style={[styles.pill, style]}
+    <StatusWords
+      tone={none ? "quiet" : groupWordsTone(tone)}
+      numberOfLines={1}
+      {...(style === undefined ? {} : { style })}
       {...(testID === undefined ? {} : { testID })}
     >
-      <Text variant="meta" numberOfLines={1} style={[styles.word, none && styles.none]}>
-        {none ? "No status" : groupLabel("status", value)}
-      </Text>
-    </SketchBox>
+      {none ? "No status" : groupLabel("status", value)}
+    </StatusWords>
   );
 }
 
-/** What a group's heading is tinted with: the pill's dot colour. */
+/** What a group's heading is tinted with. */
 export function toneColor(colors: Colors, tone: StatusTone): string {
-  return tone === "not-started" ? colors.chromeMuted : tone === "in-progress" ? colors.accent : tone === "done" ? colors.ok : colors.warn;
+  return tone === "not-started" ? colors.chromeMuted : tone === "in-progress" ? colors.ok : tone === "done" ? colors.muted : colors.statusWarn;
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    pill: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 6, paddingVertical: 2 },
-    word: { flexShrink: 1, color: colors.text, fontWeight: "500" },
-    none: { color: colors.chromeMuted, fontWeight: "400" },
-  });

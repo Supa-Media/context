@@ -21,6 +21,7 @@
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
+import projectMail from "../../../../packages/shared/src/projectMail.cjs";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 
 const { describeEntry, joinedNames, parseMail } = mail;
@@ -42,7 +43,7 @@ export function archiveRootFor(now) {
 }
 
 /** An agent mail note: directly in a `mail/` folder, as `tools/notes/mailThread.js` `AGENT_MAIL_NOTE` reads it. */
-export const isAgentMailNote = (path) => typeof path === "string" && /(^|\/)mail\/[^/]+\.md$/.test(path) && !isArchivedPath(path);
+export const isAgentMailNote = (path) => typeof path === "string" && (/(^|\/)mail\/[^/]+\.md$/.test(path) || projectMail.isProjectMailNote(path)) && !isArchivedPath(path);
 
 /** The open-ask count every view reads: threads waiting on one named reader. */
 export const openAsksOf = (threads) => threads.filter((thread) => thread.state === "waiting").length;

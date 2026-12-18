@@ -1,5 +1,7 @@
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { useThemedStyles } from "../../../design/theme";
 import { contextHandle, type AudienceContext } from "../../privacy/audience";
 import { baseName, folderLabel } from "../paths";
@@ -136,16 +138,15 @@ export function GrantRows({
           </Text>
         </View>
         {peopleOf(list).map((entry) => row(entry, false))}
-        <Pressable
-          accessibilityLabel="Give this its own list"
-          role="button"
-          testID="share-grants-own"
+        <Button
+          label={`Give this ${list.kind === "folder" ? "folder" : "note"} its own list`}
+          kind="quiet"
+          size="sm"
           disabled={grants.saving}
-          style={[styles.footButton, styles.smallButton, { alignSelf: "flex-start", marginTop: 6 }]}
           onPress={() => onWrite(ownCopy(list))}
-        >
-          <Text style={styles.footLabel}>{`Give this ${list.kind === "folder" ? "folder" : "note"} its own list`}</Text>
-        </Pressable>
+          style={{ marginTop: 6 }}
+          testID="share-grants-own"
+        />
       </View>
     );
   }
@@ -155,15 +156,12 @@ export function GrantRows({
       {/* The members grant is the General access line's Members position, never a row here. */}
       {peopleOf(list).map((entry) => row(entry, true))}
       {parent === null || (list.base === null && list.grantees.length === 0) ? null : (
-        <Text
-          variant="meta"
-          style={[metaStyle, styles.link, { paddingVertical: 8 }]}
-          role="button"
+        <TextLink
+          label={`Go back to sharing like the folder, ${displayName(folderLabel(baseName(parent)))}`}
+          disabled={grants.saving}
+          onPress={() => onWrite(backToFolder())}
           testID="share-grants-back"
-          onPress={() => !grants.saving && onWrite(backToFolder())}
-        >
-          {`Go back to sharing like the folder, ${displayName(folderLabel(baseName(parent)))}`}
-        </Text>
+        />
       )}
     </>
   );

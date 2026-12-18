@@ -1,15 +1,17 @@
 import { useEffect } from "react";
-import { Linking, Modal, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { writeClipboard } from "../../design/clipboard";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../design/components/Icon";
 import type { IconName } from "../../design/components/icons/names";
+import { Menu } from "../../design/components/Menu";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { HeldLink } from "./linkHold";
 import { liftTap } from "./liftTap";
 import type { EditorControls } from "./liveEditorWeb/contract";
+import type { MenuItem } from "./menuItem";
 import type { NoteLinkOpen } from "./noteLinks";
 import { webUrl } from "./webUrl";
 
@@ -64,105 +66,76 @@ const ROWS: Record<LinkHoldAction, { label: string; icon: IconName }> = {
 
 /**
  * Holding a link in a note (owner, 2026-11-09): the link's words and where it
- * goes, and a short menu under them, in the hold menu's look (`HoldMenu.tsx`).
- * Tapping the card opens the link, as a tap on the link itself does; tapping
- * anywhere else puts the menu away. See `linkHold.ts` for the gesture.
+ * goes sit at the top of a menu, and the menu opens where the link was held.
+ * Tapping the heading opens the link, as a tap on the link itself does; the
+ * rows are the shared `Menu` (UI guide 3-components, Menu). See `linkHold.ts`
+ * for the gesture.
  */
 export function LinkHoldMenu({
   link,
   editable,
+  anchor,
   onRun,
   onDismiss,
 }: {
   link: HeldLink;
   editable: boolean;
+  /** Where the link was held. Absent where the caller does not know, and the menu then sits at the top. */
+  anchor?: Anchor;
   onRun: (action: LinkHoldAction) => void;
   onDismiss: () => void;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   useEffect(liftTap, []);
-  const run = (action: LinkHoldAction) => {
-    onDismiss();
-    onRun(action);
-  };
   const where = link.url ?? link.path ?? "";
-
+  const actions = linkHoldActions(link, editable);
+  const items: MenuItem<LinkHoldAction>[] = actions.map((action) => ({
+    id: action,
+    label: ROWS[action].label,
+    danger: action === "remove",
+    testID: `link-hold-${action}`,
+    leading: <Icon name={ROWS[action].icon} size={16} color={action === "remove" ? colors.critText : colors.text} />,
+  }));
+  const header = (
+    <Pressable
+      onPress={() => {
+        onDismiss();
+        onRun("open");
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${link.label}`}
+      style={styles.head}
+      testID="link-hold-card"
+    >
+      <View style={styles.cardHead}>
+        <Icon name="link" size={18} color={colors.accent} />
+        <Text variant="rowTitle" numberOfLines={2} style={styles.label}>
+          {link.label}
+        </Text>
+      </View>
+      {where === "" || where === link.label ? null : (
+        <Text variant="rowSub" numberOfLines={2} style={styles.where} testID="link-hold-where">
+          {where}
+        </Text>
+      )}
+    </Pressable>
+  );
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={onDismiss}>
-      <Pressable
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-        accessibilityLabel="Close"
-        onPress={onDismiss}
-        testID="link-hold-scrim"
-      >
-        <View style={[styles.content, { paddingTop: insets.top + space.x6 }]}>
-          <Pressable
-            onPress={() => run("open")}
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${link.label}`}
-            style={styles.card}
-            testID="link-hold-card"
-          >
-            <View style={styles.cardHead}>
-              <Icon name="link" size={18} color={colors.accent} />
-              <Text variant="rowTitle" numberOfLines={2} style={styles.label}>
-                {link.label}
-              </Text>
-            </View>
-            {where === "" || where === link.label ? null : (
-              <Text variant="rowSub" numberOfLines={2} style={styles.where} testID="link-hold-where">
-                {where}
-              </Text>
-            )}
-          </Pressable>
-          <View style={styles.menu} testID="link-hold-menu">
-            {linkHoldActions(link, editable).map((action, index) => (
-              <Pressable
-                key={action}
-                onPress={() => run(action)}
-                accessibilityRole="button"
-                accessibilityLabel={ROWS[action].label}
-                style={({ pressed }) => [styles.line, index > 0 && styles.ruled, pressed && styles.pressed]}
-                testID={`link-hold-${action}`}
-              >
-                <Icon name={ROWS[action].icon} size={18} color={action === "remove" ? colors.critText : colors.text} />
-                <Text variant="body" style={[styles.lineLabel, action === "remove" && { color: colors.critText }]}>
-                  {ROWS[action].label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Pressable>
-    </Modal>
+    <Menu<LinkHoldAction>
+      items={items}
+      {...(anchor === undefined ? {} : { anchor })}
+      sheet={{ items, header }}
+      onSelect={onRun}
+      onDismiss={onDismiss}
+    />
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { backgroundColor: colors.scrim },
-    content: { paddingHorizontal: space.x5, gap: space.x3, alignItems: "center" },
-    card: {
-      alignSelf: "stretch",
-      backgroundColor: colors.pageSurface,
-      borderRadius: 22,
-      padding: space.x4,
-      boxShadow: "0 20px 60px rgba(0,0,0,0.45)",
-    },
+    head: { padding: space.x3 },
     cardHead: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     label: { flex: 1, color: colors.text },
     where: { color: colors.muted, marginTop: space.x1 },
-    menu: {
-      width: 260,
-      backgroundColor: colors.surface3,
-      borderRadius: radii.floating,
-      overflow: "hidden",
-      boxShadow: "0 16px 50px rgba(0,0,0,0.4)",
-    },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, minHeight: 46 },
-    ruled: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    lineLabel: { flex: 1, color: colors.text },
-    pressed: { backgroundColor: colors.chromePressed },
   });

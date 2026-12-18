@@ -6,7 +6,7 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { radii } from "../design/tokens";
-import { Segmented } from "./Segmented";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { SuggestionList } from "./SuggestionList";
 import { apiForName, suggestApiHosts, type ApiSuggestion } from "./apiHostSuggest";
 import {
@@ -129,7 +129,8 @@ export function VaultProxyFields({
           </View>
           {advanced ? (
             <>
-              <Segmented<ProxyStyle>
+              <ViewSwitch<ProxyStyle>
+                role="radiogroup"
                 label="How the site wants the key"
                 options={[
                   { value: "bearer", label: "Sign-in header" },

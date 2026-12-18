@@ -113,7 +113,7 @@ export function BringStep({
       <BackLink onPress={onBack} />,
       <>
         {phone ? null : skip}
-        <GuideButton label={`Copy and open ${name}`} onPress={onCopyAndOpen} testID="agent-setup-copy-open" />
+        <GuideButton label={`Copy and open ${name}`} style={{ alignSelf: "center" }} onPress={onCopyAndOpen} testID="agent-setup-copy-open" />
       </>,
       true,
       phone ? skipInBody : null,
@@ -163,7 +163,7 @@ export function BringStep({
           testID="agent-setup-other"
         />
       ) : null,
-      <GuideButton label="Finish" onPress={onFinish} testID="agent-setup-finish" />,
+      <GuideButton label="Finish" style={{ alignSelf: "center" }} onPress={onFinish} testID="agent-setup-finish" />,
       false,
     );
   }
@@ -196,7 +196,7 @@ export function BringStep({
   // while the agent may still be writing; anything later still lands.
   const arrived = written.length > 0;
   const copyAgain = (
-    <GuideButton label="Copy the prompt again" quiet onPress={onCopyAgain} testID="agent-setup-copy-again" />
+    <GuideButton label="Copy the prompt again" quiet style={{ alignSelf: "center" }} onPress={onCopyAgain} testID="agent-setup-copy-again" />
   );
   const copyAgainInBody = (
     <>
@@ -240,7 +240,7 @@ export function BringStep({
     arrived ? (
       <>
         {phone ? null : copyAgain}
-        <GuideButton label="Finish" onPress={onFinish} testID="agent-setup-finish" />
+        <GuideButton label="Finish" style={{ alignSelf: "center" }} onPress={onFinish} testID="agent-setup-finish" />
       </>
     ) : (
       <>

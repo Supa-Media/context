@@ -5,6 +5,7 @@ import { Button } from "../../design/components/Button";
 import { CenteredScroll } from "../../design/components/CenteredScroll";
 import { FormError } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { useGoogleStart } from "../../console/google/useGoogleStart";
 import { GmailAddedList } from "./GmailAddedList";
@@ -114,9 +115,7 @@ export function GmailFirstScreen({
             </View>
           ) : null}
           {onTypeEmail ? (
-            <Text variant="foot" role="link" style={styles.link} onPress={onTypeEmail} testID="gmail-first-type-email">
-              Type an email instead
-            </Text>
+            <TextLink label="Type an email instead" onPress={onTypeEmail} testID="gmail-first-type-email" style={styles.link} />
           ) : null}
         </View>
       </CenteredScroll>

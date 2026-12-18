@@ -162,9 +162,9 @@ describe("filters and counts", () => {
     const html = renderReports({ reports: merged(), f: { src: "all", st: "open" }, x: "c1", banner: null });
     for (const label of ["Open", "All", "Everywhere", "In the app", "Texted to Tex"]) expect(html).toMatch(new RegExp(`>${label}[ <]`));
     expect(html).toContain('<button class="card" data-act="sel" data-id="c1" aria-selected="true">');
-    expect(html).toContain('<span class="pill team">Tex</span>');
-    expect(html).toContain('<span class="pill ">App</span>');
-    expect(html).toContain('<span class="pill warn">open</span>');
+    expect(html).toContain('<span class="stw team"><span class="w">Tex</span></span>');
+    expect(html).toContain('<span class="stw"><span class="w">App</span></span>');
+    expect(html).toMatch(/<span class="stw warn"><svg class="mk mk-underline"[\s\S]*?<\/svg><span class="w">open<\/span><\/span>/);
     expect(html).toContain('<div class="sub">A note shared with them · @amara · 3h ago</div>');
   });
 

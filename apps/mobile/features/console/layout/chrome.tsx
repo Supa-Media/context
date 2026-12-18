@@ -1,3 +1,4 @@
+import { atName } from "../format";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { Dot } from "../../design/components/Dot";
@@ -6,13 +7,12 @@ import { StatusBar } from "../../design/components/StatusBar";
 import { layout, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { withMirrorSegment } from "../../offline/mirrorCopy";
-import { statusSegments } from "../files/status";
+import { saveChip, statusSegments } from "../files/status";
 import { describeIndexProgress } from "../search/fastSearch";
-import { storagePillLabel } from "../storage/pill";
 import { noteLimitLabel } from "../noteLimit";
 import { SaveMark } from "../SaveMark";
 import { AppearanceButton } from "./AppearanceButton";
-import type { ConsoleData } from "../types";
+import { selectedContext, type ConsoleData } from "../types";
 
 /**
  * The thumb's half of the console.
@@ -126,6 +126,12 @@ export function NoteLimitChip({
  * save there is checked by re-reading first, and "degrade honestly" (see
  * CLAUDE.md) means somebody has to be able to see which one they got.
  */
+/** The workspace as people write it everywhere else, "@supa"; its display name where it has no slug. */
+function workspaceWords(context: ReturnType<typeof selectedContext>): string | null {
+  if (context === null || context === undefined) return null;
+  return context.slug ? atName(context.slug) : context.displayName;
+}
+
 export function Status({
   data,
   onOpenSync,
@@ -142,12 +148,10 @@ export function Status({
   const segments = statusSegments({
     editor: data.files.editor,
     conflictCheck: data.files.editor.conflictCheck,
-    // The bucket's name, from `storagePillLabel` — two call sites once
-    // interpolated `provider · bucket` themselves, which is how one of them
-    // printed "R2 · undefined". Not for a managed bucket: its name is a
-    // workspace id nobody chose, "R2 · managed" tells somebody nothing they
-    // can act on, and this segment's detail says "a bucket which you own".
-    storageLabel: data.storage?.managed === true ? null : storagePillLabel(data.storage),
+    // The workspace's name, on the right of the bar (the mock). The provider
+    // and bucket are no longer drawn here: the bucket's name is in the
+    // segment's tooltip and in Settings → Storage.
+    storageLabel: workspaceWords(selectedContext(data)),
     // How much of this context is in the hosted index, on every console route
     // rather than only in settings — which is the whole of what made a stuck
     // backfill and a working one look the same. `null` for a member, for a
@@ -172,7 +176,15 @@ export function Status({
     the front beside "Offline" when part of it is missing and the device is
     offline, and quietly at the end of the leading group otherwise.
   */
-  const withMirror = withMirrorSegment(segments, data.files.sync, Date.now()).map((segment) =>
+  /*
+    The save words lead the bar on the ordinary console ("Saved · 61 words"),
+    so the save mark at the row's end is not drawn there — two marks for one
+    state would be the bar saying the same thing twice. The homepage's visitor
+    keeps the mark, whose words say the device, not the bucket.
+  */
+  const save = data.visitor === undefined ? saveChip({ editor: data.files.editor, now: Date.now() }) : null;
+  const withSave = save === null ? segments : [save, ...segments];
+  const withMirror = withMirrorSegment(withSave, data.files.sync, Date.now()).map((segment) =>
     onOpenSync !== undefined && (segment.id === "queue" || segment.id === "connection")
       ? { ...segment, onPress: onOpenSync }
       : segment,
@@ -184,7 +196,7 @@ export function Status({
     link's reader edits nothing, so there is no save to mark.
   */
   const saveMark =
-    data.visitor !== undefined && !data.files.canEdit ? null : (
+    save !== null || (data.visitor !== undefined && !data.files.canEdit) ? null : (
       <SaveMark editor={data.files.editor} local={data.visitor !== undefined} />
     );
   return (

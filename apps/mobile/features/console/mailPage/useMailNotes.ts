@@ -141,17 +141,19 @@ export async function askMailGateway(options: {
 }
 
 /** As `askMailGateway`, with the status: `{status, body}` of the last answer, or null where none came. */
-async function askMailGatewayFor(options: {
+export async function askMailGatewayFor(options: {
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   body: Record<string, unknown>;
   fetchImpl?: typeof fetch;
+  /** How long one ask may take; the mail routes use MAIL_TIMEOUT_MS unless a caller answers slower. */
+  timeoutMs?: number;
 }): Promise<{ status: number; body: unknown } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
   const send = async (token: string) => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
-    const deadline = setTimeout(() => abort?.abort(), MAIL_TIMEOUT_MS);
+    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? MAIL_TIMEOUT_MS);
     try {
       const response = await doFetch(options.url, {
         method: "POST",

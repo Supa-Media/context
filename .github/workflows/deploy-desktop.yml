@@ -114,7 +114,7 @@ jobs:
       # `.dmg`, because somebody installs it.
       - name: Test
         working-directory: apps/desktop
-        run: node --experimental-strip-types test/test.mjs
+        run: node --experimental-strip-types --import ../mcp/test/wasmRegister.mjs test/test.mjs
 
       - name: Typecheck
         working-directory: apps/desktop

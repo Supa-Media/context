@@ -1,10 +1,8 @@
 import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
+import { EmptyState } from "../design/components/EmptyState";
 import { StageBackdrop } from "../design/components/StageBackdrop";
-import { Text } from "../design/components/Text";
-import { leading, pointerType as t, radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 
@@ -41,10 +39,12 @@ import { CONSOLE_ROUTE } from "../auth/redirect";
  * could do with it.
  */
 export function DeadLinkScreen({
-  title = "That link did not go anywhere",
-  detail = "The address does not match anything in this app. It may have been mistyped, or shortened by whatever you followed it from.",
+  title = "Link not found",
+  detail = "It may have been mistyped, or shortened by whatever you followed it from. Nothing has happened to your notes.",
 }: {
+  /** Three words at most: the headline. */
   title?: string;
+  /** One muted line, for the person to act on. */
   detail?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -54,38 +54,15 @@ export function DeadLinkScreen({
     <View style={styles.ground} testID="dead-link">
       <StageBackdrop />
       <CenteredScroll>
-        <View style={styles.wrap}>
-          <Text variant="mark" style={styles.mark}>
-            Context
-            <Text variant="mark" style={styles.markSuffix}>
-              .lc
-            </Text>
-          </Text>
-
-          <Text role="heading" aria-level={1} style={styles.title}>
-            {title}
-          </Text>
-
-          <Text variant="heroSub" style={styles.sub}>
-            {detail}
-          </Text>
-
-          <View style={styles.note}>
-            <Text variant="foot">
-              Nothing has happened to your notes. They live in your own bucket, and this is only
-              the app in front of them.
-            </Text>
-          </View>
-
-          <View style={styles.actions}>
-            <Button
-              label="Go to your notes"
-              variant="accent"
-              onPress={() => router.replace(CONSOLE_ROUTE)}
-              testID="dead-link-console"
-            />
-          </View>
-        </View>
+        <EmptyState
+          headline={title}
+          detail={detail}
+          action={{
+            label: "Go to your notes",
+            onPress: () => router.replace(CONSOLE_ROUTE),
+            testID: "dead-link-console",
+          }}
+        />
       </CenteredScroll>
     </View>
   );
@@ -93,30 +70,4 @@ export function DeadLinkScreen({
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  wrap: {
-    width: "100%",
-    maxWidth: 520,
-    marginHorizontal: "auto",
-    paddingHorizontal: 28,
-    paddingVertical: 48,
-  },
-  mark: { alignSelf: "flex-start", marginBottom: 30 },
-  markSuffix: { color: colors.muted },
-  title: {
-    fontSize: t.title,
-    lineHeight: leading(t.title, 1.1),
-    fontWeight: "500",
-    color: colors.text,
-  },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-  note: {
-    marginTop: 22,
-    paddingVertical: 12,
-    paddingHorizontal: 15,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.well,
-  },
-  actions: { marginTop: 26, flexDirection: "row", alignItems: "center", gap: 16, flexWrap: "wrap" },
 });

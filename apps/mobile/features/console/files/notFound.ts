@@ -15,7 +15,7 @@ import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { isMarkdown, parentPath, withoutSortPrefix } from "./paths";
 import type { FileEntry, FolderListing } from "./types";
 
-export const NOT_FOUND_TITLE = "We can't find this note";
+export const NOT_FOUND_TITLE = "Note not found";
 export const NOT_FOUND_BODY = "It may have been moved, renamed or deleted, or it may not be shared with you.";
 export const SIMILAR_HEADING = "Similar notes nearby";
 export const BACK_LABEL = "Go back";

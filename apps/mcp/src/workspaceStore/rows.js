@@ -37,7 +37,12 @@ const SCHEMA = [
   // A move's case-twin check (`moveWrites.js` `twinsByCase`) and the job lookup (`treeOps.js` `jobsNow`) read these
   // instead of every row: at 30,000 rows each scan cost several ms on every move (2026-11-03).
   `CREATE INDEX IF NOT EXISTS ws_rows_path_folded ON ws_rows (lower(path))`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_top ON ws_rows (path) WHERE gone = 0 AND instr(path, '/') = 0`,
+  `CREATE INDEX IF NOT EXISTS ws_rows_jobs ON ws_rows (path) WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_rows_live_folders ON ws_rows (path) WHERE gone = 0 AND kind = 'folder'`,
+  // Live notes newest first, so a read of the latest few (`dateFacts.js` `styleFor`, on every save) stops at its
+  // limit instead of sorting every row (@supa, 2026-12-16: ~30,000 rows a save).
+  `CREATE INDEX IF NOT EXISTS ws_rows_live_files_at ON ws_rows (at) WHERE gone = 0 AND kind = 'file'`,
   `CREATE TABLE IF NOT EXISTS ws_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ws_stage (epoch TEXT NOT NULL, id TEXT NOT NULL, row TEXT NOT NULL, PRIMARY KEY (epoch, id))`,
 ];
@@ -404,6 +409,11 @@ export function workspaceRows(sql) {
       return { rows: live.length, sha256: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") };
     },
     /** The workspace this object was pinned to, or null before the first call that names one. */
+    runnerWorkspace(slug) {
+      const current = meta("runnerWorkspace");
+      if (typeof slug === "string" && slug.length <= 80 && current !== slug) setMeta("runnerWorkspace", slug);
+      return current;
+    },
     workspaceId() {
       return meta("workspaceId");
     },
@@ -435,6 +445,39 @@ export function workspaceRows(sql) {
       const value = meta(`rules:${audience}`);
       return value === null ? null : JSON.parse(value);
     },
+    // Seek past each subfolder after its first file. A folder can be implicit,
+    // so looking for explicit folder rows alone would lose valid prefixes.
+    level(prefix, after, limit) {
+      // The byte following '/' is '0'. Seeking to 'child0' skips all of 'child/'.
+      // Use SQLite's character count for prefixes containing non-BMP characters.
+      const end = prefix === "" ? null : prefix.slice(0, -1) + "0";
+      const slash = after?.indexOf("/", prefix.length) ?? -1;
+      const start = slash < 0 ? (after ?? prefix) : after.slice(0, slash) + "0";
+      const upper = end === null ? "" : "AND r.path < ?";
+      const bounds = end === null ? [] : [end];
+      const rows = all(sql.exec(`
+        SELECT r.path, r.note_id AS noteId, r.etag, r.size, r.uploaded
+        FROM (
+          WITH RECURSIVE entries(path) AS (
+            SELECT (SELECT r.path FROM ws_rows r INDEXED BY ws_rows_path
+              WHERE r.gone = 0 AND r.kind = 'file' AND r.path ${after && slash < 0 ? ">" : ">="} ? ${upper}
+              ORDER BY r.path LIMIT 1)
+            UNION ALL
+            SELECT (SELECT r.path FROM ws_rows r INDEXED BY ws_rows_path
+              WHERE r.gone = 0 AND r.kind = 'file' AND r.path >= CASE
+                WHEN instr(substr(entries.path, length(?) + 1), '/') > 0
+                  THEN substr(entries.path, 1, length(?) + instr(substr(entries.path, length(?) + 1), '/') - 1) || '0'
+                ELSE entries.path || char(0) END ${upper}
+              ORDER BY r.path LIMIT 1)
+            FROM entries WHERE entries.path IS NOT NULL LIMIT ?
+          )
+          SELECT path FROM entries
+        ) children CROSS JOIN ws_rows r INDEXED BY ws_rows_path
+        WHERE r.path = children.path AND r.kind = 'file' AND r.gone = 0
+        ORDER BY r.path LIMIT ?`,
+        start, ...bounds, prefix, prefix, prefix, ...bounds, limit, limit));
+      return { rows, cursor: rows.length >= limit ? rows[rows.length - 1].path : null };
+    },
     /**
      * One page of live file rows in path order, after `after` and beneath `root` when it is named: the control
      * plane's tree reads walk these (`ws.rows.files`), as its own `nodes.listLive` pages its rows. The cursor is
@@ -461,13 +504,16 @@ export function workspaceRows(sql) {
      * Every live file row under `prefix` (`""`: the whole tree) whose path sorts after `after`, for a listing
      * (`manifest.js`). The range is on the path index; the caller judges and orders them.
      */
-    filesUnder(prefix = "", after = null) {
+    filesUnder(prefix = "", after = null, limit = null) {
       const from = typeof after === "string" && after > prefix ? after : prefix;
       const inclusive = from === prefix;
       // `prefix` ends in "/", so every path under it sorts before the same prefix ending in "0" (the byte after "/").
       const end = prefix === "" ? null : `${prefix.slice(0, -1)}0`;
-      const query = `SELECT * FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}`;
-      return all(end === null ? sql.exec(query, from) : sql.exec(query, from, end)).map(rowOut);
+      // With `limit`: one page in path order, so a caller can read a big tree a page at a time (`grepHere.js`).
+      const page = Number.isInteger(limit) && limit > 0 ? limit : null;
+      const query = `SELECT * FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path ${inclusive ? ">=" : ">"} ?${end === null ? "" : " AND path < ?"}${page === null ? "" : " ORDER BY path LIMIT ?"}`;
+      const binds = [from, ...(end === null ? [] : [end]), ...(page === null ? [] : [page])];
+      return all(sql.exec(query, ...binds)).map(rowOut);
     },
     /** The live folders doing a job (`role`), oldest path first. */
     foldersByRole(role) {

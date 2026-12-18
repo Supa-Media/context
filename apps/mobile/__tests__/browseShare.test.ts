@@ -271,6 +271,17 @@ function press(testID: string): void {
 }
 
 /**
+ * A trigger measures itself on a zero-delay timer, then its menu opens: the
+ * shared `Menu`, portalled to the page.
+ */
+async function pressMenu(testID: string): Promise<void> {
+  press(testID);
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 0));
+  });
+}
+
+/**
  * The same press, scoped to one pane.
  *
  * `paneRoot` appends to `document.body`, so a test that mounts two panes has
@@ -644,18 +655,18 @@ describe("the unlisted link has a control of its own", () => {
     expect(document.body.querySelector('[data-testid="share-access"]')).not.toBeNull();
   });
 
-  test("with one live, it offers to copy that link and to take it back", () => {
+  test("with one live, it offers to copy that link and to take it back", async () => {
     const pane = paneRoot();
     pane.render(dataWith({ shares: [openShare] } as never));
     press("browse-share");
     expect(
       document.body.querySelector('[data-testid="share-open-link"]')?.textContent,
     ).toContain("Copy link");
-    press("share-more"); // turning it off is rarer, so it is in the header menu
+    await pressMenu("share-more"); // turning it off is rarer, so it is in the header menu
     expect(document.body.querySelector('[data-testid="share-open-link-revoke"]')).not.toBeNull();
   });
 
-  test("revoking asks for that row, and not for some other share on the note", () => {
+  test("revoking asks for that row, and not for some other share on the note", async () => {
     const revoked: string[] = [];
     const pane = paneRoot();
     pane.render(
@@ -668,7 +679,7 @@ describe("the unlisted link has a control of its own", () => {
       } as never),
     );
     press("browse-share");
-    press("share-more");
+    await pressMenu("share-more");
     press("share-open-link-revoke");
     expect(revoked).toEqual(["s-open"]);
   });
@@ -678,11 +689,11 @@ describe("the unlisted link has a control of its own", () => {
    * taking the link back un-publishes the note will hand it out more freely
    * than one who knows it only closes the door.
    */
-  test("the copy says a revoke cannot take back a copy already made", () => {
+  test("the copy says a revoke cannot take back a copy already made", async () => {
     const pane = paneRoot();
     pane.render(dataWith({ shares: [openShare] } as never));
     press("browse-share");
-    press("share-more");
+    await pressMenu("share-more");
     press("share-help-toggle"); // the long sentences live in "How sharing works"
     const text = document.body.textContent ?? "";
     expect(text).toContain("Anyone with the link");

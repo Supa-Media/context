@@ -16,6 +16,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { Button, Text, space, useThemedStyles, type Colors } from "../design";
+import { TextLink } from "../design/components/TextLink";
 import { noteHref } from "../console/nav";
 import { EmptyNote, NoticeLine, Skeleton, useCompact } from "./AdminKit";
 import { Library } from "./AiFiles";
@@ -152,9 +153,7 @@ export function AiTab({
               testID={`admin-ai-view-${item.key}`}
             />
           ))}
-          <Pressable role="link" onPress={() => go({ view: "files", part: "attention" })} style={styles.files} testID="admin-ai-view-files">
-            <Text variant="meta" style={current === "files" ? styles.strong : null}>Files: the ai/ folder ›</Text>
-          </Pressable>
+          <TextLink label="Files: the ai/ folder ›" onPress={() => go({ view: "files", part: "attention" })} style={styles.files} testID="admin-ai-view-files" />
         </View>
       )}
       <View style={styles.main}>{body}</View>

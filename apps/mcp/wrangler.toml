@@ -46,6 +46,12 @@ invocation_logs = false
 crons = ["23 9 * * *"]
 
 [vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
+# may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
+CONTEXT_BOT_RUNNER = "on"
+# SUPA-226. All managed bots in this workspace. Clear for rollback.
+CONTEXT_UNIFIED_INBOX = "on"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
@@ -131,16 +137,24 @@ USAGE_WORKSPACE = "supa"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+CONTEXT_LIFECYCLE_WAITING_ON = "on"
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
 # handles for those people only. Seyi's only until Sayo's yes; left out, off.
 CONTEXT_DELEGATE_SEAT = "@seyi"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
+# links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+CONTEXT_ORG_CORE = "on"
+
+# SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
+# whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
 
 # Batched object reads (projects/gateway-do-overload, SUPA-203; src/http/batchReads.js): a /files/read-many batch
 # is one lookup and one read in its workspace object. "on" for every workspace, or a list of workspace names; left
 # out, off. @supa first, its object the one that overloads at the bots' peak.
-CONTEXT_BATCH_READS = "@supa"
+CONTEXT_BATCH_READS = "on"
 
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
@@ -222,6 +236,8 @@ new_sqlite_classes = ["TexStore"]
 # Each workspace's notes, tree rows and access rules: one SQLite-backed object
 # per workspace (src/workspaceStore.js). Bodies are read from here once the
 # workspace's home is switched to "object"; until then nothing reads it.
+# With the environment's WORKSPACE_STORE_WORKER on, the deploy moves the class to its own Worker
+# (infra/workspace-store, scripts/workspace-store-worker.mjs) and adds script_name here; off, it stays here.
 [[durable_objects.bindings]]
 name = "WORKSPACE_STORE"
 class_name = "WorkspaceStore"
@@ -468,6 +484,15 @@ binding = "TEXTING"
 service = "context-agent"
 entrypoint = "TexRoutines"
 
+# Staging's texting Worker, for `tex_dev` calls with `on: "staging"`
+# (`src/http/texDevForward.js`): handed the caller's own grant, which staging
+# checks with this control plane again. Production only; staging and previews
+# never bind it. Self-hosting without a staging Tex: delete this block.
+[[services]]
+binding = "TEXTING_STAGING"
+service = "context-agent-staging"
+entrypoint = "TexRoutines"
+
 # Tex's eval service: `/tex-eval/*` (all but the search Test Set's own paths) is
 # passed to it untouched (`src/http/texEvalPass.js`); it lets in only main's Test
 # Set workflow, by GitHub OIDC. Kept until the service has a hostname of its own.
@@ -475,6 +500,17 @@ entrypoint = "TexRoutines"
 [[services]]
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval"
+
+# The bot runner (infra/bot-runner, projects/bot-runner): a bot whose card says
+# `runs_on: cloudflare` has its mail handed here instead of to a webhook, and its
+# panel's Run and Spend ask it for today's spend. Reached only through this
+# binding, so it has no address and holds no secret; it reaches back through
+# this Worker's `BotRunnerGate` entrypoint. It must exist before this Worker
+# deploys, so the deploy jobs deploy it first. Self-hosting without Containers:
+# delete this block and CONTEXT_BOT_RUNNER; every bot then stays self-hosted.
+[[services]]
+binding = "BOT_RUNNER"
+service = "context-bot-runner"
 
 # Self-host only. Comma-separated allowlist of Worker binding names that a
 # control-plane storage binding is permitted to name.
@@ -568,6 +604,11 @@ name = "context-mcp-staging"
 workers_dev = true
 
 [env.staging.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Bots on Cloudflare (infra/bot-runner), as in production.
+CONTEXT_BOT_RUNNER = "on"
+# SUPA-226. All managed bots in this workspace. Clear for rollback.
+CONTEXT_UNIFIED_INBOX = "on"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
@@ -596,10 +637,18 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`, context#540): on since Seyi's yes (2026-12-09).
 CONTEXT_LIFECYCLE_PINNED = "on"
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
+CONTEXT_LIFECYCLE_WAITING_ON = "on"
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
 CONTEXT_DELEGATE_SEAT = "@seyi"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
+# links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
+CONTEXT_ORG_CORE = "on"
+
+# SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
+# whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
@@ -708,6 +757,10 @@ entrypoint = "TexRoutines"
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval-staging"
 
+[[env.staging.services]]
+binding = "BOT_RUNNER"
+service = "context-bot-runner-staging"
+
 [env.staging.ai]
 binding = "AI"
 
@@ -726,6 +779,7 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.
@@ -738,6 +792,8 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
+# Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried.
+CONTEXT_LIFECYCLE_WAITING_ON = "on"
 # Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
 # and production until Grok Bot says yes for Seyi.
 CONTEXT_LIFECYCLE_PINNED = "on"
@@ -759,6 +815,8 @@ CONTEXT_FORMS_SITE_SWITCH = "on"
 CONTEXT_BUG_ROUTING = "on"
 # One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
 CONTEXT_DELEGATE_SEAT = "on"
+# Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
+CONTEXT_ORG_CORE = "on"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"

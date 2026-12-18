@@ -32,9 +32,6 @@ export const makeGmailStyles = (colors: Colors) =>
       alignSelf: "flex-start",
       minHeight: 44,
       paddingVertical: 12,
-      color: colors.accent,
-      fontWeight: "600",
-      textDecorationLine: "underline",
     },
     error: { marginTop: space.x3 },
     tick: {

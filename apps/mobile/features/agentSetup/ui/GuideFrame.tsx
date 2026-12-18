@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
+import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
@@ -150,18 +151,7 @@ export function GuideButton({
   style?: ViewStyle;
   testID?: string;
 }) {
-  const s = useThemedStyles(makeStyles);
-  const phone = densityFor(useWindowDimensions().width) === "compact";
-  return (
-    <Pressable
-      role="button"
-      onPress={onPress}
-      style={({ pressed }) => [s.btn, phone && s.btnPhone, quiet && s.btnQuiet, pressed && s.btnPressed, style]}
-      testID={testID}
-    >
-      <Text style={[s.btnLabel, phone && s.btnLabelPhone, quiet && s.btnLabelQuiet]}>{label}</Text>
-    </Pressable>
-  );
+  return <Button label={label} kind={quiet ? "quiet" : "primary"} size="lg" onPress={onPress} style={style} testID={testID} />;
 }
 
 const makeStyles = (colors: Colors) =>
@@ -225,20 +215,6 @@ const makeStyles = (colors: Colors) =>
     footPhone: { paddingHorizontal: space.x4 },
     footSide: { flexDirection: "row", alignItems: "center", gap: space.x4 },
     footRight: { flexShrink: 1, justifyContent: "flex-end" },
-    btn: {
-      paddingVertical: 11,
-      paddingHorizontal: 22,
-      borderRadius: radii.cta,
-      backgroundColor: colors.accent,
-      borderWidth: 1,
-      borderColor: colors.accent,
-    },
-    btnPhone: { paddingVertical: 13, paddingHorizontal: space.x5, flexShrink: 1 },
-    btnQuiet: { backgroundColor: colors.surface3, borderColor: colors.lineStrong },
-    btnPressed: { opacity: 0.85 },
-    btnLabel: { fontSize: pointerType.ui, fontWeight: "600", color: colors.ink },
-    btnLabelPhone: { fontSize: touchType.ui },
-    btnLabelQuiet: { color: colors.text },
     quietPress: { paddingVertical: space.x2, flexShrink: 0 },
     quiet: { fontSize: pointerType.ui, fontWeight: "500", color: colors.text2 },
     quietPhone: { fontSize: touchType.ui },

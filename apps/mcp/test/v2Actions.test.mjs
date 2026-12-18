@@ -433,15 +433,25 @@ test("a non-object arguments value is treated as no arguments", () => {
   assert.equal(result.v2.action, "save");
 });
 
+
+test("manage translates project authority only while the preview is enabled", () => {
+  const call = { name: "manage", arguments: { action: "project_authority", args: { action: "read", id: "d-1" } } };
+  assert.ok(translateV2Params(call, {}).error);
+  const translated = translateV2Params(call, { env: { CONTEXT_AUTHORITY_PREVIEW: "on" } });
+  assert.equal(translated.error, undefined);
+  assert.equal(translated.params.name, "project_authority");
+  assert.deepEqual(translated.params.arguments, { action: "read", id: "d-1" });
+});
+
 // --- the table itself -----------------------------------------------------------------
 
 test("every row of ACTIONS names a tool, and every row is covered above", () => {
   const rows = Object.entries(ACTIONS).flatMap(([verb, actions]) => Object.keys(actions).map((action) => `${verb}.${action}`));
   const covered = new Set([
     // `write.save_many` is covered through the worker in `bulkNotes.test.mjs`.
-    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows"],
+    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows", "write.open_project"],
     ...MANAGE.map(([action]) => `manage.${action}`),
-    ...["manage.website", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
+    ...["manage.website", "manage.project_authority", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
   ]);
   assert.deepEqual(rows.filter((row) => !covered.has(row)), []);
   assert.deepEqual([...covered].filter((row) => !rows.includes(row)), []);

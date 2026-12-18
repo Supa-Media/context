@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
-import { Dot } from "../../../design/components/Dot";
+import { Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
-import { Pill } from "../../../design/components/Pill";
+import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useArming } from "../../useArming";
@@ -180,13 +179,7 @@ export function PluginGrantCard({
           {note ? <Text variant="rowSub">{note}</Text> : null}
         </Grow>
         {pill ? (
-          <Pill
-            tone={pill.tone}
-            dashed={pill.dashed}
-            leading={pill.tone === "ok" ? <Dot tone="ok" /> : undefined}
-          >
-            {pill.label}
-          </Pill>
+          <StatusWords tone={statusToneOf(pill.tone)}>{pill.label}</StatusWords>
         ) : null}
       </Row>
 
@@ -235,7 +228,7 @@ export function PluginGrantCard({
       </Row>
 
       {open && canApprove ? (
-        <Card style={styles.form} testID={`plugin-approve-${plugin.id}`}>
+        <View style={styles.form} testID={`plugin-approve-${plugin.id}`}>
           <Text variant="rowTitle">What may it do?</Text>
           <Text variant="rowSub" style={styles.lead}>
             Everything starts at reading. Anything that changes your notes is off until you turn
@@ -270,7 +263,7 @@ export function PluginGrantCard({
                     <Text variant="rowTitle">{capabilityLabel(capability)}</Text>
                     <Text variant="rowSub">{capabilityDetail(capability)}</Text>
                   </Grow>
-                  {isDestructive(capability) ? <Pill tone="warn">Changes notes</Pill> : null}
+                  {isDestructive(capability) ? <StatusWords tone="quiet">Changes notes</StatusWords> : null}
                 </Pressable>
               );
             },
@@ -330,7 +323,7 @@ export function PluginGrantCard({
               one, or leave it unapproved.
             </Text>
           ) : null}
-        </Card>
+        </View>
       ) : null}
     </View>
   );

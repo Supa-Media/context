@@ -8,6 +8,7 @@ import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { fonts, leading, pointerType as t, space, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "../auth/CodeBoxes";
@@ -215,9 +216,7 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
               </View>
               <Text variant="foot" style={styles.foot}>
                 No account needed.{" "}
-                <Text variant="foot" role="link" style={styles.link} onPress={signIn} testID="guest-sign-in">
-                  Have one? Sign in
-                </Text>
+                <TextLink label="Have one? Sign in" onPress={signIn} testID="guest-sign-in" />
               </Text>
             </View>
           ) : null}
@@ -269,22 +268,16 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
                 />
               </View>
               <Text variant="foot" style={styles.foot}>
-                <Text variant="foot" role="link" style={styles.link} onPress={() => void send(true)} testID="guest-code-resend">
-                  Text a new code
-                </Text>
+                <TextLink label="Text a new code" onPress={() => void send(true)} testID="guest-code-resend" />
                 {" · "}
-                <Text
-                  variant="foot"
-                  role="link"
-                  style={styles.link}
+                <TextLink
+                  label="Use a different number"
                   onPress={() => {
                     setStep({ kind: "phone" });
                     setError(null);
                   }}
                   testID="guest-code-change"
-                >
-                  Use a different number
-                </Text>
+                />
               </Text>
             </View>
           ) : null}
@@ -301,13 +294,9 @@ export function GuestNoteScreen({ address }: { address: NoteAddress }) {
                   "It may not be shared with the group, or you may have left the chat. Ask Tex in the chat to share it again."}
               </Text>
               <Text variant="foot" style={styles.foot}>
-                <Text variant="foot" role="link" style={styles.link} onPress={() => void leave()} testID="guest-other-number">
-                  Use a different number
-                </Text>
+                <TextLink label="Use a different number" onPress={() => void leave()} testID="guest-other-number" />
                 {" · "}
-                <Text variant="foot" role="link" style={styles.link} onPress={signIn}>
-                  Sign in
-                </Text>
+                <TextLink label="Sign in" onPress={signIn} />
               </Text>
             </View>
           ) : null}
@@ -349,9 +338,7 @@ function GuestNote({ path, text, onSignOut }: { path: string; text: string; onSi
         <Text variant="foot" style={styles.muted}>
           Signed in by phone. Text Tex in the chat to change anything here.
         </Text>
-        <Text variant="foot" role="link" style={styles.link} onPress={onSignOut} testID="guest-sign-out">
-          Sign out
-        </Text>
+        <TextLink label="Sign out" onPress={onSignOut} testID="guest-sign-out" />
       </View>
     </View>
   );
@@ -379,7 +366,6 @@ const makeStyles = (colors: Colors) =>
     primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
     stretch: { alignSelf: "stretch", justifyContent: "center" },
     foot: { marginTop: space.x4, color: colors.muted, lineHeight: leading(12.5, 1.5) },
-    link: { color: colors.accent, fontWeight: "600", textDecorationLine: "underline" },
     body: { marginTop: space.x5 },
     footRow: {
       marginTop: space.x6,

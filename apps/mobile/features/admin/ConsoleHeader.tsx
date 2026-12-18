@@ -6,11 +6,12 @@
  * drop shadow, so a selection read as a big black button, and on a phone the
  * two rows of them wrapped before any content. They are now what a selection
  * looks like elsewhere in the app: text tabs with the 2pt accent marker the
- * file tree and the settings list already use, and one quiet segmented track.
+ * file tree and the settings list already use, and the shared view switch for the window.
  */
 
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
+import { ViewSwitch } from "../design/components/ViewSwitch";
+import { Pressable, StyleSheet, View } from "react-native";
+import { SideScroll, Text, leading, radii, space, useThemedStyles, type Colors } from "../design";
 import { pointerType, touchType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { ADMIN_TABS, WINDOW_CHOICES, type AdminTab } from "./report";
@@ -61,9 +62,10 @@ export function ConsoleHeader({
           {entry.label}
         </Text>
         {entry.key === "credentials" && unsetCount > 0 ? (
-          <View style={styles.count} testID="admin-credentials-count">
-            <Text style={styles.countText}>{unsetCount}</Text>
-          </View>
+          // The count is words after the label, as the view switch draws one: no bubble, no tint (rubric: no pills or badges).
+          <Text style={[styles.tabLabel, compact && styles.tabLabelCompact, styles.countText]} testID="admin-credentials-count">
+            {unsetCount}
+          </Text>
         ) : null}
         {on ? <View style={styles.marker} /> : null}
       </Pressable>
@@ -89,15 +91,13 @@ export function ConsoleHeader({
         {windowed && !compact ? <WindowPicker days={days} onDays={onDays} /> : null}
       </View>
       {compact ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
+        <SideScroll
           style={[styles.tabs, styles.tabsCompact]}
           contentContainerStyle={styles.tabsCompactContent}
           role="tablist"
         >
           {tabs}
-        </ScrollView>
+        </SideScroll>
       ) : (
         <View style={[styles.tabs, styles.tabsRow]} role="tablist">
           {tabs}
@@ -113,7 +113,7 @@ export function ConsoleHeader({
 }
 
 /**
- * The window: one track, one thumb. Shared by Growth and Activity, and kept
+ * The window: the shared view switch, the chosen period underlined. Shared by Growth and Activity, and kept
  * by `Console` so crossing between them keeps the period somebody chose.
  */
 export function WindowPicker({
@@ -123,28 +123,15 @@ export function WindowPicker({
   days: number;
   onDays: (days: number) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const compact = useCompact();
   return (
-    <View style={styles.seg} role="radiogroup" accessibilityLabel="Window">
-      {WINDOW_CHOICES.map((choice) => {
-        const on = choice === days;
-        return (
-          <Pressable
-            key={choice}
-            role="radio"
-            aria-checked={on}
-            onPress={() => onDays(choice)}
-            style={[styles.segItem, compact && styles.segItemCompact, on && styles.segOn]}
-            testID={`admin-window-${choice}`}
-          >
-            <Text style={[styles.segLabel, compact && styles.segLabelCompact, on && styles.segLabelOn]}>
-              {choice} days
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <ViewSwitch
+      options={WINDOW_CHOICES.map((choice) => ({ value: String(choice), label: `${choice} days` }))}
+      value={String(days)}
+      onChange={(choice) => onDays(Number(choice))}
+      label="Window"
+      role="radiogroup"
+      optionTestID={(choice) => `admin-window-${choice}`}
+    />
   );
 }
 
@@ -191,41 +178,7 @@ const makeStyles = (colors: Colors) =>
       borderRadius: radii.pill,
       backgroundColor: colors.accent,
     },
-    count: {
-      paddingHorizontal: 6,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderColor: colors.warnBorder,
-      backgroundColor: colors.warnWash,
-    },
-    countText: {
-      fontSize: pointerType.label,
-      lineHeight: leading(pointerType.label, 1.45),
-      fontWeight: "600",
-      color: colors.warnText,
-      fontVariant: ["tabular-nums"],
-    },
+    countText: { color: colors.muted, fontVariant: ["tabular-nums"] },
 
     windowRow: { marginTop: space.x4, flexDirection: "row" },
-    seg: {
-      flexDirection: "row",
-      gap: 2,
-      padding: 2,
-      borderRadius: radii.lg,
-      backgroundColor: colors.chipFill,
-    },
-    segItem: { paddingVertical: 3, paddingHorizontal: 10, borderRadius: 5 },
-    segItemCompact: { paddingVertical: 5, paddingHorizontal: 14 },
-    segOn: {
-      backgroundColor: colors.surface,
-      boxShadow: `0 0 0 1px ${colors.line}, 0 1px 2px rgba(0,0,0,.06)`,
-    },
-    segLabel: {
-      fontSize: pointerType.meta,
-      lineHeight: leading(pointerType.meta, 1.55),
-      fontWeight: "500",
-      color: colors.muted,
-    },
-    segLabelCompact: { fontSize: pointerType.ui, lineHeight: leading(pointerType.ui, 1.55) },
-    segLabelOn: { color: colors.text },
   });

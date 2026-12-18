@@ -7,8 +7,10 @@
 
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
+import { TextLink } from "../../../../design/components/TextLink";
 import { Switch } from "../../../../design/components/Switch";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
@@ -72,7 +74,9 @@ export function RoutineEditor({
     queue.current = queue.current.then(async () => {
       const write = latest.current.onChange;
       if (write === undefined) return;
-      const why = await write(written.current, next).catch((error: unknown) => (error instanceof Error && error.message !== "" ? error.message : "The change couldn't be saved. Try again."));
+      const why = await write(written.current, next).catch((error: unknown) =>
+        error instanceof Error && error.message !== "" ? error.message : "The change couldn't be saved. Try again.",
+      );
       if (why === null) written.current = next;
       else {
         setDraft(written.current);
@@ -142,8 +146,18 @@ export function RoutineEditor({
           {REPEATS.map((each: Repeats) => {
             const on = each === draft.repeats;
             return (
-              <Pressable hitSlop={4} key={each} onPress={() => put(withRepeats(draft, each))} role="radio" aria-checked={on} style={[styles.chip, on && styles.chipOn]} testID={`area-panel-routine-repeats-${each}`}>
-                <Text variant="treeMeta" style={on ? styles.chipWordOn : styles.chipWord}>{each}</Text>
+              <Pressable
+                hitSlop={4}
+                key={each}
+                onPress={() => put(withRepeats(draft, each))}
+                role="radio"
+                aria-checked={on}
+                style={[styles.chip, on && styles.chipOn]}
+                testID={`area-panel-routine-repeats-${each}`}
+              >
+                <Text variant="treeMeta" style={on ? styles.chipWordOn : styles.chipWord}>
+                  {each}
+                </Text>
               </Pressable>
             );
           })}
@@ -152,11 +166,27 @@ export function RoutineEditor({
       {draft.repeats === "Hourly" ? (
         <Field label="Every">
           <View style={styles.inline}>
-            <Pressable hitSlop={8} role="button" accessibilityLabel="Fewer hours" disabled={hours <= 0} onPress={() => put({ ...draft, everyHours: HOURS[Math.max(0, hours - 1)]! })} style={styles.step} testID="area-panel-routine-hours-less">
+            <Pressable
+              hitSlop={8}
+              role="button"
+              accessibilityLabel="Fewer hours"
+              disabled={hours <= 0}
+              onPress={() => put({ ...draft, everyHours: HOURS[Math.max(0, hours - 1)]! })}
+              style={styles.step}
+              testID="area-panel-routine-hours-less"
+            >
               <Icon name="minus" size={11} color={colors.text2} />
             </Pressable>
             <Text variant="tree">{draft.everyHours === 1 ? "1 hour" : `${draft.everyHours} hours`}</Text>
-            <Pressable hitSlop={8} role="button" accessibilityLabel="More hours" disabled={hours >= HOURS.length - 1} onPress={() => put({ ...draft, everyHours: HOURS[Math.min(HOURS.length - 1, hours + 1)]! })} style={styles.step} testID="area-panel-routine-hours-more">
+            <Pressable
+              hitSlop={8}
+              role="button"
+              accessibilityLabel="More hours"
+              disabled={hours >= HOURS.length - 1}
+              onPress={() => put({ ...draft, everyHours: HOURS[Math.min(HOURS.length - 1, hours + 1)]! })}
+              style={styles.step}
+              testID="area-panel-routine-hours-more"
+            >
               <Icon name="plus" size={11} color={colors.text2} />
             </Pressable>
           </View>
@@ -170,8 +200,19 @@ export function RoutineEditor({
                 {DAY_LETTERS.map((letter, day) => {
                   const on = draft.days.includes(day);
                   return (
-                    <Pressable hitSlop={4} key={day} onPress={() => toggleDay(day)} role="checkbox" aria-checked={on} accessibilityLabel={DAY_NAMES[day]} style={[styles.day, on && styles.chipOn]} testID={`area-panel-routine-day-${day}`}>
-                      <Text variant="treeMeta" style={on ? styles.chipWordOn : styles.chipWord}>{letter}</Text>
+                    <Pressable
+                      hitSlop={4}
+                      key={day}
+                      onPress={() => toggleDay(day)}
+                      role="checkbox"
+                      aria-checked={on}
+                      accessibilityLabel={DAY_NAMES[day]}
+                      style={[styles.day, on && styles.chipOn]}
+                      testID={`area-panel-routine-day-${day}`}
+                    >
+                      <Text variant="treeMeta" style={on ? styles.chipWordOn : styles.chipWord}>
+                        {letter}
+                      </Text>
                     </Pressable>
                   );
                 })}
@@ -182,8 +223,17 @@ export function RoutineEditor({
             <View style={styles.chips}>
               {draft.times.map((time) => (
                 <View key={time} style={styles.time}>
-                  <Text variant="treeMeta" style={styles.timeWord}>{time}</Text>
-                  <Pressable role="button" accessibilityLabel={`Remove ${time}`} hitSlop={6} disabled={draft.times.length === 1} onPress={() => put({ ...draft, times: draft.times.filter((each) => each !== time) })} testID={`area-panel-routine-time-remove-${time}`}>
+                  <Text variant="treeMeta" style={styles.timeWord}>
+                    {time}
+                  </Text>
+                  <Pressable
+                    role="button"
+                    accessibilityLabel={`Remove ${time}`}
+                    hitSlop={6}
+                    disabled={draft.times.length === 1}
+                    onPress={() => put({ ...draft, times: draft.times.filter((each) => each !== time) })}
+                    testID={`area-panel-routine-time-remove-${time}`}
+                  >
                     <Icon name="close" size={10} color={colors.muted} />
                   </Pressable>
                 </View>
@@ -204,7 +254,14 @@ export function RoutineEditor({
                   testID="area-panel-routine-time-new"
                 />
               ) : draft.times.length < MAX_ROUTINE_TIMES ? (
-                <Pressable hitSlop={8} role="button" onPress={() => setTyping("")} accessibilityLabel="Add a time" style={styles.timeAdd} testID="area-panel-routine-time-add">
+                <Pressable
+                  hitSlop={8}
+                  role="button"
+                  onPress={() => setTyping("")}
+                  accessibilityLabel="Add a time"
+                  style={styles.timeAdd}
+                  testID="area-panel-routine-time-add"
+                >
                   <Icon name="plus" size={11} color={colors.text2} />
                 </Pressable>
               ) : null}
@@ -215,26 +272,31 @@ export function RoutineEditor({
       )}
       {adding ? null : (
         <View style={styles.inline}>
-          <Switch value={!draft.paused} onValueChange={(runs) => put({ ...draft, paused: !runs })} label={`Run ${draft.name}`} testID="area-panel-routine-runs" />
+          <Switch
+            value={!draft.paused}
+            onValueChange={(runs) => put({ ...draft, paused: !runs })}
+            label={`Run ${draft.name}`}
+            testID="area-panel-routine-runs"
+          />
           <Text variant="tree">{draft.paused ? "Paused" : "Runs on schedule"}</Text>
         </View>
       )}
-      {problem === null ? null : <Text variant="treeMeta" role="alert" style={styles.crit}>{problem}</Text>}
+      {problem === null ? null : (
+        <Text variant="treeMeta" role="alert" style={styles.crit}>
+          {problem}
+        </Text>
+      )}
       <View style={styles.foot}>
         {adding ? (
           <>
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-cancel">
               <Text variant="treeMeta" style={styles.muted}>Cancel</Text>
             </Pressable>
-            <Pressable hitSlop={8} role="button" onPress={() => void create()} disabled={busy || name.trim() === ""} style={[styles.primary, (busy || name.trim() === "") && styles.primaryOff]} testID="area-panel-routine-create">
-              <Text variant="treeMeta" style={styles.primaryWord}>Create and write the job</Text>
-            </Pressable>
+            <Button label="Create and write the job" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void create()} disabled={busy || name.trim() === ""} testID="area-panel-routine-create" />
           </>
         ) : (
           <>
-            <Pressable hitSlop={8} role="link" onPress={onOpen} style={styles.link} testID="area-panel-routine-open">
-              <Text variant="treeMeta" style={styles.linkWord}>Open the job ›</Text>
-            </Pressable>
+            <TextLink label="Open the job ›" onPress={() => onOpen?.()} style={styles.openJob} testID="area-panel-routine-open" />
             <Pressable hitSlop={8} role="button" onPress={onDone} style={styles.link} testID="area-panel-routine-done">
               <Text variant="treeMeta" style={styles.doneWord}>Done</Text>
             </Pressable>
@@ -259,41 +321,38 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     muted: { color: colors.muted },
     crit: { color: colors.critText },
-    // The attach list's box.
-    box: { marginVertical: space.x1, padding: space.x3, gap: space.x3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, backgroundColor: colors.surface2 },
+    // Flat: the editor sits under its row with a hairline, no box and no fill.
+    box: { paddingVertical: space.x2, gap: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
     inline: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     input: {
       fontFamily: fonts.body,
       color: colors.text,
-      height: 28,
+      height: 32,
       paddingHorizontal: 8,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: radii.sm,
+      borderRadius: radii.control,
       backgroundColor: colors.surface,
       ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
     },
     inputQuiet: { borderColor: "transparent", backgroundColor: "transparent", paddingHorizontal: 6, marginLeft: -6 },
-    // The mode chips.
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.x1, marginBottom: 2 },
-    chip: { paddingVertical: 2, paddingHorizontal: space.x2, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.lineStrong },
-    chipOn: { backgroundColor: colors.text, borderColor: colors.text },
+    // The choices are plain words, the chosen one in text colour at 600: no pill, no box, no fill.
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: space.x3, marginBottom: 2 },
+    chip: { paddingVertical: 2 },
+    chipOn: {},
     chipWord: { color: colors.text2 },
-    chipWordOn: { color: colors.surface },
-    days: { flexDirection: "row", gap: 3 },
-    day: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong },
-    // The goal's pill.
-    time: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2, paddingLeft: space.x2, paddingRight: 6, borderRadius: radii.pill, backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
+    chipWordOn: { color: colors.text, fontWeight: "600" },
+    days: { flexDirection: "row", gap: space.x3 },
+    day: { width: 20, height: 24, alignItems: "center", justifyContent: "center" },
+    // A time is a plain word with its remove mark beside it.
+    time: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2 },
     timeWord: { color: colors.text, fontWeight: "600" },
-    timeAdd: { width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.lineStrong, borderStyle: "dashed" },
+    timeAdd: { width: 24, height: 22, alignItems: "center", justifyContent: "center" },
     timeInput: { width: 72 },
-    step: { width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.lineStrong },
+    step: { width: 24, height: 22, alignItems: "center", justifyContent: "center" },
     foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space.x1 },
     // "Open area"'s button.
-    primary: { alignSelf: "flex-start", paddingVertical: space.x1, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
-    primaryOff: { opacity: 0.4 },
-    primaryWord: { color: colors.surface, fontWeight: "600" },
     link: { alignSelf: "flex-start", paddingVertical: space.x1 },
-    linkWord: { color: colors.accentText, fontWeight: "600" },
+    openJob: { alignSelf: "flex-start", fontSize: pointerType.meta, lineHeight: 16 },
     doneWord: { color: colors.text, fontWeight: "600" },
   });

@@ -9,6 +9,7 @@ import type { ViewProps } from "./TexPageBody";
 import { ListBox, ListRow, SubPage, T, pageStyles } from "./TexPageParts";
 import { useTexList, useTexMachines } from "./useTexPage";
 import { GroupMachines } from "./TexGroupMachines";
+import { Button } from "../../design/components/Button";
 import { Switch } from "../../design/components/Switch";
 import { thisMacLine, useThisMac } from "./useThisMac";
 import { Chevron } from "./TexMachineParts";
@@ -247,28 +248,7 @@ export function ComputerPage({
 
 /** `.steer button`: a 36-high outlined button beside its sibling. */
 function SteerButton({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      testID={testID}
-      style={{
-        height: 36,
-        paddingHorizontal: 12,
-        borderRadius: radii.sm,
-        borderWidth: 1,
-        borderColor: colors.lineStrong,
-        backgroundColor: colors.surface,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <T size={13} weight="500" line={1}>
-        {label}
-      </T>
-    </Pressable>
-  );
+  return <Button label={label} kind="quiet" size="md" onPress={onPress} testID={testID} />;
 }
 
 /** The address bar's text: the host and path of the page, or its title when it has no address yet. */

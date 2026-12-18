@@ -10,7 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { KNOWN_SECRETS, unsetKnownSecrets } from "../../report";
 import { ago } from "./ago";
-import { confirmBox, esc, ic, panel } from "../kit";
+import { confirmBox, esc, ic, panel, pill } from "../kit";
 import { S, go, render, toast } from "../state";
 import type { ConsolePage } from "../types";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
@@ -58,7 +58,7 @@ function notSetPanel(secrets: Secrets | undefined) {
       ? missing
           .map(
             (s) =>
-              `<div class="row" style="padding:8px 0"><div style="flex:1;min-width:0"><div class="mono">${esc(s.name)}</div><div class="sub">${esc(s.description)}</div><div style="color:var(--warn);font-size:${typeScale.meta}px">${esc(s.unsetMeans)}</div></div><button class="primary" data-act="sel" data-id="${esc(`set-${s.name}`)}">Set</button></div>`,
+              `<div class="row" style="padding:8px 0"><div style="flex:1;min-width:0"><div class="mono">${esc(s.name)}</div><div class="sub">${esc(s.description)}</div><div class="sub">${pill(s.unsetMeans, "warn")}</div></div><button class="ghost" data-act="sel" data-id="${esc(`set-${s.name}`)}">Set</button></div>`,
           )
           .join("")
       : '<div class="sub">Everything the code expects is set.</div>',

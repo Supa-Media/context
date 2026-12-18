@@ -10,6 +10,8 @@ import { useMirrorSync } from "../../offline/useMirrorSync";
 import { useNodeFeed } from "../../offline/useNodeFeed";
 import { useMirrorStatuses } from "../../offline/mirrorStatus";
 import { mirrorActionsFor } from "./mirrorActions";
+import { useConsoleGrant } from "../../agent/useConsoleGrant";
+import { treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
 import { queuedOpSender, queuedWriteSender } from "../files/queuedWrite";
 import type { WorkspaceSummary } from "./summaries";
 
@@ -84,10 +86,24 @@ export function useOfflineUpkeep({
     argument must be passed on.
   */
   const syncTreeChangesAction = useAction(api.functions.treeChanges.syncTreeChanges);
-  const mirrorActions = useMemo(
-    () => mirrorActionsFor({ syncManifestAction, readNotesAction, syncTreeChangesAction }),
-    [readNotesAction, syncManifestAction, syncTreeChangesAction],
-  );
+  // A browser tab's tree from the workspace's object, through the gateway, with the console grant (`gatewayTree.ts`).
+  const mintGrant = useConsoleGrant();
+  const mirrorActions = useMemo(() => {
+    const url = treeUrl(MCP_ENDPOINT);
+    return {
+      ...mirrorActionsFor({ syncManifestAction, readNotesAction, syncTreeChangesAction }),
+      ...(url === null
+        ? {}
+        : {
+            gatewayTree: ({ workspaceId, cursor }: { workspaceId: string; cursor?: string }) =>
+              treeThroughGateway({
+                url,
+                cursor,
+                token: async (refresh) => (await mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
+              }),
+          }),
+    };
+  }, [mintGrant, readNotesAction, syncManifestAction, syncTreeChangesAction]);
   // Each context's live head in the tree's change log: a change lands, the copy catches up.
   const feed = useNodeFeed(liveWorkspaces?.map((workspace) => workspace.workspaceId));
   useMirrorSync({

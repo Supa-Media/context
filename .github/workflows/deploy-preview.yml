@@ -71,6 +71,7 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       recreate: ${{ steps.exists.outputs.recreate }}
       refresh_setup: ${{ steps.pr.outputs.refresh_setup }}
+      clean_urls: ${{ steps.pr.outputs.clean_urls }}
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -98,7 +99,8 @@ jobs:
             echo "::error::The build did not name a commit." >&2
             exit 1
           fi
-          read -r pr head refresh < <(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0] | "\(.number // "") \(.head.sha // "") \([.labels[]?.name] | index("refresh-tex-setup") != null)"' || true)
+          # No open pull request answers nothing, so `pr` stays empty (an `.[0]` of null once read as pr=false).
+          read -r pr head refresh < <(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0] // empty | "\(.number) \(.head.sha) \([.labels[]?.name] | index("refresh-tex-setup") != null)"' || true) || true
           if [ -z "${pr:-}" ]; then
             echo "No open pull request for branch $BRANCH; no preview." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "has_pr=false" >> "$GITHUB_OUTPUT"
@@ -122,6 +124,13 @@ jobs:
           fi
           echo "has_pr=true" >> "$GITHUB_OUTPUT"
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          # Clean URLs (SUPA-233): on for this preview's router only with the
+          # `preview: clean-urls` label, the same switch the build read.
+          if gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.labels[].name' | grep -qxF 'preview: clean-urls'; then
+            echo "clean_urls=on" >> "$GITHUB_OUTPUT"
+          else
+            echo "clean_urls=off" >> "$GITHUB_OUTPUT"
+          fi
           [ "${refresh:-}" = "true" ] && echo "refresh_setup=true" >> "$GITHUB_OUTPUT"
           echo "PR=$pr" >> "$GITHUB_ENV"
           git fetch --no-tags --quiet origin "$HEAD_SHA"
@@ -182,13 +191,14 @@ jobs:
     if: ${{ needs.resolve.outputs.has_pr == 'true' }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
-    timeout-minutes: 15
+    # Tex's deploy alone takes about nine minutes; the wait on it stops at ten (scripts/tex-run.mjs).
+    timeout-minutes: 35
     permissions:
       contents: read
       # The pull request comment at the end.
       pull-requests: write
-      # Downloads the build's artifact from its run.
-      actions: read
+      # Downloads the build's artifact from its run, and cancels this run when it is left pending.
+      actions: write
     # No key on the job: each step names the ones it uses (packages/sandbox/src/trust.mjs).
     env:
       PR: ${{ needs.resolve.outputs.pr }}
@@ -198,9 +208,10 @@ jobs:
       PREVIEW_STARTED_AT: ${{ needs.resolve.outputs.started_at }}
       PREVIEW_PUSHED_AT: ${{ needs.resolve.outputs.pushed_at }}
     steps:
-      # Main: every script this job runs.
+      # Main: every script this job runs. Include the trusted host revision.
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # The branch, as data only: its configs are read as text and its Convex functions are bundled by main's CLI.
@@ -296,6 +307,36 @@ jobs:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
         run: node packages/sandbox/src/cleanup.mjs delete "$PR"
 
+      # The candidate commit is read as Git data only. Main supplies the classifier,
+      # service identity and authorized per-PR binding, never the preview artifact.
+      - name: Plan Durable Object isolation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "$HEAD_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+            | node scripts/preview-do-route.mjs >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Derive preview-only credentials on trusted main
+        env:
+          PREVIEW_AUTH_ROOT: ${{ secrets.PREVIEW_AUTH_ROOT }}
+        run: node packages/sandbox/src/preview-credentials.mjs
+
+      # An incomplete preview can still need additional namespaces. A recreated
+      # preview needs a fresh budget even if an inventory read still sees its old classes.
+      - name: Check there is room for this preview's Durable Objects
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RECREATE_PREVIEW: ${{ needs.resolve.outputs.recreate }}
+        run: |
+          args=()
+          if [ "$RECREATE_PREVIEW" = "true" ]; then args+=(--recreate); fi
+          node packages/sandbox/src/namespaces.mjs check "$PR" "${args[@]}"
+
       # Main's Convex CLI, run in the branch's directory: it bundles the branch's functions and uploads them,
       # and runs no code of the branch's here. Types and generated code are the branch's own, as committed.
       - name: Deploy the preview Convex deployment
@@ -307,26 +348,13 @@ jobs:
           # What packages/sandbox/src/convex-env.mjs copies onto the deployment, minus
           # the forbidden names (the guard above) and the staging and production
           # identifiers, which that script removes itself.
-          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
-          STORAGE_SECRET_ENCRYPTION_KEY: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY }}
-          STORAGE_SECRET_ENCRYPTION_KEY_ID: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY_ID }}
-          JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
-          JWKS: ${{ secrets.JWKS }}
-          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-          AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
-          PHONE_CHECK: ${{ vars.PHONE_CHECK || secrets.PHONE_CHECK }}
-          EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
-          AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
-          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
-          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
-          GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
-          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-          SLACK_CLIENT_ID: ${{ vars.SLACK_CLIENT_ID || secrets.SLACK_CLIENT_ID }}
-          SLACK_CLIENT_SECRET: ${{ secrets.SLACK_CLIENT_SECRET }}
-          MAIL_CONNECT_ENABLED: ${{ vars.MAIL_CONNECT_ENABLED || secrets.MAIL_CONNECT_ENABLED }}
-          CALENDAR_CONNECT_ENABLED: ${{ vars.CALENDAR_CONNECT_ENABLED || secrets.CALENDAR_CONNECT_ENABLED }}
-          PLUGIN_EGRESS_URL: ${{ secrets.PLUGIN_EGRESS_URL }}
-          PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
+          GATEWAY_SECRET: ${{ env.SCOPED_GATEWAY_SECRET }}
+          STORAGE_SECRET_ENCRYPTION_KEY: ${{ env.SCOPED_STORAGE_SECRET_ENCRYPTION_KEY }}
+          STORAGE_SECRET_ENCRYPTION_KEY_ID: ${{ 'preview-v1' }}
+          JWT_PRIVATE_KEY: ${{ env.SCOPED_JWT_PRIVATE_KEY }}
+          JWKS: ${{ env.SCOPED_JWKS }}
+          EMAIL_WORKER_SECRET: ${{ env.SCOPED_EMAIL_WORKER_SECRET }}
+          AGENT_WORKER_SECRET: ${{ env.SCOPED_AGENT_WORKER_SECRET }}
           # Dev sign-in behind Cloudflare Access (`functions/lib/devSignIn.ts`); absent: none.
           DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
           DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
@@ -387,7 +415,7 @@ jobs:
         run: node scripts/cloudflare-retry.mjs -- pnpm --dir packages/emulators exec wrangler deploy .preview-build/worker.js --no-bundle --config wrangler.preview.jsonc --env preview --name "context-emulators-pr$PR" --message "Preview pr$PR $HEAD_SHA"
 
       # The gateway first: the texting assistant binds it, so it must exist.
-      # Staging's screenshot and eval Workers are bound by name, as they are.
+      # Keep staging services out of the preview bindings.
       # The gateway and the texting assistant bind each other, and Cloudflare
       # refuses a binding to a Worker, or to a Durable Object class in one, that
       # does not exist. So on a preview whose texting assistant does not exist
@@ -395,8 +423,15 @@ jobs:
       # bindings to Tex's objects in the texting assistant, Tex's repository
       # then deploys the texting assistant (its own bootstrap included), and
       # the gateway goes up again in full (packages/sandbox/src/bootstrap.mjs).
+      - name: Verify gateway credentials before uploading branch code
+        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node packages/sandbox/src/gateway-credentials.mjs
+
       - name: Deploy the gateway
-        if: ${{ (needs.resolve.outputs.mcp == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ (needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -430,22 +465,15 @@ jobs:
       # No line key is named here, on purpose: the gateway's texting lines are off.
       # No search, maps or Anthropic credit key either (P-24): a preview's web search answers that it is unavailable.
       - name: Set the gateway's secrets
-        if: ${{ (needs.resolve.outputs.mcp == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ (needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
-          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
-          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
-          AI_GATEWAY_ACCOUNT_ID: ${{ secrets.AI_GATEWAY_ACCOUNT_ID }}
-          AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
-          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
-          AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
+          GATEWAY_SECRET: ${{ env.SCOPED_GATEWAY_SECRET }}
+          AGENT_WORKER_SECRET: ${{ env.SCOPED_AGENT_WORKER_SECRET }}
         run: |
           set -euo pipefail
-          # Whose Anthropic keys the preview spends: packages/shared/src/texShared/models/aiKeys.json's prod list.
-          export AI_KEY_USE=prod
-          node scripts/worker-secrets.mjs CONTROL_PLANE_URL=PREVIEW_CONTROL_PLANE_URL GATEWAY_SECRET '?TRANSCRIBE_WORKER_SECRET' '?TRANSCRIBE_WORKER_URL' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?AGENT_WORKER_SECRET' \
+          node scripts/worker-secrets.mjs CONTROL_PLANE_URL=PREVIEW_CONTROL_PLANE_URL GATEWAY_SECRET AGENT_WORKER_SECRET \
             | node scripts/cloudflare-retry.mjs --stdin -- pnpm --dir apps/mcp exec wrangler secret bulk --config wrangler.preview.toml --name "context-mcp-pr$PR"
 
       # The deploy order (docs/deploy-order.md): Tex's preview deploy reads this
@@ -491,24 +519,31 @@ jobs:
           # workflow always runs at main (tex's preview environment deploys only from main) and builds that
           # branch's Worker under main's own scripts and checks, with no line and no production value (tex#202).
           tex_ref="$(node scripts/tex-preview-ref.mjs "$PR")"
+          if [ "$tex_ref" != "$PLANNED_TEX_REF" ]; then
+            echo "::error::Tex selection changed after namespace planning. Rerun this preview."
+            exit 1
+          fi
           echo "Tex at: $tex_ref"
-          gh workflow run deploy-agent-preview.yml -R Supa-Media/tex --ref main -f pr="$PR" -f control_plane="$PREVIEW_CONTROL_PLANE_URL" -f key="$key" -f tex_ref="$tex_ref"
-          run_id=""
-          for attempt in $(seq 1 20); do
-            run_id="$(gh run list -R Supa-Media/tex --workflow deploy-agent-preview.yml --limit 30 --json databaseId,displayTitle \
-              --jq "[.[] | select(.displayTitle | endswith(\"($key)\"))][0].databaseId // empty")"
-            [ -n "$run_id" ] && break
-            sleep 3
-          done
-          if [ -z "$run_id" ]; then
-            echo "Tex's preview deploy for key $key did not start." >&2
-            exit 1
+          # scripts/tex-run.mjs starts the run, finds it by key and waits with conditional reads, so the shared token's
+          # rate limit is waited out, not failed on (Hermes t_g0bi). 75 means GitHub kept it from knowing: pending.
+          code=0
+          node scripts/tex-run.mjs --workflow deploy-agent-preview.yml --timeout-ms 600000 --key "$key" --input pr="$PR" --input control_plane="$PREVIEW_CONTROL_PLANE_URL" --input key="$key" --input tex_ref="$tex_ref" || code=$?
+          if [ "$code" = "75" ]; then
+            echo "PREVIEW_PENDING=true" >> "$GITHUB_ENV"
+            echo "::warning::GitHub's API rate limit kept this preview from seeing Tex's deploy finish. The preview is pending, not failed: re-run this run once the limit resets."
+            exit 0
           fi
-          echo "Watching Supa-Media/tex run $run_id."
-          if ! gh run watch "$run_id" -R Supa-Media/tex --exit-status --interval 10 > /dev/null; then
-            echo "Tex's preview deploy, Supa-Media/tex run $run_id, failed; its log says why." >&2
-            exit 1
-          fi
+          exit "$code"
+
+      # Pending is neither green nor red: the run cancels itself (a grey run, not a failed preview), the steps after
+      # this are skipped, and the report says to re-run it.
+      - name: Leave the preview pending while GitHub's rate limit resets
+        if: ${{ env.PREVIEW_PENDING == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel" > /dev/null
+          sleep 120
 
       # The gateway's TEXTING binding and the router after it need the texting
       # assistant answering, not just deployed (docs/deploy-order.md).
@@ -519,7 +554,7 @@ jobs:
       # The full gateway, its TEXTING binding included, now that the texting
       # assistant exists. Its secrets carry over to the new version.
       - name: Deploy the gateway again with its texting binding
-        if: ${{ (needs.resolve.outputs.mcp == 'true' && env.GATEWAY_REDEPLOY == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ ((needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.GATEWAY_REDEPLOY == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -563,9 +598,10 @@ jobs:
       - name: Deploy the router with the web app
         if: ${{ (needs.resolve.outputs.app == 'true' || needs.resolve.outputs.router == 'true' || steps.webapp.outputs.missing == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
+          CLEAN_URLS: ${{ needs.resolve.outputs.clean_urls == 'on' && 'on' || 'off' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/cloudflare-retry.mjs -- pnpm --dir infra/router exec wrangler deploy .preview-build/index.js --no-bundle --config wrangler.preview.jsonc --env preview --name "context-router-pr$PR" --message "Preview pr$PR $HEAD_SHA"
+        run: node scripts/cloudflare-retry.mjs -- pnpm --dir infra/router exec wrangler deploy .preview-build/index.js --no-bundle --config wrangler.preview.jsonc --env preview --name "context-router-pr$PR" --var "CLEAN_URLS:$CLEAN_URLS" --message "Preview pr$PR $HEAD_SHA"
 
       # After the deploy, as every Worker here does: `wrangler secret put` acts
       # on the live version, so the order cannot collide with a retired var.
@@ -612,7 +648,7 @@ jobs:
       # Each Worker's own secret list must hold no texting, SMS, email or billing
       # name, and no name the workflow never puts. Only names are read.
       - name: Check the gateway holds no line, mail or payment key
-        if: ${{ (needs.resolve.outputs.mcp == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ (needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -704,18 +740,8 @@ jobs:
         run: |
           set -euo pipefail
           key="setup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          gh workflow run preview-setup.yml -R Supa-Media/tex --ref main -f pr="$PR" -f key="$key"
-          run_id=""
-          for attempt in $(seq 1 20); do
-            run_id="$(gh run list -R Supa-Media/tex --workflow preview-setup.yml --limit 30 --json databaseId,displayTitle \
-              --jq "[.[] | select(.displayTitle | endswith(\"($key)\"))][0].databaseId // empty")"
-            [ -n "$run_id" ] && break
-            sleep 3
-          done
-          [ -n "$run_id" ] || { echo "::warning::Tex's setup read for key $key did not start; the preview runs without Tex's setup."; exit 1; }
-          echo "Watching Supa-Media/tex run $run_id."
-          gh run watch "$run_id" -R Supa-Media/tex --exit-status --interval 15 > /dev/null \
-            || { echo "::warning::Tex's setup read, Supa-Media/tex run $run_id, failed; the preview runs without Tex's setup."; exit 1; }
+          out="$(node scripts/tex-run.mjs --workflow preview-setup.yml --timeout-ms 900000 --key "$key" --input pr="$PR" --input key="$key")" || { echo "::warning::Tex's setup read failed, or GitHub's rate limit left it pending; the preview runs without Tex's setup."; exit 1; }
+          run_id="${out##*run_id=}"
           dir="$RUNNER_TEMP/tex-setup"
           gh run download "$run_id" -R Supa-Media/tex -n tex-setup -D "$dir"
           TEX_SETUP_FILE="$dir/tex-setup.json" node packages/sandbox/src/seed.mjs
@@ -770,7 +796,7 @@ jobs:
         if: ${{ always() }}
         env:
           JOB_STATUS: ${{ job.status }}
-          DEPLOYED_MCP: ${{ needs.resolve.outputs.mcp }}
+          DEPLOYED_MCP: ${{ needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes' }}
           # Tex's repository deploys it on every preview run, from its own main.
           DEPLOYED_AGENT: "true"
           DEPLOYED_ROUTER: ${{ needs.resolve.outputs.router }}
@@ -786,7 +812,11 @@ jobs:
           {
             printf '%s\n' '<!-- context-preview -->'
             printf '## Preview for pull request #%s\n\n' "$PR"
-            printf 'Commit `%s`: %s.\n\n' "$sha7" "$JOB_STATUS"
+            if [ "${PREVIEW_PENDING:-}" = "true" ]; then
+              printf 'Commit `%s`: pending. GitHub'"'"'s API rate limit kept this run from seeing Tex'"'"'s deploy finish; re-run it once the limit resets. Nothing failed.\n\n' "$sha7"
+            else
+              printf 'Commit `%s`: %s.\n\n' "$sha7" "$JOB_STATUS"
+            fi
             printf '%s\n' '| Piece | Name | Redeployed for this commit |' '| --- | --- | --- |'
             printf '| Convex | preview deployment `pr%s` | yes |\n' "$PR"
             printf '| Gateway | `context-mcp-pr%s` | %s |\n' "$PR" "$(word "$DEPLOYED_MCP")"

@@ -281,10 +281,15 @@ async function settle(turns = 6) {
 }
 
 /** Fills and submits `LockNoteDialog` with a passphrase that clears every bar. */
-function lockWith(passphrase: string): void {
+async function lockWith(passphrase: string): Promise<void> {
   press(document.body, "browse-share");
   // Encryption is a rare act, so it sits in the share dialog's header menu.
   press(document.body, "share-more");
+  // The trigger measures itself on a zero-delay timer; the shared `Menu` opens
+  // at its rect once that has run.
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 0));
+  });
   press(document.body, "share-lock-note");
   type("Passphrase", passphrase);
   type("Passphrase again", passphrase);
@@ -314,7 +319,7 @@ describe("BrowsePane's onLock handler", () => {
     });
 
     mount(dataWith({ discardLocalCopies, select }));
-    lockWith("a genuinely long passphrase");
+    await lockWith("a genuinely long passphrase");
     await settleUntil(() => select.mock.calls.length > 0);
 
     expect(writeCalls).toHaveLength(1);
@@ -340,7 +345,7 @@ describe("BrowsePane's onLock handler", () => {
     const select = jest.fn(() => true);
 
     const container = mount(dataWith({ discardLocalCopies, select }));
-    lockWith("a genuinely long passphrase");
+    await lockWith("a genuinely long passphrase");
     await settleUntil(() => (container.ownerDocument.body.textContent ?? "").includes("the bucket refused this write"));
 
     expect(discardLocalCopies).not.toHaveBeenCalled();

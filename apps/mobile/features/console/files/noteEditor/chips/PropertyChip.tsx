@@ -29,7 +29,8 @@ export type ChipStyle = "marker" | "loop" | "tape";
 /** The look the note's property chips use. */
 export const PROPERTY_CHIP_STYLE: ChipStyle = "marker";
 
-export type Anchor = { x: number; y: number };
+/** The chip's window rect: `Menu` places from it; the owner picker takes its point below. */
+export type Anchor = { x: number; y: number; width?: number; height?: number };
 
 /** Which drawn mark a chip gets, and how strongly, for its state. */
 export function chipMark(
@@ -63,6 +64,7 @@ export function PropertyChip({
   set = false,
   status = false,
   markColor,
+  statusMark,
   hidden = false,
   accessibilityLabel,
   onPress,
@@ -74,6 +76,8 @@ export function PropertyChip({
   set?: boolean;
   status?: boolean;
   markColor: string;
+  /** A status's own mark (the guide's status words), in place of the look's default; null draws none. */
+  statusMark?: SketchLook | null;
   hidden?: boolean;
   accessibilityLabel: string;
   /** Undefined for a value somebody may only read. */
@@ -89,7 +93,9 @@ export function PropertyChip({
     const { width, height } = event.nativeEvent.layout;
     if (size === null || size.width !== width || size.height !== height) setSize({ width, height });
   };
-  const mark = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
+  const fallback = chipMark(style, { set, status, hovered: hovered && onPress !== undefined });
+  const mark =
+    statusMark === undefined ? fallback : statusMark === null ? null : { look: statusMark, strength: hovered ? 1.2 : 1 };
   const look = [styles.chip, style === "marker" ? styles.chipMarker : null, hidden && styles.hidden];
   const content = (
     <>
@@ -123,7 +129,7 @@ export function PropertyChip({
         onPress={() => {
           const measure = node.current?.measureInWindow;
           if (measure === undefined) onPress(undefined);
-          else node.current!.measureInWindow((x, y, _width, height) => onPress({ x, y: y + height + 4 }));
+          else node.current!.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
         }}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}

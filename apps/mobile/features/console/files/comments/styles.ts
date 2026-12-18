@@ -30,11 +30,21 @@ export type CommentPalette = Pick<
   | "lineStrong"
   | "accent"
   | "accentDim"
+  | "primaryFill"
+  | "primaryLabel"
+  | "primaryDisabledFill"
+  | "primaryDisabledLabel"
   | "chipFill"
   | "markTeam"
   | "critText"
   | "okText"
->;
+> & {
+  /**
+   * The one solid button's fill and label, as the shared Button draws its primary: Tex blue on paper, cream with
+   * ink on dark, because the accent is never a fill (UI guide, 3-components; the owner, 2026-12-08). Absent, the
+   * accent and the surface, as before.
+   */
+};
 
 export function commentStyles(colors: CommentPalette, font: string | undefined): string {
   return `${marginStyles(colors)}${sheetStyles(colors, font)}`;
@@ -61,7 +71,7 @@ function marginStyles(colors: CommentPalette): string {
 .cm-cmt-av-bot { border-radius: ${radii.sm}px; background: ${colors.chipFill}; color: ${colors.text2}; }
 .cm-cmt-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; line-height: 1.3; }
 .cm-cmt-who b { font-weight: 600; }
-.cm-cmt-tag { font-size: ${typeScale.label}px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: ${colors.markTeam}; }
+.cm-cmt-tag { font-size: ${typeScale.label}px; font-weight: 600; color: ${colors.markTeam}; }
 .cm-cmt-for { font-size: ${typeScale.label}px; font-weight: 400; color: ${colors.muted}; }
 .cm-cmt-when { font-size: ${typeScale.label}px; color: ${colors.muted}; font-variant-numeric: tabular-nums; }
 .cm-cmt-who .cm-cmt-del { margin-left: auto; }
@@ -146,7 +156,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet .cm-cmt-del { min-height: 32px; padding: 2px 6px; font-size: ${typeScale.ui}px; color: ${colors.muted}; }
 .cm-cmt-sheet .cm-cmt-confirm { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet .cm-cmt-resolve { border-color: ${colors.line}; }
-.cm-cmt-sheet .cm-cmt-primary { background: ${colors.accent}; color: ${colors.surface}; font-weight: 600; }
+.cm-cmt-sheet .cm-cmt-primary { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-danger { background: ${colors.critText}; color: ${colors.surface}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; font-size: ${typeScale.h2}px; line-height: 1; color: ${colors.muted}; }
 .cm-cmt-sheet .cm-cmt-input, .cm-cmt-sheet .cm-cmt-signin {

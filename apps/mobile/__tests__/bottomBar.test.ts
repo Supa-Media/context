@@ -470,17 +470,15 @@ describe("a thumb has to be able to hit it", () => {
    * height. `radii.pill` is that at any height; a fixed 20 on a 66pt bar is a
    * rectangle with its corners taken off, which is a different object.
    */
-  test("it is a pill, and it carries no border", () => {
+  test("it is flat: no pill, no border, no shadow", () => {
+    // Guide section 5: the phone's bottom edge is a flat rule, not a floating
+    // object. The paper and the hairline come from the frame's slot.
     const bar = mountBar(toolbar());
     const style = window.getComputedStyle(bar.need("bottom-bar"));
 
-    expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(
-      layout.bottomBarHeight / 2,
-    );
-    // The pale edge in the reference is a shadow. A hairline here would be a
-    // second way of saying the same thing, and a worse one.
+    expect(Number.parseFloat(style.borderTopLeftRadius) || 0).toBe(0);
     expect(Number.parseFloat(style.borderTopWidth) || 0).toBe(0);
-    expect(style.boxShadow).not.toBe("");
+    expect(["", "none"]).toContain(style.boxShadow);
   });
 
   test("the bar adds no safe-area padding of its own", () => {

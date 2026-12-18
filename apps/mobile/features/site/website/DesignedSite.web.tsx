@@ -88,6 +88,13 @@ export function DesignedSite({
     () => designedPageHtml(view, design, { emoji: emojiPictures(view.emoji), images: publishedImages(view.images) }),
     [view, design],
   );
+  // One object per distinct page. React 19 rewrites the inner HTML whenever this
+  // prop is a new object, even with the same text, and a kept page asked for
+  // again (the tab shown again, or gone stale) re-renders with an equal one:
+  // a fresh object each render wiped every answer typed and every field and
+  // section the address chose, while the effects keyed on `html` never ran
+  // again to put them back.
+  const inner = useMemo(() => ({ __html: html }), [html]);
   // `base: off` on a code note: the site starts from nothing but its own CSS.
   const css = design.base === false ? design.css : `${SITE_BASE_CSS}\n${design.css}`;
   // The sheet is adopted, not written into a <style>, so a style policy cannot
@@ -203,7 +210,7 @@ export function DesignedSite({
       className: SITE_SCOPE_CLASS,
       "data-testid": "site-designed",
       ref: container,
-      dangerouslySetInnerHTML: { __html: html },
+      dangerouslySetInnerHTML: inner,
     }),
   );
 }

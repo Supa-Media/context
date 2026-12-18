@@ -6,6 +6,7 @@ import { Button } from "../design/components/Button";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { fonts, layout, leading, pointerType as t, radii, space, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { landAfterSignIn } from "./landing";
@@ -222,15 +223,12 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
               <Text variant="error" role="alert">
                 {WRONG_EMAIL}
               </Text>
-              <Text
-                variant="foot"
-                role="link"
+              <TextLink
+                label="Sign in with another email"
                 style={styles.link}
                 onPress={() => router.replace(LOGIN_ROUTE)}
                 testID="join-waitlist-instead"
-              >
-                Sign in with another email
-              </Text>
+              />
             </View>
           ) : null}
 
@@ -260,15 +258,12 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
                   testID="login-submit"
                 />
               </View>
-              <Text
-                variant="foot"
-                role="link"
+              <TextLink
+                label="Change email →"
                 style={styles.link}
                 onPress={flow.changeEmail}
                 testID="login-change-email"
-              >
-                Change email →
-              </Text>
+              />
             </>
           ) : (
             <>
@@ -290,19 +285,19 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
                 />
               </View>
               {flow.offersPassword ? (
-                <Text variant="foot" role="link" style={styles.link} onPress={flow.usePassword} testID="login-use-password">
-                  Sign in with a password instead →
-                </Text>
+                <TextLink
+                  label="Sign in with a password instead →"
+                  style={styles.link}
+                  onPress={flow.usePassword}
+                  testID="login-use-password"
+                />
               ) : null}
-              <Text
-                variant="foot"
-                role="link"
+              <TextLink
+                label="Change email →"
                 style={styles.link}
                 onPress={flow.changeEmail}
                 testID="login-change-email"
-              >
-                Change email →
-              </Text>
+              />
             </>
           )}
 
@@ -322,9 +317,12 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
           ) : null}
 
           {join === undefined && view === "request" ? (
-            <Text variant="foot" role="link" style={styles.link} onPress={() => setMode("phone")} testID="login-use-phone">
-              {sharedNote ? "Use my phone instead" : "Sign in with your phone instead"}
-            </Text>
+            <TextLink
+              label={sharedNote ? "Use my phone instead" : "Sign in with your phone instead"}
+              style={styles.link}
+              onPress={() => setMode("phone")}
+              testID="login-use-phone"
+            />
           ) : null}
         </>
       )}
@@ -390,6 +388,6 @@ const makeStyles = (colors: Colors) =>
     primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
     submitPhone: { alignSelf: "stretch", justifyContent: "center" },
     verifyRow: { marginTop: space.x5, flexDirection: "row", justifyContent: "space-between", gap: space.x3 },
-    link: { marginTop: space.x4, color: colors.accent, fontWeight: "600", textDecorationLine: "underline" },
+    link: { marginTop: space.x4 },
     foot: { marginTop: space.x4, color: colors.muted, lineHeight: leading(12.5, 1.5) },
   });

@@ -156,7 +156,7 @@ export async function gatewayManifestPage(
   const changed = options.changedSince !== undefined;
   const store = changed
     ? await changedNodesStore(ctx, workspaceId, options.changedSince!, audience)
-    : await servedNodesStore(ctx, workspaceId, NO_BUCKET, audience);
+    : await servedNodesStore(ctx, workspaceId, NO_BUCKET, audience, "tree:manifest");
   if (store === null) return NOT_SERVED;
   const manifest = await syncManifest(store, {
     clearance: names.length === 0 ? { scope, names: NO_NAMES } : clearanceOf(scope, names),

@@ -36,11 +36,11 @@ import { LiveMeetingScreen } from "../meetings/LiveMeetingScreen";
  * `/e2e-fixture?screen=resume&surface=…` draws one of them on the shipping
  * component, over a meetings controller seeded with one filed meeting:
  *
- *  - `menu` — the `+` and its Resume meeting row: `CreateButton`'s menu at a
- *    pointer density (the harness presses the `+`), `CreatePrompt`'s sheet on
- *    a phone. With the meeting's note open, so the row reads "Adds to this
- *    note."; `note=0` leaves the demo note open instead, and the row names the
- *    meeting that just stopped.
+ *  - `menu` — the Resume meeting row: `CreatePrompt`'s sheet on a phone. (The
+ *    desktop corner `+` went on Dec 9 2026; its Resume row now sits at the top
+ *    of the Meetings panel, which `aside` draws.) With the meeting's note open,
+ *    so the row reads "Adds to this note."; `note=0` leaves the demo note open
+ *    instead, and the row names the meeting that just stopped.
  *  - `aside` — the console's right panel on Meetings; the harness presses the
  *    row to reach the filed meeting and its Resume button.
  *  - `page` — `MeetingNoteScreen`, the `/meetings/[id]` page of that meeting,
@@ -313,7 +313,6 @@ function ConsoleBoard({ surface, noteOpen }: { surface: "menu" | "aside"; noteOp
           fakeMeeting={false}
           onOpenNote={() => {}}
           shape={shape}
-          resume={resume}
         />
       </VoiceHostProvider>
       {/*

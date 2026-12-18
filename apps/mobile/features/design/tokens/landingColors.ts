@@ -32,8 +32,8 @@ export const darkLandingColors: LandingColors = {
  * surface; the eyes stay white, as googly eyes are.
  */
 export const texColors = {
-  light: { ink: "#2A45CF", eye: "#FBFAF6" },
-  dark: { ink: "#8A9BF2", eye: "#FBFAF6" },
+  light: { ink: "#2A45CF", eye: "#FBFAF6", pupil: "#1A1714", sketchInk: "#2A45CF" },
+  dark: { ink: "#8A9BF2", eye: "#FBFAF6", pupil: "#1A1714", sketchInk: "#3550E0" },
 } as const;
 
 /**

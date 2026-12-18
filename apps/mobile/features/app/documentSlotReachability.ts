@@ -2,9 +2,10 @@ import type { RouteEntryPoint } from "./reachability";
 
 /**
  * The pages that open in the console's document slot over Browse as a query
- * parameter on `/console/[slug]` — the live map (`?map=1`), Mail (`?mail=1`)
+ * parameter on `/console/[slug]` — the live map (`?map=1`), Mail (`?mail=1`),
  * and Trash (`?trash=1`) — and what reaches each, split out of
- * `reachability.ts` to keep that file under the size limit. Spread back into
+ * `reachability.ts` to keep that file under the size limit. (The org page is no longer here: it opens from the organization folder, Dev2
+ * 2026-12-16, and `?org=1` is kept only for old links.) Spread back into
  * that route's `from` list, so the guard (`__tests__/routeReachability.test.ts`)
  * reads one list as before.
  *
@@ -32,7 +33,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/map/live/route.ts",
         contains: [
-          'router.setParams({ map: "1", settings: undefined, trash: undefined, vault: undefined, mail: undefined })',
+          'router.setParams({ map: "1", settings: undefined, trash: undefined, vault: undefined, mail: undefined, org: undefined })',
         ],
       },
     ],
@@ -56,7 +57,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/mailPage/MailRouteContext.tsx",
         contains: [
-          'router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined })',
+          'router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined, org: undefined })',
         ],
       },
     ],
@@ -77,7 +78,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/mailPage/MailRouteContext.tsx",
         contains: [
-          'router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined })',
+          'router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined, org: undefined })',
         ],
       },
     ],
@@ -86,24 +87,22 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
   },
   /*
     The Trash page is `?trash=1` on this page, in the document slot, as
-    the map is (`trash/TrashRouteContext.tsx`): a row of the account card
-    on a pointer layout (the tree's foot until Dev2, 2026-10-18), and on a phone a row of the @name menu on Inbox,
+    the map is (`trash/TrashRouteContext.tsx`): the file list's last row
+    on a pointer layout (the approved mock, PR 677), and on a phone a row of the @name menu on Inbox,
     since Folders left its Trash line off for board 2 (2026-10-17).
   */
   {
-    surface: "the Trash page, from Trash in the account card",
+    // The file list's last row on a pointer layout again (Steve, Dec 9; the approved mock, PR 677).
+    surface: "the Trash page, from Trash, the file list's last row",
     control: {
-      file: "features/console/SwitcherMenu.tsx",
-      contains: [
-        "(phoneNamed || !phone) && trash !== undefined",
-        'else if (id === "trash") trash?.openTrash();',
-      ],
+      file: "features/console/files/explorer/ExplorerTree.tsx",
+      contains: ['testID="explorer-trash"', "trash.openTrash"],
     },
     navigation: [
       {
         file: "features/console/trash/TrashRouteContext.tsx",
         contains: [
-          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined })',
+          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined })',
         ],
       },
     ],
@@ -124,7 +123,7 @@ export const DOCUMENT_SLOT_ENTRIES: readonly RouteEntryPoint[] = [
       {
         file: "features/console/trash/TrashRouteContext.tsx",
         contains: [
-          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined })',
+          'router.setParams({ trash: "1", map: undefined, settings: undefined, vault: undefined, mail: undefined, org: undefined })',
         ],
       },
     ],

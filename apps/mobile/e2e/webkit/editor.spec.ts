@@ -162,14 +162,18 @@ test("holding a link opens its menu, and a tap on the page puts it away", async 
   await page.waitForTimeout(700);
   await dispatchTouch(page, "touchend", at);
 
-  const menu = page.getByTestId("link-hold-menu");
+  // The shared Menu, opened at the hold (UI guide 3-components, Menu).
+  const menu = page.getByTestId("menu-root");
   await expect(menu).toBeVisible();
   await expect(page.getByTestId("link-hold-open")).toBeVisible();
   await expect(page.getByTestId("link-hold-edit")).toBeVisible();
   await expect(page.getByTestId("link-hold-remove")).toBeVisible();
   await expect(page.getByTestId("phone-back")).toHaveAttribute("aria-label", before ?? "");
 
-  await page.getByTestId("link-hold-scrim").click({ position: { x: 10, y: 10 } });
+  // No scrim: a tap anywhere outside the menu puts it away.
+  const room = await menu.boundingBox();
+  if (room === null) throw new Error("the menu has no box");
+  await page.touchscreen.tap(8, room.y + room.height + 40 < 800 ? room.y + room.height + 40 : room.y - 40);
   await expect(menu).toHaveCount(0);
 });
 

@@ -16,6 +16,7 @@ import { isFreshSingleEmailAccount } from "./lib/freshSignup";
 import { isReservedReviewer } from "./lib/reviewerAccount";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { syncSignInNumber } from "./lib/numberList";
+import { isIsolatedPreview } from "./lib/previewDeployment";
 
 /**
  * Several sign-in emails on one account (Dev2, 2026-10-09).
@@ -391,6 +392,44 @@ export const adoptGoogleAddress = internalMutation({
     if (!parsed.ok || parsed.invitee.kind !== "email") return "skipped";
     const outcome = await attachProvenEmail(ctx, userId, parsed.invitee.value, { mayMove: false, mayFold: false });
     return outcome === "moved" ? "skipped" : outcome;
+  },
+});
+
+/** The only addresses a preview reissues a code for: the reserved `example.com` (RFC 2606), never a real inbox. */
+const PREVIEW_RESERVED_EMAIL = /^[a-z0-9._+-]+@example\.com$/;
+
+/**
+ * Preview only: the digits of the "What's your email?" code a phone-made
+ * account just asked for, for the preview's CI, which holds the deploy key and
+ * has no mailbox (a preview sends no mail). The app still presses "Email me a
+ * code" first, so the gate under test is the real one: the code row, its
+ * expiry and its wrong-try limit are the ordinary ones; the waiting code is
+ * replaced by a fresh one, returned once, instead of mailed.
+ *
+ * Internal, and refused anywhere but an isolated preview, for any address but
+ * one at the reserved `example.com`, and when no code is waiting. Mirrors
+ * `emailProof:previewReissue` and `phoneCodes:previewReissue`; run by
+ * `scripts/preview-text-tex-handoff.mjs` with the preview deploy key.
+ */
+export const previewReissue = internalMutation({
+  args: { userId: v.id("users") },
+  returns: v.object({ code: v.string(), expiresAt: v.number() }),
+  handler: async (ctx, { userId }) => {
+    if (!isIsolatedPreview()) throw new Error("signInEmails:previewReissue runs only on a preview deployment.");
+    const waiting = await ctx.db
+      .query("signInEmailCodes")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .first();
+    if (waiting === null || waiting.expiresAt <= Date.now()) {
+      throw new Error('No code is waiting: press "Email me a code" in the app first.');
+    }
+    if (!PREVIEW_RESERVED_EMAIL.test(waiting.email)) {
+      throw new Error("signInEmails:previewReissue is only for example.com addresses.");
+    }
+    const code = newCode();
+    const expiresAt = Date.now() + EMAIL_CODE_TTL_MS;
+    await ctx.db.patch(waiting._id, { hashedCode: await hashOneTimeCode("sign-in-email", code), wrongTries: 0, expiresAt });
+    return { code, expiresAt };
   },
 });
 

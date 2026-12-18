@@ -36,6 +36,8 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { MenuItem } from "../menu";
 import type { OwnerSearch } from "../owners";
 import { OwnerPicker } from "./OwnerPicker";
+import type { Anchor } from "../../../design/components/popoverPlacement";
+import { GAP } from "../../../design/components/popoverPlacement";
 import { useFieldFont } from "../../../design/fieldFont";
 import { useHoverTitle } from "../../../design/useHoverTitle";
 
@@ -124,7 +126,7 @@ export function PropertyValue({
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont();
   const trigger = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const [picking, setPicking] = useState(false);
   const [typing, setTyping] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -239,19 +241,19 @@ export function PropertyValue({
       const measure = trigger.current?.measureInWindow;
       if (measure === undefined) setPicking(true);
       else
-        trigger.current?.measureInWindow((x, y, _width, height) => {
-          setMenu({ x, y: y + height + 4 });
+        trigger.current?.measureInWindow((x, y, width, height) => {
+          setMenu({ x, y, width, height });
           setPicking(true);
         });
       return;
     }
     setMenu({ x: 0, y: 0 });
-    trigger.current?.measureInWindow?.((x, y, _width, height) => setMenu({ x, y: y + height + 4 }));
+    trigger.current?.measureInWindow?.((x, y, width, height) => setMenu({ x, y, width, height }));
   };
 
   const hidden = quiet && !hovered && !focused && menu === null && !picking;
   return (
-    <View ref={trigger} collapsable={false}>
+    <View ref={trigger} collapsable={false} style={glyph ? styles.glyphWrap : undefined}>
       {glyph ? (
         <Pressable
           onPress={open}
@@ -306,7 +308,7 @@ export function PropertyValue({
           prefer={owners.prefer}
           {...(owners.suggest === undefined ? {} : { suggest: owners.suggest })}
           {...(owners.addAgent === undefined ? {} : { onAddAgent: owners.addAgent })}
-          anchor={menu}
+          anchor={menu === null ? null : { x: menu.x, y: menu.y + (menu.height ?? 0) + GAP }}
           savesTo={savesTo}
           onChoose={onChoose}
           onDismiss={() => {
@@ -346,7 +348,9 @@ const makeStyles = (colors: Colors) =>
     unset: { color: colors.chromeMuted },
     hover: { color: colors.accentText },
     quiet: { opacity: 0 },
-    glyph: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, cursor: "pointer" as never },
+    glyph: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, cursor: "pointer" as never, flexShrink: 1, minWidth: 0 },
+    /** A glyph's words (status words saying why) give way to their row rather than push past it. */
+    glyphWrap: { flexShrink: 1, minWidth: 0 },
     glyphHover: { opacity: 0.7 },
     owner: { flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 },
     shrink: { flexShrink: 1 },

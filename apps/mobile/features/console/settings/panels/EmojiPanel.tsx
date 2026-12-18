@@ -12,7 +12,6 @@ import { Image, StyleSheet, View } from "react-native";
 import { CUSTOM_EMOJI_NAME } from "@context/shared";
 
 import { Button } from "../../../design/components/Button";
-import { Card } from "../../../design/components/Card";
 import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { fonts } from "../../../design/tokens";
@@ -31,7 +30,7 @@ export function EmojiPanel({ sectioned }: { sectioned: boolean }) {
         Emoji everyone in this workspace can use by typing : and a name in a note. Each one is a picture
         kept in the workspace, so it goes wherever your notes go.
       </PanelHead>
-      <Card style={styles.card}>
+      <View style={styles.card}>
         {emoji === null ? (
           <Text variant="hint">No workspace is open.</Text>
         ) : (
@@ -64,7 +63,7 @@ export function EmojiPanel({ sectioned }: { sectioned: boolean }) {
             </Text>
           </>
         )}
-      </Card>
+      </View>
     </>
   );
 }

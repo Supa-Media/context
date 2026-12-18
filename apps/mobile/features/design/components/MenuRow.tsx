@@ -8,10 +8,10 @@ import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 /**
- * The browser menu's rows, shared by its two presentations — the popover at
- * the pointer and the sheet from the bottom (`Menu.web.tsx`, `MenuSheet.tsx`).
- * Extracted from `Menu.web.tsx` so each presentation is a file of its own;
- * nothing here decides which one is drawn.
+ * The menu's rows, shared by its presentations: the wide popover and the
+ * compact popover on the web (`Menu.web.tsx`), and the native menu (`Menu.tsx`).
+ * Every presentation opens from its button (UI guide 3-components, row "Menu");
+ * nothing here decides where the box goes or how big it is.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -29,7 +29,7 @@ import { Text } from "./Text";
  *
  * `touch` changes density and nothing else:
  *
- *  - **height** — a fixed 28px, because the popover's placement arithmetic
+ *  - **height** — a fixed 32px (the approved mock's row), because the popover's placement arithmetic
  *    imposes it, against a 44pt *minimum* that the label is allowed to exceed.
  *  - **no chord column.** `menu.ts` omits `shortcut` entirely at compact
  *    density, so on a phone there is normally nothing to draw; this is the
@@ -249,13 +249,17 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowPointer: {
     gap: space.x3,
     height: ROW_HEIGHT,
-    paddingHorizontal: 10,
-    borderRadius: radii.sm,
+    // The approved mock's row (3-components, Menu): 6 × 8 padding, corner 6.
+    paddingHorizontal: space.x2,
+    borderRadius: radii.md,
   },
   rowTouch: {
     gap: space.x3,
+    // Padding that keeps a one-line row at exactly TOUCH_ROW_MIN_HEIGHT, the
+    // number `heightFor` sizes the box with; x3 drew each one taller and clipped
+    // the last row of a long menu (Verifier, Dec 9).
     minHeight: TOUCH_ROW_MIN_HEIGHT,
-    paddingVertical: space.x3,
+    paddingVertical: space.x2,
     paddingHorizontal: space.x5,
     borderRadius: radii.md,
   },
@@ -298,7 +302,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   chevron: { marginLeft: "auto" },
   separator: {
     height: 1,
-    backgroundColor: colors.line,
+    backgroundColor: colors.lineStrong,
     marginVertical: space.x1,
   },
   separatorTouch: { marginVertical: space.x2 },

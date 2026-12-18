@@ -2,8 +2,9 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { NoteReader } from "./NotePreview";
 import { useReadNote } from "../files/useReadNote";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Pill } from "../../design/components/Pill";
+import { SideScroll } from "../../design/components/SideScroll";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -70,10 +71,10 @@ export function WorkspaceChips({
   };
   return (
     <View style={styles.chipRow}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+      <SideScroll contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
         {chip(null, "All workspaces")}
         {contexts.map((context) => chip(context.slug, `@${context.slug}`))}
-      </ScrollView>
+      </SideScroll>
       <Text style={styles.hint} numberOfLines={1}>
         or type in:
       </Text>
@@ -100,11 +101,11 @@ export function TimingPanel({ timing }: { timing: TimingBreakdown }) {
       <Text style={styles.panelTitle}>
         {`Search took ${seconds(timing.total)}, from sending it to the answer arriving`}
       </Text>
-      <Text style={styles.eyebrow}>Run at the same time</Text>
+      <Text variant="eyebrow" style={styles.eyebrow}>Run at the same time</Text>
       {lane("Has your words", timing.words, "words")}
       {lane("Same topic", timing.meaning, "meaning")}
       {lane("Getting there and back", timing.travel, "travel")}
-      {timing.workspaces.length > 1 ? <Text style={styles.eyebrow}>By workspace</Text> : null}
+      {timing.workspaces.length > 1 ? <Text variant="eyebrow" style={styles.eyebrow}>By workspace</Text> : null}
       {timing.workspaces.length > 1
         ? timing.workspaces.map((each) =>
             lane(`@${each.slug}${each.slowest ? " · slowest" : ""}`, each.ms, each.slowest ? "slowest" : "workspace"),
@@ -227,7 +228,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface2,
     },
     panelTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
-    eyebrow: { fontFamily: fonts.body, fontSize: pointerType.label, fontWeight: "600", color: colors.muted, textTransform: "uppercase", marginTop: space.x1 },
+    eyebrow: { marginTop: space.x1 },
     lane: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     laneLabel: { width: 170, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.text2 },
     track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surface3, overflow: "hidden" },

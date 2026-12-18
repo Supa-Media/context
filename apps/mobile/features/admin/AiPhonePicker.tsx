@@ -3,10 +3,12 @@
  * button naming the part open, and its menu lists every part of the rail.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, space, useThemedStyles, type Colors } from "../design";
 import { Menu } from "../design/components/Menu";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import type { MenuItem } from "../console/files/menuItem";
 import type { AiPlace, AiViewKey } from "./aiPlace";
 import { radii } from "../design/tokens/radii";
@@ -35,12 +37,12 @@ export function AiPhonePicker({ place, rail, counts, onView }: {
   onView: (key: AiViewKey) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const button = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const button = useMenuAnchor();
+  const [menu, setMenu] = useState<{ anchor?: Anchor } | null>(null);
   const label = pickedLabel(place, rail);
   const open = () => {
-    button.current?.measureInWindow((x, y, _width, height) => setMenu({ x, y: y + height + 4 }));
-    setMenu((was) => was ?? { x: 0, y: 0 });
+    setMenu((was) => was ?? {});
+    button.measure((anchor) => setMenu({ anchor }));
   };
   const pick = (id: PickId) => {
     setMenu(null);
@@ -48,11 +50,11 @@ export function AiPhonePicker({ place, rail, counts, onView }: {
   };
   return (
     <View>
-      <Pressable ref={button} role="button" accessibilityLabel={`AI: ${label}. Change`} onPress={open} style={styles.button} testID="admin-ai-picker">
+      <Pressable ref={button.ref} role="button" accessibilityLabel={`AI: ${label}. Change`} onPress={open} style={styles.button} testID="admin-ai-picker">
         <Text variant="rowTitle" numberOfLines={1} style={styles.label}>{label}</Text>
         <Text variant="meta" style={styles.caret}>▾</Text>
       </Pressable>
-      {menu !== null ? <Menu<PickId> items={pickerMenu(place, rail, counts)} anchor={menu} title="AI" onSelect={pick} onDismiss={() => setMenu(null)} /> : null}
+      {menu !== null ? <Menu<PickId> items={pickerMenu(place, rail, counts)} {...(menu.anchor === undefined ? {} : { anchor: menu.anchor })} title="AI" onSelect={pick} onDismiss={() => setMenu(null)} /> : null}
     </View>
   );
 }

@@ -1,128 +1,96 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
-import { radii } from "../tokens";
-import { MARGIN, place, type Box } from "./popoverPlacement";
-import { ROW_HEIGHT, PADDING, BORDER, widthFor, heightFor, offsetOfRow, fixedAt, scrollDismisses } from "./menuGeometry";
-import { useThemedStyles, type Colors } from "../theme";
-import { ItemRow, Separator } from "./MenuRow";
-import { MenuSheet } from "./MenuSheet";
+import { motion, radii, space } from "../tokens";
+import { MARGIN, place, placeFrom, type Anchor, type Box } from "./popoverPlacement";
+import {
+  ROW_HEIGHT,
+  TOUCH_ROW_MIN_HEIGHT,
+  PADDING,
+  BORDER,
+  BACK_ROW_BLOCK,
+  widthFor,
+  heightFor,
+  headingFor,
+  compactWidthFor,
+  offsetOfRow,
+  fixedAt,
+  scrollDismisses,
+} from "./menuGeometry";
+import { useColors, useThemedStyles, type Colors, type Shadows } from "../theme";
+import { useReducedMotion } from "../useReducedMotion";
+import { ItemRow, Row, Separator } from "./MenuRow";
+import { Icon } from "./Icon";
+import { Text } from "./Text";
 import { densityFor } from "../../app/frame";
 
 /**
- * The action menu — **the browser**, which is both a desktop and a phone.
+ * The action menu — **the browser**, on a desktop and on a phone alike.
  *
  * `features/console/files/menu.ts` decides *what* to offer; this file decides
- * what that looks like. `Menu.tsx` is the native sheet and is untouched by any
- * of this; see the comment at the top of it for why the two files exist, why
- * neither can import the other, and why `MenuProps` is therefore written out
- * twice.
+ * what that looks like. The rule (UI guide 3-components, row "Menu"): a menu
+ * opens from the button you pressed, and it is never a sheet from the bottom
+ * edge and never a custom dropdown. Native is `Menu.tsx` and follows the same
+ * rule with 44pt rows; the two are written out side by side because neither can
+ * import the other (on web `./Menu` resolves to this file).
  *
- * This file is the choice and the popover. The sheet is `MenuSheet.tsx`, and
- * the rows both presentations draw are `MenuRow.tsx`; neither is a platform
- * file, and only this one imports them.
+ * Two presentations of one popover, chosen by the window and not the device:
  *
- * ## Why the web half has to render both presentations
+ *  - **wide** (`Popover`): 28px pointer rows and chords, a submenu as a second
+ *    panel beside its parent, opened by hover or the arrow keys.
+ *  - **compact** (`Compact`, below `layout.narrowBreakpoint`, the same break
+ *    point `densityFor` uses): 44pt touch rows, a muted title heading, no
+ *    chords, and a submenu that pushes a page inside the same box with a back
+ *    row. No scrim, no Cancel row, no handle: an outside press closes it.
  *
- * The platform split alone gets this wrong, and it got it wrong here for the
- * whole of this branch. `./Menu` under web resolution is *always* this file, so
- * `Menu.tsx`'s 44pt sheet is reachable only from a native build — and this
- * product ships to phones as a web build. A phone browser long-press raises
- * `contextmenu` (see `rowInteractions.web.ts`), the gesture arrived correctly,
- * and what it opened was the 28px pointer popover: exactly the mis-tap next to
- * "Delete forever…" that `Menu.tsx` was written to avoid.
- *
- * So the *device* question is not answered by the file extension. The file
- * extension answers "is this a browser"; the window answers "is this a thumb".
- *
- * ## One rule, the same one `Palette.tsx` uses
- *
- * `Palette` picks its presentation with
- * `Platform.OS !== "web" || densityFor(width) === "compact"`. This file is the
- * same rule with its first term already decided: it only ever runs on web —
- * native resolves to `Menu.tsx`, which is the sheet unconditionally — so what
- * is left to ask is the width.
- *
- * `layout.narrowBreakpoint` and not a number, and not a *different* number:
- * `frame.ts`'s `densityFor` calls the same threshold `compact`, so the width at
- * which this file stops drawing a popover is the width at which the app stops
- * being a pointer layout. One threshold, named once.
- *
- * **The rest of that sentence has stopped being true and is corrected rather
- * than dropped.** It read "and `Explorer` passes `platform: "touch"` to
- * `menu.ts` at exactly that density. One breakpoint therefore decides both
- * halves of the same menu — which items exist, and how big they are drawn."
- * `Explorer.tsx` passes the literal `"web"` now: the file tree exists only on a
- * pointer layout (`frame.ts` answers `explorer: "hidden"` at compact), and
- * deriving the platform from a density with one possible value was the pretence
- * that a phone could reach that tree. So nothing in this app asks `menu.ts` for
- * its `touch` arm, and that arm is on `frame.ts`'s deliberately-kept list with
- * its own reason. The day something does pass it, this is the threshold it
- * should read — which is why the breakpoint stays named rather than becoming a
- * number.
- *
- * A desktop window dragged narrow gets the sheet, which is right for the same
- * reason it is right in `Palette`: the constraint is the room, not the device.
- *
- * ## The row is shared, the chrome is not
- *
- * There is exactly one `Row` here, taking a `touch` flag that changes its
- * density and nothing else — the same shape as `Palette`'s single
- * `PaletteRow`. Two row components would drift, and the drift would be silent:
- * a danger colour that stopped rendering on one presentation looks like a
- * design choice rather than a bug.
- *
- * What is genuinely different is the chrome around it, and it is different in
- * the ways `Menu.tsx` sets out: a submenu **pushes a page** rather than hanging
- * a second popover off the side of the first (a phone has nowhere to hang one
- * and no hover to open it), and there is a **Cancel** row (a scrim tap is not
- * discoverable, and the last item is destructive).
- *
- * ## The pointer geometry is a model, not a measurement
- *
- * Every dimension the popover positions with is one it also *imposes*:
- * `ROW_HEIGHT` is the row's `height`, `SEPARATOR_BLOCK` is the rule plus its
- * margins, `PADDING` and `BORDER` are the box's own. The width is chosen here
- * and set explicitly rather than left to the content. So the size used to
- * decide placement is the size the browser will use, with no measure pass, no
- * `ResizeObserver`, and no first frame drawn in the wrong place and corrected.
- *
- * That matters because of what it buys:
- *
- * **A menu opened near an edge must flip, not clip.** Right-clicking the last
- * row of the tree, or a row near the right edge of the window, is not an edge
- * case — it is where the interesting rows are. A popover that renders down-right
- * unconditionally puts "Delete forever…" underneath the bottom of the window
- * where no amount of scrolling reaches it, because the popover is `fixed` and
- * the page behind it does not scroll it into view. That single bug is most of
- * what makes a context menu feel broken, and it is invisible to anyone testing
- * in the middle of a large screen.
- *
- * The same rule applies again, independently, to a submenu: it opens to the
- * right of its parent and flips to the left when the right has no room.
+ * The box is placed from the rect of the button that opened it (`placeFrom`
+ * with `anchor`), or from the pointer's point when the menu came from a
+ * right-click or long-press. A menu opened near an edge flips rather than
+ * clipping: a menu that renders down and right unconditionally puts its last
+ * row under the bottom of a `fixed` box no scroll can reach. Its heights and
+ * widths are modelled here, so the size used to place it is the size drawn.
  */
 export interface MenuProps<Id extends string = MenuActionId> {
   items: MenuItem<Id>[];
-  /** Where the pointer was. Web anchors a popover here; touch ignores it. */
-  anchor?: { x: number; y: number };
-  /** Sheet heading on touch — the file name. Web shows no heading. */
+  /**
+   * The button the menu opens from (its rect), or the pointer's point for a
+   * right-click or long-press. See `placeFrom`.
+   */
+  anchor?: Anchor;
+  /** The heading — the file name. Drawn on the compact menu, not the wide one. */
   title?: string;
   /**
    * A second line under `title` — the account menu's email under the
-   * signed-in name. Sheet only, same as `title`: the popover shows neither.
+   * signed-in name. Compact only, same as `title`: the wide popover shows neither.
    */
   titleDetail?: string;
   /**
-   * What the sheet draws instead of `items`, and above them — sheet only, the
-   * popover keeps `items`. A task's menu on a phone lifts its Priority page
-   * into a row of chips here (`folderPage/tasks/phoneSheet.ts`); the ids are
-   * the same, so both presentations dispatch through the one `onSelect`.
-   * Written out identically in `Menu.tsx`.
+   * What the compact menu draws instead of `items`, and above them — compact
+   * only, the wide popover keeps `items`. A task's menu on a phone lifts its
+   * Priority page into a row of chips here (`folderPage/tasks/phoneSheet.ts`);
+   * the ids are the same, so both presentations dispatch through the one
+   * `onSelect`. Written out identically in `Menu.tsx`.
    */
   sheet?: { items: MenuItem<Id>[]; header?: ReactNode };
+  /**
+   * Drawn above the rows at every width, wide and compact: what the menu is
+   * about, when that is more than a title (an area seat's holder and how to
+   * reach them). `sheet.header` still wins on compact when both are given.
+   */
+  header?: ReactNode;
   onSelect: (id: Id) => void;
   onDismiss: () => void;
+}
+
+/**
+ * A `header` is not in the geometry model (its height is the caller's), so a
+ * box that has one may grow down to the window's edge instead of being clamped
+ * to the rows' height; the rows then never scroll under a head that ate their room.
+ */
+function roomFor(box: Box, hasHeader: boolean, view: { height: number }): Box {
+  if (!hasHeader) return box;
+  return { ...box, height: Math.max(box.height, view.height - box.top - MARGIN) };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -137,7 +105,9 @@ function Panel({
   onActivate,
   onHover,
   testID,
+  header,
 }: {
+  header?: ReactNode;
   items: readonly MenuItem<string>[];
   box: Box;
   focus: number;
@@ -149,6 +119,7 @@ function Panel({
   const styles = useThemedStyles(makeStyles);
   return (
     <View ref={nodeRef} role="menu" testID={testID} style={[styles.panel, fixedAt(box)]}>
+      {header ?? null}
       {items.map((item, index) => (
         <View key={item.id}>
           {item.separatorBefore === true ? <Separator touch={false} /> : null}
@@ -168,6 +139,7 @@ function Panel({
 function Popover<Id extends string = MenuActionId>({
   items,
   anchor,
+  header,
   onSelect,
   onDismiss,
 }: MenuProps<Id>) {
@@ -185,13 +157,13 @@ function Popover<Id extends string = MenuActionId>({
   const parent = openIndex === -1 ? null : items[openIndex];
   const children = parent?.items ?? [];
 
-  const root = place(
-    anchor?.x ?? MARGIN,
-    anchor?.y ?? MARGIN,
+  const rootPlaced = placeFrom(
+    anchor ?? { x: MARGIN, y: MARGIN },
     { width: widthFor(items), height: heightFor(items) },
     view,
     { minHeight: ROW_HEIGHT },
   );
+  const root = roomFor(rootPlaced, header !== undefined, view);
 
   const sub =
     parent === null
@@ -351,6 +323,7 @@ function Popover<Id extends string = MenuActionId>({
     <>
       <Panel
         items={items}
+        header={header}
         box={root}
         focus={inSub ? -1 : focus}
         nodeRef={(node) => {
@@ -406,19 +379,189 @@ function Popover<Id extends string = MenuActionId>({
 
 /* -------------------------------------------------------------------------- */
 
+/* -------------------------------------------------------------------------- */
+/*                                  compact                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The same popover, drawn for a thumb: 44pt rows, a heading, and a submenu as a
+ * second page inside the box. A page replaces the rows and opens with a back
+ * row, so the way out of it is a row of its own, in the same place every time.
+ *
+ * It arrives with the motion of a menu, `motion.layoutMs` on `motion.ease`
+ * (UI guide 6-motion, "a menu arriving"), and with reduced motion it simply
+ * appears. Dismissal is the wide popover's: an outside press, Escape, a scroll
+ * of the page under it, or the window losing focus. A scroll of its own list
+ * does not dismiss it, so a long menu scrolls inside itself.
+ */
+function Compact<Id extends string = MenuActionId>({
+  items: pointerItems,
+  anchor,
+  title,
+  titleDetail,
+  sheet,
+  header,
+  onSelect,
+  onDismiss,
+}: MenuProps<Id>) {
+  const view = useWindowDimensions();
+  const colors = useColors();
+  const styles = useThemedStyles(makeStyles);
+  const reduced = useReducedMotion();
+  const rootNode = useRef<HTMLElement | null>(null);
+  const [shown, setShown] = useState(false);
+
+  const items = sheet?.items ?? pointerItems;
+  /** The submenu's parent, by id, so a re-render with new items cannot leave a stale page on screen. */
+  const [openId, setOpenId] = useState<Id | null>(null);
+  const parent = items.find((item) => item.id === openId && item.items !== undefined) ?? null;
+  const page = parent?.items ?? items;
+
+  // Wide enough for the root and the page it may open, so paging does not resize the box.
+  const width = compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
+  const heading = parent === null ? headingFor(title, titleDetail) : 0;
+  const box: Box = placeFrom(
+    anchor ?? { x: MARGIN, y: MARGIN },
+    {
+      width,
+      height: heightFor(page, true) + heading + (parent === null ? 0 : BACK_ROW_BLOCK),
+    },
+    view,
+    { minHeight: TOUCH_ROW_MIN_HEIGHT },
+  );
+
+  // Arrive on the next frame at opacity 0 → 1, so the first paint is the start of the fade.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const onPointerDown = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target !== null && rootNode.current?.contains(target) === true) return;
+      onDismiss();
+    };
+    const onScroll = (event: Event) => {
+      if (scrollDismisses(event.target, [rootNode.current])) onDismiss();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onDismiss();
+    };
+    // `pointerdown` as well as `mousedown`: a tap on a phone page that has no
+    // click handler fires pointer events but, on iOS, no compatibility mouse events.
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("scroll", onScroll, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onDismiss);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", onDismiss);
+    };
+  }, [onDismiss]);
+
+  const arrival = {
+    opacity: shown ? 1 : 0,
+    transition: reduced ? "none" : `opacity ${motion.layoutMs}ms ${motion.ease}`,
+  } as unknown as ViewStyle;
+
+  // Portalled to `document.body` for the reason the popover is: a `View`'s own
+  // stacking context would otherwise bound this box's z-order.
+  return createPortal(
+    <View
+      ref={(node) => {
+        rootNode.current = node as HTMLElement | null;
+      }}
+      role="menu"
+      testID="menu-root"
+      style={[styles.panel, fixedAt(roomFor(box, parent === null && (sheet?.header ?? header) !== undefined, view)), arrival]}
+    >
+      {parent === null && title !== undefined ? (
+        <View style={styles.heading}>
+          <Text
+            variant="rowSub"
+            numberOfLines={1}
+            role="heading"
+            aria-level={2}
+            testID="menu-title"
+            style={styles.muted}
+          >
+            {title}
+          </Text>
+          {titleDetail === undefined ? null : (
+            <Text variant="treeMeta" numberOfLines={1} testID="menu-title-detail" style={styles.muted}>
+              {titleDetail}
+            </Text>
+          )}
+        </View>
+      ) : null}
+      {parent === null ? (sheet?.header ?? header ?? null) : null}
+      {parent === null ? null : (
+        <>
+          {/* The chevron is drawn, not spelled, so the accessible name is "Back to …" and nothing else. */}
+          <Row
+            id="back"
+            testID="menu-back"
+            label={parent.label}
+            accessibilityLabel={`Back to ${parent.label}`}
+            leading={<Icon name="chevronLeft" size={16} color={colors.muted} />}
+            touch
+            onActivate={() => setOpenId(null)}
+          />
+          <Separator touch />
+        </>
+      )}
+      {page.map((item) => (
+        <View key={item.id}>
+          {item.separatorBefore === true ? <Separator touch /> : null}
+          <ItemRow
+            item={item}
+            touch
+            onActivate={() => {
+              // A parent opens its page and dispatches nothing; see `menu.ts`.
+              if (item.items !== undefined) {
+                setOpenId(item.id);
+                return;
+              }
+              onSelect(item.id);
+              onDismiss();
+            }}
+          />
+        </View>
+      ))}
+    </View>,
+    document.body,
+  );
+}
+
 export function Menu<Id extends string = MenuActionId>(props: MenuProps<Id>) {
   const { width } = useWindowDimensions();
 
   /**
    * The room decides, not the device — see the header. Two components rather
    * than one with branches inside it, so switching presentations remounts
-   * instead of carrying a popover's keyboard state into a sheet that has no
-   * keyboard.
+   * instead of carrying a popover's keyboard state into a menu that has none.
    */
-  return densityFor(width) === "compact" ? <MenuSheet {...props} /> : <Popover {...props} />;
+  return densityFor(width) === "compact" ? <Compact {...props} /> : <Popover {...props} />;
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
+  /* ------------------------------- compact ------------------------------- */
+
+  heading: {
+    paddingHorizontal: space.x5,
+    paddingTop: space.x2,
+    paddingBottom: space.x2,
+    gap: 2,
+  },
+  muted: { color: colors.muted },
+
   /* ------------------------------- popover ------------------------------- */
 
   panel: {
@@ -426,8 +569,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderWidth: BORDER,
     borderColor: colors.lineStrong,
     borderRadius: radii.xl,
-    backgroundColor: colors.surface3,
-    boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
+    backgroundColor: colors.surface2,
+    // The floating elevation token, so light and dark carry the same weight (UI guide mock: --cx-shadow-floating).
+    boxShadow: shadows.floating,
     overflow: "hidden",
     /*
       Above react-native-web's `Modal` (its ModalAnimation layer is 9999), so

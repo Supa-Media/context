@@ -17,10 +17,8 @@ export { wikiTargetName, wikiTargetText } from "./wikiTarget";
  * and are hidden when the cursor is not inside their parent.
  *
  * Named rather than pattern-matched on `/Mark$/`, because the lezer Markdown
- * grammar also has `LinkMark` inside an image, `CodeMark` on both a fence and
- * an inline span, and a `QuoteMark` that must NOT be hidden — a blockquote with
- * its `>` removed reflows into the paragraph above it and the reader cannot see
- * the quote at all.
+ * grammar also has `LinkMark` inside an image and `CodeMark` on both a fence and
+ * an inline span. A quote's `QuoteMark` is hidden per line by `plainQuotes`, not here.
  */
 export const HIDDEN_MARKS: ReadonlySet<string> = new Set([
   "HeaderMark",

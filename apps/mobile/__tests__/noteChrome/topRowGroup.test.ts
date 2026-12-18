@@ -98,7 +98,8 @@ describe("the top row ends in one group, and it is the note's", () => {
   }) => {
     app.press(app.find("note-actions"));
     const label = sheet("note-action-read")?.textContent ?? null;
-    app.press(sheet("menu-item-cancel"));
+    // The menu has no Cancel row now (UI guide 3-components, Menu): Escape closes it.
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     return label;
   };
 
@@ -194,7 +195,7 @@ describe("the top row ends in one group, and it is the note's", () => {
     const app = mountConsole(dataWith());
     app.press(app.find("note-actions"));
     // The sheet names what it is about.
-    expect(sheet("menu-sheet")).not.toBeNull();
+    expect(sheet("menu-root")).not.toBeNull();
     app.press(sheet("note-action-move"));
     // The sheet closed and the existing dialog opened in its place.
     expect(sheet("note-action-move")).toBeNull();

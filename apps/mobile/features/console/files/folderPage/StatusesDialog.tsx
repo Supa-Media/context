@@ -33,6 +33,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -40,7 +41,7 @@ import type { MenuItem } from "../menu";
 import { groupLabel } from "../listBlock/words";
 import { ChooseGroup } from "./ChooseGroup";
 import { GROUPS, GROUP_LABELS, moveStatus, placeStatus, type StatusGroup, type StatusList, type UndeclaredStatus } from "./statuses";
-import { StatusPill, toneColor } from "./StatusPill";
+import { StatusGroupWords, toneColor } from "./StatusPill";
 import type { StatusEdits, StatusPlan } from "./useStatusEdits";
 
 type Typing = { kind: "add"; group: StatusGroup } | { kind: "rename"; word: string };
@@ -275,7 +276,7 @@ function InUse({
   return (
     <View style={styles.inUseRow} testID="statuses-in-use-row">
       <View style={styles.inUseWord}>
-        <StatusPill value={each.word} tone={each.group ?? "unplaced"} />
+        <StatusGroupWords value={each.word} tone={each.group ?? "unplaced"} />
         <Text variant="treeMeta" style={styles.foot}>
           {each.group === null ? `${notes} · no group` : `${notes} · reads as ${GROUP_LABELS[each.group]}`}
         </Text>
@@ -323,7 +324,7 @@ function Row({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const trigger = useRef<View>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<Anchor | null>(null);
   const items: MenuItem<RowId>[] = [
     { id: "rename", label: "Rename…" },
     ...(first ? [] : [{ id: "up" as const, label: "Move up" }]),
@@ -339,11 +340,11 @@ function Row({
   ];
   const open = () => {
     setMenu({ x: 0, y: 0 });
-    trigger.current?.measureInWindow?.((x, y, _width, height) => setMenu({ x, y: y + height + 4 }));
+    trigger.current?.measureInWindow?.((x, y, width, height) => setMenu({ x, y, width, height }));
   };
   return (
     <View style={styles.row} testID="statuses-row">
-      <StatusPill value={word} tone={group} />
+      <StatusGroupWords value={word} tone={group} />
       <View ref={trigger} collapsable={false} style={styles.more}>
         <Pressable
           role="button"

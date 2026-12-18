@@ -27,9 +27,10 @@ name: Deploy Staging
 #
 # After rotating a staging secret, run this workflow manually with `full`: a
 # component's secrets are synced only when that component deploys.
+# Manual only (Seyi, Dec 17 2026, @supa projects/flag-gated-prod-deploys):
+# merges skip staging and production follows green main CI. Staging stays
+# intact for when it is needed; run it by hand from main.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       full:
@@ -314,13 +315,34 @@ jobs:
       # By package name: a bare path selector (`./apps/mcp...`) takes the
       # directory without its workspace dependencies, which left the gateway
       # without @context/collaboration's yjs (staging run 37667608603).
-      - run: pnpm install --filter "${{ matrix.worker.package }}..." ${{ matrix.worker.name == 'mcp' && '--filter "@context/site-shots..."' || '' }} --frozen-lockfile
+      - name: Install this Worker's dependencies
+        env:
+          PACKAGE: ${{ matrix.worker.package }}
+          WORKER_NAME: ${{ matrix.worker.name }}
+        run: |
+          set -euo pipefail
+          filters=(--filter "${PACKAGE}...")
+          if [ "$WORKER_NAME" = "mcp" ]; then filters+=(--filter "@context/site-shots..." --filter "@context/bot-runner..." --filter "@context/workspace-store..."); fi
+          pnpm install "${filters[@]}" --frozen-lockfile
       # The gateway binds the screenshot browser (infra/site-shots) as a
       # service, and Cloudflare refuses a binding to a script that does not
       # exist, so that Worker deploys first, in this same job.
       - name: Deploy the gateway's screenshot Worker
         if: ${{ matrix.worker.name == 'mcp' }}
         run: pnpm --dir infra/site-shots exec wrangler deploy --env staging
+      # The bot runner (infra/bot-runner) is bound the same way, so it deploys first too.
+      - name: Deploy the gateway's bot runner Worker
+        if: ${{ matrix.worker.name == 'mcp' }}
+        run: pnpm --dir infra/bot-runner exec wrangler deploy --env staging
+      # The workspace objects' own Worker (infra/workspace-store, SUPA-242 piece 5), only while the staging
+      # environment's WORKSPACE_STORE_WORKER is "on"; see the same step in deploy-mcp.yml.
+      - name: Deploy the workspace objects' own Worker
+        if: ${{ matrix.worker.name == 'mcp' && vars.WORKSPACE_STORE_WORKER == 'on' }}
+        run: |
+          set -euo pipefail
+          node scripts/workspace-store-worker.mjs config apps/mcp/wrangler.toml staging
+          node scripts/workspace-store-worker.mjs deploy staging GATEWAY_SECRET CONTROL_PLANE_URL
+          node scripts/workspace-store-worker.mjs gateway apps/mcp/wrangler.toml staging
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
       # bindings to them (`script_name`) are refused until they are there (scripts/wait-durable-object-home.mjs).
       - name: Wait for the objects the gateway binds in other Workers

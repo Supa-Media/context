@@ -80,6 +80,17 @@ function press(node: HTMLElement | null): void {
   });
 }
 
+/**
+ * A menu trigger measures itself on a zero-delay timer and opens the shared
+ * `Menu` at its rect, so the menu is there once that timer has run.
+ */
+async function pressMenu(node: HTMLElement | null): Promise<void> {
+  press(node);
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 0));
+  });
+}
+
 function type(value: string): void {
   const input = document.body.querySelector<HTMLInputElement>('[aria-label="Share with"]');
   if (input === null) throw new Error("no field");
@@ -120,10 +131,10 @@ describe("a note with a list", () => {
 
   test("a row's menu changes the role, or removes them", async () => {
     const { save } = mount(LIST);
-    press(byId("share-grant-menu-email:pat@example.test"));
+    await pressMenu(byId("share-grant-menu-email:pat@example.test"));
     await act(async () => press(byId("share-grant-edit-email:pat@example.test")));
     expect(save.mock.calls[0][0]).toEqual({ base: "team", grantees: [{ email: "pat@example.test", role: "edit" }] });
-    press(byId("share-grant-menu-email:pat@example.test"));
+    await pressMenu(byId("share-grant-menu-email:pat@example.test"));
     await act(async () => press(byId("share-grant-remove-email:pat@example.test")));
     expect(save.mock.calls[1][0]).toEqual({ base: "team", grantees: [] });
   });
@@ -146,7 +157,7 @@ describe("a note with a list", () => {
   test("a refusal is said in the dialog", async () => {
     const { save } = mount(LIST);
     save.mockResolvedValueOnce("Nobody here goes by that name.");
-    press(byId("share-grant-menu-email:pat@example.test"));
+    await pressMenu(byId("share-grant-menu-email:pat@example.test"));
     await act(async () => press(byId("share-grant-remove-email:pat@example.test")));
     expect(byId("share-copy-problem")?.textContent).toContain("Nobody here");
   });

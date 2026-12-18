@@ -11,7 +11,7 @@ export function emailToolDefinitions() {
         "It goes from the person texting you, through their own connected Gmail; in a group chat, as names someone else here it goes from " +
         "(a mailbox shared with the chat that the asker can't send from), and their 👍 sends it. " +
         "Write the whole email first (to, subject, body as they would send it) from what the person asked for; for a reply, " +
-        "pass in_reply_to with the email's whole email:<address>/<id> id from an email search, use the sender's address and start the subject with Re:. To pass an email on with its " +
+        "first find the email being answered with an email search (search with args { email: true }), then pass its whole email:<address>/<id> id as in_reply_to, use the sender's address and start the subject with Re:. Never write a Re: subject without in_reply_to: it is refused and starts a new thread. To pass an email on with its " +
         "attachments (a receipt to a bookkeeper, say), pass forward with its id and start the subject with Fwd:; it goes below your words. To attach a file from a website (an invoice PDF), download it with " +
         "the browse download step and pass its download: id in attach. Its answer says whose 👍 it waits for (ok_from): your reply " +
         "is the ask, a line on what you drafted asking them for it. Don't repeat the whole email; Context puts it under your words. Call it when someone asked for this email to go, even when somebody else must OK it; if they asked for a Gmail draft, " +
@@ -30,7 +30,7 @@ export function emailToolDefinitions() {
           in_reply_to: {
             type: "string",
             description:
-              "Optional: the email:<address>/<id> id an email search gave for the email this answers (a message id alone works too, with from naming its mailbox). It is sent inside that email's thread, from that mailbox.",
+              "Required when the subject starts with Re:. Optional otherwise: the email:<address>/<id> id an email search gave for the email this answers (a message id alone works too, with from naming its mailbox). It is sent inside that email's thread, from that mailbox. Search for it first; don't ask the person for it.",
           },
           forward: {
             type: "string",

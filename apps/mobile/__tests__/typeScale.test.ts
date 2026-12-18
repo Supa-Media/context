@@ -15,18 +15,20 @@ import { pointerType, touchType, typeFor } from "../features/design/tokens";
  * time, each nudge individually defensible.
  */
 
-const ROLES = ["label", "meta", "ui", "lede", "body", "h3", "h2", "title", "page", "display"] as const;
+const ROLES = ["label", "meta", "ui", "lede", "body", "h3", "h2", "title", "noteTitle", "page", "display"] as const;
 
 describe("the type scale", () => {
   test("both densities declare exactly the same roles", () => {
     expect(Object.keys(pointerType).sort()).toEqual(Object.keys(touchType).sort());
   });
 
-  test("the roles are the ten that were designed, and no more", () => {
+  test("the roles are the eleven that were designed, and no more", () => {
     // Nine until 2026-10-17, when `page` (the phone's 34pt large title on
-    // Inbox and Folders) was added on purpose, from an approved board.
-    // The guard against drifting back: a tenth role is how 9 becomes 26, and
-    // it always arrives as one reasonable-looking addition.
+    // Inbox and Folders) was added on purpose, from an approved board; ten
+    // when `noteTitle` (the open note's H1: 32, phone 28, per the guide's
+    // "Writing notes" section) joined it. The guard against drifting back: an
+    // eleventh role is how 9 becomes 26, and it always arrives as one
+    // reasonable-looking addition.
     expect(Object.keys(pointerType).sort()).toEqual([...ROLES].sort());
   });
 
@@ -212,7 +214,8 @@ describe("the editor's heading ladder is the type scale", () => {
     join(__dirname, "..", "features", "console", "files", "livePreview.ts"),
     "utf8",
   );
-  const RATIOS = [...LIVE_PREVIEW.matchAll(/\.cm-lp-h([1-3]) \{ font-size: ([\d.]+)em/g)].map(
+  // Top-level rules only: the phone's override sits indented in a media block.
+  const RATIOS = [...LIVE_PREVIEW.matchAll(/^\.cm-lp-h([1-3]) \{ font-size: ([\d.]+)em/gm)].map(
     (match) => ({ level: Number(match[1]), ratio: Number(match[2]) }),
   );
 
@@ -223,9 +226,20 @@ describe("the editor's heading ladder is the type scale", () => {
   });
 
   test("each is its role divided by the body size", () => {
-    const expected = [pointerType.title, pointerType.h2, pointerType.h3].map(
+    const expected = [pointerType.noteTitle, pointerType.h2, pointerType.h3].map(
       (size) => size / pointerType.body,
     );
     expect(RATIOS.map((entry) => entry.ratio)).toEqual(expected);
+  });
+
+  test("the phone's title is touchType.noteTitle, set in the web stylesheet's phone block", () => {
+    // The web half sizes it in the phone media block; the native half in
+    // webview/host/document.ts (--lp-title). Both read the token.
+    const stylesheet = readFileSync(
+      join(__dirname, "..", "features", "console", "files", "liveEditorWeb", "stylesheet.ts"),
+      "utf8",
+    );
+    expect(stylesheet).toMatch(/max-width: \$\{layout\.narrowBreakpoint[^]*?\.cm-lp-h1 \{ font-size: \$\{touchType\.noteTitle\}px/);
+    expect(touchType.noteTitle).toBe(28);
   });
 });

@@ -256,5 +256,5 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 8,
       paddingHorizontal: 12,
     },
-    cancelText: { color: colors.accent, fontWeight: "600" },
+    cancelText: { color: colors.noteLink },
   });

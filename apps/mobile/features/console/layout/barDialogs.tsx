@@ -49,8 +49,8 @@ export function consoleBarDialogs({
       }}
       /*
         The rows of the phone's create sheet that are not files. The same
-        handlers the corner's menu gets, so the two `+`s offer the same
-        things — see `CreatePrompt`.
+        handlers the Meetings panel's New meeting and Resume get — see
+        `CreatePrompt`.
       */
       create={{ onNewMeeting: startMeeting, resume: resumeRow }}
       /*

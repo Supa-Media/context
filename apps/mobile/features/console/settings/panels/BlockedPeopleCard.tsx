@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -38,7 +38,7 @@ export function BlockedPeopleCard() {
         Nothing they share with you or invite you to reaches you. They are not told, and you still see
         them in any workspace you both belong to.
       </Text>
-      <Card>
+      <View>
         {people.map((person, index) => {
           const label = personLabel(person);
           return (
@@ -62,7 +62,7 @@ export function BlockedPeopleCard() {
             </Row>
           );
         })}
-      </Card>
+      </View>
     </View>
   );
 }

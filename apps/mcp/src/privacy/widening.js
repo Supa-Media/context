@@ -65,6 +65,8 @@ async function anyWidens(privacy, moves, { folders = false } = {}) {
  * Several facets as one widening, or null for none. `folderDefaultOnly` marks
  * a call whose every facet is a note matching its team folder, or an ordinary
  * write into another workspace: nothing the judge is asked about.
+ * `sitePublishOnly` marks a call whose one widening is publishing a website
+ * that is already on (Dev, 2026-12-11): also unjudged.
  */
 function summed(facets, extra = {}) {
   if (facets.length === 0) return null;
@@ -76,6 +78,7 @@ function summed(facets, extra = {}) {
     folderDefaultOnly:
       facets.some((facet) => facet.folderDefault === true) &&
       facets.every((facet) => facet.folderDefault === true || facet.elsewhere === true),
+    sitePublishOnly: facets.every((facet) => facet.sitePublish === true),
   };
 }
 
@@ -103,6 +106,10 @@ function widest(audiences) {
  *   named. The judge (`judge.js`) lets those run unjudged, as they ran with no gate.
  *   `folderDefaultOnly` marks a call that only makes notes team-visible inside
  *   folders that already read team; those run unjudged too (2026-11-09).
+ *   `sitePublishOnly` marks a call that only publishes the website: Publish
+ *   needs an owner or editor and a site the owner already turned on, so it runs
+ *   unjudged, as the app's Publish button does (Dev, 2026-12-11). Turning a
+ *   site on stays judged.
  */
 export async function wideningOf(name, args, { into = null, privacy, writes = false }) {
   const found = await classify(name, args, { into, privacy });
@@ -159,7 +166,11 @@ async function classify(name, args, { into, privacy }) {
       const facets = [];
       if (name === "write_note") {
         if (a.site?.action === "publish") {
-          facets.push({ audience: "anyone", summary: elsewhere ? `publish the ${into} website` : "publish the website" });
+          // Publish only releases a site that is already on, as its owner or
+          // editor: the app's Publish button, so it is not judged (Dev,
+          // 2026-12-11; `sitePublishOnly`). It stays a widening, so Tex's
+          // housekeeping, which refuses every widening, still cannot publish.
+          facets.push({ audience: "anyone", summary: elsewhere ? `publish the ${into} website` : "publish the website", sitePublish: true });
         }
         // Forms cut B2: turning the site on publishes the form's page to anyone (`tools/notes/siteOn.js`).
         if (a.site?.action === "on") {

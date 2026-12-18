@@ -54,9 +54,10 @@ describe("pages in Context's look", () => {
     expect(look.CONTEXT_CSS.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).toEqual([]);
   });
 
-  test("an eyebrow is the app's eyebrow: sans, 11, 600, muted", () => {
+  test("an eyebrow is the app's section label: sans, 12, 600, muted, sentence case (the UI guide, call 5)", () => {
     const rule = /\.pg-ctx \.pg-k\{([^}]*)\}/.exec(look.CONTEXT_CSS)?.[1] ?? "";
-    expect(rule).toContain("font:600 11px/1.55 var(--pg-sans)");
+    expect(rule).toContain("font:600 12px/1.5 var(--pg-sans)");
+    expect(rule).toContain("text-transform:none");
     expect(rule).toContain("color:var(--pg-muted)");
     expect(rule).not.toContain("mono");
   });

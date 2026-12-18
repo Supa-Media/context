@@ -182,13 +182,19 @@ export const darkColors = {
    * at a glance (the comment also carries an underline, this does not).
    */
   markWash: "rgba(255,226,64,0.26)",
-  /** Paper tape behind a tag or a value (`design/components/sketch`): the warm strip the owner liked on the dark board (2026-11-04). */
-  tapeWash: "rgba(220,205,160,0.20)",
+  /** Paper tape behind a tag or a value (`design/components/sketch`): the warm strip the owner liked on the dark board (2026-11-04). Lighter and less olive on dark cards (Mock Verifier, #665, 2026-12-09). */
+  tapeWash: "rgba(232,220,192,0.12)",
 
   crit: "#F08C7C",
   critText: "#F5B0A4",
   critBorder: "rgba(240,140,124,0.24)",
   critWash: "rgba(240,140,124,0.09)",
+  /**
+   * The status marks as the approved pages mock draws them (Sayo, Dec 9, artifact "Context pages, drawn to the
+   * guide"): the amber of the waiting underline, and the solid swipe behind a blocked or failed status. Status only.
+   */
+  statusWarn: "#DFAC52",
+  critSwipe: "#7A2E24",
 
   /**
    * Iris — "somebody else's access" — `graphColors.shared`'s family, as a
@@ -227,12 +233,17 @@ export const darkColors = {
    * They cannot be spelled `surface`/`surface2` at the call site, because those
    * two move in **opposite directions** in the two palettes — `surface2` is a
    * darker tint on paper and a lighter one on graphite — and the rule here is
-   * the same in both: **the page is lighter than the chrome around it**, the way
-   * paper is lighter than the desk. Naming the roles rather than the tints is
-   * what lets one assignment be right in both themes.
+   * set by Sayo's approved mock (Dec 9; Dev2 Dec 10, "change darkmode colors to
+   * match the mock"): on paper the chrome is the page's own paper, and at night
+   * the page is the window's darkest ground with the chrome a step lighter.
+   * Naming the roles rather than the tints keeps one assignment right in both.
    */
   chromeSurface: "#191715",
-  pageSurface: "#201E1B",
+  pageSurface: "#100F0E",
+  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  noteSheet: "#1C1A17",
+  /** Links to notes: regular weight, no underline at rest. */
+  noteLink: "#657CE6",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#3A2A23",
   /** Claude Code's own mark, a touch lighter on the dark tile. */
@@ -241,13 +252,15 @@ export const darkColors = {
   contextTile: "#E3D9C6",
   /** Context's mark, a touch brighter on the dark page. */
   contextMark: "#3651DB",
+  /** The # mark on an empty page (`features/design/components/EmptyState.tsx`): Tex blue on the dark board. */
+  emptyMark: "#3550E0",
   /**
    * The fill of a card or floating control lying on a screen: Home's tiles and
    * lists, the folder card, the search capsule, the round buttons. On a pointer
    * layout it is `pageSurface`, the page lighter than the chrome it lies on.
    * A phone draws this same palette (`phoneColors.ts`).
    */
-  cardSurface: "#201E1B",
+  cardSurface: "#191715",
   /**
    * A menu that opens over the page with a head of its own (the Areas seat
    * menu): the approved prototype's `.st-menu`, a white card in light and the
@@ -266,6 +279,16 @@ export const darkColors = {
 
   ink: "#100F0E",
   white: "#EDE8E0",
+  /**
+   * The one solid button: its fill, its label and its quiet disabled fill
+   * (UI guide, 3-components). Cream with ink on dark, Tex blue with paper on
+   * light; never the accent, which is for marks, not fills. Disabled is
+   * neutral in both themes, never a pale accent.
+   */
+  primaryFill: "#EDE8E0",
+  primaryLabel: "#1A1714",
+  primaryDisabledFill: "#2B2825",
+  primaryDisabledLabel: "#7E7A72",
 
   /** The near-black used for insets: code blocks, the map field, field values. */
   well: "#0A0908",
@@ -277,6 +300,7 @@ export const darkColors = {
   hintBorder: "rgba(138,155,242,0.16)",
   hintText: "#B9C3F7",
   hintStrong: "#D6DCFA",
+  hereWash: "#2E45BF",
 
   /** Syntax tints in the note preview. */
   codeKey: "#A3B0F5",
@@ -486,15 +510,21 @@ export const lightColors: Colors = {
   critText: "#962E21",
   critBorder: "rgba(178,58,43,0.28)",
   critWash: "rgba(178,58,43,0.08)",
+  statusWarn: "#C27C0E",
+  critSwipe: "#F7B3A8",
 
   sharedWash: "rgba(106,70,184,0.10)",
   sharedText: "#55329E",
   sharedBorder: "rgba(106,70,184,0.30)",
 
   /** See the note above: the CTA fill is dark here, and its ink is white. */
-  /** See `darkColors.chromeSurface`: the page stays lighter than its chrome. */
-  chromeSurface: "#F4F1EA",
+  /** On paper the chrome is the page's own paper, split by hairlines (Sayo's approved mock, Dec 9). */
+  chromeSurface: "#FFFDF9",
   pageSurface: "#FFFDF9",
+  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  noteSheet: "#FBF8F1",
+  /** Links to notes: regular weight, no underline at rest. */
+  noteLink: "#3B5BDB",
   /** The tile behind Claude Code's mark on a mail face (`console/faces/ClaudeFace.tsx`). */
   claudeTile: "#F6E7DF",
   /** Claude Code's own mark. */
@@ -503,6 +533,8 @@ export const lightColors: Colors = {
   contextTile: "#EDE4D3",
   /** Context's mark: the app icon's blue. */
   contextMark: "#2A45CF",
+  /** The # mark on an empty page (`features/design/components/EmptyState.tsx`): Tex blue on paper. */
+  emptyMark: "#2A45CF",
   cardSurface: "#FFFDF9",
   menuSurface: "#FFFDF9",
   rootSurface: "#F7F4ED",
@@ -511,6 +543,16 @@ export const lightColors: Colors = {
 
   ink: "#FFFDF9",
   white: "#1A1714",
+  /**
+   * The one solid button: its fill, its label and its quiet disabled fill
+   * (UI guide, 3-components). Cream with ink on dark, Tex blue with paper on
+   * light; never the accent, which is for marks, not fills. Disabled is
+   * neutral in both themes, never a pale accent.
+   */
+  primaryFill: "#2A45CF",
+  primaryLabel: "#FFFDF9",
+  primaryDisabledFill: "#E6E1D7",
+  primaryDisabledLabel: "#8C857A",
 
   /**
    * The recessed grey used for insets: code blocks, the map field, field
@@ -526,6 +568,7 @@ export const lightColors: Colors = {
   hintBorder: "rgba(42,69,207,0.22)",
   hintText: "#2A45CF",
   hintStrong: "#18287A",
+  hereWash: "#C3CDFA",
 
   /** Syntax tints in the note preview. */
   codeKey: "#22389F",

@@ -14,11 +14,14 @@
  * a pop-up.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
+import { anchorFromEvent } from "../../../../design/components/menuAnchor";
+import type { Anchor as Rect } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
+import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -30,9 +33,10 @@ import type { ItemEntry } from "../model";
 import type { OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFields";
-import { HealthDot, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
+import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
-import { MODES, MODE_TIPS, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, fileKind, ownersBotsFirst, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -59,7 +63,7 @@ export interface PanelSeatTools {
 
 export type PanelWrite = (patch: Partial<SeatEdit>, cards?: readonly Card[]) => void;
 
-type Anchor = { x: number; y: number } | null;
+type Anchor = Rect | null;
 const NOBODY = "__nobody__";
 const ADD_BOT = "__add_bot__";
 
@@ -178,24 +182,14 @@ export function PanelOwnerRows({
       )}
       <Row label="Modes">
         <View style={styles.modes} role="group" aria-label="Modes">
-          {MODES.map((mode) => {
-            const on = seat.modes.includes(mode);
-            return (
-              <Pressable
-                key={mode}
-                onPress={canEdit ? () => toggleMode(mode) : undefined}
-                disabled={!canEdit}
-                aria-pressed={on}
-                role="button"
-                accessibilityLabel={`${mode} mode`}
-                accessibilityHint={MODE_TIPS[mode]}
-                style={[styles.mode, on && styles.modeOn]}
-                testID={`area-panel-mode-${mode}`}
-              >
-                <Text variant="treeMeta" style={on ? styles.modeWordOn : styles.modeWord}>{mode}</Text>
-              </Pressable>
-            );
-          })}
+          {/* A holder picks each mode as a loop; a reader sees only the modes that are on, as plain words. */}
+          {canEdit
+            ? MODES.map((mode) => (
+                <LoopChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
+              ))
+            : MODES.filter((mode) => seat.modes.includes(mode)).map((mode) => (
+                <Text key={mode} variant="tree" testID={`area-panel-mode-${mode}`}>{mode}</Text>
+              ))}
         </View>
       </Row>
       {card === null || owner === null || (ownerIsAgent && card.bot !== "") ? null : ownerIsAgent ? (
@@ -241,9 +235,8 @@ function BotStatus({ name, reach, presence, detail, label, onOpen }: { name: str
   return (
     <View style={[styles.under, styles.status]} testID="area-panel-bot-status">
       <View style={styles.statusHead}>
-        {health === undefined ? null : <HealthDot health={health} />}
+        {health === undefined ? null : <StatusWords tone={healthWordsTone(health.tone)} variant="treeMeta">{health.word}</StatusWords>}
         <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-          {health === undefined ? null : <Text variant="treeMeta" style={health.tone === "warn" ? styles.warn : health.tone === "crit" ? styles.crit : styles.text2}>{health.word}</Text>}
           {health === undefined ? detail : ` · ${detail}`}
         </Text>
       </View>
@@ -269,15 +262,11 @@ function unique(words: readonly string[]): string[] {
 function DropValue({ editable, label, onOpen, testID, children }: { editable: boolean; label: string; onOpen: (anchor: Anchor) => void; testID: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const node = useRef<View>(null);
   if (!editable) return <View style={styles.drop}>{children}</View>;
   return (
-    <View ref={node} collapsable={false} style={styles.dropWrap}>
+    <View collapsable={false} style={styles.dropWrap}>
       <Pressable
-        onPress={() => {
-          if (node.current?.measureInWindow === undefined) onOpen(null);
-          else node.current.measureInWindow((x, y, _width, height) => onOpen({ x, y: y + height + 4 }));
-        }}
+        onPress={(event) => onOpen(anchorFromEvent(event) ?? null)}
         role="button"
         aria-haspopup="menu"
         accessibilityLabel={label}
@@ -446,8 +435,6 @@ const makeStyles = (colors: Colors) =>
     status: { gap: 2, marginTop: -2 },
     statusHead: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
     text2: { color: colors.text2 },
-    warn: { color: colors.warnText },
-    crit: { color: colors.critText },
     muted: { color: colors.muted },
     value: { flexShrink: 1, minWidth: 0, color: colors.text },
     // Only as wide as the value, so its hover is not a bar across the panel.
@@ -455,11 +442,8 @@ const makeStyles = (colors: Colors) =>
     drop: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     dropPress: { paddingHorizontal: 6, marginLeft: -6, borderRadius: radii.sm, justifyContent: "flex-start" },
     hover: { backgroundColor: colors.chipFill },
-    modes: { flexDirection: "row", flexWrap: "wrap", gap: space.x1 },
-    mode: { paddingVertical: 2, paddingHorizontal: space.x3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.muted },
-    modeOn: { backgroundColor: colors.text, borderColor: colors.text },
-    modeWord: { color: colors.text2 },
-    modeWordOn: { color: colors.surface },
+    // One line at every width (Mock Verifier, #665): the loop pads each word, so no gap is needed between them.
+    modes: { flexDirection: "row", flexWrap: "nowrap", gap: 0, marginLeft: -space.x1 },
     field: { fontSize: pointerType.ui },
     input: {
       fontFamily: fonts.body,
@@ -479,7 +463,7 @@ const makeStyles = (colors: Colors) =>
     rule: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.meta },
     remove: { padding: space.x1, marginTop: 2, borderRadius: radii.sm },
     add: { alignSelf: "flex-start", paddingVertical: 2 },
-    link: { color: colors.accent },
+    link: { color: colors.noteLink },
     note: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 30, paddingHorizontal: space.x1, marginHorizontal: -space.x1, borderRadius: radii.sm },
     noteName: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   });

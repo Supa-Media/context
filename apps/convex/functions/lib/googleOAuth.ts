@@ -416,7 +416,7 @@ interface TokenResponseBody {
   error?: unknown;
 }
 
-async function postToken(params: Record<string, string>, fetchImpl: FetchLike): Promise<TokenResponseBody> {
+export async function postToken(params: Record<string, string>, fetchImpl: FetchLike): Promise<TokenResponseBody> {
   const signal = timeoutSignal();
   let response: Response;
   try {
@@ -469,7 +469,7 @@ function stringOrUndefined(value: unknown): string | undefined {
  * returns `null` rather than throwing — a malformed id token is refused by
  * the caller the same way a response missing a documented field is.
  */
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   try {

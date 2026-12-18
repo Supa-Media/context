@@ -1,16 +1,18 @@
 /**
  * The Features tab's small parts, sized like settings rather than like a form (the owner, 2026-11-11, on the first
  * draft: oversized buttons, a full-width field always open, an empty box a third of the screen tall). A section is a
- * heading over hairline rows, never a tinted box; a choice is one segmented switch whose three parts are the same
- * size; people are small chips with an ×; a field opens only on "+ Add".
+ * heading over hairline rows, never a tinted box; a choice is the shared view switch (the words, the one that is on
+ * underlined in pencil, no fill); people are plain names in a line, each with a quiet Remove link; a field opens only on "Add"
+ * (UI guide 3-components: view switch, text link; no pills, no chips with an ×, never #8A9BF2 as a fill).
  */
 
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { fonts, leading, radii, space, useColors, useThemedStyles, Text, type Colors } from "../design";
+import { Pressable, StyleSheet, TextInput, View, type ViewStyle } from "react-native";
+import { Button, fonts, leading, radii, space, useColors, useThemedStyles, Text, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
+import { TextLink } from "../design/components/TextLink";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useFieldFont } from "../design/fieldFont";
-import { useCompact } from "./AdminKit";
 import { messageFor } from "./SecretDialogs";
 
 /** One change at a time, with the server's refusal in words. */
@@ -62,18 +64,11 @@ export function Row({ children, testID }: { children: ReactNode; testID?: string
 }
 
 /** A blue word that does something, such as "+ New group". */
-export function LinkButton({ label, onPress, disabled = false, quiet = false, testID }: { label: string; onPress: () => void; disabled?: boolean; quiet?: boolean; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable role="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} testID={testID} style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.link, hovered && styles.linkHover, disabled && styles.disabled]}>
-      <Text variant="meta" style={quiet ? styles.quietText : styles.linkText}>
-        {label}
-      </Text>
-    </Pressable>
-  );
+export function LinkButton({ label, onPress, disabled = false, style, testID }: { label: string; onPress: () => void; disabled?: boolean; style?: ViewStyle; testID?: string }) {
+  return <Button label={label} kind="quiet" size="sm" disabled={disabled} onPress={onPress} style={style} testID={testID} />;
 }
 
-/** Off, Testers, Everyone: one control, every part the same size, blue only on the one that is on. */
+/** Off, Testers, Everyone: the shared view switch, the one that is on underlined in pencil (UI guide 3-components). */
 export function ModeSwitch<T extends string>({
   label,
   options,
@@ -89,56 +84,38 @@ export function ModeSwitch<T extends string>({
   disabled: boolean;
   testID: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const compact = useCompact();
   return (
-    <View style={[styles.switch, compact && styles.switchWide]} role="radiogroup" aria-label={label}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            role="radio"
-            aria-checked={on}
-            accessibilityLabel={o.label}
-            disabled={disabled}
-            onPress={() => (on ? undefined : onChange(o.value))}
-            testID={`${testID}-${o.value}`}
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.segment, compact && styles.segmentWide, on ? styles.segmentOn : hovered && styles.segmentHover]}
-          >
-            <Text variant="meta" style={on ? styles.segmentOnText : styles.segmentText}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <ViewSwitch
+      role="radiogroup"
+      label={label}
+      options={options}
+      value={value}
+      disabled={disabled}
+      onChange={(next) => (next === value ? undefined : onChange(next))}
+      testID={testID}
+    />
   );
 }
 
 export type ChipSpec = { key: string; name: string; count?: number; onRemove: () => Promise<unknown> };
 
-/** One removable name: "@seyi ×", or a group with its head count, "Dogfood 4 ×". */
+/** One name on its own line, a group with its head count ("Dogfood · 4 people"), and a quiet Remove link after it. */
 function Chip({ chip, act, busy, testID }: { chip: ChipSpec; act: Act; busy: boolean; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.chip}>
+    <View style={styles.item}>
       <Text variant="meta" style={styles.chipText} numberOfLines={1}>
         {chip.name}
-        {chip.count === undefined ? null : <Text variant="meta"> {chip.count}</Text>}
+        {chip.count === undefined ? null : <Text variant="meta">{` · ${chip.count} ${chip.count === 1 ? "person" : "people"}`}</Text>}
       </Text>
-      <Pressable
-        role="button"
+      <TextLink
+        label="Remove"
+        tone="quiet"
         accessibilityLabel={`Remove ${chip.name}`}
         disabled={busy}
         onPress={() => void act(chip.onRemove, "That was not removed. Try again.")}
         testID={`${testID}-remove-${chip.name}`}
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.chipX, hovered && styles.chipXHover]}
-      >
-        <Text variant="meta" style={styles.chipXText}>
-          ×
-        </Text>
-      </Pressable>
+      />
     </View>
   );
 }
@@ -215,8 +192,8 @@ export function ChipLine({
               style={[styles.field, fieldFont]}
               testID={`${testID}-field`}
             />
-            <LinkButton label="Add" disabled={busy || words === ""} onPress={() => void submit()} testID={`${testID}-button`} />
-            <LinkButton label="Cancel" quiet onPress={close} testID={`${testID}-cancel`} />
+            <LinkButton label="Add" disabled={busy || words === ""} style={{ alignSelf: "center" }} onPress={() => void submit()} testID={`${testID}-button`} />
+            <LinkButton label="Cancel" style={{ alignSelf: "center" }} onPress={close} testID={`${testID}-cancel`} />
           </View>
           {shown.length === 0 ? null : (
             <View style={styles.suggestions}>
@@ -240,11 +217,9 @@ export function ChipLine({
           )}
         </View>
       ) : (
-        <Pressable role="button" accessibilityLabel={addLabel} disabled={busy} onPress={() => setOpen(true)} testID={`${testID}-open`} style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.addChip, hovered && styles.linkHover]}>
-          <Text variant="meta" style={styles.linkText}>
-            + Add
-          </Text>
-        </Pressable>
+        <View style={styles.item}>
+          <TextLink label="Add" accessibilityLabel={addLabel} disabled={busy} onPress={() => setOpen(true)} testID={`${testID}-open`} />
+        </View>
       )}
     </View>
   );
@@ -259,27 +234,10 @@ const makeStyles = (colors: Colors) =>
     sectionTitle: { fontSize: pointerType.lede, lineHeight: leading(pointerType.lede, 1.4), fontWeight: "700" },
     rows: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     row: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingVertical: space.x4, gap: space.x3, minWidth: 0 },
-    link: { paddingHorizontal: 4, paddingVertical: 2, borderRadius: radii.sm },
-    linkHover: { backgroundColor: colors.surface3 },
-    linkText: { color: colors.accent, fontWeight: "500" },
-    quietText: { color: colors.muted },
-    disabled: { opacity: 0.45 },
-    switch: { flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 2, gap: 2 },
-    switchWide: { alignSelf: "stretch" },
-    segment: { height: 28, paddingHorizontal: 14, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
-    segmentWide: { flex: 1, height: 32 },
-    segmentHover: { backgroundColor: colors.surface3 },
-    segmentOn: { backgroundColor: colors.accent },
-    segmentText: { color: colors.text2, fontWeight: "500" },
-    segmentOnText: { color: colors.ink, fontWeight: "600" },
-    chipLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6, minWidth: 0 },
-    lineLabel: { marginRight: 4, lineHeight: CHIP },
-    chip: { height: CHIP, maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 2, paddingLeft: 10, paddingRight: 3, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.pill },
+    chipLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x5, minWidth: 0 },
+    lineLabel: { color: colors.muted },
+    item: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: CHIP, maxWidth: "100%" },
     chipText: { color: colors.text, flexShrink: 1 },
-    chipX: { width: 20, height: 20, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
-    chipXHover: { backgroundColor: colors.surface3 },
-    chipXText: { color: colors.muted, fontSize: pointerType.ui, lineHeight: 16 },
-    addChip: { height: CHIP, paddingHorizontal: 10, justifyContent: "center", borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, borderRadius: radii.pill },
     addWrap: { position: "relative", zIndex: 5, flexShrink: 1, minWidth: 0 },
     addRow: { flexDirection: "row", alignItems: "center", gap: space.x1, height: CHIP },
     field: {

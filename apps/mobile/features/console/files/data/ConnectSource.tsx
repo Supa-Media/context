@@ -174,7 +174,7 @@ function Choose({ onPick, apps, github, url, connected }: { onPick: (way: Way) =
       <Text style={styles.lede}>Connected once for the whole workspace. Every area and metric can use it.</Text>
       {apps ? (
         <>
-          <Text style={styles.section}>APPS</Text>
+          <Text variant="eyebrow">Apps</Text>
           <View style={styles.tiles}>
             {github ? <AppTile app="github" connected={connected("github")} onPress={() => onPick("github")} /> : null}
             {(Object.keys(APP_TILES) as ConnectApp[]).map((app) => (
@@ -183,7 +183,7 @@ function Choose({ onPick, apps, github, url, connected }: { onPick: (way: Way) =
           </View>
         </>
       ) : null}
-      <Text style={styles.section}>YOUR OWN</Text>
+      <Text variant="eyebrow">Your own</Text>
       <View style={styles.ways}>
         {own.map((each, index) => (
           <WayRow key={each} way={each as "push" | "url"} ruled={index > 0} onPress={() => onPick(each)} />
@@ -482,7 +482,6 @@ function AppForm({
 export const connectStyles = (colors: Colors) =>
   StyleSheet.create({
     lede: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, marginTop: -6 },
-    section: { fontSize: pointerType.label, lineHeight: 14, fontWeight: "600", letterSpacing: 0.5, color: colors.muted },
     ways: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, overflow: "hidden" },
     wayRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 },
     wayRowRule: { borderTopWidth: 1, borderTopColor: colors.line },

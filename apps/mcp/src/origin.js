@@ -121,10 +121,14 @@ export function isTransportPath(path) {
     path === "/files/projects" ||
     // The Trash page's list (`live/trashListRoute.js`): it names trashed notes, so a page on another origin must not read it.
     path === "/files/trash-list" ||
+    // The file panel's whole tree (`live/treeManifestRoute.js`): it names every note the reader may see.
+    path === "/files/tree" ||
     // The Mail page's notes (`live/mailNotesRoute.js`): it names notes and answers their newest message.
     path === "/files/mail" ||
     // The Areas page's metric readings (`live/metricsRoute.js`): it answers values worked out from the reader's sheets.
     path === "/files/metrics" ||
+    // The bots page's delegate bar (`live/seatRoute.js`): it names the reader's bots and sets their seat.
+    path === "/files/seat" ||
     // Authenticated and read by the console from a browser. It changes
     // nothing, but it names notes, so a page on another origin must not be
     // able to ask it with somebody else's token.

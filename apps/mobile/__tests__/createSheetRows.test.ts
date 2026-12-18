@@ -4,9 +4,10 @@ import { canCreateAnything, createRows } from "../features/console/files/createS
 /**
  * **WHAT THE PHONE'S `+` OFFERS, AND WHETHER IT IS DRAWN AT ALL.**
  *
- * The console has two `+`s. The corner's menu (`CreateButton`) is mounted only
- * where every row applies, so its list is a literal. The phone's bottom-row key
- * raises a sheet whose list *varies* — read-only, no meeting flow — and the key itself has to ask a further question before it is drawn at all.
+ * The phone's bottom-row key is the console's only `+` now (the desktop corner's
+ * went on Dec 9 2026). It raises a sheet whose list *varies* — read-only, no
+ * meeting flow — and the key itself has to ask a further question before it is
+ * drawn at all.
  * This is the one function both halves of that ask.
  *
  * ## The bug this closes, which is younger than the feature

@@ -144,7 +144,10 @@ export function consoleSettings({
   router,
   requestSignOut,
   requestSignOutEverywhere,
+  inline = false,
 }: {
+  /** Drawn as a page where the note is, inside the window (`SettingsOverlay`'s `inline`). */
+  inline?: boolean;
   openSettingsSection: ReturnType<typeof settingsFromQuery>;
   /** `?settings=home`: opened plainly, so it starts on the list (`SETTINGS_HOME`). */
   openSettingsHome: boolean;
@@ -174,6 +177,7 @@ export function consoleSettings({
     openSettingsSection === null ? null : (
       <SettingsOverlay
         data={data}
+        inline={inline}
         section={openSettingsSection}
         /*
           What Stripe's return URL said, read here because this is where

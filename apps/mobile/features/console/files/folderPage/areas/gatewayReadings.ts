@@ -3,15 +3,14 @@
  * sheets the reader may read, so the page reads no sheet (Dev, 2026-12-01: the Areas page loads "super slow"; it read
  * every synced sheet whole, about 7 MB in a large workspace; Architect approved the route the same day).
  *
- * The flag `areas.metrics-in-browser` turns this off and the page works every metric out in the browser as before: the
- * rollback for a few days, then it and that path go (Architect, 2026-12-01). An answer that does not come, or the
- * gateway's word that the workspace is not in its object (`not_object`), falls back the same way.
+ * The rollback flag `areas.metrics-in-browser` expired on 2026-12-15 and is gone. An answer that does not come, or the
+ * gateway's word that the workspace is not in its object (`not_object`), still falls back to working the metric out in
+ * the browser.
  */
 
 import { shownValue, type Period, type Value, type Worked } from "../../data/workOut";
 import type { MetricNote } from "../../data/metrics";
 
-export const METRICS_IN_BROWSER_FLAG = "areas.metrics-in-browser";
 /** The answer's shape this build reads (`metricsRoute.js` `METRICS_VERSION`). */
 export const METRICS_VERSION = 1;
 /** Metric notes one ask names at most (`metricsRoute.js` `MAX_METRICS`). */

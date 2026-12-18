@@ -35,6 +35,7 @@ on:
       - "infra/router/**"
       - "infra/transcribe-worker/**"
       - "infra/egress-service/**"
+      - "infra/bot-runner/**"
       - "infra/site-shots/**"
       - "packages/shared/src/**"
       - "apps/mcp/src/**"
@@ -152,6 +153,23 @@ jobs:
       - name: Egress tests
         if: ${{ !cancelled() && steps.egress.outputs.affected == 'true' }}
         working-directory: infra/egress-service
+        run: npm test
+
+      # ── Bot Runner ──
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: botrunner
+        with:
+          packages: "@context/bot-runner"
+          paths: ".github/workflows/workers.yml"
+
+      - name: Install (Bot Runner)
+        if: ${{ !cancelled() && steps.botrunner.outputs.affected == 'true' }}
+        run: pnpm install --filter @context/bot-runner... --frozen-lockfile
+
+      - name: Bot runner tests
+        if: ${{ !cancelled() && steps.botrunner.outputs.affected == 'true' }}
+        working-directory: infra/bot-runner
         run: npm test
 
       # ── Site Shots Worker ──

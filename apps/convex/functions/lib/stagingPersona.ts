@@ -108,7 +108,7 @@ export async function personaIsTexLive(ctx: ActionCtx, userId: string, env: Reco
  * that declares none reads no subject of its own, and staging never reaches it. Declare a key only where the handler
  * acts on that key alone: every other identifying field in the body is a claim nothing checks.
  */
-export type StagingSubject = "userId" | "actorUserId" | "ownerUserId" | "personalWorkspaceId" | "workspaceId" | "phone" | "from" | "to";
+export type StagingSubject = "userId" | "actorUserId" | "ownerUserId" | "personalWorkspaceId" | "workspaceId" | "phone" | "from" | "to" | "accessToken";
 
 /** Whether `body`'s own `subject` key names the persona (or a fictional phone), rather than merely carrying one. */
 export function stagingBodyNamesPersona(
@@ -174,7 +174,14 @@ export async function stagingBodyIsDeveloperOnly(
     return owners.get(phone) ?? null;
   };
   let developer: StagingIdentity | undefined;
-  if (PHONE_KEYS.has(subject)) {
+  if (subject === "accessToken") {
+    // The Lab's own routes (`lab-who`, `lab-own-chat`, `lab-group-session`), which answer only about the token's own person: the token must
+    // be a live grant of a named developer (Dev, 2026-12-13: tex_dev test chats on staging, as that developer's own 1:1).
+    const token = body.accessToken;
+    if (typeof token !== "string" || token.length < 16 || token.length > 4096) return false;
+    const who = await ctx.runQuery(internal.functions.labWho.who, { hashedAccessToken: await hashToken(token) });
+    developer = who.status === "ok" ? developers.find((d) => d.userId === who.userId) : undefined;
+  } else if (PHONE_KEYS.has(subject)) {
     const owner = await ownerOf(body[subject]);
     developer = developers.find((d) => d.userId === owner);
   } else {

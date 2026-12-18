@@ -8,6 +8,7 @@
  */
 import { IC } from "./icons";
 import { S, days, store } from "./state";
+import { face, pencil, status, type Tone } from "./marks";
 
 export { days };
 
@@ -30,11 +31,12 @@ export const kpi = (l: string, v: string | number, d = "", attrs = "", sp = "") 
   `<${attrs ? "button" : "div"} class="kpi" ${attrs}><div class="l">${l}${attrs && !/aria-pressed/.test(attrs) ? ic("next") : attrs ? ic("filter") : ""}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}${sp ? `<div class="sp">${sp}</div>` : ""}</${attrs ? "button" : "div"}>`;
 
 /** Tones: '' (plain), ok, warn, bad, acc, team. */
-export const pill = (t: string, tone = "") => `<span class="pill ${tone}">${esc(t)}</span>`;
+/** Status words with the guide's pencil mark (never a pill; the old name stays for its callers). */
+export const pill = (t: string, tone = "") => status(esc(t), tone as Tone);
 export const sw = (on: boolean, act: string, id: string, label = "") => `<button class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-id="${esc(id)}"></button>`;
 /** Options are [value, label, count?]; a click calls `act` with `data-v`. */
 export const seg = (name: string, opts: Array<[string, string, (number | string | null)?]>, cur: string, act: string) =>
-  `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l, n]) => `<button aria-pressed="${v === cur}" data-act="${act}" data-v="${v}">${l}${n != null ? ` <span class="n">${n}</span>` : ""}</button>`).join("")}</div>`;
+  `<div class="seg" role="group" aria-label="${name}">${opts.map(([v, l, n]) => `<button aria-pressed="${v === cur}" data-act="${act}" data-v="${v}">${v === cur ? pencil("underline", l) : ""}${l}${n != null ? ` <span class="n">${n}</span>` : ""}</button>`).join("")}</div>`;
 /** One confirm pattern everywhere: a sentence, the action, Cancel (`data-act="cancel"` is the shell's). */
 export const confirmBox = (q: string, label: string, act: string, id?: string, danger = false) =>
   `<span class="confirm">${q} <button class="primary${danger ? " danger" : ""}" data-act="${act}" data-id="${esc(id || "")}">${label}</button><button class="ghost" data-act="cancel">Cancel</button></span>`;
@@ -96,11 +98,12 @@ export function lines(ls: Array<{ v: number[]; c: string; area?: boolean }>, { h
   return `<svg class="chart" viewBox="0 0 ${W} ${h + 24}" role="img">${g}</svg>`;
 }
 
-export function spark(v: number[], c = "c1", W = 90, H = 22) {
+/** A sparkline in muted ink, as the mock draws them: numbers stay plain, colour belongs to status (`c` is kept for callers). */
+export function spark(v: number[], _c = "c1", W = 90, H = 22) {
   const mx = Math.max(...v, 1),
     mn = Math.min(...v);
   const d = v.map((x, i) => (i ? "L" : "M") + ((i * W) / Math.max(1, v.length - 1)).toFixed(1) + " " + (H - 2 - ((x - mn) / (mx - mn || 1)) * (H - 4)).toFixed(1)).join(" ");
-  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible;display:block" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--${c})" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible;display:block" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
 }
 
 /** Chart text is drawn in viewBox units; this keeps it at 11px whatever width the chart ends up. */
@@ -111,8 +114,8 @@ export function fitCharts(root: ParentNode) {
   });
 }
 
-/** A person: their initial, name, and the line under it (the artifact shows @handle, else email, else phone). */
+/** A person: their face (the grey person; never their initial), name, and the line under it (the artifact shows @handle, else email, else phone). */
 export const who = (name: string, line: string) =>
-  `<span class="who"><span class="av">${esc((name || "?")[0])}</span><span style="min-width:0"><span class="nm">${esc(name)}</span><div class="sub">${esc(line)}</div></span></span>`;
+  `<span class="who">${face(24)}<span style="min-width:0"><span class="nm">${esc(name)}</span><div class="sub">${esc(line)}</div></span></span>`;
 /** @handle, else email, else phone (Dev2, 2026-11-14). */
 export const handleLine = (p: { handle?: string | null; email?: string | null; phone?: string | null }) => (p.handle ? "@" + p.handle : p.email || p.phone || "");

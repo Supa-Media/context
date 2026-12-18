@@ -13,18 +13,6 @@ import { WidgetType, type EditorView } from "@codemirror/view";
   here. Separate for the reason `imageBlock.ts` is separate — the interesting
   cases are in the text, and they are testable without a tree or a browser.
 */
-import {
-  planAddColumn,
-  planAddRow,
-  planAlignColumn,
-  planDeleteColumn,
-  planDeleteRow,
-  planDeleteTable,
-  planInsertColumn,
-  planInsertRow,
-  planMoveColumn,
-  planMoveRow,
-} from "../tableEdit";
 /*
   The controls a drawn table wears. A separate module for the reason its own
   header gives: they hang off rows and columns rather than off the table, and
@@ -40,12 +28,14 @@ import {
   type GridChromeHost,
 } from "../tableChrome";
 import { makeCellEditable } from "./cellEditing";
+import { PIPE_DIALECT, type GridDialect } from "./gridDialect";
 import {
   HEADER_ROW,
   cellElement,
   dispatchPlan,
   drawnGrids,
   focusCell,
+  glyphOf,
   paddingOf,
   paintCell,
   regionOf,
@@ -53,6 +43,7 @@ import {
 } from "./gridDom";
 import type { CellRun, TableGrid } from "./tableModel";
 import { showTableSource } from "./writingTable";
+import { engageEditor } from "./engagement";
 import { csvViewAlign, tableAsCsv, tableRowCount } from "./tableCsvView";
 import { copyText } from "../csvEmbed/fenceWidget";
 import { icon } from "../csvEmbed/icons";
@@ -108,6 +99,8 @@ export class TableGridWidget extends WidgetType {
   constructor(
     private readonly grid: TableGrid,
     private readonly canEdit: boolean,
+    /** Pipes, or a ```csv fence (`./gridDialect.ts`): the grid is the same, the source it writes is not. */
+    private readonly dialect: GridDialect = PIPE_DIALECT,
   ) {
     super();
     this.align = csvViewAlign(grid);
@@ -125,7 +118,7 @@ export class TableGridWidget extends WidgetType {
     keystroke that changed the text is usually somebody typing *in* the grid.
   */
   eq(other: TableGridWidget): boolean {
-    return other.grid.source === this.grid.source && other.canEdit === this.canEdit;
+    return other.grid.source === this.grid.source && other.canEdit === this.canEdit && other.dialect === this.dialect;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -136,8 +129,8 @@ export class TableGridWidget extends WidgetType {
       one wide table.
     */
     const wrap = document.createElement("div");
-    wrap.className = this.canEdit ? "cm-lp-grid cm-lp-grid-csv cm-lp-grid-live" : "cm-lp-grid cm-lp-grid-csv";
-    drawnGrids.set(wrap, { grid: this.grid, canEdit: this.canEdit, focused: null });
+    wrap.className = this.wrapClass();
+    drawnGrids.set(wrap, { grid: this.grid, canEdit: this.canEdit, dialect: this.dialect, focused: null });
 
     /*
       The frame is what the controls are positioned against, and it shrinks to
@@ -149,7 +142,7 @@ export class TableGridWidget extends WidgetType {
     frame.className = "cm-lp-grid-frame";
     frame.append(this.drawTable(view, wrap));
     if (this.canEdit) frame.append(this.drawAppends(view, wrap));
-    wrap.append(frame, this.drawCaption(wrap));
+    wrap.append(frame, this.drawCaption(view, wrap));
     return wrap;
   }
 
@@ -188,10 +181,10 @@ export class TableGridWidget extends WidgetType {
       drawn.grid.header.length !== this.grid.header.length ||
       drawn.grid.rows.length !== this.grid.rows.length ||
       paddingOf(drawn.grid) !== paddingOf(this.grid);
-    drawnGrids.set(dom, { grid: this.grid, canEdit: this.canEdit, focused: drawn.focused });
+    drawnGrids.set(dom, { grid: this.grid, canEdit: this.canEdit, dialect: this.dialect, focused: drawn.focused });
 
     if (reshaped) {
-      dom.className = this.canEdit ? "cm-lp-grid cm-lp-grid-csv cm-lp-grid-live" : "cm-lp-grid cm-lp-grid-csv";
+      dom.className = this.wrapClass();
       const frame = table.parentElement ?? dom;
       /*
         A menu open over a table whose shape has just changed is a menu
@@ -208,10 +201,16 @@ export class TableGridWidget extends WidgetType {
     this.eachCell((row, column, runs) => {
       const cell = cellElement(dom, row, column);
       if (cell === null || cell === active) return;
-      paintCell(cell, runs, this.align[column] ?? null);
+      paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
     });
     this.refreshCount(dom);
     return true;
+  }
+
+  /** The wrapper's classes: live while editable, and `fence` for a csv block, which draws its frame on the cells. */
+  private wrapClass(): string {
+    const fence = this.dialect === PIPE_DIALECT ? "" : " cm-lp-grid-fence";
+    return `cm-lp-grid cm-lp-grid-csv${this.canEdit ? " cm-lp-grid-live" : ""}${fence}`;
   }
 
   /** Every cell of the grid, header first, in the order they are drawn. */
@@ -284,12 +283,12 @@ export class TableGridWidget extends WidgetType {
    * The CSV view's caption, under the frame: `table · N rows` and Copy CSV, which copies the table as it is now
    * (read from the drawn grid, so a row typed a moment ago is in it). Nothing here writes to the note.
    */
-  private drawCaption(wrap: HTMLElement): HTMLElement {
+  private drawCaption(view: EditorView, wrap: HTMLElement): HTMLElement {
     const caption = document.createElement("div");
     caption.className = "cm-lp-csv-cap cm-lp-grid-cap";
     const label = document.createElement("span");
     label.className = "cm-lp-csv-path";
-    label.textContent = "table";
+    label.textContent = this.dialect.label;
     const count = document.createElement("span");
     count.className = "cm-lp-csv-count cm-lp-grid-count";
     count.textContent = `\u00b7 ${tableRowCount(this.grid)}`;
@@ -301,13 +300,30 @@ export class TableGridWidget extends WidgetType {
     copy.addEventListener("click", (event) => {
       event.preventDefault();
       const grid = drawnGrids.get(wrap)?.grid ?? this.grid;
-      void copyText(tableAsCsv(grid)).then((done) => {
+      // A csv block copies its own text, values as written; a pipe table is turned into CSV.
+      const text = this.dialect.copyText?.(view.state, grid.from) ?? tableAsCsv(grid);
+      void copyText(text).then((done) => {
         copy.textContent = done ? "Copied" : "Copy failed";
         setTimeout(() => (copy.textContent = "Copy CSV"), 1500);
       });
     });
     caption.append(icon("table"), label, count, copy);
+    if (this.dialect !== PIPE_DIALECT) caption.append(this.sourceButton(view, wrap));
     return caption;
+  }
+
+  /** "Show source" under a csv block: the fence's Markdown back, as it always was one press away. */
+  private sourceButton(view: EditorView, wrap: HTMLElement): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cm-lp-csv-open cm-lp-csv-source";
+    button.textContent = "Show source";
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      this.runAction(view, wrap, { kind: "edit-source" });
+    });
+    return button;
   }
 
   /** The caption's count, brought up to date when a row is added or taken away. */
@@ -327,7 +343,8 @@ export class TableGridWidget extends WidgetType {
     const cell = document.createElement(tag);
     cell.dataset.lpRow = String(row);
     cell.dataset.lpColumn = String(column);
-    paintCell(cell, runs, this.align[column] ?? null);
+    if (column === this.grid.header.length - 1) cell.classList.add("cm-lp-grid-last");
+    paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
 
     /*
       A column GFM padded into a short row has no characters in the file, so
@@ -374,6 +391,8 @@ export class TableGridWidget extends WidgetType {
         ...wrap.querySelectorAll<HTMLElement>(`[data-lp-column="${column}"]`),
       ],
       run: (action) => this.runAction(view, wrap, action),
+      canAlign: this.dialect.canAlign,
+      sourceLabel: this.dialect === PIPE_DIALECT ? undefined : "Show source",
     };
   }
 
@@ -392,41 +411,41 @@ export class TableGridWidget extends WidgetType {
 
     switch (action.kind) {
       case "insert-row": {
-        if (!dispatchPlan(view, planInsertRow(state, region, action.at, action.where))) return;
+        if (!dispatchPlan(view, this.dialect.planInsertRow(state, region, action.at, action.where))) return;
         focusCell(wrap, action.where === "below" ? action.at + 1 : action.at, 0, "end");
         return;
       }
       case "delete-row": {
-        if (!dispatchPlan(view, planDeleteRow(state, region, action.at))) return;
+        if (!dispatchPlan(view, this.dialect.planDeleteRow(state, region, action.at))) return;
         // The row below took this one's index, or the one above is the last.
         const rows = drawnGrids.get(wrap)?.grid.rows.length ?? 0;
         focusCell(wrap, Math.min(action.at, rows - 1), 0, "end");
         return;
       }
       case "move-row": {
-        if (!dispatchPlan(view, planMoveRow(state, region, action.at, action.by))) return;
+        if (!dispatchPlan(view, this.dialect.planMoveRow(state, region, action.at, action.by))) return;
         // The caret follows the row rather than staying at the index.
         focusCell(wrap, action.at + action.by, 0, "end");
         return;
       }
       case "insert-column": {
-        if (!dispatchPlan(view, planInsertColumn(state, region, action.at, action.where))) return;
+        if (!dispatchPlan(view, this.dialect.planInsertColumn(state, region, action.at, action.where))) return;
         focusCell(wrap, HEADER_ROW, action.where === "right" ? action.at + 1 : action.at, "end");
         return;
       }
       case "delete-column": {
-        if (!dispatchPlan(view, planDeleteColumn(state, region, action.at))) return;
+        if (!dispatchPlan(view, this.dialect.planDeleteColumn(state, region, action.at))) return;
         const columns = drawnGrids.get(wrap)?.grid.header.length ?? 0;
         focusCell(wrap, HEADER_ROW, Math.min(action.at, columns - 1), "end");
         return;
       }
       case "move-column": {
-        if (!dispatchPlan(view, planMoveColumn(state, region, action.at, action.by))) return;
+        if (!dispatchPlan(view, this.dialect.planMoveColumn(state, region, action.at, action.by))) return;
         focusCell(wrap, HEADER_ROW, action.at + action.by, "end");
         return;
       }
       case "align-column": {
-        dispatchPlan(view, planAlignColumn(state, region, action.at, action.align));
+        dispatchPlan(view, this.dialect.planAlignColumn(state, region, action.at, action.align));
         return;
       }
       case "edit-source": {
@@ -437,6 +456,12 @@ export class TableGridWidget extends WidgetType {
           so leaving is the same gesture as leaving one you just wrote.
         */
         view.focus();
+        if (this.dialect !== PIPE_DIALECT) {
+          // A csv fence gives its Markdown back to a caret on it: the reveal rule every drawn fence follows.
+          // Engaged as well: the press is somebody asking for the source, which a caret placed by a script is not.
+          view.dispatch({ selection: { anchor: region.from }, effects: engageEditor(true), scrollIntoView: true });
+          return;
+        }
         view.dispatch({
           selection: { anchor: Math.min(region.to, view.state.doc.length) },
           effects: showTableSource(region.from),
@@ -446,7 +471,7 @@ export class TableGridWidget extends WidgetType {
       }
       case "delete-table": {
         const at = region.from;
-        if (!dispatchPlan(view, planDeleteTable(state, region))) return;
+        if (!dispatchPlan(view, this.dialect.planDeleteTable(state, region))) return;
         view.focus();
         view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) } });
         return;
@@ -463,14 +488,14 @@ export class TableGridWidget extends WidgetType {
         const region = regionOf(view, wrap);
         if (region === null) return;
         const rows = drawnGrids.get(wrap)?.grid.rows.length ?? this.grid.rows.length;
-        if (!dispatchPlan(view, planAddRow(view.state, region, rows - 1))) return;
+        if (!dispatchPlan(view, this.dialect.planAddRow(view.state, region, rows - 1))) return;
         focusCell(wrap, rows, 0, "end");
       }),
       appendButton("Add column at the end", "+ col", () => {
         const region = regionOf(view, wrap);
         if (region === null) return;
         const columns = drawnGrids.get(wrap)?.grid.header.length ?? this.grid.header.length;
-        if (!dispatchPlan(view, planAddColumn(view.state, region, columns - 1))) return;
+        if (!dispatchPlan(view, this.dialect.planAddColumn(view.state, region, columns - 1))) return;
         focusCell(wrap, HEADER_ROW, columns, "end");
       }),
     );

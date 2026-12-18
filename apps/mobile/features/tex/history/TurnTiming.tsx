@@ -114,7 +114,7 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
       </View>
       {view.rows.map((row) => line(row))}
       <Pressable accessibilityRole="button" onPress={() => setRaw((was) => !was)} style={styles.rawToggle} testID={`tex-history-timing-raw-${id}`}>
-        <T size={13} tone="accent">{`Raw timing ${raw ? "▾" : "▸"}`}</T>
+        <T size={13} tone="link">{`Raw timing ${raw ? "▾" : "▸"}`}</T>
       </Pressable>
       {raw ? (
         <ScrollView horizontal style={styles.raw}>

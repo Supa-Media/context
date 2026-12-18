@@ -94,7 +94,7 @@ const CONTEXT_CSS = `
 .pg-ctx .pg-code{background:var(--pg-well);border:1px solid var(--pg-line);border-radius:var(--r-card)}
 
 /* The eyebrow: Text variant "eyebrow", sans, muted, never the accent. */
-.pg-ctx .pg-k{font:600 11px/1.55 var(--pg-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--pg-muted)}
+.pg-ctx .pg-k{font:600 12px/1.5 var(--pg-sans);letter-spacing:0;text-transform:none;color:var(--pg-muted)}
 .pg-ctx .pg-dek{font-size:17px;line-height:1.5;color:var(--pg-body);max-width:60ch}
 @container pg (min-width:760px){.pg-ctx .pg-dek{font-size:15px}}
 
@@ -143,9 +143,9 @@ const CONTEXT_CSS = `
 .pg-ctx .pg-alert-warning,.pg-ctx .pg-alert-caution,.pg-ctx .pg-alert-important{background:var(--pg-warn-soft);border-color:var(--pg-warn-border)}
 
 /* Tables and their phone cards: hairlines, eyebrow heads, Card on a phone. */
-.pg-ctx thead th{font:600 11px/1.55 var(--pg-sans);letter-spacing:.06em}
+.pg-ctx thead th{font:600 12px/1.5 var(--pg-sans);letter-spacing:0;text-transform:none}
 .pg-ctx .pg-table-cards tr{border-radius:var(--r-card);background:var(--pg-raised);box-shadow:none;border:1px solid var(--pg-line)}
-.pg-ctx .pg-table-cards td::before{font:600 11px/1.6 var(--pg-sans);letter-spacing:.06em}
+.pg-ctx .pg-table-cards td::before{font:600 12px/1.6 var(--pg-sans);letter-spacing:0;text-transform:none}
 
 /* Pictures: radius 10; a missing picture is left out, never a lettered tile. */
 .pg-ctx .pg-img,.pg-ctx .pg-ph{border-radius:var(--r-card)}

@@ -64,11 +64,11 @@ const project = (path: string, extra: Partial<ProjectRow> & { properties?: Recor
 
 describe("healthOf", () => {
   test("stalled is critical, and wins over a risk", () => {
-    expect(healthOf(project("a", { status: "Stalled", properties: { risk: "vendor" } }), NOW)).toEqual({ tone: "crit", label: "Stalled" });
+    expect(healthOf(project("a", { status: "Stalled", properties: { risk: "vendor" } }), NOW)).toEqual({ tone: "crit", label: "Blocked: vendor" });
   });
 
   test("a risk written in the front matter is a warning", () => {
-    expect(healthOf(project("a", { properties: { risk: "the deadline" } }), NOW)).toEqual({ tone: "warn", label: "At risk" });
+    expect(healthOf(project("a", { properties: { risk: "the deadline" } }), NOW)).toEqual({ tone: "warn", label: "At risk: the deadline" });
   });
 
   test("not updated for 3 days or more says No update Nd; 2 is still on track (the approved mock)", () => {

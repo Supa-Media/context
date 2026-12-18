@@ -36,8 +36,8 @@ const DETAIL: Record<string, string> = {
 export function moveState(move: Move, kind: "person" | "group" = "person"): string {
   if (move === null) return '<span class="sub">not moved</span>';
   const why = move.detail ? ` <span class="sub">${esc(DETAIL[move.detail] ?? move.detail)}</span>` : "";
-  if (move.status === "asked") return `${pill("waiting", "acc")} <span class="sub">asked ${esc(ago(move.askedAt))}</span>`;
-  if (move.status === "sending") return `${pill("sending", "acc")}`;
+  if (move.status === "asked") return `${pill("Waiting on the carrier", "warn")} <span class="sub">asked ${esc(ago(move.askedAt))}</span>`;
+  if (move.status === "sending") return `${pill("Sending", "ok")}`;
   if (move.status === "told") return `${pill("told", "warn")} <span class="sub">${esc(ago(move.toldAt ?? move.updatedAt))}, ${kind === "group" ? "waiting for the new number to hear the note and take the old one out" : "waiting for their first text on the new number"}</span>${why}`;
   if (move.status === "moved") return `${pill("moved", "ok")} <span class="sub">${esc(ago(move.movedAt ?? move.updatedAt))}</span>${why}`;
   return `${pill("failed", "bad")}${why}`;

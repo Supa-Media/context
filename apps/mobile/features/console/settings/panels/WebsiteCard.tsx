@@ -2,12 +2,11 @@ import { createContext, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import type { WebsiteStateView } from "@context/shared";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { StatusWords } from "../../../design/components/StatusWords";
+import { Grow, Row } from "../../../design/components/Card";
 import { CopyField } from "../../../design/components/CopyField";
-import { Dot } from "../../../design/components/Dot";
 import { Hint } from "../../../design/components/Field";
 import { FormError } from "../../../design/components/Input";
-import { Pill } from "../../../design/components/Pill";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { consoleOrigin } from "../../files/shareOrigin";
@@ -36,9 +35,9 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
   }
   if (state === undefined) {
     return (
-      <Card>
+      <View>
         <Text variant="rowSub">Loading…</Text>
-      </Card>
+      </View>
     );
   }
 
@@ -47,14 +46,14 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
   const open = () => void Linking.openURL(address.url).catch(() => undefined);
   return (
     <View>
-      <Card testID="website-card">
+      <View testID="website-card">
         <Row>
           <Grow>
             <Text variant="rowTitle">Website</Text>
           </Grow>
-          <Pill tone={on ? "ok" : "neutral"} leading={<Dot tone={on ? "ok" : "neutral"} />} testID="website-pill">
+          <StatusWords tone={on ? "ok" : "quiet"} testID="website-pill">
             {on ? "Live" : "Off"}
-          </Pill>
+          </StatusWords>
         </Row>
         {on ? (
           <CopyField value={address.url} label="Copy your website's address" style={styles.block} />
@@ -70,7 +69,7 @@ export function WebsiteCard({ view, origin }: { view: WebsiteCardView; origin: s
             <OpenButton onPress={open} />
           </Row>
         ) : null}
-      </Card>
+      </View>
       {actions === undefined ? (
         <Text variant="foot" style={styles.block}>
           Only an owner of this workspace can change its website.

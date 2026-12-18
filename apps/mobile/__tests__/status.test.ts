@@ -115,8 +115,6 @@ describe("counting a draft", () => {
   test("with nothing open there are no counts about no file", () => {
     const segments = statusSegments(facts({ editor: emptyEditor }));
     expect(byId(segments, "words")).toBeUndefined();
-    // And the path, which is the other thing that would be about no file.
-    expect(byId(segments, "path")).toBeUndefined();
   });
 });
 
@@ -275,7 +273,6 @@ describe("the storage segment", () => {
     );
     const ids = segments.map((segment) => segment.id);
     expect(ids).toEqual([
-      "path",
       "words",
       "index",
       "conflictCheck",
@@ -439,25 +436,25 @@ describe("the strip never carries note text", () => {
    * never said which file you were looking at, which is exactly what a person
    * copies into another client or an agent's tool call.
    *
-   * So the path is a segment, drawn in the mono face at the leading edge, and
+   * So the path is the key, carried as the words segment's tooltip, and
    * what this holds now is that it is the *key* and nothing else: no draft
    * text rides along with it.
    */
   test("the path is the key, and carries none of the draft with it", () => {
     const secret = "sk-live-EXAMPLE-NOT-A-REAL-KEY-9f3a";
     const editor = editorWith("dirty", `# notes\n\ntoken: ${secret}\n`);
-    const path = byId(statusSegments(facts({ editor })), "path");
+    // The key is no longer a drawn segment: it rides on the words segment as
+    // its tooltip and accessible name (the bar is prose, not a key row).
+    const words = byId(statusSegments(facts({ editor })), "words");
 
-    expect(path?.text).toBe("1-projects/plan.md");
-    expect(path?.mono).toBe(true);
-    expect(`${path?.text} ${path?.detail ?? ""}`).not.toContain(secret);
+    expect(words?.detail).toBe("1-projects/plan.md");
+    expect(`${words?.text} ${words?.detail ?? ""}`).not.toContain(secret);
   });
 
   test("and there is no path segment with no note open", () => {
     // Counts and a key about no file are the same mistake; both are gated on
     // `editor.path`.
     const closed = statusSegments(facts({ editor: editorWith("empty", "") }));
-    expect(byId(closed, "path")).toBeUndefined();
     expect(byId(closed, "words")).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
+import { TextLink } from "../design/components/TextLink";
 import { fonts, leading, pointerType as t, space, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
@@ -40,13 +41,9 @@ export function PhoneSignInForm({
           {WAITLIST_WHY}
         </Text>
         <Text variant="foot" style={styles.foot}>
-          <Text variant="foot" role="link" style={styles.link} onPress={flow.changeNumber} testID="login-phone-change">
-            Use a different number
-          </Text>
+          <TextLink label="Use a different number" onPress={flow.changeNumber} testID="login-phone-change" />
           {" · Invited by email? "}
-          <Text variant="foot" role="link" style={styles.link} onPress={onUseEmail} testID="login-use-email">
-            Use email instead
-          </Text>
+          <TextLink label="Use email instead" onPress={onUseEmail} testID="login-use-email" />
         </Text>
       </View>
     );
@@ -87,9 +84,7 @@ export function PhoneSignInForm({
         </View>
         <Text variant="foot" style={styles.foot}>
           No phone?{" "}
-          <Text variant="foot" role="link" style={styles.link} onPress={onUseEmail} testID="login-use-email">
-            Use email instead
-          </Text>
+          <TextLink label="Use email instead" onPress={onUseEmail} testID="login-use-email" />
         </Text>
       </View>
     );
@@ -137,13 +132,9 @@ export function PhoneSignInForm({
         />
       </View>
       <Text variant="foot" style={styles.foot}>
-        <Text variant="foot" role="link" style={styles.link} onPress={() => void flow.send(true)} testID="login-phone-resend">
-          Text a new code
-        </Text>
+        <TextLink label="Text a new code" onPress={() => void flow.send(true)} testID="login-phone-resend" />
         {" · "}
-        <Text variant="foot" role="link" style={styles.link} onPress={flow.changeNumber} testID="login-phone-change">
-          Use a different number
-        </Text>
+        <TextLink label="Use a different number" onPress={flow.changeNumber} testID="login-phone-change" />
       </Text>
     </View>
   );
@@ -168,5 +159,4 @@ const makeStyles = (colors: Colors) =>
     primaryRow: { marginTop: space.x5, alignSelf: "stretch" },
     stretch: { alignSelf: "stretch", justifyContent: "center" },
     foot: { marginTop: space.x4, color: colors.muted, lineHeight: leading(12.5, 1.5) },
-    link: { color: colors.accent, fontWeight: "600", textDecorationLine: "underline" },
   });

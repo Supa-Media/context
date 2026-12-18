@@ -165,7 +165,7 @@ function panel(state: WhatsNewState, onRetry: () => void = () => {}) {
 describe("the panel", () => {
   test("shows the four sections in the page's words, five shipped lines and a count", () => {
     const ui = panel({ kind: "ready", week: five });
-    expect(ui.find("whats-new-panel")!.textContent).toContain("week 5 · september 21 to 27, 2026");
+    expect(ui.find("whats-new-panel")!.textContent).toContain("Week 5 · September 21 to 27, 2026");
     const shipped = ui.find("whats-new-shipped")!.textContent ?? "";
     expect(shipped).toContain("a free tier of 1,000 notes.");
     expect(shipped).not.toContain("faster deploys.");
@@ -177,8 +177,8 @@ describe("the panel", () => {
 
   test("exploring carries its line; an empty section says so", () => {
     const ui = panel({ kind: "ready", week: five });
-    expect(ui.find("whats-new-exploring")!.textContent).toContain("ideas, not promises. some of these won't happen.");
-    expect(ui.find("whats-new-declined")!.textContent).toContain("nothing this week");
+    expect(ui.find("whats-new-exploring")!.textContent).toContain("Ideas, not promises. Some of these won't happen.");
+    expect(ui.find("whats-new-declined")!.textContent).toContain("Nothing this week");
   });
 
   test("loading, error with a way to try again, and the offline copy named as one", () => {
@@ -220,13 +220,15 @@ describe("the account menu row", () => {
         whatsNew: { week: 5, unread: true, onOpen: () => opened.push("open") },
       }),
     );
-    expect(ui.find("account-switcher-activity")).not.toBeNull();
+    // No dot on the closed button: the unread week is said in its name.
+    expect(ui.find("account-switcher-activity")).toBeNull();
     expect(ui.find("account-switcher")!.getAttribute("aria-label")).toContain("what's new is unread");
     ui.press("account-switcher");
     const row = ui.find("switcher-whats-new")!;
     expect(row.textContent).toContain("What's new");
     expect(row.textContent).toContain("week 5");
-    expect(ui.find("switcher-whats-new-dot")).not.toBeNull();
+    // Unread is drawn as a bold name, not a dot.
+    expect(ui.find("switcher-whats-new-dot")).toBeNull();
     ui.press("switcher-whats-new");
     expect(opened).toEqual(["open"]);
     expect(ui.find("account-card")).toBeNull();

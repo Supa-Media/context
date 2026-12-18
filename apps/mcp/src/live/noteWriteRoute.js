@@ -38,6 +38,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { parseFormBlocks } from "../forms.js";
 import { nameTwinRefusal } from "../tree/twins.js";
+import { seatChangeRefusal } from "../tools/notes/personSeat.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
 import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
@@ -73,6 +74,7 @@ const UNSAFE_CODES = new Set(["UNSUPPORTED_STORAGE", "STORAGE_WRITE_FAILED", "CO
 
 /** A save that posts in a memo, or changes one, from someone who may not: the app shows the words. */
 const refusedMemo = (message) => json({ error: "forbidden", code: "MAIL_READ_ONLY", message }, 403);
+const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONLY", message }, 403);
 
 const conflict = (reason, currentEtag) =>
   json({ error: "conflict", code: "CONFLICT", message: CONFLICT_MESSAGES[reason], ...(typeof currentEtag === "string" ? { currentEtag } : {}) }, 409);
@@ -155,6 +157,11 @@ export async function handleNoteWrite(request, store, session) {
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
 
   const stored = await getWithLegacyFallback(store, path);
+  // Only the person may move their own delegate seat, from the app as from an agent (`personSeat.js`, SUPA-194).
+  if (stored === null) {
+    const seatRefused = await seatChangeRefusal(store, path, text, null);
+    if (seatRefused) return refusedSeat(seatRefused);
+  }
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
   if (isTexKey(stored.key)) return notServed(store, "tex");
   const storedText = await stored.text();
@@ -163,6 +170,8 @@ export async function handleNoteWrite(request, store, session) {
     return notServed(store, "not_collaborative");
   }
   if (expectedEtag === undefined) return conflict("exists", stored.etag);
+  const seatRefused = await seatChangeRefusal(store, path, text, storedText);
+  if (seatRefused) return refusedSeat(seatRefused);
   // A memo: only its area's owner or delegate posts in it, or turns it on or off (`mail/memo.js`).
   // TODO(memo): the object checks this too (`workspaceStore/memoCheck.js`); goes with the `served: false` fallback.
   const memo = await memoGate(store, { path, stored: storedText, next: text, who: memoWho(store) });
@@ -177,6 +186,7 @@ export async function handleNoteWrite(request, store, session) {
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);
     // The workspace object's own memo check (`workspaceStore/memoCheck.js`): said, never handed back to be saved elsewhere.
     if (code === "MAIL_READ_ONLY") return refusedMemo(String(error.message));
+    if (code === "SEAT_READ_ONLY") return refusedSeat(String(error.message));
     if (UNSAFE_CODES.has(code)) return json({ error: "unsafe", code: "STORAGE_UNSAFE", message: UNSAFE_MESSAGE }, 503);
     // Anything else (a note moved on the way, a malformed answer) is the control plane's to answer, as it did before.
     if (code !== "") return notServed(store, "engine_refused");

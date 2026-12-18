@@ -7,6 +7,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import {
   DIRECTORY_REVIEW_EMAIL,
   texLiveEmail,
+  texLiveInviterEmail,
   MAX_REVIEWER_PASSWORD_MISSES,
   REVIEWER_PASSWORD_LENGTH,
   REVIEWER_PASSWORD_LIFETIME_MS,
@@ -74,7 +75,7 @@ async function store(ctx: MutationCtx, email: string, password: string): Promise
  * (Billy, 2026-11-30) and Tex's staging test account (Billy, 2026-12-03; `texLiveEmail`).
  */
 function isVaultAccount(email: string): boolean {
-  return email === DIRECTORY_REVIEW_EMAIL || email === texLiveEmail();
+  return email === DIRECTORY_REVIEW_EMAIL || email === texLiveEmail() || email === texLiveInviterEmail();
 }
 const VAULT_PASSWORD = new RegExp(`^[A-Za-z0-9]{${REVIEWER_PASSWORD_LENGTH}}$`);
 
@@ -124,7 +125,7 @@ export const setFromVault = internalMutation({
   returns: v.object({ expiresAt: v.number() }),
   handler: async (ctx, args) => {
     const email = passwordAccount(args.email);
-    if (email === null || !isVaultAccount(email)) throw new Error("only directory-review's and tex-live's passwords are kept in 1Password");
+    if (email === null || !isVaultAccount(email)) throw new Error("only directory-review's, tex-live's and tex-live-inviter's passwords are kept in 1Password");
     if (!VAULT_PASSWORD.test(args.password)) throw new Error(`the 1Password item must hold ${REVIEWER_PASSWORD_LENGTH} letters and digits`);
     const mismatch = await personaMismatch(ctx, email);
     if (mismatch !== null) throw new Error(mismatch);

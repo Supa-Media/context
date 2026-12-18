@@ -217,9 +217,6 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     gap: 0,
     minHeight: layout.chromeButton,
     paddingHorizontal: space.x1,
-    borderRadius: radii.pill,
-    backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
   },
 
   search: {
@@ -494,7 +491,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     borderWidth: 1,
     borderColor: colors.lineStrong,
   },
-  toggleCellOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  toggleCellOn: { backgroundColor: colors.text2, borderColor: colors.text2 },
   toggleDoc: { width: 8, height: 11, borderRadius: 1, backgroundColor: colors.line },
   /** The room the status node spreads into. `minWidth: 0` so a long path clips. */
   statusFill: { flex: 1, minWidth: 0 },
@@ -599,7 +596,8 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     paddingHorizontal: space.x4,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    backgroundColor: colors.surface2,
+    // On the chrome's ground, the paper itself in light: the mock's status line is a hairline, not a strip.
+    backgroundColor: colors.chromeSurface,
   },
 
   /**
@@ -629,6 +627,16 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     right: 0,
     bottom: 0,
     zIndex: 1,
+    /*
+      A flat strip on the paper ground with a hairline on its top edge: the
+      phone's bottom bar, drawn as a rule rather than a floating object
+      (guide section 5 and R15). Opaque, so the document scrolls under its
+      top edge and not through the keys. The page's own ground, so the bar
+      and the note read as one sheet of paper in both themes.
+    */
+    backgroundColor: colors.pageSurface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
   },
 
   iconButton: {
@@ -640,21 +648,26 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     // A button in a bar that drags the window still has to take its press.
     ...NO_DRAG_REGION,
   },
+  /*
+    Plain icon buttons on the paper ground: no fill, no shadow, no capsule
+    (guide section 5, the phone chrome). The target is still the full
+    `chromeButton` square, so a thumb hits what it aims at.
+  */
   iconButtonRound: {
     width: layout.chromeButton,
     height: layout.chromeButton,
-    borderRadius: radii.pill,
-    backgroundColor: colors.chrome,
-    boxShadow: shadows.floating,
+    borderRadius: radii.control,
   },
-  /** See `grouped`: the target, without the surface its container already has. */
+  /** See `grouped`: the target, with nothing drawn around the icon. */
   iconButtonGrouped: {
     width: layout.chromeButton,
     height: layout.chromeButton,
-    borderRadius: radii.pill,
+    borderRadius: radii.control,
   },
   iconButtonHover: { backgroundColor: colors.surface3 },
   iconButtonPressed: { backgroundColor: colors.chromePressed },
+  /** A plain button's press: the icon dims a little, nothing is filled. */
+  iconButtonDim: { opacity: 0.82 },
 });
 
 /** What every piece of the frame reads its styles from — one factory, so one themed cache entry. */

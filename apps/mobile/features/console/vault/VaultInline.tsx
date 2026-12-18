@@ -19,7 +19,7 @@ import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { VaultAddForm } from "../../vault/VaultAddForm";
 import { VaultKeyEditor, changedLine } from "../../vault/VaultKeyEditor";
-import { VaultBackRow } from "./VaultBackRow";
+import { VaultBackRow, VaultSectionLabel } from "./VaultBackRow";
 import { VaultValues, type VaultValuesShape } from "../../vault/VaultValues";
 import type { VaultEntry } from "../../vault/vaultSettings";
 import { resolveVaultLinkView } from "../../vault/vaultLink";
@@ -159,7 +159,11 @@ export function VaultInline({
   if (mode === "view") {
     return (
       <View style={styles.section} testID="vault-inline-view">
-        {editing ? null : <Text variant="eyebrow">{view.kind === "view" && view.entry.type === "login" ? "Sign-in" : view.kind === "view" && view.entry.type === "card" ? "Card" : "Values"}</Text>}
+        {editing ? null : (
+          <VaultSectionLabel>
+            {view.kind === "view" && view.entry.type === "login" ? "Sign-in" : view.kind === "view" && view.entry.type === "card" ? "Card" : "Values"}
+          </VaultSectionLabel>
+        )}
         {body}
       </View>
     );
@@ -176,6 +180,6 @@ const makeStyles = (_colors: Colors) =>
   StyleSheet.create({
     add: { gap: 12 },
     flex: { flex: 1, minWidth: 0 },
-    section: { gap: 10 },
+    section: { gap: 4 },
     loading: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
   });

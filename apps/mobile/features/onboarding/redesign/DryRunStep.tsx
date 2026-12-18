@@ -3,7 +3,7 @@ import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
-import { fonts, leading, radii, space, tracking } from "../../design/tokens";
+import { fonts, leading, radii, space } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { DRY_RUN_LEDE } from "../dryRun";
@@ -126,8 +126,6 @@ const makeStyles = (colors: Colors) =>
       fontFamily: fonts.body,
       fontSize: t.label,
       color: colors.muted,
-      textTransform: "uppercase",
-      letterSpacing: tracking(11.5, 0.06),
       fontWeight: "600",
       minWidth: 60,
     },

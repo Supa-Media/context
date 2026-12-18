@@ -33,8 +33,8 @@ const SWITCH_HIT_SLOP = {
  * ## The colours
  *
  * A small ink switch, not a coloured one. On is the page's ink (`text`) filled
- * with a paper (`ground`) knob; off is an outline in `lineStrong` with a `muted`
- * knob. The accent and the status tones are not used: a switch that turned
+ * with a paper (`ground`) knob; off is an outline in ink (`text`) with an ink
+ * knob, so it shows on light and dark grounds alike. The accent and the status tones are not used: a switch that turned
  * green when the thing was healthy would be a status light somebody can press,
  * and the two really do come apart. The control says what you set; a pill
  * beside it says what happened.
@@ -115,7 +115,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     height: SWITCH_HEIGHT,
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderColor: colors.text,
     padding: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -130,7 +130,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     width: SWITCH_KNOB,
     height: SWITCH_KNOB,
     borderRadius: radii.pill,
-    backgroundColor: colors.muted,
+    backgroundColor: colors.text,
   },
   knobOn: {
     backgroundColor: colors.ground,

@@ -61,17 +61,7 @@ export interface Callout {
   readonly type: string;
   /** The marker and the space after it — what is replaced or hidden. */
   readonly marker: TextRange;
-  /**
-   * The `>` prefix of each line, which a callout hides and a quote does not.
-   *
-   * This file's `HIDDEN_MARKS` comment is emphatic that `QuoteMark` must never
-   * be hidden — "a blockquote with its `>` removed reflows into the paragraph
-   * above it and the reader cannot see the quote at all" — and that is exactly
-   * right for a quote and exactly wrong for a callout, because the box says the
-   * same thing the `>` was saying. Obsidian hides them for the same reason, and
-   * leaving them in is the last visible difference from the screenshot this
-   * work came from.
-   */
+  /** The `>` prefix of each line, hidden: the box says it is a callout. */
   readonly marks: readonly TextRange[];
   /** What the author wrote after the marker, or `null` when they wrote none. */
   readonly title: string | null;
@@ -158,6 +148,42 @@ export function callouts(state: EditorState, frontEnd = 0): Callout[] {
     },
   });
   return found;
+}
+
+/**
+ * The lines and `>` marks of every blockquote that is not a callout.
+ *
+ * A plain quote draws a bar on each of its lines instead of keeping its `>`,
+ * so the bar says it is a quote. Callout lines are left to `callouts`.
+ */
+export function plainQuotes(
+  state: EditorState,
+  frontEnd = 0,
+  calloutLines: ReadonlySet<number> = new Set(callouts(state, frontEnd).flatMap((c) => c.lines)),
+): { lines: number[]; marks: TextRange[] } {
+  const lines = new Set<number>();
+  const marks: TextRange[] = [];
+  syntaxTree(state).iterate({
+    from: 0,
+    to: state.doc.length,
+    enter(node) {
+      if (node.from < frontEnd) return;
+      if (node.name === "Blockquote") {
+        for (let line = state.doc.lineAt(node.from); line.from < node.to; ) {
+          if (!calloutLines.has(line.from)) lines.add(line.from);
+          if (line.to >= state.doc.length) break;
+          line = state.doc.lineAt(line.to + 1);
+        }
+        return;
+      }
+      if (node.name !== "QuoteMark") return;
+      if (calloutLines.has(state.doc.lineAt(node.from).from)) return;
+      // The one space after the `>` goes with it.
+      const space = state.doc.sliceString(node.to, node.to + 1) === " " ? 1 : 0;
+      marks.push({ from: node.from, to: node.to + space });
+    },
+  });
+  return { lines: [...lines].sort((a, b) => a - b), marks };
 }
 
 /**

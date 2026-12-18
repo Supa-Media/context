@@ -1,4 +1,5 @@
 import { twilioVerifyKeys } from "@supa-media/convex/auth";
+import { parsePhoneNumberWithError } from "libphonenumber-js/max";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { REVIEWER_EMAIL, isDirectoryReviewEmail } from "./reviewerAccount";
@@ -67,7 +68,19 @@ export function phoneCheckRequired(env: Environment = process.env): boolean {
 export function normalizePhone(raw: string): string | null {
   let value = raw.trim().replace(/[\s().-]/g, "");
   if (value.startsWith("00")) value = `+${value.slice(2)}`;
-  return E164.test(value) ? value : null;
+  if (!E164.test(value)) return null;
+  // E.164's 7-15 digits let through numbers no line in that country could
+  // have, such as +1 followed by 11 digits (SB-094). libphonenumber knows each
+  // country's lengths. `isPossible`, not `isValid`: the reserved fiction
+  // numbers the tests use (+1 555 555 01xx) are possible but not valid.
+  // libphonenumber also drops a national trunk prefix (+1 1…, +44 0…), so a
+  // number it rewrites is refused rather than quietly changed.
+  try {
+    const parsed = parsePhoneNumberWithError(value);
+    return parsed.isPossible() && parsed.number === value ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /** `name+tag@host` → `name@host`, lower case. */

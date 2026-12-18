@@ -63,9 +63,11 @@ import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibili
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
+import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
 import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
+import { SEAT_PATH, handleSeat } from "../live/seatRoute.js";
 import { handleLiveTicket, LIVE_TICKET_PATH } from "../live/ticket.js";
 import { FILE_OP_PATHS, handleFileOp } from "../live/fileOpsRoute.js";
 import { handleInbox } from "../ingestion/inboxRoute.js";
@@ -97,7 +99,6 @@ import { handleBenchWorld, isWorldPath } from "../benchWorld/route.js";
 import { setBenchGateway } from "../searchBench/plans.js";
 import { landingResponse } from "./landing.js";
 import { GMAIL_PUSH_PATH, handleGmailPush } from "../gmailPush/receive.js";
-import { EMAIL_LINK_PATH, handleCommentEmailLink } from "./commentEmailLink.js";
 import { HEALTH_PATH, handleHealth } from "./health.js";
 
 // A bench runner object asks its searches through this handler (`searchBench/plans.js`).
@@ -110,8 +111,6 @@ export async function route(request, env, ctx) {
     if (url.pathname === HEALTH_PATH) return handleHealth(request, env);
     // Gmail push's Pub/Sub delivery (`gmailPush/receive.js`): its own OIDC token is the whole authority, so no selector is read.
     if (url.pathname === GMAIL_PUSH_PATH) return await handleGmailPush(request, env, ctx);
-    // A comment email's one-tap footer link (`http/commentEmailLink.js`): its signed token is the whole authority.
-    if (url.pathname === EMAIL_LINK_PATH) return await handleCommentEmailLink(request, env);
     // The control plane's own call to the mover, on the raw path so no workspace selector is ever read off it.
     // It takes no person's token: the gateway secret and a ticket the control plane minted (`moves/mover.js`).
     if (url.pathname === MOVER_PAGE_PATH) return await handleMoverPage(request, env);
@@ -311,10 +310,14 @@ export async function route(request, env, ctx) {
     const projectListRoute = path === PROJECT_LIST_PATH;
     // The console's Trash list, from the workspace's object (`live/trashListRoute.js`).
     const trashListRoute = path === TRASH_LIST_PATH;
+    // The file panel's whole-tree walk, from the workspace's object (`live/treeManifestRoute.js`).
+    const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
     const mailNotesRoute = path === MAIL_NOTES_PATH;
     // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
     const metricsRoute = path === METRICS_PATH;
+    // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
+    const seatRoute = path === SEAT_PATH;
     // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
     const grantRoute = GRANT_PATHS.has(path);
     if (
@@ -334,8 +337,10 @@ export async function route(request, env, ctx) {
       folderNotesRoute ||
       projectListRoute ||
       trashListRoute ||
+      treeManifestRoute ||
       mailNotesRoute ||
       metricsRoute ||
+      seatRoute ||
       grantRoute ||
       appRoute ||
       texPageRoute ||
@@ -461,8 +466,14 @@ export async function route(request, env, ctx) {
         return handleProjectList(request, store, session);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
+      if (treeManifestRoute) return handleTreeManifest(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
       if (metricsRoute) return handleMetrics(request, store, session);
+      if (seatRoute) {
+        // The seat is the session's own person's (`personSeat.js` reads who from the actor).
+        store.actor = actorFor(session);
+        return handleSeat(request, store, session);
+      }
       if (noteWriteRoute) {
         // The save's change is recorded as this person's, from the app (`activity/record.js`).
         store.actor = actorFor(session);

@@ -1,13 +1,13 @@
-import { useRef } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable } from "react-native";
 import { Icon } from "../../../design/components/Icon";
+import { useMenuAnchor } from "../../../design/components/menuAnchor";
+import type { Anchor } from "../../../design/components/popoverPlacement";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles } from "../../../design/theme";
-import type { MenuAnchor } from "./ShareMenu";
 import { makeStyles } from "./styles";
 
 /** Open a menu from a trigger, measuring where the trigger is once it can. */
-export type OpenFrom = (measure: (done: (anchor: MenuAnchor) => void) => void) => void;
+export type OpenFrom = (measure: (done: (anchor: Anchor) => void) => void) => void;
 
 /**
  * "Can read ⌄" — the quiet dropdown at the end of a row.
@@ -33,20 +33,16 @@ export function MenuTrigger({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const ref = useRef<View>(null);
+  const trigger = useMenuAnchor();
   return (
     <Pressable
-      ref={ref}
+      ref={trigger.ref}
       accessibilityLabel={accessibilityLabel}
       aria-haspopup="menu"
       aria-expanded={open}
       testID={testID}
       style={[styles.dropdown, open && styles.dropdownOpen]}
-      onPress={() =>
-        onOpen((done) =>
-          ref.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height })),
-        )
-      }
+      onPress={() => onOpen(trigger.measure)}
     >
       <Text style={[styles.dropdownText, compact && styles.roleCompact]}>{label}</Text>
       <Icon name="chevronDown" size={14} color={colors.muted} />

@@ -4,6 +4,7 @@ import { PressRow } from "../design/components/Button";
 import { Dot, type DotTone } from "../design/components/Dot";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
+import { anchorFromEvent } from "../design/components/menuAnchor";
 import { Text } from "../design/components/Text";
 import { KeyboardSticky } from "../design/keyboardSticky";
 import { useFieldFont } from "../design/fieldFont";
@@ -82,7 +83,7 @@ export function TexToolbar(props: {
             label="More"
             menu
             on={menuAt !== null}
-            onPress={(event) => setMenuAt({ x: event.nativeEvent.pageX ?? 0, y: event.nativeEvent.pageY ?? 0 })}
+            onPress={(event) => setMenuAt(anchorFromEvent(event) ?? { x: 0, y: 0 })}
             testID="tex-menu"
           />
         </View>

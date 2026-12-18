@@ -38,7 +38,7 @@ export async function areasRootOf(store) {
  * @param {object} store
  * @param {{root?: string, visible?: (path: string) => boolean, name?: string, owners?: string[], listed?: boolean}} [options]
  */
-export async function botCards(store, { root, visible = () => true, name, owners = [], listed = true } = {}) {
+export async function botCards(store, { root, visible = () => true, name, owners = [], listed = true, trace } = {}) {
   const areas = root ?? (await areasRootOf(store));
   let paths = null;
   if (listed && typeof store?.treeEntries === "function") {
@@ -52,9 +52,12 @@ export async function botCards(store, { root, visible = () => true, name, owners
       paths = null;
     }
   }
+  if (trace) trace.listed = paths !== null;
   if (paths === null) paths = typeof name === "string" && name.trim() !== "" ? botCardPaths(areas, name, { owners }).filter(visible) : [];
+  if (trace) trace.paths = paths.length;
   if (paths.length === 0) return [];
   const facts = await factProps(store, paths);
+  if (trace) trace.facts = facts !== null && facts !== undefined;
   const notes = [];
   for (const path of paths) {
     const properties = facts?.get(path)?.props?.properties;

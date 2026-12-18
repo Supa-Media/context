@@ -52,6 +52,17 @@ column, and it pushed the tree down and back. Of four placements (project files
 meeting already starts and which is on every console page. Putting it back in
 the sidebar is the reversal; `__tests__/meetingsJoin.test.ts` holds the pill.
 
+**Dec 9 2026, owner's pick A: the pill became a card at the rail's calendar
+icon.** The pill beside the `+` is gone. The next meeting is a small card just
+left of the right rail, pointing at its calendar button, which stays lit while
+the card shows. It has the meeting, when it starts and the call, then **Join
+and take notes** (outline) and **Not now** (a quiet link). It covers nothing
+important and shows from two minutes before a meeting starts until ten minutes
+after it starts, and only while it has not ended. It stays down while a meeting
+records and while the panel shows the Meetings tab. `NextUpCard` draws it,
+`meetingForCard` in `packages/meetings/src/scheduled.js` picks the meeting, and
+`__tests__/meetingsJoin.test.ts` holds it.
+
 **Which events are meetings.** Timed, not cancelled, not declined, and with a
 call link or another person on it. Holds, birthdays and all-day blocks are not
 offered. A meeting two of the person's accounts were both invited to shows

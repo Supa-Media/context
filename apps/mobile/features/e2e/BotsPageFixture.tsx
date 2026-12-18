@@ -1,3 +1,5 @@
+import {runSettings} from "@context/shared/src/botRunner.cjs";
+import type {ManagedSetup,SetupAnswer} from "../console/files/folderPage/areas/useBotRunIO";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
@@ -5,6 +7,13 @@ import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
+import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
+import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
+import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
+import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
+import type { Bot } from "../console/files/folderPage/areas/bots";
+import { BotLookupsScope, botLookups } from "../console/files/folderPage/areas/botHealth";
+import type { HookRow } from "../console/files/folderPage/areas/PanelBotHook";
 
 /**
  * `screen=bots-page`: the bots folder's page, beside the Areas folder, on cards shaped like a busy shared
@@ -19,21 +28,144 @@ export const LOGOS: Record<string, string> = {
 };
 
 /** Each bot: its folder, its name, whose it is, how it is reached, and whether its card names a logo. */
-const CARDS: [string, string, string, string, boolean][] = [
+export type FixtureCard = [string, string, string, string, boolean];
+const CARDS: FixtureCard[] = [
   ["architect", "Architect", "@ada", "webhook", false],
-  ["capabilities", "Capabilities", "@ada", "webhook", false],
+  ["capabilities", "Capabilities", "@ada", "mail", false],
   ["finance", "Finance", "@ada", "webhook", true],
   ["grok-bot", "Grok Bot", "@ada", "webhook", true],
   ["pipeline", "Pipeline", "@ada", "webhook", false],
   ["socials", "Socials", "@lin", "mail", true],
 ];
 
-const NOTES: ListNote[] = [
-  { path: "areas/about.md", properties: { agents: CARDS.map(([, name]) => name) } },
-  ...CARDS.map(([slug, name, whose, reach, logo]) => ({
+/**
+ * How each bot runs, as its card says (`projects/bot-runner`): Architect and Pipeline on Cloudflare (Pipeline paused at
+ * its limit), Finance self-hosted on a DeepSeek key, Socials (Lin's) on Cloudflare; the rest say nothing and read as
+ * self-hosted. Drawn only with the runner on, which this page is unless `?runner=off`.
+ */
+const RUN: Record<string, Record<string, string>> = {
+  architect: { runs_on: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" },
+  pipeline: { runs_on: "cloudflare", harness: "claude-code", model: "claude-opus-5-5", billing: "anthropic-key", daily_limit: "10" },
+  finance: { runs_on: "self-hosted", harness: "claude-code", model: "deepseek-flash", billing: "deepseek-key", daily_limit: "5" },
+  socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
+};
+
+/** Each bot's own app, where it isn't Grok: Capabilities checks in from Muse, Finance is a Poke bot. */
+const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
+
+const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
+const HOUR = 3_600_000;
+/** The runner's own check for a bot that needs its person, by cause (`infra/bot-runner/src/health.js`). */
+const HEALTH: Record<string, RunHealth> = {
+  "no-sign-in": { ok: false, why: "no sign-in", words: "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel." },
+  "no-access": { ok: false, why: "no access", words: "It can't run: Context couldn't sign it in, so check that its person can still edit this workspace." },
+  failing: { ok: false, why: "failing", words: "Its last 3 runs failed, the last with: npm install exited 1." },
+  stuck: { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." },
+};
+const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: number, tokensOut: number, ends: string | null, health: RunHealth = { ok: true }, keptAt: number | null = null): RunStatus => ({
+  on: true,
+  manual: true,
+  run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
+  key: { saved: ends !== null, billing: null, ends },
+});
+/** `?health=<cause>` gives Architect that cause; `?needs=off` clears Pipeline's stuck mail. */
+const STATUS = (): Record<string, RunStatus> => ({
+  architect: run("idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
+  pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
+  finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
+  socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+});
+
+/** The reader's environments, beside the bot cards (`?envs=none` for none): Web app with one sealed secret. */
+const ENV_TEXT: Record<string, string> = {
+  "bots/environments/web-app.md": '---\nnetwork: allowlist\nhosts: ["registry.npmjs.org", "api.example.com"]\nrepos: ["example-org/web", "example-org/shared"]\n---\n\n## Setup\n\n```bash\npnpm install\npnpm build\n```\n\n## Variables\n\n```\nNODE_ENV=production\nLOG_LEVEL=info\n```\n',
+  "bots/environments/research.md": "---\nnetwork: full\n---\n",
+};
+const ENV_NOTES = (): ListNote[] =>
+  param("envs") === "none"
+    ? []
+    : [
+        { path: "bots/environments/web-app.md", properties: { network: "allowlist", hosts: ["registry.npmjs.org", "api.example.com"], repos: ["example-org/web", "example-org/shared"] } },
+        { path: "bots/environments/research.md", properties: { network: "full" } },
+      ];
+
+/**
+ * Ada sent Architect a Refresh as the fixture opened, so its panel says when it last went. Sent into nothing: no mail
+ * note is added, which would put Ada's own line in the bot's Activity.
+ */
+if (typeof window !== "undefined") {
+  const architect = { name: "Architect", slug: "architect", mailFolder: "bots/architect/mail", card: { path: "bots/architect/about.md" } } as unknown as Bot;
+  void refreshBot(architect, { me: "@ada", exists: false, create: async () => undefined });
+}
+
+/** The runner's answers, in memory: Raise adds $5, a key answers its last four, a sign-in opens nothing real. */
+function setupFixture():ManagedSetup {
+ let current=runSettings(RUN.architect);
+ const active={harness:current.harness,model:current.model};
+ let model="";
+ return async a=>{
+   const info={revision:"demo",current,active};
+   if(a.harness!=="antigravity")return info;
+   if(a.op==="test"){
+     model=a.model??"";
+     return {...info,testId:"tested"};
+   }
+   if(a.op==="switch"){
+     current={...current,harness:"antigravity",model};
+     return {...info,current};
+   }
+   const models=["gemini-4-neon-high","fixture-unknown-42","claude-sonnet-5-5-low"].map(id=>({id,label:id}));
+   return {...info,accountRef:"saved",configuredAccount:current.harness==="antigravity"?"saved":undefined,models,
+     quota:[{buckets:[{remaining:0.78,window:"weekly"},{remaining:0.95,window:"5h"}]}]} as unknown as SetupAnswer;
+ };
+}
+function fakeRunIO(mail: Map<string, string>): BotRunIO {
+  const now = new Map(Object.entries(STATUS()));
+  const secrets = new Map<string, NetworkSecret[]>([["web-app", [{ environment: "web-app", host: "api.example.com", header: "Authorization", scheme: "Bearer" }]]]);
+  return {
+    ...(param("screen")==="managed-setup"?{managed:setupFixture()}:{}),
+    mail: {
+      read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
+      write: async (path, text) => { mail.set(path, text); },
+    },
+    wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
+    urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
+    status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),
+    raise: async (bot) => {
+      const was = now.get(bot);
+      const raisedUsd = (was?.on === true ? was.run.raisedUsd : 0) + 5;
+      if (was?.on === true) now.set(bot, { ...was, run: { ...was.run, raisedUsd, state: "idle" } });
+      return { raisedUsd };
+    },
+    key: async (_bot, _billing, secret) => ({ ends: secret.slice(-4) }),
+    loginStart: async () => ({ loginId: "login-fixture", url: "about:blank" }),
+    loginFinish: async (_bot, _loginId, code) => (code.trim() === "" ? { error: "Paste the code Claude shows first." } : { ends: "c1aU" }),
+    reset: async () => ({ dropped: true }),
+    secrets: async (_bot, environment) => ({ secrets: secrets.get(environment) ?? [] }),
+    saveSecret: async (_bot, secret) => {
+      secrets.set(secret.environment, [...(secrets.get(secret.environment) ?? []), { environment: secret.environment, host: secret.host, header: secret.header ?? "Authorization", scheme: "" }]);
+      return { host: secret.host };
+    },
+    removeSecret: async (_bot, environment, host) => {
+      secrets.set(environment, (secrets.get(environment) ?? []).filter((each) => each.host !== host));
+      return { removed: true };
+    },
+  };
+}
+
+const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
+  { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
+  ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
+  ...ENV_NOTES(),
+  { path: "bots/architect/helpers/check-build.md", properties: { kind: "helper", task: "Check the latest build", status: "working", progress: "Running the mobile tests", started: new Date(Date.now() - 180000).toISOString() } },
+  { path: "bots/architect/helpers/review.md", properties: { kind: "helper", task: "Review the release notes", status: "done", ended: new Date(Date.now() - HOUR).toISOString() } },
+  { path: "bots/architect/mail/lin.md", properties: {} },
+  { path: "bots/architect/mail/pipeline.md", properties: {} },
+  { path: "bots/architect/mail/finance.md", properties: {} },
+  { path: "bots/architect/sessions/2026-12-13T12-00-00Z.md", properties: { kind: "bot-session" } },
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/devops/about.md", properties: { owner: "Pipeline" } },
@@ -43,10 +175,36 @@ const NOTES: ListNote[] = [
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({ kind, path, name, visibility: "team", inherited: "team", exception: false, readOnly: false });
 const LISTING: FolderListing = { path: "bots", folderDefault: "team", entries: CARDS.map(([slug]) => entry("folder", `bots/${slug}`, slug)), truncated: false, manifestUsable: true };
 
-export function BotsPageFixture() {
-  const colors = useColors();
-  const { width } = useWindowDimensions();
-  const [notes, setNotes] = useState(NOTES);
+/** The reader's own bots, as `/files/seat` lists them (`live/seatRoute.js`); `?seat=off` draws the page with the seat off. */
+const MINE = CARDS.filter(([, , whose]) => whose === "@ada").map(([slug, name]) => ({ name, mail: slug }));
+
+/**
+ * The bots page's host, in memory: its notes, run status, seat and lookups. The office's side-panel fixture uses it
+ * too, with its own bots' cards, so a bot pressed there opens the Bots page's real panel.
+ */
+export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
+  const [notes, setNotes] = useState(() => NOTES(cards));
+  // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
+  const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT }));
+  const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
+  // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
+  const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
+  const [mail] = useState(() => new Map<string, string>());
+  const botRun = useMemo(() => (runnerOn ? fakeRunIO(mail) : undefined), [mail, runnerOn]);
+  const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
+  const seatIO = useMemo<SeatIO>(
+    () => ({
+      load: async () => seat,
+      set: async (field, bot) => {
+        const next = { ...seat, [field]: bot ?? "" };
+        setSeat(next);
+        return next;
+      },
+    }),
+    // Read once: the bar keeps its own copy after a set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const host = useMemo<FolderPageHost>(() => {
     const write = (path: string, changes: readonly (readonly [string, unknown])[]) =>
       setNotes((was) => {
@@ -56,24 +214,52 @@ export function BotsPageFixture() {
         else properties[key] = value;
         return [...was.filter((note) => note.path !== path), { path, properties } as ListNote];
       });
+    const create = async (path: string, text: string) => {
+      if (path.includes("/mail/")) {
+        mail.set(path, text);
+        return;
+      }
+      setBodies((was) => ({ ...was, [path]: text }));
+      setNotes((was) => (was.some((note) => note.path === path) ? was : [...was, { path, properties: {} } as ListNote]));
+    };
     return {
-      workspaceId: "ws_fixture",
+      // No workspace: the panels read and write through what this fixture hands them, never a gateway it has not got.
+      workspaceId: "",
+      tasks: { io: { create }, say: () => {}, refresh: () => {} },
+      seat: seatIO,
+      ...(botRun === undefined ? {} : { botRun }),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
         load: async () => ({ notes, complete: true }),
-        readBody: async () => null,
+        readBody: async (path: string) => (bodies[path] === undefined ? null : { text: bodies[path], encrypted: false }),
         searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
         readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes]);
+  }, [notes, bodies, seatIO, botRun, mail]);
+  // Each bot's health, as the workspace's webhook list and routine state would give it: Grok Bot's webhook answered,
+  // Capabilities checked in from Muse 4 minutes ago, and Finance, a Poke bot, has no webhook saved yet.
+  const lookups = useMemo(() => {
+    const now = Date.now();
+    const hooks: HookRow[] = [{ bot: "Grok Bot", host: "bot.example.com", headerEnds: null, setByName: "Ada", lastCallAt: now - 20 * 60_000, lastCallOk: true, lastCallStatus: 200, canReplace: true }];
+    return botLookups(hooks, { week: "2026-12-07", routines: [], usage: [], checks: [{ bot: "Capabilities", at: now - 4 * 60_000 }], inbox: [{ bot: "Grok Bot", count: 3, unread: 1 }] }, now);
+  }, []);
+  return { host, lookups };
+}
+
+export function BotsPageFixture() {
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const { host, lookups } = useBotsFixtureHost();
   return (
     <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
       <View style={styles.inner}>
-        <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+        <BotLookupsScope lookups={lookups}>
+          <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+        </BotLookupsScope>
       </View>
     </ScrollView>
   );

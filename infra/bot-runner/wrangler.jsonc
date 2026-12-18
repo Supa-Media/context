@@ -1,0 +1,66 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The bot runner (projects/bot-runner, SUPA-208). No public URL: the gateway reaches it through its
+  // BOT_RUNNER service binding, and it reaches the gateway through GATEWAY (the BotRunnerGate entrypoint).
+  "name": "context-bot-runner",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  // A pending monitor() keeps a sign-in's object in memory while the person signs in (`src/runner.js` loginStart).
+  "compatibility_flags": ["durable_object_io_tasks_prevent_eviction"],
+  "workers_dev": false,
+  "containers": [
+    {
+      "class_name": "BotRunner",
+      "image": "./Dockerfile",
+      "instance_type": "standard-1",
+      "max_instances": 20
+    },
+    // The kept workspace (container snapshots) needs the durable_object scheduling policy, which an existing
+    // application can't switch to: BotRunnerKept is the runner on a new application. The image is named, and its
+    // digest is the version a snapshot is tied to (`src/workspace.js`); the instance size is given at start(), and
+    // max_instances is not supported. BotRunner's entry above stays, unbound, until a rollback is no longer needed.
+    {
+      "class_name": "BotRunnerKept",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BotRunner"] },
+    { "tag": "v2", "new_sqlite_classes": ["BotRunnerKept"] }
+  ],
+  "services": [{ "binding": "GATEWAY", "service": "context-mcp", "entrypoint": "BotRunnerGate" }],
+  // SUPA-242 piece 4: a run's first and last inbox read wait out a deploy's restart. "0" turns it off.
+  "vars": { "RESTART_RETRY": "1" },
+  // SUPA-207: the daily sweep (src/sweep.js), 8:17 AM ET. It does nothing unless CONTEXT_CLAUDE_PUSH_WAKE is on.
+  "triggers": { "crons": ["17 13 * * *"] },
+  "observability": { "enabled": true },
+  "env": {
+    "staging": {
+      "name": "context-bot-runner-staging",
+      "workers_dev": false,
+      "containers": [
+        {
+          "class_name": "BotRunner",
+          "image": "./Dockerfile",
+          "instance_type": "standard-1",
+          "max_instances": 5
+        },
+        {
+          "class_name": "BotRunnerKept",
+          "scheduling_policy": "durable_object",
+          "images": { "base": { "dockerfile": "./Dockerfile" } }
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
+      },
+      "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
+      "triggers": { "crons": ["17 13 * * *"] },
+      "vars": { "RESTART_RETRY": "1" }
+    }
+  }
+}

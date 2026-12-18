@@ -6,9 +6,10 @@
  */
 
 import { useEffect, useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Platform, StyleSheet, TextInput, View } from "react-native";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button, Pill, Text, TextField, space, useColors, useThemedStyles, type Colors } from "../design";
+import { TextLink } from "../design/components/TextLink";
 import { pointerType } from "../design/tokens";
 import { useFieldFont } from "../design/fieldFont";
 import { baseName, displayName } from "../console/files/paths";
@@ -110,9 +111,7 @@ export function AiNoteEditor({
     <View style={styles.stack} testID="admin-ai-editor">
       <View style={[styles.head, compact && styles.headCompact]}>
         <View style={styles.titleRow}>
-          <Pressable role="link" onPress={() => onClose(savedOnce)} testID="admin-ai-editor-back">
-            <Text variant="meta" style={styles.crumb}>{crumb} ›</Text>
-          </Pressable>
+          <TextLink label={`${crumb} ›`} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-back" />
           {isNew ? (
             <TextField
               label="Name"
@@ -130,14 +129,14 @@ export function AiNoteEditor({
           {isSkill && row ? <Pill tone={proved.length > 0 ? "ok" : "neutral"}>{proved.length > 0 ? `proved by ${proved.map((test) => test.name).join(", ")}` : "no test covers it"}</Pill> : null}
         </View>
         <View style={styles.actions}>
-          {target !== null ? <Button label="Open in notes" onPress={() => onOpenInNotes(target)} testID="admin-ai-editor-open" /> : null}
-          <Button label={savedOnce && !dirty ? "Done" : "Cancel"} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-cancel" />
+          {target !== null ? <Button label="Open in notes" style={{ alignSelf: "center" }} onPress={() => onOpenInNotes(target)} testID="admin-ai-editor-open" /> : null}
+          <Button label={savedOnce && !dirty ? "Done" : "Cancel"} style={{ alignSelf: "center" }} onPress={() => onClose(savedOnce)} testID="admin-ai-editor-cancel" />
           <Primary label={busy ? "Saving…" : "Save"} disabled={!dirty || busy || state.kind !== "ready" || state.readOnly} onPress={() => void onSave()} testID="admin-ai-editor-save" />
         </View>
       </View>
       {problem ? (
         <Text variant="meta" style={styles.problem} testID="admin-ai-editor-problem">
-          {problem} {problem.startsWith("Somebody") ? <Text variant="meta" style={styles.link} onPress={() => { setDraft(null); reload(); }}>Reload</Text> : null}
+          {problem} {problem.startsWith("Somebody") ? <TextLink label="Reload" onPress={() => { setDraft(null); reload(); }} /> : null}
         </Text>
       ) : null}
       {savedOnce && !dirty ? <Text variant="meta" style={styles.saved}>Saved to {target}</Text> : null}
@@ -180,7 +179,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x3, flexWrap: "wrap" },
     headCompact: { alignItems: "flex-start" },
     titleRow: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, flexWrap: "wrap" },
-    crumb: { color: colors.muted },
     title: { flexShrink: 1 },
     nameField: { minWidth: 260, flexGrow: 1 },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x2 },
@@ -196,5 +194,4 @@ const makeStyles = (colors: Colors) =>
     pad: { padding: space.x5 },
     problem: { color: colors.critText },
     saved: { color: colors.okText },
-    link: { color: colors.accentText, textDecorationLine: "underline" },
   });

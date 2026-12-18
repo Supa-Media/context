@@ -123,7 +123,7 @@ describe("a phone's folder page acts on several notes at once", () => {
     const app = selecting();
     pickBoth(app);
     app.press(app.find("select-more"));
-    expect(inBody("menu-sheet")).not.toBeNull();
+    expect(inBody("menu-root")).not.toBeNull();
     const labels = [...document.body.querySelectorAll('[data-testid^="menu-label-"]')].map((node) => node.textContent);
     expect(labels).toContain("Move 2 items to…");
     expect(labels).not.toContain("Rename…");

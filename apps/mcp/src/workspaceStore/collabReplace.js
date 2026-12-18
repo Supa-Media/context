@@ -33,6 +33,7 @@ import { objectRowId } from "./treeOps.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
 import { lastWriteEach } from "./lastWrite.js";
 import { memoRefusedHere, storedTextAt } from "./memoCheck.js";
+import { seatRefusedHere } from "./seatCheck.js";
 
 /** A flush whose live rows moved while the save was computed. The transaction rolls back; the save runs again. */
 class FlushConflict extends Error {}
@@ -196,7 +197,7 @@ function liveNoteAt(sql, path) {
  * The engine's store over this object's objects: the note's path is its key, the history keys are themselves, and
  * nothing else is reachable. Each write is recorded for the bucket.
  */
-export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null }) {
+export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null, markdown = null }) {
   const writes = [];
   const deletes = [];
   const keyOf = (asked) => {
@@ -210,6 +211,15 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
     capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: false },
     noteIdAt: async (asked) => (asked === path ? noteId : null),
     async get(asked) {
+      if (asked === path && markdown !== null) {
+        // The read handler already decoded this body. Each engine read still checks the live,
+        // content-derived etag at the same point it would otherwise fetch the bytes.
+        const live = objects.head(key);
+        if (live === null) return null;
+        if (live.etag === markdown.etag && live.size === markdown.size) {
+          return { key: asked, etag: live.etag, size: live.size, text: async () => markdown.text, arrayBuffer: async () => markdown.body.slice().buffer };
+        }
+      }
       const stored = objects.get(keyOf(asked));
       if (stored === null) {
         // Older saved versions live in the bucket alone once pruned here (`workspaceRouting.js`): the gateway asks it.
@@ -352,6 +362,9 @@ async function serveInObject(store, fields, run) {
       // A save that posts in a memo, or turns one on or off, as someone who may not: refused, and nothing is flushed.
       const refused = memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer });
       if (refused !== null) return timed({ served: true, error: refused, writes: [], deletes: [] });
+      // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
+      const seatRefused = seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer });
+      if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
       if (held.flush(store.transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);

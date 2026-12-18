@@ -71,11 +71,11 @@ test("a branch-triggered or branch-checking-out job with a secret fails, and inh
 
 test("no preview Worker secret comes from a production-only name or one a preview must never hold", () => {
   assert.deepEqual(previewSecretProblems(DEPLOY, secretsOptions), []);
-  const call = "'?AGENT_WORKER_SECRET'";
+  const call = "GATEWAY_SECRET AGENT_WORKER_SECRET";
   for (const name of ["BRAVE_SEARCH_API_KEY", "GOOGLE_MAPS_KEY", "ANTHROPIC_CREDIT_KEY"]) {
     assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, call, `${call} '?${name}'`), secretsOptions), [], name);
-    const env = "          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}";
-    assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, env, `${env}\n          ${name}: \${{ secrets.${name} }}`), secretsOptions), [], name);
+    const env = "          AGENT_WORKER_SECRET: ${{ env.SCOPED_AGENT_WORKER_SECRET }}\n        run: |";
+    assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, env, `          ${name}: \${{ secrets.${name} }}\n${env}`), secretsOptions), [], name);
   }
   // A production-only source under an allowed name is still refused.
   assert.notDeepEqual(previewSecretProblems(sabotage(DEPLOY, call, `${call} 'GATEWAY_SECRET=RESEND_API_KEY'`), secretsOptions), []);

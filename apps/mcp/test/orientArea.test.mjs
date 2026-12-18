@@ -219,7 +219,7 @@ test("orient area lists the area's routines, its bot's budget, the other bots, a
   assert.match(out, /## Budget\nFinance may spend 20% of its weekly usage here; it has said it used 12% \(week of 2026-11-23\)\. 8% is left\./);
   // The routines folder is not a sub-area or a note of the area's own.
   assert.doesNotMatch(out, /routines\/about\.md/);
-  assert.match(out, /Anything for another area or bot: that area.s mail, never your own app.s messages or tasks/);
+  assert.match(out, /Anything for another position or bot: mail to it in `inbox\/mail\/direct`.*never an area.s mail \(areas take no mail\), never your own app.s messages or tasks/);
 
   const held = text(await toolOrient(withBots, "team", RULES, OVERRIDES, { for: "Finance" }));
   assert.match(held, /Waiting for your answer: areas\/finance\/routines\/weekly\/close-the-books\.md/);
@@ -273,6 +273,9 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
     "areas/bots/finance/about.md": { properties: { bot: "claude", holder: "Finance", belongs_to: "@nora", checks_every: "15 min", backup: "Ledger" } },
     "areas/bots/ledger/about.md": { properties: { bot: "claude", holder: "Ledger", belongs_to: "@nora", backup: "Pipeline" } },
     "areas/bots/pipeline/about.md": { properties: { bot: "grok", holder: "Pipeline", belongs_to: "@kim", paused: true } },
+    // Context managed (Dev, 2026-12-13): no check-in cadence; offline only when mail waited unread past its batch and a run.
+    "areas/bots/scout/about.md": { properties: { bot: "claude", holder: "Scout", belongs_to: "@nora", runs_on: "cloudflare", harness: "claude-code" } },
+    "areas/bots/stall/about.md": { properties: { bot: "claude", holder: "Stall", belongs_to: "@nora", runs_on: "cloudflare", harness: "claude-code" } },
   };
   const base = store();
   const cards = Object.keys(props).filter((path) => path.startsWith("areas/bots/"));
@@ -287,8 +290,13 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
       { bot: "finance", at: now - 40 * 60_000 },
       { bot: "ledger", at: now - 46 * 60_000 },
       { bot: "pipeline", at: now - 5 * 24 * 60 * 60_000 },
+      { bot: "scout", at: now - 3 * 60 * 60_000 },
+      { bot: "stall", at: now - 3 * 60 * 60_000 },
     ],
-    inbox: [],
+    inbox: [
+      { bot: "scout", count: 1, asks: 1, unread: 1, unreadSince: now - 10 * 60_000 },
+      { bot: "stall", count: 1, asks: 1, unread: 1, unreadSince: now - 50 * 60_000 },
+    ],
   };
   const withState = {
     ...base,
@@ -304,6 +312,8 @@ test("orient about roster states each bot's card and presence: runtime, cadence,
   assert.match(out, /- Ledger \(@nora's\)[^\n]*; loop, checks every 15 min, backup Pipeline refused \(not @nora's bot\) — offline \(missed 3 checks\), last check-in /);
   assert.match(out, /- Pipeline \(@kim's\)[^\n]*; webhook, woken by its webhook — paused, last check-in /);
   assert.doesNotMatch(out, /^- Pipeline[^\n]*offline/m);
+  assert.match(out, /- Scout \(@nora's\)[^\n]*; Context managed, runs when mail arrives — online, last check-in /);
+  assert.match(out, /- Stall \(@nora's\)[^\n]*; Context managed, runs when mail arrives — offline \(mail unread since [^)]*, no run picked it up\), last check-in /);
 });
 
 // Poke, 2026-11-28: "the orient topic "webhook" does not exist ... A bot looking for webhook help has nowhere to start".
@@ -316,7 +326,9 @@ test("orient about bots is one setup guide for any bot, with the webhook's exact
   const key = "ctxbot_" + "a".repeat(64);
   const { createHmac } = await import("node:crypto");
   assert.equal(await signHook(key, "1700000000", "{}"), createHmac("sha256", key).update("1700000000.{}").digest("hex"));
-  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct", "## Hermes bot", "## Claude Project", "## Antigravity thread"]) assert.ok(out.includes(app), app);
+  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct", "## Hermes bot", "## Antigravity thread"]) assert.ok(out.includes(app), app);
+  // Claude Projects are no longer offered (Dev, 2026-12-12).
+  assert.doesNotMatch(out, /## Claude Project/);
   assert.match(out, /401 or 403: Context reached your receiver and it refused the call/);
   // Sandboxes' curl turns a picture's bytes into text (2026-11-29): the guide sends bots to the Node helper instead.
   assert.match(out, /node scripts\/context-image-upload\.mjs meta <file>/);
@@ -348,4 +360,69 @@ test("orient { area, all: true } through the tool call lists closed threads too"
   assert.deepEqual(asked, [true]);
   assert.match(out, /## Mail threads \(all, as of/);
   assert.match(out, /- t_aaaa Old thing — billy, closed/);
+});
+
+const APPROVAL_DEFAULT = "policies.md";
+const APPROVAL_OVERRIDE = "policies/finance/release.md";
+const approvalMarkdown = (count) => [
+  "---", "area: finance", "decision: release", `bot_approvals: ${count}`,
+  "eligible_positions: [maintainer]", "allow_proposer_vote: false", "escalate_after: 2h", "---",
+].join("\n");
+
+function approvalStore(flag, overrides = {}) {
+  const notes = {
+    [APPROVAL_DEFAULT]: approvalMarkdown(1),
+    [APPROVAL_OVERRIDE]: approvalMarkdown(2),
+    ...overrides,
+  };
+  const reads = [];
+  return {
+    ...store(),
+    env: { CONTEXT_AUTHORITY_PREVIEW: flag },
+    treeEntries: async () => [...ENTRIES, ...Object.keys(notes).filter((key) => notes[key] !== null).map((key) => ({ key }))],
+    get: async (key) => {
+      reads.push(key);
+      assert.ok(notes[key], `unexpected read of ${key}`);
+      return { text: async () => notes[key] };
+    },
+    reads,
+  };
+}
+
+test("approval policy preview is off by default and shows only visible decision overrides when enabled", async () => {
+  const { rules, overrides } = parsePrivacyManifest(MANIFEST.replace("  # none", "  policies.md: team\n  policies/finance/release.md: team"));
+  const orient = (source, area = "areas/finance") => toolOrient(source, "team", rules, overrides, { area });
+  for (const flag of [undefined, "true"]) {
+    const source = approvalStore(flag);
+    assert.doesNotMatch(text(await orient(source)), /Approval policy preview/i);
+    assert.deepEqual(source.reads, []);
+  }
+
+  const source = approvalStore("on");
+  const out = text(await orient(source));
+  assert.match(out, /Approval policy preview/);
+  assert.match(out, /release.*2 bot approvals.*maintainer/);
+  assert.doesNotMatch(out, /release.*1 bot approval/);
+  assert.doesNotMatch(text(await orient(source, "areas/engineering")), /Approval policy preview/);
+});
+
+test("approval policy preview neither reads hidden notes nor substitutes a default for a visible bad override", async () => {
+  const { rules, overrides } = parsePrivacyManifest(MANIFEST.replace("  # none", "  policies.md: team"));
+  const orient = (source, view = { rules, overrides }) => toolOrient(source, "team", view.rules, view.overrides, { area: "areas/finance" });
+  const hidden = approvalStore("on");
+  const absent = approvalStore("on", { [APPROVAL_OVERRIDE]: null });
+  const out = text(await orient(hidden));
+  assert.equal(out, text(await orient(absent)));
+  assert.deepEqual(hidden.reads, [APPROVAL_DEFAULT]);
+  assert.match(out, /release.*default candidate.*1 bot approval/);
+  assert.doesNotMatch(out, /policies\/finance\/release\.md/);
+  const entirelyHidden = approvalStore("on");
+  assert.doesNotMatch(text(await orient(entirelyHidden, { rules: RULES, overrides: OVERRIDES })), /Approval policy preview/);
+  assert.deepEqual(entirelyHidden.reads, []);
+
+  const bothVisible = parsePrivacyManifest(MANIFEST.replace("  # none", "  policies.md: team\n  policies/finance/release.md: team"));
+  const invalid = approvalStore("on", { [APPROVAL_OVERRIDE]: approvalMarkdown(2).replace("decision: release", "decision: spend") });
+  const bad = text(await orient(invalid, bothVisible));
+  assert.match(bad, /release.*unavailable/);
+  assert.doesNotMatch(bad, /1 bot approval|default candidate|^- spend.*approval/m);
 });

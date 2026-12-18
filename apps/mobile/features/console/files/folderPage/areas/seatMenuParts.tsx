@@ -1,7 +1,7 @@
 /**
- * What the seat menu says, shared by the popover (`SeatMenu.web.tsx`) and the
- * sheet (`SeatMenu.tsx`): a head naming the area and who holds it, how to
- * reach the holder and the delegate, then the actions, each with its icon.
+ * What the seat menu says (`SeatMenu.tsx`, on the shared `Menu`): a head naming
+ * the area and who holds it, and how to reach the holder and the delegate. The
+ * actions are the model's `items`, drawn by `Menu`.
  *
  * The approved prototype draws it this way (the owner, 2026-11-23: "do these
  * 2 things look alike?" of a plain four-line menu). How to reach whoever holds
@@ -192,44 +192,6 @@ export function SeatMenuHead({ model, onCopy, touch }: { model: SeatMenuModel; o
   );
 }
 
-/** One action, as the prototype draws it (`.st-menu .mi`): a 16px icon slot, then the label in the text color. */
-export function SeatMenuRow({
-  item,
-  touch,
-  focused,
-  onActivate,
-  onHover,
-}: {
-  item: MenuItem<SeatMenuId>;
-  touch: boolean;
-  focused: boolean;
-  onActivate: () => void;
-  onHover: () => void;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      role="menuitem"
-      accessibilityLabel={item.label}
-      testID={`menu-item-${item.id}`}
-      onPress={onActivate}
-      onHoverIn={onHover}
-      style={(state) => [styles.row, touch && styles.rowTouch, (focused || (state as { hovered?: boolean }).hovered === true) && styles.rowLit]}
-    >
-      <View style={styles.rowIcon}>{item.leading}</View>
-      <Text variant={touch ? "treeTouch" : "tree"} numberOfLines={1} testID={`menu-label-${item.id}`} style={[styles.rowLabel, touch && styles.rowLabelTouch]}>
-        {item.label}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** `.st-menu .sep`. */
-export function SeatMenuSeparator() {
-  const styles = useThemedStyles(makeStyles);
-  return <View style={styles.sep} />;
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // `.mh`: padding 6 8 8, gap 10, a 1px rule and 4 under it.
@@ -265,12 +227,4 @@ const makeStyles = (colors: Colors) =>
     // The Tex mark: a "#" in a 16px ring.
     texRing: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
     texMark: { fontWeight: "700", lineHeight: 14 },
-    // `.mi`: 32 high, padding 0 8, gap 10, radius 6; 48 and 16px on a phone.
-    row: { flexDirection: "row", alignItems: "center", gap: 10, height: 32, paddingHorizontal: space.x2, borderRadius: radii.sm },
-    rowTouch: { height: 48 },
-    rowLit: { backgroundColor: colors.chipFill },
-    rowIcon: { width: 16, alignItems: "center", justifyContent: "center" },
-    rowLabel: { flex: 1, minWidth: 0, color: colors.text },
-    rowLabelTouch: { fontSize: touchType.ui },
-    sep: { height: 1, backgroundColor: colors.line, marginVertical: space.x1 },
   });

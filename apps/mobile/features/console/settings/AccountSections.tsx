@@ -2,7 +2,8 @@ import { NotificationSettings } from "../../notifications/NotificationSettings";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card, Row, Grow } from "../../design/components/Card";
+import { Row, Grow } from "../../design/components/Card";
+import { PageTitle } from "../../design/components/PageTitle";
 import { TextLink } from "../../design/components/TextLink";
 import { useCopy } from "../../design/useCopy";
 import { Text } from "../../design/components/Text";
@@ -20,6 +21,7 @@ import { MachinesCard } from "./panels/MachinesCard";
 import { AppVersionCard } from "./panels/AppVersionCard";
 import { BlockedPeopleCard } from "./panels/BlockedPeopleCard";
 import { SignInEmailsCard } from "./panels/SignInEmailsCard";
+import { GoogleSignInCard } from "./panels/GoogleSignInCard";
 import { AccountSafetyCard } from "./panels/AccountSafetyCard";
 import { ProviderConnectionsCard } from "./panels/ProviderConnectionsCard";
 import { PhoneCard } from "./panels/PhoneCard";
@@ -95,9 +97,9 @@ export function AccountSection({
   if (section === "texApps") {
     return (
       <View>
-        <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+        <PageTitle level={2} style={styles.head}>
           {settingsSectionLabel("texApps")}
-        </Text>
+        </PageTitle>
         <Text variant="paneSub" style={styles.sub}>
           Tex reads and acts in these as you. Anything it posts or changes waits for your yes.
         </Text>
@@ -116,14 +118,14 @@ export function AccountSection({
     const invitations = data.invitations ?? [];
     return (
       <View>
-        <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+        <PageTitle level={2} style={styles.head}>
           {settingsSectionLabel("invitations")}
-        </Text>
+        </PageTitle>
         <Text variant="paneSub" style={styles.sub}>
           Places you have been asked to join. Accepting one adds it to everything this
           address reaches — the same connection, with the access you were granted there.
         </Text>
-        <Card>
+        <View>
           {invitations.length === 0 ? (
             <Row>
               <Grow>
@@ -157,7 +159,7 @@ export function AccountSection({
               />
             </Row>
           ))}
-        </Card>
+        </View>
       </View>
     );
   }
@@ -168,9 +170,9 @@ export function AccountSection({
   */
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("profile")}
-      </Text>
+      </PageTitle>
       <Text variant="paneSub" style={styles.sub}>
         You, across every workspace.
       </Text>
@@ -181,7 +183,7 @@ export function AccountSection({
       {/* Their own name on the account, full name included; Tex changes it by text too (Dev2, 2026-11-25). */}
       <YourNameField />
 
-      <Card style={styles.spaced}>
+      <View style={styles.spaced}>
         {/* A username can be changed twice, and the old one stays theirs (Dev2, 2026-11-22). Not in the demo. */}
         {owned && personal !== undefined && !data.demo ? (
           <UsernameRows username={personal.slug} onRenamed={onSwitchContext} startEditing={changeUsername} />
@@ -246,7 +248,7 @@ export function AccountSection({
             />
           )}
         </Row>
-      </Card>
+      </View>
       <Text variant="foot" style={styles.foot}>
         Only a personal workspace has an address mail can be sent to. A shared one has
         none at all.
@@ -258,6 +260,8 @@ export function AccountSection({
       <View style={styles.spaced}>
         <SignInEmailsCard />
       </View>
+      {/* The Google account this one signs in with, when the one sign-in attached one (step 3). */}
+      <GoogleSignInCard />
       {/* The phone, which changes only after an emailed code (Dev2, 2026-10-12). */}
       <View style={styles.spaced}>
         <PhoneCard />
@@ -348,7 +352,7 @@ export function ConnectedAppsCard({
         </View>
       ) : null}
 
-      <Card>
+      <View>
         {groups.length === 0 ? (
           <Row>
             <Grow>
@@ -362,7 +366,7 @@ export function ConnectedAppsCard({
         {groups.map((group, index) => (
           <ClientGroupRow key={group.name} group={group} divided={index > 0} />
         ))}
-      </Card>
+      </View>
 
       <Text variant="foot" style={styles.address}>
         {"Your address for any other app: "}

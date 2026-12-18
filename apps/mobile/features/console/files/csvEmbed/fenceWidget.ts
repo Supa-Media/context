@@ -121,3 +121,54 @@ export class CsvFenceWidget extends WidgetType {
     return button;
   }
 }
+
+/**
+ * Under a csv block showing its Markdown: the same caption, with "Show table" where "Show source" was. The way
+ * back is one press, as the way in is (Dev's approved mock, 2026-12-11, screen 6); moving the caret out of the
+ * fence still works too.
+ */
+export class CsvShowTableWidget extends WidgetType {
+  constructor(private readonly fence: CsvFence) {
+    super();
+  }
+
+  eq(other: CsvShowTableWidget): boolean {
+    return other.fence.body === this.fence.body && other.fence.to === this.fence.to;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const root = el("div", "cm-lp-csv cm-lp-csv-fence cm-lp-csv-back");
+    const caption = el("div", "cm-lp-csv-cap");
+    const preview = csvPreview(this.fence.body, 0);
+    const count = csvCount(preview.rowCount, preview.rowCount);
+    const button = el("button", "cm-lp-csv-open cm-lp-csv-source", "Show table");
+    button.type = "button";
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      const end = this.fence.to;
+      const doc = view.state.doc;
+      // Past the fence, onto the line after it: a caret at its last character is still in it.
+      if (end >= doc.length) {
+        view.dispatch({ changes: { from: end, insert: "\n" }, selection: { anchor: end + 1 } });
+      } else {
+        view.dispatch({ selection: { anchor: end + 1 } });
+      }
+      view.focus();
+    });
+    caption.append(
+      icon("table"),
+      el("span", "cm-lp-csv-path", CSV_FENCE_LABEL),
+      el("span", "cm-lp-csv-count cm-lp-csv-wide", `· ${count.wide}`),
+      el("span", "cm-lp-csv-count cm-lp-csv-narrow", `· ${count.narrow}`),
+      button,
+    );
+    root.append(caption);
+    return root;
+  }
+
+  ignoreEvent(event: Event): boolean {
+    const target = event.target as Element | null;
+    return target?.closest?.(".cm-lp-csv-open") != null;
+  }
+}

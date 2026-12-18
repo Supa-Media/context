@@ -184,20 +184,17 @@ describe("what the reader sees", () => {
    * would be uneditable.
    */
   /**
-   * THE `>` GOES TOO, WHICH IS WHAT THIS FILE'S OWN RULE FORBIDS EVERYWHERE
-   * ELSE.
-   *
-   * `HIDDEN_MARKS` is emphatic that `QuoteMark` must never be hidden — "a
-   * blockquote with its `>` removed reflows into the paragraph above it and the
-   * reader cannot see the quote at all". Right for a quote, wrong for a
-   * callout: the box says the same thing the `>` was saying, Obsidian hides
-   * them for that reason, and leaving them in was the last visible difference
-   * from the screenshot this work came from.
+   * THE `>` GOES TOO, FOR A CALLOUT AND FOR A PLAIN QUOTE. The box and the bar
+   * each say that it is a quote, so the marker is redundant under the caret's
+   * reveal rule: it comes back on the line the caret is on.
    */
-  test("a callout hides its quote marks; a quote keeps every one of them", () => {
+  test("a callout and a plain quote hide their quote marks off the caret's line", () => {
     expect(visible("> [!note] Titled\n> body\n")).toBe("Titled\nbody\n");
     expect(visible("> an ordinary quote\n> over two lines\n")).toBe(
-      "> an ordinary quote\n> over two lines\n",
+      "an ordinary quote\nover two lines\n",
+    );
+    expect(visible("> an ordinary quote\n> over two lines\n", 0)).toBe(
+      "> an ordinary quote\nover two lines\n",
     );
   });
 
@@ -216,6 +213,26 @@ describe("what the reader sees", () => {
 
   test("the marker comes back when the caret is in it", () => {
     expect(visible("> [!warning] Mind the gap\n", 5)).toContain("[!warning]");
+  });
+});
+
+describe("a plain quote is a bar", () => {
+  test("every line of a quote carries the bar, and nothing after it does", () => {
+    const state = stateFor("> one\n> two\n\nafter", 100);
+    expect(lineClasses(state, state.doc.line(1).from)).toContain("cm-lp-quote-line");
+    expect(lineClasses(state, state.doc.line(2).from)).toContain("cm-lp-quote-line");
+    expect(lineClasses(state, state.doc.line(4).from)).not.toContain("cm-lp-quote-line");
+  });
+
+  test("a callout's lines never take the quote bar", () => {
+    const state = stateFor("> [!note] Titled\n> body\n", 100);
+    expect(lineClasses(state, state.doc.line(1).from)).not.toContain("cm-lp-quote-line");
+    expect(lineClasses(state, state.doc.line(2).from)).not.toContain("cm-lp-quote-line");
+  });
+
+  test("the caret's line keeps its marker, and only that line", () => {
+    expect(visible("> one\n> two\n", 0)).toBe("> one\ntwo\n");
+    expect(visible("> one\n> two\n", 8)).toBe("one\n> two\n");
   });
 });
 

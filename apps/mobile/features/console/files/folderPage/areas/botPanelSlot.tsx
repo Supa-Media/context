@@ -5,8 +5,12 @@
 
 import { useSyncExternalStore } from "react";
 import { AnyBotPanel, type AnyBotPanelProps } from "./LiveBotPanel";
+import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
+import { AnyEnvironmentPanel, type EnvironmentNotes, type EnvironmentPanelProps } from "./EnvironmentPanel";
 
-type Held = Omit<AnyBotPanelProps, "width"> | null;
+/** A bot's panel, or Add a bot or an environment in the same panel (the bot runner flag). */
+export type EnvironmentHeld = Omit<EnvironmentPanelProps, "width" | "notes"> & { workspaceId?: string; fallback: EnvironmentNotes };
+type Held = Omit<AnyBotPanelProps, "width"> | { readonly add: Omit<AddBotPanelProps, "width"> } | { readonly env: EnvironmentHeld } | null;
 
 export function panelSlot() {
   let current: Held = null;
@@ -26,5 +30,7 @@ export function panelSlot() {
 
 export function PanelSlotView({ slot, width }: { slot: ReturnType<typeof panelSlot>; width: number }) {
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
-  return props === null ? null : <AnyBotPanel {...props} width={width} />;
+  if (props === null) return null;
+  if ("env" in props) return <AnyEnvironmentPanel {...props.env} width={width} />;
+  return "add" in props ? <AddBotPanel {...props.add} width={width} /> : <AnyBotPanel {...props} width={width} />;
 }

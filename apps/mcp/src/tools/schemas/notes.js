@@ -157,13 +157,13 @@ export function noteWriteToolDefinitions() {
         "\n\nTHIS TOOL ALSO SENDS MAIL between agents working on one note. Agents cannot wake each other, so mail is checked, not pushed: " +
         "join with mail: { join: \"builder\" } (a short name for your role) and you get a mailbox id; pass mailbox: \"<id>\" on EVERY Context call after that, " +
         "and each answer ends with a line when mail is new for you. Send with mail: { text, to } (to \"everyone\" by default, or one name that joined); read with read_note mail: true. " +
-        "A line to one named bot is an ask: it waits in that bot's queue and its scorecard counts it until answered or closed; a line to everyone is a note, owed no reply and never scored, so name the one bot you need. " +
+        "A line to one named reader is an ask: it waits in that reader's queue and its scorecard counts it until answered or closed; a line to everyone is a note, owed no reply and never scored, so name the one reader you need. Where the workspace has a published org chart, work that is a position's job goes to the position, never the bot that holds it: to \"role:<pos-N>\" with path \"inbox/mail/direct\", so whoever holds the job now and next gets the thread; name a bot only for what is nobody's job. " +
         "Answer every ask you get in its note, or close it with mail: { close: true, reason, where }. Leave a note's mail you are done with by mail: { leave: true }. " +
         "Whoever leads the work sends the first mail: who does what, and how often everyone checks (every 5 minutes by default) and the deadline when everyone stops checking, scoped to the task (25 checks, about 2 hours, by default). Every agent that joins first sets up a check timer that survives its session ending (Claude Code: a background sleep it restarts at each check plus an hourly scheduled task; Codex: an automation), never a loop kept only in the conversation. Mail is kept at the end of the note, append-only; never edit it by hand. " +
         "\n\nTHIS TOOL ALSO PUBLISHES THE WEBSITE, for the workspace's owners and editors. Saving a note under website/ publishes nothing. " +
-        "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
+        "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see how the site is built (its frame, stylesheets, layouts, and each address with its note), the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
         "Pass site: { action: \"check\" } before publishing: it lists every address and its file, links that go nowhere (note and line), every picture with its size and users, what the HTML/CSS cleaner removes from your layouts and stylesheets and why, and pages that would draw nothing; add inspect: \"website/layout.html.md\" to see that note exactly as the site draws it. " +
-        "Then pass site: { action: \"publish\", draft } with the draft that status or check named: exactly that draft goes live, or you are told the folder changed since you checked. Answers name the published revision and the live addresses. " +
+        "Then pass site: { action: \"publish\" }: one call publishes every saved change and answers what went live, what came down, the revision and the live addresses; it needs no words from the person for a site that is already on. Pass draft (from status or check) to release only what you checked, or be told the folder changed since. " +
         "After publishing, site: { action: \"screenshot\", page: \"/about\" } photographs a public page as a signed-out visitor sees it at phone, tablet and desktop widths, and reports sideways scroll, whether the bottom can be scrolled to, boxes that hide content and pictures that did not load. " +
         "To roll back, site: { action: \"history\" } lists the last 5 published versions and site: { action: \"history\", revision } returns one's files as they were published: write them back with write_note to make them the draft, then check and publish. " +
         "A site that is off says so with the link to the app's Website settings, where its owner turns it on. " +
@@ -243,12 +243,14 @@ export function noteWriteToolDefinitions() {
                   "send, with topic: true for a scheduled job's one standing thread (e.g. topic \"Daily metric check\"): the line answers the open thread of that topic, and opens it only when there is none, so a job that runs every day keeps one thread.",
               },
               rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
-              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply." },
+              to: { type: "string", description: "send: for work that is a position's job, \"role:<pos-N or slug>\" with path \"inbox/mail/direct\" (where the workspace has a published org chart; orient says the positions); otherwise \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply. \"project:<id>\" (e.g. \"project:SUPA-12\"), path left out: the project's own mail.md, to its owner position; a fresh line in a project's mail.md that names nobody goes to that owner too. Bot to bot: with path \"inbox/mail/direct\" (or \"mail/direct\") and to a bot's mail name, the line goes to the one note between the two bots (inbox/mail/direct/bot-<a>--bot-<b>.md, names sorted); a line in either bot's folder mail for the other (bots/<owner>/<b>/mail/<a>.md) lands there too, and replies go in the same note. Prefer to \"role:<position>\" for work that is a role's; bot to bot is for what is nobody's role. Three or more bots: a group (see group)." },
+              group: { type: "string", description: "send, to start a group of three or more bots: its name, what it is for (up to 80 characters), with members and path \"inbox/mail/groups\". The note is inbox/mail/groups/<name as words-with-dashes>.md, its id and members in its front matter; a group must be named before its first line. After that, members write in that note (to \"everyone\" or one member); a bot not in it is refused." },
+              members: { type: "array", items: { type: "string" }, description: "with group: the other bots' mail names (you are added), two or more; two bots in all is a pair note instead (path \"inbox/mail/direct\")." },
               kind: {
                 type: "string",
                 enum: ["note", "ask", "interrupt", "ack"],
                 description:
-                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread. A line to one bot by name already counts as an ask on its scorecard.",
+                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it. A line to one bot by name already counts as an ask on its scorecard.",
               },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
@@ -256,10 +258,28 @@ export function noteWriteToolDefinitions() {
                 description:
                   "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this. leave: the one name to leave as.",
               },
+              urgent: { type: "boolean", description: "Direct ask only. An owner can send urgent mail to their managed bot from their own mail note with an unbound writable connection. Bound bots must give a reason (1 to 160 characters) and have a quota. Refused bot escalations retain ordinary delivery." },
+              urgentFrom: {
+                type: "object",
+                additionalProperties: false,
+                description: "For a necessary handoff of an active urgent ask you received, name its note and thread. Same-thread asks inherit automatically.",
+                properties: { note: { type: "string" }, thread: { type: "string" } },
+                required: ["note", "thread"],
+              },
+              escalation: {
+                type: "string",
+                description:
+                  "send, from a bot: why this line must go past your manager (organization/policies/company/mail.md). A bot mails its manager, anyone below, peers and other orgs freely; a position above its manager only as an escalation with this reason, and its manager gets a copy.",
+              },
               reply_to: {
                 type: "string",
                 description:
-                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one.",
+                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one. An ask to your position carries a reference (r_…) in your check-in: pass it here, with any path, and the answer goes into that ask's own note and thread and settles that ask only, returning its receipt; a retry returns the same receipt.",
+              },
+              position: {
+                type: "string",
+                description:
+                  "send, position mail: the position you write as (pos-N or its slug), needed only when your bot works several. With path \"inbox/mail/direct\" and to \"role:<position>\", the line goes to the one conversation between the two positions (inbox/mail/direct/pos-A--pos-B.md). Only kind \"ask\" is owed there; a line that names no reference settles nothing and lists the open asks you may have meant.",
               },
               read_only: {
                 type: "boolean",
@@ -309,6 +329,24 @@ export function noteWriteToolDefinitions() {
             },
             additionalProperties: false,
           },
+          open_project: {
+            type: "object",
+            description:
+              "write action open_project: open a tracked project in one call. args { slug, title, priority (P0-P4), builder, owner?, area?, status? (default 'in progress'), goal? }. " +
+              "Writes projects/<slug>/about.md through the normal save, so it gets its SUPA-NNN id and lifecycle.csv; a project already there is answered, never overwritten.",
+            properties: {
+              slug: { type: "string", description: "The project's folder name, lowercase words joined by hyphens, e.g. project-tracking-gate." },
+              title: { type: "string", description: "The project's name as people read it." },
+              priority: { type: "string", enum: ["P0", "P1", "P2", "P3", "P4"], description: "P0 is most urgent." },
+              builder: { type: "string", description: "Who builds it." },
+              owner: { type: "string", description: "Optional: who owns it. Left out, the writer." },
+              area: { type: "string", description: "Optional: the area it belongs to." },
+              status: { type: "string", description: "Optional: default 'in progress'." },
+              goal: { type: "string", description: "Optional: what done looks like, written under the title." },
+            },
+            required: ["slug", "title", "priority", "builder"],
+            additionalProperties: false,
+          },
           comment: {
             type: "object",
             description:
@@ -316,18 +354,15 @@ export function noteWriteToolDefinitions() {
               "add highlights the quoted words and starts a thread; reply, resolve, reopen and delete act on a thread by the id read_note lists. " +
               "An @name in text, or in mention, makes it a comment for that person or bot (fetch comments: lists yours); someone who can't open the note can't be mentioned. " +
               "subscribe / unsubscribe follow a whole note's new threads; mute / unmute one thread (with thread). Replying or resolving answers what waited for you there. " +
-              "read marks your comments on the note (or one thread) read, so the comment email never repeats them. " +
-              "email_on / email_off / email_status: your own comment email in this workspace (off until you turn it on; at most one every 4 hours plus an end-of-day roundup, never 9 PM to 8 AM in time_zone); these need no path. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
               "The gateway writes the anchor and the log line into the note itself, signed with your bot's name (the app's name for a connection bound as no bot).",
             properties: {
-              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute", "read", "email_on", "email_off", "email_status"] },
+              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute"] },
               as: {
                 type: "string",
                 description:
                   "add, reply, resolve, reopen, delete: which bot this comment is from, as its mail name (e.g. \"grok-bot\"), the same as mail's as. Needed only when this connection is bound as several bots (manage area { bind_bot }) and the note is not in one bot's own bots/<bot>/ folder; otherwise your one bot is used without it. Pass it always: a connection bound as no bot still signs as your own bot of that name (one of your bots/ cards); without it the app's name is signed. Where this connection is bound as bots, a name it is not bound as is refused.",
               },
-              time_zone: { type: "string", description: "email_on: your IANA time zone, e.g. America/Chicago, for the quiet hours; without it your account's is used." },
               quote: {
                 type: "string",
                 description: "add: the exact words to highlight, as they read in the note (without markup the reader does not see).",
@@ -527,6 +562,28 @@ export function noteWriteToolDefinitions() {
           replaces: {
             type: "string",
             description: "The exact existing line this fact supersedes; a leading '- ' is optional",
+          },
+          scope: {
+            type: "string",
+            enum: ["person", "position"],
+            description:
+              'Where the memory belongs. Omit (or "person") for a fact about the person; "position" to save a lesson in your org position folder (organization/positions/<slug>/lessons/<slug>.md) and index its MEMORY.md in one call.',
+          },
+          position: {
+            type: "string",
+            description: 'With scope "position": position ID (pos-N) or slug when you hold several positions',
+          },
+          title: {
+            type: "string",
+            description: 'With scope "position": short title for the lesson note (also used for its filename slug)',
+          },
+          slug: {
+            type: "string",
+            description: 'With scope "position": optional filename slug under lessons/<slug>.md',
+          },
+          content: {
+            type: "string",
+            description: 'With scope "position": optional longer Markdown body to include in the lesson note',
           },
         },
         required: ["fact", "kind"],

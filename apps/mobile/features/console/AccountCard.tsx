@@ -2,12 +2,11 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { PressRow } from "../design/components/Button";
-import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { MARGIN } from "../design/components/popoverPlacement";
 import { radii, space } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { Avatar } from "./AccountBlock";
+import { useThemedStyles, type Colors } from "../design/theme";
+import { HereMark } from "../design/components/HereMark";
 
 /**
  * The card the account button opens: who you are, then the workspaces, then
@@ -34,17 +33,30 @@ export interface AccountCardRow {
   detail?: string;
   /** A workspace's mark, or an icon. */
   leading?: ReactNode;
-  /** A tick at the trailing edge: the workspace you are in. */
+  /**
+   * The workspace you are in: a blue highlighter swipe behind its name, in
+   * place of a tick (guide section 4, "Where you are").
+   */
   checked?: boolean;
   danger?: boolean;
-  /** A dot at the trailing edge: something here is new to you. */
+  /**
+   * Something here is new to you: the name is drawn in bold, with no dot
+   * (guide section 4, "bold names instead of dots").
+   */
   badge?: boolean;
+  /** Quieter words in the workspace group: Shared with me, New workspace (the mock's text2). */
+  muted?: boolean;
   testID: string;
 }
 
 export interface AccountCardSection {
   key: string;
   rows: AccountCardRow[];
+  /**
+   * The quieter group (Settings and the exits): its words are text2, and a
+   * hairline sits above it when another group is above.
+   */
+  quiet?: boolean;
 }
 
 /** The trigger's box in window coordinates, measured when it was pressed. */
@@ -56,7 +68,7 @@ export interface AccountCardAnchor {
 }
 
 /** Never narrower than this, however narrow the sidebar was dragged. */
-export const CARD_MIN_WIDTH = 260;
+export const CARD_MIN_WIDTH = 250;
 /** The gap between the card and the button it came from. */
 const LIFT = 6;
 
@@ -92,23 +104,19 @@ export function cardPlacement(
 
 export function AccountCard({
   anchor,
-  name,
-  detail,
-  initial,
   sections,
   onSelect,
   onDismiss,
+  touch = false,
 }: {
   anchor: AccountCardAnchor;
-  name: string;
-  detail?: string;
-  initial: string;
   sections: AccountCardSection[];
   onSelect: (id: string) => void;
   onDismiss: () => void;
+  /** Opened by a finger (the phone): rows rise to Menu's 44 touch floor. */
+  touch?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const view = useWindowDimensions();
   const box = cardPlacement(anchor, view);
 
@@ -126,58 +134,56 @@ export function AccountCard({
         style={[styles.card, box]}
         testID="account-card"
       >
-        <View style={styles.header}>
-          <Avatar initial={initial} size={36} />
-          <View style={styles.headerText}>
-            <Text variant="rowTitle" numberOfLines={1}>
-              {name}
-            </Text>
-            {detail ? (
-              <Text variant="treeMeta" numberOfLines={1}>
-                {detail}
-              </Text>
-            ) : null}
-          </View>
-        </View>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.sections}>
           {sections
             .filter((section) => section.rows.length > 0)
-            .map((section) => (
-              <View key={section.key} style={styles.section}>
-                {section.rows.map((row) => (
-                  <PressRow
-                    key={row.id}
-                    accessibilityLabel={row.accessibilityLabel ?? row.label}
-                    onPress={() => onSelect(row.id)}
-                    radius={radii.sm}
-                    style={styles.row}
-                    hoverStyle={styles.rowHover}
-                    ariaChecked={row.checked}
-                    testID={row.testID}
-                  >
-                    {row.leading === undefined ? null : (
-                      <View style={styles.leading}>{row.leading}</View>
-                    )}
+            .map((section, index) => (
+              <View key={section.key}>
+                {section.quiet === true && index > 0 ? <View aria-hidden style={styles.rule} /> : null}
+                {section.rows.map((row) => {
+                  const words = (
                     <Text
                       variant="rowTitle"
                       numberOfLines={1}
-                      style={[styles.label, row.danger ? styles.danger : null]}
+                      style={[
+                        styles.label,
+                        section.quiet === true || row.muted === true ? styles.quiet : null,
+                        row.badge === true ? styles.bold : null,
+                        row.danger === true ? styles.danger : null,
+                      ]}
                     >
                       {row.label}
                     </Text>
-                    {row.detail === undefined ? null : (
-                      <Text variant="treeMeta" numberOfLines={1}>
-                        {row.detail}
-                      </Text>
-                    )}
-                    {row.badge ? <View style={styles.badge} aria-hidden testID={`${row.testID}-dot`} /> : null}
-                    {row.checked ? (
-                      <View style={styles.check}>
-                        <Icon name="check" size={14} color={colors.accentText} />
-                      </View>
-                    ) : null}
-                  </PressRow>
-                ))}
+                  );
+                  return (
+                    <PressRow
+                      key={row.id}
+                      accessibilityLabel={row.accessibilityLabel ?? row.label}
+                      onPress={() => onSelect(row.id)}
+                      radius={radii.sm}
+                      style={touch ? [styles.row, styles.rowTouch] : styles.row}
+                      hoverStyle={styles.rowHover}
+                      ariaChecked={row.checked}
+                      testID={row.testID}
+                    >
+                      {row.leading === undefined ? null : (
+                        <View style={styles.leading}>{row.leading}</View>
+                      )}
+                      {row.checked === true ? (
+                        <HereMark seed={row.label} style={styles.current}>
+                          {words}
+                        </HereMark>
+                      ) : (
+                        words
+                      )}
+                      {row.detail === undefined ? null : (
+                        <Text variant="treeMeta" numberOfLines={1} style={styles.detail}>
+                          {row.detail}
+                        </Text>
+                      )}
+                    </PressRow>
+                  );
+                })}
               </View>
             ))}
         </ScrollView>
@@ -189,48 +195,40 @@ export function AccountCard({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     /**
-     * `surface3` with `lineStrong`, the popover's own material, so the card
-     * reads as the same kind of object every other menu here is.
+     * The menu's own surface, with its hairline edge. No inner panels: the
+     * rows sit directly on it and one hairline divides the two groups.
      */
     card: {
       position: "absolute",
-      padding: space.x2,
-      gap: space.x2,
+      padding: 6,
       borderWidth: 1,
       borderColor: colors.lineStrong,
       borderRadius: radii.xl,
-      backgroundColor: colors.surface3,
+      backgroundColor: colors.surface2,
       boxShadow: "0 24px 60px -18px rgba(0,0,0,.9)",
       overflow: "hidden",
     },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x3,
-      paddingHorizontal: space.x2,
-      paddingVertical: space.x2,
-    },
-    headerText: { flex: 1, minWidth: 0, gap: 2 },
     scroll: { flexGrow: 0, flexShrink: 1 },
-    sections: { gap: space.x2 },
-    /** Each group is its own inset panel, Discord's grouping. */
-    section: {
-      padding: space.x1,
-      borderRadius: radii.md,
-      backgroundColor: colors.surface2,
-    },
+    sections: {},
+    rule: { height: 1, backgroundColor: colors.lineStrong, marginVertical: 6, marginHorizontal: space.x1 },
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: space.x3,
-      minHeight: 34,
+      gap: 10,
+      minHeight: 32,
       paddingHorizontal: space.x2,
-      paddingVertical: space.x1,
+      paddingVertical: 6,
     },
-    rowHover: { backgroundColor: colors.surface3 },
-    leading: { width: 18, alignItems: "center", justifyContent: "center" },
-    label: { flexShrink: 1 },
+    /** Menu's touch floor (PR 661): a thumb lands where it aims. */
+    rowTouch: { minHeight: 44 },
+    rowHover: { backgroundColor: colors.surface2 },
+    leading: { width: 20, alignItems: "center", justifyContent: "center" },
+    label: { flexShrink: 1, fontWeight: "400" },
+    quiet: { color: colors.text2 },
+    bold: { fontWeight: "600" },
+    /** The swipe is a touch wider than the word, so it reads as marked. */
+    current: { flexShrink: 1, paddingHorizontal: space.x1, alignSelf: "center" },
     danger: { color: colors.critText },
-    check: { marginLeft: "auto" },
-    badge: { marginLeft: "auto", width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
+    /** "yours", "3 left": at the row's far edge, as the mock has it. */
+    detail: { marginLeft: "auto", paddingLeft: space.x2 },
   });

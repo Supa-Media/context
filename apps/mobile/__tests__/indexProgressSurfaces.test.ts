@@ -573,7 +573,9 @@ describe("A MEMBER SEES NO PERCENTAGE ON ANY SURFACE", () => {
     expect(strip).not.toMatch(/\d+\s*%/);
     // The strip is genuinely rendering — this is not a pass bought by an
     // empty bar.
-    expect(strip).toContain("R2 · example-bucket");
+    // The right of the bar is the workspace's name now, not "R2 · bucket" (the
+    // mock); the storage code is no longer drawn.
+    expect(strip).toContain("@nora");
   });
 });
 

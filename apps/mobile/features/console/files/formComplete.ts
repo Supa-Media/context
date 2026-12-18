@@ -42,6 +42,7 @@ import {
 } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
 import { FORM_FENCE_LANG } from "../../../../mcp/src/forms.js";
+import { FENCE_BLOCKS, fenceStarter } from "./fenceBlocks";
 
 /** One offer: what is shown, what is written, and a word about why. */
 export interface FormChoice {
@@ -55,7 +56,7 @@ export interface FormChoice {
 
 /** Where the caret is, as far as the grammar is concerned. */
 export type FormSpot =
-  | { kind: "fence-info" }
+  | { kind: "fence-info"; close: boolean; marker?: string }
   | { kind: "key" }
   | { kind: "key-value"; key: string }
   | { kind: "field-entry" }
@@ -131,27 +132,14 @@ const VALUES: ReadonlyMap<string, ReadonlyArray<FormChoice>> = new Map([
   ["required", [{ label: "true" }, { label: "false" }]],
 ]);
 
-/**
- * A whole block, offered where a fence's language would go.
- *
- * The one place this file writes more than a word, and the reason is the one
- * the owner named: a person who has never seen a form block cannot autocomplete
- * their way into one key at a time, because they do not know the first key.
- * Typing three backticks and `f` is a thing somebody does by accident on the
- * way to a code block, so it is offered rather than inserted, and what it
- * inserts is a form that parses as it stands.
- */
-const STARTER = `${FORM_FENCE_LANG}
-id: feedback
-responses: feedback-responses.md
-layout: table
-submit: member
-edit_own: true
-show_responses: false
-votes: named
-fields:
-  - { name: summary, type: line, max: 120, required: true }
-  - { name: detail, type: text, max: 2000 }`;
+/*
+  A whole block, offered where a fence's language would go: every block the
+  editor draws, from `fenceBlocks.ts`. The reason this file writes more than a
+  word there is the one the owner named: a person who has never seen a form
+  block cannot autocomplete their way into one key at a time, because they do
+  not know the first key. Typing three backticks is a thing somebody does on
+  the way to a code block, so it is offered rather than inserted.
+*/
 
 /* -------------------------------------------------------------------------- */
 
@@ -163,7 +151,8 @@ function wordBefore(text: string, pattern: RegExp): { word: string; back: number
 }
 
 /**
- * Is the caret inside an open `form` fence, and on which line of its body?
+ * The fence the caret is inside, if any: its language word and its body lines
+ * above the caret.
  *
  * Walks fences in order exactly as `parseFormBlocks` does — the only honest way
  * to know which fence a line closes, and the reason that function scans lines
@@ -171,35 +160,39 @@ function wordBefore(text: string, pattern: RegExp): { word: string; back: number
  * block that happens to *quote* a form block is therefore not inside a form,
  * which is the case a regex gets wrong.
  */
-export function formFenceAt(
-  doc: string,
-  pos: number,
-): { body: string[]; lineInBody: number } | null {
-  const upto = doc.slice(0, pos);
-  const lines = upto.split("\n");
+function openFenceAt(doc: string, pos: number): { lang: string; body: string[]; lineInBody: number } | null {
+  const lines = doc.slice(0, pos).split("\n");
   let fence: string | null = null;
-  let isForm = false;
+  let lang = "";
   let bodyStart = 0;
 
   for (let i = 0; i < lines.length - 1; i++) {
     const line = lines[i];
     if (fence === null) {
-      const opener = /^(\s{0,3})(`{3,}|~{3,})\s*([^\s`~]*)\s*$/.exec(line);
+      // The word may be followed by options, as `html-preview height=160` is.
+      const opener = /^(\s{0,3})(`{3,}|~{3,})\s*([^\s`~]*)(?:\s+[^`]*)?\s*$/.exec(line);
       if (opener !== null) {
         fence = opener[2];
-        isForm = opener[3].toLowerCase() === FORM_FENCE_LANG;
+        lang = opener[3].toLowerCase();
         bodyStart = i + 1;
       }
       continue;
     }
     const closer = /^(\s{0,3})(`{3,}|~{3,})\s*$/.exec(line);
-    if (closer !== null && closer[2][0] === fence[0] && closer[2].length >= fence.length) {
-      fence = null;
-      isForm = false;
-    }
+    if (closer !== null && closer[2][0] === fence[0] && closer[2].length >= fence.length) fence = null;
   }
-  if (fence === null || !isForm) return null;
-  return { body: lines.slice(bodyStart, lines.length - 1), lineInBody: lines.length - 1 - bodyStart };
+  if (fence === null) return null;
+  return { lang, body: lines.slice(bodyStart, lines.length - 1), lineInBody: lines.length - 1 - bodyStart };
+}
+
+/** Is the caret inside an open `form` fence, and on which line of its body? */
+export function formFenceAt(
+  doc: string,
+  pos: number,
+): { body: string[]; lineInBody: number } | null {
+  const open = openFenceAt(doc, pos);
+  if (open === null || open.lang !== FORM_FENCE_LANG) return null;
+  return { body: open.body, lineInBody: open.lineInBody };
 }
 
 /**
@@ -217,11 +210,20 @@ export function formSpotAt(doc: string, pos: number): { spot: FormSpot; back: nu
 
   const inside = formFenceAt(doc, pos);
   if (inside === null) {
-    // Not in a form. The one offer outside one is the block itself, on a fence
-    // that has just been opened and not yet named.
-    const opening = /^(\s{0,3})(`{3,}|~{3,})([a-z]*)$/.exec(before);
+    // Not in a form. The one offer outside one is a block, on a fence that has
+    // just been opened and not yet named; backticks typed inside another fence
+    // are closing it, and offering a block there would turn Enter into one.
+    if (openFenceAt(doc, pos) !== null) return null;
+    const opening = /^(\s{0,3})(`{3,}|~{3,})([a-z-]*)$/.exec(before);
     if (opening === null) return null;
-    return { spot: { kind: "fence-info" }, back: opening[3].length };
+    // A fresh line gets its closing fence too; a line with text after the caret,
+    // or a body right under it, is an existing fence being renamed.
+    const lineEnd = doc.indexOf("\n", pos);
+    const after = lineEnd === -1 ? doc.slice(pos) : doc.slice(pos, lineEnd);
+    const nextEnd = lineEnd === -1 ? -1 : doc.indexOf("\n", lineEnd + 1);
+    const next = lineEnd === -1 ? "" : doc.slice(lineEnd + 1, nextEnd === -1 ? undefined : nextEnd);
+    const close = after.trim() === "" && next.trim() === "";
+    return { spot: { kind: "fence-info", close, marker: opening[2] }, back: opening[3].length };
   }
 
   // Inside a `{ … }` field entry: the braces decide, not the indentation, so a
@@ -260,7 +262,10 @@ export function formSpotAt(doc: string, pos: number): { spot: FormSpot; back: nu
 export function formChoicesFor(spot: FormSpot, body: readonly string[] = []): FormChoice[] {
   switch (spot.kind) {
     case "fence-info":
-      return [{ label: FORM_FENCE_LANG, insert: STARTER, detail: "a form people can fill in" }];
+      return FENCE_BLOCKS.map((block) => {
+        const { insert, caretBack } = fenceStarter(block, spot.close ? (spot.marker ?? "```") : null);
+        return { label: block.lang, insert, caretBack, detail: block.detail };
+      });
     case "key": {
       // A key already written is not offered again — the grammar refuses a
       // repeat with `"x" is set twice`, so offering one is offering an error.

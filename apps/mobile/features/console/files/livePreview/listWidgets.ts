@@ -21,15 +21,18 @@ import { isTicked } from "./lists";
  * room.
  */
 export class BulletWidget extends WidgetType {
-  eq(): boolean {
-    // Every bullet is the same bullet. Returning `true` lets CodeMirror reuse
-    // the DOM across every redraw rather than rebuilding a span per list item
-    // per keystroke.
-    return true;
+  /** `trailingSpace`: the glyph also covers the space after the `-`, drawn as 1ch. */
+  constructor(private readonly trailingSpace: boolean) {
+    super();
+  }
+  eq(other: BulletWidget): boolean {
+    // Every bullet is the same bullet, so the DOM is reused across redraws;
+    // only the trailing space differs, and that is compared too.
+    return other.trailingSpace === this.trailingSpace;
   }
   toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = "cm-lp-bullet";
+    span.className = this.trailingSpace ? "cm-lp-bullet cm-lp-bullet-spaced" : "cm-lp-bullet";
     span.textContent = "\u2022";
     return span;
   }
@@ -73,7 +76,11 @@ export class BulletWidget extends WidgetType {
  * the document would take Tab away from the text.
  */
 export class TaskWidget extends WidgetType {
-  constructor(private readonly checked: boolean) {
+  /** `trailingSpace`: the glyph also covers the space after `[ ]`, drawn as 1ch. */
+  constructor(
+    private readonly checked: boolean,
+    private readonly trailingSpace: boolean,
+  ) {
     super();
   }
   /*
@@ -83,11 +90,13 @@ export class TaskWidget extends WidgetType {
     screen would show an empty box until something else forced a redraw.
   */
   eq(other: TaskWidget): boolean {
-    return other.checked === this.checked;
+    return other.checked === this.checked && other.trailingSpace === this.trailingSpace;
   }
   toDOM(): HTMLElement {
     const span = document.createElement("span");
-    span.className = this.checked ? "cm-lp-task cm-lp-task-on" : "cm-lp-task";
+    const classes = this.checked ? ["cm-lp-task", "cm-lp-task-on"] : ["cm-lp-task"];
+    if (this.trailingSpace) classes.push("cm-lp-task-spaced");
+    span.className = classes.join(" ");
     span.setAttribute("role", "checkbox");
     span.setAttribute("aria-checked", this.checked ? "true" : "false");
     const box = document.createElement("span");

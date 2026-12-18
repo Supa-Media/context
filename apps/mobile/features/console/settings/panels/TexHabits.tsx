@@ -4,7 +4,8 @@ import { useConvex } from "convex/react";
 import type { Id } from "@context/convex/_generated/dataModel";
 
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
+import { PageTitle } from "../../../design/components/PageTitle";
 import { ChoiceGroup, TextField } from "../../../design/components/Input";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
@@ -43,9 +44,9 @@ export function TexHabits({ workspaceId, handle }: { workspaceId: string | null;
   const live = useConvex() !== undefined;
   return (
     <View>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.head}>
+      <PageTitle level={2} style={styles.head}>
         {settingsSectionLabel("texHabits")}
-      </Text>
+      </PageTitle>
       {workspaceId === null || handle === null ? (
         <Text variant="paneSub">These are your own Tex's, set from a workspace of your own, which this account does not have.</Text>
       ) : live ? (
@@ -113,7 +114,7 @@ export function TexHabitsView({
   const toggle = (which: "quiet" | "pings") => setOpen((now) => (now === which ? null : which));
 
   return (
-    <Card testID="tex-habits">
+    <View testID="tex-habits">
       <SwitchRow title="Check-ins" line="Tex texts you at 10, 2 and 6 if something needs you" value={habits.checkins} onChange={(on) => onSet("checkins", on)} id="checkins" />
       <Divider />
       <Row>
@@ -181,7 +182,7 @@ export function TexHabitsView({
           {problem}
         </Text>
       ) : null}
-    </Card>
+    </View>
   );
 }
 

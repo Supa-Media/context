@@ -171,7 +171,7 @@ describe("the Data page with no data folder", () => {
     await settle();
     expect(find("data-page")).not.toBeNull();
     expect(find("data-page-empty")).not.toBeNull();
-    expect(document.body.textContent).toContain("No sources or metrics yet");
+    expect(document.body.textContent).toContain("No data yet");
 
     // The loop regression: each new listings identity used to ask for the data folder again.
     for (let i = 0; i < 5; i += 1) {

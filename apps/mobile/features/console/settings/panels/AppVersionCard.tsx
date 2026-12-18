@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { Button } from "../../../design/components/Button";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -52,7 +52,7 @@ export function AppVersionCard() {
       <Text variant="eyebrow" style={styles.head}>
         This app
       </Text>
-      <Card>
+      <View>
         <Row>
           <Grow>
             <Text variant="rowTitle">Version</Text>
@@ -90,7 +90,7 @@ export function AppVersionCard() {
             />
           )}
         </Row>
-      </Card>
+      </View>
     </View>
   );
 }

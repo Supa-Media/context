@@ -41,7 +41,18 @@ export const STATE_COLUMNS = Object.freeze(["state", "by", "at", "link", "approv
 /** The step a new project starts at. */
 const FIRST_STEP = "brief";
 /** The owner cell a template leaves for the project's owner to fill. */
-const PROJECT_OWNER = /^project owner$/i;
+// Templates opt in explicitly. Never replace an independent reviewer or
+// carry assignments into an approval column. When planning has no builder
+// yet the lead keeps the task until the sheet records the assignment.
+function expandOwner(cell, owner, builder) {
+  const names = String(cell ?? "").split(";").map(name => name.trim());
+  if (!names.some(name => /^project (owner|builder)$/i.test(name))) return cell;
+  return [...new Set(names.map(name => {
+    if (plainName(name) === "project builder") return builder || owner || name;
+    if (plainName(name) === "project owner") return owner || name;
+    return name;
+  }).filter(Boolean))].join("; ");
+}
 /** A backfill pass stops starting projects after this long, and says to call again. */
 export const LIFECYCLE_BUDGET_MS = 20_000;
 
@@ -91,7 +102,7 @@ const plainName = (name) => String(name ?? "").trim().toLowerCase();
  * steps, or a broken sheet). Definition columns are kept as written; the state columns are added where missing and
  * every one emptied; `brief` (else the first step) is `active` and the rest `waiting`.
  */
-export function lifecycleCopy(templateText, { owner = null } = {}) {
+export function lifecycleCopy(templateText, { owner = null, builder = null } = {}) {
   const sheet = parseSheet(templateText);
   if (sheet.tooLarge || sheet.errors.some((error) => error.lossy) || sheet.columns.length === 0) return null;
   const named = (name) => sheet.columns.find((column) => plainName(column.name) === name);
@@ -104,22 +115,30 @@ export function lifecycleCopy(templateText, { owner = null } = {}) {
   for (const name of STATE_COLUMNS) if (named(name) === undefined) columns.push({ name, type: "text" });
   const stateOf = (name) => columns.find((column) => plainName(column.name) === name).name;
   const ownerColumn = named("owner");
+  const waitingOn = named("waiting_on");
+  const type = named("type");
+  const repairer = typeof builder === "string" ? builder.trim() : "";
+  const verification = (row) => type && plainName(row[type.name]) === "verification";
+  if (!named("builder") && repairer && rows.some(verification)) columns.push({ name: "builder", type: "text" });
+  const builderColumn = columns.find((column) => plainName(column.name) === "builder");
   const first = rows.findIndex((row) => plainName(row[id.name]) === FIRST_STEP);
   const active = first < 0 ? 0 : first;
   const filled = typeof owner === "string" && owner.trim() !== "" ? owner.trim() : null;
   const copied = rows.map((row, at) => {
     const next = { ...row };
     for (const name of STATE_COLUMNS) next[stateOf(name)] = "";
+    if (waitingOn) next[waitingOn.name] = "";
+    if (builderColumn) next[builderColumn.name] = verification(row) ? repairer : "";
     next[stateOf("state")] = at === active ? "active" : "waiting";
-    if (ownerColumn !== undefined && filled !== null && PROJECT_OWNER.test(String(row[ownerColumn.name] ?? "").trim())) next[ownerColumn.name] = filled;
+    if (ownerColumn) next[ownerColumn.name] = expandOwner(row[ownerColumn.name], filled, repairer);
     return next;
   });
   return serializeSheet({ columns, rows: copied });
 }
 
 /** A note's owner, as its front matter names it, or null. */
-function ownerIn(properties) {
-  const value = properties?.owner;
+function ownerIn(properties, field = "owner") {
+  const value = properties?.[field];
   const first = Array.isArray(value) ? value.find((each) => typeof each === "string" && each.trim() !== "") : value;
   return typeof first === "string" && first.trim() !== "" ? first.trim() : null;
 }
@@ -157,7 +176,7 @@ export function withOwner(text, owner) {
  *
  * @returns {Promise<{wrote: string} | {skipped: string, path?: string} | null>} null where `path` gets none at all
  */
-export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, roots = DEFAULT_PROJECT_ROOTS } = {}) {
+export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS } = {}) {
   const target = lifecyclePathFor(path, roots);
   if (target === null || typeof store?.put !== "function") return null;
   try {
@@ -183,7 +202,7 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       if (found === null) continue;
       const text = await found.text();
       if (isEncryptedNote(text)) continue;
-      const copy = lifecycleCopy(text, { owner });
+      const copy = lifecycleCopy(text, { owner, builder });
       if (copy !== null) {
         template = copy;
         break;
@@ -239,8 +258,8 @@ export async function fillLifecyclesPage(store, { roots, rules = [], overrides, 
     result.left -= 1;
     const front = await store.get(project.path).catch(() => null);
     const text = front === null ? null : await front.text();
-    const owner = typeof text === "string" && !isEncryptedNote(text) ? ownerIn(noteProperties(text)) : null;
-    const done = await writeLifecycleBeside(store, project.path, { scope: "private", rules, overrides, tier: effectiveVisibility(project.path, rules, overrides), owner, roots });
+    const properties = typeof text === "string" && !isEncryptedNote(text) ? noteProperties(text) : null;
+    const done = await writeLifecycleBeside(store, project.path, { scope: "private", rules, overrides, tier: effectiveVisibility(project.path, rules, overrides), owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots });
     if (done !== null && "wrote" in done) result.written += 1;
     else if (done?.skipped === "exists") result.had += 1;
     else result.skipped += 1;
@@ -316,7 +335,7 @@ export async function newProjectLines(store, path, { scope, rules, overrides, ti
     const properties = noteProperties(content);
     if (!sealed) {
       const roots = await projectRootsOf(store).catch(() => DEFAULT_PROJECT_ROOTS);
-      const line = lifecycleLine(await writeLifecycleBeside(store, path, { scope, rules, overrides, tier, owner: ownerIn(properties), roots }));
+      const line = lifecycleLine(await writeLifecycleBeside(store, path, { scope, rules, overrides, tier, owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots }));
       if (line !== null) lines.push(line);
     }
     const missing = missingFieldsLine(missingFields(properties));
@@ -326,3 +345,6 @@ export async function newProjectLines(store, path, { scope, rules, overrides, ti
   }
   return lines;
 }
+
+// The evidence a lifecycle step needs to move (`lifecycleEvidence.js`), next to where the sheet is made.
+export { lifecycleEvidenceProblem } from "./lifecycleEvidence.js";

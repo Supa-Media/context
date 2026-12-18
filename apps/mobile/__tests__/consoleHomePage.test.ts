@@ -56,12 +56,13 @@ describe("Home's Needs you", () => {
     expect(html).toContain('<span class="meta">0</span>');
   });
 
-  test("a line is the artifact's row: dot, sentence, page name, chevron, wired to the shell's need act", () => {
+  test("a line is the artifact's row: sentence, page name, chevron, wired to the shell's need act, no dot", () => {
     const html = needsPanel(renderHome(data({ needs: [reports] })));
     expect(html).toContain('<span class="meta">1</span>');
     expect(html).toContain(
-      '<button class="need" data-act="need" data-i="0"><span class="dt" style="background:var(--bad)"></span><span class="tx"><b>3 open reports</b>, 2 texted to Tex</span><span class="where hp">Reports</span>',
+      '<button class="need" data-act="need" data-i="0"><span class="tx"><b>3 open reports</b>, 2 texted to Tex</span><span class="where hp">Reports</span>',
     );
+    expect(html).not.toContain('<span class="dt"');
   });
 });
 

@@ -19,10 +19,10 @@
  *
  * ## Menus live inside this modal
  *
- * Every menu is drawn by `ShareMenu`, as a sibling of the card inside this
- * one `Modal`: a popover under its trigger on a pointer layout, a sheet on a
- * phone. The app's `Menu` portals to the page, which a modal paints over on
- * the web, and opens a second native modal on iOS, which is a known problem.
+ * Every menu is the shared `Menu` (UI guide 3-components, "Menu"), opened from
+ * the trigger the person pressed, at that trigger's rect. `Menu` portals to the
+ * page on the web, where a modal can paint over it, and opens its own native
+ * modal on iOS; both are to be checked against this dialog on each platform.
  *
  * ## Nothing here decides authorization
  *
@@ -32,9 +32,14 @@
  * **absent, not disabled**.
  */
 
-import { useCallback, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { useCallback, useState } from "react";
+import { ScrollView, useWindowDimensions, View } from "react-native";
+import { Button } from "../../design/components/Button";
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { Icon } from "../../design/components/Icon";
+import { Menu } from "../../design/components/Menu";
+import { useMenuAnchor } from "../../design/components/menuAnchor";
+import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { densityFor } from "../../app/frame";
@@ -56,10 +61,11 @@ import { addGrant, hasAccounts, hasMembers, peopleOf, type GrantWrite } from "./
 import { domainRow, grantLine, pickOf, reachingOf } from "./shareDialog/grantMode";
 import { GrantRows } from "./shareDialog/GrantRows";
 import { contextHandle } from "../privacy/audience";
-import { ShareMenu, type MenuAnchor, type ShareMenuItem } from "./shareDialog/ShareMenu";
+import type { ShareMenuItem } from "./shareDialog/ShareMenu";
+import type { MenuItem } from "./menuItem";
 import { makeStyles } from "./shareDialog/styles";
 
-type OpenMenu = { id: string; title?: string; items: ShareMenuItem[]; anchor: MenuAnchor | null };
+type OpenMenu = { id: string; title?: string; items: ShareMenuItem[]; anchor: Anchor | null };
 
 export function ShareDialog({
   path,
@@ -117,15 +123,12 @@ export function ShareDialog({
   const [help, setHelp] = useState(false);
 
   /*
-    Open at once, then move under the trigger once it has been measured.
-    `measureInWindow` answers asynchronously on every host, and a menu that
-    waited for it would answer a press a frame late.
+    Open once the trigger has been measured, so the menu is drawn under it and
+    never flashes centred under the top bar first. `measureInWindow` answers
+    asynchronously on every host, within a frame.
   */
   const showMenu: ShowMenu = (spec, measure) => {
-    setMenu({ ...spec, anchor: null });
-    measure((anchor) =>
-      setMenu((current) => (current?.id === spec.id ? { ...current, anchor } : current)),
-    );
+    measure((anchor) => setMenu({ ...spec, anchor }));
   };
 
   /**
@@ -263,197 +266,186 @@ export function ShareDialog({
     onToggleHelp: () => setHelp((open) => !open),
   });
 
+  const copyLink = (
+    <Button
+      label="Copy link"
+      kind="quiet"
+      leading={<Icon name="link" size={16} color={colors.text} />}
+      testID={openLink === undefined ? "share-copy-link" : "share-open-link"}
+      onPress={() => copyAndClose({ kind: openLink === undefined ? "team" : "link", path })}
+    />
+  );
+
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <View style={{ flex: 1 }}>
-        <Pressable
-          style={[
-            styles.scrim,
-            compact ? styles.scrimSheet : { paddingTop: Math.round(view.height * 0.12) },
-          ]}
-          accessibilityLabel="Close"
-          onPress={onClose}
-        >
-          <Pressable
-            style={[styles.card, compact && styles.sheet]}
-            onPress={() => {}}
-            accessibilityLabel={`Share ${raw}`}
-          >
-            {compact ? <View style={styles.handle} aria-hidden /> : null}
-            <ScrollView
-              style={[styles.body, { maxHeight: Math.round(view.height * (compact ? 0.72 : 0.7)) }]}
-              contentContainerStyle={[styles.bodyContent, compact && styles.bodyContentCompact]}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.head}>
-                <Text
-                  role="heading"
-                  aria-level={2}
-                  numberOfLines={1}
-                  style={[styles.title, compact && styles.titleCompact]}
-                >
-                  {`Share “${name}”`}
-                </Text>
-                {more.length === 0 ? null : (
-                  <MoreButton
-                    open={menu?.id === "more"}
-                    onOpen={(measure) =>
-                      showMenu({ id: "more", title: `More for ${name}`, items: more }, measure)
+    <Dialog
+      title={`Share “${name}”`}
+      accessibleName={`Share ${raw}`}
+      onClose={onClose}
+      sheet={compact}
+      testID="share-dialog"
+      headAction={
+        more.length === 0 ? null : (
+          <MoreButton
+            open={menu?.id === "more"}
+            onOpen={(measure) => showMenu({ id: "more", title: `More for ${name}`, items: more }, measure)}
+          />
+        )
+      }
+      overlay={
+        <>
+          {menu === null ? null : (
+            <Menu
+              items={menu.items.map(
+                (item): MenuItem<string> => ({
+                  id: item.id,
+                  label: item.label,
+                  detail: item.detail,
+                  checked: item.checked,
+                  danger: item.danger,
+                  disabled: item.disabled,
+                  separatorBefore: item.separatorBefore,
+                  testID: item.testID ?? `share-menu-${item.id}`,
+                  leading:
+                    item.icon === undefined ? undefined : (
+                      <Icon name={item.icon} size={16} color={item.danger ? colors.crit : colors.muted} />
+                    ),
+                }),
+              )}
+              {...(menu.anchor === null ? {} : { anchor: menu.anchor })}
+              title={menu.title}
+              onSelect={(id) => {
+                const item = menu.items.find((one) => one.id === id);
+                setMenu(null);
+                item?.onPress();
+              }}
+              onDismiss={() => setMenu(null)}
+            />
+          )}
+          {advanced?.overlay}
+        </>
+      }
+    >
+      <ScrollView
+        style={{ maxHeight: Math.round(view.height * (compact ? 0.72 : 0.7)) }}
+        // The sections keep their own space apart, as before the move onto Dialog (the card pads the sides).
+        contentContainerStyle={styles.dialogBodyContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {HandleProbe !== undefined && typed !== null ? <HandleProbe handle={typed} onAnswer={onHandleAnswer} /> : null}
+        <RecipientPicker
+          compact={compact}
+          recipient={recipient}
+          setRecipient={setRecipient}
+          submit={submit}
+          onShare={onShare}
+          onShareWithGroup={onShareWithGroup}
+          // A group made here would replace the note's list with itself; with a list, groups are made in Settings.
+          onCreateGroup={grants === undefined ? onCreateGroup : undefined}
+          groupSlug={groupSlug}
+          access={access}
+          making={making}
+          setMaking={setMaking}
+          makeProblem={makeProblem}
+          setMakeProblem={setMakeProblem}
+          emptyHint={emptyHint}
+          suggestions={suggestions}
+          grant={
+            grants === undefined
+              ? undefined
+              : {
+                  busy: grants.saving,
+                  line: (picked, role) => grantLine(picked, role, handle, context.offersAllUsers === true),
+                  onGrant: (picked, role) => {
+                    const pick = pickOf(picked);
+                    if (pick !== null) write(addGrant(grants.list, pick, role));
+                    // A domain lets its people in as members, so the members' position opens it to them: in the
+                    // pinned workspace that is Members, never All Context users.
+                    else if (picked.kind === "domain" && scope === "private") {
+                      onSetScope?.(scope, context.offersAllUsers === true ? "members" : "team");
                     }
-                  />
-                )}
-              </View>
-
-              {HandleProbe !== undefined && typed !== null ? <HandleProbe handle={typed} onAnswer={onHandleAnswer} /> : null}
-              <RecipientPicker
-                compact={compact}
-                recipient={recipient}
-                setRecipient={setRecipient}
-                submit={submit}
-                onShare={onShare}
-                onShareWithGroup={onShareWithGroup}
-                // A group made here would replace the note's list with itself; with a list, groups are made in Settings.
-                onCreateGroup={grants === undefined ? onCreateGroup : undefined}
-                groupSlug={groupSlug}
-                access={access}
-                making={making}
-                setMaking={setMaking}
-                makeProblem={makeProblem}
-                setMakeProblem={setMakeProblem}
-                emptyHint={emptyHint}
-                suggestions={suggestions}
-                grant={
-                  grants === undefined
-                    ? undefined
-                    : {
-                        busy: grants.saving,
-                        line: (picked, role) => grantLine(picked, role, handle, context.offersAllUsers === true),
-                        onGrant: (picked, role) => {
-                          const pick = pickOf(picked);
-                          if (pick !== null) write(addGrant(grants.list, pick, role));
-                          // A domain lets its people in as members, so the members' position opens it to them: in the
-                          // pinned workspace that is Members, never All Context users.
-                          else if (picked.kind === "domain" && scope === "private") {
-                            onSetScope?.(scope, context.offersAllUsers === true ? "members" : "team");
-                          }
-                        },
-                      }
+                  },
                 }
-              />
+          }
+        />
 
-              <PeopleSection
-                owners={owners}
-                groupRow={grants === undefined ? rows.find((row) => row.role === "group") : undefined}
-                grantRows={
-                  grants === undefined ? undefined : (
-                    <GrantRows
-                      path={path}
-                      grants={grants}
-                      context={context}
-                      compact={compact}
-                      menuId={menu?.id ?? null}
-                      showMenu={showMenu}
-                      onWrite={write}
-                    />
-                  )
-                }
-                groupCount={group?.liveCount}
-                shares={mine}
-                origin={origin}
+        <PeopleSection
+          owners={owners}
+          groupRow={grants === undefined ? rows.find((row) => row.role === "group") : undefined}
+          grantRows={
+            grants === undefined ? undefined : (
+              <GrantRows
+                path={path}
+                grants={grants}
+                context={context}
                 compact={compact}
                 menuId={menu?.id ?? null}
                 showMenu={showMenu}
-                copyAndClose={copyAndClose}
-                onRevoke={onRevoke}
-                onSetPreviewTitle={onSetPreviewTitle}
-                onRemovalRoute={onRemovalRoute}
+                onWrite={write}
               />
+            )
+          }
+          groupCount={group?.liveCount}
+          shares={mine}
+          origin={origin}
+          compact={compact}
+          menuId={menu?.id ?? null}
+          showMenu={showMenu}
+          copyAndClose={copyAndClose}
+          onRevoke={onRevoke}
+          onSetPreviewTitle={onSetPreviewTitle}
+          onRemovalRoute={onRemovalRoute}
+        />
 
-              {shown === undefined ? (
-                linkOptions
-              ) : (
-                <GeneralAccess
-                  path={path}
-                  name={name}
-                  access={shown}
-                  scope={scope}
-                  entryKind={entryKind}
-                  context={context}
-                  compact={compact}
-                  memberRows={rows.filter((row) => row.role !== "owner" && row.role !== "group")}
-                  people={people}
-                  confirming={confirming}
-                  setConfirming={setConfirming}
-                  menuId={menu?.id ?? null}
-                  showMenu={showMenu}
-                  onSetScope={onSetScope}
-                  onRemovalRoute={onRemovalRoute}
-                  membersWritable={grants !== undefined}
-                >
-                  {linkOptions}
-                </GeneralAccess>
-              )}
-
-              {help ? <HowSharingWorks entryKind={entryKind} compact={compact} /> : null}
-            </ScrollView>
-
-            {problem === null ? null : (
-              <Text variant="meta" style={styles.problem} testID="share-copy-problem" selectable>
-                {problem}
-              </Text>
-            )}
-
-            {confirming !== null ? (
-              <View style={{ height: compact ? 34 : 16 }} />
-            ) : (
-              <View style={[styles.foot, compact && styles.footCompact]}>
-                {footExtra}
-                {/*
-                  One Copy link, and it copies the link that works for whoever
-                  it is sent to: the public link when there is one, the
-                  workspace link otherwise. The old sheet had a Copy link per
-                  kind of link, and the one within reach of somebody who had
-                  just gone public copied the one that showed their reader
-                  nothing.
-                */}
-                <Pressable
-                  accessibilityLabel="Copy link"
-                  testID={openLink === undefined ? "share-copy-link" : "share-open-link"}
-                  style={[styles.footButton, compact && styles.footButtonCompact]}
-                  onPress={() => copyAndClose({ kind: openLink === undefined ? "team" : "link", path })}
-                >
-                  <Icon name="link" size={16} color={colors.text} />
-                  <Text style={[styles.footLabel, compact && styles.footLabelCompact]}>Copy link</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="Done"
-                  role="button"
-                  testID="share-done"
-                  style={[styles.footButton, styles.footPrimary, compact && styles.footButtonCompact]}
-                  onPress={onClose}
-                >
-                  <Text style={[styles.footLabel, styles.footPrimaryLabel, compact && styles.footLabelCompact]}>
-                    Done
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </Pressable>
-        </Pressable>
-
-        {menu === null ? null : (
-          <ShareMenu
-            items={menu.items}
-            anchor={menu.anchor}
+        {shown === undefined ? (
+          linkOptions
+        ) : (
+          <GeneralAccess
+            path={path}
+            name={name}
+            access={shown}
+            scope={scope}
+            entryKind={entryKind}
+            context={context}
             compact={compact}
-            title={menu.title}
-            testID={`share-menu-${menu.id}`}
-            onClose={() => setMenu(null)}
-          />
+            memberRows={rows.filter((row) => row.role !== "owner" && row.role !== "group")}
+            people={people}
+            confirming={confirming}
+            setConfirming={setConfirming}
+            menuId={menu?.id ?? null}
+            showMenu={showMenu}
+            onSetScope={onSetScope}
+            onRemovalRoute={onRemovalRoute}
+            membersWritable={grants !== undefined}
+          >
+            {linkOptions}
+          </GeneralAccess>
         )}
-        {advanced?.overlay}
-      </View>
-    </Modal>
+
+        {help ? <HowSharingWorks entryKind={entryKind} compact={compact} /> : null}
+
+        {problem === null ? null : (
+          <Text variant="meta" style={styles.problem} testID="share-copy-problem" selectable>
+            {problem}
+          </Text>
+        )}
+      </ScrollView>
+
+      {confirming !== null ? null : (
+        <DialogActions>
+          {footExtra}
+          {/*
+            One Copy link, and it copies the link that works for whoever
+            it is sent to: the public link when there is one, the
+            workspace link otherwise. The old sheet had a Copy link per
+            kind of link, and the one within reach of somebody who had
+            just gone public copied the one that showed their reader
+            nothing.
+          */}
+          {copyLink}
+          <Button label="Done" kind="primary" onPress={onClose} testID="share-done" />
+        </DialogActions>
+      )}
+    </Dialog>
   );
 }
 
@@ -462,26 +454,22 @@ function MoreButton({
   onOpen,
 }: {
   open: boolean;
-  onOpen: (measure: (done: (anchor: MenuAnchor) => void) => void) => void;
+  onOpen: (measure: (done: (anchor: Anchor) => void) => void) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const ref = useRef<View>(null);
+  const trigger = useMenuAnchor();
+  // The shared Button takes no ref of its own, so the wrapper is what the menu opens from.
   return (
-    <Pressable
-      ref={ref}
-      accessibilityLabel="More sharing options"
-      aria-haspopup="menu"
-      aria-expanded={open}
-      testID="share-more"
-      style={[styles.iconButton, open && styles.iconButtonOn]}
-      onPress={() =>
-        onOpen((done) =>
-          ref.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height })),
-        )
-      }
-    >
-      <Icon name="more" size={18} color={colors.muted} />
-    </Pressable>
+    <View ref={trigger.ref} collapsable={false}>
+      <Button
+        kind="icon"
+        size="sm"
+        label="More sharing options"
+        testID="share-more"
+        hasPopup="menu"
+        expanded={open}
+        icon={({ size, color }) => <Icon name="more" size={size} color={color} />}
+        onPress={() => onOpen(trigger.measure)}
+      />
+    </View>
   );
 }

@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { clearScheduledMeetings, setScheduledMeetings } from "../meetings/scheduled";
 import { useWindowDimensions } from "react-native";
 import { AppFrame, FrameIconButton, useFrame } from "../app/AppFrame";
 import { AccountBlock } from "../console/AccountBlock";
 import { atName } from "../console/format";
 import { ConsoleBottomBar } from "../console/ConsoleBottomBar";
 import { useMapRoute } from "../console/map/live/MapRouteContext";
+import { TrashRouteProvider, type TrashRoute } from "../console/trash/TrashRouteContext";
 import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
@@ -12,16 +14,13 @@ import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
 import { TabStrip } from "../console/files/TabStrip";
 import type { TabsState } from "../console/files/tabs";
-import { statusSegments } from "../console/files/status";
-import { describeIndexProgress } from "../console/search/fastSearch";
-import { storagePillLabel } from "../console/storage/pill";
-import { StatusBar } from "../design/components/StatusBar";
+import { Status } from "../console/layout/chrome";
 import { BrowsePane } from "../console/panes/BrowsePane";
 import { ContextStrip, CurrentContextPill } from "../console/ContextStrip";
 import { ShareDialog } from "../console/files/ShareDialog";
 import { NavBandProvider } from "../console/NavBand";
-import { CreateButton } from "../console/CreateButton";
 import { AsidePanel } from "../console/aside/AsidePanel";
+import { seedMeetingJoin } from "./MeetingJoinFixture";
 import { meetings } from "../meetings/controller";
 import { fakeGateway } from "../meetings/fakeGateway";
 import { notesOnlyRecorder } from "../meetings/capture";
@@ -115,13 +114,29 @@ export function fixtureTabs(count: number | null): TabsState {
 
 export function AppFrameVisualFixture({
   panel = false,
-  fakeMeeting = panel,
+  meetingsList = false,
+  fakeMeeting = panel && !meetingsList,
   onOpenNote = null,
   shape,
-  resume = null,
   aside: asideOverride,
+  nextMeeting = false,
+  main,
 }: {
   panel?: boolean;
+  /** The window's main area, instead of `BrowsePane`: a whole page (members, the bots list) drawn in the real frame. */
+  main?: ReactNode;
+  /**
+   * `?panel=meetings-list`: the Meetings panel open beside the note on today's
+   * list, with New meeting and Resume at its top, instead of a meeting running.
+   * Seeds the calendar store and the Past list as `MeetingJoinFixture` does.
+   */
+  meetingsList?: boolean;
+  /**
+   * A meeting on the calendar a minute away, so the rail's calendar icon is lit
+   * and the next-up card points at it (meeting bar option A, the owner's pick, Dec 9 2026):
+   * the card drawn in the full window rather than beside an empty page.
+   */
+  nextMeeting?: boolean;
   /**
    * The right panel's contents, instead of `AsidePanel`. For `TexChatFixture`, which
    * needs the Tex tab fed by a fake chat (`AsidePanel` reaches the network itself).
@@ -143,13 +158,15 @@ export function AppFrameVisualFixture({
    * exactly as the artboards draw it.
    */
   shape?: { data?: (data: ConsoleData) => ConsoleData; tabs?: TabsState };
-  /** The `+`'s Resume meeting row, as `console/_layout` builds it. `null` draws none. */
-  resume?: { detail: string; onResume: () => void } | null;
 }) {
   const fixtureData = useE2EFixtureConsoleData();
   const data = shape?.data === undefined ? fixtureData : shape.data(fixtureData);
   const tabs = shape?.tabs ?? TABS;
   useFakeMeeting(fakeMeeting);
+  useEffect(() => {
+    if (meetingsList) seedMeetingJoin("panel-new");
+  }, [meetingsList]);
+  useNextMeeting(nextMeeting);
   const mapOpen = useMapRoute()?.open === true;
   /*
     A context, not the landing route.
@@ -194,6 +211,19 @@ export function AppFrameVisualFixture({
     the failure this file's own header names.
   */
   const phone = densityFor(useWindowDimensions().width) === "compact";
+  /*
+    The console layout hands the sidebar a Trash route (`ConsoleFrame`), so the
+    tree ends on its Trash row; without one this board drew a sidebar the
+    product never shows. Opening it here only marks the row: the page itself
+    has its own fixture.
+  */
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashRoute: TrashRoute = {
+    open: trashOpen,
+    workspaceId: "fixture",
+    openTrash: () => setTrashOpen(true),
+    closeTrash: () => setTrashOpen(false),
+  };
 
   return (
     /*
@@ -210,6 +240,7 @@ export function AppFrameVisualFixture({
       and a board that omitted it could not show the one control the artboard
       leads with.
     */
+    <TrashRouteProvider value={trashRoute}>
     <NavBandProvider
       nodes={{
         contexts: (
@@ -314,6 +345,9 @@ export function AppFrameVisualFixture({
                 onNewWorkspace={() => {}}
                 onOpenMeetings={() => {}}
                 onOpenSettings={() => {}}
+                onInviteFriends={() => {}}
+                inviteDetail="3 left"
+                shared={{ unseen: 0, onOpen: () => {} }}
                 onSignOut={() => {}}
               />
             }
@@ -331,17 +365,7 @@ export function AppFrameVisualFixture({
           the pane above it are.
         */
         status={
-          <StatusBar
-            segments={statusSegments({
-              editor: data.files.editor,
-              conflictCheck: data.files.editor.conflictCheck,
-              storageLabel: storagePillLabel(data.storage),
-              index: describeIndexProgress(data.fastSearch.status),
-              now: Date.now(),
-              sync: data.files.sync,
-            })}
-            testID="console-status"
-          />
+          <Status data={data} />
         }
         /*
           THE REAL SEVEN KEYS, NOT THE WORD "TOOLBAR".
@@ -395,40 +419,25 @@ export function AppFrameVisualFixture({
         */
         aside={
           asideOverride ??
-          (panel ? (
+          (panel || nextMeeting ? (
             <AsidePanel
-              started={1}
+              started={panel ? 1 : null}
               onOpenNote={onOpenNote}
+              {...(meetingsList
+                ? {
+                    onJoin: () => {},
+                    onNewMeeting: () => {},
+                    resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+                  }
+                : nextMeeting
+                  ? { onJoin: () => {} }
+                  : {})}
             />
           ) : undefined)
         }
       >
-        <BrowsePane data={data} />
+        {main ?? <BrowsePane data={data} />}
         {panel ? <OpenAside /> : null}
-        {/*
-          THE CORNER, WHICH THE LAYOUT OWNS AND THIS FIXTURE REPLACES.
-
-          `console/_layout` mounts `CreateButton` inside the frame's editor
-          region — that is what makes it independent of whether a note is open
-          — so a board that left it out would screenshot the one corner of the
-          console that changed, with the control missing. `compact` is passed
-          exactly as the layout passes it: a phone's seven keys already carry
-          both verbs, and the component draws nothing there.
-        */}
-        <CreateButton
-          compact={phone}
-          resume={resume}
-          onNewMeeting={() => {}}
-          onNewNote={() => {}}
-          onNewDrawing={() => {}}
-          onNewSheet={() => {}}
-          onNewFolder={() => {}}
-          /*
-            Offered on this board, because the question it is gated on in the
-            product — does this context have a model key — has no answer here
-            and the row is what a reviewer is looking at.
-          */
-        />
         {sharing ? (
           <ShareDialog
             path="1-projects/context-lc.md"
@@ -464,6 +473,7 @@ export function AppFrameVisualFixture({
         ) : null}
       </AppFrame>
     </NavBandProvider>
+    </TrashRouteProvider>
   );
 }
 
@@ -539,4 +549,27 @@ function useFakeMeeting(active: boolean) {
       meetings.reset();
     };
   }, [active]);
+}
+
+/** A calendar with one meeting a minute away, for `nextMeeting`. Example addresses only. */
+function useNextMeeting(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    setScheduledMeetings({
+      status: "ready",
+      meetings: [
+        {
+          id: "e2e:weekly",
+          title: "Product weekly",
+          startsAt: at(1),
+          endsAt: at(46),
+          attendees: [{ name: "Ada", email: "ada@example.test", self: true, via: "calendar" }],
+          conferenceUrl: "https://meet.google.com/abc-defg-hij",
+        },
+      ],
+      reconnect: [],
+    });
+    return () => clearScheduledMeetings();
+  }, [on]);
 }

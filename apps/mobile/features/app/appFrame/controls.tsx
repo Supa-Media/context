@@ -72,8 +72,8 @@ export function SearchTrigger({ onPress }: { onPress: () => void }) {
  * says it is a control, so the resting state can be nothing at all, and 30 is
  * fine because the *bar* around it is the 44pt band.
  *
- * A phone has no hover and no band. `round` gives it a filled circle with a
- * shadow, at `layout.chromeButton` — which is exactly `minTouchTarget`, and
+ * A phone has no hover and no band. `round` gives it a plain icon at
+ * `layout.chromeButton` with nothing drawn round it — which is exactly `minTouchTarget`, and
  * derived from it rather than typed, because here the visible circle is the
  * whole target and there is no padding around it to make up a shortfall.
  */
@@ -101,7 +101,7 @@ export function FrameIconButton({
     caller rather than staying as a facility nobody uses and the next person has
     to reason about. See `docs/decisions/app-and-console.md`.
   */
-  /** The phone's shape: a filled circle lying over the document. */
+  /** The phone's shape: a plain icon over the document, with no fill or shadow. */
   round?: boolean;
   /**
    * Inside the top bar's trailing capsule: a phone-sized target with no
@@ -143,8 +143,8 @@ export function FrameIconButton({
         // resting state and reads as the control switching off. The circle
         // lights the way it does under a thumb instead — this is reachable on
         // a narrowed desktop browser, which is a real surface here.
-        hovered && (round ? styles.iconButtonPressed : styles.iconButtonHover),
-        (round || grouped) && pressed && styles.iconButtonPressed,
+        hovered && !round && styles.iconButtonHover,
+        (round || grouped) && pressed && styles.iconButtonDim,
         on && { backgroundColor: colors.accentDim },
       ]}
     >

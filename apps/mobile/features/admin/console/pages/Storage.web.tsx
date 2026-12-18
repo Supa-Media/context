@@ -12,8 +12,6 @@ import { LOAD_FAILED, failureLine, type RolloutStatus } from "../../encryption";
 import { confirmBox, esc, kpi, legend, panel, pill } from "../kit";
 import { S, render, setF, toast } from "../state";
 import type { ConsolePage } from "../types";
-import { radii } from "../../../design/tokens/radii";
-import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 type Home = "bucket" | "dual" | "object";
 /** A workspace's newest move. `stale`: running, and its last heartbeat is older than fifteen minutes, longer than any one copy page can run (the run was stopped). */
@@ -45,7 +43,8 @@ const shortDay = (at: number) => {
   const d = new Date(at);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
-const HOME_TONE: Record<Home, string> = { object: "ok", dual: "acc", bucket: "" };
+// Only a move that needs someone gets a mark; a finished one shows none (guide: health only when it needs attention).
+const HOME_TONE: Record<Home, string> = { object: "", dual: "", bucket: "" };
 /** A thrown error's words for a toast: the server's message when it has one, short. */
 const errorWords = (e: unknown) => {
   const data = (e as { data?: { message?: unknown } })?.data;
@@ -99,7 +98,7 @@ const REFUSED: Record<string, string> = {
 function refusedLine(move: LastMove) {
   if (move === null || (move.state !== "refused" && move.state !== "failed")) return "";
   const why = move.state === "failed" ? "the move failed" : (REFUSED[move.reason ?? ""] ?? move.reason ?? "refused");
-  return `<div class="sub" style="color:var(--warn);font-size:${typeScale.meta}px">Last try: ${esc(why)}</div>`;
+  return `<div class="sub">${pill(`Failed: ${why}`, "bad")}</div>`;
 }
 
 const LOADING = '<div class="empty">Loading…</div>';
@@ -108,7 +107,7 @@ const LOADING = '<div class="empty">Loading…</div>';
 function rolloutPill(r: RolloutStatus) {
   switch (r.state) {
     case "running":
-      return pill("Running", "acc");
+      return pill("Running", "ok");
     case "paused":
       return pill("Paused", "warn");
     case "complete":
@@ -125,7 +124,7 @@ function movingPanel(d: StorageData | undefined) {
   const list = report ? report.workspaces.filter((w) => S.f.ws === "all" || w.home === S.f.ws) : [];
   const total = report?.counts.total ?? 0;
   const body = report
-    ? `<div class="share" style="margin-bottom:6px"><i style="width:${pct(report.counts.object, total)}%;background:var(--ok)"></i><i style="width:${pct(report.counts.dual, total)}%;background:var(--c1)"></i><i style="width:${pct(report.counts.bucket, total)}%;background:var(--c6)"></i></div><div class="tbl"><table><tr><th>Workspace</th><th class="hp">Kind</th><th>Home</th><th class="r hp">Notes</th><th class="hp">Switched</th><th></th></tr>${list
+    ? `<div class="share" style="margin-bottom:6px"><i style="width:${pct(report.counts.object, total)}%;background:var(--ok)"></i><i style="width:${pct(report.counts.dual, total)}%;background:var(--muted)"></i><i style="width:${pct(report.counts.bucket, total)}%;background:var(--c6)"></i></div><div class="tbl"><table><tr><th>Workspace</th><th class="hp">Kind</th><th>Home</th><th class="r hp">Notes</th><th class="hp">Switched</th><th></th></tr>${list
         .map((w) => {
           const id = esc(w.workspaceId);
           const move = w.lastMove ?? null;
@@ -135,9 +134,9 @@ function movingPanel(d: StorageData | undefined) {
               : move?.state === "running"
                 ? `<span class="sub">${move.to === "dual" ? "Copying…" : "Switching…"}</span>`
                 : move?.state === "stale"
-                  ? `<div class="sub" style="color:var(--warn);font-size:${typeScale.meta}px">Stopped, try again</div><button class="ghost" data-act="again" data-id="${id}" data-to="${move.to}">Try again</button>`
+                  ? `<div class="sub">${pill("Stopped, try again", "warn")}</div><button class="ghost" data-act="again" data-id="${id}" data-to="${move.to}">Try again</button>`
                   : move?.state === "incomplete"
-                    ? `<div class="sub" style="color:var(--warn);font-size:${typeScale.meta}px">Copied with gaps</div><button class="ghost" data-act="again" data-id="${id}" data-to="dual">Copy again</button>`
+                    ? `<div class="sub">${pill("Copied with gaps", "warn")}</div><button class="ghost" data-act="again" data-id="${id}" data-to="dual">Copy again</button>`
                     : w.home === "dual" && move?.to === "dual" && (move.state === "failed" || move.state === "refused")
                       ? `${refusedLine(move)}<button class="ghost" data-act="again" data-id="${id}" data-to="dual">Copy again</button>`
                     : S.confirm === "mv" + w.workspaceId
@@ -175,13 +174,13 @@ function encryptionPanel(d: StorageData | undefined) {
     ["bad", `Needs attention ${count(c.failed)}`],
   ];
   const sum = c.encrypted + active + c.waiting + c.failed || 1;
-  const bar = `<div class="share"><i style="width:${pct(c.encrypted, sum)}%;background:var(--ok)"></i><i style="width:${pct(active, sum)}%;background:var(--c1)"></i><i style="width:${pct(c.waiting, sum)}%;background:var(--c6)"></i><i style="width:${pct(c.failed, sum)}%;background:var(--bad)"></i></div>`;
+  const bar = `<div class="share"><i style="width:${pct(c.encrypted, sum)}%;background:var(--ok)"></i><i style="width:${pct(active, sum)}%;background:var(--muted)"></i><i style="width:${pct(c.waiting, sum)}%;background:var(--c6)"></i><i style="width:${pct(c.failed, sum)}%;background:var(--bad)"></i></div>`;
   const facts = `<div class="facts"><div><div class="l">Files done</div><div class="v">${count(r.files.done)} of ${count(r.files.total)}</div></div></div>`;
   const failed = r.workspaces
     .filter((w) => w.state === "failed")
     .map(
       (w) =>
-        `<div class="row" style="margin-top:10px;padding:8px;border-radius:${radii.sm}px;background:var(--bad-wash)"><span style="flex:1">@${esc(w.slug)}: ${esc(failureLine(w.errorCode))}</span><button class="ghost" data-act="retry" data-id="${esc(w.workspaceId)}">Retry</button></div>`,
+        `<div class="banner" style="margin-top:10px"><span class="tx">@${esc(w.slug)}: ${pill(failureLine(w.errorCode), "bad")}</span><button class="ghost" data-act="retry" data-id="${esc(w.workspaceId)}">Retry</button></div>`,
     )
     .join("");
   const paused = r.state === "paused";

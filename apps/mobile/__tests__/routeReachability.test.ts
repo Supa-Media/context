@@ -199,7 +199,12 @@ const REGION_DENSITIES: Record<
 };
 
 /** Something a person can press. */
-const PRESSABLE = ["onPress", "href="];
+/**
+ * `<Menu` counts: the shared Menu draws every row as a press target and hands
+ * the pick to `onSelect`, so a control built on it has no `onPress` of its own
+ * (UI guide 3-components, Menu).
+ */
+const PRESSABLE = ["onPress", "href=", "<Menu"];
 /** Something that turns a press into a route. */
 const NAVIGATES = [
   "router.push",
@@ -540,6 +545,8 @@ describe("every route is reachable, or says why not", () => {
       "/connect/[provider]/[token]",
       "/connect/cli",
       "/connect/google",
+      // Clean URLs (SUPA-233 Option A) editor note path, behind the off-by-default `urls.clean-urls` flag.
+      "/console/[slug]/[...note]",
       /*
         Connections, whose last door was "Manage sharing…" on a context's
         right-click menu — a row that answered a per-context question by
@@ -573,6 +580,8 @@ describe("every route is reachable, or says why not", () => {
         `/invite/[token]`: the token is in one email and nowhere else.
       */
       "/join/[token]",
+      // Where Google's sign-in callback lands (sign-in step 3, behind CONTEXT_ONE_SIGNIN); the way in is `/login`.
+      "/login/google",
       // Account-safety links mailed with a one-time token (Dev2, 2026-10-12).
       "/not-me",
       "/note/[...address]",

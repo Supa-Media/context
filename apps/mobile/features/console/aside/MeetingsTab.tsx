@@ -32,6 +32,7 @@ import {
 } from "../../meetings/resume";
 import { useMeetingsSnapshot, useTick } from "../../meetings/useMeetings";
 import { MeetingLists } from "./MeetingLists";
+import { MeetingStarts } from "./MeetingStarts";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { useFieldFont } from "../../design/fieldFont";
 
@@ -79,6 +80,8 @@ export function MeetingsTab({
   onOpenNote,
   onJoin = null,
   pastFrom = null,
+  onNewMeeting = null,
+  resume = null,
 }: {
   /**
    * Open a finished meeting's note in the console, by its href.
@@ -95,7 +98,12 @@ export function MeetingsTab({
    * Past then lists this device's recordings alone.
    */
   pastFrom?: readonly PastWorkspace[] | null;
+  /** Start a meeting, from the top of the list; `null` hides it. */
+  onNewMeeting?: (() => void) | null;
+  /** Carry on a meeting that just stopped (`resumeRowFor`); `null` hides the row. */
+  resume?: { detail: string; onResume: () => void } | null;
 }) {
+  const styles = useThemedStyles(makeStyles);
   const snapshot = useMeetingsSnapshot();
   const live = snapshot.live;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -136,14 +144,14 @@ export function MeetingsTab({
     );
   }
 
+  // New meeting and Resume, at the top of the list only (see `MeetingStarts`).
   return (
-    <MeetingLists
-      records={snapshot.records}
-      onOpenRecord={setOpenId}
-      onOpenNote={onOpenNote}
-      onJoin={onJoin}
-      pastFrom={pastFrom}
-    />
+    <View style={styles.listFrame}>
+      <MeetingStarts onNewMeeting={onNewMeeting} resume={resume} />
+      <View style={styles.listBody}>
+        <MeetingLists records={snapshot.records} onOpenRecord={setOpenId} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} />
+      </View>
+    </View>
   );
 }
 
@@ -218,20 +226,18 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
             <LiveMeters live={!paused && !ending} bare testID="aside-live-level" />
             <View style={styles.grow} />
             {arming ? (
-              <Pressable
+              <Button
+                kind="primary"
+                tone="danger"
+                size="sm"
+                label="Discard for good"
                 onPress={() => {
                   setArming(false);
                   void meetings.discard(id);
                 }}
-                role="button"
-                accessibilityLabel="Discard for good"
-                style={styles.discardArmed}
+                style={{ alignSelf: "center" }}
                 testID="aside-meeting-discard-confirm"
-              >
-                <Text variant="mini" style={styles.discardArmedLabel}>
-                  Discard for good
-                </Text>
-              </Pressable>
+              />
             ) : (
               /*
                 The only control in the product that destroys a recording, so
@@ -574,6 +580,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
                 ? () => void meetings.retryFinalize(record.session.id)
                 : () => void meetings.retry(record.session.id)
             }
+            style={{ alignSelf: "center" }}
             testID="aside-meeting-retry"
           />
         )}
@@ -581,6 +588,7 @@ function Stranded({ record }: { record: MeetingRecord }) {
           label="Copy note"
           variant="dialog"
           onPress={copy}
+          style={{ alignSelf: "center" }}
           testID="aside-meeting-copy"
         />
       </View>
@@ -604,6 +612,8 @@ function Stranded({ record }: { record: MeetingRecord }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     body: { paddingBottom: space.x4 },
+    listFrame: { flex: 1, minHeight: 0 },
+    listBody: { flex: 1, minHeight: 0 },
     liveFrame: { flex: 1, minHeight: 0 },
     liveScroll: { flex: 1 },
     liveBody: { paddingBottom: space.x4, paddingHorizontal: space.x4, paddingTop: space.x2 },
@@ -611,14 +621,6 @@ const makeStyles = (colors: Colors) =>
     liveTop: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.x2 },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
-    discardArmed: {
-      height: 28,
-      paddingHorizontal: space.x3,
-      borderRadius: radii.pill,
-      justifyContent: "center",
-      backgroundColor: colors.critWash,
-    },
-    discardArmedLabel: { color: colors.critText },
     stopMark: { width: 9, height: 9, borderRadius: 2, backgroundColor: colors.crit },
     staticTitle: { fontWeight: "500" },
     metaLine: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
@@ -665,7 +667,7 @@ const makeStyles = (colors: Colors) =>
     notes: { color: colors.text2 },
     segment: { color: colors.muted },
     back: { paddingHorizontal: space.x4, paddingTop: space.x3 },
-    backLabel: { color: colors.accentText },
+    backLabel: { color: colors.noteLink },
     pastHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: 2 },
     pastActions: {
       paddingHorizontal: space.x4,

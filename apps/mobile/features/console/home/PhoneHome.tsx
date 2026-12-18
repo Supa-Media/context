@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
+import { PageTitle } from "../../design/components/PageTitle";
 import { Text } from "../../design/components/Text";
-import { fonts, layout, leading, pointerType, radii, space, touchType, tracking } from "../../design/tokens";
+import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   buildHome,
@@ -138,9 +139,9 @@ export function PhoneHome({
     <View style={styles.page} testID="phone-home">
       <View style={styles.head}>
         <View style={styles.headText}>
-          <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
+          <PageTitle compact numberOfLines={2}>
             {visitor ? title : "Folders"}
-          </Text>
+          </PageTitle>
           <Text style={styles.sub} testID="phone-home-totals">
             {visitor
               ? countLabel(home.totals.notes, home.totals.folders)
@@ -265,23 +266,13 @@ const makeStyles = (colors: Colors) =>
     page: { paddingHorizontal: layout.readingMargin, paddingBottom: space.x6, gap: space.x5 },
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, paddingTop: space.x2 },
     headText: { flex: 1, gap: space.x1 },
-    // 34pt, as Inbox's title: the two top pages are one pair (board 2).
-    title: {
-      fontFamily: fonts.display,
-      fontSize: touchType.page,
-      lineHeight: leading(touchType.page, 1.12),
-      fontWeight: "700",
-      letterSpacing: tracking(34, -0.02),
-      color: colors.text,
-    },
     sub: { fontFamily: fonts.body, fontSize: pointerType.lede, color: colors.muted },
+    // A plain icon button: a 44pt press target with no filled circle behind it (Sayo's mock).
     roundButton: {
       width: 44,
       height: 44,
-      borderRadius: radii.pill,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.cardSurface,
     },
     pressed: { opacity: 0.6 },
     tagged: {
@@ -295,7 +286,7 @@ const makeStyles = (colors: Colors) =>
     taggedOn: { flexShrink: 1, gap: space.x2, minHeight: 36, paddingHorizontal: space.x3 },
     taggedText: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.text },
     taggedClear: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.x3 },
-    taggedClearText: { fontFamily: fonts.body, fontSize: touchType.ui, fontWeight: "600", color: colors.accentText },
+    taggedClearText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.noteLink },
     empty: { paddingHorizontal: space.x1 },
     foot: { color: colors.muted },
   });

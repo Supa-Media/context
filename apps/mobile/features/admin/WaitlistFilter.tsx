@@ -11,6 +11,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text, leading, radii, space, useColors, useThemedStyles, type Colors } from "../design";
 import { Icon } from "../design/components/Icon";
 import { TextField } from "../design/components/Input";
+import { Switch } from "../design/components/Switch";
 import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { filterSentence } from "./waitlist";
@@ -69,19 +70,10 @@ export function WaitlistFilter({
           </View>
         ) : null}
       </View>
-      <Pressable
-        onPress={() => onAnswered(!answered)}
-        role="checkbox"
-        aria-checked={answered}
-        accessibilityLabel="Answered only"
-        style={[styles.chip, compact && styles.chipCompact, answered && styles.chipOn]}
-        testID="admin-waitlist-answered"
-      >
-        <View style={[styles.box, answered && styles.boxOn]}>
-          {answered ? <Icon name="check" size={9} color={colors.white} /> : null}
-        </View>
-        <Text style={[styles.chipLabel, answered && styles.chipLabelOn]}>Answered only</Text>
-      </Pressable>
+      <View style={[styles.chip, compact && styles.chipCompact]}>
+        <Text style={styles.chipLabel}>Answered only</Text>
+        <Switch style={{ alignSelf: "center" }} value={answered} onValueChange={onAnswered} label="Answered only" testID="admin-waitlist-answered" />
+      </View>
       {sentence !== null ? (
         <Text variant="meta" role="status" style={[styles.sentence, compact && styles.sentenceCompact]} testID="admin-waitlist-filter-sentence">
           {sentence}
@@ -108,30 +100,9 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       backgroundColor: colors.surface3,
     },
-    chip: {
-      height: 36,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.pill,
-    },
+    chip: { height: 36, flexDirection: "row", alignItems: "center", gap: 8 },
     chipCompact: { height: 44 },
-    chipOn: { borderColor: colors.accent, backgroundColor: colors.accentDim },
-    box: {
-      width: 14,
-      height: 14,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1.5,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xs,
-    },
-    boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
     chipLabel: { fontSize: pointerType.ui, lineHeight: leading(pointerType.ui, 1.4), color: colors.text },
-    chipLabelOn: { color: colors.accent, fontWeight: "600" },
     sentence: { marginLeft: "auto" },
     sentenceCompact: { marginLeft: 0, width: "100%" },
   });

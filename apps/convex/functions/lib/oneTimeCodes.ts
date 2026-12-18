@@ -36,7 +36,8 @@ export type OneTimeCodePurpose =
   | "email-proof"
   | "sign-in-email"
   | "email-recovery"
-  | "reviewer-password";
+  | "reviewer-password"
+  | "google-sign-in";
 
 type Environment = Record<string, string | undefined>;
 

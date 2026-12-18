@@ -3,7 +3,7 @@ import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { Text } from "../../design/components/Text";
 import { useCopy } from "../../design/useCopy";
-import { fonts, leading, radii, space, tracking } from "../../design/tokens";
+import { fonts, leading, radii, space } from "../../design/tokens";
 import { pointerType as t } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 
@@ -70,7 +70,7 @@ export function BootstrapStep({
       </View>
 
       <View style={styles.foot}>
-        <Text variant="foot" style={styles.footTitle}>What lands in your context</Text>
+        <Text variant="eyebrow" style={styles.footTitle}>What lands in your context</Text>
         <BulletRow label="Areas" value="a short note about you: who you are and what you're working on now" />
         <BulletRow label="Projects" value="one note per active project: goal, state, decisions open" />
         <BulletRow label="Resources" value="reusable preferences, tools, conventions" />
@@ -122,12 +122,6 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     footTitle: {
-      fontFamily: fonts.body,
-      fontSize: t.label,
-      fontWeight: "600",
-      color: colors.muted,
-      letterSpacing: tracking(11.5, 0.06),
-      textTransform: "uppercase",
       marginBottom: space.x3,
     },
     row: {

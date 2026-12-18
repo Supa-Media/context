@@ -112,9 +112,14 @@ describe("joining from your calendar", () => {
     await act(async () => {
       byTestId("meeting-join-ask").click();
     });
-    const never = [...host!.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].find((item) =>
-      item.textContent?.includes("Don't ask"),
-    ) as HTMLElement | undefined;
+    // The trigger measures itself on a zero-delay timer; the shared `Menu` then
+    // portals its rows to the page.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    const never = [...document.body.querySelectorAll<HTMLElement>('[data-testid^="meeting-join-ask-option-"]')].find(
+      (item) => item.textContent?.includes("Don't ask"),
+    );
     expect(never).toBeDefined();
     await act(async () => {
       never!.click();

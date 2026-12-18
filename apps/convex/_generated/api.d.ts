@@ -69,7 +69,6 @@ import type * as functions_collaborationFiling from "../functions/collaborationF
 import type * as functions_linkRepairs from "../functions/linkRepairs.js";
 import type * as functions_liveSession from "../functions/liveSession.js";
 import type * as functions_collect from "../functions/collect.js";
-import type * as functions_commentEmail from "../functions/commentEmail.js";
 import type * as functions_consoleHome from "../functions/consoleHome.js";
 import type * as functions_consolePeople from "../functions/consolePeople.js";
 import type * as functions_consolePeopleActivity from "../functions/consolePeopleActivity.js";
@@ -222,6 +221,7 @@ import type * as functions_feedback from "../functions/feedback.js";
 import type * as functions_blocks from "../functions/blocks.js";
 import type * as functions_botHookTickets from "../functions/botHookTickets.js";
 import type * as functions_botHelpers from "../functions/botHelpers.js";
+import type * as functions_botRunGrants from "../functions/botRunGrants.js";
 import type * as functions_botHooks from "../functions/botHooks.js";
 import type * as functions_reports from "../functions/reports.js";
 import type * as functions_messages from "../functions/messages.js";
@@ -306,6 +306,7 @@ import type * as functions_xConversions from "../functions/xConversions.js";
 import type * as functions_metaConversions from "../functions/metaConversions.js";
 import type * as functions_referrals from "../functions/referrals.js";
 import type * as functions_renderPasses from "../functions/renderPasses.js";
+import type * as functions_oneSignIn from "../functions/oneSignIn.js";
 import type * as functions_retiredLines from "../functions/retiredLines.js";
 import type * as functions_reviewerReachAudit from "../functions/reviewerReachAudit.js";
 import type * as functions_usage from "../functions/usage.js";
@@ -394,7 +395,6 @@ declare const fullApi: ApiFromModules<{
   "functions/linkRepairs": typeof functions_linkRepairs;
   "functions/liveSession": typeof functions_liveSession;
   "functions/collect": typeof functions_collect;
-  "functions/commentEmail": typeof functions_commentEmail;
   "functions/cloudflare": typeof functions_cloudflare;
   "functions/consoleHome": typeof functions_consoleHome;
   "functions/consolePeople": typeof functions_consolePeople;
@@ -536,6 +536,7 @@ declare const fullApi: ApiFromModules<{
   "functions/blocks": typeof functions_blocks;
   "functions/botHookTickets": typeof functions_botHookTickets;
   "functions/botHelpers": typeof functions_botHelpers;
+  "functions/botRunGrants": typeof functions_botRunGrants;
   "functions/botHooks": typeof functions_botHooks;
   "functions/reports": typeof functions_reports;
   "functions/messages": typeof functions_messages;
@@ -622,6 +623,7 @@ declare const fullApi: ApiFromModules<{
   "functions/metaConversions": typeof functions_metaConversions;
   "functions/referrals": typeof functions_referrals;
   "functions/renderPasses": typeof functions_renderPasses;
+  "functions/oneSignIn": typeof functions_oneSignIn;
   "functions/retiredLines": typeof functions_retiredLines;
   "functions/reviewerReachAudit": typeof functions_reviewerReachAudit;
   "functions/websites": typeof functions_websites;

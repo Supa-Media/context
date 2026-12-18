@@ -8,12 +8,11 @@
  * the module map.
  */
 
-import type { EditorState, TransactionSpec } from "@codemirror/state";
+import type { TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
 import type { CellSpan, TableRegion } from "../tableEdit";
-import { readTable, type CellAlign, type CellRun, type TableGrid } from "./tableModel";
+import type { GridDialect } from "./gridDialect";
+import type { CellAlign, CellRun, TableGrid } from "./tableModel";
 
 /**
  * Where each drawn grid's own state lives between redraws.
@@ -33,6 +32,8 @@ import { readTable, type CellAlign, type CellRun, type TableGrid } from "./table
 export interface DrawnGrid {
   grid: TableGrid;
   canEdit: boolean;
+  /** How this grid's source is read and written: pipes or a csv fence. */
+  dialect: GridDialect;
   /** The last cell focused in this grid, for the controls to act on. */
   focused: { row: number; column: number } | null;
 }
@@ -48,7 +49,7 @@ export const HEADER_ROW = -1;
  * losing focus — which has to put the *rendering* back where the source was,
  * and would otherwise need a widget instance it does not have.
  */
-export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: CellAlign): void {
+export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: CellAlign, glyph?: string): void {
   cell.replaceChildren();
   cell.classList.remove(
     "cm-lp-grid-empty",
@@ -57,7 +58,8 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
     "cm-lp-grid-center",
     "cm-lp-grid-right",
   );
-  if (align !== null) cell.classList.add(`cm-lp-grid-${align}`);
+  // A csv block's headings sit left over every column, as the sheet's do; only the figures under them align.
+  if (align !== null && glyph === undefined) cell.classList.add(`cm-lp-grid-${align}`);
 
   if (runs.every((run) => run.text.trim() === "")) {
     /*
@@ -69,6 +71,14 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
     */
     cell.classList.add("cm-lp-grid-empty");
     return;
+  }
+
+  // A csv block's header names its column's type the way the sheet does: `Aa`, `#`, `$`.
+  if (glyph !== undefined) {
+    const mark = document.createElement("span");
+    mark.className = "cm-lp-csv-glyph";
+    mark.textContent = glyph;
+    cell.append(mark);
   }
 
   for (const run of runs) {
@@ -87,6 +97,13 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
       cell.append(span);
     });
   }
+}
+
+/** The type glyph a drawn header cell wears, when its grid has them (a csv block's). */
+export function glyphOf(grid: TableGrid, row: number, column: number): string | undefined {
+  if (row !== HEADER_ROW) return undefined;
+  const glyphs = (grid as TableGrid & { glyphs?: readonly string[] }).glyphs;
+  return glyphs?.[column];
 }
 
 /** Which cells of a grid are padding rather than characters, as a signature. */
@@ -196,28 +213,14 @@ export function cellElement(wrap: HTMLElement, row: number, column: number): HTM
 export function regionOf(view: EditorView, wrap: HTMLElement): TableRegion | null {
   const drawn = drawnGrids.get(wrap);
   if (drawn === undefined) return null;
-  const table = tableNodeAt(view.state, drawn.grid.from);
-  if (table === null) return null;
-  return { from: table.from, to: table.to };
-}
-
-/** The `Table` node that starts at `from`, if the document still has one. */
-function tableNodeAt(state: EditorState, from: number): SyntaxNode | null {
-  if (from < 0 || from > state.doc.length) return null;
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1);
-  for (; node !== null; node = node.parent) {
-    if (node.name === "Table") return node;
-  }
-  return null;
+  return drawn.dialect.regionAt(view.state, drawn.grid.from);
 }
 
 /** The current source of one cell, by coordinates rather than by captured span. */
 export function cellSpanNow(view: EditorView, wrap: HTMLElement, row: number, column: number): CellSpan | null {
   const drawn = drawnGrids.get(wrap);
   if (drawn === undefined) return null;
-  const table = tableNodeAt(view.state, drawn.grid.from);
-  if (table === null) return null;
-  const grid = readTable(view.state, table);
+  const grid = drawn.dialect.gridAt(view.state, drawn.grid.from);
   if (grid === null) return null;
   return spanOf(grid, row, column);
 }

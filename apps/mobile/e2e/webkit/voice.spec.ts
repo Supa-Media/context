@@ -278,11 +278,11 @@ test("a speech service that fails while online is not called offline, and its ca
   await expect(card).not.toContainText("offline");
 
   const cardBox = (await card.boundingBox())!;
-  const plusBox = (await page.getByTestId("console-create").boundingBox())!;
-  // Flush right with the `+`, and standing above it rather than under it.
-  expect(Math.abs(cardBox.x + cardBox.width - (plusBox.x + plusBox.width))).toBeLessThanOrEqual(1);
-  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(plusBox.y);
-  expect(plusBox.y - (cardBox.y + cardBox.height)).toBeLessThanOrEqual(12);
+  // The corner's + is gone (owner, Dec 9 2026): the card stands in the bottom-right corner on its own, inside the window.
+  const view = page.viewportSize()!;
+  expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(view.width);
+  expect(view.width - (cardBox.x + cardBox.width)).toBeLessThanOrEqual(48);
+  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(view.height);
   await shot(page, "6-service-failed");
   await context.close();
 });

@@ -13,6 +13,7 @@ import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
+import { useInlineSettings } from "./layout/useInlineSettings";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
 import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
@@ -60,6 +61,8 @@ import { noteTargetsFor } from "./layout/noteTargets";
 import { useConsoleAside } from "./layout/useConsoleAside";
 import { consoleTopTrailing } from "./layout/topTrailing";
 import { NoteActionsSheet } from "./layout/NoteActionsSheet";
+import { useMenuAnchor } from "../design/components/menuAnchor";
+import type { Anchor } from "../design/components/popoverPlacement";
 import { noteActionItems } from "./layout/noteActions";
 import {
   consoleAsidePanel,
@@ -78,13 +81,13 @@ import {
   consoleSyncSheet,
 } from "./layout/sheets";
 import { consoleBarDialogs } from "./layout/barDialogs";
-import { consoleCreateButton } from "./layout/createButton";
 import { consolePalette } from "./layout/palette";
 import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
+import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
 import { usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
@@ -130,7 +133,7 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; texOpen?: boolean; // `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
   children: ReactNode;
@@ -255,6 +258,7 @@ export function ConsoleFrame({
     because it also decides which of the two the bottom toolbar carries.
   */
   const phone = densityFor(width) === "compact";
+  const settingsInline = useInlineSettings({ phone, visitor: visitor !== undefined, open: openSettingsSection !== null, selectedPath: data.files.selectedPath, close: () => router.setParams({ settings: undefined }) });
   const insideContext = route.kind === "context";
   const browsing = route.kind === "context" && route.view === "browse";
   const sharedHere = onShared(route);
@@ -312,7 +316,9 @@ export function ConsoleFrame({
     workspaceId: data.selectedContextId,
     selectedPath: data.files.selectedPath,
   });
-  const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailRouteFacts(data, visitor)); // `?mail=1`, same slot
+  const mailFacts = mailRouteFacts(data, visitor);
+  const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
+  const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 
   const { selectedEntry } = noteTargetsFor({ data });
   const reading = useReadMode();
@@ -323,6 +329,9 @@ export function ConsoleFrame({
     sheet cannot disagree about whether there is anything behind it.
   */
   const [actionsOpen, setActionsOpen] = useState(false);
+  // The ••• button's rect, so the sheet opens from the button that was pressed.
+  const actionsButton = useMenuAnchor();
+  const [actionsAt, setActionsAt] = useState<Anchor | undefined>(undefined);
   /*
     A note's only. A folder page draws its own ••• under its title (board 07,
     `PhoneFolderHead`), so a second one in the corner was two buttons for one
@@ -344,7 +353,7 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   const {
-    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, startMeetingFlow, meetingSheet, startMeeting,
+    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, meetingSheet, startMeeting,
     joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
   } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true });
 
@@ -442,12 +451,14 @@ export function ConsoleFrame({
     shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, onNewMeeting: startMeeting, resume: resumeRow });
+  // An account's own surface, and a visitor has no account.
+  const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: settingsInline }) : null;
   return (
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
       <MapRouteAndSideProvider value={mapRoute}>
-      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><VaultRouteProvider value={vaultRoute}>
+      <TrashRouteProvider value={trashRoute}><MailRouteProvider value={mailRoute}><OrgRouteProvider value={orgRoute}><VaultRouteProvider value={vaultRoute}>
       <ConsoleNavProvider value={nav}>
       <VoiceHostProvider value={voiceHost}>
       {/*
@@ -509,13 +520,17 @@ export function ConsoleFrame({
               onCloseOthers={tabs.closeOthers}
               onCloseToRight={tabs.closeToRight}
               onReopen={tabs.reopen}
-              relabel={mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
+              relabel={orgRoute?.open === true && tabs.state.activePath !== null ? { path: tabs.state.activePath, label: "Org chart" } : mailTabLabel(mailRoute, tabs.state.activePath, data.files.titleEdit)}
             />
           ) : undefined
         }
         topTrailing={consoleTopTrailing({
           phone, showMeetings, data, insideContext, current, router,
-          onOpenActions: actionsEntry === null ? undefined : () => setActionsOpen(true),
+          onOpenActions: actionsEntry === null ? undefined : () => {
+            actionsButton.measure(setActionsAt);
+            setActionsOpen(true);
+          },
+          actionsRef: actionsButton.ref,
         })}
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
         onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
@@ -589,7 +604,7 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {children}
+            {settingsInline ? settingsSurface : children /* Settings as a page where the note is (`useInlineSettings`). */}
           </EditorRegion>
         </NavBandProvider>
 
@@ -605,11 +620,7 @@ export function ConsoleFrame({
           syncOpen, browsing, data, setSyncOpen, closeSync,
         })}
 
-        {/* An account's own surfaces, and a visitor has no account. */}
-        {visitor === undefined
-          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
-          : null}
-
+        {settingsInline ? null : settingsSurface}
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}
 
         {visitor === undefined ? signOutDialog : null}
@@ -621,6 +632,7 @@ export function ConsoleFrame({
           <NoteActionsSheet
             data={data}
             entry={actionsEntry}
+            {...(actionsAt === undefined ? {} : { anchor: actionsAt })}
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
             onDismiss={() => setActionsOpen(false)}
@@ -645,10 +657,6 @@ export function ConsoleFrame({
           toolbar already owns the safe area. See `ToastHost`.
         */}
         <ToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
-
-        {consoleCreateButton({
-          data, phone, startMeetingFlow, resumeRow, setBarDialog, joinMeeting, mailOpen: mailRoute?.open === true,
-        })}
 
         {/*
           The panel, opened by anything above the frame that cannot reach
@@ -676,7 +684,7 @@ export function ConsoleFrame({
       </CustomEmojiProvider>
       </VoiceHostProvider>
       </ConsoleNavProvider>
-      </VaultRouteProvider></MailRouteProvider></TrashRouteProvider>
+      </VaultRouteProvider></OrgRouteProvider></MailRouteProvider></TrashRouteProvider>
       </MapRouteAndSideProvider>
       </ChaosProvider>
     </ConsoleDataProvider>

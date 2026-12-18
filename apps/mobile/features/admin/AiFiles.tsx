@@ -14,13 +14,14 @@ import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { Text, space, useThemedStyles, type Colors } from "../design";
+import { TextLink } from "../design/components/TextLink";
 import { noteHref } from "../console/nav";
 import { useCompact } from "./AdminKit";
 import { AiNoteEditor } from "./AiNoteEditor";
 import { AttentionView, JobsTable, NotesTable, Primary, ResultsTable, SkillsTable } from "./AiViews";
 import { RUN_TESTS_URL, attention, type AiCatalog, type AiNoteRow } from "./aiCatalog";
 import { FILE_PARTS } from "./aiPlace";
-import { Segments } from "./Segments";
+import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useScores } from "./useAiNote";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { radii } from "../design/tokens/radii";
@@ -142,12 +143,16 @@ export function Library({
   return (
     <View style={[styles.frame, compact && styles.frameCompact]} testID="admin-ai">
       {compact ? (
-        <Segments
-          options={PARTS.map((item) => ({ key: item.key, label: item.key === "attention" ? "Attention" : item.label }))}
+        <ViewSwitch
+          options={PARTS.map((item) => ({
+            value: item.key,
+            label: item.key === "attention" ? "Attention" : item.label,
+            count: counts[item.key],
+          }))}
           value={view}
           onChange={go}
-          counts={(key) => counts[key]}
           label="AI"
+          wrap
           testID="admin-ai-view"
         />
       ) : (
@@ -167,9 +172,7 @@ export function Library({
           </Text>
           <View style={styles.showingActions}>
             {part.folder ? (
-              <Pressable role="link" onPress={() => openInNotes(part.folder!)} testID="admin-ai-open-folder">
-                <Text variant="meta" style={styles.link}>Open in notes</Text>
-              </Pressable>
+              <TextLink label="Open in notes" onPress={() => openInNotes(part.folder!)} testID="admin-ai-open-folder" />
             ) : null}
             <Primary label="Run tests" onPress={() => open(RUN_TESTS_URL)} testID="admin-ai-run" />
           </View>
@@ -233,5 +236,4 @@ const makeStyles = (colors: Colors) =>
     showingText: { flexShrink: 1 },
     showingActions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     strong: { color: colors.text, fontWeight: "600" },
-    link: { color: colors.accentText },
   });

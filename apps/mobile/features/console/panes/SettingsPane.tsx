@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card, Row } from "../../design/components/Card";
+import { Row } from "../../design/components/Card";
 import { Dot } from "../../design/components/Dot";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
@@ -174,12 +174,12 @@ export function SettingsPane({
         // spinner is for; `data.loading` is the workspace list and lands
         // first. See `ConsoleData.storage`.
         data.loading || storage === undefined ? (
-          <Card>
+          <View>
             <View style={styles.loadingRow}>
               <ActivityIndicator color={colors.text2} size="small" />
               <Text variant="rowSub">Loading…</Text>
             </View>
-          </Card>
+          </View>
         ) : actions ? (
           <SettingsStorageChoice
             workspaceId={actions.workspaceId}
@@ -187,14 +187,14 @@ export function SettingsPane({
             connect={actions.connect}
           />
         ) : (
-          <Card>
+          <View>
             <Text variant="rowTitle">No storage connected</Text>
             <Text variant="rowSub" style={styles.rowSub}>
               {data.demo
                 ? "Context stores nothing of its own. Point it at an S3-compatible bucket you own, and every note stays there."
                 : "Only an owner of this context can connect storage to it."}
             </Text>
-          </Card>
+          </View>
         )
       ) : switchingBack && actions ? (
         // Back to Context's storage while its copy is still kept: the same
@@ -265,14 +265,14 @@ export function SettingsPane({
         )
       ) : unsupported ? (
         <>
-          <Card testID="storage-unsupported">
+          <View testID="storage-unsupported">
             <Text variant="rowTitle">This storage isn&apos;t supported any more</Text>
             <Text variant="rowSub" style={styles.rowSub}>
               {actions
                 ? "Your notes are still in the storage you connected. Connect a bucket you own below to keep this context's notes on storage Context can run."
                 : "Your notes are still in the storage you connected. Only an owner of this context can connect storage to it."}
             </Text>
-          </Card>
+          </View>
           {actions ? (
             <View style={styles.afterNotice}>
               <SettingsStorageChoice

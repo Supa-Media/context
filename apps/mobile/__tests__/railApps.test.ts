@@ -18,6 +18,7 @@ import { ASIDE_TABS, type AsideTab } from "../features/console/aside/tabs";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS, railOpens, type RailApp } from "../features/console/aside/railApps";
 import { MapRouteProvider } from "../features/console/map/live/MapRouteContext";
 import { MailRouteProvider, type MailRoute } from "../features/console/mailPage/MailRouteContext";
+import { OrgRouteProvider, type OrgRoute } from "../features/console/orgPage/OrgRouteContext";
 import type { MapRoute } from "../features/console/map/live/route";
 import type { FullPages } from "../features/console/layout/leaveFullPage";
 
@@ -36,6 +37,7 @@ function rail() {
   const onSearch = jest.fn<() => void>();
   const map = { open: false, openMap: jest.fn(), closeMap: jest.fn(), toggle: jest.fn() } as unknown as MapRoute;
   const mail: MailRoute = { open: false, workspaceId: "w1", openMail: jest.fn(), openThread: jest.fn(), closeMail: jest.fn(), toggle: jest.fn() };
+  const org: OrgRoute = { open: false, workspaceId: "w1", openOrg: jest.fn(), closeOrg: jest.fn(), toggle: jest.fn() };
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -48,7 +50,11 @@ function rail() {
         createElement(
           MailRouteProvider,
           { value: mail },
-          createElement(AsideStrip, { tabs, showing: "meetings", recording: false, open: true, onUnfold, onSearch }),
+          createElement(
+            OrgRouteProvider,
+            { value: org },
+            createElement(AsideStrip, { tabs, showing: "meetings", recording: false, open: true, onUnfold, onSearch }),
+          ),
         ),
       ),
     ),
@@ -58,12 +64,15 @@ function rail() {
     container.remove();
   });
   const strip = container.querySelector<HTMLElement>('[data-testid="aside-strip"]')!;
-  const order = Array.from(strip.children).map((c) => c.getAttribute("data-testid") ?? "");
+  // The calendar button sits in its own anchor box (for the next-up card), so its test id is one level down there.
+  const order = Array.from(strip.children).map(
+    (c) => c.getAttribute("data-testid") ?? c.querySelector(":scope > [data-testid]")?.getAttribute("data-testid") ?? "",
+  );
   const press = (id: string) =>
     act(() => {
       strip.querySelector(`[data-testid="${id}"]`)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-  return { order, press, onUnfold, onSearch, map, mail, tabs };
+  return { order, press, onUnfold, onSearch, map, mail, org, tabs };
 }
 
 /** The rail's own name for a button, back to the app it opens. */
@@ -93,6 +102,8 @@ describe("the rail's rule: full pages above, side panels below", () => {
     expect(r.onUnfold).not.toHaveBeenCalled();
     expect(r.map.toggle).toHaveBeenCalledTimes(1);
     expect(r.mail.toggle).toHaveBeenCalledTimes(1);
+    // The org is not a rail app: it opens with the organization folder (Dev2, Dec 16).
+    expect(r.order).not.toContain("aside-strip-org");
     expect(r.onSearch).toHaveBeenCalledTimes(1);
     r.press("aside-tab-tex");
     expect(r.onUnfold).toHaveBeenCalledWith("tex");

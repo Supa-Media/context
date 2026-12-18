@@ -48,6 +48,10 @@ export interface GridChromeHost {
   cellsOfRow(row: number): HTMLElement[];
   cellsOfColumn(column: number): HTMLElement[];
   run(action: GridAction): void;
+  /** False for a csv block, whose columns align by their type; the align items are left out. */
+  canAlign?: boolean;
+  /** The corner menu's name for the escape hatch: "Edit as text" for pipes, "Show source" for a csv block. */
+  sourceLabel?: string;
 }
 
 /** Everything a person can ask of a table's shape. */
@@ -150,7 +154,7 @@ export function columnHandle(host: GridChromeHost, column: number): HTMLButtonEl
       delimiter row, which is the one row the grid never draws, so before this
       there was no way to set it from the app at all.
     */
-    items.push(
+    if (host.canAlign !== false) items.push(
       { label: "Align left", current: align === "left", run: () => host.run({ kind: "align-column", at: column, align: "left" }) },
       { label: "Align centre", current: align === "center", run: () => host.run({ kind: "align-column", at: column, align: "center" }) },
       { label: "Align right", current: align === "right", run: () => host.run({ kind: "align-column", at: column, align: "right" }) },
@@ -179,7 +183,7 @@ export function columnHandle(host: GridChromeHost, column: number): HTMLButtonEl
 export function tableHandle(host: GridChromeHost): HTMLButtonElement {
   return handle("Table actions", "⌗", () => ({
     items: [
-      { label: "Edit as text", run: () => host.run({ kind: "edit-source" }) },
+      { label: host.sourceLabel ?? "Edit as text", run: () => host.run({ kind: "edit-source" }) },
       { label: "Delete table", destructive: true, run: () => host.run({ kind: "delete-table" }) },
     ],
     target: () => [],

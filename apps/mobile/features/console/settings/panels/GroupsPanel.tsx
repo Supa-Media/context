@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
-import { Card, Grow, Row } from "../../../design/components/Card";
+import { Grow, Row } from "../../../design/components/Card";
 import { Hint } from "../../../design/components/Field";
 import { FormError, TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
@@ -97,7 +97,7 @@ export function GroupsPanel({
         </>
       )}
 
-      <Card style={styles.list}>
+      <View style={styles.list}>
         {view.groups.length === 0 ? (
           <Row>
             <Grow>
@@ -119,7 +119,7 @@ export function GroupsPanel({
             first={index === 0}
           />
         ))}
-      </Card>
+      </View>
 
       {actions === undefined ? (
         <Text variant="foot" style={styles.readOnly}>

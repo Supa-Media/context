@@ -58,7 +58,6 @@ import { routeTrash } from "../features/console/trash/TrashRouteContext";
 import { mailFromQuery, mailTabLabel, routeMail, wantThread, type MailRoute } from "../features/console/mailPage/MailRouteContext";
 import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../features/console/mailPage/model";
 import { END_SLACK, readingAtEnd, withMail } from "../features/console/mailPage/MailThread";
-import { consoleCreateButton } from "../features/console/layout/createButton";
 import { MailPage } from "../features/console/mailPage/MailPage";
 import { forgetMail, mailNotesAnswer } from "../features/console/mailPage/useMailNotes";
 import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
@@ -178,13 +177,6 @@ describe("the thread reads Slack style", () => {
     expect(botCardOf(finance)).toBeNull();
   });
 
-  test("the corner's + is not drawn while Agent Mail is open, where it sat on Send", () => {
-    const data = { demo: false, files: { canEdit: true, listings: [], selectedPath: null, createUntitled: () => {} } } as unknown as Parameters<typeof consoleCreateButton>[0]["data"];
-    const base = { data, phone: false, startMeetingFlow: () => {}, resumeRow: null, setBarDialog: () => {} } as unknown as Parameters<typeof consoleCreateButton>[0];
-    expect(consoleCreateButton({ ...base, mailOpen: true })).toBeNull();
-    expect(consoleCreateButton(base)).not.toBeNull();
-  });
-
   test("while Agent Mail is open the active tab says so; closed, the title being typed shows as before", () => {
     const open: MailRoute = { open: true, workspaceId: "ws", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const edit = { path: "notes/a.md", label: "A" };
@@ -237,6 +229,24 @@ describe("the page", () => {
     await press(one("mail-view-notes"));
     expect(all("mail-row-areas/growth/mail/nora.md")).toHaveLength(0);
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);
+  });
+
+  test("a load that failed says so on the All tab, never that there is no mail (Dev, 2026-12-13)", async () => {
+    // Dev, 2026-12-13, a screenshot of "No mail or comments yet" over a workspace full of mail: "mail does not work?
+    // it always randomly does not work or its super slow to load". The All tab is the one the page opens on.
+    windowOf(1440);
+    (globalThis as { fetch: unknown }).fetch = async () => ({ status: 503, json: async () => ({ error: "unavailable" }) });
+    await mountPage(false);
+    expect(strip(one("mail-retrying").textContent)).toContain("Trying again");
+    expect(all("mail-empty")).toHaveLength(0);
+  });
+
+  test("a workspace whose mail is not gathered says so on the All tab, never that there is no mail", async () => {
+    windowOf(1440);
+    (globalThis as { fetch: unknown }).fetch = async () => ({ status: 409, json: async () => ({ error: "not_object" }) });
+    await mountPage(false);
+    expect(all("mail-unavailable")).toHaveLength(1);
+    expect(all("mail-empty")).toHaveLength(0);
   });
 
   test("the box says who can read the mail before anything is sent, from the read's own answer", async () => {

@@ -125,6 +125,8 @@ export function consoleAsidePanel({
   vaultAt = null,
   texAt = null,
   vaultIn = null,
+  onNewMeeting = null,
+  resume = null,
 }: {
   data: ConsoleData;
   meetingsAt: number | null;
@@ -142,6 +144,10 @@ export function consoleAsidePanel({
   onSearch?: (() => void) | null;
   /** What the person has open in the console, sent with each text to Tex. */
   texSeen?: (() => SeenBody | null) | null;
+  /** Start a meeting, at the top of the Meetings list; `null` where there is no recorder. */
+  onNewMeeting?: (() => void) | null;
+  /** The meeting that can be carried on, at the top of the Meetings list (`resumeRowFor`); `null` for none. */
+  resume?: ConsoleAside["resumeRow"];
 }) {
   /*
     The right panel's contents. Supplied here rather than by the pane for
@@ -193,6 +199,8 @@ export function consoleAsidePanel({
         onSearch={onSearch}
         texSeen={texSeen}
         pastFrom={pastFrom}
+        onNewMeeting={onNewMeeting}
+        resume={resume}
         /*
           A finished meeting's note, opened in the editor behind the
           panel. `noteEditorHref` builds a console address out of the

@@ -72,6 +72,7 @@ import type { ActionCtx } from "./_generated/server";
 import { hashToken } from "./functions/lib/crypto";
 import { logIngest } from "./functions/lib/ingestLog";
 import { DEV_SIGN_IN_PATH, devSignInCodeHandler, devSignInRoute } from "./functions/lib/devSignInRoute";
+import { withOneSignInRoutes } from "./functions/lib/oneSignIn/routes";
 import {
   badRequest,
   json,
@@ -92,8 +93,7 @@ import {
 } from "./functions/lib/stripe";
 import * as sessions from "./functions/lib/gatewayRoutes/sessions";
 import * as connections from "./functions/lib/gatewayRoutes/connections";
-import { gatewayBotHookHandler, gatewayBotHookTicketHandler, gatewayBotMailHandler } from "./functions/lib/gatewayRoutes/botMail";
-import { gatewayCommentEmailHandler } from "./functions/lib/gatewayRoutes/commentEmail";
+import { BOT_RUN_GATEWAY_ROUTES, gatewayBotHookHandler, gatewayBotHookTicketHandler, gatewayBotMailHandler } from "./functions/lib/gatewayRoutes/botMail";
 import * as noteMail from "./functions/lib/gatewayRoutes/noteMail";
 import * as credentials from "./functions/lib/gatewayRoutes/credentials";
 import * as privacyRoute from "./functions/lib/gatewayRoutes/privacy";
@@ -133,7 +133,7 @@ import * as textDecideMeter from "./functions/lib/gatewayRoutes/textDecideMeter"
 import * as textEngagement from "./functions/lib/gatewayRoutes/textEngagement";
 import * as texStyleRoutes from "./functions/lib/gatewayRoutes/texStyle";
 import * as texReviewSharing from "./functions/lib/gatewayRoutes/texReviewSharing";
-import { LAB_WHO_ROUTES } from "./functions/lib/gatewayRoutes/labWho";
+import { LAB_WHO_ROUTES, STAGING_LAB_ROUTES } from "./functions/lib/gatewayRoutes/labWho";
 import { retiredLinesExportHandler } from "./functions/lib/gatewayRoutes/retiredLines";
 import * as noteCard from "./functions/lib/gatewayRoutes/noteCard";
 import * as builtinModel from "./functions/lib/gatewayRoutes/builtinModel";
@@ -723,7 +723,6 @@ http.route({ path: "/api/sheets/rows", method: "POST", handler: sheetRows });
 /** A persona code for a supa.media developer behind Cloudflare Access; previews and staging only, 404 elsewhere. */
 export const devSignInCode = devSignInRoute(devSignInCodeHandler);
 http.route({ path: DEV_SIGN_IN_PATH, method: "POST", handler: devSignInCode });
-
 export const gatewayUsage = gatewayRoute(signals.gatewayUsageHandler);
 /** The hourly Context usage run's read (`functions/usagePeople.ts`). */
 export const gatewayUsageExport = gatewayRoute(gatewayUsageExportHandler);
@@ -820,7 +819,7 @@ export const gatewayGroupHold = gatewayRoute(groupHolds.gatewayGroupHoldHandler)
 http.route({ path: "/gateway/group/hold", method: "POST", handler: gatewayGroupHold });
 export const gatewayGroupShare = gatewayRoute(groupHolds.gatewayGroupShareHandler);
 http.route({ path: "/gateway/group/share", method: "POST", handler: gatewayGroupShare });
-for (const [path, handler] of vault.BROWSER_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // a browser's profile, and "Done" on its take-over screen
+for (const [path, handler] of [...vault.BROWSER_GATEWAY_ROUTES, ...BOT_RUN_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // a browser's profile, "Done" on its take-over screen, and a bot's run on Cloudflare (`functions/botRunGrants.ts`)
 
 // A connector: a link for the person to connect an app, and one call through it.
 export const gatewayConnectRequest = gatewayRoute(connections.gatewayConnectRequestHandler);
@@ -831,8 +830,6 @@ http.route({ path: "/gateway/connect/request", method: "POST", handler: gatewayC
 http.route({ path: "/gateway/connect/call", method: "POST", handler: gatewayConnectCall });
 export const gatewayBotMail = gatewayRoute(gatewayBotMailHandler); // a workspace object telling an area's bot mail arrived (`functions/botHooks.ts`)
 http.route({ path: "/gateway/bots/mail", method: "POST", handler: gatewayBotMail });
-export const gatewayCommentEmail = gatewayRoute(gatewayCommentEmailHandler); // a workspace object's comment email digest (`functions/commentEmail.ts`)
-http.route({ path: "/gateway/comments/email", method: "POST", handler: gatewayCommentEmail });
 export const gatewayBotHook = gatewayRoute(gatewayBotHookHandler); // an agent setting, testing or listing a bot's webhook (`manage area`)
 http.route({ path: "/gateway/bots/hook", method: "POST", handler: gatewayBotHook });
 export const gatewayBotHookTicket = gatewayRoute(gatewayBotHookTicketHandler); // a bot spending its one-time webhook command from its shell
@@ -966,7 +963,7 @@ for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ pa
 /* Facts for a texted yes to sharing with the devs, which Tex keeps (`functions/texReviews.ts` `textsSharingFacts`). */
 http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler, "phone") });
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
-for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) });
+for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler, STAGING_LAB_ROUTES.has(path) ? "accessToken" : null) });
 http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
 export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler); // never staging Tex's: it set fictional numbers up on production (Dev, 2026-12-07; docs/decisions/app-and-console/test-users.md)
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });
@@ -997,4 +994,4 @@ http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWor
 /* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
 for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES, ...sessions.STAGING_PERSONA_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
 
-export default http;
+export default withOneSignInRoutes(http); // with sign-in step 3's Google round trip, 404 unless CONTEXT_ONE_SIGNIN is on

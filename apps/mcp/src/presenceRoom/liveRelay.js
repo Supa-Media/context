@@ -8,13 +8,26 @@
 import { COLLABORATION_PROTOCOL_VERSION } from "../presence.js";
 import { CLOSE_REAUTHORIZE } from "./wire.js";
 
+/**
+ * A person card (`<areas>/people/<handle>.md`) is never relayed live while the delegate seat is on at all
+ * (`CONTEXT_DELEGATE_SEAT`, SUPA-194): a frame relayed to the card's own person would be committed by their editor as
+ * theirs, past the object's seat check (`workspaceStore/seatCheck.js`; Bug Basher's QA of #662). Each editor still
+ * saves its own edits, which the object judges as its sender's.
+ */
+export function heldFromLiveRelay(env, path) {
+  const setting = typeof env?.CONTEXT_DELEGATE_SEAT === "string" ? env.CONTEXT_DELEGATE_SEAT.trim().toLowerCase() : "";
+  if (setting === "" || setting === "off") return false;
+  return typeof path === "string" && /(^|\/)people\/[^/]+\.md$/i.test(path);
+}
+
 export async function enqueueLiveRelay(ws, message) {
   const attachment = ws.deserializeAttachment();
   if (
     attachment?.collaborationVersion !== COLLABORATION_PROTOCOL_VERSION ||
     !attachment.canWrite || !attachment.documentId ||
     message.documentId !== attachment.documentId ||
-    typeof this.authorizeLiveRelay !== "function"
+    typeof this.authorizeLiveRelay !== "function" ||
+    heldFromLiveRelay(this.env, attachment.path)
   ) {
     return;
   }
@@ -105,7 +118,8 @@ export async function relayLiveUpdate(ws, message) {
   if (
     this.closedLiveSockets.has(ws) ||
     sender?.collaborationVersion !== COLLABORATION_PROTOCOL_VERSION ||
-    !sender.canWrite || !sender.documentId || message.documentId !== sender.documentId
+    !sender.canWrite || !sender.documentId || message.documentId !== sender.documentId ||
+    heldFromLiveRelay(this.env, sender.path)
   ) {
     return;
   }

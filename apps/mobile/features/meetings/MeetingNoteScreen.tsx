@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { backOrConsole, ScreenScroll } from "../app/Screen";
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { Banner } from "../design/components/Banner";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
 import { writeClipboard } from "../design/clipboard";
@@ -20,6 +21,7 @@ import { MEETINGS_ROUTE } from "./route";
 import { useMeetingsSnapshot } from "./useMeetings";
 import { continuationFromRecord, mayResume, meetingIdOf } from "./resume";
 import { useResumeMeeting } from "./useResumeMeeting";
+import { Button } from "../design/components/Button";
 import { RECORD_BUTTON_CLEARANCE, RecordButton } from "./components/RecordButton";
 import { endedAudioLine, transcriptIncompleteLine } from "./keptAudio";
 
@@ -330,16 +332,16 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
             or through any connected client, and the one that has not is exactly
             the one with nowhere else to be read.
           */}
-          <Pressable
+          <Button
+            kind="quiet"
+            size="lg"
+            label="Copy note"
+            leading={<Icon name="copy" size={15} color={colors.text} />}
             onPress={copy}
-            accessibilityRole="button"
             accessibilityLabel="Copy the whole note to the clipboard"
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            style={styles.actionFlush}
             testID="meeting-copy"
-          >
-            <Icon name="copy" size={15} color={colors.text} />
-            <Text variant="mini">Copy note</Text>
-          </Pressable>
+          />
 
           <Pressable
             onPress={() => setShowTranscript((open) => !open)}
@@ -348,28 +350,24 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
             accessibilityLabel={
               showTranscript ? "Hide the transcript section" : "Show the transcript section"
             }
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.toggleBox, pressed && styles.pressed]}
             testID="meeting-transcript-toggle"
           >
             <Icon name="file" size={15} color={colors.text} />
             <Text variant="mini">Transcript</Text>
           </Pressable>
 
-          <Pressable
+          <Button
+            kind="quiet"
+            size="lg"
+            label="Re-run"
+            leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => void meetings.retry(session.id)}
-            accessibilityRole="button"
             accessibilityLabel="Run the enhancement again"
             disabled={session.state === "finalizing"}
-            style={({ pressed }) => [
-              styles.action,
-              session.state === "finalizing" && styles.disabled,
-              pressed && styles.pressed,
-            ]}
+            style={styles.actionFlush}
             testID="meeting-rerun"
-          >
-            <Icon name="plus" size={15} color={colors.text} />
-            <Text variant="mini">Re-run</Text>
-          </Pressable>
+          />
         </View>
 
         {/*
@@ -595,24 +593,23 @@ function Landing({ record }: { record: MeetingRecord }) {
 
   if (landing?.kind === "empty") {
     return (
-      <View style={styles.landing} testID="meeting-landing">
-        <Icon name="folder" size={18} color={colors.muted} />
-        <View style={styles.landingText}>
-          <Text variant="mini" testID="meeting-empty-reason">
-            {landing.title}
-          </Text>
-          <Pressable
+      <Banner
+        testID="meeting-landing"
+        title={landing.title}
+        titleTestID="meeting-empty-reason"
+        icon={({ color }) => <Icon name="folder" size={16} color={color} />}
+        action={
+          <Button
+            kind="quiet"
+            size="sm"
+            label="Record again"
+            leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => router.push(MEETINGS_ROUTE)}
-            accessibilityRole="button"
             accessibilityLabel="Record this meeting again"
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
             testID="meeting-record-again"
-          >
-            <Icon name="plus" size={15} color={colors.text} />
-            <Text variant="mini">Record again</Text>
-          </Pressable>
-        </View>
-      </View>
+          />
+        }
+      />
     );
   }
 
@@ -627,14 +624,12 @@ function Landing({ record }: { record: MeetingRecord }) {
   */
   if (landing?.kind === "nothing-captured") {
     return (
-      <View style={styles.landing} testID="meeting-landing">
-        <Icon name="folder" size={18} color={colors.muted} />
-        <View style={styles.landingText}>
-          <Text variant="mini" testID="meeting-rejection">
-            {landing.title}
-          </Text>
-        </View>
-      </View>
+      <Banner
+        testID="meeting-landing"
+        title={landing.title}
+        titleTestID="meeting-rejection"
+        icon={({ color }) => <Icon name="folder" size={16} color={color} />}
+      />
     );
   }
 
@@ -664,25 +659,25 @@ function Landing({ record }: { record: MeetingRecord }) {
   */
   if (landing?.kind === "refused") {
     return (
-      <View style={[styles.landing, styles.landingCrit]} testID="meeting-landing">
-        <Icon name="close" size={18} color={colors.crit} />
-        <View style={styles.landingText}>
-          <Text variant="mini" style={styles.landingCritTitle}>
-            {landing.title}
-          </Text>
-          <Text variant="rowSub" testID="meeting-rejection">{landing.detail}</Text>
-          <Pressable
+      <Banner
+        status="blocked"
+        testID="meeting-landing"
+        title={landing.title}
+        icon={({ color }) => <Icon name="close" size={16} color={color} />}
+        action={
+          <Button
+            kind="quiet"
+            size="sm"
+            label="Retry"
+            leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => void meetings.retry(session.id)}
-            accessibilityRole="button"
             accessibilityLabel="Try sending this meeting again"
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
             testID="meeting-retry-sync"
-          >
-            <Icon name="plus" size={15} color={colors.text} />
-            <Text variant="mini">Retry</Text>
-          </Pressable>
-        </View>
-      </View>
+          />
+        }
+      >
+        <Text variant="rowSub" testID="meeting-rejection">{landing.detail}</Text>
+      </Banner>
     );
   }
 
@@ -698,36 +693,36 @@ function Landing({ record }: { record: MeetingRecord }) {
   */
   if (landing?.kind === "failed") {
     return (
-      <View style={[styles.landing, styles.landingCrit]} testID="meeting-landing">
-        <Icon name="close" size={18} color={colors.crit} />
-        <View style={styles.landingText}>
-          <Text variant="mini" style={styles.landingCritTitle} testID="meeting-failed-reason">
-            {landing.title}
-          </Text>
-          <Pressable
+      <Banner
+        status="blocked"
+        testID="meeting-landing"
+        title={landing.title}
+        titleTestID="meeting-failed-reason"
+        icon={({ color }) => <Icon name="close" size={16} color={color} />}
+        action={
+          <Button
+            kind="quiet"
+            size="sm"
+            label="Retry"
+            leading={<Icon name="plus" size={15} color={colors.text} />}
             onPress={() => void meetings.retryFinalize(session.id)}
-            accessibilityRole="button"
             accessibilityLabel="Try filing this meeting again"
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
             testID="meeting-retry-finalize"
-          >
-            <Icon name="plus" size={15} color={colors.text} />
-            <Text variant="mini">Retry</Text>
-          </Pressable>
-        </View>
-      </View>
+          />
+        }
+      />
     );
   }
 
   if (landing !== null) {
     return (
-      <View style={styles.landing} testID="meeting-landing">
-        <Icon name="folder" size={18} color={colors.muted} />
-        <View style={styles.landingText}>
-          <Text variant="mini">{landing.title}</Text>
-          <Text variant="rowSub">{landing.detail}</Text>
-        </View>
-      </View>
+      <Banner
+        testID="meeting-landing"
+        title={landing.title}
+        icon={({ color }) => <Icon name="folder" size={16} color={color} />}
+      >
+        {landing.detail}
+      </Banner>
     );
   }
 
@@ -755,12 +750,12 @@ function Landing({ record }: { record: MeetingRecord }) {
     record.rejection === undefined &&
     pendingSteps(record).some((step) => step.kind === "segments" || step.kind === "notes");
   return (
-    <View style={[styles.landing, styles.landingOk]} testID="meeting-landing">
-      <Icon name="check" size={18} color={colors.ok} />
-      <View style={styles.landingText}>
-        <Text variant="mini" style={styles.landingOkTitle}>
-          Saved to your bucket
-        </Text>
+    <Banner
+      status="ok"
+      testID="meeting-landing"
+      title="Saved to your bucket"
+      icon={({ color }) => <Icon name="check" size={16} color={color} />}
+    >
         <Text style={styles.path} numberOfLines={1}>
           {session.notePath}
         </Text>
@@ -788,16 +783,16 @@ function Landing({ record }: { record: MeetingRecord }) {
           that guesses a context and opens somebody else's.
         */}
         {href === null ? null : (
-          <Pressable
+          <Button
+            kind="quiet"
+            size="lg"
+            label="Edit note"
+            leading={<Icon name="file" size={15} color={colors.text} />}
             onPress={() => router.push(href)}
-            accessibilityRole="button"
             accessibilityLabel="Open this meeting's note to edit it"
-            style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+            style={styles.action}
             testID="meeting-edit-note"
-          >
-            <Icon name="file" size={15} color={colors.text} />
-            <Text variant="mini">Edit note</Text>
-          </Pressable>
+          />
         )}
         {notesOnlyOnDevice(record) ? (
           <Text variant="rowSub" testID="meeting-notes-stranded">
@@ -822,8 +817,7 @@ function Landing({ record }: { record: MeetingRecord }) {
             {FOLDER_REJECTED_NOTICE}
           </Text>
         ) : null}
-      </View>
-    </View>
+    </Banner>
   );
 }
 
@@ -897,7 +891,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     lineHeight: 23,
   },
   actions: { flexDirection: "row", gap: 9 },
-  action: {
+  action: { flex: 1, alignSelf: "stretch" },
+  actionFlush: { flex: 1, alignSelf: "stretch", paddingHorizontal: 0 },
+  // The transcript disclosure keeps its own box: it reports expanded state, which the shared Button does not.
+  toggleBox: {
     flex: 1,
     height: 44,
     borderRadius: radii.control,
@@ -909,23 +906,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  disabled: { opacity: 0.5 },
   pressed: { opacity: 0.85 },
-  landing: {
-    borderRadius: radii.sheet,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface2,
-    padding: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  landingOk: { borderColor: colors.okBorder, backgroundColor: colors.okWash },
-  landingOkTitle: { color: colors.okText },
-  landingCrit: { borderColor: colors.critBorder, backgroundColor: colors.critWash },
-  landingCritTitle: { color: colors.critText },
-  landingText: { flex: 1, minWidth: 0, gap: 3 },
   path: {
     fontFamily: fonts.mono,
     fontSize: t.label,
