@@ -112,7 +112,8 @@ export async function orient(url, bot, fields, request = fetch, deadline = Infin
   });
   if (!response.ok) throw Object.assign(Error("Check-in failed"), { status: response.status });
   const { result } = await response.json();
-  if (result?.isError || !result?.content?.[0]?.text) throw Error("Check-in unavailable");
+  // The gateway's refusal stays on the error as `detail` (its first line only), for a short reason in the transcript.
+  if (result?.isError || !result?.content?.[0]?.text) throw Object.assign(Error("Check-in unavailable"), { detail: String(result?.content?.[0]?.text ?? "").split("\n")[0] });
   return JSON.parse(result.content[0].text.split("\n")[0]);
 }
 
@@ -404,9 +405,14 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
         const answer = await call({ block: { id: taskId, version: at, on, until } });
         return answer?.blocked === true ? "" : " (kept for this run only: this kind of row carries its own blocker)";
       };
+      // Why a save failed, in the gateway's own words cut to a short plain phrase, so the transcript says which step
+      // refused (Tex Worker, 2026-12-18: three blocks on pair mail never saved and the bot parked after 3 retries).
+      const why = (error) => String(error?.detail || error?.message || error || "").replace(/[^A-Za-z0-9 .,:'-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "no answer";
+      let first = "";
       try {
         saved = await keep(version);
-      } catch {
+      } catch (error) {
+        first = why(error);
         // The helper that found the blocker often wrote to the row or thread itself (a status, a link, a reply), so the
         // gateway now lists the same task at a newer version and refuses the one claimed as stale. The orchestrator has
         // just reviewed that task, so the blocker goes on its current version (Dev2, 2026-12-17: blocked rows kept
@@ -415,8 +421,8 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
           const latest = (await refresh(call)).tasks.find((task) => task.id === taskId);
           if (!latest || latest.version === version) throw Error("Stale");
           saved = await keep(latest.version);
-        } catch {
-          saved = " (not saved in Context; the next run will see it again)";
+        } catch (error) {
+          saved = ` (not saved in Context: ${first}; then ${why(error)}; the next run will see it again)`;
         }
       }
     }

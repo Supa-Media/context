@@ -545,3 +545,25 @@ test("a blocker is kept on the task's newer version when its helper changed the 
   assert.equal(kept[0].id, claim.split(":")[0]);
   assert.notEqual(kept[0].version, claim.split(":")[1]);
 });
+
+test("a blocker that can't be saved says why, in the gateway's own short words", async t => {
+  // Tex Worker, 2026-12-18: three blocks on pair mail never saved, with no reason in the transcript, and the bot parked.
+  const item = { kind: "mail", note: "m.md", thread: "t_x", at: 1, workKey: ["m", "t_x"] };
+  const dir = mkdtempSync(join(tmpdir(), "runner-work-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) => {
+    const { block, ...rest } = JSON.parse(init.body).params.arguments;
+    if (block) return Response.json({ result: { isError: true, content: [{ type: "text", text: "Work list unavailable. The blocker wasn't saved; try again. <x>" }] } });
+    return Response.json({ result: await workList("worker", { items: [item], cursor: 5 }, rest) });
+  });
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [{ claim }] = await invoke("list");
+  await invoke("claim", claim);
+  item.at = 2;
+  const deadline = new Date(Date.now() + 3600000).toISOString().replace(/\.\d{3}/, "");
+  const answer = await invoke("blocked", claim, "Owner", "Wait for approval", deadline, "ref");
+  assert.match(answer, /^blocked \(not saved in Context: .*Work list unavailable.*; then .*Work list unavailable.*; the next run will see it again\)$/);
+  assert.doesNotMatch(answer, /[<>]/);
+});
