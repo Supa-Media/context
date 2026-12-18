@@ -17,6 +17,9 @@ export const REFRESH_MS = 50 * 60 * 1000;
 
 /** Whether `run` is due for fresh credentials at `now`. */
 export function refreshDue(run, now = Date.now()) {
+  // A run with no hosts to swap is never refreshed: asking mints a new grant, which ends the run's own token at once
+  // (2026-12-18: two runs started before this shipped lost Context at their first refresh, with nothing swapped).
+  if (!Array.isArray(run?.injectHosts) || run.injectHosts.length === 0) return false;
   const at = Number(run?.secretsAt ?? run?.startedAt);
   return Number.isFinite(at) && at > 0 && now - at >= REFRESH_MS;
 }

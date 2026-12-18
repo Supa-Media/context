@@ -29,6 +29,9 @@ test("refresh: due once REFRESH_MS has passed since the last swap, well inside b
   assert.equal(refreshDue(run, 1_000 + REFRESH_MS), true);
   assert.equal(refreshDue({ ...run, secretsAt: 1_000 + REFRESH_MS }, 1_000 + REFRESH_MS + 1), false);
   assert.equal(refreshDue({}, Date.now()), false);
+  // A run with no recorded hosts (started before refreshes existed) is never asked for: asking ends its own grant.
+  assert.equal(refreshDue({ ...run, injectHosts: undefined }, 1_000 + 3 * REFRESH_MS), false);
+  assert.equal(refreshDue({ ...run, injectHosts: [] }, 1_000 + 3 * REFRESH_MS), false);
 });
 
 test("refresh: only the hosts the run already injects are replaced, and never a new one", () => {
