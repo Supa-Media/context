@@ -452,7 +452,7 @@ export function inboxCode(error) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const dir = "/tmp/run";
+    const dir = "/tmp/botrun";
     const { url } = read(dir + "/mcp.json").mcpServers.context;
     const deadline = ["end","refresh"].includes(process.argv[2]) ? Date.now() + 90_000 : Infinity;
     const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields, fetch, deadline), process.argv.slice(2));
@@ -462,7 +462,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else console.log(typeof result === "string" ? result : JSON.stringify(result));
   } catch (error) {
     if (["start", "end"].includes(process.argv[2])) {
-      try { writeFileSync("/tmp/run/inbox-error", inboxCode(error)); } catch { /* keep the original failure */ }
+      try { writeFileSync("/tmp/botrun/inbox-error", inboxCode(error)); } catch { /* keep the original failure */ }
     }
     console.error(correctiveHint(error));
     process.exitCode = 1;

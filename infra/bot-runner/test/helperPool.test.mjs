@@ -93,7 +93,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         mkdirSync(dir);
         const local = (s) =>
           s
-            .replaceAll("/tmp/run", dir)
+            .replaceAll("/tmp/botrun", dir)
             .replaceAll("/tmp/agy-private", base + "/private")
             .replaceAll(
               "/usr/local/lib/context-work.mjs",
@@ -197,7 +197,7 @@ for (const [name, adapter] of Object.entries(harnesses))
         mkdirSync(dir);
         const local = (s) =>
           s
-            .replaceAll("/tmp/run", dir)
+            .replaceAll("/tmp/botrun", dir)
             .replaceAll("/tmp/agy-private", base + "/private")
             .replaceAll(
               "/usr/local/lib/context-work.mjs",

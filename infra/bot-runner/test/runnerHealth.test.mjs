@@ -345,7 +345,7 @@ test("the clean Codex probe executes the CLI and propagates its failure", async 
   let ran;
   box.exec = async (argv, options) => {
     if (!options.env) return { exitCode: 0 };
-    ran = spawnSync("bash", ["-c", argv[2].replaceAll("/tmp/run", dir + "/run")], {
+    ran = spawnSync("bash", ["-c", argv[2].replaceAll("/tmp/botrun", dir + "/run")], {
       env: { PATH: dir + ":" + process.env.PATH, HOME: dir, MODEL: options.env.MODEL }, encoding: "utf8",
     });
     return { exitCode: ran.status };
@@ -500,7 +500,7 @@ test("Google keeps a swept workspace, restores it and restores the profile again
       if (options.env?.PROFILE_DATA) steps.push("profile restore");
       if (options.env?.PROMPT) steps.push("launch");
       if (options.env || argv[0] === "true") return exec(argv, options);
-      const text = argv[2]?.startsWith("cat /tmp/run/exit") ? "0" : "";
+      const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? "0" : "";
       return { output: () => ({ stdout: new TextEncoder().encode(text), exitCode: 0 }) };
     };
     box.snapshotContainer = async () => { steps.push("snapshot"); return { id: "fixture-snapshot" }; };
@@ -555,12 +555,12 @@ test("the three supported harnesses use their own launcher and the shared kept-w
     box.images = { base: "fixture-image" };
     const steps = [];
     box.exec = async argv => {
-      if (argv[2]?.includes("[ -e /tmp/run/clean ]")) {
+      if (argv[2]?.includes("[ -e /tmp/botrun/clean ]")) {
         assert.equal(argv[2].includes("agy-profile.mjs clean"), harness === "antigravity");
         steps.push("sweep");
         return { exitCode: 0 };
       }
-      const text = argv[2]?.startsWith("cat /tmp/run/exit") ? "0" : "";
+      const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? "0" : "";
       return { output: () => ({ stdout: new TextEncoder().encode(text), exitCode: 0 }) };
     };
     box.snapshotContainer = async () => { steps.push("snapshot"); return { id: `snapshot-${harness}` }; };
@@ -586,9 +586,9 @@ test("run_stage traces six real runner stages across polls without raw inputs or
     box.images = { base: "fixture-image" };
     const statuses = ["preparing", "preparing", "executing", "0"];
     box.exec = async argv => {
-      const text = argv[2]?.startsWith("cat /tmp/run/exit") ? statuses.shift() :
-        argv[2]?.startsWith("cat /tmp/run/prepare") ? "ok" :
-        argv[2]?.includes("/tmp/run/model-exit") ? '{"modelExit":0,"raw":"private-output"}' : "";
+      const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? statuses.shift() :
+        argv[2]?.startsWith("cat /tmp/botrun/prepare") ? "ok" :
+        argv[2]?.includes("/tmp/botrun/model-exit") ? '{"modelExit":0,"raw":"private-output"}' : "";
       return { exitCode: 0, output: () => ({ stdout: new TextEncoder().encode(text), exitCode: 0 }) };
     };
     box.snapshotContainer = async () => ({ id: "private-snapshot" });

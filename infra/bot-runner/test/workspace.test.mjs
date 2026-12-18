@@ -211,7 +211,7 @@ function sandbox() {
   return { home, run };
 }
 
-const local = (script, { home, run }) => script.replaceAll("/tmp/run", run).replaceAll("/tmp/login", join(home, "login"));
+const local = (script, { home, run }) => script.replaceAll("/tmp/botrun", run).replaceAll("/tmp/login", join(home, "login"));
 
 test("the sweep removes the run folder and every credential file, and keeps the work and session history", () => {
   const box = sandbox();
@@ -259,9 +259,9 @@ test("the secret check never puts a secret in an argument, and runs after Claude
   const claude = script.indexOf("claude -p");
   const check = script.indexOf(secretCheckScript());
   assert.ok(claude > 0 && check > claude, "the check runs after the harness");
-  assert.ok(check < script.indexOf("> /tmp/run/exit.tmp"), "and before the poll can see the run as finished");
+  assert.ok(check < script.indexOf("> /tmp/botrun/exit.tmp"), "and before the poll can see the run as finished");
   assert.match(script, /code=\$\?/);
-  assert.match(script, /echo \$code > \/tmp\/run\/exit\.tmp/);
+  assert.match(script, /echo \$code > \/tmp\/botrun\/exit\.tmp/);
   assert.match(mcpConfigOf("https://example.test/mcp"), /\$\{CONTEXT_TOKEN\}/, "the grant stays a placeholder in mcp.json");
 });
 

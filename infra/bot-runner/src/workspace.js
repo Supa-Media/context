@@ -8,7 +8,7 @@
  *   Dockerfile. That reference is the image version: a snapshot is restored only on the image it was taken on, and
  *   one taken on an older image is dropped (Cloudflare ties a snapshot to its image). Nothing to bump by hand. Under
  *   the `default` policy there are no named images, nothing is kept, and a container starts as it always did.
- * - **Credential cleanup.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/run` (the MCP
+ * - **Credential cleanup.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/botrun` (the MCP
  *   config, prompt and output), temporary files and known credential paths, and refuses when
  *   the run's own check found one of the run's secrets written under the bot's home (`secretCheckScript`).
  * - **Reset** drops the handle (`dropWorkspace`). Cloudflare offers no delete from a Worker, so the snapshot itself

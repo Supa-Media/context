@@ -97,7 +97,7 @@ export async function handle(message, execute = promisify(execFile)) {
       waiting ? "node" : "flock",
       waiting
         ? [entry, ...args]
-        : ["-w", "90", "/tmp/run/work.lock", "node", entry, ...args],
+        : ["-w", "90", "/tmp/botrun/work.lock", "node", entry, ...args],
       {
         // Allow the 90s lock wait in addition to the gateway read.
         timeout: args[0] === "refresh" ? 195000 : 105000,

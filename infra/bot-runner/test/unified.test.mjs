@@ -128,7 +128,7 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
 
 test("fleet orchestrator checks work before and after the model and a wake alone never closes an ask", () => {
   const prompt = promptOf({ bot: "test", botName: "Test", cardPath: "card.md", unified: true });
-  assert.match(prompt, /first action[^\n]*\/tmp\/run\/work overview/i);
+  assert.match(prompt, /first action[^\n]*\/tmp\/botrun\/work overview/i);
   assert.match(prompt, /work refresh --overview/);
   assert.match(prompt, /up to 6 helper groups/);
   assert.match(promptOf({ bot: "test", unified: true, helperLimit: 4 }), /up to 4 helper groups/);

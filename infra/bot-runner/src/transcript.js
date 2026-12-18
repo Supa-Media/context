@@ -11,7 +11,7 @@ import botTranscript from "../../../packages/shared/src/botTranscript.cjs";
 
 const { cleanEvents } = botTranscript;
 
-export const RUN_OUTPUT = "/tmp/run/out.jsonl";
+export const RUN_OUTPUT = "/tmp/botrun/out.jsonl";
 
 import { harnesses } from "./harnesses.js";
 export { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";

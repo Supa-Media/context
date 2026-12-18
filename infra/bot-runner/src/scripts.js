@@ -119,7 +119,7 @@ export function leftoverCommand() {
 /**
  * Gets the run ready, in the background before the bot starts: each repository cloned shallow into
  * `~/work/<repo>` (or, where a kept workspace already has it, fast-forwarded), then the setup script, as the bot, with
- * its output in `/tmp/run/setup.log` and at most `SETUP_SECONDS`. What failed is written to `/tmp/run/prepare` for the
+ * its output in `/tmp/botrun/setup.log` and at most `SETUP_SECONDS`. What failed is written to `/tmp/botrun/prepare` for the
  * run's last error; the bot starts either way. GitHub's own sign-in, where there is one, is added by an intercept, so
  * no token is in a URL.
  */
@@ -203,7 +203,7 @@ export function prepareErrorOf(text) {
 
 /**
  * Starts the orchestrator in the background, after its environment's preparation (`PREPARE`); it writes its output
- * (JSON lines) and exit code under `/tmp/run`. The asks already waiting (`ITEMS`, JSON lines) go into its inbox first,
+ * (JSON lines) and exit code under `/tmp/botrun`. The asks already waiting (`ITEMS`, JSON lines) go into its inbox first,
  * as any later mail does.
  */
 export function runCommand(harness = "claude-code") {
@@ -222,14 +222,14 @@ export function runCommand(harness = "claude-code") {
     `  cat > ${RUN_DIR}/work <<'WORK_CLI'`,
     "#!/bin/bash",
     'if [ "${1:-}" = wait ]; then exec node /usr/local/lib/context-work.mjs wait; fi',
-    'if [ "${1:-}" = end ]; then exec flock -E 73 -w 90 /tmp/run/work.lock node /usr/local/lib/context-work.mjs end; fi',
-    'exec flock -w 90 /tmp/run/work.lock node /usr/local/lib/context-work.mjs "$@"',
+    'if [ "${1:-}" = end ]; then exec flock -E 73 -w 90 /tmp/botrun/work.lock node /usr/local/lib/context-work.mjs end; fi',
+    'exec flock -w 90 /tmp/botrun/work.lock node /usr/local/lib/context-work.mjs "$@"',
     "WORK_CLI",
     `  chmod +x ${RUN_DIR}/work`,
     "fi",
     "(",
     '  status=pending',
-    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/run/work start) || status=failed; fi',
+    '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/botrun/work start) || status=failed; fi',
     '  if [ "$status" = pending ]; then',
     `  touch ${RUN_DIR}/preparing`,
     PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
@@ -246,14 +246,14 @@ export function runCommand(harness = "claude-code") {
     "  code=$?",
     `  if [ ! -s ${RUN_DIR}/model-exit ]; then echo $code > ${RUN_DIR}/model-exit; fi`,
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
-    '    timeout -k 3 105 /tmp/run/work end >/dev/null || {',
-    '      result=$?; touch /tmp/run/continue; echo end > /tmp/run/inbox-stage',
-    '      if [ "$result" = 124 ]; then echo timeout > /tmp/run/inbox-error; fi',
-    '      if [ "$result" = 73 ]; then echo locked > /tmp/run/inbox-error; fi',
+    '    timeout -k 3 105 /tmp/botrun/work end >/dev/null || {',
+    '      result=$?; touch /tmp/botrun/continue; echo end > /tmp/botrun/inbox-stage',
+    '      if [ "$result" = 124 ]; then echo timeout > /tmp/botrun/inbox-error; fi',
+    '      if [ "$result" = 73 ]; then echo locked > /tmp/botrun/inbox-error; fi',
     '      if [ "$code" = 0 ]; then code=75; fi',
     '    }',
     '  fi',
-    '  elif [ "$status" = idle ]; then echo idle > /tmp/run/prepare; code=0; else echo start > /tmp/run/inbox-stage; code=75; fi',
+    '  elif [ "$status" = idle ]; then echo idle > /tmp/botrun/prepare; code=0; else echo start > /tmp/botrun/inbox-stage; code=75; fi',
     secretCheckScript(),
     `  echo $code > ${RUN_DIR}/exit.tmp && mv ${RUN_DIR}/exit.tmp ${RUN_DIR}/exit`,
     ") > /dev/null 2>&1 &",
@@ -268,7 +268,7 @@ export function runCommand(harness = "claude-code") {
 export const RUN_SECRETS = ["CONTEXT_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
 
 /**
- * Run after the harness, in its own shell, so the run's secrets are still in its environment: marks `/tmp/run/clean`
+ * Run after the harness, in its own shell, so the run's secrets are still in its environment: marks `/tmp/botrun/clean`
  * only when none of them is written anywhere under the bot's home. The values reach `grep` through a pipe (`-f`),
  * never as arguments. A check that times out or cannot read a file leaves no mark, so the workspace is not kept
  * (`sweepCommand`). With no secret in the environment (keys injected outside the container) it passes at once.
@@ -311,7 +311,7 @@ export function pollCommand(progress = false) {
     ? `if [ -s ${RUN_DIR}/prepare ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
-    'if [ -f /tmp/run/helper-stats.json ]; then printf "\nhelpers "; head -c 16384 /tmp/run/helper-stats.json; fi',
+    'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 16384 /tmp/botrun/helper-stats.json; fi',
     `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
   ] : [];
   return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];

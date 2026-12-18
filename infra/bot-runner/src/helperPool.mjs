@@ -279,4 +279,4 @@ export async function supervise(dir, snapshot, command, limit) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  await supervise("/tmp/run", dispatchedGroups, process.argv[2], helperLimit());
+  await supervise("/tmp/botrun", dispatchedGroups, process.argv[2], helperLimit());
