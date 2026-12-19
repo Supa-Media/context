@@ -15,7 +15,7 @@ import { withMailFooter } from "../mail/footer.js";
 import { AGENT_ACTIVITY_TOOLS, recordAgentActivity } from "../live/agentActivity.js";
 import { activityHintOf } from "../live/activityHint.js";
 import { withIdentityHint } from "../live/identityHint.js";
-import { withWaitingLine } from "../mail/waiting.js";
+import { prefetchBoundBots, withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
@@ -734,6 +734,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority"].includes(params?.name) ? { ...options, session: target } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
+  // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
+  if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore);
   let result;
   try {
     result = await answeringNoteCap(() =>
