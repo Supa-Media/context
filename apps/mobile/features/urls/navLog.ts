@@ -18,7 +18,7 @@ function draw(): void {
       "background:rgba(255,255,230,0.94);color:#000;font:9px/1.25 monospace;white-space:pre-wrap;word-break:break-all;pointer-events:none;";
     document.body.appendChild(box);
   }
-  box.textContent = entries.slice(-60).join("\n");
+  box.textContent = entries.slice(-70).join("\n");
 }
 
 export function navLog(label: string, detail?: unknown): void {
@@ -31,7 +31,7 @@ export function navLog(label: string, detail?: unknown): void {
   } catch {
     text = String(detail);
   }
-  entries.push(`${at} ${label} ${text}`.slice(0, 220));
+  entries.push(`${at} ${label} ${text}`.slice(0, 330));
   draw();
 }
 
