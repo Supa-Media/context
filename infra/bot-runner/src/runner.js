@@ -532,7 +532,8 @@ export class BotRunner extends DurableObject {
         await this.storage.put("receipts", verified.reduce(enqueue, await this.read("receipts", [])));
       }
       const counted = countsTowardPark({ unreadable, exit, result, leftover });
-      const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + (counted ? 1 : 0) : 0;
+      // An uncounted run starts the count again, so it neither backs off the next run nor brings the park closer.
+      const retries = unfinished && pending.length === 0 && counted ? (await this.read("continuations", 0)) + 1 : 0;
       const parked = retries > 3;
       // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
       const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
