@@ -24,6 +24,7 @@ import { attachLinkCalls } from "./routing.js";
 import { handleMcp } from "../mcp/handlers.js";
 import { callOf, mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { batchReadsOn } from "./batchReads.js";
+import { READ_ONLY_CALLS } from "./jobsOnce.js";
 import { laySavePhase } from "../mcp/phase.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
 import { judgeFor } from "../privacy/judge.js";
@@ -166,6 +167,8 @@ export async function storeOrRefusal(session, env, controlPlane) {
 /** Everything the request's store carries for the tools, laid on in one place; the other workspaces it opens are timed too. */
 export function equip(store, { session, env, controlPlane, ctx, request, origin, openOnce, mcp }) {
   laySavePhase(store, mcp);
+  // A call that writes nothing asks the built-in jobs' folders once (`http/jobsOnce.js`).
+  store.readOnlyCall = READ_ONLY_CALLS.has(mcp?.call);
   // The app's origin, for the note links an MCP write or read answers with (`notes/appLink.js`).
   store.appOrigin = appOriginOf(env);
   decorateRequestStore(store, { session, env, controlPlane, ctx, request, origin });

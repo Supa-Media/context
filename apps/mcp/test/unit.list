@@ -605,6 +605,7 @@ test/botEnvironment.test.mjs
 test/botEnvironmentGate.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
+test/jobsOnce.test.mjs
 test/grepGlob.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
