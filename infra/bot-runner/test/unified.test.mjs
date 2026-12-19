@@ -456,6 +456,28 @@ test("work helpers holds its answer while every group runs, and answers as soon 
   assert.ok(Date.now() - started < 5000, "a result ends the hold");
 });
 
+test("after 110 minutes work helpers and work wait say wrap up, so the orchestrator ends before the 2-hour stop", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  // Before the wrap-up time the answer is the groups alone, and wait keeps its usual answers.
+  assert.equal((await invoke("helpers")).some(row => row.note), false);
+  assert.doesNotMatch(await invoke("wait"), /wrap up/);
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 111 * 60_000 }));
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  const started = Date.now();
+  const answer = await invoke("helpers");
+  assert.ok(Date.now() - started < 5000, "no hold once it is time to wrap up");
+  assert.deepEqual(answer.slice(0, 2).map(h => h.status), ["done", "running"]);
+  assert.match(answer[2].note, /^wrap up:/);
+  assert.match(await invoke("wait"), /^wrap up:/);
+});
+
 test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {
   const item = {kind:"mail",note:"owner.md",thread:"t_x",at:1};
   const first = setup(t,[item]);
