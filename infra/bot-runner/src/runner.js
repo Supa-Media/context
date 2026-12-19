@@ -44,6 +44,7 @@ import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
+import { countsTowardPark } from "./continuation.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -530,7 +531,8 @@ export class BotRunner extends DurableObject {
         const verified = run.asks.filter((item) => item.version);
         await this.storage.put("receipts", verified.reduce(enqueue, await this.read("receipts", [])));
       }
-      const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
+      const counted = countsTowardPark({ unreadable, exit, result, leftover });
+      const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + (counted ? 1 : 0) : 0;
       const parked = retries > 3;
       // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
       const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
