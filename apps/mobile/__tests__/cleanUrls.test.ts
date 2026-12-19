@@ -169,3 +169,24 @@ describe("Clean URLs build-time env flag", () => {
     expect(source).not.toMatch(/typeof process/);
   });
 });
+
+describe("Clean URLs: the console layout reads the context from a bare segment", () => {
+  // Replay of the flags-on preview defect (pr1015, 2026-12-19): /console/lumio/<note> stayed on the skeleton and
+  // /console/lumio/settings opened the default workspace, because the layout read the route without the flag.
+  it("a bare workspace segment is a context route only with the flag", () => {
+    expect(routeForPath("/console/lumio/1-projects/pulse-launch/brief.md")).toEqual({ kind: "landing" });
+    expect(routeForPath("/console/lumio/1-projects/pulse-launch/brief.md", { cleanUrls: true })).toMatchObject({
+      kind: "context",
+      slug: "lumio",
+    });
+  });
+
+  it("the layout passes the flag to routeForPath", () => {
+    const source = require("node:fs").readFileSync(
+      require("node:path").join(__dirname, "../app/(app)/console/_layout.tsx"),
+      "utf8",
+    ) as string;
+    expect(source).toMatch(/routeForPath\(pathname, \{ cleanUrls \}\)/);
+    expect(source).not.toMatch(/routeForPath\(pathname\)/);
+  });
+});
