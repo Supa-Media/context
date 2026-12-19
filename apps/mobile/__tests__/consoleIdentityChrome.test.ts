@@ -619,4 +619,20 @@ describe("Settings in the account menu", () => {
     expect(mockParamsSet).toEqual([]);
     expect(mockPushed).toEqual(["/console/@nora?settings=home"]);
   });
+
+  /*
+    Clean URLs (SUPA-233, on for everyone since #990): a folder or note address
+    is /console/<ws>/<path> with no @. The layout reads that as the landing
+    route, so it is "outside a context" too, and setParams there left Settings
+    shut (Sayo's recording, 2026-12-18: sidebar gone on a folder, then Settings
+    in the account menu did nothing).
+  */
+  test.each(["/console/nora", "/console/nora/inbox"])(
+    "on a Clean URLs address (%s) it navigates to the context's settings",
+    (pathname) => {
+      openFromMenu(pathname);
+      expect(mockParamsSet).toEqual([]);
+      expect(mockPushed).toEqual(["/console/@nora?settings=home"]);
+    },
+  );
 });
