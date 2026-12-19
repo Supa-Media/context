@@ -27,6 +27,7 @@ import { messagesCardResponse } from "./messagesCards";
 import { pictureResponse } from "./messagesPicture";
 import { threadsResponse } from "./messagesThreads";
 import { agentDocResponse } from "./agentDocs";
+import { guideResponse } from "./guides";
 import { iconResponse, robotsResponse, staticAsset, withNoindex } from "./icons";
 import { originFor, readOrigin, VAR_NAME } from "./upstream";
 // Bundled as bytes by the `Data` rule in wrangler.jsonc, so the OpenGraph card
@@ -260,6 +261,9 @@ async function respond(
 
       case "public-page":
         return publicPageResponse(decision.page, request.method);
+
+      case "guide":
+        return guideResponse(decision.page, decision.markdown, request.method);
 
       case "not-found":
         return notFoundResponse();

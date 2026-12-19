@@ -71,6 +71,7 @@ import {
 import { handleSiteFrom, siteCardFrom, siteRoutePath } from "./preview/sites";
 import { noteCardLinkFrom, signedNoteLinkFrom, type SignedNoteLink } from "./noteLinkCards";
 import { agentDocFor, type AgentDocName } from "./agentDocs";
+import { guideRouteFor, type GuidePage } from "./guides";
 import { prefersMarkdown } from "./agentPrimer";
 import { downloadFor } from "./download";
 import { PAGE_VIEWER_PREFIX } from "./pageViewer";
@@ -149,6 +150,8 @@ export type RouteDecision =
   | { kind: "agent-doc"; doc: AgentDocName }
   // /sitemap.xml, /shared-ai-memory, /mcp and /mcp.md, from constants (`publicPages.ts`).
   | { kind: "public-page"; page: PublicPageName }
+  // `/guides/<slug>` (HTML) and `/guides/<slug>.md` (markdown), from `guides.ts`.
+  | { kind: "guide"; page: GuidePage; markdown: boolean }
   // A crawler asking for an address that is neither a page nor a screen.
   | { kind: "not-found" }
   // A crawler asking for one of the homepage website's own addresses
@@ -327,6 +330,10 @@ export function route(
   if (agentDoc !== null) return { kind: "agent-doc", doc: agentDoc };
   const publicPage = publicPageFor(pathname);
   if (publicPage !== null) return { kind: "public-page", page: publicPage };
+  // Guides: a known slug is its page; any other address under /guides/ is a 404.
+  const guide = guideRouteFor(pathname);
+  if (guide?.kind === "page") return { kind: "guide", page: guide.page, markdown: guide.markdown };
+  if (guide?.kind === "unknown") return { kind: "not-found" };
 
   // The legal pages have one complete public document each
   // (`apps/mobile/public/legal/`). The short addresses are the app's screens
