@@ -211,3 +211,17 @@ describe("Clean URLs: the settings path form is redirected by the layout", () =>
     expect(settingsPathRedirect(routeForPath("/console"), false)).toBeNull();
   });
 });
+
+describe("Clean URLs: a phone has one writer of the settings address", () => {
+  // Replay (pr1040/pr1043, phone 390x844, 2026-12-19): the route file's <Redirect> and the layout's
+  // settingsPathRedirect both wrote the address, ?settings=home was never written and the next write was
+  // /console/<ws>?slug=<ws>, so a settings link opened the Notes list. Wide layouts need the layout's redirect.
+  test("the layout leaves the settings path to its route file on a phone", () => {
+    const source = require("node:fs").readFileSync(
+      require("node:path").join(__dirname, "../features/console/layout/routeCommands.ts"),
+      "utf8",
+    ) as string;
+    expect(source).toMatch(/phone \? null : settingsPathRedirect\(route, cleanUrls\)/);
+    expect(source).toMatch(/densityFor\(width\) === "compact"/);
+  });
+});

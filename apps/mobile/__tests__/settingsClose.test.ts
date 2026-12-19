@@ -22,17 +22,13 @@
  * What still needs guarding is the other half of that promise: the old path is
  * in the wild — the search nudge rows link to
  * it, and somebody has it in a chat — so it must keep landing on settings
- * rather than on a dead page. The console layout moves that address, once; this
- * file asserts the route file stays out of its way.
+ * rather than on a dead page. That is what this file asserts now.
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import Route from "../app/(app)/console/[slug]/settings";
-import { routeForPath, settingsPathRedirect } from "../features/console/nav";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,26 +61,19 @@ function render(): void {
 }
 
 describe("the settings path somebody already has", () => {
-  /*
-    The address is moved by the console layout alone (`settingsPathRedirect`,
-    `layout/routeCommands.ts`). While this route also redirected, a phone ran
-    two writers of one address and landed on `/console/<ws>?slug=<ws>` with
-    `settings` dropped, so a settings link opened the Notes list (SUPA-233,
-    flags-on preview, 390x844). The route must draw nothing and write nothing.
-  */
-  test("draws nothing and writes no address of its own", () => {
+  test("still lands on settings, as the parameter form", () => {
     mockSlug = "@nora";
     render();
-    expect(redirected).toEqual([]);
-    mockSlug = "nora";
-    render();
-    expect(redirected).toEqual([]);
+    // Not `/console/@nora` — that is Browse with settings closed, which is the
+    // dead page this redirect exists to avoid.
+    expect(redirected).toEqual(["/console/@nora?settings=home"]);
   });
 
-  test("the layout is the one writer: it redirects the path form to the parameter form", () => {
-    const route = routeForPath("/console/@nora/settings");
-    expect(settingsPathRedirect(route, false)).toEqual({ action: "redirect", href: "/console/@nora?settings=home" });
-    const source = readFileSync(join(__dirname, "../features/console/layout/routeCommands.ts"), "utf8");
-    expect(source).toMatch(/settingsPathRedirect\(route, cleanUrls\)/);
+  test("does not invent a context when the URL names none", () => {
+    mockSlug = undefined;
+    render();
+    // The one case where there is no context to open settings for. It goes to
+    // a place rather than to `?settings=` on nothing.
+    expect(redirected).toEqual(["/console/@you"]);
   });
 });

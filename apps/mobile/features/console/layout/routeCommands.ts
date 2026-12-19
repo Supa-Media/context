@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { useWindowDimensions } from "react-native";
+import { densityFor } from "../../app/density";
 import { agentFromQuery } from "../../agentSetup/guides";
 import { checkoutOutcomeFrom } from "@context/shared";
 import {
@@ -100,7 +102,17 @@ export function useContextRouteResolution({
   cleanUrls?: boolean;
 }): string {
   const query = useOptionalGlobalSearchParams<Record<string, string | string[]>>();
-  const resolution = formerHandleRedirect({ route, contexts: data.contexts, query }) ?? settingsPathRedirect(route, cleanUrls) ?? resolveContextRoute({
+  /*
+    A phone leaves the settings path to its route file (`[slug]/settings.tsx`).
+    With the layout redirecting as well, a phone ran two writers of one address
+    and landed on `/console/<ws>?slug=<ws>` with `settings` dropped, so the
+    Notes list showed instead of Settings (SUPA-233, flags-on preview, 390x844).
+    Wide layouts need the layout's redirect: the route file's alone never took
+    effect there (#1015).
+  */
+  const { width } = useWindowDimensions();
+  const phone = densityFor(width) === "compact";
+  const resolution = formerHandleRedirect({ route, contexts: data.contexts, query }) ?? (phone ? null : settingsPathRedirect(route, cleanUrls)) ?? resolveContextRoute({
     route,
     contexts: data.contexts,
     selectedContextId: data.selectedContextId,

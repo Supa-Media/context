@@ -166,7 +166,7 @@ describe("the route table", () => {
     );
     // The old path stays a context route, because it is in the wild — the
     // The search nudge rows link to it — and
-    // the console layout redirects it to the parameter (`settingsPathRedirect`).
+    // `app/(app)/console/[slug]/settings.tsx` redirects it to the parameter.
     expect(routeForPath("/console/@harbor-choir/settings")).toEqual({
       kind: "context",
       slug: "harbor-choir",
