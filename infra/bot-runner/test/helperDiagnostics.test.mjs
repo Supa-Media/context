@@ -236,3 +236,66 @@ test("a ledger read that throws skips a pass and never stops the running helpers
   assert.deepEqual(ledgerErrors({ snapshotErrors: 2, snapshotError: "bad name!" }), { snapshotErrors: 2 });
   assert.deepEqual(ledgerErrors({ snapshotErrors: -1 }), {});
 });
+
+// SUPA-241: each run's session note says how much memory the box and its largest helper used, from numbers only.
+test("a helper's memory is its whole process group, read from /proc", async (t) => {
+  const { groupRss, sampleMemory } = await pool(t);
+  const proc = mkdtempSync(join(tmpdir(), "fake-proc-"));
+  t.after(() => rmSync(proc, { recursive: true, force: true }));
+  const add = (pid, group, kib, name = "claude") => {
+    mkdirSync(join(proc, String(pid)));
+    // A command name with spaces and a parenthesis must not shift the fields.
+    writeFileSync(join(proc, String(pid), "stat"), `${pid} (${name}) S 1 ${group} ${group} 0 -1`);
+    writeFileSync(join(proc, String(pid), "status"), `Name:\t${name}\nVmHWM:\t999999 kB\nVmRSS:\t   ${kib} kB\n`);
+  };
+  add(100, 100, 150000);
+  add(101, 100, 600000, "node (build) x");
+  add(200, 200, 170000);
+  add(300, 300, 900000); // not a helper
+  mkdirSync(join(proc, "self"));
+  const groups = groupRss(new Set([100, 200]), proc);
+  assert.deepEqual([...groups.entries()].sort(), [[100, 750000], [200, 170000]]);
+  assert.equal(groupRss(new Set([1]), join(proc, "missing")).size, 0);
+  const stats = {};
+  sampleMemory(stats, new Set([{ pid: 100 }, { pid: 200 }]), proc);
+  assert.equal(stats.helperRssPeakKiB, 750000);
+  sampleMemory(stats, new Set([{ pid: 200 }]), proc);
+  assert.equal(stats.helperRssPeakKiB, 750000, "the peak only rises");
+  sampleMemory(stats, new Set(), proc);
+  assert.equal(stats.helperRssPeakKiB, 750000);
+});
+
+test("the result reads the box's cgroup peak, limit and out-of-memory kills, and the largest helper",
+  { skip: process.platform !== "linux" }, async (t) => {
+  const { base, dir, fix } = sandbox(t);
+  const cgroup = join(base, "cgroup");
+  mkdirSync(cgroup);
+  writeFileSync(join(cgroup, "memory.peak"), "1788456960\n");
+  writeFileSync(join(cgroup, "memory.max"), "4294967296\n");
+  writeFileSync(join(cgroup, "memory.events"), "low 0\nhigh 0\nmax 3\noom 1\noom_kill 2\noom_group_kill 0\n");
+  writeFileSync(join(dir, "helper-stats.json"), JSON.stringify({ started: 4, peak: 4, failed: 0, helperRssPeakKiB: 750000 }));
+  const run = async (folder) => JSON.parse((await promisify(execFile)("bash", ["-c", fix(resultCommand(folder)[2])], { cwd: base })).stdout);
+  const result = await run(cgroup);
+  assert.deepEqual(result.memory, { peak: 1788456960, max: 4294967296, oomKills: 2, helperPeak: 768000000 });
+  // An unlimited box says "max"; a box without cgroup files and no helper reading reports no memory at all.
+  writeFileSync(join(cgroup, "memory.max"), "max\n");
+  assert.equal((await run(cgroup)).memory.max, undefined);
+  writeFileSync(join(dir, "helper-stats.json"), JSON.stringify({ started: 0, peak: 0, failed: 0 }));
+  assert.equal((await run(join(base, "none"))).memory, undefined);
+});
+
+test("the session note carries the run's memory as a line and as bytes in its front matter", () => {
+  const diagnostics = runDiagnostics({ memory: { peak: 1788456960, max: 4294967296, oomKills: 0, helperPeak: 768000000, extra: "x" } });
+  assert.deepEqual(diagnostics.memory, { peak: 1788456960, max: 4294967296, helperPeak: 768000000, oomKills: 0 });
+  assert.equal(runDiagnostics({ memory: { peak: "1e9", max: -1, oomKills: 1.5 } }).memory, undefined);
+  const note = transcriptMarkdown({ botName: "Worker", harness: "claude-code", model: "m", startedAt: 0, endedAt: 60000, exit: 0, diagnostics, asks: [], events: [] });
+  assert.match(note, /^memory_peak: 1788456960$/m);
+  assert.match(note, /^helper_memory_peak: 768000000$/m);
+  assert.match(note, /Memory: The box peaked at 1\.67 GiB of 4\.00 GiB \(cache included\)\. The largest helper, with its tools, used 0\.72 GiB\. No out-of-memory kills\./);
+  const killed = transcriptMarkdown({ botName: "Worker", startedAt: 0, exit: 0, diagnostics: { memory: { oomKills: 1, max: 4294967296 } }, asks: [], events: [] });
+  assert.match(killed, /Memory: The box has 4\.00 GiB\. 1 out-of-memory kill\./);
+  assert.doesNotMatch(killed, /memory_peak/);
+  // A forged front-matter value never reaches the note.
+  const forged = transcriptMarkdown({ botName: "Worker", startedAt: 0, exit: 0, diagnostics: { memory: { peak: "1\nkind: other" } }, asks: [], events: [] });
+  assert.doesNotMatch(forged, /kind: other|Memory:/);
+});

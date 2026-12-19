@@ -3,13 +3,15 @@
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** How much of a helper's stderr is kept, after scrubbing: enough to read the last error, never a transcript. */
 export const STDERR_TAIL = 500;
+/** How often the pool reads each running helper's resident memory (SUPA-241). */
+export const MEMORY_SAMPLE_MS = 5000;
 /** How many failed helpers a run keeps diagnostics for (helper-stats.json is read by every poll). */
 export const MAX_FAILURES = 8;
 
@@ -79,6 +81,36 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
 /** True when a run started helpers and every one of them failed: the run did not do its work, whatever it exited. */
 export function allHelpersFailed(stats) {
   return Number.isSafeInteger(stats?.started) && stats.started > 0 && stats.failed === stats.started;
+}
+
+/**
+ * Resident memory, in KiB, of every process in each of the given process groups, read from /proc. A helper runs in
+ * its own process group (`detached`), so its total counts the Claude Code process and every tool it started (builds,
+ * browsers), which is what fills a box (SUPA-241). Numbers only; a process that ends mid-read is skipped.
+ */
+export function groupRss(groups, proc = "/proc") {
+  const out = new Map();
+  let names;
+  try { names = readdirSync(proc); } catch { return out; }
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      const stat = readFileSync(join(proc, name, "stat"), "utf8");
+      // After the command name's closing parenthesis: state, ppid, pgrp.
+      const group = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]);
+      if (!groups.has(group)) continue;
+      const rss = /^VmRSS:\s+(\d+) kB/m.exec(readFileSync(join(proc, name, "status"), "utf8"));
+      if (rss) out.set(group, (out.get(group) ?? 0) + Number(rss[1]));
+    } catch { /* the process ended */ }
+  }
+  return out;
+}
+
+/** Raises the run's largest single-helper memory reading, in KiB, from one sample of the running helpers. */
+export function sampleMemory(stats, children, proc = "/proc") {
+  const groups = new Set([...children].map((child) => child.pid).filter(Number.isSafeInteger));
+  if (!groups.size) return;
+  for (const kib of groupRss(groups, proc).values()) stats.helperRssPeakKiB = Math.max(stats.helperRssPeakKiB ?? 0, kib);
 }
 
 function publish(file, value) {
@@ -203,6 +235,8 @@ export async function supervise(dir, snapshot, command, limit) {
     } catch { /* reporting must not terminate active helpers */ }
   };
   save();
+  const sampler = setInterval(() => { try { sampleMemory(stats, children); } catch { /* reporting only */ } }, MEMORY_SAMPLE_MS);
+  sampler.unref?.();
   const stopping = () => existsSync(join(dir, "model-exit"));
   try {
     while (!stopping()) {
@@ -272,6 +306,7 @@ export async function supervise(dir, snapshot, command, limit) {
       if (reached) stopAll(children, "deadline");
     }
   } finally {
+    clearInterval(sampler);
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
     save();

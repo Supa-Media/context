@@ -1,6 +1,6 @@
 "use strict";
 
-const { errorLines, helperCounts, helperFailureLine } = require("./botRunErrors.cjs");
+const { errorLines, helperCounts, helperFailureLine, memoryLine, memoryOf } = require("./botRunErrors.cjs");
 
 /**
  * A bot run's visible transcript (`projects/bot-runner`, SUPA-208; Seyi, Dec 12 2026): after every run on the bot
@@ -147,6 +147,8 @@ function transcriptMarkdown(run) {
   const minutes = Math.max(0, Math.round((ended - started) / 60000));
   const exit = Number.isInteger(run?.exit) ? run.exit : null;
   const helpers = helperCounts(run.diagnostics?.helpers);
+  const memory = memoryLine(run.diagnostics?.memory);
+  const bytes = memoryOf(run.diagnostics?.memory) ?? {};
   const outcome = exit === null ? "stopped before it finished" : exit === 0 ? "finished" : `ended with code ${exit}`;
   const name = oneLine(run?.botName || "Bot", 64);
   const lines = [
@@ -157,6 +159,9 @@ function transcriptMarkdown(run) {
     `model: ${oneLine(run?.model || "", 60)}`,
     `started: ${new Date(started).toISOString()}`,
     `ended: ${new Date(ended).toISOString()}`,
+    // Bytes, so runs can be compared across a folder of sessions (SUPA-241).
+    ...(memory && Number.isSafeInteger(bytes.peak) ? [`memory_peak: ${bytes.peak}`] : []),
+    ...(memory && Number.isSafeInteger(bytes.helperPeak) ? [`helper_memory_peak: ${bytes.helperPeak}`] : []),
     "---",
     "",
     `# ${scrubSecrets(name)} run, ${new Date(started).toISOString().slice(0, 16).replace("T", " ")} UTC`,
@@ -164,6 +169,7 @@ function transcriptMarkdown(run) {
     `Ran ${minutes} min on ${oneLine(run?.model || "its model", 60)} and ${outcome}. What it was asked, what it said, and the tools it called. Its reasoning is not kept, and secrets and phone numbers are taken out.`,
     "",
     ...(helpers ? [`Helpers peaked at ${helpers.peak} of ${helpers.limit} running together. ${helpers.started} started and ${helpers.failed} failed.${helpers.models ? " By model: " + Object.entries(helpers.models).map(([model, count]) => `${model} ${count}`).join(", ") + "." : ""}`, ""] : []),
+    ...(memory ? [memory, ""] : []),
     ...(helpers?.failures?.length ? ["## Helper failures", "", ...helpers.failures.map((failure) => "- " + scrubSecrets(oneLine(helperFailureLine(failure), 800))), ""] : []),
     ...errorLines(run),
     "## Asked",
