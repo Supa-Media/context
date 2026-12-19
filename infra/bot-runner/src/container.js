@@ -1,3 +1,5 @@
+import botRunner from "../../../packages/shared/src/botRunner.cjs";
+
 /** The bot's user in the image (Dockerfile); `exec` needs both ids, or it runs as root. */
 export const BOT_USER = "1000:1000";
 export const HOME = "/home/bot";
@@ -12,21 +14,11 @@ export const IMAGE = "base";
 export const INSTANCE = "standard-1";
 
 /**
- * SUPA-241: box sizes by helper count, from the rule of thumb helpers ≈ (GiB − 1) ÷ 0.5 (to be measured; brief
- * projects/bot-box-scaling/brief.md). The smallest box that holds the limit; standard-1 is today's.
+ * SUPA-241: the box for a helper limit, from the one table and flag the Run panel reads too
+ * (`BOXES`, `BOX_SCALING` in packages/shared/src/botRunner.cjs). While the flag is off, today's INSTANCE.
  */
-export const BOXES = Object.freeze([
-  { instance: "standard-1", helpers: 6 },
-  { instance: "standard-2", helpers: 10 },
-  { instance: "standard-3", helpers: 14 },
-  { instance: "standard-4", helpers: 22 },
-]);
-
-/** The box for a helper limit. Anything but flag "1" answers today's INSTANCE, so the flag is the off switch. */
-export function boxFor(helperLimit, flag) {
-  if (flag !== "1") return INSTANCE;
-  const limit = Number.isInteger(helperLimit) && helperLimit > 0 ? helperLimit : 0;
-  return (BOXES.find((box) => box.helpers >= limit) ?? BOXES.at(-1)).instance;
+export function boxFor(helperLimit, scaling = botRunner.BOX_SCALING) {
+  return botRunner.boxFor(helperLimit, scaling).instance;
 }
 
 /** The image this object's containers start from, or null under the default scheduling policy. */
