@@ -7,9 +7,11 @@
 # a fictional number (apps/convex/functions/lib/previewTexLine.ts).
 #
 # Runs scripts/preview-text-tex-handoff.mjs in an iPhone browser and a Mac
-# browser (WebKit): a fresh 555-01XX number signs up on the web by phone, is put
-# on onboarding.text-tex on that preview only, finishes the first run and lands
-# on the handoff; the iPhone's Text Tex link and the Mac's QR must be the same
+# browser (WebKit): a fresh 555-01XX number signs up on the web by phone, finds
+# onboarding.text-tex on by default (read only: defaultOn in code and no console
+# row on the preview, or one set to everyone; nothing puts the account on it, so
+# a pass proves the default, SUPA-190), finishes the first run and lands on the
+# handoff; the iPhone's Text Tex link and the Mac's QR must be the same
 # sms: link with "Hi Tex, I just signed up"; that text, sent through the
 # simulator, must get Tex's reply in the same account with no second account;
 # Skip for now must land in the console. Logs check names and timings only.
