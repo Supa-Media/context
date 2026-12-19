@@ -18,7 +18,7 @@
  * Settings (SUPA-233, Bug Basher QA at main 311ebad6, 2026-12-19; the
  * on-screen navigation log on draft #1043 showed the address rewritten to
  * `/console/<ws>?slug=<ws>` with no router call of the console's own). Desktop
- * recovered by ordering luck. `consoleSettingsPath.test.ts` holds both halves:
+ * recovered by ordering luck. `settingsClose.test.ts` holds both halves:
  * this file navigates nowhere, and the layout's redirect covers every form.
  *
  * It must also stay empty for `safeArea.test.ts`'s census, which mounts it as
