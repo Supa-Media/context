@@ -37,6 +37,29 @@ export function waitingLine(bot, waiting) {
   return `mail: ${count} waiting for ${bot}${unread > 0 ? ` (${unread} unread)` : ""}. List them: orient { for: ${JSON.stringify(bot)}, check: true }`;
 }
 
+/**
+ * Start the grant's bound-bot lookup beside the call, not after it. The waiting line and the identity hint
+ * (`live/identityHint.js`) both read `boundBotsHeld` once the answer is in, so on a request whose isolate held none
+ * the lookup was a serial `ws.mail.bound` trip after the read: about 140 ms at fetch's median and 290 ms at orient's
+ * (MCP step trace, production, 2026-12-19 15:33-18:33Z). `boundBotsOf` keeps the in-flight lookup per actor, so the
+ * lines after the answer take this same promise and nothing is asked twice. Gated as `withWaitingLine` is, which reads
+ * it on every answer it passes, so it adds no lookup a successful call would not make; never throws, never awaited.
+ * Reads only: a call that binds or unbinds a bot (`manage`, `write`) must see its own change, so it asks after.
+ */
+const PREFETCH_READS = new Set(["fetch", "read_note", "read_notes", "orient", "search", "search_notes"]);
+
+export function prefetchBoundBots(name, args, store) {
+  if (!PREFETCH_READS.has(name)) return;
+  if (isConsoleActor(store?.actor) || store?.actor?.helper) return;
+  if (args?.check === true || args?.check === "true") return;
+  if (typeof store?.objectMail?.waiting !== "function") return;
+  try {
+    boundBotsHeld(store).catch(() => {});
+  } catch {
+    // No line is better than a failed call.
+  }
+}
+
 /** `result` with the waiting line added for the bot this call names, if any; never throws. */
 export async function withWaitingLine(result, name, args, store) {
   if (!result || result.isError || isConsoleActor(store?.actor) || store?.actor?.helper) return result;
