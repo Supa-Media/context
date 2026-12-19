@@ -53,8 +53,8 @@ function CodeStep({ wrong }: { wrong: boolean }) {
           </Text>
         ) : null}
         <View style={styles.links}>
-          <TextLink style={styles.plainLink} label="Send a new code" onPress={() => {}} testID="login-resend" />
-          <TextLink style={styles.plainLink} label="Use a different email" onPress={() => {}} testID="login-change" />
+          <TextLink label="Send a new code" onPress={() => {}} testID="login-resend" />
+          <TextLink label="Use a different email" onPress={() => {}} testID="login-change" />
         </View>
       </View>
     </OneSignInFrame>
