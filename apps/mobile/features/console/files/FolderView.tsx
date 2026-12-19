@@ -427,6 +427,7 @@ export function FolderView({
         <FolderPage
           folder={entry.path}
           rows={rows}
+          listingLoading={listing === undefined}
           aboutPath={aboutNoteOf(listing?.entries ?? [])}
           host={page}
           fallbackTitle={folderLabel(baseName(entry.path)) || contextLabel}
