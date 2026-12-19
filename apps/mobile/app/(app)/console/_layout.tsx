@@ -68,7 +68,7 @@ export default function ConsoleLayout() {
     and the quick note it may carry. The homepage has neither — its address is
     `/?page=` — so these stay here rather than in the frame they share.
   */
-  const cleanQuickNoteHref = useContextRouteResolution({ route, data, router, pathname });
+  const cleanQuickNoteHref = useContextRouteResolution({ route, data, router, pathname, cleanUrls });
   useQuickNoteAction({ quickParams, handledQuickNote, data, cleanQuickNoteHref, router });
 
   return (

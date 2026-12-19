@@ -11,6 +11,7 @@ import {
   noteFromPathSegments,
   noteHref,
   routeForPath,
+  settingsPathRedirect,
   settingsHref,
 } from "../features/console/nav";
 
@@ -188,5 +189,25 @@ describe("Clean URLs: the console layout reads the context from a bare segment",
     ) as string;
     expect(source).toMatch(/routeForPath\(pathname, \{ cleanUrls \}\)/);
     expect(source).not.toMatch(/routeForPath\(pathname\)/);
+  });
+});
+
+describe("Clean URLs: the settings path form is redirected by the layout", () => {
+  // Replay (pr1015, 2026-12-19): /console/lumio/settings and /console/@lumio/settings stayed on the default
+  // workspace with no Settings on wide layouts; /console/lumio?settings=home opened it.
+  it("sends the clean settings path to the query form", () => {
+    const route = routeForPath("/console/lumio/settings", { cleanUrls: true });
+    expect(settingsPathRedirect(route, true)).toEqual({ action: "redirect", href: "/console/lumio?settings=home" });
+  });
+
+  it("sends the @ settings path to the @ query form with the flag off", () => {
+    const route = routeForPath("/console/@lumio/settings");
+    expect(settingsPathRedirect(route, false)).toEqual({ action: "redirect", href: "/console/@lumio?settings=home" });
+  });
+
+  it("leaves Browse and app routes alone", () => {
+    expect(settingsPathRedirect(routeForPath("/console/lumio", { cleanUrls: true }), true)).toBeNull();
+    expect(settingsPathRedirect(routeForPath("/console/@lumio"), false)).toBeNull();
+    expect(settingsPathRedirect(routeForPath("/console"), false)).toBeNull();
   });
 });
