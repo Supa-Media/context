@@ -5,6 +5,7 @@ import type { CacheScope } from "./keys";
 import { isNotePath, mirroredBodyAt, parseIndex } from "./mirror";
 import type { MirrorStore } from "./mirrorStoreCore";
 import type { ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
+import { withinDepth } from "./serverLists";
 
 /**
  * The notes a folder list chooses from, read off this device's copy.
@@ -57,6 +58,7 @@ export async function mirroredListNotes(
   workspaceId: string,
   folder: string,
   subfolders: boolean,
+  depth?: number,
 ): Promise<ListSource | null> {
   const epoch = currentEpoch();
   const startedAt = generation;
@@ -76,6 +78,7 @@ export async function mirroredListNotes(
   const missing: string[] = [];
   for (const entry of index.entries.values()) {
     if (!isNotePath(entry.path) || !inFolder(entry.path, folder, subfolders)) continue;
+    if (depth !== undefined && !withinDepth(folder, entry.path, depth)) continue;
     if (entry.encrypted === true) continue;
     if (!entry.body) {
       missing.push(entry.path);
