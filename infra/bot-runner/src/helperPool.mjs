@@ -238,8 +238,17 @@ export async function supervise(dir, snapshot, command, limit) {
   const sampler = setInterval(() => { try { sampleMemory(stats, children); } catch { /* reporting only */ } }, MEMORY_SAMPLE_MS);
   sampler.unref?.();
   const stopping = () => existsSync(join(dir, "model-exit"));
+  // Past this the run is about to be stopped: no group starts, and a running helper is stopped with its last report
+  // kept, so the orchestrator records it before its own stop instead of both being SIGKILLed (Workhorse, 2026-12-19).
+  const deadline = Number(process.env.POOL_DEADLINE_MS);
+  const late = () => Number.isSafeInteger(deadline) && deadline > 0 && Date.now() >= deadline;
   try {
     while (!stopping()) {
+      if (late()) {
+        stopAll(children, "deadline");
+        await sleep(250);
+        continue;
+      }
       // A ledger read that throws must never end the pool: that path killed every running helper (Workhorse,
       // 2026-12-17, helpers "killed-shutdown" minutes into each run). Skip this pass and say why, by error name only.
       let groups;
@@ -253,7 +262,7 @@ export async function supervise(dir, snapshot, command, limit) {
         continue;
       }
       for (const [group, tasks] of groups) {
-        if (active.size >= limit || stopping()) break;
+        if (active.size >= limit || stopping() || late()) break;
         if (!Number.isSafeInteger(group) || active.has(group)) continue;
         const file = join(dir, "helper-" + group + ".json");
         if (existsSync(file)) continue;
@@ -292,7 +301,6 @@ export async function supervise(dir, snapshot, command, limit) {
     // The model ended its turn. New groups no longer start, but a helper already running keeps going until the
     // run's own deadline instead of being killed with it (Dev2, 2026-12-17: orchestrators quit early and every
     // running helper was lost). The next run is asked to reconcile what they did.
-    const deadline = Number(process.env.POOL_DEADLINE_MS);
     if (active.size > 0 && Number.isSafeInteger(deadline) && deadline > Date.now()) {
       try { writeFileSync(join(dir, "continue"), "", { mode: 0o600 }); }
       catch { /* the runner still reads the pool's results */ }

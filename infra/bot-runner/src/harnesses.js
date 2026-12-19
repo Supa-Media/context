@@ -7,13 +7,25 @@ import { AGY_HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
 
+/**
+ * How long before the model's stop the helper pool stops helpers still running: 5 minutes, or a tenth of a short run.
+ * Stopped at the stop itself, the run's last steps (`work end` up to 105 s, the secret check up to 90 s) began only
+ * then, past the runner's 2-minute grace, and a helper still running was SIGKILLed with no result kept.
+ */
+export const HELPER_STOP_LEAD_SECONDS = 5 * 60;
+export function helperStopLead(seconds) {
+  return Math.min(HELPER_STOP_LEAD_SECONDS, Math.floor((Number(seconds) || 0) / 10));
+}
+
 // Start only after provider setup, so children inherit this run's scoped
 // environment. No task, model or credential is interpolated into the script.
 function withPool(helper, main, seconds) {
   return [
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
-    // Helpers still running when the model ends its turn finish by the run's own deadline (helperPool.mjs).
-    `  export POOL_DEADLINE_MS=$(( ($(date +%s) + ${Number(seconds) || 0}) * 1000 ))`,
+    // Helpers still running are stopped helperStopLead() before `timeout` stops the model, whether or not it has
+    // ended its turn (`work` says wrap up at 110 minutes), so their last report is kept and the run's last steps
+    // finish inside the runner's grace (helperPool.mjs).
+    `  export POOL_DEADLINE_MS=$(( ($(date +%s) + ${Number(seconds) || 0} - ${helperStopLead(seconds)}) * 1000 ))`,
     "  node /usr/local/lib/helperPool.mjs '" + helper.replaceAll("'", "'\\''") + "' &",
     '  pool=$!',
     'fi',
