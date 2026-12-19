@@ -343,6 +343,10 @@ jobs:
           node scripts/workspace-store-worker.mjs config apps/mcp/wrangler.toml staging
           node scripts/workspace-store-worker.mjs deploy staging GATEWAY_SECRET CONTROL_PLANE_URL
           node scripts/workspace-store-worker.mjs gateway apps/mcp/wrangler.toml staging
+      # The email Worker binds the same objects; it names the store Worker too while the switch is on.
+      - name: Bind the email Worker's workspace objects where they live
+        if: ${{ matrix.worker.name == 'email' && vars.WORKSPACE_STORE_WORKER == 'on' }}
+        run: node scripts/workspace-store-worker.mjs email infra/email-worker/wrangler.jsonc staging
       # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
       # bindings to them (`script_name`) are refused until they are there (scripts/wait-durable-object-home.mjs).
       - name: Wait for the objects the gateway binds in other Workers
