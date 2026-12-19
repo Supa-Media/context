@@ -37,7 +37,7 @@ import { useUnsavedGuard } from "./files/useUnsavedGuard";
 import { atName } from "./format";
 import { NavBandProvider } from "./NavBand";
 import { VoiceHostProvider } from "../voice/VoiceHost";
-import { hrefFor, sameRoute, type ConsoleRoute, type settingsFromQuery } from "./nav";
+import { hrefFor, sameRoute, settingsHref, type ConsoleRoute, type settingsFromQuery } from "./nav";
 import { useNavWithTags } from "./useNavWithTags";
 import { SETTINGS_HOME } from "./settings/sections";
 import { selectedContext, type ConsoleData, type VisitorActions } from "./types";
@@ -421,10 +421,15 @@ export function ConsoleFrame({
     onOpenTex: data.demo ? undefined : () => router.push(TEX_ROUTE),
     onClaimContext: data.demo ? undefined : () => router.push(WELCOME_ROUTE),
     onNewWorkspace: data.demo ? undefined : () => router.push(NEW_WORKSPACE_ROUTE),
+    /*
+      Inside a context the note stays in the URL, so `setParams`. From Map,
+      Connections or the landing there is no context route to set a param on,
+      and the press opened nothing (SB-096): push the settings href for the
+      context whose menu this is, as the top chip does.
+    */
     onOpenSettings: () => {
-      router.setParams({
-        settings: SETTINGS_HOME,
-      });
+      if (insideContext || current === null) router.setParams({ settings: SETTINGS_HOME });
+      else router.push(settingsHref(current.slug));
     },
     /*
       Leave, on the context you are standing in and only where the server would
