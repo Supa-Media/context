@@ -10,7 +10,7 @@ import {
   normalizeNotePath,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
-import { useFlagOrDefaultWhereConnected } from "../flags/useFlag";
+import { useFlagOrDefaultWhereConnected, useFlagWhereConnected } from "../flags/useFlag";
 
 type Listings = Readonly<
   Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
@@ -53,6 +53,18 @@ export function isCleanUrlsEnvOn(): boolean {
  * rollback for signed-in users) and `EXPO_PUBLIC_CLEAN_URLS="on"`.
  */
 export function useCleanUrls(): boolean {
+  const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
+  return flag || isCleanUrlsEnvOn();
+}
+
+/**
+ * Clean URLs state for public website routes (`/<handle>` and `/<handle>/...`).
+ * Honors `urls.clean-urls`'s `defaultOn: true` on initial render and for
+ * signed-out visitors (where `myFlags` returns `[]`) so bare `/<handle>`
+ * URLs never redirect away to `/?page=<handle>`, while still honoring an admin
+ * `off` rollback for signed-in users.
+ */
+export function usePublicCleanUrls(): boolean {
   const flag = useFlagOrDefaultWhereConnected(CLEAN_URLS_FLAG);
   return flag || isCleanUrlsEnvOn();
 }

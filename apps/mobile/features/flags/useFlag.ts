@@ -15,7 +15,16 @@ import { api } from "@context/convex/_generated/api";
 import { FLAGS, isFlagId } from "@context/shared/src/flags.cjs";
 
 const UNAUTHENTICATED = { isLoading: false, isAuthenticated: false } as const;
-const useAuthState = typeof useConvexAuth === "function" ? useConvexAuth : () => UNAUTHENTICATED;
+const readConvexAuth = typeof useConvexAuth === "function" ? useConvexAuth : () => UNAUTHENTICATED;
+
+function useAuthWhereConnected(): { isLoading: boolean; isAuthenticated: boolean } {
+  try {
+    return readConvexAuth();
+  } catch {
+    // No ConvexProviderWithAuth ancestor (unit test, standalone fixture).
+    return UNAUTHENTICATED;
+  }
+}
 
 /** The person's flags, or none while the first answer is on its way. */
 export function useFlags(): readonly string[] {
@@ -63,7 +72,7 @@ export function useFlagWhereConnected(flagId: string): boolean {
  */
 export function useFlagOrDefaultWhereConnected(flagId: string): boolean {
   const client = useConvex() as ConvexReactClient | undefined;
-  const auth = useAuthState();
+  const auth = useAuthWhereConnected();
   const [flags, setFlags] = useState<readonly string[] | undefined>(undefined);
   useEffect(() => {
     if (typeof client?.watchQuery !== "function") return;

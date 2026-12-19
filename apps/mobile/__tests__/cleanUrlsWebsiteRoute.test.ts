@@ -95,57 +95,57 @@ afterEach(() => {
 });
 
 describe("clean URL public website routing (context.lc/<handle>)", () => {
-  test("signed-out visitor opening /seyi renders HandleSite instead of redirecting to /?page=seyi", () => {
+  test("signed-out visitor opening /nora renders HandleSite instead of redirecting to /?page=nora", () => {
     // Signed-out myFlags returns [] in Convex.
     mockAuth = { isLoading: false, isAuthenticated: false };
     mockLocalFlags = [];
-    mockParams = { handle: "seyi" };
+    mockParams = { handle: "nora" };
 
     act(() => root.render(createElement(WebsiteHomeRoute)));
 
     const site = container.querySelector('[data-testid="handle-site"]');
     expect(site).not.toBeNull();
-    expect(site?.getAttribute("data-handle")).toBe("seyi");
+    expect(site?.getAttribute("data-handle")).toBe("nora");
     expect(site?.getAttribute("data-segments")).toBe("");
     expect(site?.getAttribute("data-clean-urls")).toBe("true");
     expect(container.querySelector('[data-testid="redirect"]')).toBeNull();
   });
 
-  test("signed-in user opening /seyi renders HandleSite on initial render before myFlags loads", () => {
+  test("signed-in user opening /nora renders HandleSite on initial render before myFlags loads", () => {
     mockAuth = { isLoading: true, isAuthenticated: false };
     mockLocalFlags = undefined;
-    mockParams = { handle: "seyi" };
+    mockParams = { handle: "nora" };
 
     act(() => root.render(createElement(WebsiteHomeRoute)));
 
     const site = container.querySelector('[data-testid="handle-site"]');
     expect(site).not.toBeNull();
-    expect(site?.getAttribute("data-handle")).toBe("seyi");
+    expect(site?.getAttribute("data-handle")).toBe("nora");
     expect(site?.getAttribute("data-clean-urls")).toBe("true");
     expect(container.querySelector('[data-testid="redirect"]')).toBeNull();
   });
 
-  test("signed-out visitor opening /seyi/about renders HandleSite with nested segments", () => {
+  test("signed-out visitor opening /nora/about renders HandleSite with nested segments", () => {
     mockAuth = { isLoading: false, isAuthenticated: false };
     mockLocalFlags = [];
-    mockParams = { handle: "seyi", segments: ["about"] };
+    mockParams = { handle: "nora", segments: ["about"] };
 
     act(() => root.render(createElement(NestedWebsiteRoute)));
 
     const site = container.querySelector('[data-testid="handle-site"]');
     expect(site).not.toBeNull();
-    expect(site?.getAttribute("data-handle")).toBe("seyi");
+    expect(site?.getAttribute("data-handle")).toBe("nora");
     expect(site?.getAttribute("data-segments")).toBe("about");
     expect(site?.getAttribute("data-clean-urls")).toBe("true");
   });
 
-  test("legacy /@seyi continues to render HandleSite", () => {
-    mockParams = { handle: "@seyi" };
+  test("legacy /@nora continues to render HandleSite", () => {
+    mockParams = { handle: "@nora" };
     act(() => root.render(createElement(WebsiteHomeRoute)));
 
     const site = container.querySelector('[data-testid="handle-site"]');
     expect(site).not.toBeNull();
-    expect(site?.getAttribute("data-handle")).toBe("@seyi");
+    expect(site?.getAttribute("data-handle")).toBe("@nora");
   });
 
   test("reserved routes and sign-in aliases are never captured as workspace websites", () => {
