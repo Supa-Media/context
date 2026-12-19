@@ -8,7 +8,7 @@ import { HandleSite } from "../../features/site/HandleSite";
 import {
   isProtectedTopLevelSegment,
   normalizeWorkspaceSlug,
-  useCleanUrls,
+  usePublicCleanUrls,
 } from "../../features/urls/cleanUrls";
 
 /**
@@ -23,7 +23,7 @@ import {
  * (off-convex bug 1; `__tests__/shortLinkRouteParams.test.ts`).
  */
 export default function NestedWebsiteRoute() {
-  const cleanUrls = useCleanUrls();
+  const cleanUrls = usePublicCleanUrls();
   const params = useLocalSearchParams<{
     handle?: string | string[];
     segments?: string | string[];

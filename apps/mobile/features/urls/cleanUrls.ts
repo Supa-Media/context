@@ -10,7 +10,7 @@ import {
   normalizeNotePath,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
-import { useFlagWhereConnected } from "../flags/useFlag";
+import { useFlagOrDefaultWhereConnected, useFlagWhereConnected } from "../flags/useFlag";
 
 type Listings = Readonly<
   Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
@@ -49,11 +49,24 @@ export function isCleanUrlsEnvOn(): boolean {
 
 /**
  * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer.
- * Off by default until `"urls.clean-urls"` is enabled in feature flags or
- * `EXPO_PUBLIC_CLEAN_URLS="on"` is set.
+ * Respects `urls.clean-urls` (including its `defaultOn: true` on initial render
+ * and for signed-out public-website visitors, while honoring admin `off`
+ * rollback for signed-in users) and `EXPO_PUBLIC_CLEAN_URLS="on"`.
  */
 export function useCleanUrls(): boolean {
   const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
+  return flag || isCleanUrlsEnvOn();
+}
+
+/**
+ * Clean URLs state for public website routes (`/<handle>` and `/<handle>/...`).
+ * Honors `urls.clean-urls`'s `defaultOn: true` on initial render and for
+ * signed-out visitors (where `myFlags` returns `[]`) so bare `/<handle>`
+ * URLs never redirect away to `/?page=<handle>`, while still honoring an admin
+ * `off` rollback for signed-in users.
+ */
+export function usePublicCleanUrls(): boolean {
+  const flag = useFlagOrDefaultWhereConnected(CLEAN_URLS_FLAG);
   return flag || isCleanUrlsEnvOn();
 }
 
