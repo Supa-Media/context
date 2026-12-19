@@ -4,6 +4,7 @@ import { Avatar } from "../../../features/console/AccountBlock";
 import { ConsoleFrame } from "../../../features/console/ConsoleFrame";
 import { routeForPath } from "../../../features/console/nav";
 import { useLiveConsoleData } from "../../../features/console/useLiveConsoleData";
+import { useCleanUrls } from "../../../features/urls/cleanUrls";
 /*
   The layout's pieces live in `features/console/`, not beside this file: every
   file under `app/` is a route to Expo Router, so a module placed here would be
@@ -53,14 +54,21 @@ export default function ConsoleLayout() {
   const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity" });
   const router = useRouter();
   const pathname = usePathname();
-  const route = routeForPath(pathname);
+  /*
+    Clean URLs (SUPA-233): with the flag on, a context segment carries no `@`
+    (`/console/lumio/...`). Read without the flag, that segment is the landing
+    route, so the URL's context was never selected: the console stayed on the
+    default one and a note or settings address under it never opened.
+  */
+  const cleanUrls = useCleanUrls();
+  const route = routeForPath(pathname, { cleanUrls });
   const handledQuickNote = useRef(false);
   /*
     What only a real console address has: which context the URL names, applied,
     and the quick note it may carry. The homepage has neither — its address is
     `/?page=` — so these stay here rather than in the frame they share.
   */
-  const cleanQuickNoteHref = useContextRouteResolution({ route, data, router, pathname });
+  const cleanQuickNoteHref = useContextRouteResolution({ route, data, router, pathname, cleanUrls });
   useQuickNoteAction({ quickParams, handledQuickNote, data, cleanQuickNoteHref, router });
 
   return (

@@ -11,6 +11,7 @@ import {
   noteFromPathSegments,
   noteHref,
   routeForPath,
+  settingsPathRedirect,
   settingsHref,
 } from "../features/console/nav";
 
@@ -165,5 +166,48 @@ describe("Clean URLs build-time env flag", () => {
     const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../features/urls/cleanUrls.ts"), "utf8") as string;
     expect(source).toContain("process.env.EXPO_PUBLIC_CLEAN_URLS");
     expect(source).not.toMatch(/process\.env\?\./);
+    // A browser has no `process` global, so a `typeof process` guard reads false on web.
+    expect(source).not.toMatch(/typeof process/);
+  });
+});
+
+describe("Clean URLs: the console layout reads the context from a bare segment", () => {
+  // Replay of the flags-on preview defect (pr1015, 2026-12-19): /console/lumio/<note> stayed on the skeleton and
+  // /console/lumio/settings opened the default workspace, because the layout read the route without the flag.
+  test("a bare workspace segment is a context route only with the flag", () => {
+    expect(routeForPath("/console/lumio/1-projects/pulse-launch/brief.md")).toEqual({ kind: "landing" });
+    expect(routeForPath("/console/lumio/1-projects/pulse-launch/brief.md", { cleanUrls: true })).toMatchObject({
+      kind: "context",
+      slug: "lumio",
+    });
+  });
+
+  test("the layout passes the flag to routeForPath", () => {
+    const source = require("node:fs").readFileSync(
+      require("node:path").join(__dirname, "../app/(app)/console/_layout.tsx"),
+      "utf8",
+    ) as string;
+    expect(source).toMatch(/routeForPath\(pathname, \{ cleanUrls \}\)/);
+    expect(source).not.toMatch(/routeForPath\(pathname\)/);
+  });
+});
+
+describe("Clean URLs: the settings path form is redirected by the layout", () => {
+  // Replay (pr1015, 2026-12-19): /console/lumio/settings and /console/@lumio/settings stayed on the default
+  // workspace with no Settings on wide layouts; /console/lumio?settings=home opened it.
+  test("sends the clean settings path to the query form", () => {
+    const route = routeForPath("/console/lumio/settings", { cleanUrls: true });
+    expect(settingsPathRedirect(route, true)).toEqual({ action: "redirect", href: "/console/lumio?settings=home" });
+  });
+
+  test("sends the @ settings path to the @ query form with the flag off", () => {
+    const route = routeForPath("/console/@lumio/settings");
+    expect(settingsPathRedirect(route, false)).toEqual({ action: "redirect", href: "/console/@lumio?settings=home" });
+  });
+
+  test("leaves Browse and app routes alone", () => {
+    expect(settingsPathRedirect(routeForPath("/console/lumio", { cleanUrls: true }), true)).toBeNull();
+    expect(settingsPathRedirect(routeForPath("/console/@lumio"), false)).toBeNull();
+    expect(settingsPathRedirect(routeForPath("/console"), false)).toBeNull();
   });
 });
