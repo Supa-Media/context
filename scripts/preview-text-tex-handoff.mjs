@@ -11,7 +11,9 @@
  *     sign-in page's send, the held code reissued here, typed into the code boxes;
  *  2. it answers "What's your email?" (`EmailGate`, asked of every account a phone made) with a reserved
  *     `example.com` address, the code the app's send left waiting reissued here (`signInEmails:previewReissue`);
- *  3. the new account is put on `onboarding.text-tex` (this preview only), and the first run finishes;
+ *  3. `onboarding.text-tex` is checked, read-only, to be on for everyone by default (`defaultOn: true` in
+ *     `packages/shared/src/texShared/flags.cjs` and no console row on the preview, or a row set to `everyone`), and
+ *     the first run finishes. Nothing puts the account on the flag, so a pass proves the default (SUPA-190);
  *  4. it lands on the handoff. iPhone: "Text Tex" opens `sms:` to the stand-in number with "Hi Tex, I just signed up"
  *     typed in. Mac: "Text from your phone instead" shows a QR, decoded here, which is that same link;
  *  5. that text, sent from the number through the simulator, gets Tex's reply, and the number still belongs to the
@@ -22,9 +24,8 @@
  * preview under its fictional number. Runs from `.github/workflows/text-tex-handoff-preview.yml` (main only).
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { StepError, elapsedMs } from "./staging-browser-use-e2e.mjs";
@@ -35,6 +36,7 @@ export const FIRST_TEXT = "Hi Tex, I just signed up";
 /** `PREVIEW_TEX_NUMBER` in `apps/convex/functions/lib/previewTexLine.ts`. */
 export const PREVIEW_TEX_NUMBER = "+15555550100";
 const STEP_MS = 120_000;
+const { FLAGS } = createRequire(import.meta.url)("../packages/shared/src/texShared/flags.cjs");
 
 /** The link the handoff must open: `textBackHref` in `apps/mobile/features/texts/textsLink.ts`. */
 export function expectedHref(line = PREVIEW_TEX_NUMBER) {
@@ -73,23 +75,22 @@ function rows(text) {
   return out;
 }
 
-function importRows(env, preview, table, list) {
-  const dir = mkdtempSync(join(tmpdir(), "text-tex-"));
-  try {
-    const file = join(dir, `${table}.jsonl`);
-    writeFileSync(file, list.map((row) => JSON.stringify(row)).join("\n") + "\n");
-    convex(["import", "--table", table, "--append", "--yes", "--format", "jsonLines", "--preview-name", preview, file], env);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+/**
+ * Why `onboarding.text-tex` would not be on for a fresh account by default, or null when it is: on in code
+ * (`defaultOn: true`) and the preview's console row absent or `everyone`. Mirrors `flagOnFor` in
+ * `apps/convex/functions/lib/featureFlags.ts`; a `people` or `off` row means the default is not what runs.
+ */
+export function flagDefaultProblem(flagRows, defaultOn = FLAGS[FLAG]?.defaultOn === true) {
+  if (!defaultOn) return `${FLAG} is not defaultOn in packages/shared/src/texShared/flags.cjs`;
+  const row = flagRows.find((r) => r?.flagId === FLAG);
+  if (row === undefined || row.mode === "everyone") return null;
+  return `${FLAG} is set to ${String(row.mode)} on this preview, not on for everyone by default; clear its row in the console`;
 }
 
-/** Puts the account on the flag, on this preview only: the flag in `people` mode and the account on its list. */
-function flagOn(env, preview, chat, userId) {
-  const mode = rows(chat.table("featureFlags")).find((row) => row.flagId === FLAG);
-  if (mode === undefined) importRows(env, preview, "featureFlags", [{ flagId: FLAG, mode: "people", updatedAt: Date.now(), updatedBy: userId }]);
-  else if (mode.mode === "off") throw new StepError("flag: onboarding.text-tex is off on this preview; set it to people in the console.");
-  importRows(env, preview, "featureFlagPeople", [{ flagId: FLAG, userId, addedAt: Date.now(), addedBy: userId }]);
+/** Reads the preview's flag row and fails unless the flag is on by default. Writes nothing. */
+function assertFlagDefaultOn(chat) {
+  const problem = flagDefaultProblem(rows(chat.table("featureFlags")));
+  if (problem !== null) throw new StepError(`flag: ${problem}.`);
 }
 
 async function until(step, test, timeoutMs = STEP_MS) {
@@ -215,8 +216,8 @@ async function oneDevice(ctx, device) {
     });
     log(`${device}: ${gated ? `passed the email gate in ${elapsedMs(start)} ms` : "no email gate"}`);
 
-    // 3. The flag, then the rest of the first run.
-    flagOn(env, preview, chat, userId);
+    // 3. The flag, on by default and never put on here, then the rest of the first run.
+    assertFlagDefaultOn(chat);
     const who = persona();
     start = Date.now();
     let named = false;
