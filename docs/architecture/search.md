@@ -111,6 +111,8 @@ flowchart LR
 | Merge across workspaces | `loosePenalty` | 10 |
 | Merge across workspaces | `looseReads` | 6 |
 | Merge across workspaces | `meaningFloor` | 0.5 |
+| Merge across workspaces | `mineBoostFactor` | 1.2 |
+| Merge across workspaces | `staffMineBoostFactor` | 1.2 |
 | Merge across workspaces | `phraseBonus` | 0.00819672131147541 |
 | Merge across workspaces | `rrfK` | 60 |
 | Merge across workspaces | `snippetPhraseBonus` | 0 |

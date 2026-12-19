@@ -141,7 +141,24 @@ function docLine(item, now) {
  * or without (Seyi, 2026-12-09, t_pqsp), so owned work never waits on somebody writing about it. Paths, statuses,
  * priorities, a step's name and due times only.
  */
+/**
+ * The bot's own last 24 hours of obligations, one line (`workspaceStore/obligationLog.js`, SUPA-255): opened,
+ * fulfilled, still open and any stall flags. Null when the object did not send it (the flag off, an older object).
+ */
+export function fulfillmentLine(answer) {
+  const f = answer?.fulfillment;
+  if (!f || typeof f !== "object") return null;
+  const n = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+  const flags = Array.isArray(f.flags) ? f.flags.filter((flag) => typeof flag === "string" && /^[a-z]{1,20}$/.test(flag)) : [];
+  return `Your last 24h: ${n(f.fulfilled)} obligations fulfilled, ${n(f.opened)} opened, ${n(f.open)} still open${flags.length ? `; flags: ${flags.join(", ")}` : ""}.`;
+}
+
 export function ownedLines(answer, now = Date.now()) {
+  const line = fulfillmentLine(answer);
+  return [...(line ? [line] : []), ...projectLines(answer, now)];
+}
+
+function projectLines(answer, now) {
   const projects = Array.isArray(answer?.projects) ? answer.projects.filter((each) => each && typeof each.path === "string") : [];
   if (projects.length === 0) return [];
   const short = (words, max = 60) => (words.length > max ? `${words.slice(0, max - 1).trimEnd()}…` : words);

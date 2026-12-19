@@ -20,9 +20,9 @@ function withPool(helper, main, seconds) {
     main,
     'status=$?',
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
-    '  echo "$status" > /tmp/run/model-exit',
+    '  echo "$status" > /tmp/botrun/model-exit',
     '  if ! wait "$pool"; then',
-    '    touch /tmp/run/pool-failed /tmp/run/continue',
+    '    touch /tmp/botrun/pool-failed /tmp/botrun/continue',
     '    if [ "$status" = 0 ]; then status=75; fi',
     '  fi',
     'fi',
@@ -34,7 +34,7 @@ const claude = {
   prompt: promptOf,
   readEvents: claudeCodeEventsOf,
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
-  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/run/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task',
+  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task',
   command: seconds => "(\n" + withPool(claude.helper,
     `  timeout --kill-after=30 ${seconds} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
     ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +

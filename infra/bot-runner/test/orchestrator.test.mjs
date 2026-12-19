@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // once overwrote the run's out.jsonl and exit file, and every Workhorse run ended minutes in (2026-12-17/18). Each
 // command runs against a scratch folder instead.
 const RUN = mkdtempSync(join(tmpdir(), "bot-runner-run-"));
-const shell = (command, env) => execFileSync(command[0], command.slice(1).map((arg) => arg.replaceAll("/tmp/run", RUN)), { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
+const shell = (command, env) => execFileSync(command[0], command.slice(1).map((arg) => arg.replaceAll("/tmp/botrun", RUN)), { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
 
 test("two asks run in parallel through helpers, and a mid-run ask reaches a helper in the same run", { skip: process.platform === "win32" }, async () => {
   const bin = mkdtempSync(join(tmpdir(), "bot-runner-bin-"));

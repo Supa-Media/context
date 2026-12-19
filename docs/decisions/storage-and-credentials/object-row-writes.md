@@ -370,3 +370,8 @@ take-away) are still written: the audit trail stays in the control plane. Turnin
 does not replay what was skipped. It goes on for staff only once trash, Shared with me, share cards, granted notes and
 visibility are all on for staff (Steve Jobs, 2026-12-05), and for everyone only once the server readers of `nodes`
 and `nodeAccess` are moved. The test is `apps/convex/__tests__/treeCopyStop.test.ts`.
+
+Once the copy has stopped for a workspace on its object, the barrier's fallbacks to it (`nodesListing.listServed`,
+`nodes.served`, asked only when the object cannot answer) answer not served instead of listing it, because it is
+then the stale side (`copyStale`, 2026-12-18, SUPA-93). With the flag off they read the copy as before. The test is
+`apps/convex/__tests__/nodes/nodesListing.test.ts`.

@@ -10,6 +10,10 @@
  *   snippetPhraseBonus  the same bonus when the phrase is only in its text (1/122 on main; a note quoting the
  *                 question, a saved chat or a hand-off, earns it there).
  *   boostFactor   the multiplier a workspace a caller names with `boost` gets (1.2).
+ *   mineBoostFactor  the same multiplier when the query is first person ("my", "I", "me": `fuse.js`
+ *                 `firstPersonQuery`), never below boostFactor (1.2 on main: no different).
+ *   staffMineBoostFactor  mineBoostFactor for a staff caller (an owner or editor of @context-lc, `nodes.js`
+ *                 `staffCaller`), so a stronger first-person boost goes to staff first (1.2 on main: no different).
  *   meaningFloor  the closeness a note found only by meaning needs once the words found a note with every word (0.5).
  *   looseReads    notes found only by meaning one search may add when no note held every word (6).
  *   hits          most hits a search across every workspace shows (12).

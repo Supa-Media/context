@@ -9,6 +9,8 @@ import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../meetings/gateway";
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { openObjectTree } from "../console/files/fileBrowser/objectTree";
+import { OBJECT_GRACE_MS } from "../console/files/fileBrowser/useLiveTree";
+import { convexFeedIds } from "./nodeFeedWatch";
 
 /**
  * The live head of each context, for a device that keeps a copy.
@@ -20,7 +22,9 @@ import { openObjectTree } from "../console/files/fileBrowser/objectTree";
  *
  * A workspace whose object does not serve it (not switched over, or unreachable) keeps the control plane's change
  * log: one subscription to `nodesFeed.head` (phase 6 of `docs/decisions/app-and-console/convex-tree.md`), whose token
- * moves when a change this person may hear of lands. A context with neither has no token, and keeps the timed pass.
+ * moves when a change this person may hear of lands. That subscription waits until the object says it does not
+ * serve, or for `OBJECT_GRACE_MS` of silence (`nodeFeedWatch.ts`), so a workspace on its object never asks Convex.
+ * A context with neither has no token, and keeps the timed pass.
  *
  * A browser tab keeps no copy, so it subscribes to nothing: its sidebar is already live (`useLiveTree`).
  */
@@ -28,6 +32,9 @@ export function useNodeFeed(workspaceIds: readonly string[] | undefined): Readon
   const supported = mirrorSupported();
   const key = supported ? [...(workspaceIds ?? [])].sort().join(",") : "";
   const [fromObject, setFromObject] = useState<ReadonlyMap<string, string>>(new Map());
+  // Workspaces whose object said it does not serve them, and the set whose grace has passed with no word.
+  const [notServed, setNotServed] = useState<ReadonlySet<string>>(new Set());
+  const [waitedKey, setWaitedKey] = useState<string | null>(null);
 
   const reachability = useReachability();
   const mint = useConsoleGrant();
@@ -42,24 +49,46 @@ export function useNodeFeed(workspaceIds: readonly string[] | undefined): Readon
           gatewayOrigin,
           token: async (refresh) => (await mint({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken,
         }),
-      (workspaceId, head) =>
+      (workspaceId, head) => {
+        setNotServed((held) => {
+          if (held.has(workspaceId) === (head === null)) return held;
+          const next = new Set(held);
+          if (head === null) next.add(workspaceId);
+          else next.delete(workspaceId);
+          return next;
+        });
         setFromObject((held) => {
           if ((held.get(workspaceId) ?? null) === head) return held;
           const next = new Map(held);
           if (head === null) next.delete(workspaceId);
           else next.set(workspaceId, head);
           return next;
-        }),
+        });
+      },
     );
     heads.follow(key.split(","));
+    const timer = setTimeout(() => setWaitedKey(key), OBJECT_GRACE_MS);
     return () => {
+      clearTimeout(timer);
       heads.close();
       setFromObject(new Map());
+      setNotServed(new Set());
+      setWaitedKey(null);
     };
   }, [key, online, gatewayOrigin, mint]);
 
-  // The control plane's log, only for a workspace its object does not serve.
-  const convexKey = key === "" ? "" : key.split(",").filter((workspaceId) => !fromObject.has(workspaceId)).join(",");
+  // The control plane's log, only for a workspace its object does not serve (`nodeFeedWatch.ts`).
+  const convexKey =
+    key === ""
+      ? ""
+      : convexFeedIds({
+          workspaceIds: key.split(","),
+          online,
+          hasGateway: gatewayOrigin !== null,
+          served: fromObject,
+          notServed,
+          waited: waitedKey === key,
+        }).join(",");
   const spec = useMemo(() => {
     const out: RequestForQueries = {};
     if (convexKey === "") return out;

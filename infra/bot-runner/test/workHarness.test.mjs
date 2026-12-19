@@ -1,5 +1,5 @@
 // Exercise the actual shell, permission-shaped work replies, run command and
-// continuation signal together. Keep these tests isolated from /tmp/run.
+// continuation signal together. Keep these tests isolated from /tmp/botrun.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -50,7 +50,7 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
     };
     const local = (text) =>
       text
-        .replaceAll("/tmp/run", dir)
+        .replaceAll("/tmp/botrun", dir)
         .replaceAll("/home/bot/work", base)
         .replaceAll("/usr/local/lib/helperPool.mjs", base + "/helperPool.mjs")
         .replaceAll("/usr/local/lib/context-work.mjs", base + "/context-work.mjs");
@@ -62,10 +62,10 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
         [
           "#!/bin/bash",
           "set -e",
-          "touch /tmp/run/model-started",
-          'key=$(/tmp/run/work list | node -p \'JSON.parse(require("fs").readFileSync(0,"utf8"))[0].claim\')',
-          '/tmp/run/work claim "$key"',
-          scenario === "combined" ? "exit 1" : ["complete", "restarted"].includes(scenario) ? '/tmp/run/work verified "$key" "test report passed"' : "true",
+          "touch /tmp/botrun/model-started",
+          'key=$(/tmp/botrun/work list | node -p \'JSON.parse(require("fs").readFileSync(0,"utf8"))[0].claim\')',
+          '/tmp/botrun/work claim "$key"',
+          scenario === "combined" ? "exit 1" : ["complete", "restarted"].includes(scenario) ? '/tmp/botrun/work verified "$key" "test report passed"' : "true",
         ].join("\n"),
       ),
       { mode: 0o755 },

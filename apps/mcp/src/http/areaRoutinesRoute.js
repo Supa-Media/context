@@ -60,5 +60,8 @@ export async function handleAreaRoutines(request, store, session) {
   }
   const state = typeof store?.objectBots?.state === "function" ? await store.objectBots.state({ scorecards: true, feedback: mayChange }) : null;
   if (state === null) return json({ served: false });
-  return json({ served: true, week: state.week, routines: state.routines, usage: state.usage, checks: state.checks ?? [], inbox: state.inbox ?? [], ...(Array.isArray(state.scorecards) ? { scorecards: state.scorecards } : {}), ...(mayChange && Array.isArray(state.feedback) ? { feedback: state.feedback } : {}), ...(body.run === undefined ? {} : { ran: ran ?? null }) });
+  // Each bot's obligations over 24h and 7d at this reader's clearance (`workspaceStore/obligationLog.js`, SUPA-255).
+  const [day, week] = typeof store?.objectBots?.obligationLog === "function" ? await Promise.all([store.objectBots.obligationLog({ window: "24h" }), store.objectBots.obligationLog({ window: "7d" })]) : [null, null];
+  const obligations = day === null && week === null ? null : { "24h": day?.bots ?? [], "7d": week?.bots ?? [] };
+  return json({ served: true, ...(obligations ? { obligations } : {}), week: state.week, routines: state.routines, usage: state.usage, checks: state.checks ?? [], inbox: state.inbox ?? [], ...(Array.isArray(state.scorecards) ? { scorecards: state.scorecards } : {}), ...(mayChange && Array.isArray(state.feedback) ? { feedback: state.feedback } : {}), ...(body.run === undefined ? {} : { ran: ran ?? null }) });
 }

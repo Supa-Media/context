@@ -18,7 +18,7 @@ import { transcriptMarkdown } from "../../../packages/shared/src/botTranscript.c
 process.env.WORK_HELPERS_HOLD_MS = "0";
 
 const local = (base, dir) => (s) =>
-  s.replaceAll("/tmp/run", dir)
+  s.replaceAll("/tmp/botrun", dir)
     .replaceAll("/usr/local/lib/context-work.mjs", dir + "/context-work.mjs")
     .replaceAll("/usr/local/lib/helperPool.mjs", dir + "/helperPool.mjs")
     .replaceAll("/tmp/agy-private", base + "/private");

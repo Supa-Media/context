@@ -859,6 +859,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The agent mail source: a workspace's own mail threads and bot sends, owners only, no words](./data-and-metrics/mail-source.md) (2026-12-03)
 - [Tex onboarding metrics: events, life rungs and the Lab's counts](./data-and-metrics/onboarding-funnel.md) (2026-12-01)
 - [The Areas page's readings are worked out by the gateway](./data-and-metrics/readings-from-the-gateway.md) (2026-12-01)
+- [The obligation log: every obligation's lifecycle, per bot](./data-and-metrics/obligation-log.md) (2026-12-18)
 - [Every source says when it last synced, how many rows, and why it stopped](./data-and-metrics/sync-status.md) (2026-11-28)
 - [Shopify: one-click approval, or the store's own app](./data-and-metrics/shopify.md) (2026-11-29)
 - [Shopify: the store's own app, traded for a token each run](./data-and-metrics/shopify.md) (2026-11-29)
