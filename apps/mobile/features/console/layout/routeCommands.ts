@@ -108,7 +108,7 @@ export function useContextRouteResolution({
     and landed on `/console/<ws>?slug=<ws>` with `settings` dropped, so the
     Notes list showed instead of Settings (SUPA-233, flags-on preview, 390x844).
     Wide layouts need the layout's redirect: the route file's alone never took
-    effect there (#1015).
+    effect there (PR 1015).
   */
   const { width } = useWindowDimensions();
   const phone = densityFor(width) === "compact";
