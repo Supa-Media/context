@@ -3,7 +3,7 @@
 // failed is not reported as healthy. No credentials or model requests.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
@@ -298,4 +298,45 @@ test("the session note carries the run's memory as a line and as bytes in its fr
   // A forged front-matter value never reaches the note.
   const forged = transcriptMarkdown({ botName: "Worker", startedAt: 0, exit: 0, diagnostics: { memory: { peak: "1\nkind: other" } }, asks: [], events: [] });
   assert.doesNotMatch(forged, /kind: other|Memory:/);
+});
+
+// Workhorse, 2026-12-19: helpers still running at the 2-hour stop were SIGKILLed with the orchestrator, so neither saved
+// a result. The pool now stops them at POOL_DEADLINE_MS, before the model's stop, with their last report kept.
+test("a helper still running at the pool deadline is stopped while the model runs, and its last report is kept",
+  { skip: process.platform !== "linux", timeout: 20000 }, async (t) => {
+    const { dir } = sandbox(t);
+    const { supervise } = await import(pathToFileURL(join(dir, "helperPool.mjs")).href);
+    process.env.AGENTS = JSON.stringify({ helper: { prompt: "fixture helper" } });
+    process.env.POOL_DEADLINE_MS = String(Date.now() + 1500);
+    t.after(() => { delete process.env.POOL_DEADLINE_MS; });
+    // Group 2 is dispatched after the deadline: the pool must not start it.
+    const snapshot = () => new Map([[1, [{ id: "a", claim: "a:v" }]], ...(Date.now() >= Number(process.env.POOL_DEADLINE_MS) ? [[2, [{ id: "b", claim: "b:v" }]]] : [])]);
+    // The model reads the stopped helper's result, then ends its turn.
+    let ending;
+    const watch = setInterval(() => {
+      if (ending || !existsSync(join(dir, "helper-1.json"))) return;
+      clearInterval(watch);
+      ending = setTimeout(() => writeFileSync(join(dir, "model-exit"), "0"), 600);
+    }, 100);
+    t.after(() => { clearInterval(watch); clearTimeout(ending); });
+    const line = JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "working on a" }] } });
+    const helper = `node -e 'console.log(${JSON.stringify(line)});setInterval(()=>{},1000)'`;
+    const started = Date.now();
+    await supervise(dir, snapshot, helper, 2);
+    const outcome = JSON.parse(readFileSync(join(dir, "helper-1.json"), "utf8"));
+    assert.equal(outcome.status, "failed");
+    assert.equal(outcome.killed, "deadline");
+    assert.equal(outcome.report, "working on a");
+    assert.equal(existsSync(join(dir, "helper-2.json")), false);
+    assert.ok(Date.now() - started < 10000);
+    const stats = JSON.parse(readFileSync(join(dir, "helper-stats.json"), "utf8"));
+    assert.equal(stats.started, 1);
+  });
+
+test("the harness stops helpers 5 minutes before the model's 2-hour stop, and a tenth of a short run before it", () => {
+  for (const id of ["claude-code", "codex", "antigravity"]) {
+    assert.match(harnesses[id].command(7200), /export POOL_DEADLINE_MS=\$\(\( \(\$\(date \+%s\) \+ 7200 - 300\) \* 1000 \)\)/);
+    assert.match(harnesses[id].command(7200), /timeout --kill-after=30 7200 /);
+  }
+  assert.match(harnesses["claude-code"].command(20), /POOL_DEADLINE_MS=\$\(\( \(\$\(date \+%s\) \+ 20 - 2\) \* 1000/);
 });
