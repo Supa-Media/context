@@ -40,7 +40,6 @@ import type { QueryCtx } from "../../_generated/server";
 import { phoneSignInPaused } from "./emailProof";
 import { pinnedContextWorkspace } from "./pinnedContext";
 import { pendingPhoneInvitation } from "./textGroupInvited";
-import { isIsolatedPreview } from "./previewDeployment";
 import { grantedNamesFor } from "./grantedNames";
 import { guestViewOf } from "./grants/outsider";
 import { accessRowsOf } from "./nodes/accessRows";
@@ -107,17 +106,16 @@ function bySlug(a: ReachRow, b: ReachRow): number {
 
 /**
  * Whether `CONTEXT_GROUP_RULE_A` covers the workspace named `slug`: `on` is every workspace, `off` none, otherwise a
- * comma-separated list of handles (`@slug` or `slug`), the same shape as `CONTEXT_BATCH_READS`. Unset, it is off in
- * production and on only where nobody outside the team texts: staging and isolated previews (as `TEX_NAME_FIRST_SETUP`,
- * `lib/textSetup/nameFirst.ts`). So no deploy can turn it on in production; a person sets it there by hand.
+ * comma-separated list of handles (`@slug` or `slug`), the same shape as `CONTEXT_BATCH_READS`. Unset, it is on
+ * everywhere, production included (SUPA-209; Seyi's Dec 17 flag policy: new flags default on for everyone). `off` is
+ * the instant rollback kill-switch, in production, staging and previews alike.
  */
 export function groupRuleACovers(
   slug: string,
   value: string | undefined = process.env.CONTEXT_GROUP_RULE_A,
-  env: Record<string, string | undefined> = process.env,
 ): boolean {
   const setting = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (setting === "") return env.APP_ENV === "staging" || isIsolatedPreview(env);
+  if (setting === "") return true;
   if (setting === "off") return false;
   if (setting === "on") return true;
   const wanted = slug.toLowerCase();
@@ -181,15 +179,15 @@ async function withOwnerNames(ctx: QueryCtx, workspaceId: Id<"workspaces">, peop
 }
 
 /** Each of `who` as they stand in shared `workspace` now (rule A), or null when any of them is not a live member. */
-async function roomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, who: readonly Id<"users">[]): Promise<RoomPerson[] | null> {
+async function roomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, who: readonly Id<"users">[], names = true): Promise<RoomPerson[] | null> {
   const people: RoomPerson[] = [];
   for (const userId of who) {
     const membership = await getMembership(ctx, workspace._id, userId);
     if (membership === null) return null;
     const role = membership.role as WorkspaceRole;
-    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: await grantedNamesFor(ctx, workspace._id, userId) });
+    people.push({ userId, role, tier: role === "owner" ? "private" : "team", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, userId) : [] });
   }
-  return await withOwnerNames(ctx, workspace._id, people);
+  return names ? await withOwnerNames(ctx, workspace._id, people) : people;
 }
 
 /**
@@ -198,15 +196,21 @@ async function roomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, who: readonly
  * gateway opens a note there only when it is shared by name with every one of them, never a `team` note (it adds the
  * guest marker) and never at `private`, and never writes there. Null when nobody else in the room has an account.
  */
-async function personalRoomOf(ctx: QueryCtx, workspace: Doc<"workspaces">, asker: Id<"users">, room: readonly Id<"users">[]): Promise<RoomPerson[] | null> {
+async function personalRoomOf(
+  ctx: QueryCtx,
+  workspace: Doc<"workspaces">,
+  asker: Id<"users">,
+  room: readonly Id<"users">[],
+  names = true,
+): Promise<RoomPerson[] | null> {
   const others = room.filter((userId) => userId !== asker);
   if (others.length === 0) return null;
-  const people: RoomPerson[] = [{ userId: asker, role: "owner", tier: "private", grantedNames: await grantedNamesFor(ctx, workspace._id, asker) }];
+  const people: RoomPerson[] = [{ userId: asker, role: "owner", tier: "private", grantedNames: names ? await grantedNamesFor(ctx, workspace._id, asker) : [] }];
   for (const userId of others) {
-    const view = await guestViewOf(ctx, userId, workspace._id);
+    const view = names ? await guestViewOf(ctx, userId, workspace._id) : null;
     people.push({ userId, role: "member", tier: "team", grantedNames: (view?.names ?? []).map((name) => (name.startsWith("@") ? name.slice(1) : name)) });
   }
-  return await withOwnerNames(ctx, workspace._id, people);
+  return names ? await withOwnerNames(ctx, workspace._id, people) : people;
 }
 
 /** `roomRoles` and `askerRole` for a shared row's people (display names only). */
@@ -365,6 +369,11 @@ export async function liveReach(
   askerOwn = false,
   /** Rule A: the whole chat (`ChatRoom`), for a grant whose readers are not all of it (an ask's own grant). */
   room?: ChatRoom,
+  /**
+   * False for a caller that drops `people` before returning (`contextsForGrant` with `withoutNames`, note mail): each
+   * person's standing is still worked out, so the row is the same, but none of their names is read (SUPA-209).
+   */
+  roomNames = true,
 ): Promise<ReachRow[]> {
   if (reach === undefined || reach.length === 0 || people === undefined || people.length === 0) return [];
   const who = [...new Set(sponsor === null ? people : [...people, sponsor])];
@@ -382,7 +391,7 @@ export async function liveReach(
       if (!askerOwn || who.length !== 1 || guests.length > 0) continue;
       const membership = await getMembership(ctx, id, who[0]);
       if (membership?.role !== "owner") continue;
-      const people = ruleA && groupRuleACovers(workspace.slug) ? await personalRoomOf(ctx, workspace, who[0], chat.people) : null;
+      const people = ruleA && groupRuleACovers(workspace.slug) ? await personalRoomOf(ctx, workspace, who[0], chat.people, roomNames) : null;
       rows.push({ workspace, role: "member", askerOwn: true, ...(people !== null ? { people } : {}) });
       continue;
     }
@@ -397,10 +406,10 @@ export async function liveReach(
       role = role === null ? (membership.role as WorkspaceRole) : lowest(role, membership.role as WorkspaceRole);
     }
     if (role === null) continue;
-    // Rule A (off by default): carry each person's own standing so the gateway checks the note for every one of them.
+    // Rule A (on by default; `off` is the kill-switch): carry each person's own standing so the gateway checks the note for every one of them.
     // Someone in the chat who is not a member here leaves the row on today's rule (team tier, no names).
     if (ruleA && groupRuleACovers(workspace.slug)) {
-      const people = await roomOf(ctx, workspace, chat.people);
+      const people = await roomOf(ctx, workspace, chat.people, roomNames);
       if (people !== null) {
         rows.push({ workspace, role, people, ...(await rolesOf(ctx, people, sponsor)) });
         continue;

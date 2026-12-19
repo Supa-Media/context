@@ -105,8 +105,8 @@ const SET_ELSEWHERE: Record<string, string> = {
     "set only on a preview, by its own Convex env (`packages/sandbox/src/convex-env.mjs`) when dev sign-in " +
     "is on; read only on an isolated preview, so staging and production never push it",
   CONTEXT_GROUP_RULE_A:
-    "rule A for Tex group chats (`lib/textGroupReach.ts` `groupRuleACovers`), set by hand only after the staging " +
-    "day and both prod yeses; absent, it runs on staging and previews alone, so a deploy must never turn it on in production",
+    "rule A for Tex group chats (`lib/textGroupReach.ts` `groupRuleACovers`); absent, it is on everywhere, production " +
+    "included (SUPA-209), and `off` is the rollback kill-switch, set by hand",
   HOME_SITE_HANDLE:
     "a self-host's own homepage handle; our deployments leave it unset and get the " +
     "default, `context-lc`, which is also the router's default",
