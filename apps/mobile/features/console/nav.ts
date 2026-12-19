@@ -786,11 +786,13 @@ export function resolveContextRoute({
 }
 
 /**
- * `/console/<ws>/settings` is an old path form of `?settings=home`. Its route file
- * (`[slug]/settings.tsx`) redirects, but on a wide layout that redirect never took
- * effect: the console stayed on the default workspace with no Settings (SUPA-233,
- * flags-on preview pr1015, 2026-12-19, with or without the `@`). The layout reads
- * the path itself, so it moves the address here, before any context is selected.
+ * `/console/<ws>/settings` is an old path form of `?settings=home`. The layout
+ * reads the path itself and moves the address here, before any context is
+ * selected, with the flag on or off. This is the **only** place that moves it:
+ * the route file (`[slug]/settings.tsx`) draws nothing. Its own `<Redirect>`
+ * never took effect on a wide layout (SUPA-233, pr1015, 2026-12-19), and once
+ * this one existed too, the two replaces raced and a phone landed on the Notes
+ * list without `?settings=` (Bug Basher QA at 311ebad6, 2026-12-19).
  */
 export function settingsPathRedirect(route: ConsoleRoute, cleanUrls: boolean): ContextResolution | null {
   if (route.kind !== "context" || route.view !== "settings") return null;
