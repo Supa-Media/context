@@ -13,3 +13,11 @@ export function countsTowardPark({ unreadable = false, exit = null, result = {},
   const progressed = Number.isSafeInteger(started) && started > 0 && Number.isSafeInteger(failed) && failed < started;
   return !(progressed && leftover.length > 0);
 }
+
+/**
+ * The continuation count after a run: one more for a counted unfinished run, otherwise 0. An uncounted run starts the
+ * count again, so it neither backs off the next run (`retryMs(count)`) nor brings the park closer.
+ */
+export function nextContinuations({ unfinished = false, pending = 0, counted = true, previous = 0 } = {}) {
+  return unfinished && pending === 0 && counted ? previous + 1 : 0;
+}
