@@ -1,3 +1,4 @@
+import { loggedRouter, navLog } from "../../../../features/urls/navLog";
 import { useEffect } from "react";
 import { Platform, View } from "react-native";
 import { commentFromQuery, wantThreadIn } from "../../../../features/console/files/comments/wantedThread";
@@ -86,12 +87,13 @@ export default function ContextBrowseRoute() {
 
 export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }) {
   const data = useConsoleData();
-  const router = useRouter();
+  const router = loggedRouter(useRouter(), "B");
   const cleanUrls = useCleanUrls();
   const slug = useContextSlug(data);
   const pathname = usePathname();
   const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
   const requested = fromPath ? noteFromPathSegments(params.note) : noteFromQuery(params.note);
+  useEffect(() => { navLog("B.params", { keys: Object.keys(params), sel: data.selectedContextId, path: data.files.selectedPath }); }, [JSON.stringify(params), data.selectedContextId, data.files.selectedPath]);
   /*
     Clean URLs (SUPA-233): the address names a clean path (`notes-2/a-b.md`)
     or, from an old link, the stored one (`Notes/A B.md`). Either is looked

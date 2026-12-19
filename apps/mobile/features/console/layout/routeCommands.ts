@@ -5,6 +5,7 @@ import {
   useOptionalGlobalSearchParams,
   useOptionalLocalSearchParams,
 } from "../../app/useOptionalLocalSearchParams";
+import { navLog } from "../../urls/navLog";
 import { resolveContextRoute, settingsFromQuery, settingsPathRedirect, type ConsoleRoute } from "../nav";
 import { changeUsernameFromQuery } from "../changeUsernameLink";
 import { settingsHomeFromQuery } from "../settings/sections";
@@ -115,6 +116,7 @@ export function useContextRouteResolution({
 
   const { selectContext } = data;
   useEffect(() => {
+    navLog("L.resolve", resolution);
     if (resolution.action === "select") selectContext(resolution.contextId);
     if (resolution.action === "redirect") router.replace(resolution.href);
     // `resolution` is derived and stable enough to compare by its parts; the

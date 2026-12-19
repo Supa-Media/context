@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { loggedRouter, navLog } from "../../../features/urls/navLog";
 import { Slot, useRouter, usePathname } from "expo-router";
 import { Avatar } from "../../../features/console/AccountBlock";
 import { ConsoleFrame } from "../../../features/console/ConsoleFrame";
@@ -52,7 +53,7 @@ export default function ConsoleLayout() {
   // The audit trail is drawn only in Settings' Activity section, so it is
   // subscribed only while the URL has that section open.
   const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity" });
-  const router = useRouter();
+  const router = loggedRouter(useRouter(), "L");
   const pathname = usePathname();
   /*
     Clean URLs (SUPA-233): with the flag on, a context segment carries no `@`
@@ -63,6 +64,7 @@ export default function ConsoleLayout() {
   const cleanUrls = useCleanUrls();
   const route = routeForPath(pathname, { cleanUrls });
   const handledQuickNote = useRef(false);
+  useEffect(() => { navLog("L.route", { p: pathname, r: route, s: openSettingsSection, ld: data.loading, sel: data.selectedContextId, n: data.contexts?.length }); }, [pathname, route.kind, (route as { slug?: string }).slug, (route as { view?: string }).view, openSettingsSection, data.loading, data.selectedContextId, data.contexts?.length]);
   /*
     What only a real console address has: which context the URL names, applied,
     and the quick note it may carry. The homepage has neither — its address is

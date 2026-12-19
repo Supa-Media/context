@@ -1,3 +1,4 @@
+import { navLogChange } from "../../features/urls/navLog";
 import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Redirect, Stack, usePathname } from "expo-router";
@@ -265,6 +266,7 @@ export default function AppLayout() {
   }, [askBinding, ownId]);
   const bindingResults = useQueries(bindingSpec);
 
+  navLogChange("A.decision", decision);
   if (decision.action === "wait") return null;
   if (decision.action === "redirect") return <Redirect href={decision.href} />;
 
@@ -314,6 +316,7 @@ export default function AppLayout() {
     pathname,
     setupPending: results.mySetup === undefined,
   });
+  navLogChange("A.onboarding", onboarding);
   if (onboarding.action === "wait") return null;
   if (onboarding.action === "redirect") return <Redirect href={onboarding.href} />;
 
@@ -330,7 +333,9 @@ export default function AppLayout() {
     its navigation ran — the prompt lost to a subscription tick. `/welcome`
     records it once the question is actually on screen.
   */
+  navLogChange("A.resume", resume);
   if (resume.action === "redirect") return <Redirect href={resume.href} />;
+  navLogChange("A.stack", pathname);
 
   /*
     The one place in-app messages are decided (`features/messages/`): every

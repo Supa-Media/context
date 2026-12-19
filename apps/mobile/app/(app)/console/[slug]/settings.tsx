@@ -1,3 +1,4 @@
+import { navLog } from "../../../../features/urls/navLog";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useCleanUrls } from "../../../../features/urls/cleanUrls";
 import { browseHref, settingsHref, slugFromSegment } from "../../../../features/console/nav";
@@ -26,5 +27,6 @@ export default function ContextSettingsRoute() {
   const params = useLocalSearchParams<{ slug?: string | string[] }>();
   const raw = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const slug = typeof raw === "string" ? slugFromSegment(raw) : "";
+  navLog("S.redirect", slug === "" ? browseHref("you") : settingsHref(slug, undefined, { cleanUrls }));
   return <Redirect href={slug === "" ? browseHref("you") : settingsHref(slug, undefined, { cleanUrls })} />;
 }

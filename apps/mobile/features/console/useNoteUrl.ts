@@ -1,3 +1,4 @@
+import { navLog } from "../urls/navLog";
 import { useNavigation, useRouter } from "expo-router";
 import { useCallback } from "react";
 import { Platform } from "react-native";
@@ -122,6 +123,7 @@ export function useNoteUrl(
   const router = useRouter();
   return useCallback(
     (note: string | null, mode: "push" | "replace") => {
+      navLog("U.note", { note, mode, pushable, slug, cleanUrls });
       if (cleanUrls && Platform.OS === "web" && pushable && slug !== null) {
         const href =
           note === null
