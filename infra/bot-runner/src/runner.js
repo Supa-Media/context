@@ -19,6 +19,7 @@
  */
 
 import { observe, sampleFor } from "./progress.js";
+import { HEARTBEAT_MS, LIVE_MS, liveCommand, parseLive, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, loginRefusal, LOGIN_FINISH_MS, LOGIN_MS, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
@@ -37,12 +38,13 @@ import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcri
 import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
+import { boxFor, dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
 import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
+import { countsTowardPark, nextContinuations } from "./continuation.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -75,6 +77,7 @@ export class BotRunner extends DurableObject {
   // minutes. Deliveries during those waits must still be accepted and survive an object restart.
   #tail = Promise.resolve();
   #phase = null; // Suppress repeated progress logs across polls. Never used for control flow.
+  #lastHeartbeatAt = 0; // Rate-limit periodic mid-run heartbeat logs across polls.
 
   #handoff(work) {
     const done = this.#tail.then(work);
@@ -161,6 +164,35 @@ export class BotRunner extends DurableObject {
     const helpers = await sampleFor(this.storage, summary.lastRunAt);
     if (helpers) summary.helpers = helpers;
     return summary.state === "running" && live ? { ...summary, active: { harness: live.harness, model: live.model } } : summary;
+  }
+
+  /** Bounded mid-run inspection of the active container: recent events, stderr/setup tails, helpers, processes. */
+  async live() {
+    const state = await this.read("state", "idle");
+    const run = await this.read("run");
+    const lastRunAt = await this.read("lastRunAt");
+    const queue = await this.read("queue", []);
+    const queueLength = Array.isArray(queue) ? queue.length : 0;
+    if (!this.ctx.container.running || (state !== "running" && state !== "finishing")) {
+      return { running: false, state, lastRunAt, elapsedMs: null, queueLength, active: null };
+    }
+    const now = Date.now();
+    try {
+      const out = await within(this.ctx.container.exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
+      return parseLive(decode(out.stdout), { state, run, queueLength, now: Date.now() });
+    } catch {
+      const startedAt = Number.isFinite(run?.startedAt) ? run.startedAt : null;
+      return {
+        running: true,
+        state,
+        harness: typeof run?.harness === "string" ? run.harness : null,
+        model: typeof run?.model === "string" ? run.model : null,
+        startedAt,
+        elapsedMs: startedAt !== null ? Math.max(0, now - startedAt) : null,
+        queueLength,
+        error: "live_probe_timeout",
+      };
+    }
   }
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
@@ -328,7 +360,7 @@ export class BotRunner extends DurableObject {
       // Intercepts are registered before the container starts, so a leftover one goes first.
       if (container.running) await container.destroy().catch(() => null);
       if (container.running) throw Error("Previous container still running");
-      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
+      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, instance: boxFor(Number(env.INBOX_HELPER_LIMIT), this.env?.BOX_SCALING), beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -381,12 +413,34 @@ export class BotRunner extends DurableObject {
     if (container.running) {
       try {
         const out = await within(container.exec(pollCommand(true), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "poll");
-        const status = await observe(this.storage, run, decode(out.stdout));
+        const rawPoll = decode(out.stdout);
+        const status = await observe(this.storage, run, rawPoll);
         exit = parseExit(status);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
           this.#phase = status;
           if (status === "preparing") report("prepareEnvironment", "started", "preparing");
           else report("execute", "started", "running");
+        }
+        const now = Date.now();
+        if (exit === null && run.startedAt > 0 && now - this.#lastHeartbeatAt >= HEARTBEAT_MS) {
+          this.#lastHeartbeatAt = now;
+          const probe = parseProbe(rawPoll);
+          const who = await this.read("who");
+          const helpers = await sampleFor(this.storage, run.startedAt);
+          log({
+            event: "run_heartbeat",
+            ...(who?.bot ? { bot: who.bot } : {}),
+            harness: run.harness,
+            model: run.model,
+            phase: status || "running",
+            elapsedSec: Math.max(0, Math.round((now - run.startedAt) / 1000)),
+            ...(probe ? {
+              outBytes: probe.outBytes,
+              errBytes: probe.errBytes,
+              idleSec: probe.outMtimeMs > 0 ? Math.max(0, Math.round((now - probe.outMtimeMs) / 1000)) : null,
+            } : {}),
+            ...(helpers ? { helpersRunning: helpers.running, helpersStarted: helpers.started, helpersFailed: helpers.failed } : {}),
+          });
         }
       } catch {
         exit = null;
@@ -433,6 +487,7 @@ export class BotRunner extends DurableObject {
     // model wrote anything, how many turns it took and how it stopped (Workhorse, 2026-12-17).
     log({ event: "run_result", exit, subtype: typeof result.subtype === "string" ? result.subtype.slice(0, 40) : null,
       isError: result.is_error === true, turns: Number.isSafeInteger(result.num_turns) ? result.num_turns : null,
+      memory: runDiagnostics(result).memory ?? null,
       modelExit: result.modelExit ?? null, poolFailed: result.poolFailed === true, helpersAllFailed: result.helpersAllFailed === true, limited: result.limited === true,
       outRows: Number.isSafeInteger(result.outRows) ? result.outRows : null, outBytes: Number.isSafeInteger(result.outBytes) ? result.outBytes : null,
       outKeys: Array.isArray(result.outKeys) ? result.outKeys.filter((k) => typeof k === "string" && /^[a-z_]{1,30}$/.test(k)).slice(0, 12) : null,
@@ -477,7 +532,8 @@ export class BotRunner extends DurableObject {
         const verified = run.asks.filter((item) => item.version);
         await this.storage.put("receipts", verified.reduce(enqueue, await this.read("receipts", [])));
       }
-      const retries = unfinished && pending.length === 0 ? (await this.read("continuations", 0)) + 1 : 0;
+      const counted = countsTowardPark({ unreadable, exit, result, leftover });
+      const retries = nextContinuations({ unfinished, pending: pending.length, counted, previous: await this.read("continuations", 0) });
       const parked = retries > 3;
       // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
       const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;

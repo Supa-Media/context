@@ -6,6 +6,7 @@
  *   node scripts/workspace-store-worker.mjs config  <gateway wrangler.toml> <env|production>
  *   node scripts/workspace-store-worker.mjs gateway <gateway wrangler.toml> <env|production>
  *   node scripts/workspace-store-worker.mjs deploy  <env|production> [SECRET ...]
+ *   node scripts/workspace-store-worker.mjs email   <email wrangler.jsonc> <env|production>
  *
  * `config` writes infra/workspace-store/wrangler.generated.json from the gateway's config: the same compatibility
  * date, flags, placement, observability, vars and bindings, so the object sees what it saw inside the gateway.
@@ -129,6 +130,30 @@ export function gatewayToml(toml, env, scriptName) {
   return lines.join("\n");
 }
 
+/**
+ * The email Worker's wrangler.jsonc (infra/email-worker) with its `WORKSPACE_STORE` binding in `env` naming the
+ * store Worker. The email Worker files mail into workspace objects by `script_name`; once the class has moved, a
+ * binding still naming the gateway is refused by Cloudflare (code 10061) and the email deploy fails. The file is
+ * JSONC with comments, so the one binding line is rewritten in place rather than parsed and re-serialised. A binding
+ * that already names the store Worker is left alone; any other shape is refused rather than guessed.
+ */
+export function emailJsonc(jsonc, env, gatewayName, scriptName) {
+  const pattern = /("class_name"\s*:\s*"WorkspaceStore"\s*,\s*"script_name"\s*:\s*")([^"]+)(")/g;
+  const lines = [...jsonc.matchAll(pattern)];
+  const wanted = lines.filter((match) => match[2] === gatewayName || match[2] === scriptName);
+  if (wanted.length !== 1) {
+    throw new Error(`expected one ${BINDING} binding to ${CLASS_NAME} on "${gatewayName}" for ${env}, found ${wanted.length}`);
+  }
+  const [match] = wanted;
+  if (match[2] === scriptName) return jsonc;
+  return jsonc.slice(0, match.index) + match[1] + scriptName + match[3] + jsonc.slice(match.index + match[0].length);
+}
+
+/** The gateway's script name in `env` ("production" = top level), as the email Worker's config names it. */
+export function gatewayName(env) {
+  return env === "production" ? "context-mcp" : `context-mcp-${env}`;
+}
+
 function listFiles(dir) {
   return readdirSync(dir).sort().flatMap((entry) => {
     const path = join(dir, entry);
@@ -219,6 +244,14 @@ async function main() {
     console.log(`${gateway.name}'s ${BINDING} binding names ${name}.`);
     return;
   }
+  if (command === "email") {
+    const [file, env] = args;
+    const gateway = gatewayName(env);
+    const name = storeName(gateway);
+    writeFileSync(file, emailJsonc(readFileSync(file, "utf8"), env, gateway, name));
+    console.log(`The email Worker's ${BINDING} binding (${env}) names ${name}.`);
+    return;
+  }
   if (command === "deploy") {
     const [env, ...specs] = args;
     const configPath = join(STORE_DIR, GENERATED);
@@ -244,7 +277,7 @@ async function main() {
     }
     return;
   }
-  console.error("usage: workspace-store-worker.mjs config|gateway <wrangler.toml> <env|production> | deploy <env|production> [SECRET ...]");
+  console.error("usage: workspace-store-worker.mjs config|gateway <wrangler.toml> <env|production> | email <wrangler.jsonc> <env|production> | deploy <env|production> [SECRET ...]");
   process.exit(2);
 }
 

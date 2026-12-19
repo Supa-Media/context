@@ -544,7 +544,17 @@ async function sealedInTree(
  * would drift in the wrong direction.
  *
  * A slug that resolves to nothing refuses exactly as an unknown token does, so
- * "never claimed", "released" and "revoked" are one answer.
+ * "never claimed", "released" and "revoked" are one answer. That includes the
+ * token path's rule for a caller with no session: every anonymous refusal is
+ * one `NOT_AUTHENTICATED` (`anonymousSafe`). A slug can be guessed where a
+ * token cannot, so answering `SHARE_UNAVAILABLE` here while a named-recipient
+ * share answers `NOT_AUTHENTICATED` would tell a stranger which slugs exist
+ * and are addressed to named people (Billy's interim privacy call for Sayo,
+ * option (c), scoped by Steve Jobs in t_py6e, 2026-12-13). The cost, the same
+ * one `errors.ts` already accepts for tokens: a signed-out reader of a dead or
+ * mistyped short link is asked to sign in before being told it is not there.
+ * Timing still differs (an unclaimed slug skips the share read); rate-limiting
+ * lookups, not this function, is the answer to that.
  */
 export async function readShortLinkHandler(
   ctx: ActionCtx,
@@ -561,7 +571,10 @@ export async function readShortLinkHandler(
   editableInContext: string | null;
 }> {
   const token = await shortLinkTokenFor(ctx, args.handle, args.slug);
-  if (token === null) throw shareUnavailable();
+  if (token === null) {
+    const actorUserId = (await getAuthUserId(ctx)) as Id<"users"> | null;
+    throw anonymousSafe(actorUserId, shareUnavailable());
+  }
 
   return await ctx.runAction(api.functions.shares.readSharedNote, {
     token,

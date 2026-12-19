@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { CLASS_NAME, bundledFiles, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName } from "./workspace-store-worker.mjs";
+import { CLASS_NAME, bundledFiles, emailJsonc, gatewayName, loadWrangler,TRANSFER_TAG, deployTag, gatewayToml, liveTag, storeConfig, storeName } from "./workspace-store-worker.mjs";
 import { boundElsewhere } from "./wait-durable-object-home.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -161,4 +161,27 @@ test("the live tag is the serving version's, and absent when the Worker is new o
 
 test("the hash leaves out what changes on every build", () => {
   assert.deepEqual(bundledFiles(["README.md", "abc-grep.wasm", "index.js", "index.js.map"]), ["abc-grep.wasm", "index.js"]);
+});
+
+// The email Worker files mail into workspace objects through the same class. Once the class has moved, a binding
+// still naming the gateway is refused by Cloudflare (code 10061), so its deploy fails: production deploy run
+// 50428901107 on 2026-12-19, the first email deploy after the move.
+test("the email Worker's binding names the store Worker in the asked environment only", () => {
+  const jsonc = readFileSync(join(ROOT, "infra/email-worker/wrangler.jsonc"), "utf8");
+  const binding = (text, script) =>
+    new RegExp(`"class_name"\\s*:\\s*"WorkspaceStore"\\s*,\\s*"script_name"\\s*:\\s*"${script}"`).test(text);
+  assert.ok(binding(jsonc, "context-mcp") && binding(jsonc, "context-mcp-staging"), "the committed config binds both gateways");
+
+  const production = emailJsonc(jsonc, "production", gatewayName("production"), storeName("context-mcp"));
+  assert.ok(binding(production, "context-workspace-store"));
+  assert.ok(!binding(production, "context-mcp"), "production no longer names the gateway");
+  assert.ok(binding(production, "context-mcp-staging"), "staging is left as it was");
+  assert.equal(production.length - jsonc.length, "context-workspace-store".length - "context-mcp".length, "only the one name changed, comments kept");
+
+  const staging = emailJsonc(jsonc, "staging", gatewayName("staging"), storeName("context-mcp-staging"));
+  assert.ok(binding(staging, "context-workspace-store-staging"));
+  assert.ok(binding(staging, "context-mcp"), "production is left as it was");
+
+  assert.equal(emailJsonc(production, "production", "context-mcp", "context-workspace-store"), production, "running it twice changes nothing");
+  assert.throws(() => emailJsonc(jsonc, "preview", gatewayName("preview"), "x"), /expected one WORKSPACE_STORE/);
 });

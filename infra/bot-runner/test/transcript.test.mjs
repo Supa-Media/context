@@ -24,7 +24,7 @@ const STREAM = [
         { type: "thinking", thinking: "PRIVATE REASONING about the ask" },
         { type: "redacted_thinking", data: "opaque" },
         { type: "text", text: "Two asks waiting. Starting helpers." },
-        { type: "tool_use", id: "tu_1", name: "Bash", input: { command: "/tmp/run/next-asks" } },
+        { type: "tool_use", id: "tu_1", name: "Bash", input: { command: "/tmp/botrun/next-asks" } },
       ],
     },
     parent_tool_use_id: null,
@@ -74,8 +74,8 @@ test("transcript: every harness a Cloudflare run can start has a reader, and its
   assert.equal(readerOf("grok"), null);
   // The reader comes in the environment and reads the run's own output file; nothing is an argument.
   const [, , script] = transcriptCommand();
-  assert.match(script, /node -e "\$READER" < \/tmp\/run\/out\.jsonl/);
-  assert.equal(RUN_OUTPUT, "/tmp/run/out.jsonl");
+  assert.match(script, /node -e "\$READER" < \/tmp\/botrun\/out\.jsonl/);
+  assert.equal(RUN_OUTPUT, "/tmp/botrun/out.jsonl");
 });
 
 test("transcript: the reader still runs when the Worker bundle keeps function names (esbuild --keep-names)", async () => {
@@ -122,7 +122,7 @@ test("transcript: what the Worker sends on is scrubbed and cut to fit the gatewa
 test("transcript: the run writes JSON lines, and the result's counts are read from its last result line", () => {
   const [, , run] = runCommand();
   assert.match(run, /--output-format stream-json --verbose/);
-  assert.match(run, /> \/tmp\/run\/out\.jsonl/);
+  assert.match(run, /> \/tmp\/botrun\/out\.jsonl/);
   const [, , result] = resultCommand();
   assert.match(result, /out\.jsonl/);
   assert.match(result, /r\.type==="result"/);

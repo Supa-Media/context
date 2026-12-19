@@ -422,6 +422,7 @@ test/orientArea.test.mjs
 test/botMail.test.mjs
 test/botRuns.test.mjs
 test/antigravityDev.test.mjs
+test/codexClaudeFallback.test.mjs
 test/botHelpers.test.mjs
 test/botMailNewNote.test.mjs
 test/botFolderMove.test.mjs
@@ -663,3 +664,7 @@ test/areaMail.test.mjs
 test/restartRetry.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
+test/botSignInBound.test.mjs
+test/assigneeRoutes.test.mjs
+test/obligationLog.test.mjs
+test/obligationLogNewProject.test.mjs

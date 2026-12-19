@@ -23,6 +23,21 @@
  */
 
 import { addBlockerColumns, reopenSet } from "./askBlockers.js";
+import { obligationLog } from "./obligationLog.js";
+
+/** The log's kind for an obligation (`obligationLog.js`): role mail names a position, a comment-source one is a doc ask. */
+export function logKindOf(source, position) {
+  if (source === "mail") return position ? "role_mail" : "mail";
+  if (source === "comment") return "doc";
+  return "review";
+}
+
+/** How a receipt reads in the log: the debtor's or handler's reply or decision fulfills it, anything else clears it. */
+function logReceipt(log, id, { kind, by, at, answered }) {
+  const outcome = { reply: "replied", close: "closed", resolve: "resolved", decide: "decided", withdraw: "withdrawn" }[kind];
+  if (answered && (kind === "reply" || kind === "decide")) log.fulfilled({ id, at, by, outcome });
+  else log.cleared({ id, at, by, outcome });
+}
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_obligations (id TEXT PRIMARY KEY, source TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, position TEXT, owed_by TEXT NOT NULL, handled_by TEXT NOT NULL, power TEXT, via TEXT, opened_at INTEGER NOT NULL, due_at INTEGER, receipt TEXT)",
@@ -85,6 +100,7 @@ export function obligations(sql) {
       "UPDATE ws_obligations SET started_at = CASE WHEN started_at IS NULL OR started_by IS NOT ? OR worked_at IS NULL OR worked_at < ? THEN ? ELSE started_at END, started_by = ?, worked_at = MAX(COALESCE(worked_at, 0), ?) WHERE id = ? AND receipt IS NULL AND opened_at <= ?",
       by, at - WORKING_IDLE_MS, at, by, at, id, at,
     );
+  const log = obligationLog(sql);
   const store = {
     /**
      * Open (or reopen with a newer ask) the obligation for one ask. An obligation already cleared by a receipt is
@@ -105,6 +121,8 @@ export function obligations(sql) {
         `INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, started_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_at ELSE NULL END, started_by = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_by ELSE NULL END, worked_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.worked_at ELSE NULL END, receipt = NULL, ${reopenSet("ws_obligations", "opened_at")}`,
         id, source, noteId, thread, position, owedBy, handledBy, power, via, at, due,
       );
+      // A reopen is a new `opened` in the log; the earlier events stay (SUPA-255).
+      log.opened({ id, kind: logKindOf(source, position), bot: handledBy, position, noteId, at });
       return id;
     },
 
@@ -139,6 +157,7 @@ export function obligations(sql) {
           receiptId, row.id, kind, by, acting ? row.owed_by : null, acting ? row.power : null, at,
         );
         sql.exec("UPDATE ws_obligations SET receipt = ? WHERE id = ? AND receipt IS NULL", receiptId, row.id);
+        logReceipt(log, row.id, { kind, by, at, answered: debtor || handler });
         cleared.push(row.id);
       }
       return cleared;
@@ -165,6 +184,8 @@ export function obligations(sql) {
         receiptId, id, kind, by, forWhom, power, at,
       );
       sql.exec("UPDATE ws_obligations SET receipt = ? WHERE id = ? AND receipt IS NULL", receiptId, id);
+      // The caller checked `by` works its position now: its reply or decision fulfills it.
+      logReceipt(log, id, { kind, by, at, answered: true });
       return all(sql.exec("SELECT receipt FROM ws_obligations WHERE id = ?", id))[0]?.receipt ?? null;
     },
 
@@ -263,8 +284,10 @@ export function obligations(sql) {
      */
     handBack(now) {
       const due = store.overdue(now).slice(0, MAX_HANDED_BACK_PER_RUN);
-      for (const row of due)
+      for (const row of due) {
         sql.exec("UPDATE ws_obligations SET handled_by = owed_by, power = NULL, via = 'returned', started_at = NULL, started_by = NULL, worked_at = NULL WHERE id = ? AND receipt IS NULL", row.id);
+        log.reassigned({ id: row.id, toBot: row.owed_by, at: now, by: "due", outcome: "handed_over" });
+      }
       return due;
     },
 

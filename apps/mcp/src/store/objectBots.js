@@ -44,7 +44,7 @@ export function objectFirstBots(options) {
         const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
         // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
         const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects };
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
@@ -59,6 +59,19 @@ export function objectFirstBots(options) {
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return [];
+      }
+    },
+    /** Each bot's obligations over 24h or 7d (`workspaceStore/obligationLog.js`) at this reader's clearance, or null where unserved. */
+    async obligationLog({ window = "24h", bot = null, position = null } = {}) {
+      if (typeof client.obligationLog !== "function") return null;
+      try {
+        const answer = await client.obligationLog({ ...judged, window, bot, position });
+        if (answer?.served !== true) return null;
+        const { served: _served, ...rest } = answer;
+        return rest;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
       }
     },
     /**

@@ -126,7 +126,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");
   const cloud = runsOnCloudflare(card.props);
-  // Codex, when the card's own harness can't run (`fallbackOf`): Antigravity's by default, another's when its card asks.
+  // What the card's own harness can't run on falls back to (`fallbackOf`): Codex for Antigravity by default and for
+  // another harness when its card asks, or Claude Code for a Codex card that says `fallback: claude`.
   const backup = cloud ? fallbackOf(card.props) : null;
   const ready = (adapter) => !adapter.preflight || adapter.preflight({ body, session, env, cloud });
   const primaryReady = ready(primaryAdapter);
@@ -209,7 +210,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       unified,
       model: settings.model,
       harness: settings.harness,
-      // Started on the card's fallback (Codex) rather than its own harness; or, on its own harness, one to fall back to.
+      // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,

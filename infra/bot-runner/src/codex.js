@@ -5,7 +5,7 @@ export function codexSetup(withContext) {
     "unset OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN OPENAI_BASE_URL CODEX_APP_SERVER_LOGIN_CLIENT_ID CODEX_REFRESH_TOKEN_URL_OVERRIDE",
     // Codex refuses to create helper aliases inside its temporary directory.
     // Give each run separate private directories, both removed by the run sweep.
-    "export CODEX_HOME=/tmp/run/codex TMPDIR=/tmp/run/scratch",
+    "export CODEX_HOME=/tmp/botrun/codex TMPDIR=/tmp/botrun/scratch",
     'mkdir -p -m 700 "$CODEX_HOME" "$TMPDIR" || exit 1',
     "node <<'CODEX_SETUP' || exit 1",
     'const fs = require("node:fs");',

@@ -128,13 +128,21 @@ export function cleanUrlRedirect(url: URL): string | null {
     const slug = normalizeWorkspaceSlug(firstRaw);
     if (slug === null) return null;
 
-    // `/console/@slug/settings` keeps its own redirect to `?settings=...` in the app,
-    // except we still strip `@`, lowercase, and strip trailing slash.
+    // `/console/<ws>/settings` (with or without the `@`) is the old path form of
+    // the Settings overlay, `/console/<ws>?settings=home`. It moves here, before
+    // the app loads, and never in the app on a cold load: the console layout's
+    // replace runs before the router has registered its nested navigators, so
+    // on a phone it replaced the whole app screen and the console came back
+    // up without `?settings=`, on the Notes list (Bug Basher QA at main
+    // 311ebad6, 2026-12-19; navigation log on draft #1043, run 50500811388).
+    // A section the address already names is kept; other parameters ride along.
     if (rawSegments.length === 2 && rawSegments[1]!.toLowerCase() === "settings") {
-      const canonical = `/console/${slug}/settings`;
-      const qs = preservedSearch(searchParams, new Set(["slug"]));
-      const target = `${origin}${canonical}${qs}`;
-      return target === url.href ? null : target;
+      const params = new URLSearchParams();
+      params.set("settings", searchParams.get("settings") || "home");
+      for (const [key, value] of searchParams.entries()) {
+        if (key !== "slug" && key !== "settings") params.append(key, value);
+      }
+      return `${origin}/console/${slug}?${params.toString()}`;
     }
 
     const hasLegacyQuery = searchParams.has("note") || searchParams.has("slug");

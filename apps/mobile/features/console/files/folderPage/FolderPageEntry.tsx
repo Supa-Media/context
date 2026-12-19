@@ -8,8 +8,9 @@ type FolderPageComponent = typeof import("./FolderPage").FolderPage;
  *
  * With `EXPO_PUBLIC_CODE_SPLIT` on, the page and everything only it draws (the
  * Files · List · Board views, the areas chart, bot pages, project lifecycles,
- * task lanes and the side panel) is its own chunk, fetched the first time a
- * folder page opens, so a first load that never opens one doesn't carry it.
+ * task lanes and the side panel) loads with the other folder and note views
+ * as one chunk (`../workspaceViews.ts`), fetched the first time one opens, so
+ * a first load that never opens one doesn't carry it.
  * The small pieces other surfaces share (`areas/seat`, `pageCache`, `Glyphs`,
  * `statuses`, `taskProps`) stay where they are. With the flag off it is a
  * plain `require` and the build is what it was. The flag is written inline so
@@ -17,7 +18,7 @@ type FolderPageComponent = typeof import("./FolderPage").FolderPage;
  */
 export const FolderPage: ComponentType<ComponentProps<FolderPageComponent>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("./FolderPage").then((m) => m.FolderPage))
+    ? lazyView(() => import("../workspaceViews").then((m) => m.FolderPage))
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./FolderPage").FolderPage;
 

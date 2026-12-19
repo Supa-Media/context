@@ -193,6 +193,39 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
     });
   });
 
+  describe("the old settings path moves to the Settings overlay before the app loads", () => {
+    // A phone cold-loading the path form landed on the Notes list: the app's
+    // own replace ran before its navigators were registered (Bug Basher QA at
+    // main 311ebad6, 2026-12-19). The edge sends the parameter form instead.
+    it.each([
+      ["/console/lumio/settings", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/@lumio/settings", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/%40lumio/settings", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/Lumio/Settings/", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/@lumio/settings?slug=%40lumio", `${ORIGIN}/console/lumio?settings=home`],
+      ["/console/lumio/settings?settings=premium", `${ORIGIN}/console/lumio?settings=premium`],
+      ["/console/lumio/settings?change=username", `${ORIGIN}/console/lumio?settings=home&change=username`],
+    ])("301 redirects %s -> %s", (input, expected) => {
+      const decision = route(makeUrl(input), null, null, { cleanUrls: true });
+      expect(decision).toEqual({ kind: "redirect", location: expected });
+      if (decision.kind === "redirect") {
+        expect(hasPercentEncoding(decision.location)).toBe(false);
+      }
+    });
+
+    it("leaves the path to the app with the flag off", () => {
+      expect(route(makeUrl("/console/@lumio/settings"))).toEqual({
+        kind: "proxy",
+        upstream: "expo",
+        path: "/console/@lumio/settings",
+      });
+    });
+
+    it("leaves a deeper path named settings to the app as a note path", () => {
+      expect(cleanUrlRedirect(makeUrl("/console/lumio/settings/a.md"))).toBeNull();
+    });
+  });
+
   describe("reserved routes & Worker conflict protection (regression)", () => {
     const PROTECTED_ROUTES = [
       "/console",

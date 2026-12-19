@@ -41,6 +41,7 @@ import { botCheckAnswer, recordCheckInSince } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
 import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
 import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
+import { obligationsAnswer } from "./obligationsAnswer.js";
 import { projectRootsOf } from "../projects/projectIds.js";
 
 export { ORIENT_OTHER_WORKSPACE_WAIT_MS, surveyOtherContexts } from "./workspaces.js";
@@ -60,7 +61,7 @@ export const SIX_TOOLS_LINE =
   "Six tools: orient, search, fetch, write, manage, send. orient about: \"tools\" lists every action and its arguments.";
 
 /** The values `about` takes besides an action name. `website` is also an action name, and the guide wins. */
-const ABOUT_WORDS = ["tools", "access", "website", "pages", "health", "roster", "bots"];
+const ABOUT_WORDS = ["tools", "access", "website", "pages", "health", "roster", "bots", "obligations"];
 
 /** Trim, and read the legacy `tools: true` as `about: "tools"`. Null for the overview. */
 function aboutOf({ about, tools } = {}) {
@@ -193,6 +194,8 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   if (about === "org") return toolText(await orgAboutAnswer(store, { scope, entries: () => visibleEntries(store, scope, rules, overrides), sees: (path) => canSee(path, scope, rules, overrides) }));
   if (about === "health") return toolText(await healthAnswer(store, scope, rules, overrides));
   if (about === "roster") return await rosterAnswer(store, scope, rules, overrides);
+  // Each bot's obligations opened and fulfilled over 24h and 7d (`obligationsAnswer.js`, SUPA-255).
+  if (about === "obligations") return toolText(await obligationsAnswer(store.objectBots));
   const found = findAction(about, scope, store);
   if (found) return toolText(actionManual(found));
   const routed = findSearchFetchAction(about);

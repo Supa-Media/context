@@ -95,7 +95,7 @@ import { densityFor } from "../../app/frame";
 import { documentMargin } from "../panes/browsePane/DocumentPage";
 import type { DragModifier } from "./dnd";
 import { FolderPage, type FolderPageHost } from "./folderPage/FolderPageEntry";
-import { DataFolderPage, isDataPage } from "./data/DataFolderPage";
+import { DataFolderPage, isDataPage } from "./data/DataFolderPageEntry";
 import { areaTitle } from "./folderPage/areas/seat";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
 import { FolderRow } from "./FolderRow";
@@ -427,6 +427,7 @@ export function FolderView({
         <FolderPage
           folder={entry.path}
           rows={rows}
+          listingLoading={listing === undefined}
           aboutPath={aboutNoteOf(listing?.entries ?? [])}
           host={page}
           fallbackTitle={folderLabel(baseName(entry.path)) || contextLabel}

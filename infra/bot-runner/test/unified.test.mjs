@@ -128,7 +128,7 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
 
 test("fleet orchestrator checks work before and after the model and a wake alone never closes an ask", () => {
   const prompt = promptOf({ bot: "test", botName: "Test", cardPath: "card.md", unified: true });
-  assert.match(prompt, /first action[^\n]*\/tmp\/run\/work overview/i);
+  assert.match(prompt, /first action[^\n]*\/tmp\/botrun\/work overview/i);
   assert.match(prompt, /work refresh --overview/);
   assert.match(prompt, /up to 6 helper groups/);
   assert.match(promptOf({ bot: "test", unified: true, helperLimit: 4 }), /up to 4 helper groups/);
@@ -454,6 +454,28 @@ test("work helpers holds its answer while every group runs, and answers as soon 
   started = Date.now();
   assert.deepEqual((await invoke("helpers")).map(h => h.status), ["done", "running"]);
   assert.ok(Date.now() - started < 5000, "a result ends the hold");
+});
+
+test("after 110 minutes work helpers and work wait say wrap up, so the orchestrator ends before the 2-hour stop", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  // Before the wrap-up time the answer is the groups alone, and wait keeps its usual answers.
+  assert.equal((await invoke("helpers")).some(row => row.note), false);
+  assert.doesNotMatch(await invoke("wait"), /wrap up/);
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 111 * 60_000 }));
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  const started = Date.now();
+  const answer = await invoke("helpers");
+  assert.ok(Date.now() - started < 5000, "no hold once it is time to wrap up");
+  assert.deepEqual(answer.slice(0, 2).map(h => h.status), ["done", "running"]);
+  assert.match(answer[2].note, /^wrap up:/);
+  assert.match(await invoke("wait"), /^wrap up:/);
 });
 
 test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {

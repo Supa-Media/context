@@ -220,3 +220,9 @@ kind therefore lands with its teardown, or CI stays red.
 
 A preview for trying a Tex branch before it merges: open a draft pull request here and run `pnpm preview <number>` from the Tex repository on that branch.
 
+## A preview made before scoped auth is made again (SUPA-225)
+
+A preview gateway with no `POOL_AUTH` marker is refused by `scripts/preview-do-route.mjs`. The resolve job now asks
+`packages/sandbox/src/legacy-auth.mjs`; on `legacy` it sets `recreate`, so the deploy deletes that preview whole
+(`cleanup.mjs delete`) and makes it again, exactly as for a gateway still holding Tex's objects. Its data is throwaway
+test data. An unanswered question exits 1 and deletes nothing.

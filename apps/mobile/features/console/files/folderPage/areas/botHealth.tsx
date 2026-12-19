@@ -39,6 +39,7 @@ import { StatusWords, type StatusTone as WordsTone } from "../../../../design/co
 import { useColors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
+import type { ObligationWindows } from "./botObligations";
 import { cardSlug } from "./seat";
 import type { HookRow } from "./PanelBotHook";
 
@@ -182,6 +183,8 @@ export interface BotLookups {
   readonly scorecardOf?: (bot: string) => BotScorecard | undefined;
   /** The kudos and critiques it was given; undefined for a reader the gateway sends none to. */
   readonly feedbackOf?: (bot: string) => readonly BotFeedback[] | undefined;
+  /** Every bot's obligations and a test for this bot's name, for its own rows; undefined where the gateway logs none. */
+  readonly obligationsOf?: (bot: string) => { windows: ObligationWindows; same: (name: string) => boolean } | undefined;
   /** Its health; `reach` is its card's, where the caller has the card. */
   readonly healthOf: (bot: string, reach?: string | null, card?: CardPresence) => BotHealth | undefined;
 }
@@ -209,6 +212,7 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
     },
     feedbackOf: (bot) => (state === null || state === "loading" || state.feedback === undefined ? undefined : state.feedback.filter((each) => key(each.recipient) === key(bot))),
     scorecardOf: (bot) => (state === null || state === "loading" ? undefined : state.scorecards?.find((each) => key(each.bot) === key(bot))),
+    obligationsOf: (bot) => (state === null || state === "loading" || state.obligations === undefined ? undefined : { windows: state.obligations, same: (name) => key(name) === key(bot) }),
     healthOf: (bot, reach, card) =>
       botHealth(hookRowOf(bot), runs.filter((run) => run.bot !== null && key(run.bot) === key(bot)), now, {
         ...card,
@@ -237,6 +241,11 @@ export const unreachable = (health: BotHealth | undefined) => health?.state === 
 export const useBotScorecard = (bot: string | null): BotScorecard | undefined => {
   const { scorecardOf } = useContext(BotLookupsContext);
   return bot === null || scorecardOf === undefined ? undefined : scorecardOf(bot);
+};
+
+export const useBotObligations = (bot: string | null) => {
+  const { obligationsOf } = useContext(BotLookupsContext);
+  return bot === null || obligationsOf === undefined ? undefined : obligationsOf(bot);
 };
 
 export const useBotFeedback = (bot: string | null): readonly BotFeedback[] | undefined => {

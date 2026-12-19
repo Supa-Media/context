@@ -14,7 +14,11 @@ import test from "node:test";
 import { inboxCommand, itemsOf, leftoverCommand, pollCommand, runCommand } from "../src/scripts.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const shell = (command, env) => execFileSync(command[0], command.slice(1), { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
+// The real run folder belongs to the live run when this suite runs inside a bot's box: a helper running these tests
+// once overwrote the run's out.jsonl and exit file, and every Workhorse run ended minutes in (2026-12-17/18). Each
+// command runs against a scratch folder instead.
+const RUN = mkdtempSync(join(tmpdir(), "bot-runner-run-"));
+const shell = (command, env) => execFileSync(command[0], command.slice(1).map((arg) => arg.replaceAll("/tmp/botrun", RUN)), { env, stdio: ["ignore", "pipe", "ignore"] }).toString();
 
 test("two asks run in parallel through helpers, and a mid-run ask reaches a helper in the same run", { skip: process.platform === "win32" }, async () => {
   const bin = mkdtempSync(join(tmpdir(), "bot-runner-bin-"));
@@ -26,7 +30,7 @@ test("two asks run in parallel through helpers, and a mid-run ask reaches a help
       "#!/bin/bash",
       "n=0",
       "while :; do",
-      "  asks=$(/tmp/run/next-asks 4)",
+      `  asks=$(${RUN}/next-asks 4)`,
       '  [ "$asks" = none ] && break',
       '  while IFS= read -r ask; do',
       '    [ -z "$ask" ] && continue',

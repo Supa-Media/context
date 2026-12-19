@@ -28,6 +28,7 @@ import { useLiveTree } from "./useLiveTree";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
+import { NOTE_PATHS_WAIT_MS, settleNotePaths } from "../../../urls/cleanUrls";
 import { createSearchOpenReporter } from "../searchOpenReport";
 
 type ListingsDeps =
@@ -540,6 +541,14 @@ export function useListings(deps: ListingsDeps) {
       return;
     }
     let cancelled = false;
+    // A clean note address waits for this index (`notePathsIndexed`), and the
+    // action has no timeout of its own: a slow or stuck answer left the note
+    // on its loading skeleton for good. After NOTE_PATHS_WAIT_MS the index
+    // settles empty, so the address opens as given; a late answer still
+    // replaces it.
+    const giveUp = setTimeout(() => {
+      if (!cancelled && isCurrent()) setIndexedPaths(settleNotePaths);
+    }, NOTE_PATHS_WAIT_MS);
     void (async () => {
       try {
         const found = await notePathsAction({ workspaceId });
@@ -553,6 +562,7 @@ export function useListings(deps: ListingsDeps) {
     })();
     return () => {
       cancelled = true;
+      clearTimeout(giveUp);
     };
   }, [isCurrent, notePathsAction, workspaceId]);
 

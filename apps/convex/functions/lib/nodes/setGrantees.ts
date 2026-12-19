@@ -143,6 +143,8 @@ export async function setGranteesHandler(
     base?: "private" | "team" | "inherit";
     /** The access version the caller read (`shareList`); another is `CONFLICT`, and nothing is written. */
     expectedVersion?: number;
+    /** The fingerprint of the row the caller read (`shareList`'s `row`); when given, judged instead of the version. */
+    expectedRow?: string;
   },
 ): Promise<SetGranteesAnswer> {
   const userId = (await requireAuthId(ctx)) as Id<"users">;
@@ -183,6 +185,7 @@ export async function setGranteesHandler(
     path: args.path,
     base: args.base ?? row.access?.base ?? "inherit",
     expectedVersion: args.expectedVersion,
+    ...(args.expectedRow === undefined ? {} : { expectedRow: args.expectedRow }),
     grantees,
     actor: { userId, role: "owner" },
   });

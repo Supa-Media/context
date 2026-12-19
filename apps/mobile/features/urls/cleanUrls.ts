@@ -10,7 +10,7 @@ import {
   normalizeNotePath,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
-import { useFlagWhereConnected } from "../flags/useFlag";
+import { useFlagOrDefaultWhereConnected, useFlagWhereConnected } from "../flags/useFlag";
 
 type Listings = Readonly<
   Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
@@ -41,17 +41,48 @@ export function useCleanPathIndex(listings: Listings, linkPaths: readonly string
  * Off by default (`EXPO_PUBLIC_CLEAN_URLS` must be explicitly `"on"`).
  */
 export function isCleanUrlsEnvOn(): boolean {
-  return typeof process !== "undefined" && process.env?.EXPO_PUBLIC_CLEAN_URLS === "on";
+  // A literal `process.env.EXPO_PUBLIC_CLEAN_URLS`: Expo inlines only that exact form at
+  // build time, so the optional-chained form stayed a runtime lookup and the preview's flag never read on.
+  // No guard on the process global: a browser has none, so a guard read false on web.
+  return process.env.EXPO_PUBLIC_CLEAN_URLS === "on";
 }
 
 /**
  * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer.
- * Off by default until `"urls.clean-urls"` is enabled in feature flags or
- * `EXPO_PUBLIC_CLEAN_URLS="on"` is set.
+ * Respects `urls.clean-urls` (including its `defaultOn: true` on initial render
+ * and for signed-out public-website visitors, while honoring admin `off`
+ * rollback for signed-in users) and `EXPO_PUBLIC_CLEAN_URLS="on"`.
  */
 export function useCleanUrls(): boolean {
   const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
   return flag || isCleanUrlsEnvOn();
+}
+
+/**
+ * Clean URLs state for public website routes (`/<handle>` and `/<handle>/...`).
+ * Honors `urls.clean-urls`'s `defaultOn: true` on initial render and for
+ * signed-out visitors (where `myFlags` returns `[]`) so bare `/<handle>`
+ * URLs never redirect away to `/?page=<handle>`, while still honoring an admin
+ * `off` rollback for signed-in users.
+ */
+export function usePublicCleanUrls(): boolean {
+  const flag = useFlagOrDefaultWhereConnected(CLEAN_URLS_FLAG);
+  return flag || isCleanUrlsEnvOn();
+}
+
+/** Reserved names that open sign-in rather than a site (`/sign-in`, `/sign-up`). */
+const SIGN_IN_ALIASES: ReadonlySet<string> = new Set(["sign-in", "sign-up", "signin", "signup"]);
+
+export function isSignInAlias(handle: string): boolean {
+  return SIGN_IN_ALIASES.has(handle.toLowerCase());
+}
+
+/** How long a clean note address waits for the note-path index before it opens as given. */
+export const NOTE_PATHS_WAIT_MS = 4_000;
+
+/** The index after the wait: an answer that arrived stays; none yet settles empty. */
+export function settleNotePaths(current: readonly string[] | null): readonly string[] {
+  return current ?? [];
 }
 
 export type { CleanPathIndex };

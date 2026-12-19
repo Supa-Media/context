@@ -296,9 +296,12 @@ export const BotRunnerGate = {
 };
 
 const gatewayWorker = {
-  // The daily cron renews Gmail watches (`gmailPush/renew.js`); it does nothing while push is off.
+  // The daily cron renews Gmail watches. Row reads are guarded before merge (scripts/check-do-sqlite-scans.mjs) and
+  // summarised once a day by the MCP Speed Budgets workflow, not by a cron here (SUPA-245).
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
+    if (controller.cron === "23 9 * * *") {
+      ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
+    }
   },
   async fetch(request, env, ctx) {
     try {

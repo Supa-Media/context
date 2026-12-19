@@ -31,6 +31,8 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
 import { logCheck } from "./botCheckLog.js";
 import { helperOfNote } from "./botMail.js";
+import { obligationLog } from "./obligationLog.js";
+import { obligationId } from "./obligations.js";
 import { addBlockerColumns, addTaskBlocks, blockAsk, blockTask, blockerOf, positionBlocker, reopenSet, taskBlocks } from "./askBlockers.js";
 
 const { mailJoinName } = areaBots;
@@ -187,6 +189,19 @@ const LIFECYCLE_KEYS = "kind = 'doc' AND thread_key LIKE 'lifecycle:%'";
 export const isLifecycleRow = (row) => row?.kind === "doc" && typeof row.thread_key === "string" && row.thread_key.startsWith("lifecycle:");
 
 /**
+ * The obligation a queue row is, for the obligation log (SUPA-255): the id `obligations.js` gives the same ask (source,
+ * note, thread, bot), so one held in both is logged once. Null for a row that owes nothing, and for a lifecycle step's
+ * row, which `lifecycleAsks.js` logs itself (a step that moves on is fulfilled, a recipient change reassigned).
+ */
+export function queueObligation(row) {
+  if (row === null || typeof row !== "object" || isLifecycleRow(row) || !isOwedAsk(row)) return null;
+  const source = row.kind === "mail" ? "mail" : row.kind === "routine" ? "routine" : "comment";
+  const kind = row.kind === "mail" ? "mail" : row.kind === "routine" ? "routine" : row.kind === "doc" ? "doc" : "comment";
+  const thread = row.kind === "routine" ? String(row.area ?? "") : String(row.thread_key ?? "");
+  return { id: obligationId(source, String(row.note_key), thread, String(row.bot)), kind };
+}
+
+/**
  * `{add, clear, closeAsk, closeThread, close, read, clearRoutines, check, seen, lastCheck, checks, counts, events}` over
  * the object's SQL. `rows.byNoteId` gives a note's path now, so an item follows its note through a move, and one whose
  * note is gone is dropped.
@@ -203,12 +218,27 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   addBlockerColumns(sql, "ws_bot_asks");
   addTaskBlocks(sql);
   moveLegacyQueue(sql);
+  const owedLog = obligationLog(sql, { now });
+  /** Log one queue row's obligation leaving the queue as `event` (fulfilled, cleared or stale). */
+  const logLeft = (event, row, at, extra = {}) => {
+    const owed = queueObligation(row);
+    if (owed !== null) owedLog[event]({ id: owed.id, at, ...extra });
+  };
 
   /** The items `bot` has waiting in one note at or before `at`, before they are cleared: what the log records. */
   const waitingIn = (bot, key, at = Infinity) => all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND note_key = ?", bot, key)).filter((row) => Number(row.at) <= at);
   const drop = (row) => sql.exec("DELETE FROM ws_bot_asks WHERE rowid = ?", row.id);
 
   function prune(bot, at) {
+    // What the age and size limits drop unanswered is logged `stale`, before it goes; one already fulfilled is not
+    // open in the log, so it is never marked stale (SUPA-255).
+    if (owedLog.on()) {
+      const going = [
+        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
+        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT)),
+      ];
+      for (const row of going) logLeft("stale", row, at, { by: "queue" });
+    }
     sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS);
     sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT);
   }
@@ -255,6 +285,8 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
           dueAt,
           seat,
         );
+        const owed = queueObligation({ bot: name, note_key: key, thread_key: rowThreadKey, kind, note, area, addressed: mailAddressed, ask: askFlag });
+        if (owed !== null) owedLog.opened({ id: owed.id, kind: owed.kind, bot: name, noteId, path: note, at: when, by: from });
       }
       events.record({ bot: name, event: "asked", noteKey: key, note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
       prune(name, now());
@@ -270,6 +302,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const answered = waitingIn(name, key, at).filter(answeredIn(threadOf(thread)));
       for (const row of answered) {
         drop(row);
+        logLeft("fulfilled", row, at, { by: name, outcome: "replied" });
         events.record({ bot: name, event: "answered", noteKey: key, note: row.note, mailKind: mailKindOf(row), at });
       }
     },
@@ -283,6 +316,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const gone = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc'", name, key, String(threadKey ?? "")));
       for (const row of gone) {
         drop(row);
+        logLeft("cleared", row, now(), { by: "doc", outcome: "resolved" });
         events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: "ask", by: "doc", at: now() });
       }
       return { closed: gone.length };
@@ -297,8 +331,10 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const key = keyOf(noteId, note);
       const closed = waitingIn(name, key).filter(answeredIn(threadOf(thread)));
       for (const row of closed) {
-        if (Number(row.at) <= at) drop(row);
-        else sql.exec("UPDATE ws_bot_asks SET ask = 0 WHERE rowid = ?", row.id);
+        if (Number(row.at) <= at) {
+          drop(row);
+          logLeft("cleared", row, now(), { by: "work", outcome: "closed" });
+        } else sql.exec("UPDATE ws_bot_asks SET ask = 0 WHERE rowid = ?", row.id);
       }
       if (closed.some((row) => Number(row.ask ?? 0) === 1)) events.record({ bot: name, event: "closed", noteKey: key, note: closed[0].note, mailKind: "ask", by: "work", where, at: now() });
     },
@@ -314,6 +350,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const closing = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE note_key = ? AND kind IN ('mail', 'board') AND at <= ?", key, at)).filter((row) => row.thread_key === (wanted ?? "") || (Number(row.legacy ?? 0) === 1 && row.thread_key === ""));
       for (const row of closing) {
         drop(row);
+        logLeft("cleared", row, at, { by: "thread", outcome: "closed" });
         events.record({ bot: row.bot, event: "closed", noteKey: key, note: row.note, mailKind: Number(row.ask ?? 0) === 1 ? "ask" : "note", by: "thread", at: now() });
       }
       return { closed: closing.length };
@@ -329,7 +366,10 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const waiting = waitingIn(name, key).filter((row) => !isLifecycleRow(row));
       if (waiting.length === 0) return { closed: 0 };
       sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND NOT (${LIFECYCLE_KEYS})`, name, key);
-      for (const row of waiting) events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: mailKindOf(row), by: "bot", where, reason, at: now() });
+      for (const row of waiting) {
+        logLeft("cleared", row, now(), { by: name, outcome: "closed" });
+        events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: mailKindOf(row), by: "bot", where, reason, at: now() });
+      }
       return { closed: waiting.length };
     },
     /** `bot`'s own connection read this note at `at`: what waited for it there is read. Logged once per arrival. */
@@ -349,7 +389,10 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
       const answered = all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND area = ? AND kind = 'routine'", name, area)).filter((row) => Number(row.at) <= at);
       if (answered.length === 0) return;
       sql.exec("DELETE FROM ws_bot_asks WHERE bot = ? AND area = ? AND kind = 'routine' AND at <= ?", name, area, at);
-      for (const row of answered) events.record({ bot: name, event: "answered", noteKey: row.note_key, note: row.note, mailKind: "routine", at });
+      for (const row of answered) {
+        logLeft("fulfilled", row, at, { by: name, outcome: "replied" });
+        events.record({ bot: name, event: "answered", noteKey: row.note_key, note: row.note, mailKind: "routine", at });
+      }
     },
     /**
      * `bot` checked in: its time is kept, and it is handed what is owed it in notes `sees` lets this reader read,
@@ -391,6 +434,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         const path = pathOf(row);
         if (path === null) {
           drop(row);
+          logLeft("cleared", row, at, { by: "note", outcome: "withdrawn" });
           continue;
         }
         if (!sees(path) || !isListed({ ...row, note: path })) continue;
