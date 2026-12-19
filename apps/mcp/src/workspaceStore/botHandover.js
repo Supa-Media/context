@@ -22,6 +22,8 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { queueObligation } from "./botInbox.js";
+import { obligationLog } from "./obligationLog.js";
 import { botOfArea } from "./botMail.js";
 
 const { cardOwner, cardMailName } = botFolders;
@@ -102,6 +104,9 @@ export function botHandover(sql, { inbox, bots, facts, tell = () => {}, now = Da
     const exists = all(sql.exec("SELECT rowid AS id FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", target, row.note_key, row.thread_key)).length > 0;
     if (exists) sql.exec("DELETE FROM ws_bot_asks WHERE rowid = ?", row.id);
     else sql.exec("UPDATE ws_bot_asks SET bot = ?, handed_from = ?, handed_at = ?, handed_why = ?, read_at = NULL WHERE rowid = ?", target, bot, at, why, row.id);
+    // The obligation log (SUPA-255): the ask is reassigned from `bot` to `target`, which owes it from now on.
+    const owed = queueObligation(row);
+    if (owed !== null) obligationLog(sql).reassigned({ id: owed.id, toId: queueObligation({ ...row, bot: target })?.id ?? owed.id, toBot: target, toPosition: null, at, by: "handover", outcome: "handed_over" });
     const mailKind = row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note";
     const addressed = row.kind === "mail" ? (row.addressed === "one" ? "one" : "everyone") : null;
     inbox.events.record({ bot, event: "closed", noteKey: row.note_key, note: row.note, mailKind, by: "handover", where: target, at });

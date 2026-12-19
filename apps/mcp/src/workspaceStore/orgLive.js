@@ -32,6 +32,7 @@ import { seatOf } from "./positionMail.js";
 import { blockerOf } from "./askBlockers.js";
 import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
+import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
@@ -76,7 +77,7 @@ const firstSeat = (seats, handle) => (typeof handle === "string" && handle !== "
 const seatsOf = (seats, handle) => seats.filter((seat) => seat.actor && seat.actor === handle).map((seat) => seat.id);
 const finite = (value) => (value === null || value === undefined ? null : Number.isFinite(Number(value)) ? Number(value) : null);
 
-function publishedChart(sql) {
+export function publishedChart(sql) {
   if (!hasTable(sql, "ws_decisions")) return { version: null, seats: [], links: [] };
   const row = all(sql.exec("SELECT version, record FROM ws_decisions WHERE id = 'chart'"))[0];
   let record = {};
@@ -373,6 +374,17 @@ export function orgReplay(sql, { sees, pathOf, cards, from, to }) {
   }));
   return { from, to, chartVersion: version, positions, bots, events: unique.slice(0, MAX_REPLAY_EVENTS), truncated: unique.length > MAX_REPLAY_EVENTS };
 }
+
+/**
+ * `ws.obligations.log`: each bot's obligations over 24h or 7d (`obligationLog.js`, SUPA-255), at the same clearance and
+ * against the same published chart as the office, a review's position read as the bot holding it now.
+ */
+export function serveObligations(store, fields, judge) {
+  if (store.rows?.home?.() !== HOMES.OBJECT) return { served: false };
+  return serveObligationLog(store, fields, judge, { seats: () => publishedChart(store.sql).seats });
+}
+
+export { OBLIGATION_LOG_OP };
 
 /** The object's answer to `ws.org.live`: the live office, or a replay when `from` and `to` are given. */
 export function serveOrgLive(store, fields, judge) {
