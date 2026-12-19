@@ -8,10 +8,24 @@
  * the bot parked twice in three hours. A run with no progress still counts, so an ask that never gets taken still parks.
  */
 export function countsTowardPark({ unreadable = false, exit = null, result = {}, leftover = [] } = {}) {
+  if (!unreadable && stoppedWorking({ exit, result })) return false;
   if (unreadable || exit !== 0 || result?.is_error === true) return true;
+  return !(progressed(result) && leftover.length > 0);
+}
+
+const progressed = (result) => {
   const [started, , failed] = Array.isArray(result?.helpers) ? result.helpers : [];
-  const progressed = Number.isSafeInteger(started) && started > 0 && Number.isSafeInteger(failed) && failed < started;
-  return !(progressed && leftover.length > 0);
+  return Number.isSafeInteger(started) && started > 0 && Number.isSafeInteger(failed) && failed < started;
+};
+
+/**
+ * A run the 2-hour stop ended (exit 124 or 137) while it was still working: it started helpers, not all of them
+ * failed, and the model reported no error. That is a busy run cut off, not a failure: it neither adds to the bot's
+ * failure streak nor counts toward the park. Workhorse, 2026-12-19: its orchestrator waited on its last helpers into
+ * every stop, so every run read as failed and the bot parked twice in a day with 0 helpers failed.
+ */
+export function stoppedWorking({ exit = null, result = {} } = {}) {
+  return (exit === 124 || exit === 137) && result?.is_error !== true && progressed(result);
 }
 
 /**

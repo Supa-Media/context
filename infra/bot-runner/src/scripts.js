@@ -18,6 +18,7 @@ import { CLOUDFLARE_CA } from "./egressPlan.js";
 const { repoOf, validVariableKey } = botEnvironment;
 
 import { codexFailure } from "./codexFailure.js";
+import { streamUsage } from "./streamUsage.js";
 import { BOX_UI } from "./browser.js";
 import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { harnessOf } from "./harnesses.js";
@@ -325,7 +326,7 @@ export function pollCommand(progress = false) {
 export function resultCommand(cgroup = "/sys/fs/cgroup") {
   const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
-    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=o.usage??{};for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
+    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=(${streamUsage.toString()})(o,events);for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
     `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
