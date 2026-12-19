@@ -1,5 +1,4 @@
 import type { ComponentProps, ComponentType } from "react";
-import { View } from "react-native";
 import { lazyView } from "../../app/lazyView";
 
 type SettingsOverlayComponent = typeof import("./SettingsOverlay").SettingsOverlay;
@@ -15,8 +14,7 @@ type Props = ComponentProps<SettingsOverlayComponent>;
  * flag off it is a plain `require` and the build is what it was. The flag is
  * written inline so Metro folds it (see `../../app/lazyView.tsx`).
  *
- * While the chunk loads, an inline Settings keeps the space it will fill; the
- * sheet form draws nothing, so nothing flashes over the console.
+ * While the chunk loads it draws nothing, so nothing flashes over the console.
  * Projects/app-code-split, S3.
  */
 export const SettingsOverlay: ComponentType<Props> =
@@ -25,6 +23,6 @@ export const SettingsOverlay: ComponentType<Props> =
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./SettingsOverlay").SettingsOverlay;
 
-function SettingsPlaceholder({ inline }: Props) {
-  return inline ? <View style={{ flex: 1, alignSelf: "stretch" }} testID="lazy-view-placeholder" /> : null;
+function SettingsPlaceholder(_props: Props) {
+  return null;
 }

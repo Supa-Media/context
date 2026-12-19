@@ -13,7 +13,6 @@ import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
-import { useInlineSettings } from "./layout/useInlineSettings";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
 import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
@@ -258,7 +257,6 @@ export function ConsoleFrame({
     because it also decides which of the two the bottom toolbar carries.
   */
   const phone = densityFor(width) === "compact";
-  const settingsInline = useInlineSettings({ phone, visitor: visitor !== undefined, open: openSettingsSection !== null, selectedPath: data.files.selectedPath, close: () => router.setParams({ settings: undefined }) });
   const insideContext = route.kind === "context";
   const browsing = route.kind === "context" && route.view === "browse";
   const sharedHere = onShared(route);
@@ -458,7 +456,7 @@ export function ConsoleFrame({
 
   const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, onNewMeeting: startMeeting, resume: resumeRow });
   // An account's own surface, and a visitor has no account.
-  const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere, inline: settingsInline }) : null;
+  const settingsSurface = visitor === undefined ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, changeUsername: params.changeUsername === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere }) : null;
   return (
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
@@ -609,7 +607,7 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {settingsInline ? settingsSurface : children /* Settings as a page where the note is (`useInlineSettings`). */}
+            {children}
           </EditorRegion>
         </NavBandProvider>
 
@@ -625,7 +623,12 @@ export function ConsoleFrame({
           syncOpen, browsing, data, setSyncOpen, closeSync,
         })}
 
-        {settingsInline ? null : settingsSurface}
+        {/*
+          Settings is a full page over the whole window at every width: no
+          explorer, no right rail, no tabs, and one way back (Sayo, 2026-12-19,
+          replacing the Dec 9 page drawn where the note is).
+        */}
+        {settingsSurface}
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}
 
         {visitor === undefined ? signOutDialog : null}
