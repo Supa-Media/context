@@ -49,6 +49,7 @@ import { columnDropFor } from "./projects/dropPlans";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
+import { useDerivedProjectItems } from "./projects/useDerivedProjectItems";
 import { projectListItems } from "./projects/projectIds";
 import { useOutsideProjects } from "./projects/useOutsideProjects";
 import { useSheetIndex } from "./projects/sheetPrs";
@@ -242,13 +243,14 @@ export function FolderPage({
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
   const listed = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
   const skipped = listed.skipped;
-  const items = useMemo(
+  const rawItems = useMemo(
     () =>
       projectsList
         ? projectListItems(folder, listed.items, backlogFolderOf(listed.items, folder)?.path ?? null, outsideProjects, archiveFolderNow())
         : listed.items,
     [projectsList, folder, listed.items, outsideProjects],
   );
+  const items = useDerivedProjectItems(rawItems, isProjectsFolder(folder) ? host?.source : undefined);
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);

@@ -340,7 +340,7 @@ describe("the list by priority", () => {
       }),
     );
     const chips = testIds(container, "projects-counts")[0]!;
-    expect(chips.textContent).toBe("6 active2 in progress2 to do5 need attention3 no priority");
+    expect(chips.textContent).toBe("6 active2 in progress0 verifying2 to do5 need attention3 no priority");
     await act(async () => {
       testIds(container, "projects-count-attention")[0]!.click();
     });
