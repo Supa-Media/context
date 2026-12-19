@@ -294,9 +294,10 @@ export function Overlay({
   const bar = (
     <View style={styles.bar}>
       {/*
-        With a way back (a settings section over the settings home), the
-        left of the bar goes back and the close moves to the right edge; the
-        one control on the left always says where it goes.
+        One way back, on the left, always saying where it goes: "‹ Notes" on
+        the home, "‹ Settings" on a section over it (Sayo, 2026-12-19: one
+        back control, not a back and a second "Notes" exit at the right edge).
+        Escape still closes the whole page (`onRequestClose`).
       */}
       <Pressable
         accessibilityRole="button"
@@ -323,19 +324,6 @@ export function Overlay({
       )}
       <View style={styles.grow} />
       {trailing}
-      {onBack === undefined ? null : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
-          onPress={onDismiss}
-          style={styles.out}
-          testID={testID ? `${testID}-close` : undefined}
-        >
-          <Text variant="rail" style={styles.outLabel} numberOfLines={1}>
-            Notes
-          </Text>
-        </Pressable>
-      )}
     </View>
   );
 
