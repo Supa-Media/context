@@ -46,6 +46,7 @@ import {
   areaLabelOf,
   filterProjects,
   foldLowPriorities,
+  formatStatusLabel,
   groupProjects,
   healthOf,
   inQuick,
@@ -59,6 +60,7 @@ import {
   type ProjectGroupBy,
   type ProjectQuick,
 } from "./projectFilters";
+import { useDerivedProjectItems } from "./useDerivedProjectItems";
 import { planGroupDrop, runGroupDrop } from "./dropPlans";
 import { prUrl, type PrWritten } from "./prState";
 import { COLUMNS, MID_NAME_MIN, RankedTrail, type ListDensity } from "./RankedTrail";
@@ -126,7 +128,8 @@ export interface RankedListProps {
 }
 
 export function RankedList(props: RankedListProps) {
-  const { items, rows, by, filter, onState, now, canWrite, pageWidth } = props;
+  const { items: rawItems, rows, by, filter, onState, now, canWrite, pageWidth } = props;
+  const items = useDerivedProjectItems(rawItems, props.lifecycleSource);
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const screen = useWindowDimensions();
@@ -503,6 +506,21 @@ function RankedRow({
       {shown}
     </Text>
   );
+  // In Priority grouping, show the derived status label on every row so Verifying and Finished are visible
+  // without switching to Group: Status (Steve Jobs, t_iict, 2026-12-19).
+  const statusLabel = groupedByPriority ? formatStatusLabel(item.status) : "";
+  const showStep = lifecycleSource !== undefined && !narrow;
+  const titleAfter =
+    statusLabel !== "" || showStep ? (
+      <View style={styles.titleAfter}>
+        {statusLabel !== "" ? (
+          <Text variant="meta" style={styles.statusLabel} numberOfLines={1} testID="projects-status">
+            {statusLabel}
+          </Text>
+        ) : null}
+        {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> : null}
+      </View>
+    ) : undefined;
   return (
     <View ref={card as never} style={[styles.rowLine, open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
       <View ref={rowDrop as never}>
@@ -512,7 +530,7 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
-          {...(lifecycleSource === undefined || narrow ? {} : { titleAfter: <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> })}
+          {...(titleAfter === undefined ? {} : { titleAfter })}
           glyph={null}
           {...(density === "wide" ? { nameWidth: NAME_WIDTH } : density === "mid" ? { nameMinWidth: MID_NAME_MIN } : {})}
         />
@@ -557,4 +575,6 @@ const makeStyles = (colors: Colors) =>
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     captionNarrow: { alignItems: "center", marginBottom: 0 },
     captionLead: { flexShrink: 1 },
+    titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0 },
+    statusLabel: { color: colors.chromeMuted, flexShrink: 0 },
   });
