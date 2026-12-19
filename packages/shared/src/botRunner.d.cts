@@ -42,6 +42,20 @@ export declare const MIN_HELPER_LIMIT: number;
 export declare const MAX_HELPER_LIMIT: number;
 export declare const DEFAULT_HELPER_LIMIT: number;
 export declare function helperLimitOf(value: unknown): number | null;
+/** A run's container size (SUPA-241). */
+export interface Box {
+  instance: string;
+  label: string;
+  vcpu: number;
+  memoryGiB: number;
+  helpers: number;
+  /** US dollars per running hour. */
+  perHour: number;
+}
+export declare const BOXES: readonly Box[];
+export declare const BOX_SCALING: boolean;
+export declare function boxFor(helperLimit: number, scaling?: boolean): Box;
+export declare function boxParts(box: Box, helperLimit: number): string[];
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
 export declare const DEFAULT_BATCH_MINUTES: number;
