@@ -28,6 +28,10 @@ jobs:
       EXPO_PUBLIC_POSTHOG_HOST: ${{ vars.EXPO_PUBLIC_POSTHOG_HOST || secrets.EXPO_PUBLIC_POSTHOG_HOST }}
       EXPO_PUBLIC_POSTHOG_REPLAY_SAMPLE_RATE: "0.1"
       EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
+      # The split web build (SUPA-224): sign-in and the shell load first, the
+      # folder and note views, Settings, the map, Share, Meetings and admin load
+      # as their own chunks. To roll back, delete this line (or set it to "0").
+      EXPO_PUBLIC_CODE_SPLIT: "1"
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
       SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT || secrets.SENTRY_PROJECT }}
