@@ -330,7 +330,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
       <View style={styles.top}>
-        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
+        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} {...(runner.status?.on === false && runner.status.failed !== undefined ? { runFailed: runner.status.failed } : {})} />
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
         <View style={styles.acts}>
           {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}

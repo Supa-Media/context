@@ -39,19 +39,36 @@ export function seatStateOf(body: unknown): SeatState | null {
  */
 export const SEAT_TIMEOUT_MS = 20_000;
 
+/**
+ * Why the seat couldn't be read, as the bar says it. The bar used to hide on a failed read, so a grant the gateway
+ * turned away read as the bar being gone (Seyi, 2026-12-13: "it looks like it reverted"). Only a real `on: false`
+ * hides it now.
+ */
+export function seatFailure(status: number | null): SeatState {
+  const why =
+    status === 401 || status === 403
+      ? `Context didn't accept this sign-in (${status}). Sign out and back in.`
+      : status === null
+        ? "Context didn't answer. Reload to try again."
+        : `Context answered ${status}. Reload to try again.`;
+  return { on: false, failed: why };
+}
+
 export async function loadSeatState(
   ask: () => Promise<{ status: number; body: unknown } | null>,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
   attempts = 3,
-): Promise<SeatState | null> {
+): Promise<SeatState> {
+  let last: number | null = null;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const answer = await ask().catch(() => null);
-    if (answer !== null && (answer.status === 401 || answer.status === 403)) return null;
+    if (answer !== null && (answer.status === 401 || answer.status === 403)) return seatFailure(answer.status);
     const state = seatStateOf(answer?.body ?? null);
     if (state !== null) return state;
+    last = answer === null ? null : answer.status;
     if (attempt + 1 < attempts) await wait(400 * (attempt + 1));
   }
-  return null;
+  return seatFailure(last);
 }
 
 export function useSeatIO(workspaceId: string | undefined): SeatIO | undefined {

@@ -22,6 +22,8 @@ export interface SeatState {
   readonly seat?: string;
   readonly dead_letter?: string;
   readonly bots?: readonly { readonly name: string; readonly mail: string }[];
+  /** Set when the seat couldn't be read: why, in the bar's words. The bar says it rather than hiding. */
+  readonly failed?: string;
 }
 
 export type SeatField = "seat" | "dead_letter";
@@ -67,6 +69,15 @@ export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceO
       live = false;
     };
   }, [io]);
+  if (state?.failed !== undefined) {
+    return (
+      <View style={styles.bar} testID="delegate-bar">
+        <Text variant="treeMeta" role="alert" style={styles.problem} testID="delegate-bar-failed">
+          {`Your delegate couldn't be read. ${state.failed}`}
+        </Text>
+      </View>
+    );
+  }
   if (state === null || !state.on) return null;
   const choose = async (field: SeatField, bot: string) => {
     setProblem(null);

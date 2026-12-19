@@ -50,9 +50,11 @@ export interface BotPanelStatusProps {
    * is missing the line says so rather than reading the old webhook's health (Dev, 2026-12-13: Urkel).
    */
   managedCard?: boolean;
+  /** Why the runner couldn't be read (`HTTP 401`, `no answer`), said in the line; absent when it answered. */
+  runFailed?: string;
 }
 
-export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, showSteps = showSetup }: BotPanelStatusProps) {
+export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayChange, prompt, showSetup, lastCallAt = null, managedCard = false, runFailed, showSteps = showSetup }: BotPanelStatusProps) {
   const styles = useThemedStyles(makeStyles);
   const [copied, setCopied] = useState<string | null>(null);
   if (asking) {
@@ -93,7 +95,7 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
           <StatusWords tone="quiet" variant="tree">
             No answer
           </StatusWords>
-          {" from the runner. New mail still starts a run."}
+          {` from the runner${runFailed === undefined ? "" : ` (${runFailed})`}. New mail still starts a run.`}
         </Text>
       </View>
     );

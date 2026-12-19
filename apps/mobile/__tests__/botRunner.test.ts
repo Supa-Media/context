@@ -50,6 +50,12 @@ describe("the gateway's answers", () => {
     expect(sick?.on === true && sick.run.health).toEqual({ ok: false, why: "failing", words: "Its last 3 runs failed." });
   });
 
+  test("a status the gateway refused or never answered says why, never a bare null", async () => {
+    expect(await botRunIOOver(async () => ({ status: 401, body: { error: "unauthorized" } })).status("steve-jobs")).toEqual({ on: false, failed: "HTTP 401" });
+    expect(await botRunIOOver(async () => null).status("steve-jobs")).toEqual({ on: false, failed: "no answer" });
+    expect(await botRunIOOver(async () => ({ status: 200, body: { on: false } })).status("steve-jobs")).toEqual({ on: false });
+  });
+
   test("each op posts its body, and a refusal says the gateway's words", async () => {
     const bodies: unknown[] = [];
     const io = botRunIOOver(async (body) => {
