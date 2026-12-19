@@ -218,6 +218,15 @@ jobs:
           node scripts/check-unbounded-queries.mjs --self-test
           node scripts/check-unbounded-queries.mjs
 
+      # Block any new full-table or full-index scan in a Durable Object SQLite query in apps/mcp/src, read from
+      # EXPLAIN QUERY PLAN with the built-in node:sqlite (SUPA-245; replaces the 15-minute row-read alert cron, which
+      # could not say which statement). Existing scans are locked in apps/mcp/do-sqlite-scans-baseline.json, which only
+      # shrinks; the self-test replays the three scans #1008 fixed.
+      - name: No new full scans in Durable Object SQLite queries
+        run: |
+          node scripts/check-do-sqlite-scans.mjs --self-test
+          node scripts/check-do-sqlite-scans.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does

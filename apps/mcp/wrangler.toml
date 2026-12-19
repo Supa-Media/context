@@ -43,7 +43,7 @@ invocation_logs = false
 # Once a day, the Gmail watch renewal (src/gmailPush/renew.js): it renews a watch two days before it runs out, and does
 # nothing while GMAIL_PUSH_TOPIC is unset (see [vars]). Inherited by the staging and preview environments.
 [triggers]
-crons = ["23 9 * * *", "*/15 * * * *"]
+crons = ["23 9 * * *"]
 
 [vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
@@ -52,8 +52,6 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
 CONTEXT_UNIFIED_INBOX = "on"
-# SUPA-245: aggregate row-read alert. Remains off until its preview and production checks are approved.
-ROW_READ_ALERT = "off"
 
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
