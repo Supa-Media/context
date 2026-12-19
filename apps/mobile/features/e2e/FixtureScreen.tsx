@@ -4,6 +4,7 @@ import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
 import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
+import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -242,6 +243,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     layout claims, which is the one class jsdom cannot check.
   */
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
+  if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
