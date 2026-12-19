@@ -420,6 +420,7 @@ jobs:
           # The required gate each workflow ends with (docs/decisions/repository-and-review.md).
           node --test scripts/ci-required-gate.test.mjs
           node --test scripts/auto-merge-sweep.test.mjs
+          node --test scripts/reserved-names-occupancy.test.mjs
           node --test scripts/preview-clean-urls-label.test.mjs
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/devlog-draft.test.mjs scripts/devlog-sync.test.mjs
           node scripts/check-convex-deploy-paths.mjs --self-test
