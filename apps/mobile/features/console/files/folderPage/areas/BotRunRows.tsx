@@ -17,7 +17,7 @@ import { TextLink } from "../../../../design/components/TextLink";
 import { densityFor } from "../../../../app/frame";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { BILLINGS, BILLING_LABEL, BOXES, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
+import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
 import { ClaudeConnect } from "./ClaudeConnect";
@@ -62,9 +62,11 @@ export interface BotRunRowsProps {
   only?: readonly RowId[];
   /** Someone else's bot: each row reads its value and opens nothing. */
   readOnly?: boolean;
+  /** The box-scaling flag the Box row reads: the runner's `BOX_SCALING` when absent; the e2e fixture turns it on. */
+  boxScaling?: boolean;
 }
 
-export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false }: BotRunRowsProps) {
+export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, write, onSealed, environments, onEditEnvironment, workspace, fresh, ask = null, only, readOnly = false, boxScaling = BOX_SCALING }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
 
   const compact = densityFor(useWindowDimensions().width) === "compact";
@@ -107,7 +109,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
           ["environment", "Environment", environmentWords(environment)],
           ["workspace", "Workspace", workspaceWords(workspace, fresh.fresh !== "no")],
           ["batch", "Mail batch", batchWords(run)],
-          ["box", "Box", <BoxLine key="box" run={run} compact={compact} />],
+          ["box", "Box", <BoxLine key="box" run={run} compact={compact} scaling={boxScaling} />],
           ["helpers", "Helper limit", String(run.helperLimit)],
         ] as [RowId, string, React.ReactNode][])
       : []),
@@ -177,15 +179,16 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
  * cost per running hour and the helper count, from the table and flag the runner reads. One Text, so a screen reader
  * reads the badge and the cost as one string; on a narrow screen each item takes its own line.
  */
-function BoxLine({ run, compact }: { run: RunSettings; compact: boolean }) {
+function BoxLine({ run, compact, scaling }: { run: RunSettings; compact: boolean; scaling: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const box = boxFor(run.helperLimit);
+  const box = boxFor(run.helperLimit, scaling);
   const [size, ...rest] = boxParts(box, run.helperLimit);
   const larger = box.instance !== BOXES[0]?.instance;
   return (
     <Text variant="tree" style={[styles.value, styles.box]} testID="bot-run-value-box">
       {size}
-      {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">{" · Larger than default"}</Text> : null}
+      {larger ? " · " : null}
+      {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">Larger than default</Text> : null}
       {rest.map((part) => (compact ? "\n" : " · ") + part).join("")}
     </Text>
   );

@@ -56,7 +56,7 @@ describe("the box table", () => {
 
 test("a box above standard-1 says Larger than default in text, on the size's line", async () => {
   const { container } = await panel({ run: fakeIO(status("idle", 0)) });
-  expect(strip(one("bot-run-box-larger", container).textContent).trim()).toBe("· Larger than default");
+  expect(strip(one("bot-run-box-larger", container).textContent).trim()).toBe("Larger than default");
   const line = strip(one("bot-run-value-box", container).textContent);
   expect(line.split(/\n/)[0]).toMatch(/^Standard-2 · Larger than default/);
   expect(line).toContain("6 GiB memory");
