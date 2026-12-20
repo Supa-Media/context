@@ -304,6 +304,7 @@ test/orientIndexOnce.test.mjs
 test/orientMostRecent.test.mjs
 test/orientSurveyInObject.test.mjs
 test/orientSiblingParallel.test.mjs
+test/ctoSweep.test.mjs
 test/savePhases.test.mjs
 test/writeStatusAhead.test.mjs
 test/factPropsBatch.test.mjs
