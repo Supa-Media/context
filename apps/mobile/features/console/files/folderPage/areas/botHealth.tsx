@@ -38,6 +38,7 @@ import { View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { StatusWords, type StatusTone as WordsTone } from "../../../../design/components/StatusWords";
 import { useColors } from "../../../../design/theme";
+import { radii } from "../../../../design/tokens";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
 import type { BotFeedback, BotScorecard } from "./botScorecard";
 import type { ObligationWindows } from "./botObligations";
@@ -271,7 +272,7 @@ export function UnreadDot({ mail, testID }: { mail: BotMail | undefined; testID?
     <View
       testID={testID}
       accessibilityLabel={words}
-      style={{ minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}
+      style={{ minWidth: 18, height: 18, borderRadius: radii.pill, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent }}
     >
       <Text variant="treeMeta" style={{ color: colors.ground }}>{String(mail.unread)}</Text>
     </View>
