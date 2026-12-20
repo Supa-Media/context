@@ -18,7 +18,7 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 
 const NOW = Date.parse("2026-12-17T23:00:00Z");
 
-const FOLDERS = [{ prefix: "organization", visibility: "team" }];
+const FOLDERS = [{ prefix: "organization", visibility: "team" }, { prefix: "areas", visibility: "team" }];
 
 function positionAboutMd({ id, pos, title, kind, actor, reportsTo = null, body = "" }) {
   return [
@@ -389,4 +389,61 @@ test("(SUPA-268) a move or archive in organization/ republishes once; errors, ot
   assert.deepEqual(await syncPublishedChartAfterOrganizationMove(store, ["archive/old", "organization/positions/cto"], ok), { synced: true, version: 12 });
   assert.equal((await syncPublishedChartAfterOrganizationMove(store, ["organization/positions/cto", "organization/positions/cto"], ok)).synced, false);
   assert.equal(store.getDecision().version, 12);
+});
+
+test("(SUPA-268) a bot's save republishes only as its person's admin assistant, the same rule as a manual publish", async () => {
+  // Every bot in a workspace today connects through its person's owner account, bound to the bot. Its save
+  // republishes only when the chart seats it as that person's Executive assistant holding admin, through
+  // assistantChartProblems, exactly as publishChart lets it publish by hand. Any other bot's save leaves the chart for
+  // the next owner or admin-assistant save: who may publish is an authority decision, out of SUPA-268's scope.
+  const seats = [
+    ...SEATS_268,
+    { id: "pos-2", kind: "bot", actor: "grok-bot", parent: "pos-1", areas: [], path: "organization/positions/executive-assistant/about.md", aliases: ["executive-assistant"], title: "Executive assistant" },
+  ];
+  const notes = {
+    ...NOTES_268,
+    "organization/positions/executive-assistant/about.md": positionAboutMd({ id: "executive-assistant", pos: "pos-2", title: "Executive assistant", kind: "bot", actor: "grok-bot", reportsTo: "company-lead" }),
+  };
+  const links = [{ from: "pos-2", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["admin"], grantedBy: "pos-1" }];
+
+  const assistant = makeOrgStore({ notes, role: "owner", bots: ["grok-bot"], mailSeats: seats, links });
+  assert.deepEqual(await syncPublishedChartOnPositionSave(assistant, "organization/positions/cto/about.md"), { synced: true, version: 12 });
+  assert.equal(assistant.getDecision().record.mailSeats.find((s) => s.id === "pos-3").actor, "linus");
+
+  // A bot bound to the owner's account with no admin link (Workhorse, Linus) publishes nothing.
+  const plainBot = makeOrgStore({ notes, role: "owner", bots: ["workhorse"], mailSeats: seats, links });
+  assert.equal((await syncPublishedChartOnPositionSave(plainBot, "organization/positions/cto/about.md")).synced, false);
+  assert.equal(plainBot.getDecision().version, 11);
+
+  // An editor's connection, bot or not, never publishes.
+  const editor = makeOrgStore({ notes, role: "editor", bots: ["grok-bot"], mailSeats: seats, links });
+  assert.equal((await syncPublishedChartOnPositionSave(editor, "organization/positions/cto/about.md")).synced, false);
+  assert.equal(editor.getDecision().version, 11);
+
+  // A bot's helper thread never publishes, as project_authority itself refuses helpers.
+  const helper = makeOrgStore({ notes, role: "owner", bots: ["grok-bot"], mailSeats: seats, links });
+  helper.actor = { ...helper.actor, helper: { helperId: "h-1", bot: "grok-bot" } };
+  assert.equal((await syncPublishedChartOnPositionSave(helper, "organization/positions/cto/about.md")).synced, false);
+  assert.equal(helper.getDecision().version, 11);
+});
+
+test("(SUPA-268) an area note in the workspace's areas folder outside organization/ republishes when it seats an area", async () => {
+  // The default areas folder is `areas/`, outside organization/ (as in the preview's Lumio workspace): a seat's areas
+  // come from `<areas>/<name>/about.md` naming the position, so a save or move there changes the chart too.
+  const seats = SEATS_268.map((s) => (s.id === "pos-3" ? { ...s, actor: "linus" } : s));
+  const notes = { ...NOTES_268, "areas/support/about.md": "---\nposition: cto\n---\n# Support\n" };
+  const store = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: seats });
+  assert.equal((await syncPublishedChartOnPositionSave(store, "areas/support/log.md")).synced, false);
+  assert.deepEqual(await syncPublishedChartOnPositionSave(store, "areas/support/about.md"), { synced: true, version: 12 });
+  assert.deepEqual(store.getDecision().record.mailSeats.find((s) => s.id === "pos-3").areas, ["support"]);
+  // A prose-only save of the same area note changes nothing.
+  assert.equal((await syncPublishedChartOnPositionSave(store, "areas/support/about.md")).synced, false);
+  // A move inside the areas folder counts like one in organization/.
+  store.setNote("areas/help/about.md", "---\nposition: cto\n---\n# Help\n");
+  const ok = { content: [{ type: "text", text: "moved" }] };
+  assert.deepEqual(await syncPublishedChartAfterOrganizationMove(store, ["areas/support", "areas/help"], ok), { synced: true, version: 13 });
+  // Flag off: only position notes count, as before SUPA-268.
+  const off = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: seats });
+  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
+  assert.equal((await syncPublishedChartOnPositionSave(off, "areas/support/about.md")).synced, false);
 });
