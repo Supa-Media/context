@@ -12,7 +12,7 @@ import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewForNote, previewForShortLink
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost, SITE_MISSING_HTML } from "./site";
-import { isPublishedCleanSite } from "./cleanUrls";
+import { checkPublishedCleanSite } from "./cleanUrls";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
 import { homePagePreviewResponse, siteCardResponse, sitePreviewResponse } from "./siteCards";
@@ -285,12 +285,14 @@ async function respond(
         return await pageViewerResponse(request, new URL(request.url), env);
 
       case "clean-site": {
-        const published = await isPublishedCleanSite(
+        const published = await checkPublishedCleanSite(
           decision.handle,
           decision.routePath,
           readOrigin(env.CONVEX_ORIGIN),
         );
-        if (!published) {
+        // Only a definite "no" is a 404; a check that could not be answered
+        // serves the app, which decides for itself (`checkPublishedCleanSite`).
+        if (published === "missing") {
           return new Response(SITE_MISSING_HTML, {
             status: 404,
             headers: {

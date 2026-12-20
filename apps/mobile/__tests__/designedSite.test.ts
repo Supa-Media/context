@@ -151,6 +151,36 @@ describe("a designed site page", () => {
     expect((container.querySelector(".answer") as HTMLInputElement).value).toBe("Serving");
   });
 
+  test("a re-render never doubles the workspace name on a clean-URL site's links", () => {
+    // HandleSite hands a new `hrefFor` on every render, so the link effect runs
+    // again on links it already rewrote. Reading those rewritten hrefs again
+    // wrote `/supa/supa/music` on some prod loads (2026-12-19, Clean URLs on).
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const cleanHref = (path: string) => `/supa${path === "/" ? "" : path}`;
+    const draw = () =>
+      act(() =>
+        root.render(
+          createElement(DesignedSite, { view, design, navigate: jest.fn<(path: string) => void>(), hrefFor: (path: string) => cleanHref(path) }),
+        ),
+      );
+    cleanups.push(() => act(() => root.unmount()));
+    draw();
+    const hrefs = () => [...container.querySelectorAll<HTMLAnchorElement>("a[data-ctx-path]")].map((a) => a.getAttribute("href"));
+    const first = hrefs();
+    expect(first.length).toBeGreaterThan(0);
+    expect(first).toEqual(expect.arrayContaining(["/supa", "/supa/music", "/supa/togather"]));
+    draw();
+    draw();
+    expect(hrefs()).toEqual(first);
+    expect([...container.querySelectorAll<HTMLAnchorElement>("a[data-ctx-path]")].map((a) => a.getAttribute("data-ctx-path"))).not.toEqual(
+      expect.arrayContaining(["/supa", "/supa/music"]),
+    );
+    const music = container.querySelector<HTMLAnchorElement>('a[href="/supa/music"]')!;
+    expect(music.getAttribute("data-ctx-path")).toBe("/music");
+  });
+
   test("loads only Google Fonts", () => {
     render();
     const links = [...document.head.querySelectorAll("link")].map((link) => link.getAttribute("href"));
