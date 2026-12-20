@@ -407,17 +407,6 @@ export function route(
     return { kind: "proxy", upstream: "expo", path };
   }
 
-  // Clean URLs (SUPA-233 Option A, off by default): 301 redirects from legacy
-  // encoded console/note/handle URLs, uppercase paths, and trailing slashes.
-  // Runs AFTER all machine/Worker/public/legal/card/immutable routes so none
-  // of them can ever be displaced.
-  if (options?.cleanUrls === true) {
-    const cleanRedirect = cleanUrlRedirect(url);
-    if (cleanRedirect !== null) {
-      return { kind: "redirect", location: cleanRedirect };
-    }
-  }
-
   // Everything left is a page. Crawlers do not run JavaScript, so the SPA's
   // single index.html would unfurl every URL identically and wrongly; they get
   // real tags instead. `previewFor` reads only the path, and only to look it
@@ -497,6 +486,22 @@ export function route(
       return routePath === null ? { kind: "not-found" } : { kind: "home-page-preview", routePath };
     }
     return { kind: "preview", meta: previewFor(pathname) };
+  }
+
+  // Clean URLs (SUPA-233 Option A, off by default): 301 redirects from legacy
+  // encoded console/note/handle URLs, uppercase paths, and trailing slashes.
+  // Runs AFTER all machine/Worker/public/legal/card/immutable routes so none
+  // of them can ever be displaced, and AFTER the crawler branch: a link-preview
+  // crawler gets the card for the address it asked about. Ahead of that branch,
+  // the redirect sent `/note/@context/deploy-check.md` to
+  // `/console/context/deploy-check.md` (and `/console/@slug?note=...` likewise),
+  // where no note card is served, so iMessage showed the generic Context card
+  // (Deploy to Production, 2026-12-20 03:00Z). A person still gets the 301.
+  if (options?.cleanUrls === true) {
+    const cleanRedirect = cleanUrlRedirect(url);
+    if (cleanRedirect !== null) {
+      return { kind: "redirect", location: cleanRedirect };
+    }
   }
 
   // A page link opens the page viewer, not the app (`pageViewer.ts`). After
