@@ -673,3 +673,4 @@ test/ctoSweepGithub.test.mjs
 test/ctoSweepContext.test.mjs
 test/ctoSweepRun.test.mjs
 test/humanMailUrgent.test.mjs
+test/chatTicketFirstNote.test.mjs

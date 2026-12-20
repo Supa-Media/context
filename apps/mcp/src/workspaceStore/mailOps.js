@@ -194,7 +194,13 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     const unavailable = { served: true, ok: false, reason: "Urgent delivery unavailable." };
     // A person's line may rank first for any bot with a card (SUPA-267 rule 5); a bot's escalation only on the runner.
     const reachable = store.unifiedInbox?.(fields.to) || (fields.human === true && store.isBotMail?.(fields.to) === true);
-    if (!note || !reachable) return unavailable;
+    // A person's first line to a bot starts their note with it (`bots/<bot>/mail/<handle>.md`), so the app chat's
+    // ticket stages against a note that does not exist yet. A missing agent-mail note this reader may see once it
+    // exists is staged by its path; a note that exists but is hidden stays refused, as missing and hidden stay alike
+    // only for notes that are there.
+    const starts = note === null && fields.human === true && liveRowByPath(store.sql, fields.path) === null &&
+      AGENT_MAIL_NOTE.test(fields.path) && judge?.sees?.({ path: fields.path }) === true;
+    if ((!note && !starts) || !reachable) return unavailable;
     if (fields.human !== true) {
       const bots = (store.mailBots ??= mailBots(store.sql));
       if (!bots.of(fields.grantId).some((item) => item.bot === fields.sender)) return unavailable;
