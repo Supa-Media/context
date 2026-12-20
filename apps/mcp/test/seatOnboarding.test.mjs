@@ -275,3 +275,41 @@ test("(C) write remember with scope: position creates signed lesson and auto-ind
   const createdMem = await (await multiStore.get("organization/positions/security-lead/MEMORY.md")).text();
   assert.match(createdMem, /lessons\/key-rotation\.md/);
 });
+
+test("(SUPA-268) a save under organization/ outside positions republishes on a seat change; off restores the old trigger", async () => {
+  const initialSeats = [
+    { id: "pos-1", kind: "human", actor: "user-owner", parent: null, areas: [], path: "organization/positions/company-lead/about.md", aliases: ["company-lead"], title: "Company lead" },
+    { id: "pos-3", kind: "bot", actor: "antigravity", parent: "pos-1", areas: [], path: "organization/positions/cto/about.md", aliases: ["cto"], title: "CTO" },
+  ];
+  const notes = {
+    "organization/positions/company-lead/about.md": positionAboutMd({ id: "company-lead", pos: "pos-1", title: "Company lead", kind: "human", actor: "user-owner" }),
+    "organization/positions/cto/about.md": positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor: "linus", reportsTo: "company-lead" }),
+  };
+  const off = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
+  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
+  assert.equal((await syncPublishedChartOnPositionSave(off, "organization/areas/devops/about.md")).synced, false);
+  const on = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
+  assert.equal((await syncPublishedChartOnPositionSave(on, "organization/areas/devops/about.md")).synced, true);
+  assert.equal((await syncPublishedChartOnPositionSave(on, "organization/areas/devops/about.md")).synced, false);
+  assert.equal((await syncPublishedChartOnPositionSave(on, "projects/x/about.md")).synced, false);
+  assert.equal(on.getDecision().version, 12);
+});
+
+test("(SUPA-268) a save under organization/ outside positions republishes on a seat change; off restores the old trigger", async () => {
+  const initialSeats = [
+    { id: "pos-1", kind: "human", actor: "user-owner", parent: null, areas: [], path: "organization/positions/company-lead/about.md", aliases: ["company-lead"], title: "Company lead" },
+    { id: "pos-3", kind: "bot", actor: "antigravity", parent: "pos-1", areas: [], path: "organization/positions/cto/about.md", aliases: ["cto"], title: "CTO" },
+  ];
+  const notes = {
+    "organization/positions/company-lead/about.md": positionAboutMd({ id: "company-lead", pos: "pos-1", title: "Company lead", kind: "human", actor: "user-owner" }),
+    "organization/positions/cto/about.md": positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor: "linus", reportsTo: "company-lead" }),
+  };
+  const off = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
+  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
+  assert.equal((await syncPublishedChartOnPositionSave(off, "organization/areas/devops/about.md")).synced, false);
+  const on = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
+  assert.equal((await syncPublishedChartOnPositionSave(on, "organization/areas/devops/about.md")).synced, true);
+  assert.equal((await syncPublishedChartOnPositionSave(on, "organization/areas/devops/about.md")).synced, false);
+  assert.equal((await syncPublishedChartOnPositionSave(on, "projects/x/about.md")).synced, false);
+  assert.equal(on.getDecision().version, 12);
+});

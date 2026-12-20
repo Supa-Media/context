@@ -20,6 +20,20 @@ import { orgCoreOn } from "./orgCore.js";
 import { organizationFiles } from "./organizationFiles.js";
 import { isPositionNotePath } from "./positionPaths.js";
 
+/**
+ * `CONTEXT_ORG_AUTOPUBLISH` (SUPA-268): widens the trigger from position notes to any note under `organization/`
+ * (areas, moves). On unless the deployment sets it to `off`, per Linus (CTO, 2026-12-20); `off` restores the
+ * position-note-only trigger. It still needs `CONTEXT_ORG_CORE` and an existing chart.
+ */
+export function orgAutopublishOn(env) {
+  const value = typeof env?.CONTEXT_ORG_AUTOPUBLISH === "string" ? env.CONTEXT_ORG_AUTOPUBLISH.trim().toLowerCase() : "";
+  return value !== "off" && value !== "0" && value !== "false";
+}
+
+function isOrganizationNotePath(path) {
+  return typeof path === "string" && path.startsWith("organization/") && path.endsWith(".md");
+}
+
 function seatSignature(positions) {
   return [...positions]
     .map((p) => ({
@@ -41,7 +55,8 @@ function seatSignature(positions) {
  */
 export async function syncPublishedChartOnPositionSave(store, path) {
   const skipped = { synced: false };
-  if (!isPositionNotePath(path)) return skipped;
+  const watched = isPositionNotePath(path) || (orgAutopublishOn(store?.env) && isOrganizationNotePath(path));
+  if (!watched) return skipped;
   const actor = store?.actor;
   if (!orgCoreOn(store?.env, actor?.workspaceSlug)) return skipped;
   if (actor?.role !== "owner" || !actor.userId || actor.helper) return skipped;
