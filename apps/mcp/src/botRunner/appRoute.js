@@ -38,6 +38,8 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { unifiedInbox } from "./unified.js";
 import { speakerOf } from "../tools/notes/botCards.js";
+import { botCardOf } from "../tools/notes/botBind.js";
+import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
@@ -53,12 +55,12 @@ export function runnerOn(env) {
 
 const MAX_BODY_BYTES = 4096;
 const MANUAL_OPS = new Set(["wake", "urgent"]);
-const OPS = new Set([...MANUAL_OPS, "status", "live", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const OPS = new Set([...MANUAL_OPS, "chat", "status", "live", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set([...MANUAL_OPS, "raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const WRITES = new Set([...MANUAL_OPS, "chat", "raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
@@ -83,7 +85,7 @@ export function askOfBody(body) {
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
-  if (MANUAL_OPS.has(body.op) && Object.keys(body).length !== 2) return null;
+  if ((MANUAL_OPS.has(body.op) || body.op === "chat") && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
@@ -205,8 +207,9 @@ export async function assistantMaySwitch(ask, store, session, card) {
  */
 export async function runAct(ask, store, session, env, { consoleDoor = false } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
-  if ((ask.op === "urgent" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
+  if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
+  if (ask.op === "chat") return chatTicket(ask, store, session, env);
   if (!runnerOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   const workspaceId = store?.actor?.workspaceId;
@@ -301,6 +304,25 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   }
   const saved = await saveCredential(store, { bot: ask.bot, name, billing: CLAUDE_SIGN_IN, secret: answer.token }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
   return saved.error ? refused(saved.error) : ok({ ok: true, ends: saved.ends });
+}
+
+/**
+ * SUPA-267: the app chat's ticket. The person signed in to the app stages their next line to any bot they can mail as
+ * urgent (rule 2: every person who can mail the bot, not only its owner), against their own thread with it,
+ * `<bot folder>/mail/<handle>.md`. The sender and path come from the session; the object refuses a note the session
+ * can't see, and the ticket only takes effect on the matching line, saved through the ordinary note write.
+ */
+async function chatTicket(ask, store, session, env) {
+  if (!hasScope(session, SCOPE_WRITE) || !humanMailUrgentOn(env)) return refused("Chat is unavailable here.");
+  const card = await botCardOf(store, ask.bot, { byMail: true }).catch(() => null);
+  if (typeof card?.path !== "string" || !card.path.endsWith("/about.md") || card.mail !== ask.bot) return refused("No bot by that name here.");
+  const sender = speakerOf(store).toLowerCase();
+  if (!/^@[a-z0-9][a-z0-9-]{0,63}$/.test(sender)) return refused("Reopen the chat and try again.");
+  const path = card.path.slice(0, -"/about.md".length) + "/mail/" + sender.slice(1) + ".md";
+  const at = new Date().toISOString();
+  const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
+  log({ op: "chat", workspaceId: store?.actor?.workspaceId, bot: ask.bot, staged: result?.ok === true });
+  return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Couldn't mark this message urgent. Try again.");
 }
 
 /** Ids only: never a key, a code or a token. */

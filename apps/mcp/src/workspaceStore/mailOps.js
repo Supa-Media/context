@@ -192,7 +192,9 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
   if (op === MAIL_OPS.READERS) return readersOf(store, note, fields.names);
   if (op === MAIL_OPS.URGENT) {
     const unavailable = { served: true, ok: false, reason: "Urgent delivery unavailable." };
-    if (!note || !store.unifiedInbox?.(fields.to)) return unavailable;
+    // A person's line may rank first for any bot with a card (SUPA-267 rule 5); a bot's escalation only on the runner.
+    const reachable = store.unifiedInbox?.(fields.to) || (fields.human === true && store.isBotMail?.(fields.to) === true);
+    if (!note || !reachable) return unavailable;
     if (fields.human !== true) {
       const bots = (store.mailBots ??= mailBots(store.sql));
       if (!bots.of(fields.grantId).some((item) => item.bot === fields.sender)) return unavailable;

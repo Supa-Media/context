@@ -23,7 +23,7 @@ import { HEARTBEAT_MS, LIVE_MS, liveCommand, parseLive, parseProbe } from "./liv
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, loginRefusal, LOGIN_FINISH_MS, LOGIN_MS, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
-  charge, coversSignal, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, statusOf, usageCost,
+  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, statusOf, usageCost,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
@@ -104,7 +104,7 @@ export class BotRunner extends DurableObject {
         ...(state === "idle" ? { state: "waiting" } : {}),
       });
       const current = await this.storage.getAlarm();
-      const next = nextAlarm({ now, urgent: urgent === true, current, state: state === "idle" ? "waiting" : state, batchMs });
+      const next = nextAlarm({ now, urgent: urgent === true, human: signal.human === "1", current, state: state === "idle" ? "waiting" : state, batchMs });
       if (next !== null && next !== current) await this.storage.setAlarm(next);
       await this.heal();
       this.ctx.waitUntil(this.checkHealth().catch(() => null));
@@ -296,6 +296,8 @@ export class BotRunner extends DurableObject {
       spentUsd: ledger.spentUsd,
       raisedUsd: ledger.raisedUsd,
       pausedMailed: ledger.pausedMailed,
+      // SUPA-267: a person's waking line may start a run past the daily cap, bounded by today's count (gate.js).
+      ...urgentAsk(queue, ledger),
       // This runner adds secrets outside the container; the gateway hands none to one that doesn't say so.
       inject: true, ...capabilities,
       ...fallbackAsk(await this.read("fallbackUntil", 0)),
@@ -309,6 +311,7 @@ export class BotRunner extends DurableObject {
       return;
     }
     const run = answer?.run;
+    if (run?.urgentExtra === true) await this.storage.put("ledger", { ...ledger, urgentExtra: ledger.urgentExtra + 1 });
     // Context didn't answer: the items are kept and tried again, never dropped (a routine or a wake has no other copy
     // that would start a run).
     if (answer === null) return this.failedStart("The runner couldn't reach Context. It will try again shortly.");
@@ -393,7 +396,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
@@ -612,7 +615,9 @@ export class BotRunner extends DurableObject {
     const ledger = ledgerFor(await this.read("ledger"));
     // pausedMailed: a run at its limit was mailed about by its start; a refresh never mails.
     const answer = await this.gateway("/runner/start", { ...who, spentUsd: ledger.spentUsd, raisedUsd: ledger.raisedUsd,
-      pausedMailed: true, inject: true, ...capabilities, ...(run.fallback ? { fallback: true } : {}) });
+      pausedMailed: true, inject: true, ...capabilities, ...(run.fallback ? { fallback: true } : {}),
+      // A run let past the cap for a person's urgent line keeps its keys; it was counted once, when it started.
+      ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
     log({ event: "credentials_refresh", ...swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer)),
       skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null });
   }

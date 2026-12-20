@@ -324,6 +324,8 @@ export class WorkspaceStore {
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
     const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
     store.unifiedInbox = unified;
+    // A bot with a card here, run anywhere: a person's urgent line to it ranks first in its work list (SUPA-267).
+    store.isBotMail = (mail) => runnerCards(mail) !== null;
     store.bootstrapDocs = (slug) => {
       if (!unifiedInbox(this.env, slug) || slug !== rows.runnerWorkspace() || !runnerBound(this.env)) return;
       if (bootstrapDocs(store)) {

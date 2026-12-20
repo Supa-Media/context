@@ -20,7 +20,7 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
-import { ownerWakeSender, stageMailWake, stagePersonMail } from "./urgentMail.js";
+import { humanMailUrgentOn, ownerWakeSender, personSend, stageMailWake, stagePersonMail } from "./urgentMail.js";
 import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
@@ -250,7 +250,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   let owner = null;
   if (request.urgent === true && mailKind === "ask" && !store.actor?.helper && !(await boundBotsOf(store)).length) {
     owner = await ownerWakeSender(store, session, args);
-    if (!owner) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
+    // With automatic urgent on, a person's send to any bot they can mail is urgent anyway (SUPA-267), so urgent:true
+    // outside the owner path is no longer refused: it takes the person path below, or goes as normal mail.
+    if (!owner && !humanMailUrgentOn(store.env)) return toolError("refused: send urgent mail only to your managed bot in its own mail note under your handle.");
   }
   let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -469,7 +471,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     if (!joining) {
-      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner });
+      // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2).
+      const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && !entry.to.startsWith("role:") && typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string";
+      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person });
       if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
       await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });
