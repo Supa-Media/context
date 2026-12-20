@@ -208,7 +208,7 @@ describe("the page fills the window", () => {
 
 describe("the bar says where you are and how to leave", () => {
   test("the way out is a named control, not a bare glyph", () => {
-    const body = pointer();
+    const body = pointer("workspace", () => {}, true);
     const out = find(body, "settings-overlay-close");
     expect(out).not.toBeNull();
     expect(out!.textContent).toBe("Notes");
@@ -217,9 +217,26 @@ describe("the bar says where you are and how to leave", () => {
 
   test("pressing it closes settings and nothing else", () => {
     let closed = 0;
-    const body = pointer("storage", () => (closed += 1));
+    const body = pointer("workspace", () => (closed += 1), true);
     act(() => find(body, "settings-overlay-close")!.click());
     expect(closed).toBe(1);
+  });
+
+  /*
+    Sayo, 2026-12-19: Settings is a full page with one back control. A
+    section's bar had "‹ Settings" on the left and a second "Notes" exit on
+    the right; two ways out of one page is the clutter he asked to remove.
+  */
+  test("the home has one way back: Notes", () => {
+    const home = pointer("workspace", () => {}, true);
+    expect(find(home, "settings-overlay-back")).toBeNull();
+    expect(find(home, "settings-overlay-close")!.textContent).toBe("Notes");
+  });
+
+  test("a section has one way back: Settings, with no second Notes exit", () => {
+    const section = pointer("storage");
+    expect(find(section, "settings-overlay-back")!.textContent).toBe("Settings");
+    expect(find(section, "settings-overlay-close")).toBeNull();
   });
 
   /*
@@ -261,7 +278,7 @@ describe("the home is one page, not a sidebar beside a pane (2026-11-12)", () =>
     expect(find(body, "settings-pane")).toBeNull();
   });
 
-  test("a section's bar goes back to the home, and still closes by name", () => {
+  test("a section's bar goes back to the home, which closes by name", () => {
     const body = pointer("storage");
     expect(find(body, "settings-overlay-back")!.textContent).toBe("Settings");
     act(() => find(body, "settings-overlay-back")!.click());
@@ -314,7 +331,7 @@ describe("the desktop shell's traffic lights", () => {
     // Above the bar, in flow — so the bar starts below the buttons rather than
     // under them. `compareDocumentPosition` rather than an index, because the
     // bar is not this page's only child.
-    const bar = find(page, "settings-overlay-close")!;
+    const bar = find(page, "settings-overlay-back")!;
     expect(band!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

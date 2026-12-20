@@ -229,7 +229,7 @@ export function DomainFixture({ at, site }: { at?: string; site?: string }) {
   return (
     <WebsiteViewOverride.Provider value={websiteFor(site)}>
       <DomainViewOverride.Provider value={viewFor(at)}>
-        <SettingsOverlay data={data} inline section="website" onSelect={() => {}} onDismiss={() => {}} />
+        <SettingsOverlay data={data} section="website" onSelect={() => {}} onDismiss={() => {}} />
       </DomainViewOverride.Provider>
     </WebsiteViewOverride.Provider>
   );

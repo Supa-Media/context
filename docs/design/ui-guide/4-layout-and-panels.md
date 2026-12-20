@@ -33,6 +33,8 @@ Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (se
 
 Every settings page looks like the settings home (Sayo, Dec 4): one 600 column, the outline back button labelled with the parent, a title and a one-line description, sentence-case group headings, flat rows with an icon, words and one control on the right. No cards, no sidebar. Full rules: layout-and-panel-rules.
 
+Settings is a full page over the whole window at every width (Sayo, 2026-12-19): the notes and editor pane, the workspace sidebar, the right rail and the tabs are all hidden while it is open, and each screen has one back control: "‹ Notes" on the settings home, "‹ Settings" on a section. Escape closes it. This replaces the Dec 9 page drawn where the note is.
+
 ## See it: the window
 
 Press a row to open its side panel; close it from the panel. On Mobile the window becomes the phone page.
