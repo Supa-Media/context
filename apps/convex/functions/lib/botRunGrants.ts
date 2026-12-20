@@ -58,13 +58,21 @@ export async function botRunOwnerHandler(ctx: QueryCtx, args: { owner: string })
   return await resolveAddressedUser(ctx, { kind: "name", value: args.owner });
 }
 
+/** A workspace named by its id, or by its slug (a plain name, so a public repository can hold it: SUPA-266). */
+async function runWorkspace(ctx: QueryCtx, value: string): Promise<Id<"workspaces"> | null> {
+  const byId = ctx.db.normalizeId("workspaces", value);
+  if (byId !== null && (await ctx.db.get(byId)) !== null) return byId;
+  const bySlug = await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", value.replace(/^@/, "").toLowerCase())).unique();
+  return bySlug === null ? null : bySlug._id;
+}
+
 /** The person and workspace a run may act in: the handle's person, a live owner or editor there. */
 async function runSeat(
   ctx: MutationCtx,
   args: { workspaceId: string; owner: string },
 ): Promise<{ workspaceId: Id<"workspaces">; userId: Id<"users">; role: string } | null> {
-  const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
-  if (workspaceId === null || (await ctx.db.get(workspaceId)) === null) return null;
+  const workspaceId = await runWorkspace(ctx, args.workspaceId);
+  if (workspaceId === null) return null;
   const userId = await resolveAddressedUser(ctx, { kind: "name", value: args.owner });
   if (userId === null) return null;
   const membership = await getMembership(ctx, workspaceId, userId);
@@ -98,7 +106,7 @@ export async function mintBotRunGrantHandler(
   ctx: MutationCtx,
   args: { workspaceId: string; owner: string; bot: string; botName: string; token: MintedToken },
   options: { behind?: boolean } = {},
-): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number } | null> {
+): Promise<{ grantId: Id<"oauthGrants">; expiresAt: number; workspaceId: Id<"workspaces"> } | null> {
   const seat = await runSeat(ctx, args);
   if (seat === null) return null;
   if (options.behind === true) await requireSwitched(ctx, seat.userId);
@@ -142,7 +150,7 @@ export async function mintBotRunGrantHandler(
     action: "bot.run",
     details: {},
   });
-  return { grantId, expiresAt };
+  return { grantId, expiresAt, workspaceId: seat.workspaceId };
 }
 
 export type RunEnd = { status: "ended" | "none" | "unknown"; grantIds: Id<"oauthGrants">[] };
@@ -156,8 +164,8 @@ export async function endBotRunGrantHandler(
   args: { workspaceId: string; owner: string; bot: string },
   options: { behind?: boolean } = {},
 ): Promise<RunEnd> {
-  const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
-  if (workspaceId === null || (await ctx.db.get(workspaceId)) === null) return { status: "unknown", grantIds: [] };
+  const workspaceId = await runWorkspace(ctx, args.workspaceId);
+  if (workspaceId === null) return { status: "unknown", grantIds: [] };
   const userId = await resolveAddressedUser(ctx, { kind: "name", value: args.owner });
   if (userId === null) return { status: "unknown", grantIds: [] };
   if (options.behind === true) await requireSwitched(ctx, userId);

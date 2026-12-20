@@ -42,12 +42,15 @@ invocation_logs = false
 
 # Once a day, the Gmail watch renewal (src/gmailPush/renew.js): it renews a watch two days before it runs out, and does
 # nothing while GMAIL_PUSH_TOPIC is unset (see [vars]). Every hour at :07, the CTO sweep (SUPA-266,
-# src/orient/ctoSweepRun.js): it skips while the CONTEXT_CTO_SWEEP_SEAT secret is unset, as on staging and previews.
+# src/orient/ctoSweepRun.js): it skips while the CONTEXT_CTO_SWEEP_SEAT var (below) is unset, as on staging and previews, which do not inherit [vars].
 # Inherited by the staging and preview environments.
 [triggers]
 crons = ["23 9 * * *", "7 * * * *"]
 
 [vars]
+# SUPA-266: the CTO sweep's seat, `<workspace slug> <owner handle> <bot mail name> [<position>]`. Plain names, no ids and
+# no secret: the control plane resolves the slug when it mints the run's grant (`/gateway/bots/run-grant`).
+CONTEXT_CTO_SWEEP_SEAT = "supa seyi linus pos-3"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.

@@ -261,7 +261,7 @@ export async function openForBot(body, owner, where, env, { controlPlane, openSt
   let store;
   try {
     session = await resolve(grant.accessToken, null, controlPlane);
-    if (session.workspaceId !== body.workspaceId) return { skipped: end("wrong workspace") };
+    if (session.workspaceId !== (typeof grant.workspaceId === "string" ? grant.workspaceId : body.workspaceId)) return { skipped: end("wrong workspace") };
     store = await openStore(session, env, controlPlane);
     // The tree's facts and listing, as a tool call's store has them (`http/requestStore.js`): without them no card's
     // front matter can be read, and every bot reads as no one's.

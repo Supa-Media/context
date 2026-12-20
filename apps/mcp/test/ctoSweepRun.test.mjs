@@ -40,7 +40,7 @@ function harness({ office, ledger = null, github = null, sendFails = false } = {
     now: NOW,
     log: () => {},
     controlPlane: {
-      botRunGrant: async (workspaceId, where) => (calls.push({ grant: workspaceId, where }), { grant: { accessToken: "t" } }),
+      botRunGrant: async (workspaceId, where) => (calls.push({ grant: workspaceId, where }), { grant: { accessToken: "t", workspaceId: "ws_fake_1" } }),
       botRunEnd: async (workspaceId) => ended.push(workspaceId),
     },
     resolve: async () => ({ workspaceId: "ws_fake_1" }),
