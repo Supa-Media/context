@@ -9,7 +9,9 @@
  * - Only runs when `CONTEXT_ORG_CORE` is on. With `CONTEXT_ORG_AUTOPUBLISH` on (SUPA-268) an owner's own save also
  *   creates the first chart when none exists and the position notes are valid; an assistant never creates one
  *   (`publishChart` refuses it), and with the flag `off` a missing chart is left missing.
- * - Non-owners and unauthorized bots are skipped cleanly; admin assistants still pass through `assistantChartProblems`
+ * - Non-owners, helper threads and unauthorized bots are skipped cleanly. A bot connects through its person's owner account,
+ *   so its save republishes only when the chart seats it as that person's admin assistant (the manual publish rule);
+ *   admin assistants still pass through `assistantChartProblems`
  *   (cannot touch their own bots' seats, rules, or authorizedHumans).
  * - Pure prose edits that do not change any seat binding do not bump the chart version.
  * - Any validation error (e.g. mid-edit syntax issue) leaves the note save intact and skips the chart publish.
