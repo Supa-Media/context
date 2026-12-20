@@ -67,14 +67,49 @@ export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, hu
   return { ok: true };
 }
 
+/**
+ * SUPA-267 rule 6: a person's urgent mail wakes a bot at most once a minute per (person, bot), and at most
+ * `HUMAN_WAKES_PER_DAY` times a day per bot across every person. Past either bound the mail still ranks first
+ * (`markUrgent`), but rides the run already going or due ("coalesced") or the bot's next scheduled run ("capped").
+ */
+export const HUMAN_WAKE_GAP_MS = 60_000;
+export const HUMAN_WAKES_PER_DAY = 30;
+
+const wakesMade = new WeakSet();
+function initWakes(sql) {
+  if (wakesMade.has(sql)) return;
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_mail_human_wakes (recipient TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL)");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_recipient ON ws_mail_human_wakes(recipient, at)");
+  wakesMade.add(sql);
+}
+
+/** "wake", "coalesced" or "capped" for one person's urgent line to `bot`; only a "wake" is counted. */
+export function humanWake(sql, sender, bot, now) {
+  initWakes(sql);
+  sql.exec("DELETE FROM ws_mail_human_wakes WHERE at <= ?", now - DAY);
+  const recent = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_wakes WHERE recipient=? AND sender=? AND at>?", bot, sender, now - HUMAN_WAKE_GAP_MS));
+  if (recent.n > 0) return "coalesced";
+  const today = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_wakes WHERE recipient=? AND at>?", bot, now - DAY));
+  if (today.n >= HUMAN_WAKES_PER_DAY) return "capped";
+  sql.exec("INSERT INTO ws_mail_human_wakes(recipient, sender, at) VALUES(?,?,?)", bot, sender, now);
+  return "wake";
+}
+
+/**
+ * The staged urgency this delivered line matches, activated once: `null` when none, else `{ human, wake }`. A bot's
+ * escalation is always a wake, and only for an ask or interrupt. A person's (origin 2) may be a plain note too, since
+ * every line a person sends a bot is urgent (SUPA-267 rule 2), and its wake is bounded by `humanWake`.
+ */
 export function activateUrgency(sql, path, line, bot, now) {
-  if (line.to !== bot || !line.thread || !["ask", "interrupt"].includes(line.mailKind)) return false;
+  if (line.to !== bot || !line.thread || !["ask", "interrupt", "note"].includes(line.mailKind)) return null;
   init(sql);
   const keys = [path, line.from, bot, line.at];
-  const row = first(sql.exec("SELECT expires, thread FROM ws_mail_urgency WHERE path=? AND sender=? AND recipient=? AND stamp=?", ...keys));
-  if (!row || row.expires <= now || row.thread != null) return false;
+  const row = first(sql.exec("SELECT expires, thread, origin FROM ws_mail_urgency WHERE path=? AND sender=? AND recipient=? AND stamp=?", ...keys));
+  if (!row || row.expires <= now || row.thread != null) return null;
+  const human = row.origin === 2;
+  if (!human && line.mailKind === "note") return null;
   sql.exec("UPDATE ws_mail_urgency SET thread=? WHERE path=? AND sender=? AND recipient=? AND stamp=?", line.thread, ...keys);
-  return true;
+  return { human, wake: human ? humanWake(sql, String(line.from).toLowerCase(), bot, now) : "wake" };
 }
 
 export function closeUrgency(sql, path, thread) {

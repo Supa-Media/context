@@ -25,7 +25,7 @@ export async function ownerWakeSender(store, session, args) {
 // SUPA-226. Reserve an immediate wake only after the send passed the normal
 // routing and mail guards. The workspace consumes it only on the matching save.
 // No request-supplied sender, grant, human flag or quota reaches the object.
-export async function stageMailWake(store, { path, at, entry, request, events, speakingBot, owner = null }) {
+export async function stageMailWake(store, { path, at, entry, request, events, speakingBot, owner = null, person = false }) {
   const sender = entry.from;
   const to = entry.to;
   const direct = to && to !== "everyone" && sender !== to;
@@ -35,6 +35,11 @@ export async function stageMailWake(store, { path, at, entry, request, events, s
   const fields = { sender, to, at };
   if (direct && (interrupt || (owner && owner === sender && entry.mailKind === "ask" && request.urgent === true))) {
     fields.human = true;
+  } else if (direct && person && ["note", "ask", "interrupt"].includes(entry.mailKind)) {
+    // SUPA-267 rule 2: a person's own send to a bot is urgent whatever the request says; nothing from it is read.
+    fields.human = true;
+    const result = await store.objectMail?.urgent?.(path, fields);
+    return result?.ok ? { staged: true } : { warning: "Sent as normal mail: it could not be marked urgent (" + (result?.reason || "wake service unavailable") + ")." };
   } else {
     if (!direct || entry.mailKind !== "ask" || !speakingBot || speakingBot.bot !== sender || !store.actor?.grantId) {
       return explicit ? ordinary("Only a bound bot can escalate a direct ask.") : {};
@@ -65,6 +70,23 @@ export async function stageMailWake(store, { path, at, entry, request, events, s
   const result = await store.objectMail?.urgent?.(path, fields);
   if (result?.ok) return { staged: true };
   return explicit ? ordinary(result?.reason || "Wake service unavailable.") : {};
+}
+
+/** SUPA-267: automatic urgent for a person's mail to a bot is on unless CONTEXT_OWNER_MAIL_URGENT is "off". */
+export function humanMailUrgentOn(env) {
+  return env?.CONTEXT_OWNER_MAIL_URGENT !== "off";
+}
+
+/**
+ * SUPA-267 rules 2 to 4: this send is a person's own, from a connection signed in as them. A bound bot (a delegate
+ * included), a bot's helper, a job, a machine run and Tex all speak for themselves, so they keep today's rules.
+ * Decided from the session the gateway resolved, never from the request.
+ */
+export function personSend(store, { bots, helper, speakingBot }) {
+  if (!humanMailUrgentOn(store.env) || helper || speakingBot || bots.length > 0 || store.mailTurn?.job || store.mailTurn?.role) return false;
+  const client = store.actor?.clientId;
+  if (typeof client !== "string" || client === MACHINE_RUN_CLIENT_ID || isTexOwnClient(client)) return false;
+  return typeof store.actor?.userId === "string" && store.actor.userId !== "";
 }
 
 /**

@@ -60,7 +60,7 @@ export const LIMITED_ERROR = "The model's subscription hit its usage limit. Work
 export const MAX_QUEUE = 50;
 
 export function freshLedger(day) {
-  return { day, spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runs: 0, pausedMailed: false };
+  return { day, spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runs: 0, pausedMailed: false, urgentExtra: 0 };
 }
 
 /** Today's ledger: yesterday's is dropped at midnight ET. */
@@ -80,6 +80,16 @@ export function charge(ledger, { costUsd, tokensIn, tokensOut }) {
     tokensOut: ledger.tokensOut + Math.max(0, Math.round(Number(tokensOut) || 0)),
     runs: ledger.runs + 1,
   };
+}
+
+/**
+ * What a start asks the gate about the daily cap (SUPA-267): `urgentHuman` when a person's waking line is queued, with
+ * today's count of runs already let past the cap. The gate holds the bound; this ledger holds the count.
+ */
+export function urgentAsk(queue, ledger) {
+  return Array.isArray(queue) && queue.some((item) => item?.human === "1" && item.urgency === "urgent")
+    ? { urgentHuman: true, urgentExtra: Number.isInteger(ledger?.urgentExtra) ? ledger.urgentExtra : 0 }
+    : {};
 }
 
 /** Raise for today: the limit goes up, and a pause note may be sent again if the bot hits the new one. */
@@ -118,9 +128,10 @@ export function enqueue(queue, item) {
  * alarm or waits the bot's batch window (`batchMs`, `BATCH_MS` by default). A bot that is running or paused is not
  * started by mail: its own poll picks the queue up.
  */
-export function nextAlarm({ now, urgent, current, state, batchMs = BATCH_MS }) {
+export function nextAlarm({ now, urgent, human = false, current, state, batchMs = BATCH_MS }) {
   if (state === "running" || state === "finishing") return current;
-  if (state === "paused") return current ?? now + PAUSED_RECHECK_MS;
+  // A person's waking line asks the gate now: it may go past the daily cap, within its bound (SUPA-267 decision 1).
+  if (state === "paused") return urgent && human ? now : current ?? now + PAUSED_RECHECK_MS;
   if (urgent) return now;
   return current ?? now + batchMs;
 }

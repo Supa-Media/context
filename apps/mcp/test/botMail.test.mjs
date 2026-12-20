@@ -252,9 +252,9 @@ test("only a trusted direct assignment carries its urgency to the next owner", {
   assert.equal(stageUrgency(sql, { ...child, urgentFrom: { ...urgentFrom, note: "unrelated.md" } }, now).ok, false);
   assert.equal(stageUrgency(sql, child, now + 1000, 0).ok, true);
   const line = { mailKind: "ask", thread: "t_1234", from: "finance", at: child.at, to: "qa" };
-  assert.equal(activateUrgency(sql, child.path, line, "other", now + 1000), false);
-  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), true);
-  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), false);
+  assert.equal(activateUrgency(sql, child.path, line, "other", now + 1000), null);
+  assert.deepEqual(activateUrgency(sql, child.path, line, "qa", now + 1000), { human: false, wake: "wake" });
+  assert.equal(activateUrgency(sql, child.path, line, "qa", now + 1000), null);
   const next = { ...child, sender: "qa", to: "review", urgentFrom: { note: child.path, thread: line.thread } };
   assert.equal(stageUrgency(sql, { ...next, at: new Date(now + 3_600_001).toISOString() }, now + 3_600_001).ok, false);
   closeUrgency(sql, path, urgentFrom.thread);

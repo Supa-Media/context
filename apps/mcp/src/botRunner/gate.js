@@ -2,7 +2,7 @@
  * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
  * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
  *
- * - `POST /runner/start` `{workspaceId, bot, owner, botName, spentUsd, raisedUsd, pausedMailed, inject}` → `{run}` or
+ * - `POST /runner/start` `{workspaceId, bot, owner, botName, spentUsd, raisedUsd, pausedMailed, inject, urgentHuman?, urgentExtra?}` → `{run}` or
  *   `{skip}`. `run.env` holds placeholders only; `run.secrets` (`[{host, header, value}]`: the model credential, the
  *   run's Context grant, the environment's network secrets and `extraSecrets`) go to Cloudflare's outbound intercepts,
  *   never into the container (`environment.js`). `run.environment` is the card's environment (`botEnvironment.cjs`):
@@ -81,6 +81,14 @@ async function bodyOf(request, max) {
 
 const skip = (reason, extra = {}) => json({ skip: reason, ...extra });
 
+/** Extra runs a day past the daily cap for a person's urgent mail (SUPA-267 decision 1: bounded at 30). */
+export const URGENT_EXTRA_RUNS = 30;
+
+/** The runner asks for a run past the cap only for a person's waking line, with today's count of such runs. */
+export function urgentExempt(body) {
+  return body?.urgentHuman === true && Number.isInteger(body.urgentExtra) && body.urgentExtra >= 0 && body.urgentExtra < URGENT_EXTRA_RUNS;
+}
+
 /**
  * The run's secrets beyond its model credential: header values the runner's outbound intercept adds to the
  * container's requests to one host, never put in the container's environment. Today the bots' GitHub App token
@@ -140,7 +148,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const spent = Number.isFinite(body.spentUsd) ? body.spentUsd : 0;
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
   const limitUsd = primary.dailyLimit + raised;
-  if (spent >= limitUsd) {
+  // SUPA-267 decision 1 (Seyi, 2026-12-20): a run started for a person's urgent line goes past the daily cap, at most
+  // URGENT_EXTRA_RUNS times a day per bot. The runner counts those runs in its own ledger; a refresh of one counts once.
+  const exempt = spent >= limitUsd && urgentExempt(body);
+  if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
+  if (spent >= limitUsd && !exempt) {
     if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null);
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
@@ -217,6 +229,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.
       modelClasses: modelClassesOf(card.props, { harness: settings.harness, model: settings.model, provider: settings.harness === "codex" ? "openai" : providerOf(settings.billing), modelOf }),
       limitUsd,
+      ...(exempt ? { urgentExtra: true } : {}),
       cardPath: card.path,
       botName: card.name,
       mcpUrl: `${String(env?.PUBLIC_ORIGIN ?? "https://mcp.context.lc").replace(/\/+$/, "")}/mcp`,

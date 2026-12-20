@@ -468,3 +468,18 @@ three hours, as above. The model is `fallback_model:` when it names a Claude mod
 (`claude-haiku-5-5`) otherwise. It needs the bot's own Claude sign-in in the vault; without one Codex runs as before,
 and a Codex card without `fallback: claude` is unchanged. `fallback: codex` and `fallback: none` keep their meaning.
 Reversing it: `apps/mcp/test/codexClaudeFallback.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.
+
+## A person's mail to a bot is always urgent, within a bound (SUPA-267, Seyi, 2026-12-20)
+
+Every line a person who can mail a bot sends it is urgent, with no toggle (decision 2: every such person, not only the
+bot's owner). The gateway decides from the authenticated session, never from the request: `write mail` from a person's
+own connection (`personSend`, `apps/mcp/src/tools/notes/urgentMail.js`) and the app chat's ticket (`bot_run` op
+`chat`, `apps/mcp/src/botRunner/appRoute.js`) stage a person row before the save, and only the matching saved line
+activates it. A bound bot (a delegate included), a helper, a job and Tex keep the earlier rules; `urgent:false`, a
+priority or a sender in the request are ignored. A check-in bot is not woken, but the line ranks first in its work list.
+A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`): one a minute per person and
+bot (later lines join the run going, or one due within a minute), and 30 a day per bot (past that the line ranks first
+and waits for the batch window). Decision 1: a run started for a person's waking line goes past the bot's daily cap, at
+most 30 times a day per bot (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger).
+`CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
+and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
