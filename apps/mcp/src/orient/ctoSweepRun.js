@@ -4,8 +4,9 @@
  * The seat: `CONTEXT_CTO_SWEEP_SEAT` is `<workspace slug or id> <@owner> <bot> [<position>]`, the workspace, the person whose bot
  * holds the sweep's seat, that bot's mail name, and the seat (default `pos-3`). It is a plain `[vars]` line of names (the slug
  * is resolved to the workspace's id by the control plane when it mints the grant), not a secret (Linus, 2026-12-20). Unset, the run skips: staging and previews,
- * which inherit the cron, read nothing. Until the Interim CTO is live the seat's bot is Linus (Linus, 2026-12-20 9:05
- * PM PT); moving the seat is a change to that one value.
+ * which inherit the cron, read nothing. The bot only opens the door: the run reads the live chart and, when another bot
+ * holds the seat, ends that grant and opens one as the holder (the same owner's bot), so handing the seat over (Linus to
+ * Torvalds, 2026-12-20) needs no change to the value. A seat nobody holds, or a person holds, skips the run.
  *
  * A run, as that bot, through the same short-lived bot-run grant a runner alert uses (`botRunner/gate.js`
  * `openForBot`: the card must be the named person's own, and the grant ends when the run does):
@@ -76,21 +77,47 @@ export function routePrs(prs, owners) {
   });
 }
 
+/** The handle of the bot the live office seats in `seat`, or null when nobody, or a person, holds it. */
+export function seatHolder(office, seat) {
+  const found = (Array.isArray(office?.positions) ? office.positions : []).find((each) => each?.id === seat || (Array.isArray(each?.aliases) && each.aliases.includes(seat)));
+  if (!found || found.kind === "human" || found.holder?.kind === "human") return null;
+  const handle = found.holder?.handle ?? found.actor;
+  return typeof handle === "string" && handle !== "" ? handle.toLowerCase() : null;
+}
+
+/** A bot-run grant for `bot`, one of the seat owner's own bots, or `{ skipped }`. */
+async function openSeat(seat, bot, env, gate) {
+  const body = { workspaceId: seat.workspaceId, bot, owner: seat.owner, botName: bot };
+  try {
+    return await openForBot(body, seat.owner, { owner: `@${seat.owner}`, bot }, env, gate);
+  } catch {
+    return { skipped: true };
+  }
+}
+
 /** The cron's entry. `deps` are injectable for tests. */
 export async function scheduledCtoSweep(env, deps = {}) {
   const { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, findCard = runnerCard, attach = attachLinkCalls, callTool = callToolForSession, bind = bindBot, github = readGithubSnapshot, now = Date.now(), log = defaultLog } = deps;
   if (!ctoSweepOn(env)) return log({ event: "cto_sweep_skipped", reason: "flag_off" }) ?? { skipped: "flag_off" };
   const seat = sweepSeatOf(env);
   if (seat === null) return log({ event: "cto_sweep_skipped", reason: "no_seat" }) ?? { skipped: "no_seat" };
-  const where = { owner: `@${seat.owner}`, bot: seat.bot };
-  const body = { workspaceId: seat.workspaceId, bot: seat.bot, owner: seat.owner, botName: seat.bot };
-  let opened;
-  try {
-    opened = await openForBot(body, seat.owner, where, env, { controlPlane, openStore, resolve, findCard, attach });
-  } catch {
-    opened = { skipped: true };
-  }
+  const gate = { controlPlane, openStore, resolve, findCard, attach };
+  let where = { owner: `@${seat.owner}`, bot: seat.bot };
+  let opened = await openSeat(seat, seat.bot, env, gate);
   if (opened.skipped) return log({ event: "cto_sweep_skipped", reason: "no_grant" }) ?? { skipped: "no_grant" };
+  // Run as whichever bot the live chart seats in the position, not the configured one.
+  const office = await Promise.resolve(opened.store?.objectBots?.orgLive?.()).catch(() => null);
+  const holder = seatHolder(office, seat.seat);
+  if (holder === null) {
+    await controlPlane.botRunEnd(seat.workspaceId, where).catch(() => null);
+    return log({ event: "cto_sweep_skipped", reason: "seat_unheld" }) ?? { skipped: "seat_unheld" };
+  }
+  if (holder !== seat.bot) {
+    await controlPlane.botRunEnd(seat.workspaceId, where).catch(() => null);
+    where = { owner: `@${seat.owner}`, bot: holder };
+    opened = await openSeat(seat, holder, env, gate);
+    if (opened.skipped) return log({ event: "cto_sweep_skipped", reason: "holder_no_grant" }) ?? { skipped: "holder_no_grant" };
+  }
   const { store, session, card } = opened;
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
   const ledgerPath = folder ? `${folder}/${LEDGER_NAME}` : null;

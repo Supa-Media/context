@@ -50,6 +50,7 @@ crons = ["23 9 * * *", "7 * * * *"]
 [vars]
 # SUPA-266: the CTO sweep's seat, `<workspace slug> <owner handle> <bot mail name> [<position>]`. Plain names, no ids and
 # no secret: the control plane resolves the slug when it mints the run's grant (`/gateway/bots/run-grant`).
+# The bot only opens the first grant: each run reads the published chart and runs as whichever bot holds the position.
 CONTEXT_CTO_SWEEP_SEAT = "supa seyi linus pos-3"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
