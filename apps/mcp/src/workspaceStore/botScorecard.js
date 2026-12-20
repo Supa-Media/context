@@ -21,6 +21,7 @@
  */
 
 import { isOwedAsk } from "./botInbox.js";
+import { percentile } from "./obligationLog.js";
 
 /** The windows each card reports, in days. */
 export const SCORECARD_WINDOWS = Object.freeze([1, 7, 30]);
@@ -46,11 +47,8 @@ export function isRequest(event) {
   return event.addressed === "one" || ((event.addressed === null || event.addressed === undefined) && event.mailKind === "ask");
 }
 
-/** The `p`th percentile (0 to 1) of sorted `values`, nearest rank; null for none. */
-export function percentile(sorted, p) {
-  if (sorted.length === 0) return null;
-  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))];
-}
+/** The `p`th percentile (0 to 1) of sorted `values`, nearest rank; null for none. One copy, shared with the obligation log. */
+export { percentile };
 
 /**
  * Requests paired with what resolved them, from one bot's events oldest first: `[{at, outcome, doneAt, key}]`, where

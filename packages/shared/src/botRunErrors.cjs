@@ -113,12 +113,38 @@ function helperFailureLine(failure) {
   return head + ": " + parts.join(", ") + "." + (failure.stderr ? " stderr: " + failure.stderr : "");
 }
 
+/** The box's memory for one run, in bytes (SUPA-241): cgroup peak and limit, out-of-memory kills, largest helper. */
+function memoryOf(value) {
+  if (!value || typeof value !== "object") return null;
+  const out = {};
+  for (const key of ["peak", "max", "helperPeak"]) {
+    if (Number.isSafeInteger(value[key]) && value[key] > 0) out[key] = value[key];
+  }
+  if (Number.isSafeInteger(value.oomKills) && value.oomKills >= 0) out.oomKills = value.oomKills;
+  return Object.keys(out).length ? out : null;
+}
+
+/** One line a person can read for a run's memory: numbers only, in GiB. */
+function memoryLine(memory) {
+  const m = memoryOf(memory);
+  if (!m) return null;
+  const gib = (n) => (n / 1073741824).toFixed(2) + " GiB";
+  const parts = [];
+  if (m.peak) parts.push("The box peaked at " + gib(m.peak) + (m.max ? " of " + gib(m.max) : "") + " (cache included).");
+  else if (m.max) parts.push("The box has " + gib(m.max) + ".");
+  if (m.helperPeak) parts.push("The largest helper, with its tools, used " + gib(m.helperPeak) + ".");
+  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + ".");
+  return "Memory: " + parts.join(" ");
+}
+
 function runDiagnostics(value = {}) {
   const result = {};
   const helpers = helperCounts(value?.helpers);
   if (helpers) result.helpers = helpers;
   // Every helper the run started failed: its work was not done, even if the model exited 0 (SUPA-208).
   if (helpers?.allFailed) result.helpersAllFailed = true;
+  const memory = memoryOf(value?.memory);
+  if (memory) result.memory = memory;
   if (value?.poolFailed === true) result.poolFailed = true;
   if (Number.isInteger(value?.modelExit) && value.modelExit >= 0 && value.modelExit <= 255) result.modelExit = value.modelExit;
   if (value?.inboxStage === "start" || value?.inboxStage === "end") {
@@ -156,4 +182,4 @@ function errorLines(run) {
   return lines.length ? ["## Errors", "", ...lines.map(line => "- " + line), ""] : [];
 }
 
-module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines };
+module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines, memoryLine, memoryOf };

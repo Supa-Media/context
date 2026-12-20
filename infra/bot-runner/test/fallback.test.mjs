@@ -31,6 +31,30 @@ test("another harness falls back only when its card asks, and Codex never does",
   assert.equal(fallbackOf({ runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-5.4", fallback: "codex" }), null);
 });
 
+test("a Codex card falls back to Claude Code on Claude Haiku only when it says claude", () => {
+  const { DEFAULT_CLAUDE_FALLBACK_MODEL } = botRunner;
+  assert.equal(DEFAULT_CLAUDE_FALLBACK_MODEL, "claude-haiku-5-5");
+  assert.equal(modelOf(DEFAULT_CLAUDE_FALLBACK_MODEL).provider, "anthropic");
+  const codex = { runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-6-luna" };
+  for (const fallback of ["claude", "claude-code", " Claude-Haiku "]) {
+    const backup = fallbackOf({ ...codex, fallback });
+    assert.equal(backup.harness, "claude-code");
+    assert.equal(backup.model, "claude-haiku-5-5");
+    assert.equal(backup.billing, "subscription");
+    assert.equal(backup.runsOn, "cloudflare");
+    // The card's own spend settings carry over.
+    assert.equal(fallbackOf({ ...codex, fallback, daily_limit: 7 }).dailyLimit, 7);
+  }
+  assert.equal(fallbackOf({ ...codex, fallback: "claude", fallback_model: "claude-sonnet-5-5" }).model, "claude-sonnet-5-5");
+  // A model Claude can't run is never handed to it.
+  assert.equal(fallbackOf({ ...codex, fallback: "claude", fallback_model: "gpt-5.5" }).model, "claude-haiku-5-5");
+  for (const fallback of [undefined, "none", "codex", "gemini"]) assert.equal(fallbackOf({ ...codex, fallback }), null);
+  assert.equal(fallbackOf({ ...codex, fallback: "claude", runs_on: "self-hosted" }), null);
+  // Other harnesses don't read `fallback: claude` as a fallback.
+  assert.equal(fallbackOf({ runs_on: "cloudflare", harness: "claude-code", billing: "subscription", fallback: "claude" }), null);
+  assert.equal(fallbackOf({ ...AGY, fallback: "claude" }), null);
+});
+
 test("a failed, timed-out or limited run on the card's own harness rests it; a clean one clears the rest", () => {
   const now = 1000;
   const own = { backup: true };

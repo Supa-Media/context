@@ -5,13 +5,14 @@ import { groupRuleACovers, liveReach, ownerRoomNames } from "../functions/lib/te
 /**
  * RULE A, CONTROL-PLANE HALF (signed 2026-12-11; `docs/decisions/texting-assistant/group-rule-a.md`).
  *
- * Behind `CONTEXT_GROUP_RULE_A`, off by default: each workspace a chat reaches carries every person's own standing
+ * Behind `CONTEXT_GROUP_RULE_A`, on by default since SUPA-209 (`off` is the kill-switch): each workspace a chat reaches carries every person's own standing
  * there (role, tier, names), re-read on every call, so the gateway can open a note only when it opens for all of them.
  * Made-up workspaces and people only.
  *
  * ## Sabotage record (run by hand; each must fail a test here)
  *
- *   `groupRuleACovers` returning true when unset         -> "off by default" fails
+ *   `groupRuleACovers` returning false when unset        -> "on by default" fails
+ *   `groupRuleACovers` ignoring `off`                    -> "`off` is the kill-switch" fails
  *   `roomOf` giving an editor `private`                  -> "owners hold private, everyone else team" fails
  *   `liveReach` caching people between calls             -> "someone demoted is re-read on the next call" fails
  *   `liveReach` carrying people beside a guest's number  -> "a guest keeps today's rule" fails
@@ -36,24 +37,26 @@ async function world() {
 }
 
 describe("CONTEXT_GROUP_RULE_A", () => {
-  test("off by default; on, or a list of handles", () => {
-    expect(groupRuleACovers("meadow-made-up", undefined)).toBe(false);
-    expect(groupRuleACovers("meadow-made-up", "")).toBe(false);
+  test("on by default; on, or a list of handles", () => {
+    expect(groupRuleACovers("meadow-made-up", undefined)).toBe(true);
+    expect(groupRuleACovers("meadow-made-up", "")).toBe(true);
     expect(groupRuleACovers("meadow-made-up", "on")).toBe(true);
     expect(groupRuleACovers("meadow-made-up", "@other, @Meadow-Made-Up")).toBe(true);
     expect(groupRuleACovers("meadow-made-up", "other")).toBe(false);
   });
 
-  test("unset: on for staging alone, never production; `off` turns staging off", () => {
-    expect(groupRuleACovers("meadow-made-up", undefined, { APP_ENV: "staging" })).toBe(true);
-    expect(groupRuleACovers("meadow-made-up", undefined, { APP_ENV: "production" })).toBe(false);
-    expect(groupRuleACovers("meadow-made-up", undefined, {})).toBe(false);
-    expect(groupRuleACovers("meadow-made-up", "off", { APP_ENV: "staging" })).toBe(false);
+  test("`off` is the kill-switch everywhere, staging and production alike", () => {
+    vi.stubEnv("APP_ENV", "staging");
+    expect(groupRuleACovers("meadow-made-up", "off")).toBe(false);
+    expect(groupRuleACovers("meadow-made-up", " OFF ")).toBe(false);
+    vi.stubEnv("APP_ENV", "production");
+    expect(groupRuleACovers("meadow-made-up", "off")).toBe(false);
+    expect(groupRuleACovers("meadow-made-up", undefined)).toBe(true);
   });
 
   test("flag off: rows carry no people, as today", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "");
+    vi.stubEnv("CONTEXT_GROUP_RULE_A", "off");
     await w.t.run(async (ctx) => {
       const rows = await liveReach(ctx, [w.meadow], [w.ana, w.ben], w.ana);
       expect(rows.map((row) => ({ role: row.role, people: row.people }))).toEqual([{ role: "owner", people: undefined }]);

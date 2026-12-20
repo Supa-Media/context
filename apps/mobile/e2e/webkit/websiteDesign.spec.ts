@@ -119,6 +119,22 @@ test.describe("a published website in the browser", () => {
     await expect(heading).not.toHaveCSS("color", SITE_RED);
   });
 
+  test("opens a published website at its clean /<handle> URL without redirecting to /?page=", async ({ page: browserPage }) => {
+    const asked = await answerSitePages(browserPage, ANSWERS);
+    await browserPage.goto(`/${HANDLE}`);
+
+    const site = browserPage.getByTestId("site-designed");
+    await expect(site).toBeVisible({ timeout: 20_000 });
+    await expect(browserPage).toHaveURL(new RegExp(`/${HANDLE}/?$`));
+    await expect(site.locator("h1")).toHaveText("Welcome");
+    await expect(site.locator("h1")).toHaveCSS("color", SITE_RED);
+    expect(asked).toContain("/");
+
+    await site.getByRole("link", { name: "About" }).first().click();
+    await expect(browserPage.getByRole("heading", { name: "About us" })).toBeVisible({ timeout: 10_000 });
+    await expect(browserPage).toHaveURL(new RegExp(`/${HANDLE}/about/?$`));
+  });
+
   test("a page the site does not publish says so instead of drawing blank", async ({ page: browserPage }) => {
     await answerSitePages(browserPage, ANSWERS);
     await browserPage.goto(`/@${HANDLE}/no-such-page`);

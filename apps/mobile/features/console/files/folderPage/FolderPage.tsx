@@ -49,6 +49,7 @@ import { columnDropFor } from "./projects/dropPlans";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
+import { useDerivedProjectItems } from "./projects/useDerivedProjectItems";
 import { projectListItems } from "./projects/projectIds";
 import { useOutsideProjects } from "./projects/useOutsideProjects";
 import { useSheetIndex } from "./projects/sheetPrs";
@@ -78,6 +79,7 @@ import { useOwnerLabels } from "./useOwnerLabels";
 import { useAgents } from "./useAgents";
 import { agentShown } from "./agents";
 import {
+  entriesIn,
   folderItems,
   frontNoteOf,
   groupFolderItems,
@@ -137,6 +139,7 @@ const LANE_WANT = 300;
 export function FolderPage({
   folder,
   rows,
+  listingLoading = false,
   aboutPath = null,
   host,
   fallbackTitle,
@@ -156,6 +159,8 @@ export function FolderPage({
   folder: string;
   /** The listing as `FolderView` draws it: placeholder dropped, in the tree's order. */
   rows: readonly FileEntry[];
+  /** True while the folder's listing has not landed yet (`listing === undefined` in `FolderView`). */
+  listingLoading?: boolean;
   /** The folder's about note as the listing names it (`aboutNoteOf`), which `rows` leaves out. */
   aboutPath?: string | null;
   host: FolderPageHost | undefined;
@@ -240,15 +245,22 @@ export function FolderPage({
   const outsideProjects = useOutsideProjects(host?.source, projectsList);
   // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
-  const listed = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
+  // While the folder listing is still on its way, draw from the notes already loaded (e.g. from preload or mirror)
+  // rather than throwing them away and rendering an empty Projects List.
+  const effectiveRows = useMemo(
+    () => (listingLoading && pending.rows.length === 0 && notes !== null && notes.length > 0 ? entriesIn(folder, notes) : pending.rows),
+    [listingLoading, pending.rows, notes, folder],
+  );
+  const listed = useMemo(() => folderItems(folder, effectiveRows, notes ?? []), [folder, effectiveRows, notes]);
   const skipped = listed.skipped;
-  const items = useMemo(
+  const rawItems = useMemo(
     () =>
       projectsList
         ? projectListItems(folder, listed.items, backlogFolderOf(listed.items, folder)?.path ?? null, outsideProjects, archiveFolderNow())
         : listed.items,
     [projectsList, folder, listed.items, outsideProjects],
   );
+  const items = useDerivedProjectItems(rawItems, isProjectsFolder(folder) ? host?.source : undefined);
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);
@@ -454,9 +466,9 @@ export function FolderPage({
   const boardLike = view === "board" || view === "lanes";
   // With the redesign on, a Projects List is the ranked, grouped one (`projects/RankedList.tsx`).
   const ranked = drawsRedesign && tracks && view === "list";
-  // Until the notes can say which group each item is in, a Board holds its place, empty, rather
-  // than drawing every card under No status first. The List is the listing, drawn at once.
-  const waiting = boardLike && !loaded.settled;
+  // Until the notes can say which group each item is in (and which rows hold a project id on the ranked Projects List),
+  // hold the place rather than drawing an empty "0 active / P0 · 0" list or cards under No status.
+  const waiting = (boardLike || ranked) && !loaded.settled;
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
@@ -773,6 +785,9 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
+                waiting ? (
+                  <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />
+                ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
                   <View style={listPanel === null ? undefined : styles.hidden}>
@@ -799,6 +814,7 @@ export function FolderPage({
                   />
                   </View>
                 </View>
+                )
               ) : (
                 files
               )}

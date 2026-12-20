@@ -66,6 +66,7 @@ const JOINED_CAP = 12;
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_mail_index (key TEXT PRIMARY KEY, etag TEXT NOT NULL, summary TEXT)",
+  "CREATE INDEX IF NOT EXISTS ws_mail_index_with_summary ON ws_mail_index (key) WHERE summary IS NOT NULL",
   // `mark`: set once every note has been read at its text, the save time asks look from since, so an ask reads only
   // notes with mail and notes saved after it.
   "CREATE TABLE IF NOT EXISTS ws_mail_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",

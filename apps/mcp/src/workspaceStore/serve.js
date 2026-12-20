@@ -51,7 +51,7 @@ import { isCommentOp, serveComments } from "./serveComments.js";
 import { positionHistory } from "./positionMail.js";
 import { serveOwed } from "./owedList.js";
 import { servePositionMail } from "./positionConversations.js";
-import { ORG_LIVE_OP, serveOrgLive } from "./orgLive.js";
+import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "./orgLive.js";
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { changed } from "./treeChanged.js";
 
@@ -380,7 +380,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
     }
-    if (op === ORG_LIVE_OP) return Response.json(serveOrgLive(store, fields, judgeFor(rows, fields, store.members ?? null)));
+    if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });

@@ -41,9 +41,11 @@ head_sampling_rate = 1
 invocation_logs = false
 
 # Once a day, the Gmail watch renewal (src/gmailPush/renew.js): it renews a watch two days before it runs out, and does
-# nothing while GMAIL_PUSH_TOPIC is unset (see [vars]). Inherited by the staging and preview environments.
+# nothing while GMAIL_PUSH_TOPIC is unset (see [vars]). Every hour at :07, the CTO sweep (SUPA-266,
+# src/orient/ctoSweepRun.js): it skips while the CONTEXT_CTO_SWEEP_SEAT secret is unset, as on staging and previews.
+# Inherited by the staging and preview environments.
 [triggers]
-crons = ["23 9 * * *"]
+crons = ["23 9 * * *", "7 * * * *"]
 
 [vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"

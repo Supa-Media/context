@@ -8,7 +8,8 @@
  *
  * Sabotage (temporary local edits, reverted): `skipLive` forced false → "served answer replaces the live list" fails;
  * `asking` ignoring the flag → "flag off" fails; the `served` check dropped (a served:false answer used as a list) →
- * "served:false goes back to the live list" fails.
+ * "served:false goes back to the live list" fails; `expectedRow` left out of the `setGrantees` call → "a save sends the
+ * row's fingerprint" fails.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
@@ -18,6 +19,7 @@ const mockAskAnswers = new Map<string, unknown>();
 let mockAsks: string[] = [];
 let mockLiveArgs: unknown[] = [];
 let mockFlags: string[] = [];
+let mockSaveArgs: unknown[] = [];
 
 jest.mock("convex/react", () => {
   const { getFunctionName } = jest.requireActual<typeof import("convex/server")>("convex/server");
@@ -32,7 +34,10 @@ jest.mock("convex/react", () => {
       const name = getFunctionName(reference);
       return (args: unknown) => {
         mockAsks.push(name);
-        if (name === SAVE) return Promise.resolve(mockAnswers.get(name));
+        if (name === SAVE) {
+          mockSaveArgs.push(args);
+          return Promise.resolve(mockAnswers.get(name));
+        }
         const answer = mockAskAnswers.get(`${name}#${mockAsks.filter((n) => n === name).length}`) ?? mockAskAnswers.get(name);
         if (answer === "never") return new Promise(() => {});
         void args;
@@ -101,6 +106,7 @@ afterEach(() => {
   mockAsks = [];
   mockLiveArgs = [];
   mockFlags = [];
+  mockSaveArgs = [];
   seen = "unset";
 });
 
@@ -177,6 +183,20 @@ describe("the share dialog's list", () => {
     expect(result).toBeNull();
     expect(asksOf(ASK)).toBe(2);
     expect((seen as ShareGrants).list.version).toBe(2);
+  });
+
+  test("a save sends the row's fingerprint as expectedRow, and none when the list had none", async () => {
+    mockAnswers.set(LIVE, { ...list("live@example.test", 3), row: "r1:00000000000000aa" });
+    mockAnswers.set(SAVE, { ok: true, version: 4 });
+    mount();
+    await act(async () => {
+      await (seen as ShareGrants).save({ base: "private", grantees: [] }, 3, "r1:00000000000000aa");
+    });
+    expect(mockSaveArgs[0]).toEqual({ workspaceId: WS, path: PATH, base: "private", grantees: [], expectedVersion: 3, expectedRow: "r1:00000000000000aa" });
+    await act(async () => {
+      await (seen as ShareGrants).save({ base: "private", grantees: [] }, 3);
+    });
+    expect(mockSaveArgs[1]).toEqual({ workspaceId: WS, path: PATH, base: "private", grantees: [], expectedVersion: 3 });
   });
 
   test("flag on: a refused write asks nothing more", async () => {

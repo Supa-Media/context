@@ -2,7 +2,10 @@
 # minutes after each production deploy, read production's own server-side timings and go red when
 # a call's median crosses its budget (`scripts/mcp-speed-budgets.mjs`, which
 # holds the bars and why). Names and times only, never a path, a word or a
-# workspace. A red run is a report: it changes nothing.
+# workspace. A red run is a report: it changes nothing. The same run names the
+# workspace-object ops and SQL statements that read the most rows
+# (`scripts/mcp-row-reads.mjs`, SUPA-245), which replaced the gateway's
+# 15-minute row-read alert cron.
 name: MCP Speed Budgets
 
 on:
@@ -72,3 +75,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MINUTES: ${{ github.event_name == 'workflow_run' && '20' || inputs.minutes || '1440' }}
         run: node scripts/mcp-object-calls.mjs
+      # The ops and statement shapes that read the most SQLite rows, each traced to the file and function that writes
+      # it (`scripts/mcp-row-reads.mjs`, SUPA-245): a report, never red. New full scans are stopped before merge by
+      # `scripts/check-do-sqlite-scans.mjs` in Fast Guards.
+      - name: Summarise the top row-reading ops and statements
+        if: ${{ !cancelled() }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SQL_DATASET: ${{ inputs.environment == 'staging' && 'context_calls_staging' || 'context_calls' }}
+          MINUTES: ${{ github.event_name == 'workflow_run' && '20' || inputs.minutes || '1440' }}
+        run: node scripts/mcp-row-reads.mjs

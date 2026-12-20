@@ -9,20 +9,23 @@
  * Twice, once in an iPhone browser (WebKit, iPhone 13) and once in a Mac browser (WebKit, desktop Safari):
  *  1. a fresh fictional 555-01XX number, admitted past the preview's waitlist, signs up on the web by phone: the
  *     sign-in page's send, the held code reissued here, typed into the code boxes;
- *  2. the new account is put on `onboarding.text-tex` (this preview only), and the first run finishes;
- *  3. it lands on the handoff. iPhone: "Text Tex" opens `sms:` to the stand-in number with "Hi Tex, I just signed up"
+ *  2. it answers "What's your email?" (`EmailGate`, asked of every account a phone made) with a reserved
+ *     `example.com` address, the code the app's send left waiting reissued here (`signInEmails:previewReissue`);
+ *  3. `onboarding.text-tex` is checked, read-only, to be on for everyone by default (`defaultOn: true` in
+ *     `packages/shared/src/texShared/flags.cjs` and no console row on the preview, or a row set to `everyone`), and
+ *     the first run finishes. Nothing puts the account on the flag, so a pass proves the default (SUPA-190);
+ *  4. it lands on the handoff. iPhone: "Text Tex" opens `sms:` to the stand-in number with "Hi Tex, I just signed up"
  *     typed in. Mac: "Text from your phone instead" shows a QR, decoded here, which is that same link;
- *  4. that text, sent from the number through the simulator, gets Tex's reply, and the number still belongs to the
+ *  5. that text, sent from the number through the simulator, gets Tex's reply, and the number still belongs to the
  *     one account the web made: one account with that number, every texting link to it, no text setup started;
- *  5. "Skip for now" lands in the console.
+ *  6. "Skip for now" lands in the console.
  *
  * Logs check names, timings and PASS/FAIL only: never a code, a key, an id or Tex's words. Every account stays on the
  * preview under its fictional number. Runs from `.github/workflows/text-tex-handoff-preview.yml` (main only).
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { StepError, elapsedMs } from "./staging-browser-use-e2e.mjs";
@@ -33,6 +36,7 @@ export const FIRST_TEXT = "Hi Tex, I just signed up";
 /** `PREVIEW_TEX_NUMBER` in `apps/convex/functions/lib/previewTexLine.ts`. */
 export const PREVIEW_TEX_NUMBER = "+15555550100";
 const STEP_MS = 120_000;
+const { FLAGS } = createRequire(import.meta.url)("../packages/shared/src/texShared/flags.cjs");
 
 /** The link the handoff must open: `textBackHref` in `apps/mobile/features/texts/textsLink.ts`. */
 export function expectedHref(line = PREVIEW_TEX_NUMBER) {
@@ -71,23 +75,22 @@ function rows(text) {
   return out;
 }
 
-function importRows(env, preview, table, list) {
-  const dir = mkdtempSync(join(tmpdir(), "text-tex-"));
-  try {
-    const file = join(dir, `${table}.jsonl`);
-    writeFileSync(file, list.map((row) => JSON.stringify(row)).join("\n") + "\n");
-    convex(["import", "--table", table, "--append", "--yes", "--format", "jsonLines", "--preview-name", preview, file], env);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+/**
+ * Why `onboarding.text-tex` would not be on for a fresh account by default, or null when it is: on in code
+ * (`defaultOn: true`) and the preview's console row absent or `everyone`. Mirrors `flagOnFor` in
+ * `apps/convex/functions/lib/featureFlags.ts`; a `people` or `off` row means the default is not what runs.
+ */
+export function flagDefaultProblem(flagRows, defaultOn = FLAGS[FLAG]?.defaultOn === true) {
+  if (!defaultOn) return `${FLAG} is not defaultOn in packages/shared/src/texShared/flags.cjs`;
+  const row = flagRows.find((r) => r?.flagId === FLAG);
+  if (row === undefined || row.mode === "everyone") return null;
+  return `${FLAG} is set to ${String(row.mode)} on this preview, not on for everyone by default; clear its row in the console`;
 }
 
-/** Puts the account on the flag, on this preview only: the flag in `people` mode and the account on its list. */
-function flagOn(env, preview, chat, userId) {
-  const mode = rows(chat.table("featureFlags")).find((row) => row.flagId === FLAG);
-  if (mode === undefined) importRows(env, preview, "featureFlags", [{ flagId: FLAG, mode: "people", updatedAt: Date.now(), updatedBy: userId }]);
-  else if (mode.mode === "off") throw new StepError("flag: onboarding.text-tex is off on this preview; set it to people in the console.");
-  importRows(env, preview, "featureFlagPeople", [{ flagId: FLAG, userId, addedAt: Date.now(), addedBy: userId }]);
+/** Reads the preview's flag row and fails unless the flag is on by default. Writes nothing. */
+function assertFlagDefaultOn(chat) {
+  const problem = flagDefaultProblem(rows(chat.table("featureFlags")));
+  if (problem !== null) throw new StepError(`flag: ${problem}.`);
 }
 
 async function until(step, test, timeoutMs = STEP_MS) {
@@ -106,6 +109,52 @@ function reissuedCode(env, preview, phone) {
   const code = /"code"\s*:\s*"(\d{6})"/.exec(out)?.[1];
   if (!code) throw new StepError("code: the preview gave no code back.");
   return code;
+}
+
+/** The address the email gate gets: reserved `example.com` (RFC 2606), one per fictional number, never a real inbox. */
+export function gateEmailFor(phone) {
+  const digits = String(phone).replace(/\D/g, "");
+  if (!/^1\d{3}55501\d{2}$/.test(digits)) throw new StepError("email: not a fictional number.");
+  return `text-tex-${digits}@example.com`;
+}
+
+/** The code "Email me a code" left waiting for the account, reissued once. Never printed. */
+function reissuedEmailCode(env, preview, userId) {
+  const out = convex(["run", "--preview-name", preview, "functions/signInEmails:previewReissue", JSON.stringify({ userId })], env);
+  const code = /"code"\s*:\s*"(\d{6})"/.exec(out)?.[1];
+  if (!code) throw new StepError("email: the preview gave no code back.");
+  return code;
+}
+
+/**
+ * "What's your email?", the gate every phone-made account meets before the first run (`EmailGate` in
+ * `apps/mobile/app/(app)/_layout.tsx`). Passed the way a person passes it, not skipped: type the address, press
+ * "Email me a code", type the code. Run 49060403487 sat here 180 s on both devices before this step existed.
+ */
+async function passEmailGate(page, env, preview, userId, phone) {
+  const gate = await until("email gate", async () => {
+    if (await page.getByTestId("gmail-first").isVisible().catch(() => false)) return "gmail";
+    if (await page.getByTestId("email-check").isVisible().catch(() => false)) return "typed";
+    if (await page.getByTestId("welcome-name").isVisible().catch(() => false)) return "none";
+    if (await page.getByTestId("text-tex-handoff").isVisible().catch(() => false)) return "none";
+    return null;
+  }, 60_000);
+  if (gate === "none") return false;
+  if (gate === "gmail") await page.getByTestId("gmail-first-type-email").click();
+  await page.getByTestId("email-check-address").fill(gateEmailFor(phone));
+  await page.getByTestId("email-check-send").click();
+  await page.getByTestId("email-check-code").waitFor({ timeout: 30_000 });
+  const code = await until("email code", async () => {
+    try {
+      return reissuedEmailCode(env, preview, userId);
+    } catch {
+      return null;
+    }
+  }, 30_000);
+  await page.getByTestId("email-check-code").focus();
+  await page.keyboard.type(code);
+  await until("email confirmed", async () => !(await page.getByTestId("email-check").isVisible().catch(() => false)), 30_000);
+  return true;
 }
 
 function decodeQr(file) {
@@ -159,8 +208,16 @@ async function oneDevice(ctx, device) {
     const userId = await until("sign-up", async () => rows(chat.table("users")).find((row) => row.phone === phone)?._id ?? null);
     log(`${device}: signed up on the web by phone in ${elapsedMs(start)} ms`);
 
-    // 2. The flag, then the rest of the first run.
-    flagOn(env, preview, chat, userId);
+    // 2. "What's your email?", answered and confirmed.
+    start = Date.now();
+    const gated = await passEmailGate(page, env, preview, userId, phone).catch(async (error) => {
+      await shot("email-gate");
+      throw new StepError(`${device}: did not pass the email gate (${error.message}).`);
+    });
+    log(`${device}: ${gated ? `passed the email gate in ${elapsedMs(start)} ms` : "no email gate"}`);
+
+    // 3. The flag, on by default and never put on here, then the rest of the first run.
+    assertFlagDefaultOn(chat);
     const who = persona();
     start = Date.now();
     let named = false;
@@ -185,7 +242,7 @@ async function oneDevice(ctx, device) {
     log(`${device}: first run finished on the Text Tex screen in ${elapsedMs(start)} ms`);
     await shot("handoff");
 
-    // 3. The way to text.
+    // 4. The way to text.
     const href = expectedHref();
     if (device === "iphone") {
       await page.getByTestId("text-tex-open").click();
@@ -203,7 +260,7 @@ async function oneDevice(ctx, device) {
       check("'Text from your phone instead' shows a QR that opens the same text", read === href && number === PREVIEW_TEX_NUMBER.slice(1), read === href ? "number under it differs" : "QR is another link");
     }
 
-    // 4. The first text, from the number, and whose account answers.
+    // 5. The first text, from the number, and whose account answers.
     start = Date.now();
     await chat.send(`${device} first text`, FIRST_TEXT);
     await chat.answered(`${device} first text`, FIRST_TEXT);
@@ -212,7 +269,7 @@ async function oneDevice(ctx, device) {
     check("the first text gets Tex's reply in the same account, with no second account", problem === null, problem ?? "");
     log(`${device}: Tex answered the first text in ${elapsedMs(start)} ms`);
 
-    // 5. The way out.
+    // 6. The way out.
     await page.getByTestId("text-tex-skip").click();
     const landed = await until("skip", async () => (new URL(page.url()).pathname.startsWith("/console") ? true : null), 30_000).catch(() => false);
     check("Skip for now lands in the console", landed === true, `path ${new URL(page.url()).pathname}`);

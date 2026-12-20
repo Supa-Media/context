@@ -128,7 +128,7 @@ test("withdrawal before expiry skips the model, urgent arrivals refresh, late si
 
 test("fleet orchestrator checks work before and after the model and a wake alone never closes an ask", () => {
   const prompt = promptOf({ bot: "test", botName: "Test", cardPath: "card.md", unified: true });
-  assert.match(prompt, /first action[^\n]*\/tmp\/run\/work overview/i);
+  assert.match(prompt, /first action[^\n]*\/tmp\/botrun\/work overview/i);
   assert.match(prompt, /work refresh --overview/);
   assert.match(prompt, /up to 6 helper groups/);
   assert.match(promptOf({ bot: "test", unified: true, helperLimit: 4 }), /up to 4 helper groups/);
@@ -372,6 +372,9 @@ test("managed helpers reconcile the addressed thread without self-referral or bl
     assert.match(prompt, /same principal.*one vote/i);
     assert.match(prompt, /original thread.*reply_to/i);
     assert.match(prompt, /never close the whole note/i);
+    // An ask settled without a reply closes its own thread, or it is listed again every run (Workhorse, 2026-12-19:
+    // 31 answered rows came back each run and the bot parked).
+    assert.match(prompt, /needs no reply.*close: "<thread id>"/i);
     assert.match(prompt, /existing open ask.*before sending/i);
   }
 });
@@ -421,7 +424,7 @@ test("all managed adapters share dispatch policy and configured capacity", async
 test("dispatch reserves a wave atomically and holds each slot until its helper exits", async t => {
   setHelperLimit(t, "2");
   const { dir, invoke } = setup(t, Array.from({ length: 4 }, (_, i) => ({
-    kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i,
+    kind: "doc", note: i + ".md", thread: "lifecycle:qa", at: i,
   })));
   await invoke("start");
   const [a,b,c,d] = (await invoke("list")).map(row => row.claim);
@@ -440,7 +443,7 @@ test("dispatch reserves a wave atomically and holds each slot until its helper e
 });
 
 test("work helpers holds its answer while every group runs, and answers as soon as one reports", async t => {
-  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:code", at: i })));
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:qa", at: i })));
   await invoke("start");
   const [a, b] = (await invoke("list")).map(row => row.claim);
   await invoke("dispatch", a, "+", b);
@@ -454,6 +457,28 @@ test("work helpers holds its answer while every group runs, and answers as soon 
   started = Date.now();
   assert.deepEqual((await invoke("helpers")).map(h => h.status), ["done", "running"]);
   assert.ok(Date.now() - started < 5000, "a result ends the hold");
+});
+
+test("after 110 minutes work helpers and work wait say wrap up, so the orchestrator ends before the 2-hour stop", async t => {
+  const { invoke, dir } = setup(t, Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: i + ".md", thread: "lifecycle:qa", at: i })));
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map(row => row.claim);
+  await invoke("dispatch", a, "+", b);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  const file = join(dir, "tasks.json");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  // Before the wrap-up time the answer is the groups alone, and wait keeps its usual answers.
+  assert.equal((await invoke("helpers")).some(row => row.note), false);
+  assert.doesNotMatch(await invoke("wait"), /wrap up/);
+  writeFileSync(file, JSON.stringify({ ...state, startedAt: Date.now() - 111 * 60_000 }));
+  process.env.WORK_HELPERS_HOLD_MS = "60000";
+  t.after(() => { process.env.WORK_HELPERS_HOLD_MS = "0"; });
+  const started = Date.now();
+  const answer = await invoke("helpers");
+  assert.ok(Date.now() - started < 5000, "no hold once it is time to wrap up");
+  assert.deepEqual(answer.slice(0, 2).map(h => h.status), ["done", "running"]);
+  assert.match(answer[2].note, /^wrap up:/);
+  assert.match(await invoke("wait"), /^wrap up:/);
 });
 
 test("a blocker is kept on the ask in Context, so the next run skips it until it lapses or new mail arrives", async t => {
@@ -604,4 +629,22 @@ test("a blocker goes on the same ask when the helper's reply moved it to a new t
   Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
   assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
   assert.equal(kept.length, 1);
+});
+
+test("dispatch runs one code step at a time, and other work beside it (SUPA-241 build-aware cap)", async t => {
+  const rows = [
+    ...Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: "code" + i + ".md", thread: "lifecycle:code", at: i })),
+    { kind: "doc", note: "mail.md", thread: "t1", at: 5 },
+  ];
+  const { dir, invoke } = setup(t, rows);
+  await invoke("start");
+  const list = await invoke("list");
+  const [c1, c2] = list.filter(r => /code/.test(r.note)).map(r => r.claim);
+  const mail = list.find(r => r.note === "mail.md").claim;
+  await assert.rejects(invoke("dispatch", c1, "+", c2), /Build limit/);
+  await invoke("dispatch", c1, "+", mail);
+  await assert.rejects(invoke("dispatch", c2), /Build limit/);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
+  await invoke("verified", c1, "built and tested");
+  await invoke("dispatch", c2);
 });

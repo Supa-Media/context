@@ -129,7 +129,7 @@ with the recommended picks).
   the page doesn't hold opens the page as it is.
 - **Repos, setup and variables** reach the run as environment variables, never arguments: before the bot starts,
   each repo is cloned shallow into `~/work/<repo>` (fast-forwarded where a kept workspace has it), and the setup
-  script runs as the bot with its output in `/tmp/run/setup.log`, for at most 10 minutes. A failure is the run's last
+  script runs as the bot with its output in `/tmp/botrun/setup.log`, for at most 10 minutes. A failure is the run's last
   error, and the bot runs anyway. GitHub's own sign-in comes from its intercept, never a token in a URL.
 - **CA trust.** A root `exec` copies Cloudflare's intercept CA into the system store (`update-ca-certificates`) after
   the container starts, for git, curl and Python; Node and Claude Code also read it from `NODE_EXTRA_CA_CERTS`.
@@ -161,7 +161,7 @@ Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, pie
   is no constant to bump.
 - **No secret is kept.** Right after the harness exits, in the same shell (so the run's secrets are still in its
   environment, and reach `grep` through a pipe, never an argument), the run checks that none of them is written
-  anywhere under the bot's home, and marks the run clean. Before the snapshot a sweep deletes `/tmp/run` (the MCP
+  anywhere under the bot's home, and marks the run clean. Before the snapshot a sweep deletes `/tmp/botrun` (the MCP
   config keeps `${CONTEXT_TOKEN}` as a placeholder in any case), every temporary file, `~/.claude/.credentials.json`,
   `~/.claude.json` and its backups (Claude Code keeps a fragment of an API key there), `~/.git-credentials` and
   `~/.config/gh/hosts.yml`, and refuses unless the run was marked clean; then the last clean workspace stays. A check
@@ -228,10 +228,10 @@ controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
 
 Managed Claude Code, Codex and Antigravity use the same orchestration prompt.
-The orchestrator groups independent work and calls `/tmp/run/work dispatch a:v b:v + c:v`
+The orchestrator groups independent work and calls `/tmp/botrun/work dispatch a:v b:v + c:v`
 to reserve two slots in one transaction. A run-local supervisor starts one CLI
 process per group using the same model, workspace, permissions and provider setup.
-The orchestrator checks `/tmp/run/work helpers`, verifies each result, records each
+The orchestrator checks `/tmp/botrun/work helpers`, verifies each result, records each
 outcome and refills free slots. Use `claim` alone for existing evidence or holds.
 An interrupted run stops outstanding children and leaves incomplete work for
 reconciliation. Reports stay in the temporary run directory. The `helper_pool`
@@ -459,3 +459,27 @@ The model is `fallback_model:`, GPT-6.1 Terra when the card names none; `fallbac
 harness falls back only when its card says `fallback: codex`. No new credential: it is the bot's own ChatGPT sign-in,
 spent against the same daily limit. This is narrower than the ordered fallbacks of draft PR #845, which can replace it.
 Reversing it: `apps/mcp/test/antigravityDev.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.
+
+## Codex falls back to Claude (SUPA-252, 2026-12-18)
+
+A Cloudflare bot on Codex falls back to Claude Code when its card says `fallback: claude` (`claude-code` and
+`claude-haiku` mean the same): Codex can't start, or a Codex run failed, timed out or hit a limit and Codex rests for
+three hours, as above. The model is `fallback_model:` when it names a Claude model, Claude Haiku 5.5
+(`claude-haiku-5-5`) otherwise. It needs the bot's own Claude sign-in in the vault; without one Codex runs as before,
+and a Codex card without `fallback: claude` is unchanged. `fallback: codex` and `fallback: none` keep their meaning.
+Reversing it: `apps/mcp/test/codexClaudeFallback.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.
+
+## A person's mail to a bot is always urgent, within a bound (SUPA-267, Seyi, 2026-12-20)
+
+Every line a person who can mail a bot sends it is urgent, with no toggle (decision 2: every such person, not only the
+bot's owner). The gateway decides from the authenticated session, never from the request: `write mail` from a person's
+own connection (`personSend`, `apps/mcp/src/tools/notes/urgentMail.js`) and the app chat's ticket (`bot_run` op
+`chat`, `apps/mcp/src/botRunner/appRoute.js`) stage a person row before the save, and only the matching saved line
+activates it. A bound bot (a delegate included), a helper, a job and Tex keep the earlier rules; `urgent:false`, a
+priority or a sender in the request are ignored. A check-in bot is not woken, but the line ranks first in its work list.
+A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`): one a minute per person and
+bot (later lines join the run going, or one due within a minute), and 30 a day per bot (past that the line ranks first
+and waits for the batch window). Decision 1: a run started for a person's waking line goes past the bot's daily cap, at
+most 30 times a day per bot (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger).
+`CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
+and `infra/bot-runner/test/humanUrgent.test.mjs` fail.

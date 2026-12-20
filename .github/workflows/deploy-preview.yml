@@ -172,6 +172,12 @@ jobs:
               gateway*) echo "Pull request $PR's preview gateway still holds Tex's objects (${home#gateway }): it is made again."; full=true; recreate=true ;;
               *) echo "::error::Could not tell where pull request $PR's Tex objects live." >&2; exit 1 ;;
             esac
+            # A preview with no POOL_AUTH marker is refused by scripts/preview-do-route.mjs ("Legacy preview requires
+            # migration"). Its data is throwaway test data too, so it is deleted and made again (SUPA-225).
+            if [ "$recreate" = "false" ]; then
+              legacy="$(node packages/sandbox/src/legacy-auth.mjs "$PR")"
+              if [ "$legacy" = "legacy" ]; then echo "Pull request $PR's preview has no POOL_AUTH marker: it is made again."; full=true; recreate=true; fi
+            fi
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "recreate=$recreate" >> "$GITHUB_OUTPUT"

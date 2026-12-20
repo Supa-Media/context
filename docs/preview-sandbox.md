@@ -74,7 +74,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
    preview chat** (`.github/workflows/lab-preview-chat.yml`) on main, which
    signs `alpha` in on this preview and carries each call to its texting
    Worker and back (`packages/sandbox/src/lab-bridge.mjs`; about a minute to
-   start, stops after twenty minutes unused). The console sign-in counts as a
+   start, stops after twenty minutes unused; its console grant is kept in the Actions cache and reused across runs for 40 minutes, so restarts do not spend the preview's mint budget). The console sign-in counts as a
    Tex developer only on an isolated preview (`labWho.ts`, Context #765): on main
    and staging it stays refused, so a preview needs a branch that contains #765.
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
@@ -219,3 +219,10 @@ gone afterwards, and it requires the gone-check to name the leftover when the te
 kind therefore lands with its teardown, or CI stays red.
 
 A preview for trying a Tex branch before it merges: open a draft pull request here and run `pnpm preview <number>` from the Tex repository on that branch.
+
+## A preview made before scoped auth is made again (SUPA-225)
+
+A preview gateway with no `POOL_AUTH` marker is refused by `scripts/preview-do-route.mjs`. The resolve job now asks
+`packages/sandbox/src/legacy-auth.mjs`; on `legacy` it sets `recreate`, so the deploy deletes that preview whole
+(`cleanup.mjs delete`) and makes it again, exactly as for a gateway still holding Tex's objects. Its data is throwaway
+test data. An unanswered question exits 1 and deletes nothing.

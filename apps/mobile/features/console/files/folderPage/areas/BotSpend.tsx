@@ -6,11 +6,12 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { densityFor } from "../../../../app/frame";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { space } from "../../../../design/tokens";
+import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { EditFoot, Meter } from "./RunParts";
@@ -72,6 +73,8 @@ export interface BotLimitProps {
 /** Its daily limit, which its person clicks to change, and the tokens behind today's spend: a row in Setup. */
 export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
   const styles = useThemedStyles(makeStyles);
+  // On a phone it sits among the 44px run rows (Harness to Keys), so it takes their touch height (A-B4 follow-up).
+  const compact = densityFor(useWindowDimensions().width) === "compact";
   const spend = spendOf(run, now);
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState(String(run.dailyLimit));
@@ -97,7 +100,7 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
           <EditFoot note="At the limit it pauses and mails you" busy={busy} onCancel={() => { setEditing(false); setTyped(String(run.dailyLimit)); setProblem(null); }} onSave={() => void save()} testID="bot-spend-limit" />
         </View>
       ) : (
-        <View style={styles.limitRow} testID="bot-spend-limit">
+        <View style={[styles.limitRow, compact && styles.touchRow]} testID="bot-spend-limit">
           <Text variant="tree" style={styles.grow}>Daily limit</Text>
           {editable ? (
             <Pressable role="button" accessibilityLabel="Change the daily limit" onPress={() => { setTyped(String(run.dailyLimit)); setEditing(true); }} style={styles.limitPress} hitSlop={13} testID="bot-spend-limit-edit">
@@ -142,6 +145,7 @@ const makeStyles = (colors: Colors) =>
     limitValue: { color: colors.text },
     edit: { gap: space.x2, marginTop: 2 },
     limitRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 },
+    touchRow: { minHeight: layout.minTouchTarget },
     limitField: { width: 72 },
     trail: { width: 12 },
     problem: { color: colors.critText },

@@ -505,3 +505,66 @@ describe("a page link opens the page viewer", () => {
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/trip.page.md" });
   });
 });
+
+/**
+ * With Clean URLs on, the legacy note addresses are 301'd to their clean
+ * console form for a person. That redirect used to run before the crawler
+ * branch, so iMessage's fetcher followed it to `/console/<ws>/<path>`, which
+ * has no note card, and showed the generic Context card ("a note link does
+ * not unfurl for iMessage", Deploy to Production run 50572898393).
+ */
+describe("a legacy note link still unfurls as a note with Clean URLs on", () => {
+  const IMESSAGE_UA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) " +
+    "Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0";
+  const CLEAN_ENV = { ...ENV, CLEAN_URLS: "on" };
+  function ask(path: string, userAgent: string): Promise<Response> {
+    return worker.fetch(
+      new Request(`https://context.lc${path}`, { headers: { "User-Agent": userAgent } }),
+      CLEAN_ENV as never,
+      CTX,
+    ) as Promise<Response>;
+  }
+
+  it.each([
+    "/note/@nora/deploy-check.md",
+    "/note/%40nora/deploy-check.md",
+    "/note/@nora/1-projects/plan.md",
+    "/p/@nora/deploy-check.md",
+  ])("serves the note card to iMessage for %s instead of a 301", async (path) => {
+    fetchSpy.mockImplementation(async () => new Response("not found", { status: 404 }));
+    const response = await ask(path, IMESSAGE_UA);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Location")).toBeNull();
+    const html = await response.text();
+    expect(html).toContain('<meta property="og:title" content="A note in Context">');
+    expect(html).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+  });
+
+  it("serves a team-linked console note's own card to iMessage instead of a 301", async () => {
+    // An unlinked console note keeps the generic card, so the title proves the note card ran.
+    fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
+    const response = await ask("/console/@nora?note=1-projects/launch-plan.md", IMESSAGE_UA);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Location")).toBeNull();
+    expect(await response.text()).toContain('<meta property="og:title" content="Launch plan — Context">');
+  });
+
+  it("shows the note's title to iMessage, as it does with Clean URLs off", async () => {
+    fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
+    const html = await (await ask("/note/@nora/1-projects/launch-plan.md", IMESSAGE_UA)).text();
+    expect(html).toContain('<meta property="og:title" content="Launch plan — Context">');
+  });
+
+  it("still sends a person on the legacy note link to its clean address", async () => {
+    const response = await ask("/note/@nora/deploy-check.md", BROWSER_UA);
+    expect(response.status).toBe(301);
+    expect(response.headers.get("Location")).toBe("https://context.lc/console/nora/deploy-check.md");
+  });
+
+  it("still sends a person on the legacy console link to its clean address", async () => {
+    const response = await ask("/console/@nora?note=deploy-check.md", BROWSER_UA);
+    expect(response.status).toBe(301);
+    expect(response.headers.get("Location")).toBe("https://context.lc/console/nora/deploy-check.md");
+  });
+});

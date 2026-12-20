@@ -39,7 +39,7 @@ import { GoogleApproval } from "./GoogleSetup";
 import { useGoogleLogin, useLinkedCodex } from "./linkedEnvironment";
 import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { TextLink } from "../../../../design/components/TextLink";
-import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotScorecard } from "./botHealth";
+import { cardPresence, useBotHealth, useBotFeedback, useBotHookRow, useBotMail, useBotObligations, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
@@ -106,6 +106,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const waiting = useBotMail(bot.slug);
   const scorecard = useBotScorecard(bot.slug);
   const feedback = useBotFeedback(bot.slug);
+  const obligations = useBotObligations(bot.slug);
   const routines = routinesOfBot(bot, root, notes);
   // What its card states: its same-owner backup (agent mail v2, change 7).
   const facts = cardFacts(bot, root, notes);
@@ -353,7 +354,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
               </Text>
             </Pressable>
           )}
-          {numbers ? <BotScorecardView card={scorecard} feedback={feedback} now={Date.now()} open={open} /> : null}
+          {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
           {/* What it has working for it now; absent for a bot that has never had a helper. */}
           <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />
           {activity.length === 0 ? (
@@ -432,7 +433,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
           <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(bot.mine ? ["batch", "helpers", "keys"] : ["batch", "helpers"])}
+          {runRows(bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>

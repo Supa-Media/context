@@ -661,3 +661,9 @@ for sheets makes every Data page load read the whole areas tree. Tests:
 The Areas page asks the gateway for the readings it draws and reads no sheet
 (Architect, 2026-12-01). In full:
 [readings-from-the-gateway](./data-and-metrics/readings-from-the-gateway.md).
+
+## The obligation log keeps every obligation's lifecycle, per bot
+
+An append-only log of each obligation's opened, fulfilled, cleared, reassigned and stale events in the workspace's own
+object, one id per ask, read as a per-bot 24h and 7d summary with stall flags (Seyi, 2026-12-18, SUPA-255). In full:
+[obligation-log](./data-and-metrics/obligation-log.md).

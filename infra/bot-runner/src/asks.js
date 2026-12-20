@@ -8,7 +8,7 @@ const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HANDLE = /^@?[a-z0-9][a-z0-9-]{0,39}$/i;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "form", "version", "urgency", "unified"]);
+const ITEM_KEYS = new Set(["type", "note", "area", "from", "thread", "topic", "form", "version", "urgency", "unified", "human"]);
 const MAX_BYTES = 4096;
 
 const KEYS = {
@@ -19,6 +19,7 @@ const KEYS = {
   "/deliver": ["workspaceId", "bot", "owner", "botName", "item", "urgent", "batchMinutes"],
   "/next-run": ["workspaceId","bot"],
   "/status": ["workspaceId", "bot"],
+  "/live": ["workspaceId", "bot"],
   "/reset": ["workspaceId", "bot"],
   "/raise": ["workspaceId", "bot", "usd"],
   "/login/start": ["workspaceId", "bot"],
@@ -78,6 +79,8 @@ export function askOf(path, text) {
     const item = itemOf(body.item);
     if (item?.unified !== undefined && item.unified !== "1") return null;
     if (item?.urgency !== undefined && (item.urgency !== "urgent" || body.urgent !== true)) return null;
+    // A person's waking line (SUPA-267): only on an urgent, unified item.
+    if (item?.human !== undefined && (item.human !== "1" || item.urgency !== "urgent" || item.unified !== "1")) return null;
     if (item === null) return null;
     const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
     // The card's batch window: a whole number of minutes from 1 to 30, or left out for the default.

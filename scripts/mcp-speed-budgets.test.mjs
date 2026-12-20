@@ -70,3 +70,42 @@ test("the regression query compares neighboring windows and estimates calls acro
   assert.doesNotMatch(sql, /blob4/);
   assert.throws(() => objectCallQuery(0));
 });
+
+test("the row-read summary asks only for op and statement-shape totals, never an object id, and refuses odd input", async () => {
+  const { opQuery, statementQuery, TOP } = await import("./mcp-row-reads.mjs");
+  const ops = opQuery("context_calls", 1440);
+  assert.match(ops, /FROM context_calls\s/);
+  assert.match(ops, /blob1 = 'cost'/);
+  assert.match(ops, /SUM\(double3 \* _sample_interval\)/);
+  assert.match(ops, /INTERVAL '1440' MINUTE/);
+  assert.match(ops, new RegExp(`LIMIT ${TOP} `));
+  const stmts = statementQuery("context_calls_staging", 60);
+  assert.match(stmts, /FROM context_calls_staging\s/);
+  assert.match(stmts, /blob1 = 'stmt'/);
+  assert.match(stmts, /SUM\(double2 \* _sample_interval\)/);
+  for (const sql of [ops, stmts]) assert.doesNotMatch(sql, /index1/);
+  assert.throws(() => opQuery("context_calls; DROP", 60));
+  assert.throws(() => statementQuery("context_calls", 4));
+  assert.throws(() => statementQuery("context_calls", 1441));
+});
+
+test("the row-read summary traces each heavy statement shape to where the code writes it", async () => {
+  const { locator, report } = await import("./mcp-row-reads.mjs");
+  const { sqlStatements } = await import("./check-do-sqlite-scans.mjs");
+  const { statementShape } = await import("../apps/mcp/src/observability/sqlMeter.js");
+  const statements = sqlStatements();
+  const threads = statements.find((s) => s.file.endsWith("workspaceStore/mailThreadsOp.js") && s.fn === "mailFoldersOf");
+  assert.ok(threads, "mailFoldersOf's statement is found");
+  const where = locator(statements);
+  assert.match(where(statementShape(threads.sql)), /mailThreadsOp\.js:\d+ mailFoldersOf\(\)/);
+  assert.match(where("SELECT nothing FROM nowhere"), /not found/);
+  const out = report({
+    minutes: 1440,
+    where,
+    ops: [{ op: "ws.mail.threads", rows_read: 2_500_000, calls: 100, max_call_rows: 90_000 }],
+    statements: [{ op: "ws.mail.threads", shape: statementShape(threads.sql), rows_read: 2_000_000 }],
+  });
+  assert.match(out, /\| ws\.mail\.threads \| 2\.5M \| 100 \| 25\.0k \| 90\.0k \|/);
+  assert.match(out, /mailFoldersOf\(\)/);
+  assert.match(report({ minutes: 60, where, ops: [], statements: [] }), /No object calls recorded/);
+});

@@ -10,7 +10,7 @@ import { mirroredListNotes } from "./mirrorLists";
 import type { MirrorStore } from "./mirrorStoreCore";
 import { onBucketWrite } from "../console/files/bucketWrites";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
-import { serverFrontNotes, tableListNotes, withinDepth, type ServerListIO } from "./serverLists";
+import { serverFrontNotes, tableListNotes, type ServerListIO } from "./serverLists";
 import { keepsCompleteTree } from "./keepCompleteTree";
 import { isServerRefusal } from "../console/files/browser/errors";
 
@@ -144,11 +144,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   };
   /** The device's copy, narrowed to a folder page's levels where `depth` asks, as the server narrows its answer. */
   const mirroredLevel = async (store: MirrorStore, folder: string, subfolders: boolean, depth?: number): Promise<Listed | null> => {
-    const listed = await mirroredListNotes(store, scope, workspaceId, folder, depth === undefined ? subfolders : true);
-    if (listed === null || depth === undefined) return listed;
-    const notes = listed.notes.filter((note) => withinDepth(folder, note.path, depth));
-    const missing = listed.missing?.filter((path) => withinDepth(folder, path, depth));
-    return { ...listed, notes, ...(missing === undefined ? {} : { missing, complete: listed.complete || missing.length === 0 }) };
+    return await mirroredListNotes(store, scope, workspaceId, folder, depth === undefined ? subfolders : true, depth);
   };
   const ask = (key: string, folder: string, subfolders: boolean, depth?: number): Promise<Listed> => {
     const running = asking.get(key);
@@ -158,7 +154,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         asking.delete(key);
         const list = keepComplete(key, answer);
         const before = answered.get(key);
-        answered.set(key, { list, at: Date.now() });
+        // Never cache an unavailable empty answer for LIST_REFRESH_MS: the next open should ask again.
+        if (list.notes.length > 0 || list.complete) answered.set(key, { list, at: Date.now() });
         if (before === undefined || JSON.stringify(before.list) !== JSON.stringify(list)) changed();
         return list;
       },
@@ -168,6 +165,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         throw error;
       },
     );
+    asking.set(key, request);
     return request;
   };
   const loadDeviceFirst = async (folder: string, subfolders: boolean, depth?: number): Promise<Listed | null> => {

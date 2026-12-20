@@ -13,6 +13,7 @@ import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { readMirror, treeServesNow } from "./lib/nodes/listing";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 import { readerMirror } from "./lib/nodes/readerRules";
 import { liveNode } from "./lib/nodes/facts";
 import { mirrorRules } from "./lib/nodes/log";
@@ -167,10 +168,18 @@ export const teamShareable = internalQuery({
  */
 export const served = internalQuery({
   // `guest`: the rules a pin reader is judged by (`lib/pinnedReaders.ts`). A member's when absent.
-  args: { workspaceId: v.id("workspaces"), audience: v.optional(v.union(v.literal("member"), v.literal("guest"))) },
+  // `treeOnly`: the caller asks only whether the tree serves and pages none of the copy's rows (`factFill.ts`).
+  args: {
+    workspaceId: v.id("workspaces"),
+    audience: v.optional(v.union(v.literal("member"), v.literal("guest"))),
+    treeOnly: v.optional(v.boolean()),
+  },
   returns: v.union(v.null(), v.object({ mirror: v.union(v.null(), mirrorValidator) })),
-  handler: async (ctx, { workspaceId, audience }) => {
+  handler: async (ctx, { workspaceId, audience, treeOnly }) => {
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
+    // Readers ask here when the object could not answer. Once Convex's copy has stopped for a workspace on its object,
+    // its rows are the stale side, so they are not served (SUPA-93).
+    if (treeOnly !== true && (await copyStale(ctx, workspaceId))) return null;
     return { mirror: await readerMirror(ctx, workspaceId, audience ?? "member") };
   },
 });

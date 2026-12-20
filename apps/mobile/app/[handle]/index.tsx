@@ -10,12 +10,13 @@ import { RETIRED_LANDING_PAGES } from "@context/shared";
 import {
   isProtectedTopLevelSegment,
   normalizeWorkspaceSlug,
-  useCleanUrls,
+  isSignInAlias,
+  usePublicCleanUrls,
 } from "../../features/urls/cleanUrls";
 
 /** The public website homepage somebody opens from outside the app: `/@handle` (or `/<handle>` behind Clean URLs). */
 export default function WebsiteHomeRoute() {
-  const cleanUrls = useCleanUrls();
+  const cleanUrls = usePublicCleanUrls();
   const params = useLocalSearchParams<{ handle?: string | string[] }>();
   const handle = firstParam(params.handle);
   // `/a` to `/c` are the landing pages under test (Dev, 2026-10-11). Handles
@@ -24,6 +25,11 @@ export default function WebsiteHomeRoute() {
   if (landing !== null) return <LandingPage page={landing} />;
   // A retired page's ad or link lands on the front door, not "Nothing here".
   if (handle !== null && RETIRED_LANDING_PAGES.includes(handle)) return <Redirect href="/" />;
+  // Reserved names with no page of their own (`/sign-in`, `/sign-up`) open sign-in
+  // rather than the homepage's "Nothing here".
+  if (cleanUrls && handle !== null && isSignInAlias(handle)) {
+    return <Redirect href="/login" />;
+  }
   if (
     cleanUrls &&
     handle !== null &&

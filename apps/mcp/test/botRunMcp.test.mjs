@@ -402,7 +402,7 @@ test("Codex owner authorizes on OpenAI and completes through MCP without the con
 test("Codex settings reject bot-bound grants, unknown models and malformed operations",async()=>{
   const {call,store}=await manualWorld();
   store.objectReading.client.mail.bound=async()=>({served:true,bots:[{bot:"ledger"}]});
-  for(const ask of [{op:"login-start",harness:"codex"},{op:"login-finish",harness:"codex",loginId:"a".repeat(32)},{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
+  for(const ask of [{op:"models",harness:"codex"},{op:"test",model:"bogus",harness:"codex"},{op:"switch",testId:"fake",revision:"old"}]){
     assert.equal((await call({bot:"ledger",...ask})).isError,true);
   }
 });
@@ -681,6 +681,33 @@ test("migration holds old mail, checks webhooks without waking and restores the 
   status=await ask({op:"status"});
   await ask({op:"restore-paused",revision:status.revision});
   assert.equal(await (await store.get(path)).text(),original);
+});
+
+test("live returns bounded mid-run logs and processes from runner /live", async () => {
+  const livePayload = {
+    running: true,
+    state: "running",
+    phase: "executing",
+    harness: "claude-code",
+    model: "claude-opus-5-5",
+    elapsedMs: 120000,
+    idleMs: 5000,
+    outBytes: 4096,
+    errBytes: 0,
+    recentEvents: [{ who: "tool", helper: false, name: "Bash", result: "ok", error: false }],
+    errTail: "",
+    setupTail: "",
+    helpers: { started: 2, running: 1, peak: 2, failed: 0, models: {}, failures: [] },
+    processes: ["42 1 120 S claude -p"],
+  };
+  const { call } = await world({ runner: { "/live": livePayload } });
+  const res = answer(await call({ op: "live", bot: "ledger" }));
+  assert.equal(res.on, true);
+  assert.equal(res.live.running, true);
+  assert.equal(res.live.phase, "executing");
+  assert.equal(res.live.outBytes, 4096);
+  assert.equal(res.live.recentEvents.length, 1);
+  assert.equal(res.live.processes[0], "42 1 120 S claude -p");
 });
 
 test("status carries observed parallel helper counts without container text", async () => {

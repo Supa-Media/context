@@ -69,6 +69,7 @@ import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
+import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
@@ -79,6 +80,9 @@ import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
+import { obligationLogOn, setObligationLog } from "./workspaceStore/obligationLog.js";
+import { projectHolders } from "./workspaceStore/projectHolders.js";
+import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
 /** How long a mirror or person-object write that failed waits before it is sent again: doubling to `RETRY_MAX_MS`. */
@@ -154,6 +158,8 @@ export class WorkspaceStore {
     if (this.store !== null) return this.store;
     this.meter = meteredSql(this.state.storage.sql);
     const sql = this.meter.sql;
+    // The obligation log's rollback flag (SUPA-255): `CONTEXT_OBLIGATION_LOG = "off"` stops it; on for everyone else.
+    setObligationLog(sql, obligationLogOn(this.env));
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -161,6 +167,8 @@ export class WorkspaceStore {
     let commentTags = null;
     // And a line or comment that asks a bot by a time, for that bot (`workspaceStore/docAsks.js`).
     let docAsks = null;
+    // And a project's `assignee:` line naming a person, for that person's assistant (`workspaceStore/assigneeRoutes.js`).
+    let assigneeRoutes = null;
     // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
@@ -174,6 +182,7 @@ export class WorkspaceStore {
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
+        assigneeRoutes?.noted(key, change);
         routines?.noted(key, change);
         board?.noted(key, change);
         stalls?.noted(key, change);
@@ -184,7 +193,15 @@ export class WorkspaceStore {
         if (change?.changed === true) {
           const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
           const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
-          if (path?.endsWith("/about.md")) this.store.lifecycleAsks.treeChanged({ paths: [path] });
+          if (path?.endsWith("/about.md")) {
+            this.store.lifecycleAsks.treeChanged({ paths: [path] });
+            // A project's `assignee:` handed on, or its status done, is an obligation fulfilled (SUPA-255).
+            try {
+              this.store.projectHolders?.saved(path, noteId);
+            } catch {
+              console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
+            }
+          }
         }
       },
     });
@@ -307,6 +324,8 @@ export class WorkspaceStore {
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
     const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
     store.unifiedInbox = unified;
+    // A bot with a card here, run anywhere: a person's urgent line to it ranks first in its work list (SUPA-267).
+    store.isBotMail = (mail) => runnerCards(mail) !== null;
     store.bootstrapDocs = (slug) => {
       if (!unifiedInbox(this.env, slug) || slug !== rows.runnerWorkspace() || !runnerBound(this.env)) return;
       if (bootstrapDocs(store)) {
@@ -437,6 +456,16 @@ export class WorkspaceStore {
     store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots, orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()) });
     store.docAsks = docAsks;
+    assigneeRoutes = assigneeRoutesWatch(sql, {
+      rows,
+      objects,
+      inbox: () => routines.inbox,
+      isBot: (name) => (routines.bots?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
+      delegateOf: (handle) => delegateOf(routines.bots, store.facts, areasRootNow, handle),
+      enabled: () => assigneeRoutingOn(this.env),
+      orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()),
+    });
+    store.assigneeRoutes = assigneeRoutes;
     try {
       retireTranscriptLines(store);
     } catch {
@@ -459,6 +488,14 @@ export class WorkspaceStore {
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
     });
+    store.projectHolders = projectHolders(sql, {
+      facts: store.facts,
+      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? null,
+      nameOf: (name) => {
+        const card = routines.bots?.cardOf?.(name) ?? null;
+        return card === null ? null : botFolders.cardMailName(card) ?? null;
+      },
+    });
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     this.store.onTreeChange = (change) => {
@@ -473,7 +510,19 @@ export class WorkspaceStore {
       board.treeChanged(change);
       stalls.treeChanged(change);
       docAsks.treeChanged(change);
+      assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
+      // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
+      for (const path of Array.isArray(change?.paths) ? change.paths : []) {
+        if (typeof path !== "string" || !path.endsWith("/about.md")) continue;
+        const noteId = rows.byPath?.(path)?.noteId;
+        if (!noteId) continue;
+        try {
+          store.projectHolders?.saved(path, noteId);
+        } catch {
+          console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
+        }
+      }
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
