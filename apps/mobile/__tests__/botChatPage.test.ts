@@ -101,4 +101,17 @@ describe("the Bots page chat", () => {
     await press(one("areas-bot-Steve Jobs", container));
     expect(all("bot-chat", container)).toHaveLength(0);
   });
+
+  test("the open chat reads the bot's runner every few seconds, so a sent line stops saying Sent once the bot starts", async () => {
+    const { io, calls } = withMail({ [PATH]: NOTE });
+    const container = await page(io, { notes: [{ path: PATH, properties: {} }], create: async () => undefined });
+    await press(one("areas-bot-Steve Jobs", container));
+    await settle();
+    const reads = () => calls.filter((call) => call[0] === "status" && call[1] === "steve-jobs").length;
+    const opened = reads();
+    expect(opened).toBeGreaterThan(0);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5_500)));
+    expect(reads()).toBeGreaterThan(opened);
+    expect(container).toBeTruthy();
+  }, 15_000);
 });
