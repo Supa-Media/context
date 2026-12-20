@@ -48,7 +48,7 @@ test("a green PR on HOLD, or updated within the hour, is left alone", () => {
   const { mails } = planCtoSweep({
     now: NOW,
     prs: [
-      { repo: "context", number: 20, green: true, title: "HOLD: wait for Sayo" },
+      { repo: "context", number: 20, green: true, title: "HOLD: wait for the owner" },
       { repo: "context", number: 21, green: true, title: "fresh", updatedAt: NOW - 10 * 60 * 1000 },
       { repo: "context", number: 22, green: true, title: "old", updatedAt: NOW - 2 * 60 * 60 * 1000 },
     ],
