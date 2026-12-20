@@ -55,6 +55,22 @@ const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
 const HOUR = 3_600_000;
+
+/**
+ * `?chats=seed`: Ada's chats with two bots (SUPA-267), so the chat list shows its last line, time and order. Invented.
+ */
+function chatSeed(): Record<string, string> {
+  if (param("chats") !== "seed") return {};
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const note = (name: string, lines: string[]) => ["# Mail with " + name, "", "```mail", ...lines, "```", ""].join("\n");
+  return {
+    "bots/architect/mail/ada.md": note("Architect", [
+      `- ${ago(12)} @ada to architect [ask]: Is the schema change safe to ship?`,
+      `- ${ago(9)} architect (Claude) to everyone [re ${ago(12)}]: Yes. It only adds a column, and the backfill runs after.`,
+    ]),
+    "bots/finance/mail/ada.md": note("Finance", [`- ${ago(60 * 26)} @ada to finance [ask]: Send me last month's spend when you can.`]),
+  };
+}
 /** The runner's own check for a bot that needs its person, by cause (`infra/bot-runner/src/health.js`). */
 const HEALTH: Record<string, RunHealth> = {
   "no-sign-in": { ok: false, why: "no sign-in", words: "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel." },
@@ -130,6 +146,7 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
     },
     wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
     urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
+    chat: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     status: async (bot) => now.get(bot) ?? run("idle", 0, 0, 0, null),
     raise: async (bot) => {
       const was = now.get(bot);
@@ -160,6 +177,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
     properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
+  ...Object.keys(chatSeed()).map((path) => ({ path, properties: {} })),
   { path: "bots/architect/helpers/check-build.md", properties: { kind: "helper", task: "Check the latest build", status: "working", progress: "Running the mobile tests", started: new Date(Date.now() - 180000).toISOString() } },
   { path: "bots/architect/helpers/review.md", properties: { kind: "helper", task: "Review the release notes", status: "done", ended: new Date(Date.now() - HOUR).toISOString() } },
   { path: "bots/architect/mail/lin.md", properties: {} },
@@ -185,11 +203,11 @@ const MINE = CARDS.filter(([, , whose]) => whose === "@ada").map(([slug, name]) 
 export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
   const [notes, setNotes] = useState(() => NOTES(cards));
   // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
-  const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT }));
+  const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT, ...chatSeed() }));
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
   const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
-  const [mail] = useState(() => new Map<string, string>());
+  const [mail] = useState(() => new Map<string, string>(Object.entries(chatSeed())));
   const botRun = useMemo(() => (runnerOn ? fakeRunIO(mail) : undefined), [mail, runnerOn]);
   const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
   const seatIO = useMemo<SeatIO>(

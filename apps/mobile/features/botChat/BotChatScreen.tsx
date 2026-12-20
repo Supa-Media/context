@@ -1,0 +1,91 @@
+/**
+ * The Bots page's chat with one bot (SUPA-267): `BotChatView` fed by `useBotChat`, over the reader's own agent-mail
+ * note with the bot. On a phone it takes the page's place with a back chevron; on web it sits in the side panel, the
+ * same slot the bot panel uses (chat-ui-spec section 1). Its header opens the bot panel.
+ */
+
+import { useMailIO } from "../console/mailPage/useMailIO";
+import { OwnerFace, type Face } from "../console/files/folderPage/Glyphs";
+import type { Bot } from "../console/files/folderPage/areas/bots";
+import { BotLookupsScope, cardPresence, unreachable, useBotHealth, type BotLookups } from "../console/files/folderPage/areas/botHealth";
+import { useBotRun } from "../console/files/folderPage/areas/useBotRun";
+import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
+import { helperOfBot, helperParts } from "../console/faces/helperName";
+import { BotChatView } from "./BotChatView";
+import { reachOf } from "./botChatModel";
+import { useBotChat, type ChatNoteIO } from "./useBotChat";
+
+export interface BotChatScreenProps {
+  readonly bot: Bot;
+  /** The reader's `@handle`. */
+  readonly me: string;
+  /** Their note with the bot, `bots/<bot>/mail/<handle>.md`, and whether the notes list holds it yet. */
+  readonly path: string;
+  readonly exists: boolean;
+  readonly run: BotRunIO;
+  readonly create: (path: string, text: string) => Promise<unknown>;
+  readonly face: Face;
+  /** Absent in a fixture, where `run.mail` stands in for the workspace's notes. */
+  readonly workspaceId?: string;
+  readonly lookups?: BotLookups;
+  readonly onBack?: () => void;
+  readonly onOpenPanel: () => void;
+  readonly onOpenThread?: () => void;
+}
+
+function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "create"> }) {
+  const { bot, me, path, exists, run, create, face } = props;
+  // The runner is read only for the reader's own Context-run bots; anyone else's comes back refused, so it isn't asked.
+  const managed = bot.run?.runsOn === "cloudflare";
+  const runner = useBotRun(managed && bot.mine ? run : undefined, bot.slug);
+  const status = runner.status?.on === true ? runner.status.run : null;
+  const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
+  const reach = reachOf({ managed, runState: status?.state ?? null, via: health?.via ?? null, unreachable: !managed && unreachable(health) });
+  const view = useBotChat({
+    slug: bot.slug,
+    name: bot.shown,
+    signs: [bot.slug],
+    isHelper: (from) => helperOfBot(helperParts(from), bot.slug),
+    me,
+    path,
+    exists,
+    reach,
+    checksEvery: bot.card.checksEvery ?? null,
+    lastRunAt: status?.lastRunAt ?? null,
+    io: { read: io.read, write: io.write, create },
+    run,
+  });
+  return (
+    <BotChatView
+      view={view}
+      face={(size) => <OwnerFace face={face} size={size} />}
+      onOpenPanel={props.onOpenPanel}
+      {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+      {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
+      onSetUp={props.onOpenPanel}
+    />
+  );
+}
+
+function LiveChat(props: BotChatScreenProps & { workspaceId: string }) {
+  const io = useMailIO(props.workspaceId);
+  const read = async (path: string) => {
+    const found = await io.read(path);
+    // A sealed note can't be shown or added to here; the chat says it couldn't read rather than writing over it.
+    if (found.encrypted === true) throw new Error("Couldn't read the chat. Try again.");
+    return found;
+  };
+  return <Chat {...props} io={{ read, write: (path, text, etag) => io.write(path, text, etag) }} />;
+}
+
+export function BotChatScreen({ lookups, ...props }: BotChatScreenProps) {
+  const fallback = props.run.mail;
+  // Keyed by the bot, so nothing one chat holds (a pending line, a reply) shows in another's.
+  const body =
+    props.workspaceId !== undefined && props.workspaceId !== "" ? (
+      <LiveChat key={props.bot.slug} {...props} workspaceId={props.workspaceId} />
+    ) : fallback !== undefined ? (
+      <Chat key={props.bot.slug} {...props} io={{ read: fallback.read, write: fallback.write }} />
+    ) : null;
+  return <BotLookupsScope lookups={lookups}>{body}</BotLookupsScope>;
+}

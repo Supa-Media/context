@@ -43,6 +43,11 @@ export interface BotRunIO {
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
   wake(bot: string): Promise<{ ok: true } | Refused>;
   urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
+  /**
+   * The app chat's ticket (SUPA-267): stages the reader's next line to any bot they can mail as urgent, and answers the
+   * sender, time and note path that line must carry. The gateway decides all three from the session.
+   */
+  chat(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
   reset(bot: string): Promise<{ dropped: boolean } | Refused>;
   /** Adds the raise step to today's limit. */
   raise(bot: string): Promise<{ raisedUsd: number } | Refused>;
@@ -171,6 +176,13 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       return body?.ok === true && typeof body.sender === "string" && typeof body.at === "string" && typeof body.path === "string"
         ? { sender: body.sender, at: body.at, path: body.path }
         : refusalOf(answer, "Couldn't send urgent mail. Try again.");
+    },
+    chat: async (bot) => {
+      const answer = await call({ op: "chat", bot });
+      const body = ok(answer);
+      return body?.ok === true && typeof body.sender === "string" && typeof body.at === "string" && typeof body.path === "string"
+        ? { sender: body.sender, at: body.at, path: body.path }
+        : refusalOf(answer, "Couldn't send. Try again.");
     },
     reset: async (bot) => {
       const answer = await call({ op: "reset", bot });

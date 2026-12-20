@@ -48,6 +48,8 @@ export interface TexChatRowProps {
   onJump: (rowId: string) => void;
   /** Opens a note a link in the words points at, or `null` for none. */
   onOpenNote?: ((href: string, path: string) => void) | null;
+  /** False hides the tapbacks in the hover bar (a bot's chat). Edit and unsend still follow the row's own flags. */
+  reacts?: boolean;
   /** Drawn under the bubble, above its time: the chat engine's delivery, failed and queued lines (section A). */
   below?: ReactNode;
 }
@@ -197,6 +199,7 @@ export function TexChatRow(props: TexChatRowProps) {
               text={chatPlainText(row.text)}
               mine={mine}
               ownReaction={ownReaction}
+              reacts={props.reacts !== false}
               canEdit={mine && row.editable === true}
               canUnsend={mine && (row.unsendable === true || row.editable === true)}
               reduced={reduced}
