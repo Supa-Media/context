@@ -396,7 +396,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       CLEAN_URLS: "on",
     };
     const publishedAnswer = () =>
-      Response.json({ title: "Seyi", description: null, siteName: "Seyi", cardVersion: null });
+      Response.json({ title: "Kingdom City NYC", description: null, siteName: "Kingdom City NYC", cardVersion: null });
 
     it("asks again when the published-site check fails once, and serves the published site", async () => {
       let asks = 0;
@@ -409,7 +409,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
         }
         return new Response("<html>site</html>", { status: 200, headers: { "Content-Type": "text/html" } });
       });
-      const res = await worker.fetch(new Request(`${ORIGIN}/seyi`), cleanEnv, ctx);
+      const res = await worker.fetch(new Request(`${ORIGIN}/kingdomcity-nyc`), cleanEnv, ctx);
       expect(asks).toBe(2);
       expect(res.status).toBe(200);
       expect(await res.text()).toContain("<html>site</html>");
@@ -417,7 +417,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
 
     it("serves the app, not a 404, when the published-site check cannot be answered", async () => {
       // Right after CLEAN_URLS went on (2026-12-19 23:25Z) a failed or slow check
-      // was read as "no site", and /seyi and /supa 404'd for about a minute.
+      // was read as "no site", and the published sites 404'd for about a minute.
       let asks = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -427,7 +427,7 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
         }
         return new Response("<html>app</html>", { status: 200, headers: { "Content-Type": "text/html" } });
       });
-      const res = await worker.fetch(new Request(`${ORIGIN}/supa`), cleanEnv, ctx);
+      const res = await worker.fetch(new Request(`${ORIGIN}/kingdomcity-nyc`), cleanEnv, ctx);
       expect(asks).toBe(2);
       expect(res.status).toBe(200);
       expect(await res.text()).toContain("<html>app</html>");
