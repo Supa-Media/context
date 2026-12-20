@@ -106,6 +106,20 @@ describe("BotChatView", () => {
     expect(byTest(el, "bot-chat-delivery")[0]!.textContent).toMatch(/Sent · still waiting$/);
   });
 
+  test("the Replied line clears once the bot reply bubble sits below the send (chat-ui-spec section 4)", () => {
+    const replied = NOTE.replace("ship it", "ship it\n- 2026-12-20T05:07:00.000Z helper-bot (Claude) to everyone [re 2026-12-20T05:06:00.000Z]: Shipping now.\n```");
+    const el = draw({ entries: chatEntriesOf(replied, "@demo", ["helper-bot"]) });
+    expect(el.textContent).toContain("Shipping now.");
+    expect(byTest(el, "bot-chat-delivery")).toHaveLength(0);
+  });
+
+  test("a failed send shows one line, not a second error line above the composer", () => {
+    const el = draw({ pending: { text: "one more", at: NOW, failed: true }, error: "That didn't send. Try again." });
+    expect(byTest(el, "bot-chat-delivery")).toHaveLength(1);
+    expect(byTest(el, "bot-chat-error")).toHaveLength(0);
+    expect(el.textContent!.split(/didn.t send/i).length - 1).toBe(1);
+  });
+
   test("the working dots show only while its run is live", () => {
     expect(byTest(draw({ reach: "working" }), "bot-chat-working")).toHaveLength(1);
     act(() => root?.unmount());

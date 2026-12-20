@@ -29,7 +29,7 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotLookupsScope, MailCounts, UnreadDot, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import { BotFace, healthTone } from "./BotHelpers";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
@@ -422,7 +422,11 @@ function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { 
           </StatusWords>
         )}
         {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
-        <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
+        {last === null ? (
+          <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
+        ) : (
+          <UnreadDot mail={mail} testID={`areas-bot-mail-${bot.name}`} />
+        )}
         {compact ? null : (
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
             {capWords(bot)}

@@ -211,7 +211,7 @@ export function BotChatView({
                   onRetry={() => view.retry()}
                   onJump={() => {}}
                   below={
-                    isNewest && row.who === "me" && delivery !== null ? (
+                    isNewest && row.who === "me" && delivery !== null && delivery !== "replied" ? (
                       <DeliveryLine
                         text={deliveryWords(delivery, { at: timeText(row.at), bot: name, checksEvery: view.checksEvery ?? null, slow })}
                         tone={delivery === "failed" ? "crit" : slow ? "warn" : "dim"}
@@ -241,7 +241,8 @@ export function BotChatView({
         {reach === "working" && !disabled ? <Working name={name} styles={styles} colors={colors} /> : null}
       </ScrollView>
 
-      {view.error !== null ? (
+      {/* A failed send says so once, in the line under its bubble (chat-ui-spec section 4). */}
+      {view.error !== null && view.pending?.failed !== true ? (
         <Text variant="foot" style={styles.error} testID="bot-chat-error">
           {view.error}
         </Text>

@@ -86,7 +86,8 @@ const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: n
 });
 /** `?health=<cause>` gives Architect that cause; `?needs=off` clears Pipeline's stuck mail. */
 const STATUS = (): Record<string, RunStatus> => ({
-  architect: run("idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
+  // `?chats=seed`: Architect has a live run, so the chat list shows its Working word (chat-ui-spec section 8, item 1).
+  architect: run(param("chats") === "seed" ? "running" : "idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
