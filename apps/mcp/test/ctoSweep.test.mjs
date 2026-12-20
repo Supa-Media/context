@@ -44,11 +44,23 @@ test("red main and failed deploys each produce one mail", () => {
   assert.equal(mails[1].to, "role:bug-basher");
 });
 
+test("a green PR on HOLD, or updated within the hour, is left alone", () => {
+  const { mails } = planCtoSweep({
+    now: NOW,
+    prs: [
+      { repo: "context", number: 20, green: true, title: "HOLD: wait for the owner" },
+      { repo: "context", number: 21, green: true, title: "fresh", updatedAt: NOW - 10 * 60 * 1000 },
+      { repo: "context", number: 22, green: true, title: "old", updatedAt: NOW - 2 * 60 * 60 * 1000 },
+    ],
+  });
+  assert.deepEqual(mails.map((m) => m.key), ["pr:green:context#22"]);
+});
+
 test("green unmerged PRs are mailed; red or unmergeable ones are not", () => {
   const { mails } = planCtoSweep({
     now: NOW,
     prs: [
-      { repo: "context", number: 10, green: true, mergeable: true, author: "role:pos-6", title: "a" },
+      { repo: "context", number: 10, green: true, mergeable: true, owner: "role:pos-6", title: "a" },
       { repo: "context", number: 11, green: false, mergeable: true, title: "b" },
       { repo: "context", number: 12, green: true, mergeable: false, title: "c" },
     ],
@@ -92,9 +104,11 @@ test("keys already sent in the window are not mailed again, and a key appears on
   assert.equal(twice.skipped, 1);
 });
 
-test("the flag is off unless set to on, 1 or true", () => {
-  assert.equal(ctoSweepOn({}), false);
-  assert.equal(ctoSweepOn({ CONTEXT_CTO_SWEEP: "off" }), false);
+test("the flag is on unless set to off, 0 or false", () => {
+  assert.equal(ctoSweepOn({}), true);
+  assert.equal(ctoSweepOn({ CONTEXT_CTO_SWEEP: " OFF " }), false);
+  assert.equal(ctoSweepOn({ CONTEXT_CTO_SWEEP: "0" }), false);
+  assert.equal(ctoSweepOn({ CONTEXT_CTO_SWEEP: "false" }), false);
   assert.equal(ctoSweepOn({ CONTEXT_CTO_SWEEP: " TRUE " }), true);
   assert.equal(ctoSweepOn({ CONTEXT_CTO_SWEEP: "1" }), true);
 });
@@ -102,7 +116,7 @@ test("the flag is off unless set to on, 1 or true", () => {
 test("flag off: runCtoSweep reads nothing and sends nothing", async () => {
   let reads = 0;
   const result = await runCtoSweep({
-    env: {},
+    env: { CONTEXT_CTO_SWEEP: "off" },
     readers: { snapshot: async () => ((reads += 1), {}), send: async () => {} },
     now: NOW,
   });
