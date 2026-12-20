@@ -264,6 +264,15 @@ test("every bot prompt says pushes work through the App, and to try a step befor
   }
 });
 
+test("one holder: direct asks hand off work and stale assignees do not block owned steps", async () => {
+  const { ONE_HOLDER } = await import("../src/prompts.js");
+  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner is a handoff/);
+  assert.match(ONE_HOLDER, /A stale assignee never blocks a check, review or closeout you were asked to do/);
+  assert.match(ONE_HOLDER, /or a lifecycle step that names you as owner/);
+  assert.match(ONE_HOLDER, /Do not grab unasked work held by someone else/);
+  assert.doesNotMatch(ONE_HOLDER, /one held by someone else waits on them, so leave it/);
+});
+
 test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
   for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
     assert.match(prompt, /Move a lifecycle step only by updating its own row/);
