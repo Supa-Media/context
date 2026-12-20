@@ -33,11 +33,16 @@ export interface BotChatScreenProps {
   readonly onOpenThread?: () => void;
 }
 
+/** How often the open chat reads its bot's runner status. */
+export const CHAT_STATUS_MS = 5_000;
+
 function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "create"> }) {
   const { bot, me, path, exists, run, create, face } = props;
   // The runner is read only for the reader's own Context-run bots; anyone else's comes back refused, so it isn't asked.
   const managed = bot.run?.runsOn === "cloudflare";
-  const runner = useBotRun(managed && bot.mine ? run : undefined, bot.slug);
+  // The delivery line follows the run ("Delivered · starting", "Working"), so the chat reads the runner every few
+  // seconds, not the panel's once a minute, which left a sent line on "Sent" long after the bot had started.
+  const runner = useBotRun(managed && bot.mine ? run : undefined, bot.slug, CHAT_STATUS_MS);
   const status = runner.status?.on === true ? runner.status.run : null;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const reach = reachOf({ managed, runState: status?.state ?? null, via: health?.via ?? null, unreachable: !managed && unreachable(health) });

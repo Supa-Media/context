@@ -14,7 +14,7 @@ try {
 }
 const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
 
-function world({ bots = ["torvalds"] } = {}) {
+function world({ bots = ["ledger"] } = {}) {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...binds) {
@@ -35,15 +35,15 @@ function world({ bots = ["torvalds"] } = {}) {
   return { store, judge, add, sql };
 }
 
-const path = "bots/seyi/torvalds/mail/seyi.md";
-const ticket = (extra = {}) => ({ path, sender: "@seyi", to: "torvalds", at: new Date().toISOString(), human: true, ...extra });
+const path = "bots/nora/ledger/mail/nora.md";
+const ticket = (extra = {}) => ({ path, sender: "@nora", to: "ledger", at: new Date().toISOString(), human: true, ...extra });
 
 test("a person's chat ticket stages urgency for their first line, before their note with the bot exists", { skip }, async () => {
   const w = world();
   const answer = await serveMail(w.store, MAIL_OPS.URGENT, ticket(), w.judge());
   assert.deepEqual(answer, { served: true, ok: true });
   const rows = w.sql.exec("SELECT path, sender, recipient, origin FROM ws_mail_urgency").toArray();
-  assert.deepEqual(rows.map((r) => ({ ...r })), [{ path, sender: "@seyi", recipient: "torvalds", origin: 2 }]);
+  assert.deepEqual(rows.map((r) => ({ ...r })), [{ path, sender: "@nora", recipient: "ledger", origin: 2 }]);
 });
 
 test("once the note exists, the ticket still stages, and a hidden note stays refused", { skip }, async () => {
@@ -52,13 +52,13 @@ test("once the note exists, the ticket still stages, and a hidden note stays ref
   assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket(), w.judge())).ok, true);
   const hidden = world();
   hidden.add(path);
-  assert.equal((await serveMail(hidden.store, MAIL_OPS.URGENT, ticket(), hidden.judge(["bots/seyi/torvalds/mail/"]))).ok, false);
+  assert.equal((await serveMail(hidden.store, MAIL_OPS.URGENT, ticket(), hidden.judge(["bots/nora/ledger/mail/"]))).ok, false);
 });
 
 test("a missing note is staged only for a person's line, a mail note, a reader who may see it, and a bot with a card", { skip }, async () => {
   const w = world();
   assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket({ human: false, reason: "x", grantId: "g" }), w.judge())).ok, false, "a bot's escalation");
-  assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket({ path: "bots/seyi/torvalds/notes.md" }), w.judge())).ok, false, "not a mail note");
-  assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket(), w.judge(["bots/seyi/"]))).ok, false, "a folder the reader may not see");
+  assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket({ path: "bots/nora/ledger/notes.md" }), w.judge())).ok, false, "not a mail note");
+  assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket(), w.judge(["bots/nora/"]))).ok, false, "a folder the reader may not see");
   assert.equal((await serveMail(w.store, MAIL_OPS.URGENT, ticket({ to: "nobody" }), w.judge())).ok, false, "no bot by that name");
 });
