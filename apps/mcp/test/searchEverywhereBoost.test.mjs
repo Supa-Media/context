@@ -97,9 +97,10 @@ test("a staff caller takes staffMineBoostFactor on a first-person query, and eve
   assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: staffOnly, staff: true })), ["@team/shared.md", "@me/own.md"]);
 });
 
-test("main's staffMineBoostFactor equals mineBoostFactor, so a staff caller ranks as everyone does on main", () => {
-  assert.equal(FUSE_RANKING.staffMineBoostFactor, FUSE_RANKING.mineBoostFactor);
-  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), staff: true })), ["@team/shared.md", "@me/own.md"]);
+test("the promoted staffMineBoostFactor (3) is what a staff caller ranks by; ranking is unchanged for everyone else", () => {
+  assert.equal(FUSE_RANKING.staffMineBoostFactor, 3);
+  assert.notEqual(FUSE_RANKING.staffMineBoostFactor, FUSE_RANKING.mineBoostFactor);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "my rider", boost: new Set([1]), staff: true })), ["@me/own.md", "@team/shared.md"]);
 });
 
 test("staffCaller is an owner or editor of @context-lc, never a member or another workspace's editor", () => {
