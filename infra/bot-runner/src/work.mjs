@@ -50,6 +50,14 @@ export function helperLimit() {
   return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
 }
 
+// A build (an app export, a test run) is what fills a standard-1 box, not the helper count: with six Claude processes
+// plus one `expo export`, memory.peak hit 4.29 GB of 4 GiB (SUPA-241, 2026-12-19). So at most this many helper groups
+// holding a code step run at once; the rest wait for a slot. INBOX_BUILD_LIMIT raises it on a bigger box.
+export function buildLimit(value = process.env.INBOX_BUILD_LIMIT) {
+  return /^[1-6]$/.test(value ?? "") ? Number(value) : 1;
+}
+const isBuild = (task) => task?.step === "code" || task?.thread === "lifecycle:code";
+
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
 // value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
 const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -68,6 +76,7 @@ const hints = new Map([
   ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
   ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
   ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
+  ["Build limit", "A helper is already on a code step and the box's memory fits one build at a time. Dispatch the code step after that helper's outcome is recorded, and dispatch other work now."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
   ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
@@ -370,6 +379,11 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     if (!groups.at(-1).length) throw Error("Stale");
     const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
     if (busy + groups.length > state.helperLimit) throw Error("Helper limit");
+    if (action === "dispatch") {
+      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route)).map(([, job]) => job.group));
+      const adding = groups.filter((tasks) => tasks.some(isBuild)).length;
+      if (building.size + adding > buildLimit()) throw Error("Build limit");
+    }
     const dispatched = [];
     for (const [index, tasks] of groups.entries()) {
       const group = state.lastGroup = (state.lastGroup ?? 0) + 1;
