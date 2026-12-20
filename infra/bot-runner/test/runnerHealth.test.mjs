@@ -100,6 +100,21 @@ test("a run with no key: the bot reads as needing a sign-in, and its person is m
   assert.equal(bot.alerts().length, 1);
 });
 
+test("live timeout returns a same-run snapshot as stale and names the bounded step", async () => {
+  const bot = fake();
+  const startedAt = Date.now() - 5000;
+  bot.container.running = true;
+  bot.data.set("state", "running");
+  bot.data.set("run", { startedAt, harness: "claude-code", model: "test" });
+  bot.data.set("liveSnapshot", { startedAt, snapshot: { running: true, phase: "executing", elapsedMs: 5000, helpers: { running: 2 } } });
+  const live = await bot.runner.live();
+  assert.equal(live.phase, "executing");
+  assert.deepEqual(live.helpers, { running: 2 });
+  assert.equal(live.stale, true);
+  assert.equal(live.error, "live_probe_timeout");
+  assert.match(live.timedOutStep, /container\.exec live probe/);
+});
+
 test("three containers that won't start: retried, not dropped, then failing and mailed once", async () => {
   const bot = fake({ start: () => ({ run: { model: "claude-sonnet-5-5", env: {} } }), containerStarts: false });
   await deliver(bot.runner);
