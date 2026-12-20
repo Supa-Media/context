@@ -95,6 +95,14 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       });
     });
 
+    it("never redirects a crawler asking for a note link, so the note card still unfurls", () => {
+      const url = makeUrl("/note/@fixture-space/deploy-check.md");
+      expect(route(url, CRAWLER, null, { cleanUrls: true })).toEqual(route(url, CRAWLER, null));
+      expect(route(url, CRAWLER, null, { cleanUrls: true }).kind).not.toBe("redirect");
+      // A person still gets the clean address.
+      expect(route(url, null, null, { cleanUrls: true }).kind).toBe("redirect");
+    });
+
     it("proxies canonical console URLs /console/<workspace> and /console/<workspace>/<note-path> without redirecting", () => {
       expect(route(makeUrl("/console/supa"), null, null, { cleanUrls: true })).toEqual({
         kind: "proxy",

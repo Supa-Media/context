@@ -411,7 +411,12 @@ export function route(
   // encoded console/note/handle URLs, uppercase paths, and trailing slashes.
   // Runs AFTER all machine/Worker/public/legal/card/immutable routes so none
   // of them can ever be displaced.
-  if (options?.cleanUrls === true) {
+  //
+  // A link-preview crawler asking for a note link (`/note/@slug/<path>`, the
+  // address Tex texts) is not redirected: it would land on the console
+  // address, which unfurls as the generic product card instead of the note
+  // card. It falls through to the crawler branch below, as before the flag.
+  if (options?.cleanUrls === true && !(isCrawler(userAgent) && noteLinkFrom(url) !== null)) {
     const cleanRedirect = cleanUrlRedirect(url);
     if (cleanRedirect !== null) {
       return { kind: "redirect", location: cleanRedirect };
