@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { IDLE_AFTER_MS, planCtoSweep, runCtoSweep, ctoSweepOn } from "../src/orient/ctoSweep.js";
+import { IDLE_AFTER_MS, planCtoSweep, queueEligible, runCtoSweep, ctoRoutingOn, ctoSweepOn } from "../src/orient/ctoSweep.js";
 
 const NOW = Date.UTC(2026, 11, 20, 5, 7);
 
@@ -69,16 +69,128 @@ test("green unmerged PRs are mailed; red or unmergeable ones are not", () => {
   assert.equal(mails[0].to, "role:pos-6");
 });
 
-test("a verified-live project that is not finished goes to its owner; a finished one does not", () => {
+test("routing off: a verified-live project that is not finished goes to its owner as before; a finished one does not", () => {
   const { mails } = planCtoSweep({
     now: NOW,
+    routing: false,
     projects: [
       { id: "SUPA-93", status: "in progress", live: "verified", owner: "role:project-closer" },
       { id: "SUPA-2", status: "finished", live: "verified" },
       { id: "SUPA-3", status: "in progress", live: "waiting" },
     ],
+    queue: [{ id: "SUPA-300", builder: "workhorse", assignee: "" }],
   });
-  assert.deepEqual(mails.map((m) => m.key), ["project:live-unfinished:SUPA-93"]);
+  assert.deepEqual(mails.map((m) => [m.key, m.to]), [["project:live-unfinished:SUPA-93", "role:project-closer"]]);
+});
+
+test("owner-only closure: Closer is woken once to verify and chase the owner, told not to close; the owner is not mailed by the sweep", () => {
+  const { mails } = planCtoSweep({
+    now: NOW,
+    closerSeat: "role:project-closer",
+    projects: [
+      { id: "SUPA-93", status: "in progress", live: "verified", owner: "role:project-closer", projectOwner: "linus" },
+      { id: "SUPA-2", status: "finished", live: "verified", projectOwner: "linus" },
+    ],
+  });
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].key, "project:live-unfinished:SUPA-93");
+  assert.equal(mails[0].to, "role:project-closer");
+  assert.match(mails[0].text, /ask its owner \(linus\) to close it/);
+  assert.match(mails[0].text, /Only the owner closes it: do not set its status yourself/);
+});
+
+test("queue eligibility: unassigned, or handed to the builder seat from another builder; held, finished or held-by-another is not", () => {
+  const cases = [
+    [{ id: "A", builder: "workhorse", assignee: "" }, "unassigned"],
+    [{ id: "B", builder: "workhorse", assignee: "none" }, "unassigned"],
+    [{ id: "C", builder: "workhorse", assignee: "forge" }, "handed-over"],
+    [{ id: "D", builder: "workhorse", assignee: "role:context-builder-2" }, "handed-over"],
+    [{ id: "E", builder: "forge", assignee: "forge" }, null],
+    [{ id: "F", builder: "workhorse", assignee: "workhorse" }, null],
+    [{ id: "G", builder: "forge", assignee: "linus" }, null],
+    [{ id: "H", builder: "", assignee: "" }, null],
+    [{ id: "I", builder: "workhorse", assignee: "", status: "finished" }, null],
+    [{ id: "J", builder: "workhorse", assignee: "", status: "on hold" }, null],
+    [{ id: "K", builder: "workhorse", assignee: "", status: "blocked on Seyi" }, null],
+    [{ id: "L", builder: "workhorse", assignee: "", hold: "Seyi said hold" }, null],
+    [{ builder: "workhorse", assignee: "" }, null],
+  ];
+  for (const [project, want] of cases) assert.equal(queueEligible(project), want, JSON.stringify(project));
+});
+
+test("an unassigned builder project is offered to the builder seat, one holder, never to another bot", () => {
+  const { mails } = planCtoSweep({
+    now: NOW,
+    queue: [{ id: "SUPA-300", path: "projects/x/about.md", builder: "workhorse", assignee: "", status: "in progress" }],
+  });
+  assert.deepEqual(mails.map((m) => [m.key, m.to]), [["queue:builder:SUPA-300", "role:context-builder-2"]]);
+  assert.match(mails[0].text, /projects\/x\/about\.md/);
+  assert.match(mails[0].text, /Never take a project another holder has/);
+});
+
+test("a handed-over project wakes the builder seat to sync its builder steps", () => {
+  const { mails } = planCtoSweep({ now: NOW, queue: [{ id: "SUPA-310", builder: "workhorse", assignee: "forge" }] });
+  assert.deepEqual(mails.map((m) => m.key), ["queue:builder:SUPA-310"]);
+  assert.match(mails[0].text, /was handed to you; its builder line still says workhorse/);
+});
+
+test("a builder project another holder has is never offered", () => {
+  const { mails } = planCtoSweep({
+    now: NOW,
+    queue: [
+      { id: "SUPA-301", builder: "workhorse", assignee: "workhorse", status: "in progress" },
+      { id: "SUPA-302", builder: "forge", assignee: "linus", status: "waiting" },
+      { id: "SUPA-303", builder: "", assignee: "", status: "waiting" },
+      { id: "SUPA-304", builder: "forge", assignee: "none", status: "finished" },
+    ],
+  });
+  assert.deepEqual(mails, []);
+});
+
+test("duplicate suppression: a project offered in the window is not offered again, and a repeated id is offered once", () => {
+  const again = planCtoSweep({ now: NOW, queue: [{ id: "SUPA-300", builder: "workhorse", assignee: "" }], sent: new Set(["queue:builder:SUPA-300"]) });
+  assert.deepEqual(again.mails, []);
+  assert.equal(again.skipped, 1);
+  const twice = planCtoSweep({
+    now: NOW,
+    queue: [
+      { id: "SUPA-300", builder: "workhorse", assignee: "" },
+      { id: "SUPA-300", builder: "workhorse", assignee: "forge" },
+    ],
+  });
+  assert.equal(twice.mails.length, 1);
+  assert.equal(twice.skipped, 1);
+});
+
+test("a builder seat override is honoured", () => {
+  const { mails } = planCtoSweep({
+    now: NOW,
+    builderSeat: "role:pos-99",
+    queue: [{ id: "SUPA-305", builder: "workhorse", assignee: "" }],
+  });
+  assert.equal(mails[0].to, "role:pos-99");
+});
+
+test("wake delivery: runCtoSweep sends the builder and closer wakes to their seats, and CONTEXT_CTO_ROUTING=off sends neither", async () => {
+  const snapshot = () => ({
+    closerSeat: "role:project-closer",
+    queue: [{ id: "SUPA-300", builder: "workhorse", assignee: "" }],
+    projects: [{ id: "SUPA-93", status: "in progress", live: "verified", owner: "role:project-closer", projectOwner: "linus" }],
+  });
+  const sent = [];
+  const on = await runCtoSweep({ env: {}, now: NOW, readers: { snapshot, send: async (mail) => sent.push(mail) } });
+  assert.equal(on.sent, 2);
+  assert.deepEqual(sent.map((m) => [m.key, m.to]), [["queue:builder:SUPA-300", "role:context-builder-2"], ["project:live-unfinished:SUPA-93", "role:project-closer"]]);
+  const offSent = [];
+  await runCtoSweep({ env: { CONTEXT_CTO_ROUTING: "off" }, now: NOW, readers: { snapshot, send: async (mail) => offSent.push(mail) } });
+  assert.deepEqual(offSent.map((m) => m.key), ["project:live-unfinished:SUPA-93"]);
+  assert.doesNotMatch(offSent[0].text, /chase/);
+});
+
+test("the routing flag is on unless set to off, 0 or false", () => {
+  assert.equal(ctoRoutingOn({}), true);
+  assert.equal(ctoRoutingOn({ CONTEXT_CTO_ROUTING: "on" }), true);
+  for (const off of ["off", "0", "false", " OFF "]) assert.equal(ctoRoutingOn({ CONTEXT_CTO_ROUTING: off }), false);
 });
 
 test("obligation flags other than the four named are ignored", () => {

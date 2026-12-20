@@ -27,7 +27,7 @@ import { callToolForSession } from "../tools/session.js";
 import { runnerCard } from "../botRunner/cards.js";
 import { openForBot } from "../botRunner/gate.js";
 import { CTO_SWEEP_DEDUP_MS, ctoSweepOn, runCtoSweep } from "./ctoSweep.js";
-import { officeSnapshot, verifiedLiveProjects } from "./ctoSweepContext.js";
+import { officeSnapshot, queuedProjects, verifiedLiveProjects } from "./ctoSweepContext.js";
 import { readGithubSnapshot } from "./ctoSweepGithub.js";
 
 const SEAT = /^([A-Za-z0-9_-]{1,64})\s+@?([a-z0-9][a-z0-9-]{0,39})\s+([a-z0-9][a-z0-9-]{0,39})(?:\s+([a-z0-9][a-z0-9-]{0,63}))?$/i;
@@ -107,16 +107,17 @@ export async function scheduledCtoSweep(env, deps = {}) {
         const bots = store.objectBots;
         const [office, log24] = await Promise.all([bots?.orgLive?.() ?? null, bots?.obligationLog?.({ window: "24h" }) ?? null]);
         const part = officeSnapshot(office, log24, { seat: seat.seat });
-        const [gh, projects] = await Promise.all([
+        const [gh, projects, queue] = await Promise.all([
           github(env, { nowMs: now }),
           verifiedLiveProjects({ listSheets: () => glob("projects/**/lifecycle.csv"), listAbouts: () => glob("projects/**/about.md"), read }),
+          queuedProjects({ listAbouts: () => glob("projects/**/about.md"), read }),
         ]);
         const routed = gh === null ? {} : {
           main: gh.main ? { ...gh.main, owner: part.owners.main } : undefined,
           deploys: (gh.deploys ?? []).map((deploy) => ({ ...deploy, owner: part.owners.deploys })),
           prs: routePrs(gh.prs, part.owners),
         };
-        return { bots: part.bots, obligations: part.obligations, projects: projects.map((project) => ({ ...project, owner: part.owners.closer })), ...routed, sent: new Set(Object.keys(ledger)), github: gh !== null };
+        return { bots: part.bots, obligations: part.obligations, projects: projects.map((project) => ({ ...project, owner: part.owners.closer })), queue, closerSeat: part.owners.closer, ...routed, sent: new Set(Object.keys(ledger)), github: gh !== null };
       },
       send: async (mail) => {
         const answer = await callTool({ name: "write", arguments: { action: "mail", path: "inbox/mail/direct", args: { to: mail.to, kind: "ask", topic: mail.topic, text: mail.text, position: seat.seat } } }, store, session);

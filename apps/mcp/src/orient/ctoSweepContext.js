@@ -24,6 +24,7 @@ export const MAX_SHEETS = 100;
 /** How long the sheet reads may take before the run goes on without the rest. */
 export const SHEETS_BUDGET_MS = 15_000;
 const SHEET = /^projects\/[^\s/]+(?:\/[^\s/]+)?\/lifecycle\.csv$/;
+const ABOUT = /^projects\/[^\s/]+(?:\/[^\s/]+)?\/about\.md$/;
 
 const role = (id) => (typeof id === "string" && id !== "" ? `role:${id}` : null);
 
@@ -136,7 +137,33 @@ export async function verifiedLiveProjects({ listSheets, listAbouts, read, max =
     const fields = frontMatterFields(about);
     const status = String(fields.status ?? "");
     if (isFinished(status)) continue;
-    projects.push({ id: fields.id || folder, path: `${folder}/about.md`, status: status || "none", live: "verified" });
+    const projectOwner = String(fields.owner ?? "").trim().toLowerCase();
+    projects.push({ id: fields.id || folder, path: `${folder}/about.md`, status: status || "none", live: "verified", projectOwner: projectOwner || undefined });
   }
   return projects;
+}
+
+/**
+ * Unfinished builder projects, from their `about.md` front matter: `builder` and `assignee` as written. Bounded like
+ * `verifiedLiveProjects`. The decision core decides which of them are open to a builder (no holder).
+ */
+export async function queuedProjects({ listAbouts, read, max = MAX_SHEETS, budgetMs = SHEETS_BUDGET_MS, now = Date.now }) {
+  const started = now();
+  const out = [];
+  let paths = [];
+  try {
+    paths = String(await listAbouts()).split("\n").map((line) => line.trim().replace(/\s+\(\d+ bytes\)$/, "")).filter((path) => ABOUT.test(path)).slice(0, max);
+  } catch {
+    return out;
+  }
+  for (const path of paths) {
+    if (now() - started > budgetMs) break;
+    const about = await read(path).catch(() => null);
+    if (typeof about !== "string") continue;
+    const fields = frontMatterFields(about);
+    const builder = String(fields.builder ?? "").trim().toLowerCase();
+    if (builder === "") continue;
+    out.push({ id: fields.id || path.slice(0, -"/about.md".length), path, builder, assignee: String(fields.assignee ?? "").trim().toLowerCase(), status: String(fields.status ?? ""), hold: String(fields.hold ?? "").trim() });
+  }
+  return out;
 }
