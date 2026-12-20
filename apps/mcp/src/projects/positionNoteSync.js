@@ -12,6 +12,7 @@
  * - Pure prose edits that do not change any seat binding do not bump the chart version.
  * - Any validation error (e.g. mid-edit syntax issue) leaves the note save intact and skips the chart publish.
  */
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -31,7 +32,7 @@ export function orgAutopublishOn(env) {
 }
 
 function isOrganizationNotePath(path) {
-  return typeof path === "string" && path.startsWith("organization/") && path.endsWith(".md");
+  return typeof path === "string" && path.startsWith("organization/") && isNotePath(path);
 }
 
 function seatSignature(positions) {
