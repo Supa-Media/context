@@ -227,6 +227,17 @@ export function ranProblem(body, { repo = "", pr = "", paths = null } = {}) {
   return null;
 }
 
+/**
+ * True when a follow-up's only gap is the missing "Ran for real:" link and this is a local precheck (not CI). That
+ * link can only exist after the first push, so a local run warns instead of refusing the push; CI still refuses.
+ */
+export function ranPendingLocally(body, problem, { ci = false } = {}) {
+  const hasLine = String(body ?? "")
+    .split(/\r?\n/)
+    .some((text) => text.trim().replace(/^[-*]\s+/, "").replace(/\*\*/g, "").toLowerCase().startsWith(RAN_LINE.toLowerCase()));
+  return Boolean(problem) && !ci && !hasLine;
+}
+
 /** Null when the Actions run (GitHub's run object, or null if not found) ran this branch outside this guard's workflow. */
 export function runProblem(run, { headRef = "", ownWorkflow = "" } = {}) {
   if (!run) return "the run linked on the Ran for real line was not found";
@@ -373,6 +384,12 @@ function selfTest() {
     ["another kind needs no test", caseProblem("Follows: #7 (service-contract)", []) === null],
     ["none needs no test", caseProblem("Follows: none", []) === null],
     ["a follow-up with no run fails", typeof ranProblem("Follows: #7 (service-contract)") === "string"],
+    ["a follow-up with no run is pending, not refused, before the first push", ranPendingLocally("Follows: #7 (service-contract)", ranProblem("Follows: #7 (service-contract)"), { ci: false })],
+    ["CI still refuses a follow-up with no run", !ranPendingLocally("Follows: #7 (service-contract)", ranProblem("Follows: #7 (service-contract)"), { ci: true })],
+    ["a wrong run link is refused locally too", !ranPendingLocally(`${incomplete}\nRan for real: https://github.com/Supa-Media/tex/actions/runs/123`, "its run is in Supa-Media/tex", { ci: false })],
+    ["a main only line with no reason is refused locally too", !ranPendingLocally(`${incomplete}\nRan for real: main only`, ranProblem(`${incomplete}\nRan for real: main only`, { paths: ["scripts/a.mjs"] }), { ci: false })],
+    ["a Ran for real line with words and no link is refused locally too", !ranPendingLocally(`${incomplete}\nRan for real: yes, it worked on staging`, ranProblem(`${incomplete}\nRan for real: yes, it worked on staging`), { ci: false })],
+    ["no problem is never pending", !ranPendingLocally("Follows: none", null, { ci: false })],
     ["a follow-up with a test and no run still fails", typeof ranProblem(`${incomplete}\nMissed case tested: the test above`) === "string"],
     ["none needs no run", ranProblem("Follows: none") === null],
     ["a revert needs no run", ranProblem(`Reverts #8 (aaaaaaa).\n${incomplete}`) === null],
@@ -507,6 +524,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.exit(1);
     }
     const ran = ranProblem(TEX_PR_BODY, { repo: process.env.GITHUB_REPOSITORY ?? "", pr: process.env.PR ?? "", paths: BASE_SHA ? changesSince(BASE_SHA).map(({ path }) => path) : null });
+    if (ranPendingLocally(TEX_PR_BODY, ran, { ci: process.env.GITHUB_ACTIONS === "true" })) {
+      // The link can only exist after the first push; CLAUDE.md allows pushing the draft with only this pending.
+      console.log(`pr-follows: notice: ${ran}. Push the draft, run the fix, then add the "${RAN_LINE}" link; CI requires it.`);
+      console.log(`pr-follows: ${read.kind === "none" ? "follows none" : `follows ${read.prs.map((n) => `#${n}`).join(", ")} (${read.kind})`} (run pending).`);
+      process.exit(0);
+    }
     const link = ran ? null : ranLink(TEX_PR_BODY);
     const runIssue =
       link?.repo && process.env.GITHUB_ACTIONS === "true"
