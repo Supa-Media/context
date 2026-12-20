@@ -396,7 +396,9 @@ checked is not a guard.**
 - **Before every push, run `pnpm precheck`.** It runs the fast guards
   the app
   typecheck, and the architecture check, and runs the gateway, mobile and Convex test files the change
-  reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. It needs
+  reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
+  `Ran for real:` link can only exist after the first push, so precheck only notes it when the line is missing
+  (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
   `pnpm install` and stays within a couple of minutes.
 - **Pull request flow.**
   0. Every description has a `Follows:` line: `Follows: none`, or `Follows: #N (kind)` when it fixes what #N broke
