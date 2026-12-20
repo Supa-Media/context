@@ -15,6 +15,7 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
+import { ConvexError } from "convex/values";
 import { createRoot, type Root } from "react-dom/client";
 import { parseMail } from "@context/shared/src/mail.cjs";
 import { BotChatView, type BotChatViewModel } from "../features/botChat/BotChatView";
@@ -166,7 +167,8 @@ function memoryNotes(start: Record<string, string>) {
     read: async (path) => {
       calls.push(`read ${path}`);
       const text = notes.get(path);
-      if (text === undefined) throw new Error("not found");
+      // As the control plane answers a note that is not there.
+      if (text === undefined) throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
       return { text, etag: `v${versions.get(path)}` };
     },
     write: async (path, text, etag) => {
@@ -254,6 +256,49 @@ describe("useBotChat", () => {
     expect(store.calls).toContain(`create ${PATH}`);
     expect(store.notes.get(PATH)!.startsWith("# Mail with Helper Bot\n")).toBe(true);
     expect(out.view!.entries).toHaveLength(1);
+  });
+
+  test("a note the notes list lacks is still read: its messages show, and a send is saved with the version read", async () => {
+    const store = memoryNotes({ [PATH]: NOTE });
+    const out: { view: BotChatViewModel | null } = { view: null };
+    mount(createElement(Probe, { input: base(store.io, async () => ({ sender: "@demo", at: "2026-12-20T05:10:00.000Z", path: PATH }), false), out }));
+    await flush();
+    expect(store.calls).toContain("read " + PATH);
+    expect(out.view!.entries.length).toBeGreaterThan(0);
+    expect(JSON.stringify(out.view!.entries)).toContain("Green on main.");
+    await act(async () => out.view!.send("deploy now", null));
+    await flush();
+    expect(store.calls).toContain("write " + PATH + " v1");
+    expect(store.calls.some((call) => call.startsWith("create"))).toBe(false);
+    const events = parseMail(store.notes.get(PATH)!).events;
+    expect(events).toHaveLength(5);
+    expect(events[events.length - 1]).toMatchObject({ from: "@demo", text: "deploy now" });
+  });
+
+  test("a note the server says is not there is an empty chat, and a first message starts it", async () => {
+    const store = memoryNotes({});
+    const out: { view: BotChatViewModel | null } = { view: null };
+    mount(createElement(Probe, { input: base(store.io, async () => ({ sender: "@demo", at: "2026-12-20T05:10:00.000Z", path: PATH })), out }));
+    await flush();
+    expect(out.view!.phase).toBe("listed");
+    expect(out.view!.entries).toHaveLength(0);
+    await act(async () => out.view!.send("hello", null));
+    await flush();
+    expect(store.calls).toContain("create " + PATH);
+    expect(out.view!.entries).toHaveLength(1);
+  });
+
+  test("a read that fails for any other reason on send never starts a new note, even when the notes list lacks it", async () => {
+    const store = memoryNotes({ [PATH]: NOTE });
+    const failing: ChatNoteIO = { ...store.io, read: async () => { throw new TypeError("Network request failed"); } };
+    const out: { view: BotChatViewModel | null } = { view: null };
+    mount(createElement(Probe, { input: base(failing, async () => ({ sender: "@demo", at: "2026-12-20T05:10:00.000Z", path: PATH }), false), out }));
+    await flush();
+    await act(async () => out.view!.send("hello", null));
+    await flush();
+    expect(store.notes.get(PATH)).toBe(NOTE);
+    expect(store.calls.some((call) => call.startsWith("create") || call.startsWith("write"))).toBe(false);
+    expect(out.view!.pending?.failed).toBe(true);
   });
 
   test("a read that fails on an existing note is a failed send, never a new note over it", async () => {
