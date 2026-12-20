@@ -1,9 +1,9 @@
 /**
  * The CTO sweep's hourly run (SUPA-266 item 3), from the gateway's cron (`CTO_SWEEP_CRON`, `index.js` `scheduled`).
  *
- * The seat: `CONTEXT_CTO_SWEEP_SEAT` is `<workspaceId> <@owner> <bot> [<position>]`, the workspace, the person whose bot
- * holds the sweep's seat, that bot's mail name, and the seat (default `pos-3`). It is a Worker secret, not a `[vars]`
- * line, because this repository is public and names no account's ids. Unset, the run skips: staging and previews,
+ * The seat: `CONTEXT_CTO_SWEEP_SEAT` is `<workspace slug or id> <@owner> <bot> [<position>]`, the workspace, the person whose bot
+ * holds the sweep's seat, that bot's mail name, and the seat (default `pos-3`). It is a plain `[vars]` line of names (the slug
+ * is resolved to the workspace's id by the control plane when it mints the grant), not a secret (Linus, 2026-12-20). Unset, the run skips: staging and previews,
  * which inherit the cron, read nothing. Until the Interim CTO is live the seat's bot is Linus (Linus, 2026-12-20 9:05
  * PM PT); moving the seat is a change to that one value.
  *
