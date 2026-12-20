@@ -18,7 +18,7 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 
 const NOW = Date.parse("2026-12-17T23:00:00Z");
 
-const FOLDERS = [{ prefix: "organization", visibility: "team" }];
+const FOLDERS = [{ prefix: "organization", visibility: "team" }, { prefix: "areas", visibility: "team" }];
 
 function positionAboutMd({ id, pos, title, kind, actor, reportsTo = null, body = "" }) {
   return [
@@ -425,4 +425,25 @@ test("(SUPA-268) a bot's save republishes only as its person's admin assistant, 
   helper.actor = { ...helper.actor, helper: { helperId: "h-1", bot: "grok-bot" } };
   assert.equal((await syncPublishedChartOnPositionSave(helper, "organization/positions/cto/about.md")).synced, false);
   assert.equal(helper.getDecision().version, 11);
+});
+
+test("(SUPA-268) an area note in the workspace's areas folder outside organization/ republishes when it seats an area", async () => {
+  // The default areas folder is `areas/`, outside organization/ (as in the preview's Lumio workspace): a seat's areas
+  // come from `<areas>/<name>/about.md` naming the position, so a save or move there changes the chart too.
+  const seats = SEATS_268.map((s) => (s.id === "pos-3" ? { ...s, actor: "linus" } : s));
+  const notes = { ...NOTES_268, "areas/support/about.md": "---\nposition: cto\n---\n# Support\n" };
+  const store = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: seats });
+  assert.equal((await syncPublishedChartOnPositionSave(store, "areas/support/log.md")).synced, false);
+  assert.deepEqual(await syncPublishedChartOnPositionSave(store, "areas/support/about.md"), { synced: true, version: 12 });
+  assert.deepEqual(store.getDecision().record.mailSeats.find((s) => s.id === "pos-3").areas, ["support"]);
+  // A prose-only save of the same area note changes nothing.
+  assert.equal((await syncPublishedChartOnPositionSave(store, "areas/support/about.md")).synced, false);
+  // A move inside the areas folder counts like one in organization/.
+  store.setNote("areas/help/about.md", "---\nposition: cto\n---\n# Help\n");
+  const ok = { content: [{ type: "text", text: "moved" }] };
+  assert.deepEqual(await syncPublishedChartAfterOrganizationMove(store, ["areas/support", "areas/help"], ok), { synced: true, version: 13 });
+  // Flag off: only position notes count, as before SUPA-268.
+  const off = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: seats });
+  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
+  assert.equal((await syncPublishedChartOnPositionSave(off, "areas/support/about.md")).synced, false);
 });

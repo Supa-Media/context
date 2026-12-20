@@ -24,6 +24,7 @@ import { publishChart, readRecord } from "./authorityChart.js";
 import { orgCoreOn } from "./orgCore.js";
 import { organizationFiles } from "./organizationFiles.js";
 import { isPositionNotePath } from "./positionPaths.js";
+import { factJobs } from "../tree/facts.js";
 
 /**
  * `CONTEXT_ORG_AUTOPUBLISH` (SUPA-268): widens the trigger from position notes to any note under `organization/`
@@ -39,11 +40,30 @@ function isOrganizationNotePath(path) {
   return typeof path === "string" && path.startsWith("organization/") && isNotePath(path);
 }
 
-/** A moved or archived note or folder inside `organization/` (or the folder itself), at either end of the move. */
-function touchesOrganization(path) {
-  if (typeof path !== "string") return false;
+/**
+ * The workspace's areas folder: a seat's areas come from `<areas>/<name>/about.md` naming the position
+ * (`organizationFiles.js`). It is `organization/areas` in a workspace laid out that way, and `areas` by default,
+ * outside `organization/`, so it is watched in its own right.
+ */
+async function areasRootOf(store) {
+  const jobs = await factJobs(store).catch(() => null);
+  return jobs?.jobs?.areas ?? "areas";
+}
+
+function within(path, root) {
   const trimmed = path.replace(/^\/+|\/+$/g, "");
-  return trimmed === "organization" || trimmed.startsWith("organization/");
+  return trimmed === root || trimmed.startsWith(root + "/");
+}
+
+/** An area's own note, `<areas>/<name>/about.md`, the one note there that can seat an area. */
+function isAreaNotePath(path, areasRoot) {
+  return path.startsWith(areasRoot + "/") && path.endsWith("/about.md");
+}
+
+/** A moved or archived note or folder inside `organization/` or the areas folder, at either end of the move. */
+function touchesOrganization(path, areasRoot) {
+  if (typeof path !== "string") return false;
+  return within(path, "organization") || within(path, areasRoot);
 }
 
 /**
@@ -53,7 +73,8 @@ function touchesOrganization(path) {
  */
 export async function syncPublishedChartAfterOrganizationMove(store, paths, result) {
   if (result?.isError || !orgAutopublishOn(store?.env)) return { synced: false };
-  if (!(Array.isArray(paths) ? paths : []).some(touchesOrganization)) return { synced: false };
+  const areasRoot = await areasRootOf(store);
+  if (!(Array.isArray(paths) ? paths : []).some((path) => touchesOrganization(path, areasRoot))) return { synced: false };
   return republish(store).catch(() => ({ synced: false }));
 }
 
@@ -77,9 +98,17 @@ function seatSignature(positions) {
  * Never throws: returns `{ synced: true, version }` when republished, else `{ synced: false }`.
  */
 export async function syncPublishedChartOnPositionSave(store, path) {
-  const watched = isPositionNotePath(path) || (orgAutopublishOn(store?.env) && isOrganizationNotePath(path));
-  if (!watched) return { synced: false };
+  if (!(await watchesSave(store, path))) return { synced: false };
   return republish(store);
+}
+
+/** Whether a save at `path` can change the chart. The areas folder is asked for only for an owner's `about.md`. */
+async function watchesSave(store, path) {
+  if (isPositionNotePath(path)) return true;
+  if (!orgAutopublishOn(store?.env) || typeof path !== "string") return false;
+  if (isOrganizationNotePath(path)) return true;
+  if (!path.endsWith("/about.md") || store?.actor?.role !== "owner" || store.actor.helper) return false;
+  return isAreaNotePath(path, await areasRootOf(store));
 }
 
 async function republish(store) {
