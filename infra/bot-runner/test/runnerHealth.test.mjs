@@ -106,6 +106,12 @@ test("live timeout returns a same-run snapshot as stale and names the bounded st
   assert.equal(live.stale, true);
   assert.equal(live.error, "live_probe_timeout");
   assert.match(live.timedOutStep, /container\.exec live probe/);
+  // Never attach a previous run's snapshot to the timed-out run.
+  bot.data.set("liveSnapshot", { startedAt: startedAt - 1000, snapshot: { running: true, phase: "old run" } });
+  const noSameRunSnapshot = await bot.runner.live();
+  assert.equal(noSameRunSnapshot.phase, undefined);
+  assert.equal(noSameRunSnapshot.stale, undefined);
+  assert.equal(noSameRunSnapshot.error, "live_probe_timeout");
 });
 test("three containers that won't start: retried, not dropped, then failing and mailed once", async () => {
   const bot = fake({ start: () => ({ run: { model: "claude-sonnet-5-5", env: {} } }), containerStarts: false });
