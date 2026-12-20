@@ -390,6 +390,64 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       expect(await res.text()).toContain("<html>site</html>");
     });
 
+    const cleanEnv: Env = {
+      EXPO_ORIGIN: "https://context.expo.app",
+      CONVEX_ORIGIN: "https://convex.example",
+      CLEAN_URLS: "on",
+    };
+    const publishedAnswer = () =>
+      Response.json({ title: "Seyi", description: null, siteName: "Seyi", cardVersion: null });
+
+    it("asks again when the published-site check fails once, and serves the published site", async () => {
+      let asks = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          asks += 1;
+          if (asks === 1) throw new DOMException("The operation timed out", "TimeoutError");
+          return publishedAnswer();
+        }
+        return new Response("<html>site</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/seyi`), cleanEnv, ctx);
+      expect(asks).toBe(2);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<html>site</html>");
+    });
+
+    it("serves the app, not a 404, when the published-site check cannot be answered", async () => {
+      // Right after CLEAN_URLS went on (2026-12-19 23:25Z) a failed or slow check
+      // was read as "no site", and /seyi and /supa 404'd for about a minute.
+      let asks = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          asks += 1;
+          return new Response("upstream error", { status: 503 });
+        }
+        return new Response("<html>app</html>", { status: 200, headers: { "Content-Type": "text/html" } });
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/supa`), cleanEnv, ctx);
+      expect(asks).toBe(2);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("<html>app</html>");
+    });
+
+    it("still 404s an unpublished workspace whose check answered", async () => {
+      let asks = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (reqUrl === "https://convex.example/site/preview") {
+          asks += 1;
+          return Response.json({ title: null, description: null, siteName: null, cardVersion: null });
+        }
+        return new Response("expo shell", { status: 200 });
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/nobody-here`), cleanEnv, ctx);
+      expect(asks).toBe(1);
+      expect(res.status).toBe(404);
+    });
+
     it("returns 301 redirect for /console/%40supa?note=organization when CLEAN_URLS=on", async () => {
       const env: Env = {
         EXPO_ORIGIN: "https://context.expo.app",
