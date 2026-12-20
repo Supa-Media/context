@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ledgerKeys, ledgerNote, routePrs, scheduledCtoSweep, sweepSeatOf } from "../src/orient/ctoSweepRun.js";
+import { ledgerKeys, ledgerNote, routePrs, scheduledCtoSweep, seatHolder, sweepSeatOf } from "../src/orient/ctoSweepRun.js";
 
 const NOW = Date.parse("2026-12-20T07:07:00Z");
 const SEAT = "ws_fake_1 @owner cto-bot pos-3";
@@ -115,4 +115,43 @@ test("no grant: a named skip, and nothing read", async () => {
   deps.controlPlane.botRunGrant = async () => ({ grant: null });
   assert.deepEqual(await scheduledCtoSweep({ CONTEXT_CTO_SWEEP_SEAT: SEAT }, deps), { skipped: "no_grant" });
   assert.equal(calls.length, 0);
+});
+
+test("the seat's holder comes from the live office: a bot's handle, or null for a person or nobody", () => {
+  assert.equal(seatHolder(office, "pos-3"), "cto-bot");
+  assert.equal(seatHolder({ positions: [{ id: "pos-3", aliases: ["cto"], holder: { handle: "next-bot", kind: "bot" } }] }, "cto"), "next-bot");
+  assert.equal(seatHolder({ positions: [{ id: "pos-3", kind: "human", holder: { handle: "p1", kind: "human" } }] }, "pos-3"), null);
+  assert.equal(seatHolder({ positions: [{ id: "pos-3", holder: null }] }, "pos-3"), null);
+  assert.equal(seatHolder(null, "pos-3"), null);
+});
+
+test("a seat handed to another bot: the sweep ends the configured grant and mails as the holder", async () => {
+  const moved = { ...office, positions: [{ ...office.positions[0], holder: { handle: "next-bot", kind: "bot" } }, office.positions[1]] };
+  const { deps, calls, ended } = harness({ office: moved, github: { main: { state: "red", sha: "s1", run: "u" }, deploys: [], prs: [] } });
+  const cards = [];
+  deps.findCard = async (...args) => (cards.push(args), { path: `bots/owner/${cards.length === 1 ? "cto-bot" : "next-bot"}/about.md`, name: "Bot", owner: "@owner", mine: true });
+  const result = await scheduledCtoSweep({ CONTEXT_CTO_SWEEP_SEAT: SEAT }, deps);
+  const grants = calls.filter((c) => c.grant);
+  assert.deepEqual(grants.map((g) => g.where.bot), ["cto-bot", "next-bot"]);
+  assert.deepEqual(ended, ["ws_fake_1", "ws_fake_1"]);
+  assert.equal(result.sent, 2);
+  const saved = calls.find((c) => c.name === "write" && c.arguments.path?.endsWith("cto-sweep-sent.md"));
+  assert.equal(saved.arguments.path, "bots/owner/next-bot/cto-sweep-sent.md");
+});
+
+test("a seat nobody holds: the grant ends and nothing is sent", async () => {
+  const empty = { ...office, positions: [{ ...office.positions[0], holder: null }, office.positions[1]] };
+  const { deps, calls, ended } = harness({ office: empty });
+  assert.deepEqual(await scheduledCtoSweep({ CONTEXT_CTO_SWEEP_SEAT: SEAT }, deps), { skipped: "seat_unheld" });
+  assert.equal(calls.filter((c) => c.name === "write").length, 0);
+  assert.deepEqual(ended, ["ws_fake_1"]);
+});
+
+test("the holder's grant refused: a named skip and nothing sent", async () => {
+  const moved = { ...office, positions: [{ ...office.positions[0], holder: { handle: "next-bot", kind: "bot" } }, office.positions[1]] };
+  const { deps, calls } = harness({ office: moved });
+  const grant = deps.controlPlane.botRunGrant;
+  deps.controlPlane.botRunGrant = async (id, where) => (where.bot === "next-bot" ? { grant: null } : grant(id, where));
+  assert.deepEqual(await scheduledCtoSweep({ CONTEXT_CTO_SWEEP_SEAT: SEAT }, deps), { skipped: "holder_no_grant" });
+  assert.equal(calls.filter((c) => c.name === "write").length, 0);
 });
