@@ -159,7 +159,6 @@ test("watchdog: status and deliver re-arm a queue left without an alarm", async 
   await stale.runner.status();
   assert.ok(stale.alarm() > Date.now() - 1000);
 });
-
 test("stuck: mail waiting long past its window with no run is named, and mailed once", async () => {
   const bot = fake();
   await deliver(bot.runner);
@@ -172,7 +171,6 @@ test("stuck: mail waiting long past its window with no run is named, and mailed 
   await bot.settle();
   assert.equal(bot.alerts().length, 1);
 });
-
 test("an alert the gateway never answered is tried again on the next check", async () => {
   const bot = fake();
   const fetch = bot.runner.env.GATEWAY.fetch;
@@ -201,7 +199,6 @@ function pilot() {
   };
   return { ...bot, live, starts, container };
 }
-
 test("a fixed batch survives concurrent deliveries and a promotion advances the same alarm", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1"));
@@ -220,7 +217,6 @@ test("a fixed batch survives concurrent deliveries and a promotion advances the 
   assert.equal(items[0].urgency, "urgent");
   await bot.settle();
 });
-
 test("startup arrivals join the run once; live retries coalesce but new revisions signal", async () => {
   const bot = pilot();
   const original = bot.runner.gateway.bind(bot.runner);
@@ -238,7 +234,6 @@ test("startup arrivals join the run once; live retries coalesce but new revision
   assert.deepEqual(bot.data.get("queue"), []);
   await bot.settle();
 });
-
 test("an urgent signal during shutdown survives and bypasses the next batch", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1"));
@@ -253,7 +248,6 @@ test("an urgent signal during shutdown survives and bypasses the next batch", as
   assert.ok(bot.alarm() <= Date.now());
   await bot.settle();
 });
-
 test("a crashed pilot retries reconciliation with backoff and alerts after three retries", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1", true));
