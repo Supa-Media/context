@@ -29,7 +29,7 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotLookupsScope, MailCounts, UnreadDot, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import { BotFace, healthTone } from "./BotHelpers";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
@@ -50,6 +50,10 @@ import { environmentFolderOf, environmentsIn } from "./environments";
 import { EnvironmentsList } from "./EnvironmentsList";
 import type { EnvironmentNotes } from "./EnvironmentPanel";
 import { useLinkedEnvironment } from "./linkedEnvironment";
+import { BotChatScreen, type BotChatScreenProps } from "../../../../botChat/BotChatScreen";
+import { botMailNote } from "./bots";
+import { useChatLasts } from "../../../../botChat/useChatLasts";
+import { chatListOrder, lastLineWords, listTime, type ChatListItem } from "../../../../botChat/botChatModel";
 
 export interface BotsPageProps {
   root: string;
@@ -124,17 +128,31 @@ export function BotsPage(props: BotsPageProps) {
   const bots = useMemo(() => withHooks(botsOf(root, notes, me), hooked), [root, notes, me, hooked]);
   const conversations = useMemo(() => conversationsOf(root, notes, bots, me), [root, notes, bots, me]);
   const [selected, setSelectedBot] = useState<string | null>(null);
+  // A bot's chat (SUPA-267): a row opens it where the reader can write; its header opens the bot's panel.
+  const [chatting, setChatting] = useState<string | null>(null);
+  const chatOn = run !== undefined && me !== undefined && create !== undefined && canEdit;
   // An environment open in the side panel (null for a new one), from the Environments list or a bot's Environment row.
   const [envOpen, setEnvOpen] = useState<{ name: string | null; addSecret?: boolean } | null>(null);
   const setSelected = (slug: string | null) => {
-    if (slug !== null) setEnvOpen(null);
+    if (slug !== null) {
+      setEnvOpen(null);
+      setChatting(null);
+    }
     setSelectedBot(slug);
+  };
+  const openChat = (slug: string | null) => {
+    if (slug !== null) {
+      setEnvOpen(null);
+      setSelectedBot(null);
+    }
+    setChatting(slug);
   };
   const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
   const environments = useMemo(() => environmentsIn(envFolder, notes), [envFolder, notes]);
   const editEnvironment = (name: string | null) => {
     setSelectedBot(null);
+    setChatting(null);
     setAddPanel(false);
     setEnvOpen({ name });
   };
@@ -162,6 +180,8 @@ export function BotsPage(props: BotsPageProps) {
   // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
   const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
   const threads = useThreads(threadPaths, read);
+  // The reader's newest line with each bot, for the chat list: only their own notes that exist, read once per list.
+  const lasts = useChatLasts(chatOn ? bots : [], me, notes, read);
 
   // A secret link (`bot_run` secret-link, `?environment=web-app`): that environment opens once, on its Add secret form.
   // A name the page doesn't hold leaves the page as it is.
@@ -218,16 +238,30 @@ export function BotsPage(props: BotsPageProps) {
     envOpen === null || run === undefined || listOnly !== undefined
       ? null
       : { name: envOpen.name, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
+  const chatBot = chatOn && listOnly === undefined && chatting !== null ? bots.find((each) => each.slug === chatting) : undefined;
+  let chatProps: BotChatScreenProps | null = null;
+  if (chatBot !== undefined && run !== undefined && me !== undefined && create !== undefined) {
+    const path = botMailNote(chatBot, me);
+    const slug = chatBot.slug;
+    chatProps = {
+      bot: chatBot, me, path, exists: notes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
+      ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
+      ...(onPanel === undefined ? { onBack: () => setChatting(null) } : {}),
+      onOpenPanel: () => setSelected(slug),
+    };
+  }
   const panel =
     envProps !== null
       ? { env: envProps }
       : addProps !== null && listOnly === undefined
       ? { add: addProps }
+      : chatProps !== null
+      ? { chat: chatProps }
       : bot === undefined
       ? null
       : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(back === undefined ? {} : { back }), onClose: () => (listOnly === undefined ? setSelected(null) : open(botsFolder(root))) };
   useEffect(() => slot.set(panel));
-  const panelOpen = (bot !== undefined || addProps !== null || envProps !== null) && onPanel !== undefined && listOnly === undefined;
+  const panelOpen = (bot !== undefined || addProps !== null || envProps !== null || chatProps !== null) && onPanel !== undefined && listOnly === undefined;
   useEffect(() => {
     onPanel?.(panelOpen ? (width: number) => <PanelSlotView slot={slot} width={width} /> : null);
   }, [onPanel, panelOpen, slot]);
@@ -237,6 +271,9 @@ export function BotsPage(props: BotsPageProps) {
     if (onPanel === undefined) return <AnyEnvironmentPanel {...envProps} width={inPlace} />;
   } else if (panel !== null && "add" in panel) {
     if (onPanel === undefined) return <AddBotPanel {...(addProps as Omit<AddBotPanelProps, "width">)} width={inPlace} />;
+  } else if (panel !== null && "chat" in panel) {
+    // On a phone the chat is the page, pushed with its back chevron (chat-ui-spec section 1).
+    if (onPanel === undefined && chatProps !== null) return <View style={styles.chatPage}><BotChatScreen {...chatProps} /></View>;
   } else if (panel !== null && !("env" in panel) && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={inPlace} />;
   if (listOnly !== undefined) {
     return (
@@ -247,7 +284,10 @@ export function BotsPage(props: BotsPageProps) {
   }
 
   const groups = new Map<string, Bot[]>();
-  for (const each of ownersBots.length > 0 ? ownersBots : bots) {
+  // With chat on, each group is ordered by its newest message with the reader, then by name (chat-ui-spec section 1).
+  const listed = ownersBots.length > 0 ? ownersBots : bots;
+  const ordered = chatOn ? chatListOrder(listed.map((each) => ({ ...chatItemOf(each, lasts), bot: each }))).map((item) => item.bot) : listed;
+  for (const each of ordered) {
     const key = each.mine ? "mine" : each.whose || "nobody";
     groups.set(key, [...(groups.get(key) ?? []), each]);
   }
@@ -271,7 +311,7 @@ export function BotsPage(props: BotsPageProps) {
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && each.slug === selected} onPress={() => { setAddPanel(false); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting)} onPress={() => { setAddPanel(false); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
         </View>
       ))}
@@ -321,7 +361,12 @@ export function capWords(bot: Bot): string {
   return capped.length === 1 ? `${total}% of its week here` : `${total}% of its week over ${capped.length} areas`;
 }
 
-function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: Bot; io: BotRunIO | undefined; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
+/** A bot as a chat-list row: its newest line with the reader, from `useChatLasts`. */
+function chatItemOf(bot: Bot, lasts: ReadonlyMap<string, ChatListItem["last"]>): ChatListItem {
+  return { slug: bot.slug, name: bot.shown, last: lasts.get(bot.slug) ?? null, unread: 0 };
+}
+
+function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { bot: Bot; io: BotRunIO | undefined; face: Face; selected: boolean; compact: boolean; helpers: string | null; last: ChatListItem | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   // The runner's own check, read only for the reader's own Cloudflare bots (`io` is undefined for the rest).
   const runner = useBotRun(io, bot.slug);
@@ -342,8 +387,8 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
         <Text variant="tree" numberOfLines={1} style={styles.name}>
           {bot.shown}
         </Text>
-        <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-          {`${botLabel(bot.card.bot) || "Bot"} · ${where}`}
+        <Text variant="treeMeta" numberOfLines={1} style={styles.muted} testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>
+          {(last === null ? null : lastLineWords(last)) ?? `${botLabel(bot.card.bot) || "Bot"} · ${where}`}
         </Text>
         {/* "Needs you · Mail waiting 40 min": the runner's check in a few words; its fix is in the bot's panel. It waits on
             its person, so it is the amber underline, as in the bot's panel (RunHealthLine), never the red box (guide 2). */}
@@ -363,13 +408,25 @@ function BotRow({ bot, io, face, selected, compact, helpers, onPress }: { bot: B
       {/* Its health, for everyone who sees the list, its person or not (Dev, 2026-11-27); its caps under it, where
           there is room (a phone leaves them to the bot's Works in tab). */}
       <View style={styles.side}>
+        {last?.last ? (
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID={`areas-bot-time-${bot.name}`}>
+            {listTime(last.last.at, new Date())}
+          </Text>
+        ) : null}
+        {runner.status?.on === true && runner.status.run.state === "running" ? (
+          <StatusWords tone="ok" variant="treeMeta" testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
+        ) : null}
         {health === undefined ? null : (
           <StatusWords tone={healthTone(health.tone)} variant="treeMeta" accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>
             {health.word}
           </StatusWords>
         )}
         {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
-        <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
+        {last === null ? (
+          <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
+        ) : (
+          <UnreadDot mail={mail} testID={`areas-bot-mail-${bot.name}`} />
+        )}
         {compact ? null : (
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
             {capWords(bot)}
@@ -394,4 +451,5 @@ const makeStyles = (colors: Colors) =>
     addRow: { minHeight: 40, marginTop: space.x1 },
     addWord: { color: colors.noteLink },
     needs: { color: colors.text2, marginTop: 2 },
+    chatPage: { flex: 1, minHeight: 480 },
   });

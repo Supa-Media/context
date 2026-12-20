@@ -111,6 +111,8 @@ export function TexChatComposer({
   onStop,
   onTyping,
   dictationEngine,
+  placeholder = "Ask Tex, or tell it what to do",
+  attach = true,
 }: {
   sending: boolean;
   disabled: boolean;
@@ -127,6 +129,10 @@ export function TexChatComposer({
   onTyping?: () => void;
   /** Injected by tests. Defaults to this surface's speech engine. */
   dictationEngine?: DictationEngine;
+  /** The box's empty words: Tex's own by default, "Message {Bot}" in a bot's chat. */
+  placeholder?: string;
+  /** False hides the paperclip: a bot's chat carries words only in v1 (SUPA-267 chat-ui-spec 3). */
+  attach?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont(pointerType.lede);
@@ -311,7 +317,7 @@ export function TexChatComposer({
       ) : null}
 
       <View style={[styles.box, attached && styles.boxAttached]}>
-        {editing ? null : (
+        {editing || !attach ? null : (
           <Pressable
             ref={attachRef}
             onPress={() => chooseFiles(addPicked)}
@@ -333,7 +339,7 @@ export function TexChatComposer({
             if (dictation.error !== null) dictation.dismiss();
             if (next.trim() !== "") onTyping?.();
           }}
-          placeholder="Ask Tex, or tell it what to do"
+          placeholder={placeholder}
           placeholderTextColor={colors.muted}
           multiline
           numberOfLines={1}

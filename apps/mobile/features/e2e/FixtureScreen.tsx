@@ -51,6 +51,7 @@ import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
+import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
 import { RailFrameFixture } from "./RailFrameFixture";
@@ -70,6 +71,8 @@ import { VaultPanelFixture } from "./VaultPanelFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. */
+  state?: string | string[];
   /**
    * `screen=collaboration`: which note. `screen=resume&surface=menu`: `0` draws
    * the console with no meeting note open. No `screen`: the console opened on
@@ -223,6 +226,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
+  // A person's chat with a bot (SUPA-267), one state per URL, on invented data. See its own header.
+  if (first(params.screen) === "bot-chat") return <BotChatFixture state={first(params.state) ?? "chat"} />;
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
   // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
   if (first(params.screen) === "phone-check") {
