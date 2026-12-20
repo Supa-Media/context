@@ -239,18 +239,17 @@ export function BotsPage(props: BotsPageProps) {
       ? null
       : { name: envOpen.name, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
   const chatBot = chatOn && listOnly === undefined && chatting !== null ? bots.find((each) => each.slug === chatting) : undefined;
-  const chatProps: BotChatScreenProps | null =
-    chatBot === undefined || run === undefined || me === undefined || create === undefined
-      ? null
-      : (() => {
-          const path = botMailNote(chatBot, me);
-          return {
-            bot: chatBot, me, path, exists: notes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
-            ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
-            ...(onPanel === undefined ? { onBack: () => setChatting(null) } : {}),
-            onOpenPanel: () => setSelected(chatBot.slug),
-          };
-        })();
+  let chatProps: BotChatScreenProps | null = null;
+  if (chatBot !== undefined && run !== undefined && me !== undefined && create !== undefined) {
+    const path = botMailNote(chatBot, me);
+    const slug = chatBot.slug;
+    chatProps = {
+      bot: chatBot, me, path, exists: notes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
+      ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
+      ...(onPanel === undefined ? { onBack: () => setChatting(null) } : {}),
+      onOpenPanel: () => setSelected(slug),
+    };
+  }
   const panel =
     envProps !== null
       ? { env: envProps }
@@ -274,7 +273,7 @@ export function BotsPage(props: BotsPageProps) {
     if (onPanel === undefined) return <AddBotPanel {...(addProps as Omit<AddBotPanelProps, "width">)} width={inPlace} />;
   } else if (panel !== null && "chat" in panel) {
     // On a phone the chat is the page, pushed with its back chevron (chat-ui-spec section 1).
-    if (onPanel === undefined) return <View style={styles.chatPage}><BotChatScreen {...panel.chat} /></View>;
+    if (onPanel === undefined && chatProps !== null) return <View style={styles.chatPage}><BotChatScreen {...chatProps} /></View>;
   } else if (panel !== null && !("env" in panel) && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={inPlace} />;
   if (listOnly !== undefined) {
     return (

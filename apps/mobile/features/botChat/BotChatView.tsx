@@ -18,7 +18,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
-import { radii, space, texChatType } from "../design/tokens";
+import { motion, radii, space, texChatType } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { useReducedMotion } from "../design/useReducedMotion";
 import { dayLabels } from "../tex/chat/appChatDays";
@@ -88,7 +88,6 @@ export function BotChatView({
   const pendingRow: AppChatRow | null =
     view.pending === null ? null : { id: "pending", who: "me", kind: "text", text: view.pending.text, at: view.pending.at };
   const entries: BotChatEntry[] = pendingRow === null ? [...view.entries] : [...view.entries, { kind: "row", row: pendingRow, from: "me" }];
-  const rows = entries.flatMap((entry) => (entry.kind === "row" ? [entry.row] : []));
   const days = dayLabels(
     entries.map((entry) => ({ entry, at: entry.kind === "row" ? entry.row.at : entry.at })),
     new Date(now),
@@ -297,8 +296,8 @@ function Working({ name, styles, colors }: { name: string; styles: Styles; color
       Animated.loop(
         Animated.sequence([
           Animated.delay(index * 150),
-          Animated.timing(value, { toValue: 1, duration: 300, useNativeDriver: false }),
-          Animated.timing(value, { toValue: 0.3, duration: 300, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 1, duration: motion.layoutMs, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 0.3, duration: motion.layoutMs, useNativeDriver: false }),
         ]),
       ),
     );
@@ -362,7 +361,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x3,
       paddingVertical: space.x2,
       borderRadius: radii.tile,
-      borderBottomLeftRadius: 4,
+      borderBottomLeftRadius: radii.xs,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface2,

@@ -71,6 +71,8 @@ import { VaultPanelFixture } from "./VaultPanelFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
+  /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. */
+  state?: string | string[];
   /**
    * `screen=collaboration`: which note. `screen=resume&surface=menu`: `0` draws
    * the console with no meeting note open. No `screen`: the console opened on
