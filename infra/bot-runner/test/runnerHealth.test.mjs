@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
-
 const STUB = "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }";
 const HOOKS = `export async function resolve(specifier, context, next) {
   if (specifier === "cloudflare:workers") return { url: "data:text/javascript," + encodeURIComponent(${JSON.stringify(STUB)}), shortCircuit: true };
@@ -16,9 +15,7 @@ register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 const { BotRunner } = await import("../src/runner.js");
 const { BATCH_MS } = await import("../src/ledger.js");
 const { STUCK_GRACE_MS } = await import("../src/health.js");
-
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
-
 function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {}) {
   const data = new Map();
   let alarm = null;
@@ -77,9 +74,7 @@ function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {
     },
   };
 }
-
 const deliver = (runner, extra = {}) => runner.deliver({ ...WHO, item: { type: "routine", note: "areas/finance/routines/weekly.md" }, urgent: false, ...extra });
-
 test("a run with no key: the bot reads as needing a sign-in, and its person is mailed once today", async () => {
   const bot = fake();
   await deliver(bot.runner);
@@ -91,7 +86,6 @@ test("a run with no key: the bot reads as needing a sign-in, and its person is m
   assert.equal(bot.alerts().length, 1);
   assert.deepEqual(Object.keys(bot.alerts()[0].body).sort(), ["bot", "botName", "owner", "why", "words", "workspaceId"]);
   assert.equal(bot.alerts()[0].body.why, "no sign-in");
-
   // The same problem again, the same day: no second mail.
   await deliver(bot.runner);
   await bot.runner.alarm();
@@ -99,7 +93,26 @@ test("a run with no key: the bot reads as needing a sign-in, and its person is m
   await bot.settle();
   assert.equal(bot.alerts().length, 1);
 });
-
+test("live timeout returns a same-run snapshot as stale and names the bounded step", async () => {
+  const bot = fake();
+  const startedAt = Date.now() - 5000;
+  bot.container.running = true;
+  bot.data.set("state", "running");
+  bot.data.set("run", { startedAt, harness: "claude-code", model: "test" });
+  bot.data.set("liveSnapshot", { startedAt, snapshot: { running: true, phase: "executing", elapsedMs: 5000, helpers: { running: 2 } } });
+  const live = await bot.runner.live();
+  assert.equal(live.phase, "executing");
+  assert.deepEqual(live.helpers, { running: 2 });
+  assert.equal(live.stale, true);
+  assert.equal(live.error, "live_probe_timeout");
+  assert.match(live.timedOutStep, /container\.exec live probe/);
+  // Never attach a previous run's snapshot to the timed-out run.
+  bot.data.set("liveSnapshot", { startedAt: startedAt - 1000, snapshot: { running: true, phase: "old run" } });
+  const noSameRunSnapshot = await bot.runner.live();
+  assert.equal(noSameRunSnapshot.phase, undefined);
+  assert.equal(noSameRunSnapshot.stale, undefined);
+  assert.equal(noSameRunSnapshot.error, "live_probe_timeout");
+});
 test("three containers that won't start: retried, not dropped, then failing and mailed once", async () => {
   const bot = fake({ start: () => ({ run: { model: "claude-sonnet-5-5", env: {} } }), containerStarts: false });
   await deliver(bot.runner);
@@ -117,7 +130,6 @@ test("three containers that won't start: retried, not dropped, then failing and 
   await bot.settle();
   assert.equal(bot.alerts().length, 1, "a fourth failure the same day mails nothing new");
 });
-
 test("the gateway unreachable: the queue is kept and retried, never dropped", async () => {
   const bot = fake({ start: () => null });
   await deliver(bot.runner);
@@ -126,14 +138,12 @@ test("the gateway unreachable: the queue is kept and retried, never dropped", as
   assert.equal(await bot.data.get("state"), "waiting");
   assert.ok(bot.alarm() > Date.now());
 });
-
 test("watchdog: status and deliver re-arm a queue left without an alarm", async () => {
   const bot = fake();
   await deliver(bot.runner);
   bot.setAlarm(null);
   await bot.runner.status();
   assert.ok(bot.alarm() !== null && bot.alarm() <= Date.now(), "status armed it now");
-
   // A run whose poll alarm was lost is polled again when mail comes.
   const running = fake();
   await running.data.set("state", "running");
@@ -142,7 +152,6 @@ test("watchdog: status and deliver re-arm a queue left without an alarm", async 
   running.runner.ctx.container.exec = async () => ({ exitCode: Promise.resolve(1) });
   await deliver(running.runner);
   assert.ok(running.alarm() !== null, "the run is polled again");
-
   // An alarm long past never ran: armed again.
   const stale = fake();
   await deliver(stale.runner);
@@ -150,7 +159,6 @@ test("watchdog: status and deliver re-arm a queue left without an alarm", async 
   await stale.runner.status();
   assert.ok(stale.alarm() > Date.now() - 1000);
 });
-
 test("stuck: mail waiting long past its window with no run is named, and mailed once", async () => {
   const bot = fake();
   await deliver(bot.runner);
@@ -163,7 +171,6 @@ test("stuck: mail waiting long past its window with no run is named, and mailed 
   await bot.settle();
   assert.equal(bot.alerts().length, 1);
 });
-
 test("an alert the gateway never answered is tried again on the next check", async () => {
   const bot = fake();
   const fetch = bot.runner.env.GATEWAY.fetch;
@@ -192,7 +199,6 @@ function pilot() {
   };
   return { ...bot, live, starts, container };
 }
-
 test("a fixed batch survives concurrent deliveries and a promotion advances the same alarm", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1"));
@@ -211,7 +217,6 @@ test("a fixed batch survives concurrent deliveries and a promotion advances the 
   assert.equal(items[0].urgency, "urgent");
   await bot.settle();
 });
-
 test("startup arrivals join the run once; live retries coalesce but new revisions signal", async () => {
   const bot = pilot();
   const original = bot.runner.gateway.bind(bot.runner);
@@ -229,7 +234,6 @@ test("startup arrivals join the run once; live retries coalesce but new revision
   assert.deepEqual(bot.data.get("queue"), []);
   await bot.settle();
 });
-
 test("an urgent signal during shutdown survives and bypasses the next batch", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1"));
@@ -244,7 +248,6 @@ test("an urgent signal during shutdown survives and bypasses the next batch", as
   assert.ok(bot.alarm() <= Date.now());
   await bot.settle();
 });
-
 test("a crashed pilot retries reconciliation with backoff and alerts after three retries", async () => {
   const bot = pilot();
   await deliver(bot.runner, task("1", true));

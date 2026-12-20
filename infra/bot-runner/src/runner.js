@@ -179,9 +179,15 @@ export class BotRunner extends DurableObject {
     const now = Date.now();
     try {
       const out = await within(this.ctx.container.exec(liveCommand(run?.harness), { stderr: "ignore" }).then((p) => p.output()), LIVE_MS, "live");
-      return parseLive(decode(out.stdout), { state, run, queueLength, now: Date.now() });
+      const snapshot = parseLive(decode(out.stdout), { state, run, queueLength, now: Date.now() });
+      if (!snapshot.error) await this.storage.put("liveSnapshot", { startedAt: run?.startedAt ?? null, snapshot });
+      return snapshot;
     } catch {
       const startedAt = Number.isFinite(run?.startedAt) ? run.startedAt : null;
+      const previous = await this.read("liveSnapshot");
+      if (previous?.snapshot && previous.startedAt === startedAt) {
+        return { ...previous.snapshot, state, queueLength, stale: true, error: "live_probe_timeout", timedOutStep: "container.exec live probe (10s bound)" };
+      }
       return {
         running: true,
         state,
@@ -191,6 +197,7 @@ export class BotRunner extends DurableObject {
         elapsedMs: startedAt !== null ? Math.max(0, now - startedAt) : null,
         queueLength,
         error: "live_probe_timeout",
+        timedOutStep: "container.exec live probe (10s bound)",
       };
     }
   }

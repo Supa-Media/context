@@ -79,4 +79,6 @@ test("the orchestrator is told how to pick a class", () => {
   const prompt = promptOf({ botName: "Worker", bot: "worker", cardPath: "bots/worker/about.md", unified: true });
   assert.match(prompt, /dispatch CLASS KEY/);
   assert.match(prompt, /smallest class/);
+  assert.match(prompt, /when your authority to act depends on who holds a position/);
+  assert.doesNotMatch(prompt, /For mail with a position ID/);
 });
