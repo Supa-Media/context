@@ -111,8 +111,8 @@ test("queue eligibility: unassigned, or handed to the builder seat from another 
     [{ id: "H", builder: "", assignee: "" }, null],
     [{ id: "I", builder: "workhorse", assignee: "", status: "finished" }, null],
     [{ id: "J", builder: "workhorse", assignee: "", status: "on hold" }, null],
-    [{ id: "K", builder: "workhorse", assignee: "", status: "blocked on Seyi" }, null],
-    [{ id: "L", builder: "workhorse", assignee: "", hold: "Seyi said hold" }, null],
+    [{ id: "K", builder: "workhorse", assignee: "", status: "blocked on Ada" }, null],
+    [{ id: "L", builder: "workhorse", assignee: "", hold: "Ada said hold" }, null],
     [{ builder: "workhorse", assignee: "" }, null],
   ];
   for (const [project, want] of cases) assert.equal(queueEligible(project), want, JSON.stringify(project));

@@ -8,7 +8,7 @@ import { liveDone, officeSnapshot, positionsUnder, queuedProjects, sheetPathsOf,
 test("queuedProjects reads builder and assignee from about.md front matter, only for projects with a builder", async () => {
   const notes = {
     "projects/a/about.md": "---\nid: SUPA-1\nbuilder: forge\nassignee:\nstatus: in progress\n---\n# A",
-    "projects/b/about.md": "---\nid: SUPA-2\nbuilder: workhorse\nassignee: workhorse\nstatus: waiting\nhold: Seyi\n---\n# B",
+    "projects/b/about.md": "---\nid: SUPA-2\nbuilder: workhorse\nassignee: workhorse\nstatus: waiting\nhold: Ada\n---\n# B",
     "projects/c/about.md": "---\nid: SUPA-3\nstatus: waiting\n---\n# C",
     "projects/d/notes.md": "---\nbuilder: forge\n---",
   };
@@ -16,7 +16,7 @@ test("queuedProjects reads builder and assignee from about.md front matter, only
     listAbouts: async () => Object.keys(notes).join("\n"),
     read: async (path) => notes[path] ?? null,
   });
-  assert.deepEqual(queue.map((q) => [q.id, q.path, q.builder, q.assignee, q.hold]), [["SUPA-1", "projects/a/about.md", "forge", "", ""], ["SUPA-2", "projects/b/about.md", "workhorse", "workhorse", "Seyi"]]);
+  assert.deepEqual(queue.map((q) => [q.id, q.path, q.builder, q.assignee, q.hold]), [["SUPA-1", "projects/a/about.md", "forge", "", ""], ["SUPA-2", "projects/b/about.md", "workhorse", "workhorse", "Ada"]]);
 });
 
 test("queuedProjects is bounded by max", async () => {
