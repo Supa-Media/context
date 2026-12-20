@@ -59,7 +59,9 @@ test("a box above standard-1 says Larger than default in text, on the size's lin
   expect(strip(one("bot-run-box-larger", container).textContent).trim()).toBe("Larger than default");
   const line = strip(one("bot-run-value-box", container).textContent);
   expect(line.split(/\n/)[0]).toMatch(/^Standard-2 · Larger than default/);
-  expect(line).toContain("6 GiB memory");
-  expect(line).toContain("$0.13 per running hour");
+  // Each item keeps its words together (no-break spaces), so a wrapped line never leaves "10" above "helpers".
+  expect(line).toContain("6\u00a0GiB\u00a0memory");
+  expect(line).toContain("$0.13\u00a0per\u00a0running\u00a0hour");
+  expect(line.replace(/\u00a0/g, " ")).toContain("6 GiB memory");
   expect(all("bot-run-value-box", container)).toHaveLength(1);
 });

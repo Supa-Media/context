@@ -174,6 +174,8 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   );
 }
 
+const NBSP = "\u00a0";
+
 /**
  * The box a run starts on and what it costs (SUPA-241; projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, the
  * cost per running hour and the helper count, from the table and flag the runner reads. One Text, so a screen reader
@@ -189,7 +191,8 @@ function BoxLine({ run, compact, scaling }: { run: RunSettings; compact: boolean
       {size}
       {larger ? " · " : null}
       {larger ? <Text variant="tree" style={styles.badge} testID="bot-run-box-larger">Larger than default</Text> : null}
-      {rest.map((part) => (compact ? "\n" : " · ") + part).join("")}
+      {/* No-break spaces inside each item, so a wrapped line breaks only between items, never "10 / helpers". */}
+      {rest.map((part) => (compact ? "\n" : " · ") + part.replace(/ /g, NBSP)).join("")}
     </Text>
   );
 }

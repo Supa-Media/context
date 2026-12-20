@@ -322,14 +322,14 @@ describe("the panel", () => {
   test("Box reads today's box, its cost per running hour and the helper limit, above Helper limit, and opens nothing (SUPA-241)", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, helper_limit: "1" } });
     const box = one("bot-run-value-box", container);
-    expect(strip(box.textContent).split(/ · |\n/)).toEqual(["Standard-1", "4 GiB memory", "0.5 vCPU", "$0.07 per running hour", "1 helper"]);
+    expect(strip(box.textContent).split(/ · |\n/).map((item) => item.replace(/\u00a0/g, " "))).toEqual(["Standard-1", "4 GiB memory", "0.5 vCPU", "$0.07 per running hour", "1 helper"]);
     // The flag is off, so no badge; the row is read-only for its owner too.
     expect(all("bot-run-box-larger", container)).toHaveLength(0);
     expect(one("bot-run-row-box", container).getAttribute("role")).not.toBe("button");
     const rows = [...container.querySelectorAll('[data-testid^="bot-run-row-"]')].map((row) => row.getAttribute("data-testid"));
     expect(rows.indexOf("bot-run-row-box")).toBe(rows.indexOf("bot-run-row-helpers") - 1);
     const theirs = await panel({ run: fakeIO(status("idle", 0)), me: "@tess" });
-    expect(strip(one("bot-run-value-box", theirs.container).textContent)).toMatch(/6 helpers$/);
+    expect(strip(one("bot-run-value-box", theirs.container).textContent)).toMatch(/6\u00a0helpers$/);
     const local = await panel({ run: fakeIO(status("idle", 0)), props: { ...CARD, runs_on: "self-hosted" } });
     expect(all("bot-run-row-box", local.container)).toHaveLength(0);
   });
