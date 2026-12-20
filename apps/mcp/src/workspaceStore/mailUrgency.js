@@ -80,6 +80,7 @@ function initWakes(sql) {
   if (wakesMade.has(sql)) return;
   sql.exec("CREATE TABLE IF NOT EXISTS ws_mail_human_wakes (recipient TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_recipient ON ws_mail_human_wakes(recipient, at)");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_at ON ws_mail_human_wakes(at)");
   wakesMade.add(sql);
 }
 
