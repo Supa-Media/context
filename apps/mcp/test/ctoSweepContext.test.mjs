@@ -3,7 +3,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { liveDone, officeSnapshot, positionsUnder, sheetPathsOf, verifiedLiveProjects } from "../src/orient/ctoSweepContext.js";
+import { liveDone, officeSnapshot, positionsUnder, queuedProjects, sheetPathsOf, verifiedLiveProjects } from "../src/orient/ctoSweepContext.js";
+
+test("queuedProjects reads builder and assignee from about.md front matter, only for projects with a builder", async () => {
+  const notes = {
+    "projects/a/about.md": "---\nid: SUPA-1\nbuilder: forge\nassignee:\nstatus: in progress\n---\n# A",
+    "projects/b/about.md": "---\nid: SUPA-2\nbuilder: workhorse\nassignee: workhorse\nstatus: waiting\nhold: Seyi\n---\n# B",
+    "projects/c/about.md": "---\nid: SUPA-3\nstatus: waiting\n---\n# C",
+    "projects/d/notes.md": "---\nbuilder: forge\n---",
+  };
+  const queue = await queuedProjects({
+    listAbouts: async () => Object.keys(notes).join("\n"),
+    read: async (path) => notes[path] ?? null,
+  });
+  assert.deepEqual(queue.map((q) => [q.id, q.path, q.builder, q.assignee, q.hold]), [["SUPA-1", "projects/a/about.md", "forge", "", ""], ["SUPA-2", "projects/b/about.md", "workhorse", "workhorse", "Seyi"]]);
+});
+
+test("queuedProjects is bounded by max", async () => {
+  const notes = Object.fromEntries(["a", "b", "c"].map((p) => [`projects/${p}/about.md`, `---\nbuilder: forge\n---`]));
+  const queue = await queuedProjects({ listAbouts: async () => Object.keys(notes).join("\n"), read: async (path) => notes[path], max: 2 });
+  assert.equal(queue.length, 2);
+});
 
 const positions = [
   { id: "pos-3", parent: "pos-1", areas: ["devops/Architecture"], holder: { handle: "cto-bot" } },
