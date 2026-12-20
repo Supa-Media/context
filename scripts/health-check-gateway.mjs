@@ -240,8 +240,8 @@ async function runProbe(origin, spec) {
     const response = await fetch(url, {
       method: spec.method,
       headers: spec.body
-        ? { "Content-Type": "application/json", Accept: "application/json" }
-        : { Accept: "application/json" },
+        ? { "Content-Type": "application/json", Accept: "application/json", "x-context-health-check": "1" }
+        : { Accept: "application/json", "x-context-health-check": "1" },
       body: spec.body,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

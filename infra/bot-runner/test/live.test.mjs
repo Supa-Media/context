@@ -24,6 +24,11 @@ test("scrubLive: redacts bearer tokens, api keys, auth headers and url credentia
   assert.match(clean, /[REDACTED]/);
 });
 
+test("parseLive: filters Claude's missing .claude.json cleanup warning from stderr", () => {
+  const parsed = parseLive(JSON.stringify({ errTail: "Warning: could not read ~/.claude.json: ENOENT: no such file or directory\nreal failure" }));
+  assert.equal(parsed.errTail, "real failure");
+});
+
 test("parseProbe: parses probe line emitted by pollCommand(true)", () => {
   const cmd = pollCommand(true);
   assert.equal(cmd[0], "bash");

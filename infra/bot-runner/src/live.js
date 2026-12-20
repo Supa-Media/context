@@ -35,6 +35,13 @@ export function scrubLive(text, max = 4096) {
   return s;
 }
 
+/** Drop only Claude's expected ENOENT warning for the intentionally removed user config file. */
+function liveErrorTail(text) {
+  return String(text ?? "").split(/\r?\n/)
+    .filter((line) => !(/^Warning:\s/i.test(line) && /(?:~\/|\/root\/|\/home\/[^/]+\/)\.claude\.json\b/.test(line) && /\b(?:ENOENT|no such file or directory)\b/i.test(line)))
+    .join("\n");
+}
+
 /**
  * Self-contained node script executed inside the container to inspect the active run's
  * phase, log byte counts/mtimes, recent stream events, stderr/setup tails, helper stats,
@@ -140,7 +147,7 @@ export function parseLive(stdout, { state = "running", run = null, queueLength =
     errBytes: num(raw.errBytes),
     setupBytes: num(raw.setupBytes),
     recentEvents,
-    errTail: scrubLive(typeof raw.errTail === "string" ? raw.errTail : "", MAX_ERR_BYTES).trim(),
+    errTail: scrubLive(liveErrorTail(raw.errTail), MAX_ERR_BYTES).trim(),
     setupTail: scrubLive(typeof raw.setupTail === "string" ? raw.setupTail : "", MAX_SETUP_BYTES).trim(),
     helpers,
     processes,
