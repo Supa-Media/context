@@ -6,9 +6,11 @@
  *
  * This module is the decision half only: `planCtoSweep` takes a snapshot the readers built and returns the mails to
  * send. It makes no reads and no writes itself, so it runs the same in a test as in the scheduled handler. Readers
- * that gather the snapshot (GitHub checks, the obligation log, lifecycle sheets) are not wired here; see `runCtoSweep`.
+ * that gather the snapshot (the live office, the obligation log, lifecycle sheets, GitHub) are `ctoSweepContext.js`,
+ * `ctoSweepGithub.js` and `ctoSweepRun.js`.
  *
- * Behind `CONTEXT_CTO_SWEEP`, off by default: off, `runCtoSweep` returns a skip and reads nothing.
+ * Behind `CONTEXT_CTO_SWEEP`, on unless it says `off` (Linus, 2026-12-20 9:05 PM PT: "on for everyone by default
+ * once wired"): off, `runCtoSweep` returns a skip and reads nothing. The run itself is `ctoSweepRun.js`.
  *
  * Dedup: each finding has a stable `key`. A key already in `sent` (the keys mailed in the last 24 hours, kept by the
  * caller) is not mailed again, so an hourly run does not repeat yesterday's ask. A finding that clears drops out and
@@ -20,10 +22,13 @@ export const CTO_SWEEP_DEDUP_MS = 24 * 3600 * 1000;
 /** A bot with open work and no activity for this long counts as idle. */
 export const IDLE_AFTER_MS = 60 * 60 * 1000;
 
-/** Whether the sweep is on: `CONTEXT_CTO_SWEEP` set to on, 1 or true. Anything else, or unset, is off. */
+/** A green PR younger than this is left alone: auto-merge usually lands it within minutes. */
+export const GREEN_PR_AFTER_MS = 60 * 60 * 1000;
+
+/** Whether the sweep is on: anything but `CONTEXT_CTO_SWEEP` set to off, 0 or false. */
 export function ctoSweepOn(env) {
   const value = String(env?.CONTEXT_CTO_SWEEP ?? "").trim().toLowerCase();
-  return value === "on" || value === "1" || value === "true";
+  return !(value === "off" || value === "0" || value === "false");
 }
 
 const text = (value, max = 200) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -37,7 +42,8 @@ const text = (value, max = 200) => String(value ?? "").replace(/\s+/g, " ").trim
  * @param {Array<{bot, owner, flags: string[], oldestOpenMs}>} [snapshot.obligations] per-bot flags from the obligation log
  * @param {{state: 'red'|'green', sha, run}} [snapshot.main] the state of `main`
  * @param {Array<{environment, run, owner}>} [snapshot.deploys] failed deploys, newest first
- * @param {Array<{repo, number, author, green, mergeable, title}>} [snapshot.prs] open pull requests
+ * @param {Array<{repo, number, owner, green, mergeable, title, updatedAt}>} [snapshot.prs] open pull requests; one
+ *   with HOLD in its title, or updated within `GREEN_PR_AFTER_MS`, is not a finding
  * @param {Array<{id, status, live, owner}>} [snapshot.projects] projects whose live check is verified but status is not finished
  * @param {Set<string>} [snapshot.sent] keys already mailed within the dedup window
  * @returns {{mails: Array<{key, to, topic, text}>, skipped: number}}
@@ -91,9 +97,11 @@ export function planCtoSweep(snapshot = {}) {
 
   for (const pr of snapshot.prs ?? []) {
     if (!pr?.green || pr.mergeable === false || !pr.repo || !pr.number) continue;
+    if (/\bHOLD\b/.test(String(pr.title ?? ""))) continue;
+    if (Number.isFinite(pr.updatedAt) && now - pr.updatedAt < GREEN_PR_AFTER_MS) continue;
     findings.push({
       key: `pr:green:${text(pr.repo, 80)}#${Number(pr.number)}`,
-      to: pr.author || "role:pos-3",
+      to: pr.owner || "role:pos-3",
       topic: `CTO sweep: ${text(pr.repo, 80)}#${Number(pr.number)} is green and unmerged`,
       text: `${text(pr.repo, 80)}#${Number(pr.number)} (${text(pr.title, 120)}) has green required checks and is still open. Merge it on green, or say what holds it.`,
     });
@@ -124,9 +132,8 @@ export function planCtoSweep(snapshot = {}) {
 }
 
 /**
- * The scheduled entry point. Off: it logs a skip and reads nothing. On: `readers.snapshot()` gathers the snapshot and
- * `readers.send(mail)` delivers each mail. No readers are wired yet, so on the scheduled handler this stays a skip
- * with reason `readers_not_configured` until the GitHub and Context readers are approved and added.
+ * The sweep itself. Off: it logs a skip and reads nothing. On: `readers.snapshot()` gathers the snapshot and
+ * `readers.send(mail)` delivers each mail; `ctoSweepRun.js` builds both as the seat's bot.
  */
 export async function runCtoSweep({ env, readers, now = Date.now(), log = () => {} }) {
   if (!ctoSweepOn(env)) {
@@ -148,6 +155,6 @@ export async function runCtoSweep({ env, readers, now = Date.now(), log = () => 
       log({ event: "cto_sweep_send_failed", key: mail.key });
     }
   }
-  log({ event: "cto_sweep", sent, deduped: skipped });
-  return { sent, skipped: 0 };
+  log({ event: "cto_sweep", findings: mails.length + skipped, sent, failed: mails.length - sent, deduped: skipped, github: snapshot.github !== false });
+  return { sent, findings: mails.length + skipped, deduped: skipped };
 }

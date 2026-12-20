@@ -233,7 +233,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
  * A grant for the bot's person, bound to this bot, the session and store it opens, and the bot's card, checked as
  * theirs; or `{skipped}`, the answer to give. Every refusal after the grant is minted ends it.
  */
-async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
+export async function openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }) {
   const botName = typeof body.botName === "string" && body.botName.trim() !== "" ? body.botName.trim().slice(0, 64) : body.bot;
   const minted = await controlPlane.botRunGrant(body.workspaceId, { ...where, botName }).catch(() => null);
   const grant = minted?.grant ?? null;

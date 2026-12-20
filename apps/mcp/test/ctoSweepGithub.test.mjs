@@ -22,13 +22,23 @@ test("reads main, failed deploys and green open PRs with a read-only token", asy
   const seen = [];
   const snap = await readGithubSnapshot(env, {
     fetcher: fetcherFor([
-      ["/actions/runs", { workflow_runs: [{ conclusion: "failure", name: "Deploy prod", head_sha: "abc", html_url: "u1" }] }],
-      ["/pulls", [{ number: 7, title: "x", draft: false, head: { sha: "s7" }, user: { login: "a" } }, { number: 8, draft: true, head: { sha: "s8" } }]],
+      ["/actions/runs", { workflow_runs: [
+        { conclusion: "failure", name: "CI", head_sha: "abc", html_url: "u0" },
+        { conclusion: "failure", name: "Deploy prod", head_sha: "abc", html_url: "u1" },
+        { conclusion: "success", name: "Deploy staging", head_sha: "abc", html_url: "u2" },
+        { conclusion: "failure", name: "Deploy staging", head_sha: "old", html_url: "u3" },
+        { conclusion: "success", name: "CI", head_sha: "old", html_url: "u4" },
+      ] }],
+      ["/pulls", [{ number: 7, title: "x", draft: false, head: { sha: "s7", ref: "workhorse/x" }, user: { login: "a" }, updated_at: "2026-12-20T00:00:00Z" }, { number: 8, draft: true, head: { sha: "s8" } }]],
       ["/check-runs", { check_runs: [{ status: "completed", conclusion: "success" }] }],
     ], seen),
   });
   assert.equal(snap.main.state, "red");
-  assert.equal(snap.deploys.length, 1);
+  assert.equal(snap.main.run, "u0");
+  // A failed deploy a later run of the same workflow fixed is not reported.
+  assert.deepEqual(snap.deploys.map((d) => d.run), ["u1"]);
+  assert.equal(snap.prs[0].branch, "workhorse/x");
+  assert.equal(snap.prs[0].updatedAt, Date.parse("2026-12-20T00:00:00Z"));
   assert.deepEqual(snap.prs.map((p) => [p.number, p.green]), [[7, true]]);
   const mint = JSON.parse(seen[0].init.body);
   assert.ok(Object.values(mint.permissions).every((v) => v === "read"));

@@ -392,6 +392,9 @@ jobs:
           BOT_GITHUB_APP_KEY: ${{ secrets.BOT_GITHUB_APP_KEY }}
           BOT_GITHUB_APP_SLUG: ${{ secrets.BOT_GITHUB_APP_SLUG }}
           BOT_GITHUB_BOT_USER_ID: ${{ secrets.BOT_GITHUB_BOT_USER_ID }}
+          # SUPA-266: the CTO sweep's seat, `<workspaceId> <@owner> <bot> [<position>]` (src/orient/ctoSweepRun.js). A secret
+          # because this repository is public and names no account's ids. Unset, the hourly sweep skips.
+          CONTEXT_CTO_SWEEP_SEAT: ${{ secrets.CONTEXT_CTO_SWEEP_SEAT }}
         run: |
           set -euo pipefail
 
@@ -448,7 +451,7 @@ jobs:
           #   id, installation and key no run gets a GitHub token. Same rule
           #   as GH_DATA_*.
           export AI_KEY_USE=prod
-          node ../../scripts/worker-secrets.mjs GATEWAY_SECRET CONTROL_PLANE_URL '?TRANSCRIBE_WORKER_URL' '?TRANSCRIBE_WORKER_SECRET' '?BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' '?GH_DATA_APP_ID' '?GH_DATA_APP_SLUG' '?GH_DATA_CLIENT_ID' '?GH_DATA_CLIENT_SECRET' '?GH_DATA_PRIVATE_KEY' '?META_DATA_APP_ID' '?META_DATA_APP_SECRET' '?META_DATA_CONFIG_ID' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?SHOPIFY_DATA_CLIENT_ID' '?SHOPIFY_DATA_CLIENT_SECRET' '?BOT_GITHUB_APP_ID' '?BOT_GITHUB_INSTALLATION_ID' '?BOT_GITHUB_APP_KEY' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID' \
+          node ../../scripts/worker-secrets.mjs GATEWAY_SECRET CONTROL_PLANE_URL '?TRANSCRIBE_WORKER_URL' '?TRANSCRIBE_WORKER_SECRET' '?BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' '?GH_DATA_APP_ID' '?GH_DATA_APP_SLUG' '?GH_DATA_CLIENT_ID' '?GH_DATA_CLIENT_SECRET' '?GH_DATA_PRIVATE_KEY' '?META_DATA_APP_ID' '?META_DATA_APP_SECRET' '?META_DATA_CONFIG_ID' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?SHOPIFY_DATA_CLIENT_ID' '?SHOPIFY_DATA_CLIENT_SECRET' '?BOT_GITHUB_APP_ID' '?BOT_GITHUB_INSTALLATION_ID' '?BOT_GITHUB_APP_KEY' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID' '?CONTEXT_CTO_SWEEP_SEAT' \
             | pnpm exec wrangler secret bulk --config "$MCP_WRANGLER_CONFIG"
           echo "OK — the Worker's secrets match this repository's."
 
