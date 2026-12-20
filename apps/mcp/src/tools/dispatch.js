@@ -9,6 +9,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { historyWriteRefusal } from "../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
 import { toolDefinitions } from "./registry.js";
 import { toolArchiveNote } from "./moves/archive.js";
+import { syncPublishedChartAfterOrganizationMove } from "../projects/positionNoteSync.js";
 import {
   toolCreateForm,
   toolRetractSubmission,
@@ -181,6 +182,21 @@ export async function readNoteForGateway(store, scope, path) {
   return toolReadNote(store, scope, privacy.rules, privacy.overrides, path);
 }
 
+/** Every source and destination in a list of moves. */
+function movedPaths(moves) {
+  return Array.isArray(moves) ? moves.flatMap((move) => [move?.source, move?.destination]) : [];
+}
+
+/**
+ * A move or archive in `organization/` updates the published org chart like a save there does (SUPA-268,
+ * `projects/positionNoteSync.js`). The move's own answer is returned unchanged; the chart sync never fails it.
+ */
+async function chartFollows(store, paths, pending) {
+  const result = await pending;
+  await syncPublishedChartAfterOrganizationMove(store, paths, result).catch(() => null);
+  return result;
+}
+
 /** The refusal for a move whose destination starts a folder in the bots folder that is nobody's, or null. */
 async function strayBotsMove(store, scope, rules, overrides, destinations, folder = false) {
   for (const destination of destinations) {
@@ -308,26 +324,30 @@ async function runTool(name, args, store, scope, options = {}) {
     case "archive_note":
       // A position's records move only for whoever may write them (`positionMemorySave.js`), here and in every move.
       if ((memoryMove = await positionMemoryMove(store, [args.path]))) return toolError(memoryMove.refusal);
-      return toolArchiveNote(store, scope, rules, overrides, args.path, args.expected_etag);
+      return chartFollows(store, [args.path], toolArchiveNote(store, scope, rules, overrides, args.path, args.expected_etag));
     // A move may not start a folder in the bots folder that is nobody's (`notes/botsRoot.js`).
     case "move_note":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination])) ??
-        toolMoveNote(store, scope, rules, overrides, args.source, args.destination, args.expected_source_etag)
+        chartFollows(store, [args.source, args.destination], toolMoveNote(store, scope, rules, overrides, args.source, args.destination, args.expected_source_etag))
       );
     case "move_notes":
       if ((memoryMove = await positionMemoryMove(store, Array.isArray(args.moves) ? args.moves.flatMap((move) => [move?.source, move?.destination]) : [])))
         return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [])) ??
-        toolMoveNotes(store, scope, rules, overrides, args.moves, args.dry_run === true)
+        (args.dry_run === true
+          ? toolMoveNotes(store, scope, rules, overrides, args.moves, true)
+          : chartFollows(store, movedPaths(args.moves), toolMoveNotes(store, scope, rules, overrides, args.moves, false)))
       );
     case "move_folder":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
-        toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
+        (args.dry_run === true
+          ? toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, true)
+          : chartFollows(store, [args.source, args.destination], toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, false)))
       );
     // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
     case "move_folders":
@@ -336,7 +356,7 @@ async function runTool(name, args, store, scope, options = {}) {
         return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [], true)) ??
-        toolMoveFolderBatch(store, scope, rules, overrides, args.moves)
+        chartFollows(store, movedPaths(args.moves), toolMoveFolderBatch(store, scope, rules, overrides, args.moves))
       );
     // `archive_chat` is the name this tool shipped under, and a client holding
     // a cached tool list is still calling it. It is no longer *listed* — the

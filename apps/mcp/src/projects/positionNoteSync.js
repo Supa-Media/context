@@ -6,12 +6,15 @@
  * separate manual chart republish, locking the newly seated holder out of `organization/positions/<slug>/` with
  * FORBIDDEN. Re-running `publishChart` immediately on an owner's save keeps the published chart in sync without
  * weakening any security invariant:
- * - Only runs when `CONTEXT_ORG_CORE` is on and a published chart already exists (never auto-creates a first chart).
+ * - Only runs when `CONTEXT_ORG_CORE` is on. With `CONTEXT_ORG_AUTOPUBLISH` on (SUPA-268) an owner's own save also
+ *   creates the first chart when none exists and the position notes are valid; an assistant never creates one
+ *   (`publishChart` refuses it), and with the flag `off` a missing chart is left missing.
  * - Non-owners and unauthorized bots are skipped cleanly; admin assistants still pass through `assistantChartProblems`
  *   (cannot touch their own bots' seats, rules, or authorizedHumans).
  * - Pure prose edits that do not change any seat binding do not bump the chart version.
  * - Any validation error (e.g. mid-edit syntax issue) leaves the note save intact and skips the chart publish.
  */
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -19,6 +22,38 @@ import { publishChart, readRecord } from "./authorityChart.js";
 import { orgCoreOn } from "./orgCore.js";
 import { organizationFiles } from "./organizationFiles.js";
 import { isPositionNotePath } from "./positionPaths.js";
+
+/**
+ * `CONTEXT_ORG_AUTOPUBLISH` (SUPA-268): widens the trigger from position notes to any note under `organization/`
+ * (areas, moves). On unless the deployment sets it to `off`, per Linus (CTO, 2026-12-20); `off` restores the
+ * position-note-only trigger. It still needs `CONTEXT_ORG_CORE` and an existing chart.
+ */
+export function orgAutopublishOn(env) {
+  const value = typeof env?.CONTEXT_ORG_AUTOPUBLISH === "string" ? env.CONTEXT_ORG_AUTOPUBLISH.trim().toLowerCase() : "";
+  return value !== "off" && value !== "0" && value !== "false";
+}
+
+function isOrganizationNotePath(path) {
+  return typeof path === "string" && path.startsWith("organization/") && isNotePath(path);
+}
+
+/** A moved or archived note or folder inside `organization/` (or the folder itself), at either end of the move. */
+function touchesOrganization(path) {
+  if (typeof path !== "string") return false;
+  const trimmed = path.replace(/^\/+|\/+$/g, "");
+  return trimmed === "organization" || trimmed.startsWith("organization/");
+}
+
+/**
+ * After a move, a batch of moves or an archive (SUPA-268): republish when any source or destination is in
+ * `organization/`, so a position moved, renamed or archived updates the chart like a save does. Skipped when the
+ * flag is `off` or the move answered an error. Never throws.
+ */
+export async function syncPublishedChartAfterOrganizationMove(store, paths, result) {
+  if (result?.isError || !orgAutopublishOn(store?.env)) return { synced: false };
+  if (!(Array.isArray(paths) ? paths : []).some(touchesOrganization)) return { synced: false };
+  return republish(store).catch(() => ({ synced: false }));
+}
 
 function seatSignature(positions) {
   return [...positions]
@@ -40,8 +75,13 @@ function seatSignature(positions) {
  * Never throws: returns `{ synced: true, version }` when republished, else `{ synced: false }`.
  */
 export async function syncPublishedChartOnPositionSave(store, path) {
+  const watched = isPositionNotePath(path) || (orgAutopublishOn(store?.env) && isOrganizationNotePath(path));
+  if (!watched) return { synced: false };
+  return republish(store);
+}
+
+async function republish(store) {
   const skipped = { synced: false };
-  if (!isPositionNotePath(path)) return skipped;
   const actor = store?.actor;
   if (!orgCoreOn(store?.env, actor?.workspaceSlug)) return skipped;
   if (actor?.role !== "owner" || !actor.userId || actor.helper) return skipped;
@@ -52,7 +92,10 @@ export async function syncPublishedChartOnPositionSave(store, path) {
   if (typeof client?.readDecision !== "function" || typeof client?.replaceDecision !== "function") return skipped;
 
   const previous = await readRecord(client, "chart");
-  if (!previous?.record || !Array.isArray(previous.record.mailSeats)) return skipped;
+  // No chart yet: the first one is made from the position notes (CTO ruling, SUPA-268), unless the flag is off.
+  const first = !previous;
+  if (first ? !orgAutopublishOn(store?.env) : !previous.record || !Array.isArray(previous.record.mailSeats)) return skipped;
+  if (first && typeof client.createDecision !== "function") return skipped;
 
   const session = {
     role: actor.role,
@@ -69,26 +112,28 @@ export async function syncPublishedChartOnPositionSave(store, path) {
   ]);
   if (!Array.isArray(files?.positions) || files.positions.length === 0 || files.issues?.length) return skipped;
 
-  if (JSON.stringify(seatSignature(previous.record.mailSeats)) === JSON.stringify(seatSignature(files.positions))) {
+  if (!first && JSON.stringify(seatSignature(previous.record.mailSeats)) === JSON.stringify(seatSignature(files.positions))) {
     return skipped;
   }
 
   const bots = bound.map((b) => b.bot).filter((b) => typeof b === "string" && b.trim() !== "");
   const human = bots.length === 0;
+  // Only the owner's own connection creates a first chart; an assistant acts on what the owner last published.
+  if (first && !human) return skipped;
   const principal = { human, actors: human ? [actor.userId] : bots, observer: false };
   const args = {
-    expectedVersion: previous.version,
+    expectedVersion: previous?.version ?? 0,
     chart: {
       positions: files.positions,
-      links: previous.record.links ?? [],
-      authorizedHumans: previous.record.authorizedHumans ?? {},
-      rules: previous.record.rules ?? [],
+      links: previous?.record.links ?? [],
+      authorizedHumans: previous?.record.authorizedHumans ?? {},
+      rules: previous?.record.rules ?? [],
     },
   };
 
   try {
-    const published = await publishChart({ client, reader, session, store, args, principal, previous, files });
-    return { synced: true, version: published?.version ?? previous.version + 1 };
+    const published = await publishChart({ client, reader, session, store, args, principal, previous: previous ?? null, files });
+    return { synced: true, version: published?.version ?? (previous?.version ?? 0) + 1 };
   } catch {
     return skipped;
   }
