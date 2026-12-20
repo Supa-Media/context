@@ -433,7 +433,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
           <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(bot.mine ? ["batch", "helpers", "keys"] : ["batch", "helpers"])}
+          {runRows(bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>

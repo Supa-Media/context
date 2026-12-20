@@ -47,6 +47,36 @@ const MIN_HELPER_LIMIT = 1;
 // helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers").
 const MAX_HELPER_LIMIT = 6;
 const DEFAULT_HELPER_LIMIT = 6;
+
+/**
+ * SUPA-241: a run's container ("box") by helper count, from the rule of thumb helpers ≈ (GiB − 1) ÷ 0.5 (brief
+ * projects/bot-box-scaling/brief.md). `perHour` is US dollars per running hour, Cloudflare Containers pricing of
+ * Dec 17, 2026. The runner starts a run on `boxFor(...).instance` and the bot's Run panel shows `boxParts`, so both
+ * read this one table and this one flag.
+ */
+const BOXES = Object.freeze([
+  Object.freeze({ instance: "standard-1", label: "Standard-1", vcpu: 0.5, memoryGiB: 4, helpers: 6, perHour: 0.07 }),
+  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 10, perHour: 0.13 }),
+  Object.freeze({ instance: "standard-3", label: "Standard-3", vcpu: 2, memoryGiB: 8, helpers: 14, perHour: 0.22 }),
+  Object.freeze({ instance: "standard-4", label: "Standard-4", vcpu: 4, memoryGiB: 12, helpers: 22, perHour: 0.4 }),
+]);
+/**
+ * The off switch: while false every run gets BOXES[0], today's box. It stays false until a memory peak from a heavy
+ * run is recorded; any box above standard-1 is its own spend line, and over $20 a month needs Seyi's yes.
+ */
+const BOX_SCALING = false;
+
+/** The smallest box that holds a helper limit; BOXES[0] whenever `scaling` is off. */
+function boxFor(helperLimit, scaling = BOX_SCALING) {
+  if (scaling !== true) return BOXES[0];
+  const limit = Number.isInteger(helperLimit) && helperLimit > 0 ? helperLimit : 0;
+  return BOXES.find((box) => box.helpers >= limit) ?? BOXES[BOXES.length - 1];
+}
+
+/** The Run panel's Box line, in its spec's order (projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, cost, helpers. */
+function boxParts(box, helperLimit) {
+  return [box.label, `${box.memoryGiB} GiB memory`, `${box.vcpu} vCPU`, `$${box.perHour.toFixed(2)} per running hour`, `${helperLimit} ${helperLimit === 1 ? "helper" : "helpers"}`];
+}
 /** What "Raise for today" adds. */
 const RAISE_STEP = 5;
 
@@ -221,6 +251,10 @@ module.exports = {
   MAX_HELPER_LIMIT,
   DEFAULT_HELPER_LIMIT,
   helperLimitOf,
+  BOXES,
+  BOX_SCALING,
+  boxFor,
+  boxParts,
   MIN_BATCH_MINUTES,
   MAX_BATCH_MINUTES,
   DEFAULT_BATCH_MINUTES,

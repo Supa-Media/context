@@ -360,7 +360,7 @@ export class BotRunner extends DurableObject {
       // Intercepts are registered before the container starts, so a leftover one goes first.
       if (container.running) await container.destroy().catch(() => null);
       if (container.running) throw Error("Previous container still running");
-      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, instance: boxFor(Number(env.INBOX_HELPER_LIMIT), this.env?.BOX_SCALING), beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
+      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, instance: boxFor(Number(env.INBOX_HELPER_LIMIT)), beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
