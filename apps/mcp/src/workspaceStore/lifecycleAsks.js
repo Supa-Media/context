@@ -350,15 +350,19 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
    * Who sent a lifecycle ask: the step's first owner with an inbox (as its bot mail name), else the holder of the
    * project's area, else Hermes (the lifecycle runner's operations seat) when its card is here, else null. Never a plain
    * owner name with no inbox: a dead letter or reply addressed to it reaches nobody (Antigravity, CTO ruling, t_52bp,
-   * 2026-12-16; the area holder ahead of Hermes, Hermes t_wwg0, 2026-12-16).
+   * 2026-12-16; the area holder ahead of Hermes, Hermes t_wwg0, 2026-12-16). Never the bot the ask is for, and Workhorse
+   * (the runner's own seat) when nothing else reaches (relay-and-dark-seats rule 5, Hermes t_re8e, 2026-12-21).
    */
-  function senderOf(step, sheetPath = null) {
+  function senderOf(step, sheetPath = null, target = null) {
+    // Never the bot the ask is for: an ask signed with its addressee's own name arrives as that bot's own message,
+    // notifies nobody and dead-letters (relay-and-dark-seats rule 5, Hermes t_re8e, 2026-12-21).
+    const other = (bot) => (bot === null || bot === target ? null : bot);
     const owners = namesIn(responsibleOwner(step)).map(plainName).filter((name) => name !== "");
     for (const owner of owners) {
       const reached = inboxOf(owner);
-      if (reached !== null) return reached.bot;
+      if (reached !== null && other(reached.bot) !== null) return reached.bot;
     }
-    return areaHolderOf(sheetPath) ?? botOf("hermes") ?? null;
+    return other(areaHolderOf(sheetPath)) ?? other(botOf("hermes")) ?? other(botOf("workhorse")) ?? null;
   }
 
   /** When the step started waiting: the previous closed step's `at`, else when this object first saw it open. */
@@ -465,7 +469,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const resumed = newlyActionable && queue?.states?.managed?.(each.bot);
       const queued = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(each.bot), noteId, thread)).length > 0;
       if (held === undefined || !queued || resumed || (held.due ?? null) !== dueAt) {
-        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step, project.path), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
+        queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step, project.path, each.bot), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
