@@ -106,7 +106,7 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
 });
 
-test("each run writes the number signed up, the sign-ups sheet's rows, for tex.lc's counter, and nothing else", { skip }, async () => {
+test("each run writes the number of people who texted Tex for tex.lc's counter, and nothing else", { skip }, async () => {
   const w = await usageWorld();
   const points = [];
   w.env.SIGNUP_TOTALS = { writeDataPoint: (point) => points.push(point) };
@@ -119,6 +119,23 @@ test("each run writes the number signed up, the sign-ups sheet's rows, for tex.l
   w.clock.now = NOW + 3_600_000;
   await dataObject(w, "pAlice").instance.alarm();
   assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [1] });
+});
+
+test("tex.lc's number is the people who texted Tex, each once, staff left out (Dev, 2026-12-21)", { skip }, async () => {
+  const exported = structuredClone(EXPORT);
+  exported.texts.push({ at: NOW - 20_000, userId: "uDan", outcome: "answered" }, { at: NOW - 10_000, userId: "uCal", outcome: "answered" });
+  exported.staffPeople = ["uCal"];
+  const w = await usageWorld({ exported });
+  const points = [];
+  w.env.SIGNUP_TOTALS = { writeDataPoint: (point) => points.push(point) };
+  await arm(w, w.alice, "data/usage/about.md");
+  // Bea (twice) and Dan; Cal is staff. The "aaaa" person only wrote and called.
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [2] }]);
+  // A day later with no new texts, the sheet's held rows still count them.
+  exported.texts = [];
+  w.clock.now = NOW + DAY;
+  await dataObject(w, "pAlice").instance.alarm();
+  assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [2] });
 });
 
 test("the signed-up number is written only as a whole count, and a missing or broken dataset never fails the run", () => {
