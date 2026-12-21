@@ -14,6 +14,9 @@
  *   `staff` ignored (staffMineBoostFactor never read)        → 1 fails: "a staff caller takes staffMineBoostFactor…"
  *   `staff` ignored the other way (always staff)             → 2 fail: "a first-person query takes mineBoostFactor…", "…everyone else keeps mineBoostFactor"
  *   `staffCaller` counts a member of @context-lc as staff    → 1 fails: "staffCaller is an owner or editor of @context-lc…"
+ *   `askerFirstPerson` ignored in fuseEverywhere              → 2 fail: "with askerFirstPerson on, the person's own 'my'…", "search_notes's asker_text reaches…"
+ *   `askerFirstPerson` applied with the setting at 0          → 2 fail: "askerFirstPerson off (main): …", "search_notes's asker_text reaches…"
+ *   dispatcher passes askerFirstPerson: true always          → 1 fails: "search_notes's asker_text reaches…"
  */
 
 import test from "node:test";
@@ -22,6 +25,7 @@ import { BOOST_FACTOR, fuseEverywhere } from "../src/tools/search.js";
 import { firstPersonQuery } from "../src/search/fuse.js";
 import { FUSE_RANKING } from "../src/search/ranking.js";
 import { staffCaller } from "../src/search/config/nodes.js";
+import searchConfig from "../src/search/config/searchConfig.cjs";
 import { callToolForSession } from "../src/tools/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
@@ -110,6 +114,29 @@ test("staffCaller is an owner or editor of @context-lc, never a member or anothe
   assert.equal(staffCaller({ contexts: [{ name: "@team", role: "editor" }] }), false);
   assert.equal(staffCaller({}), false);
   assert.equal(staffCaller(null), false);
+});
+
+// SUPA-212 W4 (Product 2026-12-20, CTO yes 2026-12-21): the person's own words decide first person when the model's
+// query dropped the "I" ("Buy Back Your Time" for "what did I think of Buy Back Your Time").
+const askerOn = { ...FUSE_RANKING, mineBoostFactor: 1.2, staffMineBoostFactor: 3, askerFirstPerson: 1 };
+
+test("with askerFirstPerson on, the person's own 'my' gives the stronger boost when the query lost it", () => {
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: askerOn, staff: true, askerFirstPerson: true })), ["@me/own.md", "@team/shared.md"]);
+  // A plain shared-work question (the person's words not first person) keeps boostFactor: the shared note stays first.
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: askerOn, staff: true, askerFirstPerson: false })), ["@team/shared.md", "@me/own.md"]);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: askerOn, staff: true })), ["@team/shared.md", "@me/own.md"]);
+  // Without a boost nothing moves.
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", ranking: askerOn, staff: true, askerFirstPerson: true })), ["@team/shared.md", "@me/own.md"]);
+});
+
+test("askerFirstPerson off (main): the person's words change nothing, the order is the query's alone", () => {
+  assert.equal(FUSE_RANKING.askerFirstPerson, 0);
+  const off = { ...askerOn, askerFirstPerson: 0 };
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: off, staff: true, askerFirstPerson: true })), ["@team/shared.md", "@me/own.md"]);
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), staff: true, askerFirstPerson: true })), ["@team/shared.md", "@me/own.md"]);
+  // A draft from before the setting existed reads as off.
+  const { askerFirstPerson: _gone, ...older } = askerOn;
+  assert.deepEqual(keysOf(fuseEverywhere(apart(), 12, { query: "the rider", boost: new Set([1]), ranking: older, staff: true, askerFirstPerson: true })), ["@team/shared.md", "@me/own.md"]);
 });
 
 /** A workspace's notes as a store the search reads (as `searchEverywhere.test.mjs` builds them). */
@@ -206,4 +233,39 @@ test("a search scoped with context searches that one workspace only, as before",
   assert.ok(text.includes("reading/kiln-guild-reading.md\n"), text);
   assert.ok(!text.includes("mentor-reading-list.md"), text);
   assert.ok(!text.includes("Searched:"), text);
+});
+
+// SUPA-212 W4: the model searched "buy back your time" for a person who asked what they thought of it. `asker_text` goes
+// through the tool's argument check and the dispatcher into "Merge across workspaces" as one yes or no.
+const BOOK_OWN = { "books/buy-back-notes.md": "# Thoughts\n\nOn buy back your time: delegate more.\n" };
+const BOOK_TEAM = { "library/buy-back-your-time.md": "# Buy Back Your Time\n\nBuy back your time, the book. Buy back your time summary.\n" };
+const withAsker = (on) => ({
+  ...searchConfig.SEARCH_CONFIG,
+  nodes: searchConfig.SEARCH_CONFIG.nodes.map((node) => (node.id === "fuse" ? { ...node, settings: { ...node.settings, mineBoostFactor: 10, askerFirstPerson: on } } : node)),
+});
+const bookSearch = async (on, askerText) => {
+  const store = home({ others: { "@team": BOOK_TEAM }, contexts: ["@team"] });
+  const own = workspaceStore(BOOK_OWN, { contexts: store.contexts, openContext: store.openContext });
+  own.searchConfig = withAsker(on);
+  const out = await ask(own, { query: "buy back your time", boost: "@maya-home", ...(askerText === undefined ? {} : { asker_text: askerText }) });
+  return out.content[0].text.split("\n").filter((line) => line.endsWith(".md"));
+};
+
+test("search_notes's asker_text reaches the ranking: with the setting on, the person's 'I' puts their own note first", async () => {
+  const own = "books/buy-back-notes.md";
+  const shared = "@team/library/buy-back-your-time.md";
+  assert.deepEqual(await bookSearch(1, "what did I think of buy back your time"), [own, shared]);
+  // A plain question about shared work, or no asker text: the query alone decides, and the shared note stays first.
+  assert.deepEqual(await bookSearch(1, "what does the team say about buy back your time"), [shared, own]);
+  assert.deepEqual(await bookSearch(1, undefined), [shared, own]);
+  // The setting off: the person's words change nothing.
+  assert.deepEqual(await bookSearch(0, "what did I think of buy back your time"), [shared, own]);
+});
+
+test("asker_text is checked like any argument: a string of at most 4,000 characters", async () => {
+  const store = workspaceStore(OWN_NOTES, { contexts: [{ name: "@maya-home", current: true }] });
+  const long = await ask(store, { query: "reading list", asker_text: "my ".repeat(1400) });
+  assert.equal(long.isError, true, JSON.stringify(long));
+  const wrong = await ask(store, { query: "reading list", asker_text: 5 });
+  assert.equal(wrong.isError, true, JSON.stringify(wrong));
 });
