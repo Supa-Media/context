@@ -22,7 +22,7 @@ const config = createMetroConfig({
      folder (`stableModuleId`), and the same library at the same version gets the
      same id in every build. Metro also sorts a chunk's modules by id, so the
      order is fixed too.
-  2. A vendor chunk. `patches/@expo__metro-config@54.0.17.patch` moves the
+  2. A vendor chunk. `patches/expo-metro-config.patch` moves the
      entry's node_modules modules into `__vendor-<hash>.js`, which the HTML loads
      before the entry. Its hash is of its content, so it changes only when a
      library (or the lockfile) does.

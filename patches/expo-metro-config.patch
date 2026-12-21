@@ -5,7 +5,7 @@ diff --git a/build/serializer/serializeChunks.js b/build/serializer/serializeChu
                  }
              }
          }
-+        // Patched by Context (patches/@expo__metro-config@54.0.17.patch; SUPA-272, Instant pages B). With
++        // Patched by Context (patches/expo-metro-config.patch; SUPA-272, Instant pages B). With
 +        // EXPO_WEB_VENDOR_CHUNK=1 on a web export, the entry's node_modules modules move to their own `__vendor` chunk,
 +        // which the entry requires, so the HTML loads it first with its own <script defer>. With stable module ids
 +        // (apps/mobile/metro.config.js) its name changes only when a library does, so a deploy that changes only app
