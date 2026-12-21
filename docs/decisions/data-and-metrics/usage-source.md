@@ -256,14 +256,16 @@ inherit every check above; what they hold and why is [onboarding-funnel](./onboa
 ## The number signed up, public for tex.lc
 
 *2026-12-20, Dev:* tex.lc shows "41/100", the people signed up of the first hundred, and Dev chose a public count from
-Context for it. Each usage run writes one Analytics Engine point (`SIGNUP_TOTALS`, dataset `context_signup_totals`)
-carrying the export's `accounts`: every account there is now, test users left out, the People page's "Signed up"
-(2026-12-21, Dev: the first version carried the rows of `sign-ups.csv`, 39, which holds only the accounts the export
-window reached; `exportRows` counts them instead, so no new Convex function). Tex's Worker reads the
-newest point with its read-only analytics token and serves the number to tex.lc. Only the count leaves: no person id,
-day or channel. A run that changes no row still writes the point, so the reader always finds a recent one.
+Context for it. *2026-12-21, Dev:* the number is the people who have texted Tex, staff and test accounts left out ("people
+that have texted tex", "no staff no test"). Each usage run writes one Analytics Engine point (`SIGNUP_TOTALS`, dataset
+`context_signup_totals`) carrying how many people `activity.csv` (its held rows and the run's new ones) shows texting
+on any day, each once, staff left out by the run's staff list; test users' rows are already gone. `activity.csv` keeps
+400 days for this, not 90, so nobody drops out of the count. (The first version carried the rows of `sign-ups.csv`, 39,
+which held only the accounts the export window reached.) Tex's Worker reads the newest point with its read-only
+analytics token and serves the number to tex.lc. Only the count leaves: no person id, day or channel. Every run writes
+the point, so the reader always finds a recent one; the number moves once an hour, with the run.
 
 **What a simplification would cost.** A new Convex function for the count breaks the rule that nothing new goes in
 Convex outside sign-in; serving the sheet itself would publish rows that must stay owners only. Tests:
-`apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number signed up", "the number signed up is every
-account") and `apps/convex/__tests__/testAccounts.test.ts` ("the usage export counts every account").
+`apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number of people who texted Tex", "tex.lc's number is the
+people who texted Tex").

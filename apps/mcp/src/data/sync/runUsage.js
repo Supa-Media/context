@@ -92,7 +92,8 @@ export const USAGE_SHEETS = Object.freeze({
     file: "activity.csv",
     key: "id",
     date: "day",
-    keepDays: 90,
+    // 400 days, not 90: tex.lc's count of people who texted Tex reads every row (2026-12-21).
+    keepDays: 400,
     columns: [
       { name: "id", type: "text" },
       { name: "day", type: "date" },
@@ -327,6 +328,16 @@ export async function ownersOnly(client, paths) {
  * Pure but for the MAC.
  */
 /** The person ids of the export's test users (or its staff, `staffPeople`); none when it names none. */
+/** How many people texted Tex in these activity rows: one each, however many days, staff (by MAC) left out. */
+export function textedTex(rows, staff = new Set()) {
+  const people = new Set();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const person = String(row?.person ?? "");
+    if (person !== "" && String(row?.texted ?? "") === "1" && !staff.has(person)) people.add(person);
+  }
+  return people.size;
+}
+
 export async function testPersonIds(key, testPeople) {
   const ids = new Set();
   for (const userId of Array.isArray(testPeople) ? testPeople : []) {
@@ -582,6 +593,9 @@ async function runUsageOnce(deps) {
   rows.toolCalls = toolCallRows(exported.toolCalls);
   rows.toolDays = present.includes("toolCalls") ? toolDayRows(read.toolCalls.sheet.rows, rows.toolCalls, now) : [];
   if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
+  // tex.lc's counter (`signupTotal.js`): the people who have texted Tex, staff and test accounts left out, from the
+  // activity sheet's rows and this run's (Dev, 2026-12-21: "people that have texted tex", "no staff no test").
+  if (present.includes("activity")) writeSignupTotal(env, textedTex([...read.activity.sheet.rows, ...rows.activity], staff));
   let total = 0;
   // A sheet that would pass the cap is held back and named; the others are still written, so one sheet's size never
   // stops bug-reports.csv and the routing that reads it (2026-12-04 to 12-08: calls.csv held every sheet back).
@@ -595,9 +609,6 @@ async function runUsageOnce(deps) {
       continue;
     }
     total += merged.rows;
-    // tex.lc's counter: every account now, test users left out (`signupTotal.js`); the sheet's rows only before the
-    // export carried that count.
-    if (name === "signups") writeSignupTotal(env, Number.isInteger(exported.accounts) ? exported.accounts : merged.rows);
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote !== null) return wrote.result;
