@@ -454,7 +454,7 @@ describe("Add a bot in the panel", () => {
   test("its steps write the card's run lines through addBot, then seal its key for the new mail name", async () => {
     const io = fakeIO(status("idle", 0));
     const added: unknown[][] = [];
-    const container = await render(
+    await render(
       createElement(BotsPage, {
         root: "areas",
         notes: notesWith(CARD),
