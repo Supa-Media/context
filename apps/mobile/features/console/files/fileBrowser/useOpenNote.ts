@@ -28,6 +28,7 @@ import type { OpenNote } from "../types";
 import type { RestoredDraft } from "../editor";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
+import { noteOpening } from "../noteFirst";
 import { createLedgerReads, type LedgerReads } from "./saveLedger";
 import { leaveBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -173,6 +174,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
       setOpening(path);
       setUnreadable(null);
       setNotFound(null);
+      // Reads that only fill in around the note wait for it (`noteFirst.ts`).
+      const opened = noteOpening();
       try {
         /*
           A note created on this device and not yet sent has no copy anywhere
@@ -391,6 +394,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
           could still race a same-path reopen and clear a flag belonging to
           the call that came after it.
         */
+        opened();
         if (openRun.current === mine) settleOpening(path);
       }
     },

@@ -47,6 +47,7 @@ jest.mock("convex/react", () => {
 });
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
+import { afterNoteOpens } from "../features/console/files/noteFirst";
 import {
   PREFETCH_FRESH_MS,
   PREFETCH_LIMIT,
@@ -330,6 +331,28 @@ describe("FileBrowser.prefetch", () => {
     });
     await settle();
     expect(reads()).toHaveLength(1);
+    expect(browser.editor.path).toBe(NOTE);
+  });
+
+  test("while a note opens, reads that fill in around it wait for it (noteFirst)", async () => {
+    unmount = mount({ canEdit: true });
+    await settle();
+    let answer: ((note: OpenNote) => void) | undefined;
+    actions[name("readNote")] = () => new Promise((resolve) => (answer = resolve as (note: OpenNote) => void));
+    await act(async () => {
+      browser.select(NOTE);
+    });
+    let after = false;
+    void afterNoteOpens().then(() => {
+      after = true;
+    });
+    await settle();
+    expect(after).toBe(false);
+    await act(async () => {
+      answer?.(openNote(NOTE, false));
+    });
+    await settle();
+    expect(after).toBe(true);
     expect(browser.editor.path).toBe(NOTE);
   });
 
