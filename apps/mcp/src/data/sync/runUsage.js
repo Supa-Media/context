@@ -33,6 +33,7 @@ import { routeBugReports } from "./bugRouting.js";
 import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
+import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
 import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
@@ -594,6 +595,8 @@ async function runUsageOnce(deps) {
       continue;
     }
     total += merged.rows;
+    // tex.lc's counter: the sign-ups sheet's rows are the people signed up (`signupTotal.js`).
+    if (name === "signups") writeSignupTotal(env, merged.rows);
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote !== null) return wrote.result;
