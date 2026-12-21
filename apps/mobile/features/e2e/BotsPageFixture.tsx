@@ -57,7 +57,8 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
 const HOUR = 3_600_000;
 
 /**
- * `?chats=seed`: Ada's chats with two bots (SUPA-267), so the chat list shows its last line, time and order. Invented.
+ * `?chats=seed`: Ada's chats with two bots (SUPA-267), so the chat list shows its last line, time and order, and
+ * Architect's helpers' notes, so a helper's thread opens beside the list. Invented.
  */
 function chatSeed(): Record<string, string> {
   if (param("chats") !== "seed") return {};
@@ -69,6 +70,19 @@ function chatSeed(): Record<string, string> {
       `- ${ago(9)} architect (Claude) to everyone [re ${ago(12)}]: Yes. It only adds a column, and the backfill runs after.`,
     ]),
     "bots/finance/mail/ada.md": note("Finance", [`- ${ago(60 * 26)} @ada to finance [ask]: Send me last month's spend when you can.`]),
+    // Architect's helpers' own notes, so a helper's thread opens on its progress and its mail (Dev, 2026-12-21).
+    "bots/architect/helpers/check-build.md": [
+      "# Check the latest build", "", "## Progress", "", "- [x] Pull the newest main", "- [x] Run the web tests", "- [ ] Run the mobile tests", "",
+      "```mail", `- ${ago(2)} claude-via-architec-a3f1 (Claude) to architect: Web tests are green. Running the mobile tests now.`, "```", "",
+    ].join("\n"),
+    "bots/architect/helpers/flaky-test.md": [
+      "# Find the flaky search test", "", "## Progress", "", "- [x] Rerun it ten times", "- [ ] Ask which fixture it should use", "",
+      "```mail", `- ${ago(14)} claude-via-architec-b7c2 (Claude) to architect [ask]: It fails 3 times in 10 with the shared fixture. Should it get its own?`, "```", "",
+    ].join("\n"),
+    "bots/architect/helpers/review.md": [
+      "# Review the release notes", "", "## Progress", "", "- [x] Read the merged PRs", "- [x] Check each bullet", "",
+      "```mail", `- ${ago(65)} claude-via-architec-c9d3 (Claude) to architect: Done. Two bullets were not live yet, so I dropped them.`, "```", "",
+    ].join("\n"),
   };
 }
 /** The runner's own check for a bot that needs its person, by cause (`infra/bot-runner/src/health.js`). */
@@ -179,8 +193,10 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
   })),
   ...ENV_NOTES(),
   ...Object.keys(chatSeed()).map((path) => ({ path, properties: {} })),
-  { path: "bots/architect/helpers/check-build.md", properties: { kind: "helper", task: "Check the latest build", status: "working", progress: "Running the mobile tests", started: new Date(Date.now() - 180000).toISOString() } },
-  { path: "bots/architect/helpers/review.md", properties: { kind: "helper", task: "Review the release notes", status: "done", ended: new Date(Date.now() - HOUR).toISOString() } },
+  // `?helpers=ended`: none working now, the Helpers line's quiet state.
+  { path: "bots/architect/helpers/check-build.md", properties: { kind: "helper", task: "Check the latest build", mail: "claude-via-architec-a3f1", status: param("helpers") === "ended" ? "done" : "working", progress: "Running the mobile tests", started: new Date(Date.now() - 180000).toISOString(), ...(param("helpers") === "ended" ? { ended: new Date(Date.now() - 60000).toISOString() } : {}) } },
+  { path: "bots/architect/helpers/flaky-test.md", properties: { kind: "helper", task: "Find the flaky search test", mail: "claude-via-architec-b7c2", status: param("helpers") === "ended" ? "stopped" : "waiting", progress: "Asked which fixture to use", started: new Date(Date.now() - 20 * 60000).toISOString(), ...(param("helpers") === "ended" ? { ended: new Date(Date.now() - 5 * 60000).toISOString() } : {}) } },
+  { path: "bots/architect/helpers/review.md", properties: { kind: "helper", task: "Review the release notes", mail: "claude-via-architec-c9d3", status: "done", ended: new Date(Date.now() - HOUR).toISOString() } },
   { path: "bots/architect/mail/lin.md", properties: {} },
   { path: "bots/architect/mail/pipeline.md", properties: {} },
   { path: "bots/architect/mail/finance.md", properties: {} },
