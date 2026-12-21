@@ -110,7 +110,7 @@ function sqlite() {
 
 async function world(enforced = "true", { at = ["policies/company/mail.md"], older = null } = {}) {
   const base = createMemoryStore();
-  for (const [name, handle] of [["Atlas", "atlas"], ["Beacon", "beacon"], ["Wren", "wren"], ["Quill", "quill"]]) await base.put(`bots/lee/${handle}/about.md`, card(name, handle));
+  for (const [name, handle] of [["Atlas", "atlas"], ["Beacon", "beacon"], ["Wren", "wren"], ["Quill", "quill"], ["Moss", "moss"]]) await base.put(`bots/lee/${handle}/about.md`, card(name, handle));
   for (const path of at) await base.put(path, policyNote(enforced));
   if (older !== null) await base.put("policies/company/mail.md", policyNote(older));
   const store = withPrivacyAuthority(withServedTree(base), {
@@ -185,9 +185,12 @@ test("write mail: until enforced, a skip-level line is sent with a warning", asy
 test("write mail: a named bot in a mail folder note is judged by its position too", async () => {
   const { store, as } = await world();
   as("beacon");
-  // Beacon (pos-3) to Atlas (its manager) by name: fine. Wren (pos-4) to Atlas by name in Atlas's mail: refused.
-  const ok = await send(store, "bots/lee/atlas/mail/beacon.md", { text: "Status", to: "atlas", topic: "Status" });
-  assert.equal(ok.isError, undefined, said(ok));
+  // Beacon (pos-3) to Atlas (its manager) by name: reach allows it, and the seat rule sends it to role:pos-2 instead.
+  const seated = await send(store, "bots/lee/atlas/mail/beacon.md", { text: "Status", to: "atlas", topic: "Status" });
+  assert.equal(seated.isError, true, said(seated));
+  assert.doesNotMatch(said(seated), /above your manager/);
+  assert.match(said(seated), /to: "role:pos-2"/);
+  // Wren (pos-4) to Atlas by name in Atlas's mail: refused by reach first.
   as("wren");
   const refused = await send(store, "bots/lee/atlas/mail/wren.md", { text: "Status", to: "atlas", topic: "Status" });
   assert.equal(refused.isError, true, said(refused));
@@ -202,41 +205,88 @@ test("a person's line is never judged, and a broken chart read sends rather than
   assert.deepEqual(await reachCheck(store, { bot: "wren", to: "role:pos-1", events: [], root: null, escalation: null }), {});
 });
 
-// Mail the position, not the bot (`src/tools/notes/mailSeatHint.js`, Dev2 2026-12-16): a new line to a seated bot by
-// name is still sent, with the position and the call that mails it; a reply, a role line and a person's line are not.
-test("write mail: a new line to a seated bot by name says its position; replies and role lines do not", async () => {
+// Mail the position, not the bot (`src/tools/notes/mailSeatHint.js`, Dev2 2026-12-16; SUPA-275 b, 2026-12-21): a new
+// line to a seated bot by name is refused, naming the position and the call that mails it, wherever it is written. A
+// reply, a role line, a person's line and a line to a bot with no seat go as before.
+// Sabotage: in `mail.js`, push `seated.error` as a warning instead of returning it, and the refusals below fail (the
+// line is written into the pair note).
+test("write mail: a new line to a seated bot by name is refused with its role; replies and role lines go", async () => {
   const { store, as, text } = await world();
-  as("beacon");
-  const named = await send(store, "bots/lee/atlas/mail/beacon.md", { text: "Status", to: "atlas", topic: "Status" });
-  assert.equal(named.isError, undefined, said(named));
-  assert.match(said(named), /hint: atlas holds pos-2 \(cto\)\. Mail the position, not the bot.*to: "role:pos-2"/);
-  // Bot-to-bot mail is kept in the pair's one note (`mailBotPair.js`).
   const pair = "inbox/mail/direct/bot-atlas--bot-beacon.md";
-  assert.equal((await lines(text, pair)).length, 1);
+  as("beacon");
+  for (const path of ["inbox/mail/direct", "bots/lee/atlas/mail/beacon.md"]) {
+    const refused = await send(store, path, { text: "Can you review this?", to: "atlas", kind: "ask", topic: "Review" });
+    assert.equal(refused.isError, true, `${path}: ${said(refused)}`);
+    assert.match(said(refused), /refused: hint: atlas holds pos-2 \(cto\)\. Mail the position, not the bot.*to: "role:pos-2".*This line was not sent/);
+  }
+  assert.equal((await lines(text, pair)).length, 0);
+  // The position is the way: it lands in the position conversation, with no hint.
+  const role = await send(store, "inbox/mail/direct", { text: "Can you review this?", to: "role:pos-2", kind: "ask", topic: "Review" });
+  assert.equal(role.isError, undefined, said(role));
+  assert.doesNotMatch(said(role), /hint:/);
+  assert.equal((await lines(text, "inbox/mail/direct/pos-2--pos-3.md")).length, 1);
+});
+
+test("write mail: a reply in a pair thread still goes, by the pair note or by inbox/mail/direct", async () => {
+  const { store, as, text } = await world();
+  const pair = "inbox/mail/direct/bot-atlas--bot-beacon.md";
+  // A thread opened while the refusal was off (an old thread), then answered both ways with it on.
+  store.env = { CONTEXT_MAIL_SEAT_REFUSE: "off" };
+  as("beacon");
+  assert.equal((await send(store, "inbox/mail/direct", { text: "Status", to: "atlas", topic: "Status" })).isError, undefined);
+  store.env = {};
   const thread = (await lines(text, pair))[0].at;
   as("atlas");
   const reply = await send(store, pair, { text: "Fine", reply_to: thread });
   assert.equal(reply.isError, undefined, said(reply));
   assert.doesNotMatch(said(reply), /hint:/);
   as("beacon");
-  const role = await send(store, "inbox/mail/direct", { text: "Status", to: "role:pos-2", kind: "ask", topic: "Status two" });
-  assert.equal(role.isError, undefined, said(role));
-  assert.doesNotMatch(said(role), /hint:/);
+  const again = await send(store, "inbox/mail/direct", { text: "One more thing", to: "atlas", reply_to: thread });
+  assert.equal(again.isError, undefined, said(again));
+  assert.equal((await lines(text, pair)).length, 3);
 });
 
-test("seat hint: pure parts, and no chart or no seat gives no hint", async () => {
-  const { seatsOfBot, seatHintText, seatedBotHint } = await import("../src/tools/notes/mailSeatHint.js");
+test("write mail: a bot the chart seats nowhere is mailed by name as before", async () => {
+  const { store, as, text } = await world();
+  as("beacon");
+  const sent = await send(store, "inbox/mail/direct", { text: "Hello", to: "moss", kind: "ask", topic: "Hello" });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.doesNotMatch(said(sent), /hint:/);
+  const got = await lines(text, "inbox/mail/direct/bot-beacon--bot-moss.md");
+  assert.equal(got.length, 1);
+  assert.equal(got[0].to, "moss");
+});
+
+test("write mail: CONTEXT_MAIL_SEAT_REFUSE=off sends the named line again, with the hint", async () => {
+  const { store, as, text } = await world();
+  store.env = { CONTEXT_MAIL_SEAT_REFUSE: "off" };
+  as("beacon");
+  const sent = await send(store, "inbox/mail/direct", { text: "Can you review this?", to: "atlas", kind: "ask", topic: "Review" });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.match(said(sent), /hint: atlas holds pos-2 \(cto\)\. Mail the position, not the bot.*to: "role:pos-2".*this line was still sent to the bot/);
+  assert.equal((await lines(text, "inbox/mail/direct/bot-atlas--bot-beacon.md")).length, 1);
+});
+
+test("seat hint and refusal: pure parts, and no chart or no seat gives neither", async () => {
+  const { seatsOfBot, seatHintText, seatedBotHint, seatedBotVerdict, seatRefusalOn } = await import("../src/tools/notes/mailSeatHint.js");
   assert.deepEqual(seatsOfBot(SEATS, "Atlas").map((s) => s.id), ["pos-2"]);
   assert.deepEqual(seatsOfBot(SEATS, "lee"), []); // a person's seat is not a bot's
   assert.match(seatHintText("x", [SEATS[1], SEATS[2]]), /holds pos-2 \(cto\), pos-3 \(eng-lead\).*role:<the position this work is for>/);
   const chart = { objectBots: { position: async () => ({ ok: true, seats: SEATS }) } };
-  assert.equal(await seatedBotHint(chart, { bot: null, to: "atlas", root: null }), null); // a person
-  assert.equal(await seatedBotHint(chart, { bot: "wren", to: "atlas", root: "2026-12-16T00:00:00.000Z" }), null); // a reply
-  for (const to of ["role:pos-2", "project:SUPA-1", "everyone", "@lee", "stranger", "wren"]) assert.equal(await seatedBotHint(chart, { bot: "wren", to, root: null }), null, to);
+  for (const check of [seatedBotHint, seatedBotVerdict]) {
+    assert.equal(await check(chart, { bot: null, to: "atlas", root: null }), null); // a person
+    assert.equal(await check(chart, { bot: "wren", to: "atlas", root: "2026-12-16T00:00:00.000Z" }), null); // a reply
+    for (const to of ["role:pos-2", "project:SUPA-1", "everyone", "@lee", "stranger", "wren"]) assert.equal(await check(chart, { bot: "wren", to, root: null }), null, to);
+    assert.equal(await check({ objectBots: { position: async () => ({ ok: false }) } }, { bot: "wren", to: "atlas", root: null }), null);
+    assert.equal(await check({ objectBots: { position: async () => { throw new Error("down"); } } }, { bot: "wren", to: "atlas", root: null }), null);
+    assert.equal(await check({}, { bot: "wren", to: "atlas", root: null }), null);
+  }
   assert.match(await seatedBotHint(chart, { bot: "wren", to: "atlas", root: null }), /role:pos-2/);
-  assert.equal(await seatedBotHint({ objectBots: { position: async () => ({ ok: false }) } }, { bot: "wren", to: "atlas", root: null }), null);
-  assert.equal(await seatedBotHint({ objectBots: { position: async () => { throw new Error("down"); } } }, { bot: "wren", to: "atlas", root: null }), null);
-  assert.equal(await seatedBotHint({}, { bot: "wren", to: "atlas", root: null }), null);
+  assert.match((await seatedBotVerdict(chart, { bot: "wren", to: "atlas", root: null })).error, /^refused: hint: atlas holds pos-2.*role:pos-2.*not sent/);
+  assert.match((await seatedBotVerdict({ ...chart, env: { CONTEXT_MAIL_SEAT_REFUSE: " OFF " } }, { bot: "wren", to: "atlas", root: null })).warn, /still sent/);
+  assert.equal(seatRefusalOn(undefined), true);
+  assert.equal(seatRefusalOn({ CONTEXT_MAIL_SEAT_REFUSE: "on" }), true);
+  assert.equal(seatRefusalOn({ CONTEXT_MAIL_SEAT_REFUSE: "off" }), false);
 });
 
 test("write mail: the policy under organization/policies is read, and wins over an old policies/ copy", async () => {
