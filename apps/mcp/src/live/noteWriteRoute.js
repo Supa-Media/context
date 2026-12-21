@@ -45,6 +45,7 @@ import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
 import { stampProjectIdAfterSave } from "../projects/projectIds.js";
+import { stampPositionNumberAfterSave } from "../projects/positionNumbering.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
@@ -209,6 +210,7 @@ export async function handleNoteWrite(request, store, session) {
   if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
   // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
   stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
+  stampPositionNumberAfterSave(store, path, result, storedText);
   return written(path, result.etag, result.text);
 }
 
@@ -251,5 +253,6 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
   await announceWriteToPresence(store, { path, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
   stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null, { scope: session.scope, rules, overrides, tier: visibility });
+  stampPositionNumberAfterSave(store, path, { text, etag: put.etag }, null);
   return written(path, put.etag, text);
 }

@@ -16,6 +16,8 @@
  * no project here (Bug Basher's review of context#474). The labels are kept beside the counter, so a renamed workspace's
  * older ids still count.
  *
+ * A fifth, `positionNext`, hands out permanent position numbers (`pos-N`, SUPA-281) from its own counter row in the same table.
+ *
  * Four asks, through `ws.facts` like every facts ask (`serve.js` `answerFacts`):
  *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
  *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
@@ -28,6 +30,8 @@
  *    matter holds an own id, wherever it sits: the Projects List's rows from outside its folder (`live/projectListRoute.js`).
  */
 
+import { positionNumber } from "../projects/positionIds.js";
+import { positionSlugOf } from "../projects/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
 /** Notes one id scan reads again before it answers from the facts it has (`workspaceStore/facts.js` `READ_BUDGET`). */
@@ -141,7 +145,26 @@ export function projectIdAsks({ sql, notes, parsed, stale, read }) {
 
   const last = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'last'"))[0]?.v) ?? 0;
 
+  /** The highest `pos-N` any position note holds, live or archived (a retired position keeps its number). */
+  function topPosition() {
+    let top = 0;
+    for (const [path, note] of notes()) {
+      if (!positionSlugOf(path.replace(/^archive\//i, ""))) continue;
+      const id = positionNumber(propertiesOf(note)?.pos);
+      if (id !== null) top = Math.max(top, Number(id.slice(4)));
+    }
+    return top;
+  }
+
   return {
+    /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
+    positionNext() {
+      const floor = topPosition();
+      // Two statements, no await between them: atomic in the object (see the module note).
+      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('pos', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?) + 1", floor + 1, floor);
+      return { served: true, n: finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'pos'"))[0]?.v) ?? floor + 1 };
+    },
+
     projectIdNext({ floor = 0, label }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
       const own = labelOf(label);
