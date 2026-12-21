@@ -11,6 +11,7 @@ import { buildHome, type HomeOpened } from "./homeModel";
 import { Card, Section, type HoldPoint } from "./homeRows";
 import type { HomePin, HomeRecent } from "./homeModel";
 import { HOME_LABEL } from "./phoneBack";
+import { useReadShownAhead } from "./readShownAhead";
 import {
   buildInbox,
   inboxWhen,
@@ -57,6 +58,7 @@ export function PhoneInbox({
   iconOf,
   opening = null,
   onPreload,
+  onShownNotes,
 }: {
   source: HomeSource;
   /** This person's pins: the notes among them are Pinned. */
@@ -86,6 +88,8 @@ export function PhoneInbox({
   iconOf?: (path: string) => string | null;
   opening?: string | null;
   onPreload?: (folders: readonly string[]) => void;
+  /** The notes listed, in order, so the first few are read ahead of a tap (`readShownAhead.ts`). */
+  onShownNotes?: (paths: readonly string[]) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -96,6 +100,7 @@ export function PhoneInbox({
   }, [source, pins, recents, opened, entries, isMe, now]);
   const shown = useMemo(() => [...inbox.pinned, ...inbox.groups.flatMap((entry) => entry.notes)], [inbox]);
   const lineOf = useNoteLedes(ledeSource, shown);
+  useReadShownAhead(useMemo(() => shown.map((note) => note.path), [shown]), onShownNotes);
   // The folders on screen first: a phone shows about five before it scrolls.
   const ahead = inbox.folders
     .slice(0, PRELOAD_FOLDERS)

@@ -12,3 +12,13 @@ export const NoteIntentContext = createContext<((path: string) => void) | undefi
 export function useNoteIntent(): ((path: string) => void) | undefined {
   return useContext(NoteIntentContext);
 }
+
+/**
+ * "These notes are listed on screen", so the first few are read ahead of a tap
+ * (`fileBrowser/notePrefetch.ts`). Provided beside `NoteIntentContext`.
+ */
+export const ShownNotesContext = createContext<((paths: readonly string[]) => void) | undefined>(undefined);
+
+export function useShownNotes(): ((paths: readonly string[]) => void) | undefined {
+  return useContext(ShownNotesContext);
+}

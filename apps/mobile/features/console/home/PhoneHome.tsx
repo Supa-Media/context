@@ -17,6 +17,7 @@ import type { HomeSource } from "./useHomeSource";
 import { useHomeTag } from "./homeTag";
 import { Card, FolderLine, NoteRow, PinnedNote, Section, type HoldPoint } from "./homeRows";
 import { inboxFolderNow } from "./homeView";
+import { useReadShownAhead } from "./readShownAhead";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
 
 const whenOf = (at: number | undefined, now: number) => (at === undefined ? "" : whenLabel(at, now));
@@ -66,6 +67,7 @@ export function PhoneHome({
   foot,
   opening = null,
   onPreload,
+  onShownNotes,
 }: {
   title: string;
   source: HomeSource;
@@ -98,6 +100,8 @@ export function PhoneHome({
   opening?: string | null;
   /** The folders Home names, so their pages are read ahead of a press (`pageCache.preloadFronts`). */
   onPreload?: (folders: readonly string[]) => void;
+  /** The notes listed, in order, so the first few are read ahead of a tap (`readShownAhead.ts`). */
+  onShownNotes?: (paths: readonly string[]) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -133,6 +137,11 @@ export function PhoneHome({
   useEffect(() => {
     if (named !== "") preload.current?.(named.split("\n"));
   }, [named]);
+  const listedNotes = useMemo(
+    () => [...home.pinned.filter((tile) => tile.kind !== "folder").map((tile) => tile.path), ...home.notes.map((note) => note.path)],
+    [home],
+  );
+  useReadShownAhead(listedNotes, onShownNotes);
   const hold = (path: string) => (onHold === undefined ? undefined : (at: HoldPoint) => onHold(path, at));
 
   return (

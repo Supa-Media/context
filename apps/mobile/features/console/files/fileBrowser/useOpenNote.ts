@@ -27,7 +27,13 @@ import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import type { RestoredDraft } from "../editor";
 import { INSTANT_OPEN_MS } from "./timing";
-import { createNotePrefetch, type NotePrefetch } from "./notePrefetch";
+import {
+  PREFETCH_SHOWN_FRESH_MS,
+  PREFETCH_SHOWN_LIMIT,
+  createNotePrefetch,
+  splitBatch,
+  type NotePrefetch,
+} from "./notePrefetch";
 import { createLedgerReads, type LedgerReads } from "./saveLedger";
 import { leaveBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -36,7 +42,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 type OpenNoteDeps =
-  & Pick<FileActionsValues, "readNote" | "workspaceId" | "workspaceGenerationRef">
+  & Pick<FileActionsValues, "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
     | "pendingMoveTo"
@@ -65,7 +71,7 @@ type NoteRead = Awaited<ReturnType<FileActionsValues["readNote"]>>;
 
 export function useOpenNote(deps: OpenNoteDeps) {
   const {
-    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, refresh,
+    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setNotFound,
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
     saveLedger,
@@ -407,17 +413,46 @@ export function useOpenNote(deps: OpenNoteDeps) {
    * Only where `openNote` would ask the bucket anyway: online, a note that
    * exists there, and not the one the editor is holding.
    */
+  /** The path the bucket knows `path` by, when reading it ahead is worth asking for; otherwise `null`. */
+  const readAheadSource = (path: string): string | null => {
+    if (workspaceId === null || !opensAsDocument(path)) return null;
+    if (pendingMoveTo(path) !== undefined || pendingCreateTo(path) !== undefined) return null;
+    const offline = offlineRef.current;
+    if (offline.reachability === "offline" || offline.pendingCreate(path) !== undefined) return null;
+    if (editorRef.current.path === path) return null;
+    return offline.serverPathOf(path);
+  };
   const prefetch = useCallback(
     (path: string): void => {
-      if (workspaceId === null || !opensAsDocument(path)) return;
-      if (pendingMoveTo(path) !== undefined || pendingCreateTo(path) !== undefined) return;
-      const offline = offlineRef.current;
-      if (offline.reachability === "offline" || offline.pendingCreate(path) !== undefined) return;
-      if (editorRef.current.path === path) return;
-      const source = offline.serverPathOf(path);
-      readAhead.current?.prefetch(earlyKey(source), () => timedRead(source));
+      const source = readAheadSource(path);
+      if (source !== null) readAhead.current?.prefetch(earlyKey(source), () => timedRead(source));
     },
     [readNote, workspaceId],
+  );
+
+  /**
+   * Read the first notes a list shows, in one batch (`notePrefetch.ts`): on a
+   * phone there is no pointer to read ahead from, so a tap waited a whole read.
+   */
+  const prefetchShown = useCallback(
+    (paths: readonly string[]): void => {
+      if (workspaceId === null) return;
+      const sources = [...new Set(paths.slice(0, PREFETCH_SHOWN_LIMIT).flatMap((path) => readAheadSource(path) ?? []))]
+        .filter((source) => readAhead.current?.wants(earlyKey(source)) === true);
+      if (sources.length === 0) return;
+      const reads = splitBatch(sources, async (asked) => {
+        const answer = await readNotesAction({ workspaceId, paths: [...asked] });
+        const read = new Map<string, NoteRead>();
+        for (const result of answer.results as readonly { path: string; outcome: string; note?: unknown }[]) {
+          if (result.outcome === "read" && result.note !== undefined) read.set(result.path, result.note as NoteRead);
+        }
+        return read;
+      });
+      for (const source of sources) {
+        readAhead.current?.prefetch(earlyKey(source), () => ledgerReads.current!.read(() => reads.get(source)!), PREFETCH_SHOWN_FRESH_MS);
+      }
+    },
+    [readNotesAction, workspaceId],
   );
 
   const select = useCallback(
@@ -692,7 +727,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     [openNote, workspaceId, workspaceGenerationRef, autosave],
   );
 
-  return { openNote, prefetch, select, deselect, followRename, openMissing };
+  return { openNote, prefetch, prefetchShown, select, deselect, followRename, openMissing };
 }
 
 export type OpenNoteValues = ReturnType<typeof useOpenNote>;

@@ -41,7 +41,7 @@ import { preloadAreas } from "../files/folderPage/areas/preloadAreas";
 import { preloadProjects } from "../files/folderPage/preloadProjects";
 import { areasFolderNow, projectsFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { absentDataFolderEntry } from "../files/data/absentDataFolder";
-import { NoteIntentContext } from "../files/noteIntent";
+import { NoteIntentContext, ShownNotesContext } from "../files/noteIntent";
 import { FOLDERS_PAGE, useHomeView } from "../home/homeView";
 import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
@@ -433,6 +433,7 @@ export function BrowsePane({
 
   return (
     <NoteIntentContext.Provider value={files.prefetch}>
+    <ShownNotesContext.Provider value={files.prefetchShown}>
     <View style={selected?.kind === "file" ? [styles.region, styles.noteRegion] : styles.region}>
       {/*
         The breadcrumb is drawn for a selected *folder* too, not only a note —
@@ -591,6 +592,7 @@ export function BrowsePane({
         }}
       />
     </View>
+    </ShownNotesContext.Provider>
     </NoteIntentContext.Provider>
   );
 }
