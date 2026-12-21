@@ -34,24 +34,15 @@
     }
   }
 
-  /** `{ slug, path }` for `/console/@slug?note=<path>` or `/console/<slug>/<path>.md`, else `null`. */
-  function parseAddress(pathname, search) {
-    var segments = String(pathname).split("/").filter(Boolean);
-    if (segments[0] !== "console" || segments.length < 2) return null;
-    var slugSegment = decoded(segments[1]);
-    var match = slugSegment === null ? null : SLUG.exec(slugSegment.toLowerCase());
-    if (!match) return null;
-    var path = null;
-    if (segments.length === 2) {
-      var note = new URLSearchParams(search || "").get("note");
-      path = note === null ? null : note.split("#")[0];
-    } else {
-      var rest = segments.slice(2).map(decoded);
-      if (rest.some(function (part) { return part === null; })) return null;
-      path = rest.join("/");
-      if (!/\.md$/i.test(path)) return null;
-    }
-    if (path === null || path === "" || path.length > 512) return null;
+  /**
+   * `{ slug, path }` from the attributes the router put on the element (it
+   * decides which addresses are notes, `noteReader.ts`), else `null`.
+   */
+  function parseAddress(slugValue, pathValue) {
+    var match = typeof slugValue === "string" ? SLUG.exec(slugValue.toLowerCase()) : null;
+    if (!match || typeof pathValue !== "string") return null;
+    var path = pathValue;
+    if (path === "" || path.length > 512) return null;
     if (path.charAt(0) === "/" || path.indexOf("\\") !== -1) return null;
     if (path.split("/").some(function (part) { return part === "" || part.charAt(0) === "."; })) return null;
     return { slug: match[1], path: path };
@@ -216,10 +207,11 @@
     return out.join("\n");
   }
 
-  /** The title the page shows: the file's name without `.md`. */
+  /** The title the page shows: the file's name without its extension. */
   function titleFor(path) {
     var name = String(path).split("/").pop() || "";
-    return name.replace(/\.md$/i, "");
+    var dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(0, dot) : name;
   }
 
   var api = {
@@ -313,7 +305,7 @@
   }
 
   async function run() {
-    var address = parseAddress(location.pathname, location.search);
+    var address = parseAddress(el.getAttribute("data-slug"), el.getAttribute("data-path"));
     var convexUrl = el.getAttribute("data-convex-url");
     var readUrl = address && noteReadUrl(el.getAttribute("data-mcp-endpoint") || "", address.slug);
     if (!address || !convexUrl || !readUrl) return giveUp();

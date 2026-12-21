@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 const SOURCE = readFileSync(join(__dirname, "..", "..", "..", "apps", "mobile", "public", "note-reader.js"), "utf8");
 
 interface ReaderApi {
-  parseAddress(pathname: string, search: string): { slug: string; path: string } | null;
+  parseAddress(slug: string | null, path: string | null): { slug: string; path: string } | null;
   jwtKey(convexUrl: string): string;
   usableJwt(jwt: unknown, nowMs: number, marginMs?: number): string | null;
   noteReadUrl(mcpEndpoint: string, slug: string | null): string | null;
@@ -35,23 +35,20 @@ function jwt(claims: Record<string, unknown>): string {
 }
 
 describe("the address", () => {
-  it("reads a note from ?note= and from a .md path", () => {
-    expect(reader.parseAddress("/console/@alpha-preview", "?note=1-projects%2Fa.md")).toEqual({ slug: "alpha-preview", path: "1-projects/a.md" });
-    expect(reader.parseAddress("/console/alpha-preview", "?note=a.md%23intro")).toEqual({ slug: "alpha-preview", path: "a.md" });
-    expect(reader.parseAddress("/console/supa/1-projects/My%20Note.md", "")).toEqual({ slug: "supa", path: "1-projects/My Note.md" });
+  it("takes the note the router named on the element", () => {
+    expect(reader.parseAddress("@alpha-preview", "1-projects/a.md")).toEqual({ slug: "alpha-preview", path: "1-projects/a.md" });
+    expect(reader.parseAddress("supa", "1-projects/My Note.md")).toEqual({ slug: "supa", path: "1-projects/My Note.md" });
   });
 
-  it("refuses everything that is not a note", () => {
-    expect(reader.parseAddress("/console", "")).toBeNull();
-    expect(reader.parseAddress("/console/@alpha-preview", "")).toBeNull();
-    expect(reader.parseAddress("/console/@alpha-preview/settings", "")).toBeNull();
-    expect(reader.parseAddress("/console/search", "?q=x")).toBeNull();
-    expect(reader.parseAddress("/console/@alpha-preview", "?note=../x.md")).toBeNull();
-    expect(reader.parseAddress("/console/@alpha-preview", "?note=/x.md")).toBeNull();
-    expect(reader.parseAddress("/console/@alpha-preview", "?note=.context/x.md")).toBeNull();
-    expect(reader.parseAddress("/console/@Bad_Slug", "?note=x.md")).toBeNull();
-    expect(reader.parseAddress("/console/alpha-preview/%E0%A4%A.md", "")).toBeNull();
-    expect(reader.parseAddress("/elsewhere/@alpha-preview", "?note=x.md")).toBeNull();
+  it("refuses an attribute that is missing or names no safe path", () => {
+    expect(reader.parseAddress(null, "a.md")).toBeNull();
+    expect(reader.parseAddress("alpha-preview", null)).toBeNull();
+    expect(reader.parseAddress("alpha-preview", "")).toBeNull();
+    expect(reader.parseAddress("alpha-preview", "../x.md")).toBeNull();
+    expect(reader.parseAddress("alpha-preview", "/x.md")).toBeNull();
+    expect(reader.parseAddress("alpha-preview", ".context/x.md")).toBeNull();
+    expect(reader.parseAddress("alpha-preview", "a\\b.md")).toBeNull();
+    expect(reader.parseAddress("Bad_Slug", "x.md")).toBeNull();
   });
 });
 
