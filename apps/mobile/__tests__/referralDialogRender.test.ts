@@ -15,7 +15,6 @@ import { createRoot } from "react-dom/client";
 import { ConvexProvider } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { InviteFriendsDialog } from "../features/referrals/InviteFriendsDialog";
-import { SetupDone } from "../features/console/setupWidget/SetupDone";
 import type { MyInvites } from "../features/referrals/invites";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,20 +101,3 @@ describe("Invite friends", () => {
   });
 });
 
-describe("You're set up.", () => {
-  const props = { onClose: () => {}, onCopyBootstrap: async () => true };
-
-  test("has no community or invite rows when there is nothing behind them", () => {
-    const view = mount(createElement(SetupDone, props));
-    expect(view.byId("setup-done-community")).toBeNull();
-    expect(view.byId("setup-done-invite")).toBeNull();
-  });
-
-  test("offers Discord and the invites left when they exist", () => {
-    const view = mount(
-      createElement(SetupDone, { ...props, onJoinCommunity: () => {}, invitesLeft: 3, onInviteFriends: () => {} }),
-    );
-    expect(view.byId("setup-done-community")).not.toBeNull();
-    expect(view.text()).toContain("You have 3 invites");
-  });
-});

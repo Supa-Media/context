@@ -1,7 +1,6 @@
 /**
  * The account menu's "Invite friends" row and the dialog it opens. (A
- * "Community" row sat beside it until Dev2 took it off the card, 2026-10-18;
- * the community link still ends setup, in `SetupDone`.)
+ * "Community" row sat beside it until Dev2 took it off the card, 2026-10-18.)
  *
  * The console frame is also drawn by fixtures and the homepage's visitor demo
  * with no Convex client, and a subscription there throws. So nothing here

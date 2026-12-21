@@ -203,8 +203,6 @@
   "apps/mobile/features/console/settings/panels/SpellingSettings.tsx": {"colour":1,"radius":1,"shadow":1},
   "apps/mobile/features/console/settings/panels/StorageCard.tsx": {"pill":1,"icon":1},
   "apps/mobile/features/console/settings/panels/WebsiteCard.tsx": {"pill":2},
-  "apps/mobile/features/console/setupWidget/SetupDone.tsx": {"colour":1,"shadow":1},
-  "apps/mobile/features/console/setupWidget/SetupWidget.tsx": {"colour":1,"shadow":1},
   "apps/mobile/features/console/shared/SharedGrantView.tsx": {"pill":1,"icon":1},
   "apps/mobile/features/console/shared/SharedHistoryView.tsx": {"pill":1},
   "apps/mobile/features/console/shared/SharedNoteView.tsx": {"pill":1},
