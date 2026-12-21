@@ -4,6 +4,7 @@ import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { ConsoleGrantCache, type GrantRefresh } from "./consoleGrantCache";
+import { noteReaderHandoff } from "../console/files/noteReaderHandoff";
 
 const sessions = new WeakMap<object, { session: string | null; cache: ConsoleGrantCache }>();
 
@@ -22,7 +23,8 @@ export function useConsoleGrant() {
   if (!entry || entry.session !== session) {
     // This distinguishes app instances, not authority; only the server's opaque
     // bearer authorizes access. The fallback also works in native runtimes.
-    const instanceId = globalThis.crypto?.randomUUID?.() ??
+    // The note reader's instance when it minted for one, so this console's first mint replaces that token.
+    const instanceId = noteReaderHandoff().instanceId() ?? globalThis.crypto?.randomUUID?.() ??
       `console-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     entry = { session, cache: new ConsoleGrantCache(instanceId) };
     // A clientless console (no Convex client yet) keeps nothing, and its minter refuses below.
@@ -31,6 +33,9 @@ export function useConsoleGrant() {
   const cache = entry.cache;
   return useCallback(({ workspaceId }: { workspaceId: Id<"workspaces"> }, refresh: GrantRefresh = false) => {
     if (!session || sessions.get(client)?.cache !== cache) return Promise.reject(new Error("Not authenticated"));
+    // The grant the note reader minted before the app booted, held instead of minting again (memory only).
+    const handed = noteReaderHandoff().takeGrant(workspaceId);
+    if (handed !== null) cache.seed(workspaceId, handed.grant);
     return cache.get(workspaceId, () => mint({ workspaceId, consoleInstanceId: cache.instanceId }), refresh);
   }, [cache, client, mint, session]);
 }

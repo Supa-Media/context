@@ -1,0 +1,120 @@
+/**
+ * The note reader: a note shown read-only while the app boots underneath it.
+ *
+ * Opening a note link on a phone used to cold-start the whole web app before
+ * the note appeared, five seconds and more. For a document navigation to a
+ * note's console address, the shell carries one more element and one more
+ * same-origin script (`apps/mobile/public/note-reader.js`), which reads the
+ * note through the gateway exactly as the app does and draws it over the
+ * ground until the app's own editor shows that note and removes it.
+ *
+ * Nothing about the policy changes: the script is a file on this origin, which
+ * the shell's `script-src 'self'` already allows, and the element is inert
+ * markup with no inline script or style. Every other response, and every shell
+ * at any other address, is left byte for byte as it was. `NOTE_READER=off`
+ * turns it off.
+ *
+ * The element carries the two addresses the script cannot know on its own:
+ * the control plane's client URL (the `.convex.cloud` twin of
+ * `CONVEX_ORIGIN`, as `cspReport.ts` derives it) and the gateway's MCP
+ * endpoint (`MCP_ENDPOINT`, the app's own default when unset).
+ */
+
+import type { Env } from "./env";
+
+/** The app's MCP endpoint when the build names none (`MCP_ENDPOINT` in the app's `placeholderData.ts`). */
+export const DEFAULT_MCP_ENDPOINT = "https://mcp.context.lc/mcp";
+
+export const NOTE_READER_SCRIPT = "/note-reader.js";
+
+/** On unless the variable says `off`. */
+export function isNoteReaderOn(env: Pick<Env, "NOTE_READER">): boolean {
+  return (env.NOTE_READER ?? "").trim().toLowerCase() !== "off";
+}
+
+const SLUG = /^@?([a-z0-9][a-z0-9-]{0,62})$/;
+
+function decoded(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The note a console address opens, or `null`: `/console/@slug?note=<path>`,
+ * or `/console/<slug>/<path>.md`. The script parses the same two shapes
+ * (`parseAddress` there); this one only decides whether to offer it.
+ */
+export function noteReaderAddress(url: URL): { slug: string; path: string } | null {
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (segments[0] !== "console" || segments.length < 2) return null;
+  const slugSegment = decoded(segments[1]!);
+  const slug = slugSegment === null ? null : SLUG.exec(slugSegment.toLowerCase())?.[1] ?? null;
+  if (slug === null) return null;
+  let path: string | null = null;
+  if (segments.length === 2) {
+    const note = url.searchParams.get("note");
+    path = note === null ? null : note.split("#")[0]!;
+  } else {
+    const rest = segments.slice(2).map(decoded);
+    if (rest.some((part) => part === null)) return null;
+    path = (rest as string[]).join("/");
+    if (!/\.md$/i.test(path)) return null;
+  }
+  if (path === null || path === "" || path.length > 512) return null;
+  if (path.startsWith("/") || path.includes("\\")) return null;
+  if (path.split("/").some((part) => part === "" || part.startsWith("."))) return null;
+  return { slug, path };
+}
+
+/** The client URL beside `CONVEX_ORIGIN` (`.convex.site` → `.convex.cloud`), or `null`. */
+export function convexClientUrl(convexOrigin: string | undefined): string | null {
+  if (!convexOrigin) return null;
+  try {
+    const site = new URL(convexOrigin);
+    if (site.protocol !== "https:" || !site.hostname.endsWith(".convex.site")) return null;
+    return `https://${site.hostname.replace(/\.convex\.site$/, ".convex.cloud")}`;
+  } catch {
+    return null;
+  }
+}
+
+function attribute(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** `html` with the reader's element and script right after `<body…>`, or `null` when there is no body tag. */
+export function withNoteReader(html: string, addresses: { convexUrl: string | null; mcpEndpoint: string }): string | null {
+  const body = /<body(\s[^>]*)?>/i.exec(html);
+  if (body === null) return null;
+  const data = [
+    addresses.convexUrl === null ? "" : ` data-convex-url="${attribute(addresses.convexUrl)}"`,
+    ` data-mcp-endpoint="${attribute(addresses.mcpEndpoint)}"`,
+  ].join("");
+  const inject =
+    `\n    <div id="note-reader" data-state="loading"${data} hidden></div>` +
+    `\n    <script src="${NOTE_READER_SCRIPT}" defer></script>`;
+  const at = body.index + body[0].length;
+  return html.slice(0, at) + inject + html.slice(at);
+}
+
+/**
+ * The shell `served` for `request`, with the reader added when the request is
+ * a GET navigation to a note's console address and the answer is the shell.
+ * Anything else is `served`, untouched.
+ */
+export async function withNoteReaderShell(request: Request, served: Response, env: Pick<Env, "NOTE_READER" | "CONVEX_ORIGIN" | "MCP_ENDPOINT">): Promise<Response> {
+  if (!isNoteReaderOn(env) || request.method !== "GET" || served.status !== 200) return served;
+  if (!(served.headers.get("Content-Type") ?? "").startsWith("text/html")) return served;
+  if (noteReaderAddress(new URL(request.url)) === null) return served;
+  // The shell is the document `styleNonce.ts` gave the shell's enforced policy; anything else passes untouched.
+  if (!served.headers.has("Content-Security-Policy")) return served;
+  const html = await served.text();
+  const mcpEndpoint = env.MCP_ENDPOINT?.trim() || DEFAULT_MCP_ENDPOINT;
+  const body = html.includes('<div id="root">') ? withNoteReader(html, { convexUrl: convexClientUrl(env.CONVEX_ORIGIN), mcpEndpoint }) : null;
+  const headers = new Headers(served.headers);
+  headers.delete("Content-Length");
+  return new Response(body ?? html, { status: served.status, statusText: served.statusText, headers });
+}

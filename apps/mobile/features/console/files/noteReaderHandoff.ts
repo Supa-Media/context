@@ -1,0 +1,164 @@
+/**
+ * The note reader's hand-off to the app (web only).
+ *
+ * A note address cold-starts the whole app, which takes seconds on a phone. A small script that runs before the app
+ * boots shows the note read-only in a fixed overlay (`#note-reader`) and, when it has read it, leaves what it read on
+ * `window.__noteReader` and fires `note-reader:ready`. This module is the app's side of that:
+ *
+ *  - **The read is taken once.** The first note the file browser opens closes the hand-off. When that note is the
+ *    one the reader read (same workspace id, same stored path), the reader's answer is that open's read and nothing
+ *    is asked of the network; anything else, or a reader that had not answered yet, and the open reads as it always
+ *    did. A ready event that lands after that is ignored: the app's own read is already on its way.
+ *  - **The grant is seeded once,** in memory, into the console's grant cache for the same workspace, so the app does
+ *    not mint a second one straight away. It is never stored and never logged.
+ *  - **The overlay goes** when the app's editor shows a note, when the app opens a note other than the reader's, or
+ *    `NOTE_READER_BACKSTOP_MS` after the hand-off is installed, whichever comes first.
+ *
+ * Pure apart from the host it is given; `noteReaderHandoff()` is the one bound to the page.
+ */
+
+import type { ConsoleGrant } from "../../agent/consoleGrantCache";
+import { readNoteAnswer, type GatewayNoteRead } from "./gatewayNoteRead";
+
+export const NOTE_READER_OVERLAY_ID = "note-reader";
+export const NOTE_READER_READY_EVENT = "note-reader:ready";
+/** However the app's open goes, the overlay never outstays this. */
+export const NOTE_READER_BACKSTOP_MS = 10_000;
+
+/** What the reader leaves on `window.__noteReader`. */
+export interface NoteReaderValue {
+  slug: string;
+  path: string;
+  workspaceId: string;
+  read: GatewayNoteRead;
+  grant: ConsoleGrant;
+  /** The console instance the reader minted for, when it says: the app's next mint for it then replaces that token. */
+  consoleInstanceId?: string;
+}
+
+/** The page, as far as this module touches it. */
+export interface NoteReaderHost {
+  __noteReader?: unknown;
+  document?: { getElementById(id: string): { remove(): void } | null };
+  addEventListener?(type: string, listener: () => void): void;
+  setTimeout(fn: () => void, ms: number): unknown;
+}
+
+function grantOf(value: unknown): ConsoleGrant | null {
+  if (!value || typeof value !== "object") return null;
+  const { accessToken, expiresAt, scopes } = value as Record<string, unknown>;
+  if (typeof accessToken !== "string" || accessToken === "" || typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) return null;
+  if (!Array.isArray(scopes) || !scopes.every((scope) => typeof scope === "string")) return null;
+  return { accessToken, expiresAt, scopes: [...scopes] };
+}
+
+/** The reader's value when it is whole, or `null`. Fields are read by name, never spread. */
+export function noteReaderValue(value: unknown): NoteReaderValue | null {
+  if (!value || typeof value !== "object") return null;
+  const { slug, path, workspaceId, read, grant, consoleInstanceId } = value as Record<string, unknown>;
+  if (typeof slug !== "string" || typeof path !== "string" || path === "" || typeof workspaceId !== "string" || workspaceId === "") return null;
+  const answer = readNoteAnswer(read);
+  const held = grantOf(grant);
+  if (answer === null || held === null) return null;
+  return {
+    slug,
+    path,
+    workspaceId,
+    read: answer,
+    grant: held,
+    ...(typeof consoleInstanceId === "string" && /^[a-zA-Z0-9-]{1,64}$/.test(consoleInstanceId) ? { consoleInstanceId } : {}),
+  };
+}
+
+export interface NoteReaderHandoff {
+  /**
+   * The reader's read for the note being opened, or `null`. The first call closes the hand-off whatever it answers:
+   * only the app's first open can use it. A different note being opened takes the overlay away.
+   */
+  takeRead(open: { workspaceId: string; path: string }): GatewayNoteRead | null;
+  /** The reader's grant for `workspaceId`, once, or `null`. */
+  takeGrant(workspaceId: string): { grant: ConsoleGrant; consoleInstanceId?: string } | null;
+  /** The console instance the reader minted for, without taking anything. */
+  instanceId(): string | undefined;
+  /** Take the overlay away. Safe to call any number of times. */
+  dismiss(): void;
+}
+
+export function createNoteReaderHandoff(host: NoteReaderHost, backstopMs = NOTE_READER_BACKSTOP_MS): NoteReaderHandoff {
+  let readClosed = false;
+  let read: { workspaceId: string; path: string; read: GatewayNoteRead } | null = null;
+  let grant: { workspaceId: string; grant: ConsoleGrant; consoleInstanceId?: string } | null = null;
+  let grantTaken = false;
+
+  /**
+   * Move what the reader left off the page and into this closure: the read only while no note has been opened yet,
+   * the grant until its one use.
+   */
+  const collect = (): void => {
+    const value = noteReaderValue(host.__noteReader);
+    if (host.__noteReader !== undefined) host.__noteReader = undefined;
+    if (value === null) return;
+    if (!readClosed && read === null) read = { workspaceId: value.workspaceId, path: value.path, read: value.read };
+    if (grant === null && !grantTaken) {
+      grant = {
+        workspaceId: value.workspaceId,
+        grant: value.grant,
+        ...(value.consoleInstanceId !== undefined ? { consoleInstanceId: value.consoleInstanceId } : {}),
+      };
+    }
+  };
+
+  const dismiss = () => {
+    host.document?.getElementById(NOTE_READER_OVERLAY_ID)?.remove();
+  };
+
+  // Once the app has opened a note the read is too late and dropped; the grant may still save a mint.
+  host.addEventListener?.(NOTE_READER_READY_EVENT, collect);
+  host.setTimeout(dismiss, backstopMs);
+
+  return {
+    takeRead(open) {
+      if (readClosed) return null;
+      collect();
+      readClosed = true;
+      const value = read;
+      read = null;
+      if (value === null) return null;
+      if (value.workspaceId !== open.workspaceId || value.path !== open.path) {
+        dismiss();
+        return null;
+      }
+      return value.read;
+    },
+    takeGrant(workspaceId) {
+      if (grant === null && !grantTaken) collect();
+      if (grant === null || grant.workspaceId !== workspaceId) return null;
+      const taken = grant;
+      grant = null;
+      grantTaken = true;
+      return { grant: taken.grant, ...(taken.consoleInstanceId !== undefined ? { consoleInstanceId: taken.consoleInstanceId } : {}) };
+    },
+    instanceId() {
+      if (grant === null && !grantTaken) collect();
+      return grant?.consoleInstanceId;
+    },
+    dismiss,
+  };
+}
+
+const inert: NoteReaderHandoff = { takeRead: () => null, takeGrant: () => null, instanceId: () => undefined, dismiss: () => {} };
+let bound: NoteReaderHandoff | null = null;
+
+/** The hand-off for this page: a no-op off the web, installed (backstop timer, ready listener) on first use. */
+export function noteReaderHandoff(): NoteReaderHandoff {
+  if (bound !== null) return bound;
+  const page = globalThis as unknown as NoteReaderHost & { document?: unknown };
+  if (typeof page.document !== "object" || page.document === null || typeof page.addEventListener !== "function") return inert;
+  bound = createNoteReaderHandoff(page);
+  return bound;
+}
+
+/** Tests only: forget the page's hand-off so the next use installs a fresh one. */
+export function resetNoteReaderHandoffForTests(): void {
+  bound = null;
+}

@@ -70,6 +70,11 @@
     // If it is unset (no secret configured yet, e.g. a fresh self-hosted
     // deploy), the Worker fails CLOSED: /api/auth/* returns a 503 naming this
     // variable, and the rest of the site is unaffected.
+    //
+    // NOTE_READER — "off" stops the shell at a note's console address from
+    // carrying the note reader (`src/noteReader.ts`); on when unset.
+    // MCP_ENDPOINT — the gateway's MCP endpoint the note reader reads
+    // through; unset means the app's own default.
   },
 
   // The texting Worker, read for a chat's live view of its jobs

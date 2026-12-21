@@ -35,6 +35,7 @@ import { BODY_LINE, type LineState } from "../lineState";
 import { parentPath } from "../paths";
 import { onAddPropertyAsked } from "./chips/addPropertyAsk";
 import { inboxFolderNow } from "../../home/homeView";
+import { noteReaderHandoff } from "../noteReaderHandoff";
 
 /** Under a new note's "Title" in the Inbox (board 3 of `meeting-2026-10-17/phone-inbox/`). */
 export const INBOX_TITLE_HINT = "Your agent will file it";
@@ -293,6 +294,8 @@ export function NoteEditor({
   /** "Other property…" under the chips' More: the Properties card opens on its Add row. */
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
+  // The app's editor has a note on screen: the note reader's overlay over it goes (`../noteReaderHandoff.ts`).
+  useEffect(() => void (state.path !== null && noteReaderHandoff().dismiss()), [state.path]);
   // And ••• → Add property, where a loose note on a phone has no chip for it (`addPropertyAsk.ts`).
   useEffect(() => onAddPropertyAsked(() => setAddAsked((asked) => asked + 1)), []);
   const controls = useRef<EditorControls | null>(null);

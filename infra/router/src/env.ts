@@ -11,4 +11,6 @@ export interface Env {
   DEV_SIGN_IN?: string; // "on" on staging and previews only (`devSignIn.ts`)
   TEXTS?: Fetcher; // the texting Worker, for a chat's live view of its jobs (`messagesThreads.ts`)
   CLEAN_URLS?: string; // "on" to enable Clean URLs (SUPA-233 Option A); off by default
+  NOTE_READER?: string; // "off" to stop offering the note reader on note addresses (`noteReader.ts`); on by default
+  MCP_ENDPOINT?: string; // the gateway's MCP endpoint the note reader reads through; the app's default when unset
 }
