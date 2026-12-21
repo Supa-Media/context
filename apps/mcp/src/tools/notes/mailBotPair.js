@@ -3,7 +3,6 @@
  * their one conversation, `inbox/mail/direct/bot-<a>--bot-<b>.md`, whatever path it names.
  *
  * - `path: "inbox/mail/direct"` (or `"mail/direct"`, as position mail is addressed) with `to: "<bot's mail name>"` (not `role:`): the pair note with that bot.
- *   A new thread this way to a bot the org chart seats is refused with its position (SUPA-275, `mailSeatHint.js`).
  * - `path: "inbox/mail/direct/bot-a--bot-b.md"`: that note, when the sender is one of the two.
  * - A path in either bot's own mail folder for the other (`bots/<owner>/<b>/mail/<a>.md`, the old way to write, or
  *   `bots/<owner>/<a>/mail/<b>.md`, the old way to answer): the pair note, and the answer says where it went.
@@ -18,7 +17,6 @@ import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { botFolderMail, botPairNames, botPairPath } from "../../mail/botPairs.js";
 import { botCards } from "./botCards.js";
-import { seatedBotRefusal } from "./mailSeatHint.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { effectiveVisibility } from "../../privacy/engine.js";
@@ -66,10 +64,6 @@ export async function botPairTarget(store, args, { mailboxName = null } = {}) {
     other = typeof request.to === "string" ? mailName(request.to) : null;
     if (!other || other === "everyone") return { error: 'mail to "mail/direct" names who it is for: to: "role:<position>" for a position, or to: "<bot\'s mail name>" for a bot' };
     if (!isBot(other)) return { error: `refused: "${request.to}" is no bot with a card here. Pass a bot's mail name, or to: "role:<position>" for a position` };
-    // SUPA-275 (b): a new thread to a seated bot by name is the position's work; refused with its role (`mailSeatHint.js`).
-    const newThread = request.reply_to === undefined || request.reply_to === null;
-    const seated = newThread ? await seatedBotRefusal(store, { bot: sender, to: other, root: null }) : null;
-    if (seated) return { error: seated };
   } else if (pairNamed !== null) {
     if (!pairNamed.includes(sender)) return { error: `refused: ${path} is mail between ${pairNamed[0]} and ${pairNamed[1]} only, and you write as ${sender}. To bring three or more bots together, start a group: path "inbox/mail/groups", group "<what it is for>", members ["${pairNamed[0]}", "${pairNamed[1]}"]` };
     other = pairNamed.find((name) => name !== sender);

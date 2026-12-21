@@ -78,7 +78,7 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-16",
     text:
-      'Mail between two bots is one note per pair: write { action: "mail", path: "inbox/mail/direct", args: { to: "<bot>" } } (or a line in either bot\'s folder mail for the other) lands in inbox/mail/direct/bot-<a>--bot-<b>.md, and replies go in the same note; ' +
+      'Mail between two bots is one note per pair: write { action: "mail", path: "inbox/mail/direct", args: { to: "<bot>" } } (or a line in either bot\'s folder mail for the other) lands in inbox/mail/direct/bot-<a>--bot-<b>.md, and replies go in the same note (a new thread by name to a bot that holds a seat is refused: mail its position); ' +
       "prefer to: \"role:<position>\" for a role's work. manage mail_archive { bot_pairs: true } (owner) moves each existing pair's two halves into that note, dry run first.",
   },
   {

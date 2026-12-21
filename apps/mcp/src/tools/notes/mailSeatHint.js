@@ -2,18 +2,18 @@
  * Mail the position, not the bot (Dev2, 2026-12-16: "they know they're not supposed to be mailing individually,
  * because I still see a lot of people mailing individually"). A bot that opens a new thread to another bot by its mail
  * name, when the org chart seats that bot in a position, is told the position and the call that mails it, so the
- * thread follows the job to whoever holds it next. The line is still sent: this is a hint, not a refusal.
+ * thread follows the job to whoever holds it next. Until SUPA-275 the line was still sent with that hint.
  *
  * Generic: the seats are read from the org chart (position notes) on the send (`ws.bots.position` "reach",
  * the read the mail-reach check makes), so a workspace with no chart, a recipient with no seat, a reply in a thread, a
  * person's own line and a line to a role, a project or everyone are never touched. Each hint is logged by names and
  * position ids only (`mail_named_seated_bot`), so how often bots still mail by name can be counted.
  *
- * SUPA-275 (b), Steve Jobs for Hermes, 2026-12-21: a new line to `inbox/mail/direct` that names a seated bot instead of
- * its position is refused with the same hint (`seatedBotRefusal`, called from `mailBotPair.js`). That line lands in a
- * bot pair note, not in the position's conversation, so the ask never follows the job and was being lost. A line
- * written in a bot's own mail folder keeps the hint only. The deployment's off switch is
- * `CONTEXT_MAIL_DIRECT_NAMED_REFUSAL=off`, which sends the line again with the hint.
+ * SUPA-275 (b), Steve Jobs for Hermes, 2026-12-21 (brief `projects/context-mail-bot-named-routing/brief.md`): that new
+ * line is now refused with the same hint (`seatedBotVerdict`), wherever it is written. Sent by name it lands in the bot
+ * pair note, not the position's conversation, so when the seat changes hands or its bot is dark the ask never follows
+ * the job and was lost (Hermes counted 5). People are never refused. The deployment's off switch is
+ * `CONTEXT_MAIL_SEAT_REFUSE=off`, which sends the line again with the hint; remove it a week after it ships.
  */
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
@@ -49,7 +49,7 @@ export function seatHintText(to, held, { refused = false } = {}) {
     `hint: ${to} holds ${held.map(label).join(", ")}. Mail the position, not the bot, when the work belongs to the job: ` +
     `write { action: "mail", path: "inbox/mail/direct", args: { to: "${target}", kind: "ask", text, topic } }. ` +
     (refused
-      ? "Whoever holds the seat next gets the thread. This line was not sent: a new line to inbox/mail/direct by a seated bot's name reaches no position."
+      ? "Whoever holds the seat next gets the thread. This line was not sent: a new thread to a seated bot by name never follows the job. Send it to the position, or answer an existing thread with reply_to."
       : "Whoever holds the seat next gets the thread; this line was still sent to the bot.")
   );
 }
@@ -97,21 +97,25 @@ export async function seatedBotHint(store, line) {
   return seatHintText(line.to, found.held);
 }
 
-/** Whether the deployment left the SUPA-275 refusal on (anything but `CONTEXT_MAIL_DIRECT_NAMED_REFUSAL=off`). */
-export const directNamedRefusalOn = (env) => String(env?.CONTEXT_MAIL_DIRECT_NAMED_REFUSAL ?? "").trim().toLowerCase() !== "off";
+/** Whether the deployment left the SUPA-275 refusal on: anything but `CONTEXT_MAIL_SEAT_REFUSE=off`. */
+export const seatRefusalOn = (env) => String(env?.CONTEXT_MAIL_SEAT_REFUSE ?? "").trim().toLowerCase() !== "off";
 
 /**
- * SUPA-275 (b): `null`, or the refusal for a bot's new line to `inbox/mail/direct` that names a seated bot instead of
- * its position. The same cases as the hint pass: a reply, a person's line, an unseated bot or an unreadable chart is
- * never refused. Logged as `mail_direct_named_seated_refused`, by names and position ids only.
+ * SUPA-275 (b): `null`, `{error}` refusing a bot's new line to a seated bot by name, or `{warn}` (the hint) when the
+ * deployment turned the refusal off. The same cases pass as for the hint: a reply, a person's line, an unseated bot, a
+ * line to a role, a project or everyone, and an unreadable chart are never refused. Logged as
+ * `mail_named_seated_refused` (or `mail_named_seated_bot` for the hint), by names and position ids only.
  *
  * @param {object} store
  * @param {{bot: string|null, to: string, root: string|null}} line
  */
-export async function seatedBotRefusal(store, line) {
-  if (!directNamedRefusalOn(store?.env)) return null;
+export async function seatedBotVerdict(store, line) {
   const found = await heldSeats(store, line);
   if (found === null) return null;
-  logSeated(store, "mail_direct_named_seated_refused", line, found);
-  return `refused: ${seatHintText(line.to, found.held, { refused: true })}`;
+  if (!seatRefusalOn(store?.env)) {
+    logSeated(store, "mail_named_seated_bot", line, found);
+    return { warn: seatHintText(line.to, found.held) };
+  }
+  logSeated(store, "mail_named_seated_refused", line, found);
+  return { error: `refused: ${seatHintText(line.to, found.held, { refused: true })}` };
 }
