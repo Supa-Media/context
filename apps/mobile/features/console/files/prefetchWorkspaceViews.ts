@@ -1,3 +1,4 @@
+// Baseline build for SUPA-272 traces; never merged.
 /**
  * Fetch the folder and note views' chunk (`workspaceViews.ts`) while the
  * signed-in shell sits idle, so opening a note doesn't wait on the network.
