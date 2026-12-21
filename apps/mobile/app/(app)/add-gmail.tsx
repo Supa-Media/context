@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { Redirect } from "expo-router";
 import { browserOrigin, googleRedirectUri } from "../../features/console/google/google";
 import { CONSOLE_ROUTE } from "../../features/auth/redirect";
+import { rememberFromTex } from "../../features/auth/gmailFirst/fromTex";
 import { GmailFirstScreen, useGmailFirstFacts } from "../../features/auth/gmailFirst/GmailFirstScreen";
 
 /**
@@ -12,6 +14,7 @@ import { GmailFirstScreen, useGmailFirstFacts } from "../../features/auth/gmailF
  */
 export default function AddGmailRoute() {
   const facts = useGmailFirstFacts();
+  useEffect(() => rememberFromTex(), []);
   if (facts.loading) return null;
   if (facts.workspaceId === null || googleRedirectUri(browserOrigin()) === null) return <Redirect href={CONSOLE_ROUTE} />;
   return (

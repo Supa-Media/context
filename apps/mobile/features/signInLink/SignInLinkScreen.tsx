@@ -10,6 +10,7 @@ import { firstParam } from "../invite/invite";
 import { PhoneSignInForm } from "../auth/PhoneSignInForm";
 import { usePhoneSignIn } from "../auth/usePhoneSignIn";
 import { landAfterSignIn } from "../auth/landing";
+import { rememberFromTex } from "../auth/gmailFirst/fromTex";
 import { afterSignIn, codeSentTo, toOrdinarySignIn, type OpenAnswer } from "./signInLink";
 
 /**
@@ -40,6 +41,8 @@ export function SignInLinkScreen() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    // Every one of these links leads to connecting a Gmail, which then goes back to Messages.
+    rememberFromTex();
     void (async () => {
       let opened: OpenAnswer = { status: "spent" };
       try {

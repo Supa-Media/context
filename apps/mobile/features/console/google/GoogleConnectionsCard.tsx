@@ -24,6 +24,8 @@ import {
 } from "./googleStatus";
 import { aiMissingSentence, useGoogleAiAccess, type GoogleAiRow } from "./useGoogleAiAccess";
 import { useGoogleStart } from "./useGoogleStart";
+import { cameFromTex } from "../../auth/gmailFirst/fromTex";
+import { rememberGmailFirst } from "../../auth/gmailFirst/gmailFirst";
 import { narrowedSentence, reconnectWarning, type NarrowedProduct } from "./reconnectWords";
 import { radii } from "../../design/tokens/radii";
 
@@ -199,7 +201,19 @@ function OwnerGoogleCard(props: {
   actions: GoogleActions;
   loading: boolean;
 }) {
-  const google = useGoogleStart(props.actions.workspaceId);
+  const { start, ...rest } = useGoogleStart(props.actions.workspaceId);
+  const google: StartGoogle = {
+    ...rest,
+    start: (services, loginHint) => {
+      // Tex's link opens here for somebody with an email already: Google returns to the Gmail page, which goes back to
+      // Messages. An account being reconnected is the one to name, so it isn't counted as there before.
+      if (cameFromTex()) {
+        const others = props.connections.filter((row) => !isDisconnected(row)).map((row) => row.email.toLowerCase());
+        rememberGmailFirst("another", others.filter((email) => email !== loginHint?.toLowerCase()));
+      }
+      start(services, loginHint);
+    },
+  };
   const aiAsks = useGoogleAiAccess(props.actions.workspaceId);
   return <GoogleCardBody {...props} google={google} aiAsks={aiAsks} />;
 }
