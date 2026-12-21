@@ -136,6 +136,8 @@ export function BotsPage(props: BotsPageProps) {
   const [selected, setSelectedBot] = useState<string | null>(null);
   // A bot's chat (SUPA-267): a row opens it where the reader can write; its header opens the bot's panel.
   const [chatting, setChatting] = useState<string | null>(null);
+  // A helper's thread (Dev, 2026-12-21), opened from its bot's Helpers line: the same chat, over the helper's note.
+  const [helperOpen, setHelperOpen] = useState<{ bot: string; path: string } | null>(null);
   const chatOn = run !== undefined && me !== undefined && create !== undefined && canEdit;
   // An environment open in the side panel (null for a new one), from the Environments list or a bot's Environment row.
   const [envOpen, setEnvOpen] = useState<{ name: string | null; addSecret?: boolean } | null>(null);
@@ -144,6 +146,7 @@ export function BotsPage(props: BotsPageProps) {
       setEnvOpen(null);
       setChatting(null);
     }
+    setHelperOpen(null);
     setSelectedBot(slug);
   };
   const openChat = (slug: string | null) => {
@@ -152,7 +155,14 @@ export function BotsPage(props: BotsPageProps) {
       setSelectedBot(null);
     }
     setFromChat(null);
+    setHelperOpen(null);
     setChatting(slug);
+  };
+  const openHelper = (slug: string, path: string) => {
+    setEnvOpen(null);
+    setChatting(null);
+    setSelectedBot(null);
+    setHelperOpen({ bot: slug, path });
   };
   // On a phone, a bot's settings opened from its chat's header go back to that chat, not to the list.
   const [fromChat, setFromChat] = useState<string | null>(null);
@@ -162,6 +172,7 @@ export function BotsPage(props: BotsPageProps) {
   const editEnvironment = (name: string | null) => {
     setSelectedBot(null);
     setChatting(null);
+    setHelperOpen(null);
     setAddPanel(false);
     setEnvOpen({ name });
   };
@@ -248,18 +259,23 @@ export function BotsPage(props: BotsPageProps) {
     envOpen === null || run === undefined || listOnly !== undefined
       ? null
       : { name: envOpen.name, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
-  const chatBot = chatOn && listOnly === undefined && chatting !== null ? bots.find((each) => each.slug === chatting) : undefined;
+  const talkingTo = helperOpen?.bot ?? chatting;
+  const chatBot = chatOn && listOnly === undefined && talkingTo !== null ? bots.find((each) => each.slug === talkingTo) : undefined;
+  const helper = chatBot === undefined || helperOpen === null ? undefined : helpersOf(chatBot, notes).find((each) => each.path === helperOpen.path);
   let chatProps: BotChatScreenProps | null = null;
-  if (chatBot !== undefined && run !== undefined && me !== undefined && create !== undefined) {
-    const path = botMailNote(chatBot, me);
+  if (chatBot !== undefined && run !== undefined && me !== undefined && create !== undefined && (helperOpen === null || helper !== undefined)) {
+    const path = helper?.path ?? botMailNote(chatBot, me);
     const slug = chatBot.slug;
+    // A helper's thread goes back to its bot's panel, where its Helpers line opened it.
+    const back = helper === undefined ? () => setChatting(null) : () => setSelected(slug);
     chatProps = {
       bot: chatBot, me, path, exists: notes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
+      ...(helper === undefined ? {} : { helper }),
       ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
-      ...(onPanel === undefined ? { onBack: () => setChatting(null) } : {}),
+      ...(onPanel === undefined ? { onBack: back } : {}),
       onOpenPanel: () => {
         setSelected(slug);
-        if (onPanel === undefined) setFromChat(slug);
+        if (onPanel === undefined && helper === undefined) setFromChat(slug);
       },
       ...(storePicture === undefined || !canEdit ? {} : { storePicture }),
       ...(readPicture === undefined ? {} : { readPicture }),
@@ -274,7 +290,7 @@ export function BotsPage(props: BotsPageProps) {
       ? { chat: chatProps }
       : bot === undefined
       ? null
-      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
+      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(chatOn ? { openHelper: (path: string) => openHelper(bot.slug, path) } : {}), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
   useEffect(() => slot.set(panel));
   const panelOpen = (bot !== undefined || addProps !== null || envProps !== null || chatProps !== null) && onPanel !== undefined && listOnly === undefined;
   useEffect(() => {
@@ -347,7 +363,7 @@ export function BotsPage(props: BotsPageProps) {
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
         </View>
       ))}

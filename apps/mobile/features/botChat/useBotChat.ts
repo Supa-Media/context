@@ -71,6 +71,14 @@ export interface BotChatInput {
   readonly io: ChatNoteIO;
   readonly run: Pick<BotRunIO, "chat">;
   readonly pictures?: ChatPictureIO;
+  /**
+   * A helper's thread (Dev, 2026-12-21): the line goes straight into the helper's own note, addressed to its mail name,
+   * signed with the reader's `@handle` and the time now, with no chat ticket, since the ticket is for the reader's own
+   * note with the bot. The note is the helper's, so it is never started here.
+   */
+  readonly direct?: { readonly to: string };
+  /** Hears the note's text each time it is read or saved, for what the chat draws beside it (a helper's progress). */
+  readonly onText?: (text: string) => void;
 }
 
 /** A refusal in words for the person (the gateway's own sentence, or ours); anything else shows the plain line. */
@@ -103,7 +111,14 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
   signs.current = input.signs;
   const helper = useRef(input.isHelper);
   helper.current = input.isHelper;
-  const entriesOf = (text: string) => chatEntriesOf(text, me, signs.current, (from) => helper.current?.(from) === true);
+  const onText = useRef(input.onText);
+  onText.current = input.onText;
+  const direct = useRef(input.direct);
+  direct.current = input.direct;
+  const entriesOf = (text: string) => {
+    onText.current?.(text);
+    return chatEntriesOf(text, me, signs.current, (from) => helper.current?.(from) === true);
+  };
 
   const read = useCallback(async () => {
     // Always read the note, whatever the notes list says: a list that lacks an existing note showed its chat empty.
@@ -148,7 +163,8 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
           }
           leaves = kept;
         }
-        const ticket = await runRef.current.chat(slug);
+        const to = direct.current?.to ?? slug;
+        const ticket = direct.current !== undefined ? { path, sender: me.toLowerCase(), at: new Date().toISOString() } : await runRef.current.chat(slug);
         if ("error" in ticket) throw new Said(ticket.error);
         // The ticket names the note and the sender from the session; a mismatch means this chat is not that thread.
         if (ticket.path !== path || ticket.sender !== me.toLowerCase()) throw new Said("Reopen the chat and try again.");
@@ -159,11 +175,11 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
         try {
           current = await ioRef.current.read(path);
         } catch (problem) {
-          if (toFileError(problem).code !== "FILE_NOT_FOUND") throw problem;
+          if (toFileError(problem).code !== "FILE_NOT_FOUND" || direct.current !== undefined) throw problem;
           current = null;
         }
         if (current !== null && !current.etag) throw new Said("Couldn't read the chat. Try again.");
-        const next = withChatLine(current?.text ?? null, { from: ticket.sender, bot: slug, botName: name, at: ticket.at, text: withPicturesText(text, leaves) });
+        const next = withChatLine(current?.text ?? null, { from: ticket.sender, bot: to, botName: name, at: ticket.at, text: withPicturesText(text, leaves) });
         if ("error" in next) throw new Said(next.error);
         if (current === null) {
           await ioRef.current.create(path, next.text);

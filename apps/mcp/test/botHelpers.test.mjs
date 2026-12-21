@@ -120,6 +120,8 @@ test("start_helper writes the helper's note in its bot's folder and answers with
   assert.match(answer, /Claude via Grok Bot/);
   assert.match(answer, /every 5 minutes for up to 30 minutes/);
   assert.match(answer, /Report to Grok Bot in your note's mail/);
+  // A person can write in the helper's thread (Dev, 2026-12-21), so the helper reads its note's mail between steps.
+  assert.match(answer, /A person may write to you there too: fetch your note's mail between steps/);
   assert.equal((await base.list({ prefix: "bots/grok-bot/helpers/" })).objects.length, 1);
 });
 
