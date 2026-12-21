@@ -177,6 +177,7 @@ import { DIRECT_FOLDER, isConversation } from "./positionConversations.js";
 import { isBotPair } from "../mail/botPairs.js";
 import { GROUP_FOLDER, groupMembersOf, isGroupNote } from "../mail/botGroups.js";
 import { obligations } from "./obligations.js";
+import { isPositionFolder, positionHolderBot } from "./positionRoutines.js";
 
 /**
  * A direct conversation: two positions (SUPA-234), two bots (`mail/botPairs.js`) or a named group of three or more
@@ -203,7 +204,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const area = routines?.areaOfRoutine?.(path) ?? null;
     if (area === null) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
-    const holder = botOfArea(about?.props, bots);
+    // A position's routine went to the bot holding the seat (its note's `actor:`, `positionRoutines.js`), which an
+    // area's `owner:` rule never finds: read it the way the clock sent it, or its answer is never counted.
+    const holder = isPositionFolder(area) ? positionHolderBot(about?.props) : botOfArea(about?.props, bots);
     if (holder === null || about?.sealed) return;
     routines.recordMail(noteId, area, holder, path);
   }

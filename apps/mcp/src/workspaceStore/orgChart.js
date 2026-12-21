@@ -21,6 +21,8 @@ import { workspaceFacts } from "./facts.js";
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 const POSITIONS_ROOT = "organization/positions/";
+/** A row's text key, as the facts join it (`facts.js` `KEY`). */
+const NOTE_KEY = "COALESCE(r.storage_key, CASE WHEN r.note_id IS NULL THEN NULL ELSE 'notes/' || r.note_id || '.md' END)";
 /** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */
 const ASK_PATHS = 1_000;
 
@@ -88,9 +90,15 @@ export function seatsFromNotes(sql) {
   if (typeof source?.seats === "function") return source.seats();
   if (!source?.facts || !hasTable(sql, "ws_rows")) return [];
   const areasRoot = source.facts.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
-  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes.
+  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes. Each is keyed by
+  // its text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
+  // (`collabReplace.js` `recordVersion` never fails the save), and a key on it would keep the old seats until another
+  // position note changed.
+  const textVersion = hasTable(sql, "objects")
+    ? `COALESCE((SELECT o.etag FROM objects o WHERE o.key = ${NOTE_KEY}), r.etag)`
+    : "r.etag";
   const under = (prefix) =>
-    all(sql.exec("SELECT path, etag FROM ws_rows WHERE path >= ? AND path < ? AND gone = 0 AND kind = 'file' ORDER BY path", prefix, prefix.slice(0, -1) + "0"));
+    all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file' ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
   const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/").filter((row) => row.path.endsWith("/about.md"))];
   const key = areasRoot + "\n" + rows.map((row) => `${row.path}\t${row.etag ?? ""}`).join("\n");
   const cached = lastRead.get(sql);

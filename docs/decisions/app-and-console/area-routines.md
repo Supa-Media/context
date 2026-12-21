@@ -355,7 +355,11 @@ from Context.
 - **It goes to whoever holds the seat when it comes due**: the position note's
   `actor:` (its mail name), else `holder:`. A person's seat (`kind: human`, or a
   holder written `@name`) or an empty seat is sent nothing (`no_bot`). A
-  handover moves the seat's routines with it and needs no edit.
+  handover moves the seat's routines with it and needs no edit. Its answer, in
+  the routine's own note, is read against the same holder
+  (`botMail.js` `checkRoutine`), never the area `owner:` rule, which a
+  position note does not carry: read that way, no answer was ever counted and
+  the holder looked busy for twenty minutes after every run.
 - **The seat's holder keeps them**, like its lessons and playbooks: the
   holder, its assistant or an owner may write `routines/`
   (`projects/positionMemory.js`), unsigned, because the clock reads their

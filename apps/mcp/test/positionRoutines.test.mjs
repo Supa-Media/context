@@ -3,6 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { botMailWatch } from "../src/workspaceStore/botMail.js";
+import mail from "../../../packages/shared/src/mail.cjs";
 import { isPositionFolder, positionHolderBot, positionRoutineOf } from "../src/workspaceStore/positionRoutines.js";
 
 let DatabaseSync = null;
@@ -76,8 +78,16 @@ function world() {
     props: ({ paths }) => ({ served: true, props: paths.filter((path) => all().has(path)).map((path) => ({ path, sealed: false, props: props(all().get(path)) })) }),
   };
   // No Areas folder at all: a position's routines run without one.
-  const routines = areaRoutinesWatch(durableSql(), { rows, objects, facts, findAreasRoot: () => null, tell: (message) => told.push(message), defer: (work) => work(), now: () => clock });
-  return { told, routines, seat, at: (iso) => (clock = Date.parse(iso)) };
+  const sql = durableSql();
+  const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => null, tell: (message) => told.push(message), defer: (work) => work(), now: () => clock });
+  const mailWatch = botMailWatch(sql, { rows, objects, facts, routines, findAreasRoot: () => null, tell: (message) => told.push({ type: "mail", ...message }), defer: () => {}, now: () => clock });
+  const save = (id, path, text) => {
+    notes.set(id, { path, text });
+    routines.noted(`notes/${id}.md`, { changed: true });
+    mailWatch.noted(`notes/${id}.md`, { changed: true });
+    mailWatch.drain();
+  };
+  return { told, routines, seat, save, at: (iso) => (clock = Date.parse(iso)) };
 }
 
 test("a due position routine goes to the bot holding the seat, and follows the seat when it changes hands", { skip }, () => {
@@ -101,4 +111,25 @@ test("a position routine for a person's seat is sent to nobody", { skip }, () =>
   w.at("2026-12-21T14:00:05.000Z");
   assert.deepEqual(w.routines.run(), [{ path: ROUTINE, outcome: "no_bot" }]);
   assert.deepEqual(w.told, []);
+});
+
+function withMail(text, entry) {
+  const { changes, error } = mail.appendMail(text, entry);
+  assert.equal(error, undefined);
+  let out = text;
+  for (const change of changes) out = out.slice(0, change.from) + change.insert + out.slice(change.to);
+  return out;
+}
+
+test("the seat's holder answering in the routine's own note marks the position routine answered", { skip }, () => {
+  // Areas take no mail, so a routine is answered in its own note; a seat's note names its holder by actor:, not owner:.
+  const w = world();
+  w.routines.run();
+  w.at("2026-12-21T14:00:05.000Z");
+  assert.deepEqual(w.routines.run(), [{ path: ROUTINE, outcome: "sent" }]);
+  w.at("2026-12-21T14:06:00.000Z");
+  w.save("r1", ROUTINE, withMail(DAILY, { from: "torvalds", app: "Grok", text: "Swept.", at: "2026-12-21T14:06:00.000Z", used: 2 }));
+  const routine = w.routines.state().routines.find((each) => each.path === ROUTINE);
+  assert.equal(routine.answeredAt, Date.parse("2026-12-21T14:06:00.000Z"));
+  assert.equal(routine.missed, false);
 });

@@ -172,6 +172,10 @@ test("a refresh is due for a seated bot when the chart or the guide changed sinc
   assert.equal(await orgRefreshDue(store(SEATS, LATER), "stray", EARLIER, NOW), false); // holds no seat
   assert.equal(await orgRefreshDue(store(SEATS, LATER), "kite", null, NOW), false); // first check-in: already full
   assert.equal(await orgRefreshDue({}, "kite", EARLIER, NOW), false); // no chart
+  // A handover is a saved position note, with no publish: the new holder still gets the full orient once.
+  const handed = SEATS.map((s) => (s.id === "pos-4" ? { ...s, actor: "kite", since: LATER } : s));
+  assert.equal(await orgRefreshDue(store(handed, EARLIER), "kite", EARLIER + 1, old), true);
+  assert.equal(await orgRefreshDue(store(handed, EARLIER), "kite", LATER + 1, old), false);
   assert.ok(Number.isFinite(ORG_GUIDE_REVISION));
 });
 

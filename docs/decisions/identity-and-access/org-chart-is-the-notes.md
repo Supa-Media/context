@@ -32,7 +32,12 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   each seat's holder as last read and when that holder was first read there,
   so a handover starts a new time and the new holder sees none of the former
   holder's role mail (`former-position-holders.md`). Its first read seeds it
-  from the seats the chart row used to carry.
+  from the seats the chart row used to carry. A seat taken since a bot's last
+  check-in gets it the full orient, as a republish used to
+  (`orgGuide.js` `orgCheckIn`).
+- The object reads the notes again whenever one's text changed, judged by the
+  text's own version (the one its facts compare), never only the row's, which
+  can lag a save that landed (`orgChart.js` `seatsFromNotes`).
 - `CONTEXT_ORG_CORE` set to anything but `off` makes `pos:` the permanent id
   inside the object, which does not know its own name; the gateway narrows a
   list of workspace names. Production runs it `on`, where the two agree.

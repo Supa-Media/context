@@ -337,8 +337,8 @@ function changedLine(chart, mine, since, everything) {
 export const ORG_GUIDE_REVISION = Date.parse("2026-12-18T00:20:00Z");
 
 /**
- * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and the chart or the
- * guide's rules changed since `since` (its previous check-in, ms), so it gets the full orient; else `line`, the one
+ * What a cheap check-in needs from the chart, read once: `refresh` when `bot` holds a seat and took a seat, the
+ * chart's decision grants or the guide's rules changed since `since` (its previous check-in, ms), so it gets the full orient; else `line`, the one
  * line `orgChangedLine` would give. Never throws; a bot with no seat, or no chart, is never refreshed.
  */
 export async function orgCheckIn(store, bot, since, everything, revision = ORG_GUIDE_REVISION) {
@@ -348,7 +348,10 @@ export async function orgCheckIn(store, bot, since, everything, revision = ORG_G
     const chart = await readPublishedChart(store);
     if (!Array.isArray(chart.seats)) return none;
     const mine = seatsHeldBy(chart.seats, { bots: [bot] });
-    if (mine.length > 0 && (revision > since || (chart.publishedAt !== null && chart.publishedAt > since))) return { refresh: true, line: null };
+    // A seat taken since counts like a republish did: a handover is a saved position note now, and moves no
+    // `publishedAt`, so without this a new holder got one line instead of its mandate and memory (`org-chart-is-the-notes.md`).
+    const took = mine.some((seat) => Number(seat.since) > since);
+    if (mine.length > 0 && (took || revision > since || (chart.publishedAt !== null && chart.publishedAt > since))) return { refresh: true, line: null };
     return { refresh: false, line: changedLine(chart, mine, since, everything) };
   } catch {
     return none;
