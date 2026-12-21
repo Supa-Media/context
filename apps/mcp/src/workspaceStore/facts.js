@@ -193,9 +193,12 @@ export function workspaceFacts(sql, objects) {
      *   `nodeLinkSources.linking`), and every named note whose facts cannot be trusted, so a move still reads it.
      * - `neighborRows` with `path`: `{rows: {present, current, links, byPath, byName}}`, that note's links and the notes
      *   pointing at it by path and by bare name, unfiltered (the control plane's `nodeFacts.neighbors`).
+     * - `jobs`: `{served, jobs, roots}`, which folder does each built-in job and the root folder names, unfiltered (the
+     *   control plane's `folderJobsOf`), for the barrier's job lens once Convex's copy of the tree has stopped (SUPA-93).
      * `{served: false}` when more changed than one ask reads.
      */
     rows(fields) {
+      if (fields.ask === "jobs") return this.jobs(fields, () => true, () => true);
       if (fields.ask === "props") return { served: true, ...this.props({ paths: fields.paths }, () => true) };
       if (fields.ask === "candidates") return this.links({ sources: fields.sources, names: fields.names }, () => true);
       if (fields.ask === "linking") return { served: true, linking: this.linking({ paths: fields.paths }) };
@@ -353,4 +356,4 @@ export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", 
  * `nodeFacts.neighbors`, `nodeLinkSources.linking`), because
  * every caller judges each path itself. Never sent on a person's behalf by the gateway.
  */
-export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows"]);
+export const OBJECT_FACT_ROW_ASKS = new Set(["props", "links", "chaos", "candidates", "linking", "neighborRows", "jobs"]);

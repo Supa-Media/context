@@ -109,7 +109,7 @@ export function workspaceStub(env, workspaceId) {
  *   its version is at least the one held (`workspaceStore/forwardingRows.js`); `facts({ask: "forwarding"})` answers it
  * - `orientSurvey({scope, groups, audience})` → `{served: true, survey}` or `{served: false}`: `orient`'s map of the
  *   workspace for that reader, drawn in the object (`workspaceStore/orientSurvey.js`)
- * - `factRows({ask: "props"|"links"|"chaos"|"candidates"|"linking", paths?})`: the same facts unfiltered, for the control plane's own readers
+ * - `factRows({ask: "props"|"links"|"chaos"|"candidates"|"linking"|"jobs", paths?})`: the same facts unfiltered, for the control plane's own readers
  *   through the door, which judge every path themselves
  * - `rows.files({after, limit, root, audience})` → `{served, rows, cursor, rules, behind?}`: live file rows in path order and
  *   the audience's held rules, for the control plane's tree reads (`lib/nodes/objectTreeStore.ts`); `{served: false}` before home `object`
