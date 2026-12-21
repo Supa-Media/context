@@ -78,3 +78,13 @@ test("the workspace object's chart is its position notes, read again on every ca
   const rows = w.sql.exec("SELECT record FROM ws_decisions WHERE id = 'chart'").toArray();
   assert.ok(rows.every((row) => !/mailSeats|new-bot|old-bot/.test(row.record)));
 });
+
+test("a position note whose text changed is read again even when its row's version lags behind", async () => {
+  // A save records its new version on the row, but never fails for it (`collabReplace.js` `recordVersion`): the facts
+  // read the text's own version, so the chart must notice the change by that version too, or it keeps the old seat.
+  const w = await world(NOTES);
+  assert.equal(orgChart(w.sql).seats.find((s) => s.id === "pos-3").actor, "old-bot");
+  const row = w.sql.exec("SELECT storage_key FROM ws_rows WHERE path = 'organization/positions/cto/about.md'").toArray()[0];
+  await w.raw.objects.put(row.storage_key, cto("new-bot"));
+  assert.equal(orgChart(w.sql).seats.find((s) => s.id === "pos-3").actor, "new-bot");
+});
