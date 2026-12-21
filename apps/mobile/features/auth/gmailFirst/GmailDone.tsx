@@ -143,7 +143,8 @@ export function GmailDoneView({
   const start = startedByText ? "Add any other Gmail you use, like one for work or a side project." : "Text Tex to get started.";
   const next = fromTex ? null : start;
   let body: React.ReactNode;
-  if (address === null) body = mode === "primary" && !fromTex ? next : "Tex can read it now.";
+  if (address === null && fromTex) body = "Your Gmail is still finishing. Tex will have it soon.";
+  else if (address === null) body = mode === "primary" ? next : "Tex can read it now.";
   else if (mode === "another")
     body = main === null ? <>Tex can read {strong(address)} now.</> : <>Tex can read {strong(address)} now. Your main email is still {strong(main)}.</>;
   else if (main === address) body = <>{strong(address)} is your main email. {next}</>;
@@ -165,15 +166,15 @@ export function GmailDoneView({
                 <Icon name="check" size={20} color={colors.ok} />
               </View>
               <Text role="heading" aria-level={1} style={styles.pitch}>
-                {mode === "primary" ? "Connected." : "Added."}
+                {fromTex && address === null ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
               </Text>
               <Text style={styles.body} role="status">
                 {body}
               </Text>
+              <GmailAddedList gmails={gmails} mainEmail={main} />
               {fromTex && !canOpenMessages ? (
                 <Text style={styles.body}>Go back to your texts with Tex on your phone.</Text>
               ) : null}
-              <GmailAddedList gmails={gmails} mainEmail={main} />
               <View style={styles.primaryRow}>
                 {fromTex && !canOpenMessages ? null : (
                   <Button

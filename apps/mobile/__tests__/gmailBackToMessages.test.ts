@@ -159,6 +159,20 @@ describe("a Gmail connected from a Tex link", () => {
     }
   });
 
+  test("a Gmail that hasn't landed in time is not called connected", async () => {
+    jest.useFakeTimers();
+    try {
+      mockHome = { ...mockHome, gmails: ["ada@example.test"] };
+      rememberFromTex();
+      await backFromGoogle();
+      await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+      expect(container.textContent).toContain("Your Gmail is still finishing.");
+      expect(mockOpenMessages).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("adding another Gmail comes back to Messages too", async () => {
     rememberFromTex();
     await backFromGoogle();

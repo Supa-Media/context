@@ -3,7 +3,7 @@ import { GmailDoneView } from "../auth/gmailFirst/GmailDone";
 /**
  * `/e2e-fixture?screen=gmail-done`: the page Google returns to after a Gmail connects. `&state=messages` (the default)
  * is somebody a Tex link brought, on a phone or a Mac; `computer` the same with no Messages to open; `first` their
- * first Gmail; `wait` before the Gmail has landed; `inside` somebody who started in Context.
+ * first Gmail; `late` one that never named itself; `wait` before the Gmail has landed; `inside` somebody who started in Context.
  */
 export function GmailDoneFixture({ state = "messages" }: { state?: string }) {
   const first = state === "first";
@@ -11,7 +11,7 @@ export function GmailDoneFixture({ state = "messages" }: { state?: string }) {
   return (
     <GmailDoneView
       mode={first ? "primary" : "another"}
-      address={gmails[gmails.length - 1]}
+      address={state === "late" ? null : gmails[gmails.length - 1]}
       settled={state !== "wait"}
       mainEmail="maya@example.com"
       gmails={gmails}
