@@ -305,7 +305,6 @@ test/orientIndexOnce.test.mjs
 test/orientMostRecent.test.mjs
 test/orientSurveyInObject.test.mjs
 test/orientSiblingParallel.test.mjs
-test/ctoSweep.test.mjs
 test/savePhases.test.mjs
 test/writeStatusAhead.test.mjs
 test/factPropsBatch.test.mjs
@@ -450,6 +449,7 @@ test/dataSyncUsageStaff.test.mjs
 test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
+test/positionRoutines.test.mjs
 test/botFolders.test.mjs
 test/botPresence.test.mjs
 test/botsRoot.test.mjs
@@ -671,8 +671,5 @@ test/botSignInBound.test.mjs
 test/assigneeRoutes.test.mjs
 test/obligationLog.test.mjs
 test/obligationLogNewProject.test.mjs
-test/ctoSweepGithub.test.mjs
-test/ctoSweepContext.test.mjs
-test/ctoSweepRun.test.mjs
 test/humanMailUrgent.test.mjs
 test/chatTicketFirstNote.test.mjs

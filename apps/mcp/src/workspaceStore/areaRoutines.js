@@ -36,6 +36,7 @@ import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
 import { cutOverOf } from "./cutOver.js";
 import { botHandover } from "./botHandover.js";
+import { POSITIONS_ROOT, isPositionFolder, positionHolderBot, positionRoutineOf } from "./positionRoutines.js";
 
 const { cardMailName } = botFolders;
 const { mailJoinName } = areaBotsLib;
@@ -120,6 +121,12 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     return object?.body ? new TextDecoder().decode(object.body) : null;
   };
   const propsAt = (path) => facts.props({ paths: [path] }, () => true).props?.[0] ?? null;
+  // A routine note in an area, or in a position's folder (`positionRoutines.js`): the one place a path is read as either.
+  const routineAt = (path) => positionRoutineOf(path) ?? (areasRoot() === null ? null : areaRoutineOf(path, areasRoot()));
+  const underRoutineRoots = (path) => {
+    const root = areasRoot();
+    return path.startsWith(`${POSITIONS_ROOT}/`) || (root !== null && (path === root || path.startsWith(`${root}/`)));
+  };
   // Whether an ask's bot can see it at all: joined in the note's mail, or the holder of the area it is in (who reads
   // that mail without joining). Unreadable note or area: yes, so a doubt never dead-letters an ask (Hermes t_yrxi).
   function memberOfNote(row) {
@@ -164,6 +171,13 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
   function budget(area, at = now()) {
     const about = propsAt(`${area}/about.md`);
     if (!about || about.sealed) return null;
+    // A position's routine goes to whoever holds the seat now; a seat has no share of a week to spend.
+    if (isPositionFolder(area)) {
+      const holder = positionHolderBot(about.props);
+      if (holder === null) return null;
+      const name = bots.mailOf(holder) ?? mailJoinName(holder);
+      return { bot: holder, name, cap: null, used: usedIn(name, area, weekOf(at, DEFAULT_ROUTINE_ZONE)) };
+    }
     const bot = botOfArea(about.props, bots);
     if (bot === null) return null;
     // A bot's own folder (`bots/<bot>/`, its card the folder's about.md) is mail to the bot, not work in an area: no
@@ -231,11 +245,11 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     const root = areasRoot();
     const kept = new Map(all(sql.exec("SELECT * FROM ws_area_routines")).map((row) => [row.path, row]));
     const seen = new Set();
-    if (root !== null) {
-      for (const row of rows.filesUnder(`${root}/`)) {
+    for (const under of [POSITIONS_ROOT, ...(root === null ? [] : [root])]) {
+      for (const row of rows.filesUnder(`${under}/`)) {
         if (seen.size >= MAX_AREA_ROUTINES) break;
-        if (!row.path.includes("/routines/")) continue;
-        const routine = areaRoutineOf(row.path, root);
+        if (!row.path.includes("/routines/") || seen.has(row.path)) continue;
+        const routine = routineAt(row.path);
         if (routine === null) continue;
         seen.add(row.path);
         // Its next time after its last run (or after it was first seen): a run that came due while nothing woke the
@@ -306,12 +320,10 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     scheduled = false;
     const ids = [...pending];
     pending.clear();
-    const root = areasRoot();
-    if (root === null) return;
     let changed = false;
     for (const noteId of ids) {
       const path = rows.byNoteId(noteId)?.path;
-      if (typeof path === "string" && path.startsWith(`${root}/`) && !areaOfMailNote(path)) changed = true;
+      if (typeof path === "string" && underRoutineRoots(path) && !areaOfMailNote(path)) changed = true;
     }
     if (changed) {
       markStale();
@@ -352,10 +364,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     treeChanged(change) {
       knownRoot = undefined;
       bots.forget();
-      const root = areasRoot();
-      if (root === null) return;
       const paths = Array.isArray(change?.paths) ? change.paths : null;
-      if (paths !== null && !paths.some((path) => typeof path === "string" && (path === root || path.startsWith(`${root}/`)))) return;
+      if (paths !== null && !paths.some((path) => typeof path === "string" && underRoutineRoots(path))) return;
       markStale();
     },
     /** When the alarm should next run for these routines, or null when nothing is waiting. */
@@ -363,6 +373,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       if (meta("stale") === "1") return now();
       const asks = states.wake();
       const next = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_area_routines WHERE next_at IS NOT NULL"))[0]?.at;
+      // No Areas folder and no routine waiting: nothing to rescan for. A new position routine marks the list stale.
       if (areasRoot() === null && next === null) return asks;
       const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
       const routine = typeof next === "number" ? Math.min(next, rescan) : rescan;
@@ -390,7 +401,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
         }
         const { found, outcome } = send(row, at, holder);
         // The next time strictly after now: an object asleep through several runs sends one, never a backlog.
-        const next = areaRoutineNext(areaRoutineOf(row.path, areasRoot() ?? row.area), textOf(row.note_id), at);
+        const next = areaRoutineNext(routineAt(row.path), textOf(row.note_id), at);
         sql.exec(
           "UPDATE ws_area_routines SET last_at = ?, last_outcome = ?, last_bot = ?, answered_at = NULL, delivered_status = NULL, delivered_at = NULL, next_at = ? WHERE path = ?",
           at,

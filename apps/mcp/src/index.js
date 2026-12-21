@@ -103,8 +103,6 @@ import "./emulators.js";
 import { LiveTicketObject } from "./live/ticket.js";
 import { GmailPushMailboxObject } from "./gmailPush/mailbox.js";
 import { renewGmailWatches } from "./gmailPush/renew.js";
-import { CTO_SWEEP_CRON } from "./orient/ctoSweep.js";
-import { scheduledCtoSweep } from "./orient/ctoSweepRun.js";
 import { SearchQualityKeyObject } from "./search/qualityKeyObject.js";
 import { CreditRestObject } from "./models/creditRest.js";
 import { openTextsSession, TEXTS_SESSION_PATH } from "./texts/session.js";
@@ -298,14 +296,12 @@ export const BotRunnerGate = {
 };
 
 const gatewayWorker = {
-  // The daily cron renews Gmail watches; the hourly one runs the CTO sweep (SUPA-266, `orient/ctoSweepRun.js`). Row reads are guarded before merge (scripts/check-do-sqlite-scans.mjs) and
+  // The daily cron renews Gmail watches. Recurring bot work is never a cron here: it is a routine note an area or a
+  // position keeps, which the workspace object runs (`workspaceStore/areaRoutines.js`). Row reads are guarded before merge (scripts/check-do-sqlite-scans.mjs) and
   // summarised once a day by the MCP Speed Budgets workflow, not by a cron here (SUPA-245).
   async scheduled(controller, env, ctx) {
     if (controller.cron === "23 9 * * *") {
       ctx.waitUntil(renewGmailWatches(env).catch((error) => console.error("gmail_push_renew_failed", String(error?.name ?? "Error").slice(0, 64))));
-    }
-    if (controller.cron === CTO_SWEEP_CRON) {
-      ctx.waitUntil(scheduledCtoSweep(env).catch((error) => console.error("cto_sweep_failed", String(error?.name ?? "Error").slice(0, 64))));
     }
   },
   async fetch(request, env, ctx) {
