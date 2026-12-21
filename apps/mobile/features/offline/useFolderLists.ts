@@ -23,6 +23,7 @@ import { visibilityTierForRole } from "../console/visibility";
 import { workspaceBots } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
 import { useReadNotes } from "../console/files/useReadNotes";
+import { afterNoteOpens } from "../console/files/noteFirst";
 
 /**
  * Where the console's folder lists read their notes: the server while there is
@@ -90,7 +91,9 @@ export function useFolderLists(
           const url = noteReadUrl(MCP_ENDPOINT, null);
           return url === null ? null : await peekNoteThroughGateway({ url, token: gatewayToken, path });
         },
+        // Around a note being opened, these wait for it (`noteFirst.ts`).
         frontNotes: async (folders) => {
+          await afterNoteOpens();
           const url = folderNotesUrl(MCP_ENDPOINT);
           return url === null ? null : await frontNotesThroughGateway({ url, token: gatewayToken, folders });
         },
@@ -99,6 +102,7 @@ export function useFolderLists(
         // asked again through the control plane, which reaches the same object (Dev2, 2026-12-16, @supa: a page that
         // timed out at 8 seconds asked it twice, through Convex the second time).
         folderNotes: async (folder, subfolders, cursor, depth) => {
+          await afterNoteOpens();
           const url = folderNotesUrl(MCP_ENDPOINT);
           const answer =
             url === null

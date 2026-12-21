@@ -1,4 +1,5 @@
 import { useCallback, useRef, type MutableRefObject } from "react";
+import { afterNoteOpens } from "../noteFirst";
 import { opensAsDocument } from "../paths";
 import {
   PREFETCH_SHOWN_FRESH_MS,
@@ -71,6 +72,7 @@ export function useReadAhead(deps: ReadAheadDeps) {
         .filter((source) => readAhead.current?.wants(earlyKey(source)) === true);
       if (sources.length === 0) return;
       const reads = splitBatch(sources, async (asked) => {
+        await afterNoteOpens();
         const answer = await readNotesAction({ workspaceId, paths: [...asked] });
         const read = new Map<string, NoteRead>();
         for (const result of answer.results as readonly { path: string; outcome: string; note?: unknown }[]) {
