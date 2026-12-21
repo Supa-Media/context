@@ -38,7 +38,8 @@ import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcri
 import { SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { boxFor, dropWorkspace, freshOptions, keepWorkspace, openWorkspace } from "./workspace.js";
+import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
+import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within } from "./within.js";
 import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
@@ -59,7 +60,7 @@ export class BotRunner extends DurableObject {
     // A restarted object starts with no inactivity timeout, so a running container would stop as soon as it went idle.
     const container = ctx.container;
     if (container?.running) {
-      void ctx.blockConcurrencyWhile(async () => container.setInactivityTimeout(keepAliveMs(await ctx.storage.get("kind"))));
+      void ctx.blockConcurrencyWhile(async () => container.setInactivityTimeout(aliveMsOf(await ctx.storage.get("warm"), keepAliveMs(await ctx.storage.get("kind")))));
     }
   }
 
@@ -367,10 +368,9 @@ export class BotRunner extends DurableObject {
       stage = "openWorkspace";
       report(stage, "started", "opening");
       const container = this.ctx.container;
-      // Intercepts are registered before the container starts, so a leftover one goes first.
-      if (container.running) await container.destroy().catch(() => null);
-      if (container.running) throw Error("Previous container still running");
-      opened = await openWorkspace(container, this.storage, { enableInternet: plan.enableInternet, instance: boxFor(Number(env.INBOX_HELPER_LIMIT)), beforeStart: async () => registerEgress(container, this.ctx.exports, plan) });
+      // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
+      // registered before a start.
+      opened = await openBox(container, this.storage, this.ctx.exports, plan, boxFor(Number(env.INBOX_HELPER_LIMIT)));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -378,7 +378,7 @@ export class BotRunner extends DurableObject {
       } catch {
         // Node still trusts the intercepts through NODE_EXTRA_CA_CERTS.
       }
-      report(stage, "ok", opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
+      report(stage, "ok", opened.warm ? "warm" : opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
       stage = "authenticate";
       report(stage, "started", "checking");
       if (adapter.authenticate) await adapter.authenticate(container, run, log);
@@ -404,7 +404,8 @@ export class BotRunner extends DurableObject {
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
     const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
-      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now };
+      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
+      warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT))) };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
@@ -510,8 +511,9 @@ export class BotRunner extends DurableObject {
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, diagnostics);
     const adapter = harnessOf(run.harness);
+    let kept = null;
     if (container.running && adapter && exit !== null) {
-      const kept = await keepWorkspace(container, this.storage, { startedAt: run.startedAt, harness: run.harness, report });
+      kept = await keepWorkspace(container, this.storage, { startedAt: run.startedAt, harness: run.harness, report });
       log({ event: "workspace_keep", ...kept });
     } else {
       const reason = container.running ? "timeout" : "stopped";
@@ -522,7 +524,7 @@ export class BotRunner extends DurableObject {
     const spend = usageCost(run.model, result.usage);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
     const lastError = (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
-    await this.endRun(await this.read("who"));
+    await this.endRun(await this.read("who"), { run, kept });
     const handedOff = await restAfterRun(this.storage, run, { exit, result });
     await this.#handoff(async () => {
       const pending = await this.read("queue", []);
@@ -630,8 +632,10 @@ export class BotRunner extends DurableObject {
   }
 
   /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */
-  async endRun(who) {
+  async endRun(who, ended = null) {
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner }).catch(() => null);
+    // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
+    if (ended && await park(this.ctx.container, this.storage, this.ctx.exports, ended.run, ended.kept)) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
     if (this.ctx.container.running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
   }
 

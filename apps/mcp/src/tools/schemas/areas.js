@@ -62,6 +62,10 @@ export function areaToolDefinitions() {
                 type: ["integer", "null"],
                 description: "On the Cloudflare runner, how many minutes its mail waits so a burst becomes one run: 1 to 30; null for the default, 15. A person's line skips the wait. Only the bot's own person sets it.",
               },
+              warm_minutes: {
+                type: ["integer", "null"],
+                description: "On the Cloudflare runner, how many minutes its box stays running after a run so the next run starts sooner: 0 to 60; null for the default, 0 (off). Every run step still runs. Only the bot's own person sets it.",
+              },
               environment: {
                 type: ["string", "null"],
                 description: "On the Cloudflare runner, which of your environments its runs get (bots/<you>/environments/<name>.md); null for none. Only the bot's own person sets it.",
@@ -135,7 +139,7 @@ export function areaToolDefinitions() {
           bot_run: {
             type: "object",
             description:
-              "A bot's Run and Spend, for its own person. status answers run.health: { ok: true }, or { ok: false, why: no sign-in | no access | failing | stuck, words } with one plain line to tell the person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes, helper_limit, environment) are lines on its card: change them with write, or batch_minutes, helper_limit and environment with bot. " +
+              "A bot's Run and Spend, for its own person. status answers run.health: { ok: true }, or { ok: false, why: no sign-in | no access | failing | stuck, words } with one plain line to tell the person. Its run settings (runs on, harness, model, billing, plan, daily_limit, batch_minutes, helper_limit, warm_minutes, environment) are lines on its card: change them with write, or batch_minutes, helper_limit, warm_minutes and environment with bot. " +
               "An environment is a note, bots/<you>/environments/<name>.md: front matter network (none, allowlist or full), hosts and repos (owner/repo), and ## Setup (a bash block) and ## Variables (KEY=value lines, never a secret). Needs no area.",
             properties: {
               op: {

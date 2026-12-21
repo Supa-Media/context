@@ -42,6 +42,8 @@ const MAX_DAILY_LIMIT = 1000;
 const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
 const DEFAULT_BATCH_MINUTES = 15;
+/** How long a box stays running after a run, for the next one (`infra/bot-runner/src/warm.js`): 0, off, by default. */
+const MAX_WARM_MINUTES = 60;
 const MIN_HELPER_LIMIT = 1;
 // Six fits one standard-1 container (4 GiB): about 0.5 GiB per Claude Code helper plus about 1 GiB for the run. Ten
 // helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers").
@@ -137,6 +139,12 @@ function batchMinutesOf(value) {
   return Number.isInteger(raw) && raw >= MIN_BATCH_MINUTES && raw <= MAX_BATCH_MINUTES ? raw : null;
 }
 
+/** Warm minutes from a card line (`60`, `"30"`): a whole number from 0 to 60, or null. */
+function warmMinutesOf(value) {
+  const raw = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value.trim()) : NaN;
+  return Number.isInteger(raw) && raw >= 0 && raw <= MAX_WARM_MINUTES ? raw : null;
+}
+
 /**
  * The card's run settings, every field read with its default. `props` is the card's front matter. The model falls
  * back to the billing's default when the card names one its billing can't pay for.
@@ -153,7 +161,8 @@ function runSettings(props) {
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
-  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit };
+  const warmMinutes = warmMinutesOf(p.warm_minutes) ?? 0;
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes };
 }
 
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
@@ -258,6 +267,8 @@ module.exports = {
   MIN_BATCH_MINUTES,
   MAX_BATCH_MINUTES,
   DEFAULT_BATCH_MINUTES,
+  MAX_WARM_MINUTES,
+  warmMinutesOf,
   HARNESS_LABEL,
   BILLING_LABEL,
   PLAN_LABEL,
