@@ -1,7 +1,7 @@
 // Model classes (Dev2, 2026-12-16): the orchestrator gives each group small, medium or large, and its helper starts on
 // that class's model on the run's own harness. Ultra models (priced above the line) never run a helper.
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -73,6 +73,24 @@ test("dispatch takes a class per group, defaults to medium, and the pool sees it
   await invoke("dispatch", "large", a, "+", "small", b, "+", c);
   const sizes = [...dispatchedGroups(dir).values()].map(([task]) => task.size);
   assert.deepEqual(sizes, ["large", "small", "medium"]);
+});
+
+test("a retried row carries the orchestrator's words to its next helper, and only that row", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "runner-remains-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["inbox", "taken"]) mkdirSync(join(dir, folder));
+  const items = ["a", "b"].map((thread, at) => ({ kind: "mail", note: "m.md", thread, at }));
+  const call = (fields) => orient("https://test.invalid/mcp", "worker", fields, async (_, init) =>
+    Response.json({ result: await workList("worker", { items, cursor: 1 }, JSON.parse(init.body).params.arguments) }));
+  const invoke = (...args) => work(dir, call, args);
+  await invoke("start");
+  const [a, b] = (await invoke("list")).map((row) => row.claim);
+  await invoke("dispatch", a);
+  assert.equal([...dispatchedGroups(dir).values()][0][0].remains, undefined);
+  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "handed back" }));
+  await invoke("retry", a, "Send the stalled bots their asks yourself");
+  await invoke("dispatch", a, "+", b);
+  assert.deepEqual([...dispatchedGroups(dir).values()].map(([task]) => task.remains), ["Send the stalled bots their asks yourself", undefined]);
 });
 
 test("the orchestrator is told how to pick a class", () => {
