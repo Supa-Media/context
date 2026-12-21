@@ -92,3 +92,15 @@ jobs:
       - name: First load within budget
         if: steps.scope.outputs.affected == 'true'
         run: node scripts/web-first-load-budget.mjs apps/mobile/web-budget
+
+      # The split export, kept three days so a change to how the web app is cut into files (the vendor chunk,
+      # SUPA-272) can be served and opened in a browser when no preview is free, and two builds' file names compared.
+      # Built with a placeholder Convex URL and no secrets, so it holds nothing private.
+      - name: Keep the split export for inspection
+        if: always() && steps.scope.outputs.affected == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-budget-export
+          path: apps/mobile/web-budget
+          retention-days: 3
+          if-no-files-found: ignore
