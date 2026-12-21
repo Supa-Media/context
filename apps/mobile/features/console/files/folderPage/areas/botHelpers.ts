@@ -161,8 +161,11 @@ export function progressWords(steps: readonly HelperStep[]): string | null {
   return steps.length === 0 ? null : `Progress ${steps.filter((step) => step.done).length} of ${steps.length}`;
 }
 
-/** Where an ended helper's thread says it stopped, in place of the box: "Done at 11:20 am." */
+/**
+ * Where an ended helper's thread says it stopped, in place of the box: "Done at 11:20 AM.", its time written as the
+ * chat writes its own times beside it.
+ */
 export function endedWords(helper: Helper): string {
-  const at = helper.endedAt === null ? "" : ` at ${clock(helper.endedAt)}`;
+  const at = helper.endedAt === null ? "" : ` at ${new Date(helper.endedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   return `${helper.status === "stopped" ? "Stopped" : "Done"}${at}.`;
 }

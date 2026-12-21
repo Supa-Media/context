@@ -73,7 +73,8 @@ function chatSeed(): Record<string, string> {
     // Architect's helpers' own notes, so a helper's thread opens on its progress and its mail (Dev, 2026-12-21).
     "bots/architect/helpers/check-build.md": [
       "# Check the latest build", "", "## Progress", "", "- [x] Pull the newest main", "- [x] Run the web tests", "- [ ] Run the mobile tests", "",
-      "```mail", `- ${ago(2)} claude-via-architec-a3f1 (Claude) to architect: Web tests are green. Running the mobile tests now.`, "```", "",
+      "```mail", `- ${ago(6)} claude-via-architec-a3f1 (Claude) to architect: Web tests are green. Running the mobile tests now.`,
+      `- ${ago(2)} @ada to claude-via-architec-a3f1 [ask]: Thanks. Skip the tablet runs for now.`, "```", "",
     ].join("\n"),
     "bots/architect/helpers/flaky-test.md": [
       "# Find the flaky search test", "", "## Progress", "", "- [x] Rerun it ten times", "- [ ] Ask which fixture it should use", "",

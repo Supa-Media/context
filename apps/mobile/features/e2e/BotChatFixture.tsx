@@ -64,9 +64,9 @@ function helperView(ended: boolean): BotChatViewModel {
     retry: () => {},
     helper: {
       title: "Draft pricing notes for Q1",
-      status: ended ? "Helper · Done 5:06 am" : "Helper · Working · 12 min",
+      status: ended ? "Helper · Done" : "Helper · Working · 12 min",
       steps: ended ? STEPS.map((step) => ({ ...step, done: true })) : STEPS,
-      ended: ended ? "Done at 5:06 am." : null,
+      ended: ended ? "Done at 5:06 AM." : null,
     },
   };
 }

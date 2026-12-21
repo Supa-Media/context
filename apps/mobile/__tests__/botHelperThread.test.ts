@@ -104,7 +104,7 @@ describe("a helper's progress and end, from its note", () => {
     expect(progressOf("## Progress\n\n- [ ] One\n\n## Notes\n\n- [ ] Not a step\n")).toHaveLength(1);
     const [, ended] = helpersOf({ name: "Steve Jobs", card: { path: "bots/steve-jobs/about.md" } }, HELPER_NOTES);
     expect(ended!.mail).toBe("claude-via-steve-jo-a3f1");
-    expect(endedWords(ended!)).toMatch(/^Done at \d{1,2}:\d{2} (am|pm)\.$/);
+    expect(endedWords(ended!)).toMatch(/^Done at \d{1,2}:\d{2}\s?(am|pm)\.$/i);
   });
 });
 
