@@ -28,6 +28,31 @@ export function deriveItemStatus(item: FolderItem, steps: readonly LifecycleStep
  * and the project has its own sheet). Projects without their own `lifecycle.csv` keep their `about.md` status.
  */
 export function useDerivedProjectItems(items: readonly FolderItem[], source: FolderListSource | undefined): FolderItem[] {
+  return useDerivedProjectItemsState(items, source).items;
+}
+
+/** Whether every one of `paths` has an answer (words, missing or locked), from the page cache or this hook's own reads. */
+export function lifecyclesKnown(
+  source: FolderListSource | undefined,
+  paths: readonly string[],
+  loaded: ReadonlyMap<string, PanelBody>,
+): boolean {
+  if (source === undefined || source.readBody === undefined) return true;
+  return paths.every((path) => {
+    const body = cachedBody(source, path) ?? loaded.get(path);
+    return body !== undefined && body.kind !== "loading";
+  });
+}
+
+/**
+ * `useDerivedProjectItems`, and whether every project's own lifecycle.csv has answered yet (Instant pages A4,
+ * SUPA-272). Until it has, a row's status is its about.md's and can still move the row to another group when the
+ * sheet lands, which is the jump a page holds its place against.
+ */
+export function useDerivedProjectItemsState(
+  items: readonly FolderItem[],
+  source: FolderListSource | undefined,
+): { readonly items: FolderItem[]; readonly known: boolean } {
   const [loaded, setLoaded] = useState<ReadonlyMap<string, PanelBody>>(() => new Map());
   const cacheVersion = useSyncExternalStore(subscribePageCache, pageCacheVersion, pageCacheVersion);
 
@@ -65,7 +90,7 @@ export function useDerivedProjectItems(items: readonly FolderItem[], source: Fol
     };
   }, [source, pathsKey]);
 
-  return useMemo(() => {
+  const derived = useMemo(() => {
     void cacheVersion;
     if (source === undefined) return [...items];
     return items.map((item, at) => {
@@ -75,4 +100,9 @@ export function useDerivedProjectItems(items: readonly FolderItem[], source: Fol
       return deriveItemStatus(item, parseLifecycle(body.text));
     });
   }, [items, ownPaths, source, loaded, cacheVersion]);
+  const known = useMemo(() => {
+    void cacheVersion;
+    return lifecyclesKnown(source, ownPaths, loaded);
+  }, [source, ownPaths, loaded, cacheVersion]);
+  return { items: derived, known };
 }

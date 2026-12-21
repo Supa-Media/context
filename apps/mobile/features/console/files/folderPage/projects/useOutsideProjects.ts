@@ -13,7 +13,19 @@ export const AGAIN_AFTER = 30_000;
 const NONE: readonly ListNote[] = [];
 
 export function useOutsideProjects(source: FolderListSource | undefined, on: boolean): readonly ListNote[] {
+  return useOutsideProjectsState(source, on).notes;
+}
+
+/**
+ * `useOutsideProjects`, and whether its first read has answered (Instant pages A4, SUPA-272): until then the List can
+ * still gain rows. A failed or refused read counts as answered, since nothing more is coming.
+ */
+export function useOutsideProjectsState(
+  source: FolderListSource | undefined,
+  on: boolean,
+): { readonly notes: readonly ListNote[]; readonly known: boolean } {
   const [notes, setNotes] = useState<readonly ListNote[]>(NONE);
+  const [answered, setAnswered] = useState<{ readonly load: unknown } | null>(null);
   const load = on ? source?.loadProjects : undefined;
   useEffect(() => {
     if (load === undefined) {
@@ -28,7 +40,10 @@ export function useOutsideProjects(source: FolderListSource | undefined, on: boo
         .then((found) => {
           if (live && found !== null) setNotes(found);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          if (live) setAnswered({ load });
+        });
     };
     read();
     const unsubscribe = source?.subscribe?.(() => {
@@ -39,5 +54,5 @@ export function useOutsideProjects(source: FolderListSource | undefined, on: boo
       unsubscribe?.();
     };
   }, [load, source]);
-  return notes;
+  return { notes, known: load === undefined || answered?.load === load };
 }
