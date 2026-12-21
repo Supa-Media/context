@@ -8,6 +8,8 @@
  *     lessons/      corrections and when they apply       holder, its assistant, an owner
  *     playbooks/    repeatable, verified procedures       holder, its assistant, an owner
  *     handovers/    outstanding work and the next check   holder, its assistant, an owner
+ *     routines/     the seat's recurring jobs, run for     holder, its assistant, an owner
+ *                   whoever holds it (`positionRoutines.js`)
  *     AGENTS.md     approved operating instructions       an owner only
  *     decisions/    links to authoritative decisions      an owner only
  *
@@ -27,7 +29,7 @@ import { folderOfSeat, POSITIONS_ROOT } from "./positionPaths.js";
 
 export { POSITIONS_ROOT };
 /** Records a holder keeps; the rest of a position folder is an owner's (instructions and policy are not lessons). */
-const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers"]);
+const HOLDER_PARTS = new Set(["MEMORY.md", "lessons", "playbooks", "handovers", "routines"]);
 const OWNER_PARTS = new Set(["AGENTS.md", "decisions"]);
 /** The position's own note: written and searched like any note, so the chart editor keeps working for editors. */
 export const NOTE_PART = "about.md";

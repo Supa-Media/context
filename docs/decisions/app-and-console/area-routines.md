@@ -356,6 +356,10 @@ from Context.
   `actor:` (its mail name), else `holder:`. A person's seat (`kind: human`, or a
   holder written `@name`) or an empty seat is sent nothing (`no_bot`). A
   handover moves the seat's routines with it and needs no edit.
+- **The seat's holder keeps them**, like its lessons and playbooks: the
+  holder, its assistant or an owner may write `routines/`
+  (`projects/positionMemory.js`), unsigned, because the clock reads their
+  front matter.
 - **A seat has no weekly cap.** Caps are a bot's share of its week in an area
   (`works_in:`). A seat's work is the holder's job.
 - **No recurring bot work lives in code.** The gateway's only cron is
