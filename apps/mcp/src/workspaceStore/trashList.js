@@ -65,6 +65,25 @@ function stampFoldersOf(sql) {
   return folders.sort((a, b) => a.at - b.at || a.folder.localeCompare(b.folder));
 }
 
+/**
+ * The oldest stamp folder past its 30 days (`TRASH_KEEP_MS`) at `now`, or null when none is due (`ws.trash.due`): what the daily
+ * emptying erases next, read from the object's own rows (Convex's `trashObject.dueFolder` reads its copy instead). Once
+ * that copy has stopped (`files.tree-copy-stopped`, SUPA-93) it may still hold a folder restored here, or miss one trashed
+ * since, so the control plane asks this. It names a folder and nothing in it, as `ws.write.erase` takes one: no
+ * privacy is judged, and the caller is the control plane's door.
+ */
+export function dueStampFolder(sql, now) {
+  return stampFoldersOf(sql).find((stamp) => stamp.at + TRASH_KEEP_MS <= now)?.folder ?? null;
+}
+
+/**
+ * The object's answer to `ws.trash.list` (the Trash page, judged by `judge()`) or `ws.trash.due` (the stamp folder the
+ * daily emptying erases next, a name only), once `serve.js` has checked the home.
+ */
+export function trashAsk(op, sql, judge) {
+  return op === "ws.trash.due" ? { served: true, folder: dueStampFolder(sql, Date.now()) } : trashListPage(sql, judge());
+}
+
 /** The live row at `path`, or null. */
 function liveRowAt(sql, path) {
   return all(sql.exec("SELECT path, kind FROM ws_rows WHERE gone = 0 AND path = ? LIMIT 1", path))[0] ?? null;

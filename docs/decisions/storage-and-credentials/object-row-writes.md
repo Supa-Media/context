@@ -381,7 +381,15 @@ the Archive tidy (`archiveTidy.catchUp`), the old-copies pass (`oldCopies.catchU
 (`layoutHeal.relayMissingLayouts`) and the trash's daily erase (`trash.emptyDue`). Each would otherwise move, lay out
 or erase on rows the object has since changed: a note restored in the object can still look trashed in the copy. The
 id-copy cron (`noteIds.keepCurrent`) already skips a workspace on its object. With the flag off all four run as
-before. The cost: while the copy is stopped for a workspace, its trash is not emptied after 30 days until the object
-names what is due itself, so that has to land before the flag goes on for everyone. The tests are in
-`relayMissingLayouts.test.ts`, `trash/emptying.test.ts`, `oldCopies/oldCopies.test.ts` and
+before. The tests are in `relayMissingLayouts.test.ts`, `trash/emptying.test.ts`, `oldCopies/oldCopies.test.ts` and
 `nodes/archiveMirror.test.ts`.
+
+The trash is still emptied after 30 days for such a workspace, on the object's word (2026-12-21, SUPA-93). The daily
+pass hands the workspace on whatever the copy says, and the erase asks the object which stamp folder is due
+(`ws.trash.due`, read from its own rows, a folder name and nothing in it). The erasure record takes no bytes keys from
+the copy: a note restored out of a trashed folder in the object is still under that folder in the copy, and its bytes
+would go with the rest. Only the object's erase pages name keys. `trashObject.settle` no longer reads the copy to
+decide an erase finished, so a run that dies between the object's erase and its record leaves those bytes in the
+bucket (a leak, never a loss). The owner's delete of old copies (`oldCopiesObject`) uses the same record, and the
+same rule. An object that is behind on a change, does not serve the ask, or answers with anything but a stamp folder
+erases nothing that pass. The tests are in `trash/objectEmptying.test.ts` and `apps/mcp/test/trashListRoute.test.mjs`.
