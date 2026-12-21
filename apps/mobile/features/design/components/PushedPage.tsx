@@ -49,7 +49,8 @@ export function PushedPage({ children, onBack, testID }: { children: ReactNode; 
 /** Where the visible part of a web page is: its height and how far it has scrolled, null off the web. */
 export function visualViewportBox(view: { height: number; offsetTop: number } | null | undefined): ViewStyle | null {
   if (view === null || view === undefined || !(view.height > 0)) return null;
-  return { flex: 0, height: view.height, transform: [{ translateY: view.offsetTop }] };
+  // Not `flex: 0`: on the web that is a basis of 0%, which wins over the height and drew the page 0 tall.
+  return { flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: view.height, transform: [{ translateY: view.offsetTop }] };
 }
 
 function currentViewport() {
