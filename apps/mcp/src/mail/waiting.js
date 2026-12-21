@@ -14,6 +14,30 @@
 import { withChaosLines } from "../chaos/report.js";
 import { isConsoleActor } from "../live/presence.js";
 import { boundBotsHeld } from "./boundBot.js";
+import { flagOn } from "../flags.js";
+
+/** The waiting count asked beside a read-only call too, not only its bound bots (`prefetchBoundBots`); `off` is the rollback. */
+export const WAITING_PREFETCH_FLAG = "mcp.waiting-prefetch";
+
+/** Each call's early waiting count, by the call's own `args` object: `withWaitingLine` takes the one its call started. */
+const earlyCounts = new WeakMap();
+
+/** The bot this call names and what waits for it, or null; never rejects. */
+async function countFor(args, store) {
+  try {
+    const bots = await boundBotsHeld(store);
+    const bot = await namedBotOf(bots, args, store);
+    if (bot === null) return null;
+    return { bot, waiting: await store.objectMail.waiting(bot) };
+  } catch {
+    return null;
+  }
+}
+
+/** A call that reads mail marks it read, so its count is asked after it, as before. */
+function readsMail(name, args) {
+  return args?.mail !== undefined || args?.args?.mail !== undefined;
+}
 
 /** The bot a call names among `bots`, by mail name, or null. */
 export async function namedBotOf(bots, args, store) {
@@ -48,13 +72,16 @@ export function waitingLine(bot, waiting) {
  */
 const PREFETCH_READS = new Set(["fetch", "read_note", "read_notes", "orient", "search", "search_notes"]);
 
-export function prefetchBoundBots(name, args, store) {
+export function prefetchBoundBots(name, args, store, session = null) {
   if (!PREFETCH_READS.has(name)) return;
   if (isConsoleActor(store?.actor) || store?.actor?.helper) return;
   if (args?.check === true || args?.check === "true") return;
   if (typeof store?.objectMail?.waiting !== "function") return;
   try {
     boundBotsHeld(store).catch(() => {});
+    // The count after it too (`ws.mail.waiting`, p50 132 ms on 35% of fetches, serial after the answer: MCP step
+    // trace, production, 2026-12-19), for a call that changes nothing it counts.
+    if (args && typeof args === "object" && !readsMail(name, args) && flagOn(session, WAITING_PREFETCH_FLAG)) earlyCounts.set(args, countFor(args, store));
   } catch {
     // No line is better than a failed call.
   }
@@ -67,6 +94,13 @@ export async function withWaitingLine(result, name, args, store) {
   if (args?.check === true || args?.check === "true") return result;
   if (typeof store?.objectMail?.waiting !== "function") return result;
   try {
+    const early = args && typeof args === "object" ? earlyCounts.get(args) : undefined;
+    if (early !== undefined) {
+      earlyCounts.delete(args);
+      const counted = await early;
+      const line = counted === null ? null : waitingLine(counted.bot, counted.waiting);
+      return line ? withChaosLines(result, `\n${line}`) : result;
+    }
     // Kept a minute per grant: this line rides on every answer (`boundBotsHeld`).
     const bots = await boundBotsHeld(store);
     const bot = await namedBotOf(bots, args, store);
