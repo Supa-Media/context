@@ -1,3 +1,21 @@
+diff --git a/build/serializer/fork/baseJSBundle.js b/build/serializer/fork/baseJSBundle.js
+--- a/build/serializer/fork/baseJSBundle.js
++++ b/build/serializer/fork/baseJSBundle.js
+@@ -84,7 +84,13 @@
+     const preCode = (0, processModules_1.processModules)(preModules, processModulesOptions)
+         .map(([, code]) => code.src)
+         .join('\n');
+-    const modules = [...dependencies].sort((a, b) => options.createModuleId(a.path) - options.createModuleId(b.path));
++    // Patched by Context (patches/expo-metro-config.patch; SUPA-272, Instant pages B). With the vendor chunk's stable,
++    // hashed module ids, sorting by id scatters each package's files and gzip loses ~10%; sort a web export's modules
++    // by path instead, which is as stable across builds and keeps neighbours together.
++    const byPath = process.env.EXPO_WEB_VENDOR_CHUNK === '1' && options.platform === 'web';
++    const modules = [...dependencies].sort(byPath
++        ? (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
++        : (a, b) => options.createModuleId(a.path) - options.createModuleId(b.path));
+     const sourceMapUrl = options.serializerOptions?.includeSourceMaps === false ? undefined : options.sourceMapUrl;
+     const modulesWithAnnotations = (0, getAppendScripts_1.default)(entryPoint, [...preModules, ...modules], {
+         asyncRequireModulePath: options.asyncRequireModulePath,
 diff --git a/build/serializer/serializeChunks.js b/build/serializer/serializeChunks.js
 --- a/build/serializer/serializeChunks.js
 +++ b/build/serializer/serializeChunks.js
