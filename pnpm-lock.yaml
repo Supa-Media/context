@@ -30,9 +30,9 @@ patchedDependencies:
   '@convex-dev/auth':
     hash: rd3sknrf6fomc6yqew77kogqmq
     path: patches/@convex-dev__auth.patch
-  '@expo/metro-config@54.0.17':
+  '@expo/metro-config':
     hash: o3oqexmemnoh7r5dsls44qvhyi
-    path: patches/@expo__metro-config@54.0.17.patch
+    path: patches/@expo__metro-config.patch
   decode-uri-component@0.2.2:
     hash: 3oaarrrxssiishdhnnigcj2qs4
     path: patches/decode-uri-component@0.2.2.patch

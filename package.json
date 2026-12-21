@@ -29,7 +29,7 @@
     "patchedDependencies": {
       "@convex-dev/auth": "patches/@convex-dev__auth.patch",
       "decode-uri-component@0.2.2": "patches/decode-uri-component@0.2.2.patch",
-      "@expo/metro-config@54.0.17": "patches/@expo__metro-config@54.0.17.patch"
+      "@expo/metro-config": "patches/@expo__metro-config.patch"
     },
     "overrides": {
       "brace-expansion@>=1.0.0 <1.1.20": "^1.1.20",

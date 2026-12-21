@@ -55,7 +55,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
 
   With `EXPO_WEB_VENDOR_CHUNK=1` (set by build-web.yml), the web export puts the
   entry's library modules in their own `__vendor.js` file (patched into
-  @expo/metro-config's serializer: patches/@expo__metro-config@54.0.17.patch).
+  @expo/metro-config's serializer: patches/@expo__metro-config.patch).
   Its name is a hash of its code, so it only helps if that code is the same
   from one deploy to the next. Metro's default ids are a counter in the order
   modules are met, so adding one app file renumbers every library after it.
