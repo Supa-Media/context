@@ -264,6 +264,19 @@ test("every bot prompt says pushes work through the App, and to try a step befor
   }
 });
 
+test("every bot prompt says how to talk to a person: answer first, plain, none of the prompt's own words", async () => {
+  const { PERSON_VOICE } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Torvalds", cardPath: "bots/x/about.md", bot: "torvalds", unified: true }),
+    promptOf({ botName: "Torvalds", cardPath: "bots/x/about.md", bot: "torvalds" }),
+    JSON.parse(helperAgentsOf("Torvalds", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Torvalds", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) assert.ok(prompt.includes(PERSON_VOICE));
+  assert.match(PERSON_VOICE, /answer first in one or two plain sentences/);
+  assert.match(PERSON_VOICE, /claim, verified, blocker record/);
+});
+
 test("one holder: direct asks hand off work and stale assignees do not block owned steps", async () => {
   const { ONE_HOLDER } = await import("../src/prompts.js");
   assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner is a handoff/);
