@@ -32,6 +32,16 @@ import { READABLE_FILE_TYPES, MAX_FILE_BYTES, MAX_FILE_CHARS, QUOTATION, fileWor
 
 export { READABLE_FILE_TYPES, MAX_FILE_BYTES, MAX_FILE_CHARS, QUOTATION, fileWords, PICTURE_PAGES, PICTURE_PAGES_UNSEEN, wordsWithoutPages, MAX_PICTURE_PAGES, pageCount, pdfHasNoWords, pdfPagesPart, typeOfFile, readableFileType };
 
+/**
+ * A bare picture name, such as the `paste-<hex>.jpg` a chat line embeds as `![[paste-<hex>.jpg]]`, is not a path:
+ * the picture lives in the note's image store and only `read_image` reaches it, through the note. A bot that
+ * fetched the bare name got "not found" and told the person the picture was lost (Dev, 2026-12-21), so the refusal
+ * says how to open it. It depends only on the name asked for, never on what exists, so it discloses nothing.
+ */
+const PICTURE_IN_NOTE =
+  'A picture a note embeds as ![[name]] is opened through that note: fetch the note\'s path with args { image: "<name>" }.';
+const embeddedPictureName = (path) => !path.includes("/") && readableFileType(path)?.startsWith("image/") === true;
+
 const megabytes = (n) => `${Math.round((n / (1024 * 1024)) * 10) / 10} MB`;
 
 export async function toolReadFile(store, scope, rules, overrides, pathArg, from = 0, summary = null) {
@@ -45,7 +55,7 @@ export async function toolReadFile(store, scope, rules, overrides, pathArg, from
   const seen = canSee(path, scope, rules, overrides);
   const present = Boolean(await probeWithLegacyFallback(store, path));
   const obj = seen && present ? await getWithLegacyFallback(store, path) : null;
-  if (!seen || !present || !obj) return toolError("not found");
+  if (!seen || !present || !obj) return toolError(embeddedPictureName(path) ? `not found. ${PICTURE_IN_NOTE}` : "not found");
 
   const declared = Number.isFinite(obj.size) ? obj.size : 0;
   if (declared > MAX_FILE_BYTES) return tooLarge(path, declared);

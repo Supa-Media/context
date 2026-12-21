@@ -163,6 +163,16 @@ describe("pictures in a chat line (Dev, 2026-12-20: \"make sure i can add images
     expect(picturesOf("see ![[plan.md]] and ![[a/b.png]]")).toEqual({ text: "see ![[plan.md]] and ![[a/b.png]]", pics: [] });
   });
 
+  test("an embed a bot quotes in code stays words, so its reply is not drawn as the picture", () => {
+    // Torvalds' reply on Dec 21: the picture came back as a picture row and the sentence broke at the backtick.
+    const said = `the message includes \`![[${leaf}]]\`, but Context could not retrieve that attachment`;
+    expect(picturesOf(said)).toEqual({ text: said, pics: [] });
+    const fenced = `like this:\n\`\`\`\n![[${leaf}]]\n\`\`\``;
+    expect(picturesOf(fenced)).toEqual({ text: fenced, pics: [] });
+    // A real embed beside a quoted one is still drawn.
+    expect(picturesOf(`\`![[${leaf}]]\` is this one\n![[${leaf}]]`)).toEqual({ text: `\`![[${leaf}]]\` is this one`, pics: [leaf] });
+  });
+
   test("the log draws a picture line as a picture row, from either side", () => {
     const note = withChatLine(null, { from: "@demo", bot: "helper-bot", botName: "Helper Bot", at: "2026-12-20T06:00:00.000Z", text: withPicturesText("what is this?", [leaf]) });
     if ("error" in note) throw new Error(note.error);

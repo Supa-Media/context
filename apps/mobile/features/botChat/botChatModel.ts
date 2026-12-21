@@ -256,11 +256,19 @@ export function reachOf(input: {
  */
 const PICTURE_EMBED = /!\[\[([^\]\n|#/\\]+\.(?:png|jpe?g|gif|webp))(?:\|[^\]\n]*)?\]\]/gi;
 
-/** A line's pictures and the words left around them. */
+/** Code the line quotes: an embed inside it is words, not a picture (a bot saying it couldn't open `![[x.jpg]]`). */
+const QUOTED_OR_EMBED = new RegExp(`(\`\`\`[\\s\\S]*?\`\`\`|\`[^\`\\n]*\`)|${PICTURE_EMBED.source}`, "gi");
+
+/** A line's pictures and the words left around them. Embeds quoted in code stay in the words. */
 export function picturesOf(text: string): { text: string; pics: string[] } {
-  const pics = [...text.matchAll(PICTURE_EMBED)].map((match) => match[1]!);
+  const pics: string[] = [];
+  const rest = text.replace(QUOTED_OR_EMBED, (whole: string, quoted: string | undefined, leaf: string | undefined) => {
+    if (quoted !== undefined || leaf === undefined) return whole;
+    pics.push(leaf);
+    return "";
+  });
   if (pics.length === 0) return { text, pics };
-  return { text: text.replace(PICTURE_EMBED, "").replace(/[ \t]+\n/g, "\n").trim(), pics };
+  return { text: rest.replace(/[ \t]+\n/g, "\n").trim(), pics };
 }
 
 /** The words of a line with its pictures after them, each as an embed on the line's last row. */
