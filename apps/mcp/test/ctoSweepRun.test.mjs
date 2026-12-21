@@ -47,12 +47,12 @@ function harness({ office, ledger = null, github = null, sendFails = false } = {
     openStore: async () => store,
     attach: () => {},
     findCard: async () => ({ path: "bots/owner/cto-bot/about.md", name: "CTO Bot", owner: "@owner", mine: true }),
-    bind: async () => ({ ok: true }),
+    bind: async (_store, who) => (calls.push({ bind: who.bot }), { ok: true }),
     github: async () => github,
     callTool: async (params) => {
       calls.push(params);
       if (params.name === "search") return { content: [{ text: "" }] };
-      if (params.name === "write" && params.arguments.action === "mail" && sendFails) return { isError: true };
+      if (params.name === "write" && params.arguments.action === "mail" && sendFails) return { isError: true, content: [{ text: "refused: you cannot act as pos-3 now" }] };
       return { content: [{ text: "ok" }] };
     },
   };
@@ -105,9 +105,12 @@ test("a key mailed within the day is not mailed again, and a quiet hour writes n
 
 test("a refused send is not recorded in the ledger", async () => {
   const { deps, calls } = harness({ office, sendFails: true });
+  const logged = [];
+  deps.log = (fields) => logged.push(fields);
   const result = await scheduledCtoSweep({ CONTEXT_CTO_SWEEP_SEAT: SEAT }, deps);
   assert.equal(result.sent, 0);
   assert.equal(calls.filter((c) => c.name === "write" && c.arguments.path?.endsWith("cto-sweep-sent.md")).length, 0);
+  assert.ok(logged.some((f) => f.event === "cto_sweep_send_failed" && f.reason === "refused: you cannot act as pos-3 now"));
 });
 
 test("no grant: a named skip, and nothing read", async () => {
@@ -133,6 +136,8 @@ test("a seat handed to another bot: the sweep ends the configured grant and mail
   const result = await scheduledCtoSweep({ CONTEXT_CTO_SWEEP_SEAT: SEAT }, deps);
   const grants = calls.filter((c) => c.grant);
   assert.deepEqual(grants.map((g) => g.where.bot), ["cto-bot", "next-bot"]);
+  // Mail goes out as the holder: bound as the configured bot, position mail refused every send (Dec 20-21).
+  assert.deepEqual(calls.filter((c) => c.bind).map((c) => c.bind), ["next-bot"]);
   assert.deepEqual(ended, ["ws_fake_1", "ws_fake_1"]);
   assert.equal(result.sent, 2);
   const saved = calls.find((c) => c.name === "write" && c.arguments.path?.endsWith("cto-sweep-sent.md"));

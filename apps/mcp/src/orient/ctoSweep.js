@@ -231,8 +231,8 @@ export async function runCtoSweep({ env, readers, now = Date.now(), log = () => 
     try {
       await readers.send(mail);
       sent += 1;
-    } catch {
-      log({ event: "cto_sweep_send_failed", key: mail.key });
+    } catch (error) {
+      log({ event: "cto_sweep_send_failed", key: mail.key, reason: String(error?.message ?? "").slice(0, 160) });
     }
   }
   log({ event: "cto_sweep", findings: mails.length + skipped, sent, failed: mails.length - sent, deduped: skipped, github: snapshot.github !== false });
