@@ -87,12 +87,12 @@ test("scripts: no secret is ever an argument", () => {
   assert.match(command, /timeout --kill-after=30 7200 claude/);
 });
 
-test("the orchestrator hands every ask to a helper and does no leg work itself (decision 5, option A)", () => {
+test("the orchestrator hands every ask but a person's to a helper and does no other leg work itself (decision 5, option A; Dev, 2026-12-21)", () => {
   const prompt = promptOf({ botName: "Tex Worker", cardPath: "bots/ada/tex-worker/about.md" });
   assert.match(prompt, /You are the orchestrator/);
   assert.match(prompt, /`helper` agent in the background/);
   assert.match(prompt, /Start all of them before you wait on any/);
-  assert.match(prompt, /Do not do an ask's work yourself/);
+  assert.match(prompt, /Do not do the work of an ask that is not a person's message yourself/);
   assert.match(prompt, /mail that arrives now comes to you there/);
   const agents = JSON.parse(helperAgentsOf("Tex Worker"));
   assert.match(agents.helper.prompt, /exactly one ask/);
@@ -275,6 +275,18 @@ test("every bot prompt says how to talk to a person: answer first, plain, none o
   for (const prompt of prompts) assert.ok(prompt.includes(PERSON_VOICE));
   assert.match(PERSON_VOICE, /answer first in one or two plain sentences/);
   assert.match(PERSON_VOICE, /claim, verified, blocker record/);
+});
+
+test("a person's message is answered by the bot itself, and a helper gets only the digging after that reply", async () => {
+  const { ANSWER_PEOPLE } = await import("../src/prompts.js");
+  const unified = promptOf({ botName: "Torvalds", cardPath: "bots/x/about.md", bot: "torvalds", unified: true });
+  const classic = promptOf({ botName: "Torvalds", cardPath: "bots/x/about.md", bot: "torvalds" });
+  assert.ok(unified.includes(ANSWER_PEOPLE));
+  assert.match(ANSWER_PEOPLE, /never a helper's: before any dispatch, claim it/);
+  assert.match(ANSWER_PEOPLE, /reply first with what you are doing, then hand only that digging to a helper/);
+  assert.match(ANSWER_PEOPLE, /work retry KEY/, "the claimed row goes back for dispatch only after the reply");
+  assert.doesNotMatch(unified, /small to answer a comment, a mail or a status question/, "no class sends a person's mail to a helper");
+  assert.match(classic, /3\. Answer each ask from a person yourself, in its thread, before anything else/);
 });
 
 test("one holder: direct asks hand off work and stale assignees do not block owned steps", async () => {
