@@ -16,7 +16,7 @@
   Plain, dependency-free and not built: a file served as it is written.
   `infra/router/src/noteReaderScript.test.ts` runs its pure parts.
 */
-/* global window, document, location, localStorage, fetch, URL, URLSearchParams, AbortController, Event, atob, setTimeout, clearTimeout */
+/* global window, document, localStorage, fetch, URL, AbortController, Event, atob, setTimeout, clearTimeout */
 (function () {
   "use strict";
 
@@ -25,14 +25,6 @@
   var SHOWN_MAX_MS = 20000;
   var JWT_KEY = "__convexAuthJWT";
   var SLUG = /^@?([a-z0-9][a-z0-9-]{0,62})$/;
-
-  function decoded(segment) {
-    try {
-      return decodeURIComponent(segment);
-    } catch (e) {
-      return null;
-    }
-  }
 
   /**
    * `{ slug, path }` from the attributes the router put on the element (it
