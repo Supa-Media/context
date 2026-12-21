@@ -18,6 +18,11 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   short-lived helper (Claude Code's `--agents`), starting them all before it waits on any, so asks run in parallel.
   It does no leg work itself. Mail that arrives mid-run goes to the running orchestrator's inbox, which hands it to
   a new helper in the same run; only what is left when the run ends waits for the next one.
+  **A person's message is the exception** (Dev, 2026-12-21: "No bot should never hand my message to a helper",
+  "unless it needs to dig deeper"): the orchestrator claims it, replies in its thread itself before any dispatch, and
+  hands a helper only the digging that follows, after that reply (`ANSWER_PEOPLE`, `infra/bot-runner/src/prompts.js`).
+  A handoff cost a second cold start and a second orient, about half of a one-minute reply. Reversing it:
+  `infra/bot-runner/test/runner.test.mjs` fails.
 - **No credential in the Durable Object.** A run asks the gateway (`BotRunnerGate`, reachable only through the
   runner's binding) to start. The control plane mints a 60-minute grant for the bot's person, bound to that bot
   (`/gateway/bots/run-grant`, the same pattern as Tex's job grants); the gateway reads the flag, the card (it must be
