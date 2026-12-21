@@ -450,7 +450,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (current?.error) return toolError(current.error);
         if (current) to = current.mail;
       }
-      // Who a bot may mail (Dev2, 2026-12-16; `organization/policies/company/mail.md`): the published chart and the policy note, read now.
+      // Who a bot may mail (Dev2, 2026-12-16; `organization/policies/company/mail.md`): the org chart and the policy note, read now.
       const reach = await reachCheck(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, events, root, escalation: escalation.reason });
       if (reach.error) return toolError(reach.error);
       if (reach.warn) warnings.push(reach.warn);

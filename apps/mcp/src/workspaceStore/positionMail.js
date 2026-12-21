@@ -1,6 +1,7 @@
 // The index owns no message text. The note remains the source for the thread
 // and its ACL. Never move a position thread into an occupant's personal queue.
 import folders from "../../../../packages/shared/src/botFolders.cjs";
+import { orgChart } from "./orgChart.js";
 import { assistantWithPower } from "../projects/assistantPowers.js";
 import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { orgCoreOn } from "../projects/orgCore.js";
@@ -24,17 +25,9 @@ export function preparePositions(sql) {
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_position_mail')")).map((c) => c.name);
   if (!columns.includes("routed")) sql.exec("ALTER TABLE ws_position_mail ADD COLUMN routed INTEGER NOT NULL DEFAULT 0");
 }
-/** The published chart's mail seats and links, as role mail reads them. */
+/** The org chart's seats (read from the position notes) and links, as role mail reads them (`orgChart.js`). */
 export function chart(sql) {
-  const row = all(
-    sql.exec("SELECT version,record FROM ws_decisions WHERE id='chart'"),
-  )[0];
-  const record = JSON.parse(row?.record ?? "{}");
-  return {
-    version: row?.version,
-    seats: record.mailSeats ?? [],
-    links: Array.isArray(record.links) ? record.links : [],
-  };
+  return orgChart(sql);
 }
 // A seat answers to its permanent ID and to the slug it had before numbering.
 export const seatOf = (seats, id) => seats.find((s) => s.id === id) ?? seats.find((s) => s.aliases?.includes(id));
@@ -53,7 +46,7 @@ export function orgRouting(env, slug) {
 
 /**
  * Who answers role mail to `id` under CONTEXT_ORG_CORE (SUPA-228 Step 0, "Role mail"): `{handler, owedBy, via,
- * power}`, or null for today's route. Read from the published chart only.
+ * power}`, or null for today's route. Read from the org chart only.
  *
  * - A vacant position goes up to its first held manager position; a bot there answers it.
  * - A person-held position (or the first person up from a vacancy) goes to the one assistant holding that person's
@@ -300,7 +293,7 @@ export function positionHistory(
     !seat?.actor ||
     !seat.path ||
     !sees(seat.path) ||
-    current.version !== chartVersion ||
+    (current.version ?? 0) !== chartVersion ||
     !Number.isSafeInteger(offset) ||
     offset < 0
   )

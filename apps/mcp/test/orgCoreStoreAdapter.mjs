@@ -1,10 +1,11 @@
-// The SUPA-236 acceptance adapter over the real workspace store: the fixture's seed becomes a published chart in
-// `ws_decisions` (positions as `mailSeats`, assistant powers as Acts-for links), and every step goes through
+// The SUPA-236 acceptance adapter over the real workspace store: the fixture's seed becomes an org chart: seats as
+// position notes would give them, assistant powers as Acts-for links in `ws_decisions`, and every step goes through
 // `workspaceStore/positionReviews.js` and the Step 0 obligations in the same SQL, as the workspace object runs them.
 // Only the fixture's names are mapped here: a helper acts as its principal (as a served bot binding does), and a
 // person is named by the human position they hold. Nothing here decides a rule.
 import { DatabaseSync } from "node:sqlite";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { replaceChart, seedChart } from "./orgSeats.mjs";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { positionReviews } from "../src/workspaceStore/positionReviews.js";
 
@@ -33,7 +34,7 @@ export function createStoreAdapter() {
       const ledger = workspaceDecisionLedger(sql);
       // A vacant seat keeps the kind its last holder gave it, so the chart's kinds never change on a handover.
       const positions = seed.positions.map((p) => ({ ...p, kind: seed.actors[p.holder]?.kind ?? "bot" }));
-      if (!ledger.create("chart", chartOf(seed, positions)).ok) throw new Error("chart not saved");
+      if (!seedChart(sql, chartOf(seed, positions)).ok) throw new Error("chart not saved");
       return { sql, ledger, seed, positions, reviews: positionReviews(sql), owed: obligations(sql), clock: 1_800_000_000_000 };
     },
     apply(w, step) {
@@ -68,7 +69,7 @@ export function createStoreAdapter() {
         case "reassign": {
           w.positions = w.positions.map((p) => (p.id === step.position ? { ...p, holder: step.holder ?? null } : p));
           const current = w.ledger.read("chart").decision;
-          return { ok: w.ledger.replace("chart", current.version, chartOf(w.seed, w.positions)).ok };
+          return { ok: replaceChart(w.sql, current.version, chartOf(w.seed, w.positions)).ok };
         }
         case "inbox":
           return w.reviews.inbox({ actors, as: step.as, at });

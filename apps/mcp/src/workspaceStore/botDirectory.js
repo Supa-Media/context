@@ -78,7 +78,7 @@ export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, 
      * (`principals.js`), and only while the seat is on. Null otherwise. One seat per person (SUPA-194).
      */
     seatOf(handle) {
-      // A person whose mail power names an assistant in the published chart is cut over: that assistant is the seat,
+      // A person whose mail power names an assistant in the org chart is cut over: that assistant is the seat,
       // and their delegate lines are no longer read (`projects/assistantSeat.js`).
       const assistant = cutOver(handle, directory);
       if (assistant) return assistant;

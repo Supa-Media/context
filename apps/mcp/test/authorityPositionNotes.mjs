@@ -2,9 +2,11 @@
 export function authorityPositionNotes(positions) {
   const notes = new Map();
   let revision = 0;
+  let seated = [];
 
   function setPositions(next) {
     notes.clear();
+    seated = next.map((p) => ({ ...p, path: `organization/positions/${p.id}.md` }));
     const etag = `organization-${++revision}`;
     function note(key, fields) {
       const text = ["---", ...fields.map(([name, value]) => `${name}: ${JSON.stringify(value)}`), "---", ""].join("\n");
@@ -26,6 +28,8 @@ export function authorityPositionNotes(positions) {
   setPositions(positions);
   return {
     setPositions,
+    /** The seats these notes describe, for a workspace object test's `registerOrgSource({ seats })`. */
+    seats: () => seated,
     get: (key) => notes.get(key) ?? null,
     async treeManifest({ folder = "" } = {}) {
       const entries = [...notes.keys()]

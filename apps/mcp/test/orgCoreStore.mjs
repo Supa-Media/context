@@ -1,6 +1,6 @@
 // The SUPA-234 acceptance adapter over the real workspace store: the same `create`/`apply` shape as
 // `orgCoreReference.mjs`, but every step runs the gateway's own code over SQLite (node:sqlite, as the workspace object's
-// SQL): the published chart in `ws_decisions`, mail lines appended with `mail.cjs`, the mail watch
+// SQL): the org chart (seats as the position notes would give them, grants in `ws_decisions`), mail lines appended with `mail.cjs`, the mail watch
 // (`botMail.js` → `positionMail.js` `indexPositionLine`), Step 0 obligations and receipts (`obligations.js`) and the
 // position conversations and references (`positionConversations.js`). Nothing here decides an outcome: it translates
 // the fixture's names (display names, fixed legacy references and thread names) to and from the store's.
@@ -15,6 +15,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { replaceChart, seedChart } from "./orgSeats.mjs";
 import { chart, seatOf } from "../src/workspaceStore/positionMail.js";
 import {
   actsAs,
@@ -70,7 +71,7 @@ function create(seed) {
   let version = 0;
   const publish = () => {
     const data = { mailSeats: seats(), links: links() };
-    const result = version ? ledger.replace("chart", version, data) : ledger.create("chart", data);
+    const result = version ? replaceChart(sql, version, data) : seedChart(sql, data);
     if (!result.ok) throw new Error("chart refused: " + JSON.stringify(result));
     version += 1;
   };

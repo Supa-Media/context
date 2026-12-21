@@ -11,7 +11,7 @@
  *     AGENTS.md     approved operating instructions       an owner only
  *     decisions/    links to authoritative decisions      an owner only
  *
- * Who may act for a position is read from the published chart on every call (`former-position-holders.md`): its bot
+ * Who may act for a position is read from the org chart on every call (`former-position-holders.md`): its bot
  * holder through this connection's bound bots, its person holder signed in, or an Executive assistant holding a
  * power for the person whose `positions` include it (`assistantPowers.js`). A position adds no note reach (`canSee` is
  * unchanged): these rules decide who writes a position's records and whose search reaches them, nothing else.
@@ -76,8 +76,8 @@ const named = (value) => typeof value === "string" && value.trim() !== "";
  *
  * @param {object} input
  * @param {Array<{id: string, kind: string, actor?: string|null, aliases?: string[]}>|null} input.seats the published
- *   chart's positions (`mailSeats`), or null when no chart is published
- * @param {object[]} input.links the published chart's links
+ *   chart's positions (read from the position notes), or null when there are none
+ * @param {object[]} input.links the chart's published links
  * @param {string} input.folder the position ID or alias the path or search names
  * @param {"read"|"write"} input.mode
  * @param {string} [input.part] for a write, the record part (`memoryPathOf`)

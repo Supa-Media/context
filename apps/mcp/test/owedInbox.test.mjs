@@ -20,6 +20,7 @@ import { DECISION_OPS } from "../src/workspaceStore/decisionLedger.js";
 import { authoritySchema } from "../src/tools/schemas/projectAuthority.js";
 import { readsProjectAuthority } from "../src/tools/projectAuthority.js";
 import { validateArguments } from "../src/toolArguments.js";
+import { seedChart } from "./orgSeats.mjs";
 
 function sqlite() {
   const db = new DatabaseSync(":memory:");
@@ -49,7 +50,7 @@ const pathOf = (id) => PATHS[id] ?? null;
 
 function world() {
   const sql = sqlite();
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links: [] }).ok, true);
   return { sql, owed: obligations(sql) };
 }
 const list = (w, actors = [ME], now = NOW) => owedList(w.sql, { actors, sees, pathOf, now });

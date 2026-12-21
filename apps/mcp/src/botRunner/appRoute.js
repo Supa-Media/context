@@ -176,7 +176,7 @@ const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status", "liv
 
 /**
  * Whether a bot-bound connection of the bot's own person may test and switch how that bot runs, as their Executive
- * assistant holding `admin` on the published chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
+ * assistant holding `admin` on the org chart (`projects/assistantAdmin.js`; Dev2, 2026-12-16). Never its own
  * bot, never a sign-in, disconnect or Google step (those stay the person's), and logged as who acted for whom.
  */
 /**

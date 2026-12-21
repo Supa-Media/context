@@ -20,7 +20,7 @@ organization/positions/<slug>/
   decisions/    links to decisions         an owner only
 ```
 
-- **Who writes** is read from the published chart on every save, move and
+- **Who writes** is read from the org chart (the position notes) on every save, move and
   archive (`tools/notes/positionMemorySave.js`, rules in
   `projects/positionMemory.js`): the bot the chart names, through a connection
   bound as it; the person the chart names, signed in; an Executive assistant
@@ -49,8 +49,7 @@ organization/positions/<slug>/
   before. `about.md` is the position's note, saved and searched like any note,
   as the flat `organization/positions/<slug>.md` it replaces was; that flat form
   is still read until a workspace moves it, and loses to its folder when both
-  exist. A seat published before the move still matches its moved note, so the
-  move needs no chart republish.
+  exist. The chart is read from the notes, so a move changes nothing else.
 
 **Not covered yet.** Edits typed in the app's live editor are flushed by the
 collaboration room, not the shared write path, so they are not checked here.

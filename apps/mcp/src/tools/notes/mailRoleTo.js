@@ -35,7 +35,7 @@ function refuse(reason, role, error = null) {
   } catch {
     // Logging never breaks the answer.
   }
-  return { error: "refused: no verified destination for this position. Check the published chart and bot card." };
+  return { error: "refused: no verified destination for this position. Check the org chart and bot card." };
 }
 
 export async function resolveRole(store, role, { explicit = true } = {}) {

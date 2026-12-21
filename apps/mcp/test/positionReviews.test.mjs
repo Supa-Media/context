@@ -10,6 +10,7 @@ import { createStoreAdapter, sqlite } from "./orgCoreStoreAdapter.mjs";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { positionReviews } from "../src/workspaceStore/positionReviews.js";
+import { seedChart } from "./orgSeats.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/org-core/supa236-handover.json", import.meta.url), "utf8"));
 
@@ -21,7 +22,7 @@ test("SUPA-236: the real store passes supa236-handover on every client", () => {
 const seat = (id, kind, actor, parent = null, aliases) => ({ id, kind, actor, parent, areas: [], path: `organization/positions/${id}/about.md`, ...(aliases ? { aliases } : {}) });
 function world(links = []) {
   const sql = sqlite();
-  workspaceDecisionLedger(sql).create("chart", {
+  seedChart(sql, {
     mailSeats: [seat("pos-1", "human", "user-a"), seat("pos-2", "bot", "bot-b", "pos-1", ["builder"]), seat("pos-3", "bot", "bot-c", "pos-1"), seat("pos-4", "bot", "bot-d", "pos-1")],
     links,
   });
@@ -91,7 +92,7 @@ test("review receipts clear only by a decision, and a decision kind clears no ma
 
 test("a held subtree keeps today's route: its vacancy is not worked by the manager", () => {
   const sql = sqlite();
-  workspaceDecisionLedger(sql).create("chart", {
+  seedChart(sql, {
     mailSeats: [seat("pos-1", "human", "user-a"), seat("pos-2", "bot", "bot-b", "pos-1", ["growth"]), seat("pos-3", "bot", null, "pos-2"), seat("pos-4", "bot", "bot-d", "pos-1")],
     links: [],
   });

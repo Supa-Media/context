@@ -11,7 +11,7 @@ a tag in a doc or comment, or a position review (`workspaceStore/owedList.js`).
 
 - **Yours** is every open obligation owed by or handled by the caller (a
   person's account, or the bots a bound connection acts as), and every one owed
-  by a position the caller holds in the published chart. One an Executive
+  by a position the caller holds in the org chart (the position notes). One an Executive
   assistant handles for the person is still theirs, and says who handles it and
   under which power.
 - **Your team** is what the positions under the caller's own owe, read down the

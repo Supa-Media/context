@@ -1,7 +1,7 @@
 /**
  * Retiring delegate lines at cutover (SUPA-228 Step 0, "Delegation"; `projects/organization-and-authority/brief.md`).
  *
- * Once the published chart names an Executive assistant with a person's `mail` power, that assistant is the person's
+ * Once the org chart names an Executive assistant with a person's `mail` power, that assistant is the person's
  * seat: it replaces their person card's `delegate:` line and, since a seat comes before an area's own line, every
  * `delegate:` line on an area they own. A person with no such assistant keeps today's lines, read only until their
  * cutover. A position that is, or sits under, one in `CONTEXT_ORG_CORE_HOLD` cuts nobody over.

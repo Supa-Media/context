@@ -20,7 +20,7 @@ export interface OrgRoute {
   workspaceId: string;
   /** Its name, which the gateway's `/@<slug>/files/project-authority` is addressed by; absent until it is known. */
   slug?: string;
-  /** The signed-in person's role there; an owner's seat changes republish the chart (`SeatSettingsPanel`). */
+  /** The signed-in person's role there; an owner's seat changes also tidy the owner's grants (`SeatSettingsPanel`). */
   role?: string;
   openOrg(): void;
   closeOrg(): void;

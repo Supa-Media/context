@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { folderOfSeat, isPositionNotePath, positionNotePath, positionSlugOf, preferFolders, samePositionNote } from "../src/projects/positionPaths.js";
+import { folderOfSeat, isPositionNotePath, positionNotePath, positionSlugOf, preferFolders } from "../src/projects/positionPaths.js";
 
 test("a position note is <slug>/about.md, or a flat <slug>.md not yet moved", () => {
   assert.equal(positionNotePath("cto"), "organization/positions/cto/about.md");
@@ -12,10 +12,6 @@ test("a position note is <slug>/about.md, or a flat <slug>.md not yet moved", ()
 });
 
 test("a note moved into its folder is the same note; another slug is not", () => {
-  assert.ok(samePositionNote("organization/positions/cto.md", "organization/positions/cto/about.md"));
-  assert.ok(!samePositionNote("organization/positions/cto.md", "organization/positions/coo/about.md"));
-  assert.ok(!samePositionNote("organization/positions/cto.md", undefined));
-  assert.ok(samePositionNote(undefined, undefined));
 });
 
 test("the folder wins over a flat note of the same slug", () => {

@@ -54,9 +54,9 @@ See [An Executive assistant acts for a person only under a named power](./identi
 
 See [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md).
 
-### The org chart is the position notes, whoever edits them
+### The org chart is the position notes, and nothing else
 
-See [The org chart is the position notes, whoever edits them](./identity-and-access/org-chart-is-the-notes.md).
+See [The org chart is the position notes, and nothing else](./identity-and-access/org-chart-is-the-notes.md).
 
 ### One inbox lists every obligation, and a person and an agent read it the same way
 
@@ -68,7 +68,7 @@ See [A position's working knowledge stays with the position](./identity-and-acce
 
 ### Orient tells a bot how its organization works
 
-A bot's orient carries its positions, powers, the mail rules and where lessons go, read from the published chart and policy notes on every call, for any organization with a chart.
+A bot's orient carries its positions, powers, the mail rules and where lessons go, read from the position notes and policy notes on every call, for any organization with a chart.
 See [Orient tells a bot how its organization works, from the live chart](./identity-and-access/org-in-orient.md).
 
 ### A grant is one person's tooling, and the refusal follows the listing

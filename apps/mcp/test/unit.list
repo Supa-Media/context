@@ -640,6 +640,7 @@ test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs
 test/authorityBinding.test.mjs
 test/organizationFiles.test.mjs
+test/orgChartFromNotes.test.mjs
 test/positionPaths.test.mjs
 test/organizationPermission.test.mjs
 test/orgCoreAcceptance.test.mjs

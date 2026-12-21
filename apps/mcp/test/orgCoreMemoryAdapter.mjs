@@ -1,7 +1,7 @@
 // The SUPA-235 (position memory) adapter for the org-core acceptance fixtures (`orgCoreHarness.mjs`): the same
 // `create`/`apply` shape as `orgCoreReference.mjs`, over the real pieces instead of a model.
-//   - the chart is published into the workspace object's decision ledger (`workspaceDecisionLedger`, node:sqlite),
-//     as `publishChart` stores it (`mailSeats` and `links`), and republished on a holder change;
+//   - the seats are what the position notes would give (`orgChart`), the links are in the decision ledger,
+//     re-seeded on a holder change;
 //   - role mail is indexed by `indexPositionLine` and listed by `positionAsks`, the workspace object's own code;
 //   - who may write or search a position's records is `memoryAccess` over the chart read back from the ledger, a save to
 //     a bot's folder is `wrongPlace`, and a record is signed by `signRecord`: the rules `positionMemorySave.js` applies
@@ -13,6 +13,8 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { replaceChart, seedChart } from "./orgSeats.mjs";
+import { orgChart } from "../src/workspaceStore/orgChart.js";
 import { indexPositionLine, positionAsks, preparePositions } from "../src/workspaceStore/positionMail.js";
 import { isMemoryRecord, memoryAccess, memoryPathOf, memoryPrefixOf, positionClaimOf, signRecord, wrongPlace } from "../src/projects/positionMemory.js";
 
@@ -62,7 +64,7 @@ export function createMemoryAdapter({ bugs = [] } = {}) {
       let version = 0;
       const publish = () => {
         const record = chartOf(seed, holders);
-        const result = version ? ledger.replace("chart", version, record) : ledger.create("chart", record);
+        const result = version ? replaceChart(sql, version, record) : seedChart(sql, record);
         if (!result.ok) throw new Error(`chart not published: ${result.reason}`);
         version = result.decision.version;
       };
@@ -85,7 +87,7 @@ function callerOf(w, actor) {
 
 function chart(w) {
   const answer = w.ledger.read("chart");
-  return { seats: answer.decision.record.mailSeats, links: answer.decision.record.links };
+  return { seats: orgChart(w.sql).seats, links: answer.decision.record.links };
 }
 
 function access(w, step, mode, part = null) {

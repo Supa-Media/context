@@ -4,8 +4,8 @@
  * the assistant bot, for that person only and never for itself.
  *
  * Who: a connection of the person's own account (it is a workspace owner), bound as a bot that holds a position with a
- * live Acts-for link carrying `admin` to a position the person holds, on the published chart (not the files: a file
- * edit grants nothing until an owner publishes it).
+ * live Acts-for link carrying `admin` to a position the person holds: the links the person published, over the seats
+ * the position notes describe now (`workspaceStore/orgChart.js`).
  *
  * What a publish by an assistant may change (`assistantChartProblems`), so nobody grants powers to their own position:
  * - links only to the person's own positions: added or taken off, never another person's or a bot's;
@@ -13,11 +13,8 @@
  *   never from a position held by a bot this connection is;
  * - the rules and their pinned policy revisions, and who approves each area, stay exactly as published (a policy
  *   edited to name the assistant eligible is not re-pinned by it);
- * - positions change only where the person's own files changed them (a seat filled, moved or reassigned, someone
- *   put under the person; Seyi, 2026-12-17: the assistant publishes org chart updates "including seat changes"), and
- *   never where it touches the assistant itself: no position its bots hold (before or after) changes, no bot of its
- *   is seated anywhere new, nobody is put under a position its bots hold, and the person is never taken out of a
- *   position they hold. Those stay the person's own publish.
+ * - seats are not published at all: they are the position notes, which anyone who can write them edits like any note
+ *   (Dev, 2026-12-20).
  * The chart record says who published it and for whom (`publishedBy`), beside the call's own audit record.
  */
 
@@ -43,7 +40,7 @@ export function linkKey(link) {
 
 /**
  * The assistant position this connection acts through for `userId` under `admin`: `{ assistant, person, link }`, or
- * null. `bots` are the mail names the connection is bound as; `links` are the published chart's.
+ * null. `bots` are the mail names the connection is bound as; `links` are the org chart's.
  */
 export function adminAssistantFor({ positions, links, userId, bots, now }) {
   if (!named(userId) || !Array.isArray(bots) || !bots.length || !Array.isArray(positions) || !Array.isArray(links)) return null;
@@ -93,41 +90,11 @@ export function assistantChartProblems({ previous, next, positions, acting, user
     problems.push("An assistant may not change the chart's rules or re-pin their policies; the person publishes those.");
   if (linkKey(next.authorizedHumans ?? {}) !== linkKey(previous.authorizedHumans ?? {}))
     problems.push("An assistant may not change who approves each area; the person publishes that.");
-  problems.push(...assistantSeatProblems({ before: previous.mailSeats ?? [], after: positions, acting, userId, bots }));
   return [...new Set(problems)];
 }
 
 /**
- * Why an assistant may not publish these seat changes, as plain sentences; empty when it may. `before` is the
- * published chart's seats (`mailSeats`), `after` today's positions. A seat its own bots hold, before or after, never
- * changes by its publish (no self-promotion, no new seat, no wider areas), nobody moves under one (their role mail
- * would reach it), and the person keeps every position they hold. Every other seat change is the person's file edit,
- * which the assistant may publish for them.
- */
-export function assistantSeatProblems({ before, after, acting, userId, bots }) {
-  const problems = [];
-  const seat = (p) => linkKey({ id: p.id, kind: p.kind, actor: p.actor ?? null, parent: p.parent ?? null, areas: [...(p.areas ?? [])].sort() });
-  const prior = new Map(before.map((p) => [p.id, p]));
-  const next = new Map(after.map((p) => [p.id, p]));
-  const itself = (p) => !!p && (p.id === acting.assistant.id || (p.kind === "bot" && bots.includes(p.actor)));
-  for (const id of new Set([...prior.keys(), ...next.keys()])) {
-    const was = prior.get(id);
-    const now = next.get(id);
-    if (was && now && seat(was) === seat(now)) continue;
-    if (itself(was) || itself(now)) {
-      problems.push(`An assistant may not publish changes to positions its own bots hold (${id}); the person publishes those.`);
-      continue;
-    }
-    if (now?.parent && (itself(next.get(now.parent)) || itself(prior.get(now.parent))))
-      problems.push(`An assistant may not put a position under one its own bots hold (${id}); the person publishes that.`);
-    if (was?.kind === "human" && was.actor === userId && (now?.kind !== "human" || now.actor !== userId))
-      problems.push(`An assistant may not take its person out of their own position (${id}); the person publishes that.`);
-  }
-  return problems;
-}
-
-/**
- * For a bot-bound connection of the session's own account, the published chart's `admin` assistant it acts through,
+ * For a bot-bound connection of the session's own account, the chart's `admin` assistant it acts through,
  * read fresh: `{ assistant, person, link, bots }`, or null. Used by steps outside the chart (a bot's harness switch).
  */
 export async function adminAssistantOf(store, session, { now = Date.now() } = {}) {

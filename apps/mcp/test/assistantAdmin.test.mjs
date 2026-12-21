@@ -6,7 +6,7 @@ import { authorityAction } from "../src/projects/authorityAction.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { POWERS, ACTING_POWERS } from "../src/projects/assistantPowers.js";
 import { memoryAccess } from "../src/projects/positionMemory.js";
-import { adminAssistantFor, adminAssistantOf, assistantChartProblems, assistantSeatProblems } from "../src/projects/assistantAdmin.js";
+import { adminAssistantFor, adminAssistantOf, assistantChartProblems } from "../src/projects/assistantAdmin.js";
 import { assistantMaySwitch } from "../src/botRunner/appRoute.js";
 import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
 
@@ -117,105 +117,57 @@ test("an assistant never grants to itself, beyond its own powers, or outside its
   assert.equal(w.current().version, 1);
 });
 
-test("a file edit seating the assistant elsewhere is not endorsed by its own publish", async () => {
+test("a seat change is the note edit itself: never stale, and a publish carries the grants alone", async () => {
   const w = world();
-  assert.equal((await w.run(publish(base, 0))).version, 1);
-  w.state.bots = ["pip"];
-  // The bot edits organization files to hold the area's seat: the chart goes stale, and its own publish refuses it.
-  // (An area note names one position, so the area moves from the person to the bot.)
-  const widened = positions.map((p) => (p.id === "aide" ? { ...p, areas: ["product"] } : p.id === "chief" ? { ...p, areas: [] } : p));
-  w.notes.setPositions(widened);
-  await assert.rejects(w.run(publish(base, 1)));
-  await assert.rejects(w.run(publish({ ...base, positions: widened }, 1)), /positions its own bots hold \(aide\)/);
-  // A new seat for the bot outside the entrusted ones is refused too.
-  const seated = [...positions, { id: "seat2", parent: null, actor: "pip", kind: "bot", areas: [] }];
-  w.notes.setPositions(seated);
-  await assert.rejects(w.run(publish({ ...base, positions: seated }, 1)), /positions its own bots hold \(seat2\)/);
-  // Nobody is put under its own seat, so their role mail would reach it.
-  const under = positions.map((p) => (p.id === "other" ? { ...p, parent: "aide" } : p));
-  w.notes.setPositions(under);
-  await assert.rejects(w.run(publish({ ...base, positions: under }, 1)), /under one its own bots hold/);
-  // Its person is never taken out of their own position.
-  const ousted = positions.map((p) => (p.id === "chief" ? { ...p, actor: "bea" } : p));
-  w.notes.setPositions(ousted);
-  await assert.rejects(w.run(publish({ ...base, positions: ousted }, 1)));
-  assert.equal(w.current().version, 1);
-});
-
-test("the admin assistant publishes the person's seat changes while the chart reads authorityStale", async () => {
-  const w = world();
-  // helper is entrusted (the person gave it a link), so reseating it makes the published chart stale.
   const entrusted = { ...base, links: [adminLink, link("helper", "chief", ["routine"])] };
   assert.equal((await w.run(publish(entrusted, 0))).version, 1);
+  // A bot's edit of the position notes reseats a bot position and adds a hire: the chart shows it on the next read,
+  // with nothing to republish (Dev, 2026-12-20: the notes are the org chart).
   w.state.bots = ["pip"];
-  // The person's files reseat a bot position (a new CTO) and put someone under the person: the chart goes stale.
   const hired = { id: "newhire", parent: "chief", actor: "jhon", kind: "human", areas: [] };
   const reseated = [...positions.map((p) => (p.id === "helper" ? { ...p, actor: "lin" } : p)), hired];
   w.notes.setPositions(reseated);
-  assert.equal((await w.run({ action: "chart" })).authorityStale, true);
-  // Before this change the assistant was refused here ("Decision unavailable or stale").
-  assert.equal((await w.run(publish({ ...entrusted, positions: reseated }, 1))).version, 2);
+  const read = await w.run({ action: "chart" });
+  assert.equal(read.authorityStale, false);
+  assert.equal(read.version, 1);
+  assert.equal(read.chart.positions.find((s) => s.id === "helper").actor, "lin");
+  assert.equal(read.chart.positions.find((s) => s.id === "newhire").parent, "chief");
+  // The admin assistant still publishes the person's grants, and the stored row never holds seats.
+  assert.equal((await w.run(publish(entrusted, 1))).version, 2);
+  assert.equal(w.current().record.mailSeats, undefined);
   assert.deepEqual(
     { ...w.current().record.publishedBy, at: 0 },
     { account: "alice", assistant: "pip", position: "aide", for: "chief", power: "admin", at: 0 },
   );
-  assert.equal(w.current().record.mailSeats.find((s) => s.id === "helper").actor, "lin");
-  assert.equal(w.current().record.mailSeats.find((s) => s.id === "newhire").parent, "chief");
-  w.state.bots = [];
-  assert.equal((await w.run({ action: "chart" })).authorityStale, false);
-  // Someone moved under its person (now the person's own file edit) publishes too, without going stale first.
-  w.state.bots = ["pip"];
-  const moved = reseated.map((p) => (p.id === "other" ? { ...p, parent: "chief" } : p));
-  w.notes.setPositions(moved);
-  assert.equal((await w.run(publish({ ...entrusted, positions: moved }, 2))).version, 3);
 });
 
-test("a stale chart's seat changes stay refused to every caller that is not the person or their admin assistant", async () => {
+test("the grants stay refused to every caller that is not the person or their admin assistant", async () => {
   const w = world();
   const entrusted = { ...base, links: [adminLink, link("helper", "chief", ["routine"])] };
   assert.equal((await w.run(publish(entrusted, 0))).version, 1);
-  const reseated = positions.map((p) => (p.id === "helper" ? { ...p, actor: "lin" } : p));
-  w.notes.setPositions(reseated);
-  assert.equal((await w.run({ action: "chart" })).authorityStale, true);
-  const chart = { ...entrusted, positions: reseated };
   // A bot with no admin link to the person (rex holds helper, but has no link at all).
   w.state.bots = ["rex"];
-  await assert.rejects(w.run(publish(chart, 1)));
+  await assert.rejects(w.run(publish(entrusted, 1)));
   // Another person's assistant, on its own account's connection.
   w.state.bots = ["zed"];
-  await assert.rejects(w.run(publish(chart, 1)));
-  // The admin assistant, but on an editor's connection or an observer's.
+  await assert.rejects(w.run(publish(entrusted, 1)));
+  // The admin assistant, but on an editor's connection.
   w.state.bots = ["pip"];
-  await assert.rejects(w.run(publish(chart, 1), { role: "editor" }));
+  await assert.rejects(w.run(publish(entrusted, 1), { role: "editor" }));
   // A stale expected version.
-  await assert.rejects(w.run(publish(chart, 0)));
+  await assert.rejects(w.run(publish(entrusted, 0)));
   // Its admin link expired since it was published.
   const expiring = { ...base, links: [link("aide", "chief", ["admin", "mail", "routine"], "chief", { expiresAt: Date.now() + 50 }), link("helper", "chief", ["routine"])] };
   const v = world();
   assert.equal((await v.run(publish(expiring, 0))).version, 1);
-  v.notes.setPositions(reseated);
   v.state.bots = ["pip"];
   await new Promise((resolve) => setTimeout(resolve, 80));
-  await assert.rejects(v.run(publish({ ...expiring, positions: reseated }, 1)));
+  await assert.rejects(v.run(publish(expiring, 1)));
   assert.equal(w.current().version, 1);
   assert.equal(v.current().version, 1);
   // The person's own connection publishes it.
   w.state.bots = [];
-  assert.equal((await w.run(publish(chart, 1))).version, 2);
-});
-
-test("assistantSeatProblems: other seats change, its own never", () => {
-  const acting = { assistant: positions[1], person: positions[0], link: adminLink };
-  const check = (after, bots = ["pip"]) => assistantSeatProblems({ before: positions, after, acting, userId: "alice", bots });
-  assert.deepEqual(check(positions), []);
-  assert.deepEqual(check(positions.map((p) => (p.id === "helper" ? { ...p, actor: "lin" } : p))), []);
-  assert.deepEqual(check(positions.filter((p) => p.id !== "bea-aide")), []);
-  assert.match(check(positions.map((p) => (p.id === "helper" ? { ...p, actor: "pip" } : p))).join(" "), /\(helper\)/);
-  assert.match(check(positions.map((p) => (p.id === "aide" ? { ...p, parent: null } : p))).join(" "), /\(aide\)/);
-  assert.match(check(positions.filter((p) => p.id !== "aide")).join(" "), /\(aide\)/);
-  // Another bot the same connection is bound as counts as itself.
-  assert.match(check(positions.map((p) => (p.id === "helper" ? { ...p, areas: ["x"] } : p)), ["pip", "rex"]).join(" "), /\(helper\)/);
-  assert.match(check(positions.filter((p) => p.id !== "chief")).join(" "), /out of their own position \(chief\)/);
+  assert.equal((await w.run(publish(entrusted, 1))).version, 2);
 });
 
 test("assistantChartProblems holds rules and policy pins fixed", () => {

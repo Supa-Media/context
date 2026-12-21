@@ -1,11 +1,11 @@
 /**
  * "How this organization works": the part of orient that tells a bot (or a person) its place in the workspace's
- * published org chart, and the house rules that come with it (Dev2, 2026-12-16: "the next time they orient and a
+ * org chart (its position notes), and the house rules that come with it (Dev2, 2026-12-16: "the next time they orient and a
  * position has changed, they should see the new position"; "this should work for other organizations as well").
  *
- * Nothing here is any one organization's: every line is read on the call from the chart the workspace object holds
+ * Nothing here is any one organization's: every line is read on the call from the chart the workspace object reads from its position notes
  * (`projects/publishedChart.js`) and from the notes this connection can see under `organization/policies/` (or the old `policies/`). A workspace with no
- * published chart gets nothing, and so does a public connection. The section says:
+ * org chart gets nothing, and so does a public connection. The section says:
  * - the positions the caller holds now (id, title, who it reports to, who reports to it, its areas, its folder);
  * - the assistant powers it holds and for which person's positions, checked the way mail and memory check them
  *   (`assistantsWithPower`), so a lapsed or revoked link is never listed;
@@ -80,7 +80,7 @@ function holderWords(seat) {
 /**
  * The seats `who` holds: bots by their mail names, a person by their account id. Pure.
  *
- * @param {object[]} seats the published chart's `mailSeats`
+ * @param {object[]} seats the chart's seats, read from the position notes
  * @param {{bots?: string[], userId?: string|null}} who
  */
 export function seatsHeldBy(seats, { bots = [], userId = null } = {}) {
@@ -117,16 +117,16 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
   const byId = new Map(seats.map((seat) => [seat.id, seat]));
   const parts = [
     "## How this organization works\n\n" +
-      `Read from this workspace's published org chart${chart.version !== null ? ` (version ${chart.version})` : ""} on every orient, so this is the chart as it stands now. ` +
-      "When an owner republishes it, your positions, powers and manager here change with it on your next orient.",
+      "Read from this workspace's position notes (`organization/positions/`) on every orient, so this is the chart as it stands now. " +
+      "Edit a position note like any note and the chart changes with it; your positions, powers and manager here follow on your next orient.",
   ];
 
-  // What moved since the caller last checked in: seats taken since then, a republished chart, an edited policy.
+  // What moved since the caller last checked in: seats taken since then, changed decision grants, an edited policy.
   if (typeof since === "number" && Number.isFinite(since)) {
     const changed = [];
     for (const seat of mine) if (Number(seat.since) > since) changed.push(`- You now hold ${label(seat)} (since ${when(Number(seat.since))}).`);
     if (chart.publishedAt !== null && chart.publishedAt > since)
-      changed.push(`- The chart was republished at ${when(chart.publishedAt)}: read your positions and powers below again; any you no longer see are no longer yours.`);
+      changed.push(`- The owner changed the chart's decision grants at ${when(chart.publishedAt)}: read your positions and powers below again; any you no longer see are no longer yours.`);
     for (const policy of policies) if (policy.uploaded instanceof Date && policy.uploaded.getTime() > since) changed.push(`- \`${policy.path}\` changed at ${when(policy.uploaded.getTime())}: read it again.`);
     if (changed.length) parts.push(`### Changed since your last check-in (${when(since)})\n${changed.join("\n")}`);
   }
@@ -134,7 +134,7 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
   // The positions held, each with its manager, its reports, its areas and its folder.
   if (mine.length === 0) {
     parts.push(
-      `### Your positions\nThe chart gives ${who} no position. Mail and notes work as before; an owner seats you by publishing the chart with you in a position.`,
+      `### Your positions\nThe chart gives ${who} no position. Mail and notes work as before; anyone who can edit a position note seats you by naming you as its \`actor\`.`,
     );
   } else {
     const lines = mine.slice(0, POSITIONS_SHOWN).map((seat) => {
@@ -306,7 +306,7 @@ export async function botsNamed(store, holder) {
 
 /**
  * One line for a cheap check-in when the chart moved for `bot` since `since`, else null: a seat it took, or a
- * republished chart. Reads the chart alone, so a check-in stays one object call more.
+ * change to the chart's decision grants. Reads the chart alone, so a check-in stays one object call more.
  */
 export async function orgChangedLine(store, bot, since, everything) {
   if (typeof since !== "number" || !Number.isFinite(since)) return null;
@@ -319,12 +319,12 @@ export async function orgChangedLine(store, bot, since, everything) {
   }
 }
 
-/** The one line for a seat taken or a republished chart since `since`, else null. Pure. */
+/** The one line for a seat taken or changed decision grants since `since`, else null. Pure. */
 function changedLine(chart, mine, since, everything) {
   const took = mine.filter((seat) => Number(seat.since) > since);
   const republished = chart.publishedAt !== null && chart.publishedAt > since;
   if (!took.length && !republished) return null;
-  const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the org chart was republished";
+  const what = took.length ? `you now hold ${took.map(label).join(", ")}` : "the owner changed the chart's decision grants";
   return `Your place in the organization changed since your last check-in: ${what}. ${everything} says your positions, powers and the mail rules as they are now.`;
 }
 
@@ -363,7 +363,7 @@ export async function orgRefreshDue(store, bot, since, revision = ORG_GUIDE_REVI
 /** `orient { about: "org" }`: the org section alone for this connection's bots, or a line saying why there is none. */
 export async function orgAboutAnswer(store, { scope, entries, sees }) {
   const section = await orgGuideForConnection(store, { scope, entries, sees }).catch(() => "");
-  return section || "No published org chart seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
+  return section || "No position note seats this connection's bots, so there is no org section for it. A person reads the chart on the app's org page.";
 }
 
 /**

@@ -295,10 +295,10 @@ async function rememberInPosition(store, scope, rules, overrides, { fact, kind, 
     if (typeof position !== "string" || !position.trim()) return toolError("invalid: position must be a position ID or slug");
     seat = positionByIdOrAlias(mine, position.trim());
     if (!seat) {
-      return toolError("permission denied: this connection does not act for that position in the published chart");
+      return toolError("permission denied: this connection does not act for that position in the org chart");
     }
   } else if (mine.length === 0) {
-    return toolError("permission denied: this connection holds no position in the published chart");
+    return toolError("permission denied: this connection holds no position in the org chart");
   } else if (mine.length > 1) {
     return toolError(`ambiguous: you hold several positions (${mine.map((s) => s.id).join(", ")}); pass position: "<pos-N or slug>"`);
   } else {
@@ -306,7 +306,7 @@ async function rememberInPosition(store, scope, rules, overrides, { fact, kind, 
   }
 
   const seatFolder = folderOfSeat(seat);
-  if (!seatFolder) return toolError("permission denied: position has no folder in the published chart");
+  if (!seatFolder) return toolError("permission denied: position has no folder in the org chart");
   const base = `${POSITIONS_ROOT}/${seatFolder}`;
   const cleanTitle = typeof title === "string" && title.trim() ? title.trim() : "";
   const lessonSlug = slugifyLesson(slug) || slugifyLesson(cleanTitle) || slugifyLesson(fact) || "lesson";

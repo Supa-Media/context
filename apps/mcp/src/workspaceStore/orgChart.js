@@ -1,0 +1,154 @@
+/**
+ * The org chart as the workspace object reads it: the position notes and area notes it holds, nothing published or
+ * stored (Dev, 2026-12-20: "keep the notes as the source of truth for the org chart structure, we should not be
+ * duplicating state"; `docs/decisions/identity-and-access/org-chart-is-the-notes.md`).
+ *
+ * Every reader here (role mail, reviews, the owed list, the live office, assistant cut-over) calls `orgChart(sql)`,
+ * which reads the notes' front matter through this object's facts (`facts.js`, read again whenever a note's text
+ * changed) and runs the same `positionsFromNotes` the gateway runs. So a save of a position note moves its seat on
+ * the very next call, whoever saved it.
+ *
+ * What is not structure stays in the `ws_decisions` row `chart`: the decision grants an owner sets (links, rules,
+ * authorizedHumans) and their version. Seats are no longer kept there.
+ *
+ * `since` (when a holder took a seat, so a new holder sees no role mail from before: `former-position-holders.md`) is
+ * history, not structure: `ws_seat_since` records the first time this object read each (seat, holder) pair.
+ */
+import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
+import { positionsFromNotes } from "../projects/positionsFromNotes.js";
+import { workspaceFacts } from "./facts.js";
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
+const POSITIONS_ROOT = "organization/positions/";
+/** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */
+const ASK_PATHS = 1_000;
+
+/** Each object's facts and whether CONTEXT_ORG_CORE numbers its positions, keyed by its SQLite handle. */
+const sources = new WeakMap();
+
+/** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
+export function orgChartFacts(sql, objects, orgCore) {
+  const facts = workspaceFacts(sql, objects);
+  registerOrgSource(sql, { facts, orgCore });
+  return facts;
+}
+
+/**
+ * Called once where the object builds its store (`workspaceStore.js`): `facts` is its `workspaceFacts`, `orgCore`
+ * its CONTEXT_ORG_CORE. A test of a reader that holds no notes passes
+ * `seats`, a function answering the positions the notes would.
+ */
+export function registerOrgSource(sql, { facts = null, orgCore = "", seats = null }) {
+  // A `pos:` is a position's permanent ID wherever CONTEXT_ORG_CORE is set; the object does not know its own name to
+  // narrow a list of workspaces by, and production runs it `on`.
+  const value = typeof orgCore === "string" ? orgCore.trim().toLowerCase() : "";
+  sources.set(sql, { facts, numbered: value !== "" && value !== "off", seats });
+}
+
+function grantsRow(sql) {
+  if (!hasTable(sql, "ws_decisions")) return { version: null, record: {} };
+  const row = all(sql.exec("SELECT version, record FROM ws_decisions WHERE id = 'chart'"))[0];
+  let record = {};
+  try {
+    record = JSON.parse(row?.record ?? "{}") ?? {};
+  } catch {
+    record = {};
+  }
+  return { version: row?.version ?? null, record };
+}
+
+function propsOf(facts, paths) {
+  const found = new Map();
+  for (let i = 0; i < paths.length; i += ASK_PATHS) {
+    const answer = facts.props({ paths: paths.slice(i, i + ASK_PATHS) }, () => true);
+    for (const row of answer?.props ?? []) {
+      if (row.sealed || typeof row.props !== "string") continue;
+      try {
+        const parsed = JSON.parse(row.props);
+        if (parsed?.properties && typeof parsed.properties === "object") found.set(row.path, parsed.properties);
+      } catch {
+        // A note whose facts do not parse has no seat, like one with invalid front matter.
+      }
+    }
+  }
+  return found;
+}
+
+/** The last seats read for each object, with the paths and etags they were read from. */
+const lastRead = new WeakMap();
+
+/**
+ * The seats the notes describe now: `positionsFromNotes` positions. Empty when this object has no facts source.
+ * Only the position notes and the areas' `about.md` are listed, and their front matter is parsed again only when one
+ * of them changed (a save changes its etag), so a busy mail watch reading the chart per line costs one indexed query.
+ */
+export function seatsFromNotes(sql) {
+  const source = sources.get(sql);
+  if (typeof source?.seats === "function") return source.seats();
+  if (!source?.facts || !hasTable(sql, "ws_rows")) return [];
+  const areasRoot = source.facts.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
+  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes.
+  const under = (prefix) =>
+    all(sql.exec("SELECT path, etag FROM ws_rows WHERE path >= ? AND path < ? AND gone = 0 AND kind = 'file' ORDER BY path", prefix, prefix.slice(0, -1) + "0"));
+  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/").filter((row) => row.path.endsWith("/about.md"))];
+  const key = areasRoot + "\n" + rows.map((row) => `${row.path}\t${row.etag ?? ""}`).join("\n");
+  const cached = lastRead.get(sql);
+  if (cached?.key === key) return cached.seats;
+  const paths = rows.map((row) => row.path);
+  const positionPaths = preferFolders(paths.filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
+  const areaPaths = paths.filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
+  const props = propsOf(source.facts, [...positionPaths, ...areaPaths]);
+  const positionNotes = positionPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
+  const areaNotes = areaPaths
+    .filter((path) => props.has(path))
+    .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
+  const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered).positions;
+  lastRead.set(sql, { key, seats });
+  return seats;
+}
+
+/**
+ * When each seat's present holder took it. `ws_seat_since` keeps one row per seat: its holder as last read and when
+ * that holder was first read there, so a handover (or a vacancy) starts a new time and a new holder sees no mail from
+ * before it. The first read after this table exists seeds it from the seats the chart row used to keep, so a holder
+ * seated before the change keeps the time it was seated.
+ */
+function sinceOf(sql, seats, legacy, now) {
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_seat_since (id TEXT PRIMARY KEY, actor TEXT NOT NULL, since INTEGER NOT NULL)");
+  // full-scan-ok: LIMIT 1, whether the table has any row at all.
+  if (Array.isArray(legacy) && all(sql.exec("SELECT 1 FROM ws_seat_since LIMIT 1")).length === 0) {
+    for (const seat of legacy) {
+      if (typeof seat?.id === "string" && Number.isFinite(seat.since)) {
+        sql.exec("INSERT OR IGNORE INTO ws_seat_since (id, actor, since) VALUES (?, ?, ?)", seat.id, seat.actor ?? "", seat.since);
+      }
+    }
+  }
+  return seats.map((seat) => {
+    const actor = seat.actor ?? "";
+    const row = all(sql.exec("SELECT actor, since FROM ws_seat_since WHERE id = ?", seat.id))[0];
+    if (row && row.actor === actor) return { ...seat, since: Number(row.since) };
+    sql.exec("INSERT OR REPLACE INTO ws_seat_since (id, actor, since) VALUES (?, ?, ?)", seat.id, actor, now);
+    return { ...seat, since: now };
+  });
+}
+
+/**
+ * `{version, seats, links}`: `seats` read from the notes now (id, kind, actor, path, parent, areas, aliases, title,
+ * since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
+ */
+export function orgChart(sql, now = Date.now()) {
+  const { version, record } = grantsRow(sql);
+  const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, since }) => ({
+    id,
+    kind,
+    actor,
+    path,
+    parent: parent ?? null,
+    areas: [...(areas ?? [])],
+    since,
+    ...(aliases?.length ? { aliases } : {}),
+    ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+  }));
+  return { version, seats, links: Array.isArray(record.links) ? record.links : [] };
+}

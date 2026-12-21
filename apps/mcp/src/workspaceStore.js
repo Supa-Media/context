@@ -42,7 +42,7 @@ import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { workspaceFacts } from "./workspaceStore/facts.js";
+import { orgChartFacts } from "./workspaceStore/orgChart.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
@@ -212,8 +212,8 @@ export class WorkspaceStore {
       objects,
       rows,
       get decisions() { return decisions ??= workspaceDecisionLedger(sql); },
-      // What its notes say about themselves: links and props, read from the text held here (`workspaceStore/facts.js`).
-      facts: workspaceFacts(sql, objects),
+      // What its notes say about themselves, read from the text held here (`facts.js`); the org chart reads them too.
+      facts: orgChartFacts(sql, objects, this.env?.CONTEXT_ORG_CORE),
       // Where moved notes went, a copy the control plane sends whole behind each change (`workspaceStore/forwardingRows.js`).
       forwarding: workspaceForwarding(sql),
       // The control plane's tree listing, kept until anything here changes (`workspaceStore/treeFilesCache.js`).

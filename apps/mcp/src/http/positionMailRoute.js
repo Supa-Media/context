@@ -59,8 +59,8 @@ export async function handlePositionMail(request, store, session, _path, _env, d
     acts = await bots.position("acts", { by: userId, as: acts.positions[0], to, human: true });
   }
   if (!acts) return json({ error: "unavailable" }, 503);
-  if (!acts.ok) return json({ error: "You hold no seat in the published chart, so you can't write as one. Mail the bot directly." }, 403);
-  if (!acts.to) return json({ error: "That seat is not in the published chart." }, 404);
+  if (!acts.ok) return json({ error: "You hold no seat in the org chart, so you can't write as one. Mail the bot directly." }, 403);
+  if (!acts.to) return json({ error: "That seat is not in the org chart." }, 404);
   const state = await privacy(store);
   if (state?.error) return json({ error: "unavailable" }, 503);
   store.actor = actorFor(session);

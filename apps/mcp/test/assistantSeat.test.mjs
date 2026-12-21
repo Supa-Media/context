@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { cutOverSeat, mailAssistants } from "../src/projects/assistantSeat.js";
 import { cutOverOf } from "../src/workspaceStore/cutOver.js";
+import { registerOrgSource } from "../src/workspaceStore/orgChart.js";
 import { botDirectory } from "../src/workspaceStore/botDirectory.js";
 import { botOfArea } from "../src/workspaceStore/botMail.js";
 import { toolSetArea } from "../src/tools/notes/setArea.js";
@@ -46,9 +47,11 @@ const CARDS = {
   "bots/ben/tally/about.md": { holder: "Tally", kind: "agent", bot: "tally", belongs_to: "@ben" },
   "areas/people/ana.md": { kind: "person", holder: "@ana", delegate: "Rex" },
 };
-function objectSide(routing, record = { mailSeats: positions, links }) {
+function objectSide(routing, record = { links }) {
   const db = new DatabaseSync(":memory:");
   const sql = { exec: (q, ...a) => { const rows = db.prepare(q).all(...a); return { toArray: () => rows }; } };
+  // The seats are the position notes (`orgChart.js`); the chart row keeps the owner's grants.
+  registerOrgSource(sql, { seats: () => positions.map((p) => ({ ...p, path: `organization/positions/${p.id}.md` })) });
   sql.exec("CREATE TABLE ws_decisions (id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL)");
   if (record) sql.exec("INSERT INTO ws_decisions VALUES ('chart', 1, ?)", JSON.stringify(record));
   const rows = { filesUnder: (prefix) => Object.keys(CARDS).filter((p) => p.startsWith(prefix)).map((path) => ({ path })) };

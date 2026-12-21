@@ -27,7 +27,7 @@ For an area, add `position: service-lead` to the existing area’s `about.md` al
 
 The chart editor and a connected assistant use normal note writes. Fetch the latest note, preserve unrelated fields and body, and provide the current etag for updates. Both the workspace role and the connection's access must permit the write. Read the chart through MCP with `manage`, action `project_authority`, args `{"action":"chart"}`.
 
-Editing role text never records a vote. A signed-in workspace owner separately reviews and saves decision grants in Settings. The grant ledger stores a fingerprint of the positions entrusted with decisions, their reporting chain and their area assignments. It stores no editable roster. Changing a bound occupant or relationship invalidates the grant until an owner reviews the current files and republishes. Display-only changes such as retitling a position do not require republication. An ordinary assistant connection cannot sign as a person.
+Editing role text never records a vote. A signed-in workspace owner separately reviews and saves decision grants in Settings. The grant ledger stores the grants alone, never a copy of the positions: they apply to the positions as the notes give them now. A decision records who held the seats it turns on when it opened, and a change of holder voids it. Display-only changes such as retitling a position void nothing. An ordinary assistant connection cannot sign as a person.
 
 ## Rehearsal and rollback
 

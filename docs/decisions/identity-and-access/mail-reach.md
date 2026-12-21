@@ -6,7 +6,7 @@ gateway enforces it on every bot send (`apps/mcp/src/mail/mailReach.js`,
 `tools/notes/mailReachCheck.js`).
 
 **The rule.** Read on every `write mail` line a bot (or its helper) sends, from
-the published chart in the workspace object and the policy note's front matter:
+the org chart (the position notes, read by the workspace object) and the policy note's front matter:
 
 - A bot's position may mail its own manager, anyone below it, its peers and
   any other position in the chart, except a position above its manager.

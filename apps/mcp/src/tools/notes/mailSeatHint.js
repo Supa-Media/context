@@ -1,10 +1,10 @@
 /**
  * Mail the position, not the bot (Dev2, 2026-12-16: "they know they're not supposed to be mailing individually,
  * because I still see a lot of people mailing individually"). A bot that opens a new thread to another bot by its mail
- * name, when the published chart seats that bot in a position, is told the position and the call that mails it, so the
+ * name, when the org chart seats that bot in a position, is told the position and the call that mails it, so the
  * thread follows the job to whoever holds it next. The line is still sent: this is a hint, not a refusal.
  *
- * Generic: the seats are read from the workspace object's published chart on the send (`ws.bots.position` "reach",
+ * Generic: the seats are read from the org chart (position notes) on the send (`ws.bots.position` "reach",
  * the read the mail-reach check makes), so a workspace with no chart, a recipient with no seat, a reply in a thread, a
  * person's own line and a line to a role, a project or everyone are never touched. Each hint is logged by names and
  * position ids only (`mail_named_seated_bot`), so how often bots still mail by name can be counted.
@@ -21,7 +21,7 @@ const text = (value) => (typeof value === "string" ? value.trim() : "");
 const notABotName = (to) => !to || to === EVERYONE || to.startsWith("role:") || to.startsWith("project:") || to.startsWith("@");
 
 /**
- * The bot seats `to` holds in `seats` (the chart's `mailSeats`), matched by mail name. Pure.
+ * The bot seats `to` holds in `seats` (the chart's seats, read from the position notes), matched by mail name. Pure.
  *
  * @param {object[]} seats
  * @param {string} to

@@ -14,7 +14,7 @@
  *   settles nothing: it is a new topic, and the caller is shown the open asks it may have meant (the candidates).
  *   Nothing is ever settled by subject.
  *
- * Who may answer is read from the published chart on every call: the position's holder, the Executive assistant
+ * Who may answer is read from the org chart on every call: the position's holder, the Executive assistant
  * holding its person's `mail` power (SUPA-228 Step 0), or the manager's assistant the mail was routed to. A vacant
  * position's asks are worked by its first held manager position. A former holder can do nothing at once. An unknown
  * reference, or one the acting position does not work, is the same bare "stale", so nothing about a hidden thread or
@@ -291,7 +291,7 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     const titled = (seat) => (seat && typeof seat.title === "string" && seat.title.trim() !== "" ? { [seat.id]: seat.title.trim() } : {});
     return { ok: true, position: acting.seat.id, to, signer: acting.signer, titles: { ...titled(acting.seat), ...titled(toSeat) } };
   }
-  // The published chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
+  // The org chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
   // kinds, holders' names and parents only.
   if (action === "reach") {
     const current = chart(sql);
