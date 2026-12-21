@@ -36,6 +36,12 @@ export function searchAndMoveToolDefinitions() {
             type: "string",
             description: "Optional \"@name\": rank that workspace's notes first. Every workspace is still searched; it never narrows",
           },
+          asker_text: {
+            type: "string",
+            maxLength: 4000,
+            description:
+              "Optional: the person's own latest message, word for word. Read only to tell whether they asked about their own things (my, I, me), so their own workspace's notes can rank first; never searched, kept or logged",
+          },
           from: { type: "string", description: "First day of a range, YYYY-MM-DD: every note line naming a day in it" },
           to: { type: "string", description: "Last day of the range, YYYY-MM-DD, at most 14 days after from" },
           grep: { type: "string", description: "Instead of query: every line holding this text (or regex, with regex: true), in every note of this one workspace, with line numbers" },

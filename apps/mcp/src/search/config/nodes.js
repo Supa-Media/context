@@ -122,7 +122,7 @@ function searchStep(input, io) {
     : searchSettingsOf(store).everywhere
     ? reachable
     : [];
-  return { to: here || names.length > 0 ? "open" : "none", query, prefix, names, here, ...(typeof boost === "string" ? { boost } : {}) };
+  return { to: here || names.length > 0 ? "open" : "none", query, prefix, names, here, ...(typeof boost === "string" ? { boost } : {}), ...(input.askerFirstPerson === true ? { askerFirstPerson: true } : {}) };
 }
 
 /** The person-facing numbers a Lab draft's step sets (`minScore`, `extraNotes`, `snippetChars`); main reads the store's. */
@@ -138,6 +138,7 @@ const carry = (input, workspaces, more = {}) => ({
   prefix: input.prefix,
   several: input.several,
   ...(typeof input.boost === "string" ? { boost: input.boost } : {}),
+  ...(input.askerFirstPerson === true ? { askerFirstPerson: true } : {}),
   workspaces,
   unreached: input.unreached,
   ...more,
@@ -162,7 +163,7 @@ const perWorkspace = (fn) => async (input, io) => carry(input, await Promise.all
  */
 async function openStep(input, io) {
   const { store, scope, rules, overrides } = io.ctx;
-  const { query, prefix, names, here, boost } = input;
+  const { query, prefix, names, here, boost, askerFirstPerson } = input;
   const hereName = currentNameOf(store) ?? HERE_LABEL;
   const several = names.length > 0;
   io.ctx.opened = new Map();
@@ -187,7 +188,7 @@ async function openStep(input, io) {
     }),
   );
   const workspaces = [...(here ? [{ name: hereName, here: true }] : []), ...others.filter(Boolean).map((name) => ({ name, here: false }))];
-  return carry({ query, prefix, several, boost, unreached: names.filter((_, i) => others[i] === null) }, workspaces);
+  return carry({ query, prefix, several, boost, askerFirstPerson, unreached: names.filter((_, i) => others[i] === null) }, workspaces);
 }
 
 /**
@@ -409,7 +410,7 @@ export function staffCaller(store) {
  */
 function fuseStep(input, io) {
   const { store, draft = false } = io.ctx;
-  const { query, boost, workspaces, unreached } = input;
+  const { query, boost, workspaces, unreached, askerFirstPerson = false } = input;
   const ranking = rankingOf(io.node?.settings, FUSE_RANKING);
   const currentName = currentNameOf(store);
   const boosted = new Set();
@@ -422,7 +423,7 @@ function fuseStep(input, io) {
   const annotated = ({ found, name, here }) =>
     found.hits.map((hit) => markPrivate({ ...hit, ...(found.evidence?.[hit.key] ?? {}), key: here ? hit.key : `${name}/${hit.key}` }, hit.key, io?.ctx?.opened?.get(name)));
   const extraNotes = draft && typeof io.node?.settings?.extraNotes === "number" ? io.node.settings.extraNotes : searchSettingsOf(store).extraNotes;
-  const hits = fuseEverywhere(workspaces.map(annotated), ranking.hits, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null), staff: staffCaller(store) });
+  const hits = fuseEverywhere(workspaces.map(annotated), ranking.hits, { extraNotes, query, boost: boosted, ranking, wordStats: workspaces.map(({ found }) => found.wordStats ?? null), staff: staffCaller(store), askerFirstPerson });
   const hereOne = workspaces.find((w) => w.here);
   const elsewhere = workspaces.filter((w) => !w.here);
   const base = hereOne?.found ?? { hits: [], matchCount: 0, matchCountIsFloor: false };
@@ -517,10 +518,10 @@ function graphFor(config, log) {
  * draft that names a setting out of bounds is refused, never half-used). `log` receives each step's run (the Lab
  * shows them). Answers what `findNotes` has always answered.
  */
-export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, config = SEARCH_CONFIG, log = null }) {
+export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null }) {
   const draft = config !== SEARCH_CONFIG;
   if (draft) searchConfigOf(config);
-  const input = { query, prefix, ...(Array.isArray(only) ? { only } : {}), ...(typeof boost === "string" ? { boost } : {}) };
+  const input = { query, prefix, ...(Array.isArray(only) ? { only } : {}), ...(typeof boost === "string" ? { boost } : {}), ...(askerFirstPerson === true ? { askerFirstPerson: true } : {}) };
   // "Merge across workspaces" scoring every word hit on one scale needs each workspace's word statistics, which the
   // word search asks for only then (`../sharedWords.js`): a search that will not use them never pays for them.
   const sharedWords = config.nodes?.find((node) => node.id === "fuse")?.settings?.sharedWords >= 1;

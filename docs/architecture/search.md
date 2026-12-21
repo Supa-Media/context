@@ -107,6 +107,7 @@ flowchart LR
 | Merge across workspaces | `boostFactor` | 1.2 |
 | Merge across workspaces | `mineBoostFactor` | 1.2 |
 | Merge across workspaces | `staffMineBoostFactor` | 3 |
+| Merge across workspaces | `askerFirstPerson` | 0 |
 | Merge across workspaces | `hits` | 12 |
 | Merge across workspaces | `inboxPrior` | 0.5 |
 | Merge across workspaces | `logPrior` | 0.5 |

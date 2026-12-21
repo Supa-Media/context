@@ -41,6 +41,12 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-21",
+    text:
+      "search_notes takes asker_text, the person's own latest message word for word (optional, at most 4,000 characters): read only to tell " +
+      'whether they asked about their own things ("my", "I"), so a search whose query dropped those words can still rank their own notes first. Never searched, kept or logged.',
+  },
+  {
     date: "2026-12-18",
     text:
       'New write action open_project: write { action: "open_project", args: { slug, title, priority, builder } } (owner, area, status and goal optional) opens projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv in one call, and never overwrites a project already there. Start every new workstream with it.',
@@ -723,7 +729,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "e1da2746";
+export const TOOL_SHAPE = "b835faec";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

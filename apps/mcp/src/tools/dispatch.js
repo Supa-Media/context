@@ -104,6 +104,7 @@ import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { reportOpenedNote } from "../search/quality.js";
+import { firstPersonQuery } from "../search/fuse.js";
 import { countAiRead } from "../search/opens.js";
 import { countAiMailRead } from "../mail/reads.js";
 
@@ -301,8 +302,14 @@ async function runTool(name, args, store, scope, options = {}) {
       if (typeof args.glob === "string") return toolGlobNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
       // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
       if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
-      // `boost` ranks a named workspace's hits up and never filters (`search.js`).
-      return toolSearchNotes(store, scope, rules, overrides, args.query, args.prefix, { boost: typeof args.boost === "string" ? args.boost : undefined, markPrivate: options.markPrivate === true });
+      // `boost` ranks a named workspace's hits up and never filters (`search.js`). `asker_text` is reduced here to one
+      // fact, whether the person's own words are first person (`firstPersonQuery`), so their text never enters the
+      // search, its step logs or its counted row (SUPA-212 W4).
+      return toolSearchNotes(store, scope, rules, overrides, args.query, args.prefix, {
+        boost: typeof args.boost === "string" ? args.boost : undefined,
+        askerFirstPerson: firstPersonQuery(args.asker_text),
+        markPrivate: options.markPrivate === true,
+      });
     case "related_notes":
       return toolRelatedNotes(store, scope, rules, overrides, args);
     case "archive_note":
