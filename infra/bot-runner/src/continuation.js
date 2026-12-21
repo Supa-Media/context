@@ -10,7 +10,24 @@
 export function countsTowardPark({ unreadable = false, exit = null, result = {}, leftover = [] } = {}) {
   if (!unreadable && stoppedWorking({ exit, result })) return false;
   if (unreadable || exit !== 0 || result?.is_error === true) return true;
-  return !(progressed(result) && leftover.length > 0);
+  return !(progressed(result) && arrived(leftover));
+}
+
+/**
+ * Whether anything is left beyond the run's own continuation marker (`leftoverCommand`): an ask that came after its
+ * last inbox read. A clean run whose only leftover is its own marker left work it chose to retry, and that is not a
+ * busy bot: uncounted, it started the next run at once, forever (Torvalds, 2026-12-21: an hourly routine it kept
+ * releasing for retry restarted it every 3 minutes for 4.5 hours, until its $200 daily cap stopped it).
+ */
+const arrived = (leftover) => Array.isArray(leftover) && leftover.some((item) => item?.type !== "continuation");
+
+/**
+ * A clean run that made progress and left only work it chose to retry: when its continuations run out it rests
+ * quietly until its next ask or routine, without the failure streak or the "needs reconciliation" error a stuck inbox
+ * gets.
+ */
+export function restsQuietly({ unreadable = false, exit = null, result = {}, leftover = [] } = {}) {
+  return !unreadable && exit === 0 && result?.is_error !== true && progressed(result) && !arrived(leftover);
 }
 
 const progressed = (result) => {
