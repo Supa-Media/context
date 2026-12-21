@@ -636,7 +636,9 @@ export class BotRunner extends DurableObject {
   async endRun(who, ended = null) {
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
-    if (ended && await park(this.ctx.container, this.storage, this.ctx.exports, ended.run, ended.kept)) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
+    const warm = ended ? await park(this.ctx.container, this.storage, this.ctx.exports, ended.run, ended.kept) : null;
+    if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
+    if (warm && warm.why !== "off") log({ event: "warm_skipped", why: warm.why });
     if (this.ctx.container.running) await within(this.ctx.container.destroy(), STEP_MS, "destroy").catch(() => null);
   }
 
