@@ -28,6 +28,7 @@ import type { OpenNote } from "../types";
 import type { RestoredDraft } from "../editor";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
+import { noteReaderHandoff } from "../noteReaderHandoff";
 import { createLedgerReads, type LedgerReads } from "./saveLedger";
 import { leaveBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -99,6 +100,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     exist." in the band over a skeleton that looked like it was still loading.
   */
   const refuse = (error: unknown, path: string) => {
+    noteReaderHandoff().dismiss();
     dispatch({ type: "closed" });
     if (isUnreadable(error)) setUnreadable(path);
     else if (toFileError(error).code === "FILE_NOT_FOUND") setNotFound(path);
@@ -227,7 +229,12 @@ export function useOpenNote(deps: OpenNoteDeps) {
           */
           const asked = readAhead.current?.take(earlyKey(source));
           const reusable = carriedFrom === undefined && editorRef.current.path !== path;
-          const reading = (reusable ? asked : undefined) ?? timedRead(source);
+          // The note reader's read of this very note, taken before the app booted (`../noteReaderHandoff.ts`):
+          // the first open's only, and not where a queued write or a draft is restored against what it reads.
+          const handed = reusable ? noteReaderHandoff().takeRead({ workspaceId, path: source }) : null;
+          const handedUsable = handed !== null && offline.pendingFor(path) === undefined && (await offline.savedDraft(path)) === null;
+          const reading = (handedUsable ? ledgerReads.current!.read(() => Promise.resolve(handed as NoteRead)) : undefined) ??
+            (reusable ? asked : undefined) ?? timedRead(source);
           /*
             Online, the mirror answers first when the bucket is slow.
 

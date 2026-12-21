@@ -43,6 +43,7 @@ import { pageViewerResponse } from "./pageViewer";
 import { withSecurityHeaders } from "./securityHeaders";
 import { withExpoAssetCache } from "./expoCache";
 import { assetsWithStyleNonce } from "./styleNonce";
+import { withNoteReaderShell } from "./noteReader";
 import { cspReportResponse, isCspReportPath } from "./cspReport";
 import { isPluginSandboxPath, pluginSandboxResponse } from "./pluginSandbox";
 import { coverOf, noteTitle, SHARE_TITLE_TIMEOUT_MS } from "./previewTitles";
@@ -325,7 +326,8 @@ async function respond(
           const pathname = new URL(request.url).pathname;
           const served = await assetsWithStyleNonce(request, env.ASSETS, pathname, env.CONVEX_ORIGIN);
           if (pathname.startsWith("/_expo/")) return withExpoAssetCache(served);
-          return served;
+          // A note's address also gets the note reader (`noteReader.ts`).
+          return await withNoteReaderShell(request, served, env);
         }
         const origin = originFor(decision.upstream, env);
         if (!origin) {

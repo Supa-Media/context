@@ -60,6 +60,15 @@ export class ConsoleGrantCache {
 
   constructor(readonly instanceId: string, private readonly timeoutMs = GRANT_MINT_TIMEOUT_MS) {}
 
+  /**
+   * Hold a grant minted elsewhere for this instance (the note reader's, before the app booted), unless one is held or
+   * on its way already. In memory only, like every grant here; expiry and refresh then work as for a minted one.
+   */
+  seed(workspaceId: string, grant: ConsoleGrant): void {
+    if (this.pending.has(workspaceId) || this.grants.has(workspaceId)) return;
+    this.grants.set(workspaceId, grant);
+  }
+
   get(workspaceId: string, mint: () => Promise<ConsoleGrant>, refresh: GrantRefresh = false): Promise<ConsoleGrant> {
     const pending = this.pending.get(workspaceId);
     if (pending) return pending.promise;
