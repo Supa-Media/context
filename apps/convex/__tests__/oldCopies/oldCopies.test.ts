@@ -21,6 +21,7 @@ import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { listed } from "../nodes/moveFixture.helpers";
 import { liveAt, rowOf } from "../nodes/keyedFixture.helpers";
 import { COPIES, OWN, SEEDED, copiesFixture, hideAll } from "./oldCopies.helpers";
+import { clearScheduled, putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 
 const ALL_COPIES = [...COPIES.days, ...COPIES.contacts, ...COPIES.files];
 const hidden = (path: string) => `${OLD_COPIES_ROOT}/${path}`;
@@ -119,6 +120,23 @@ describe("hiding old copies", () => {
     await f.t.mutation(internal.functions.oldCopies.catchUp, {});
     expect((await scheduled()).filter((job) => job.state.kind === "pending")).toEqual([]);
   });
+});
+
+// Off Convex (SUPA-93): a pass picks and moves rows in Convex's copy, so none starts once that copy has stopped for a
+// workspace on its object. Sabotage (checked): drop the `copyStale` skip and the last line fails.
+test("the hourly pass starts nothing for a workspace on its object once Convex's copy has stopped", async () => {
+  const f = await copiesFixture();
+  const pending = async () =>
+    (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter(
+      (job) => job.name.includes("hideWorkspace") && job.state.kind === "pending",
+    );
+  await putOnObject(f.t, f.ws);
+  await f.t.mutation(internal.functions.oldCopies.catchUp, {});
+  expect(await pending()).toHaveLength(1);
+  await clearScheduled(f.t);
+  await stopTreeCopy(f.t);
+  await f.t.mutation(internal.functions.oldCopies.catchUp, {});
+  expect(await pending()).toEqual([]);
 });
 
 test("a pass under way is not started twice beside itself, and one that died is picked up again", async () => {
