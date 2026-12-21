@@ -650,7 +650,9 @@ test("lifecycle asks set from to the step owner rather than hardcoded lifecycle"
   save(sheet("brief,Write the brief,blocking,Steve Jobs,Urkel,,active,,,,"));
   assert.equal(senderOf("urkel", "lifecycle:brief"), "steve-jobs");
   assert.equal(queuedFrom("urkel", "lifecycle:brief"), "steve-jobs");
-  assert.equal(senderOf("steve-jobs", "lifecycle:brief"), "steve-jobs");
+  // The ask for the owner itself is not signed with its own name (rule 5): the runner's seat signs it.
+  assert.equal(senderOf("steve-jobs", "lifecycle:brief"), "workhorse");
+  assert.equal(queuedFrom("steve-jobs", "lifecycle:brief"), "workhorse");
 
   // Multiple owners with parenthetical roles: first owner with an inbox wins.
   save(sheet("scope,Scope,blocking,Steve Jobs (scope); Urkel (screens),Workhorse,,active,,,,"), "projects/multi/lifecycle.csv");
@@ -660,18 +662,18 @@ test("lifecycle asks set from to the step owner rather than hardcoded lifecycle"
   save(sheet("signoff,Sign off,blocking,Ada,Urkel,,active,,,,"), "projects/human/lifecycle.csv");
   assert.equal(senderOf("urkel", "lifecycle:signoff"), "grok-bot");
 
-  // Unregistered owner and no Hermes card here: null, never the plain owner name (it has no inbox) nor "lifecycle".
+  // Unregistered owner and no Hermes card here: the runner's own seat (Workhorse), never the plain owner name (it has no inbox) nor "lifecycle".
   save(sheet("mystery,Mystery,blocking,Unknown Owner (temp),Urkel,,active,,,,"), "projects/unknown/lifecycle.csv");
-  assert.equal(senderOf("urkel", "lifecycle:mystery"), null);
+  assert.equal(senderOf("urkel", "lifecycle:mystery"), "workhorse");
 
-  // Empty owner: sender is null, never "lifecycle".
+  // Empty owner: the runner's seat, never "lifecycle".
   save(sheet("empty,Empty,blocking,,Urkel,,active,,,,"), "projects/empty/lifecycle.csv");
-  assert.equal(senderOf("urkel", "lifecycle:empty"), null);
+  assert.equal(senderOf("urkel", "lifecycle:empty"), "workhorse");
 
   // Failed verification step with a builder: responsible owner is the builder.
   const bhead = "id,step,type,owner,builder,approvers,due,state,by,at,link,approved";
   save([bhead, "qa,QA,verification,Steve Jobs,Workhorse,Urkel,,failed,,,,"].join("\n") + "\n", "projects/failed/lifecycle.csv");
-  assert.equal(senderOf("workhorse", "lifecycle:qa"), "workhorse");
+  assert.equal(senderOf("workhorse", "lifecycle:qa"), null, "the builder is the only reachable name and it is the addressee; an ask is never signed with its own name");
 });
 
 test("lifecycle asks never dead-letter as not_member even when isMember returns false", { skip }, () => {
@@ -697,4 +699,16 @@ test("an ask whose owner has no inbox is sent from Hermes when Hermes has a card
   } finally {
     CARDS.delete("hermes");
   }
+});
+
+// Hermes t_re8e (relay-and-dark-seats rule 5): an ask is never signed with its addressee's own name, or it arrives as
+// that bot's own message and dead-letters. Sabotage: drop `other(...)` in `senderOf` → the first assertion fails.
+test("a lifecycle ask is never signed with the name of the bot it is for", { skip }, () => {
+  const { sql, save } = world();
+  const sender = (bot, thread) => sql.exec("SELECT sender FROM ws_bot_asks WHERE bot = ? AND thread_key = ?", bot, thread).toArray()[0]?.sender;
+  save(sheet("brief,Write the brief,blocking,Steve Jobs,Steve Jobs,,active,,,,"), "projects/self/lifecycle.csv");
+  assert.notEqual(sender("steve-jobs", "lifecycle:brief"), "steve-jobs");
+  assert.equal(sender("steve-jobs", "lifecycle:brief"), "workhorse");
+  save(sheet("qa,QA,blocking,Steve Jobs,Workhorse,,active,,,,"), "projects/self2/lifecycle.csv");
+  assert.notEqual(sender("workhorse", "lifecycle:qa"), "workhorse");
 });
