@@ -121,6 +121,10 @@ function memoryOf(value) {
     if (Number.isSafeInteger(value[key]) && value[key] > 0) out[key] = value[key];
   }
   if (Number.isSafeInteger(value.oomKills) && value.oomKills >= 0) out.oomKills = value.oomKills;
+  if (Array.isArray(value.oomKilled)) {
+    const names = value.oomKilled.filter((n) => typeof n === "string" && /^[A-Za-z0-9_.:-]{1,16}$/.test(n)).slice(-8);
+    if (names.length) out.oomKilled = names;
+  }
   return Object.keys(out).length ? out : null;
 }
 
@@ -133,7 +137,7 @@ function memoryLine(memory) {
   if (m.peak) parts.push("The box peaked at " + gib(m.peak) + (m.max ? " of " + gib(m.max) : "") + " (cache included).");
   else if (m.max) parts.push("The box has " + gib(m.max) + ".");
   if (m.helperPeak) parts.push("The largest helper, with its tools, used " + gib(m.helperPeak) + ".");
-  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + ".");
+  if (m.oomKills !== undefined) parts.push(m.oomKills === 0 ? "No out-of-memory kills." : m.oomKills + " out-of-memory kill" + (m.oomKills === 1 ? "" : "s") + "." + (m.oomKilled ? " Killed: " + m.oomKilled.join(", ") + "." : " The kernel log did not name the killed process."));
   return "Memory: " + parts.join(" ");
 }
 
