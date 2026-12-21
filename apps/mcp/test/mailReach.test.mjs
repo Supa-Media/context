@@ -284,6 +284,14 @@ test("seat hint and refusal: pure parts, and no chart or no seat gives neither",
   assert.match(await seatedBotHint(chart, { bot: "wren", to: "atlas", root: null }), /role:pos-2/);
   assert.match((await seatedBotVerdict(chart, { bot: "wren", to: "atlas", root: null })).error, /^refused: hint: atlas holds pos-2.*role:pos-2.*not sent/);
   assert.match((await seatedBotVerdict({ ...chart, env: { CONTEXT_MAIL_SEAT_REFUSE: " OFF " } }, { bot: "wren", to: "atlas", root: null })).warn, /still sent/);
+  // A seat with no pos-N can't take position mail, so its bot keeps the hint and the line goes (SUPA-275 follow-up:
+  // `chief-engineer` was left with no way in). Sabotage: drop the numbered check and these two fail.
+  const unnumbered = { objectBots: { position: async () => ({ ok: true, seats: [{ id: "chief-engineer", kind: "bot", actor: "atlas", aliases: [] }] }) } };
+  const kept = await seatedBotVerdict(unnumbered, { bot: "wren", to: "atlas", root: null });
+  assert.equal(kept.error, undefined);
+  assert.match(kept.warn, /hint: atlas holds chief-engineer.*still sent/);
+  const mixed = { objectBots: { position: async () => ({ ok: true, seats: [SEATS[1], { id: "chief-engineer", kind: "bot", actor: "atlas", aliases: [] }] }) } };
+  assert.equal((await seatedBotVerdict(mixed, { bot: "wren", to: "atlas", root: null })).error, undefined);
   assert.equal(seatRefusalOn(undefined), true);
   assert.equal(seatRefusalOn({ CONTEXT_MAIL_SEAT_REFUSE: "on" }), true);
   assert.equal(seatRefusalOn({ CONTEXT_MAIL_SEAT_REFUSE: "off" }), false);

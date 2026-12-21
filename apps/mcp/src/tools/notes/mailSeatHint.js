@@ -97,14 +97,18 @@ export async function seatedBotHint(store, line) {
   return seatHintText(line.to, found.held);
 }
 
+/** A seat position mail can reach: `pos-N`, as `mailPosition.js` takes. */
+const NUMBERED = /^pos-[1-9]\d*$/;
+
 /** Whether the deployment left the SUPA-275 refusal on: anything but `CONTEXT_MAIL_SEAT_REFUSE=off`. */
 export const seatRefusalOn = (env) => String(env?.CONTEXT_MAIL_SEAT_REFUSE ?? "").trim().toLowerCase() !== "off";
 
 /**
  * SUPA-275 (b): `null`, `{error}` refusing a bot's new line to a seated bot by name, or `{warn}` (the hint) when the
- * deployment turned the refusal off. The same cases pass as for the hint: a reply, a person's line, an unseated bot, a
- * line to a role, a project or everyone, and an unreadable chart are never refused. Logged as
- * `mail_named_seated_refused` (or `mail_named_seated_bot` for the hint), by names and position ids only.
+ * deployment turned the refusal off or the bot holds a seat with no pos-N (which position mail can't reach). The same
+ * cases pass as for the hint: a reply, a person's line, an unseated bot, a line to a role, a project or everyone, and an
+ * unreadable chart are never refused. Logged as `mail_named_seated_refused` (or `mail_named_seated_bot` for the hint),
+ * by names and position ids only.
  *
  * @param {object} store
  * @param {{bot: string|null, to: string, root: string|null}} line
@@ -112,7 +116,9 @@ export const seatRefusalOn = (env) => String(env?.CONTEXT_MAIL_SEAT_REFUSE ?? ""
 export async function seatedBotVerdict(store, line) {
   const found = await heldSeats(store, line);
   if (found === null) return null;
-  if (!seatRefusalOn(store?.env)) {
+  // Position mail takes numbered seats only (`mailPosition.js`): a bot holding a seat with no pos-N (a chief engineer,
+  // a builder, a closer) can't be mailed by role, so refusing its name would leave a new thread no way in.
+  if (!seatRefusalOn(store?.env) || !found.held.every((seat) => NUMBERED.test(text(seat.id)))) {
     logSeated(store, "mail_named_seated_bot", line, found);
     return { warn: seatHintText(line.to, found.held) };
   }
