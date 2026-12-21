@@ -301,9 +301,22 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
     if (started === generation) {
       rememberFolder(source, folder, read);
       if (result.sheets !== undefined) rememberLifecycles(source, folder, result.notes, result.sheets, result.complete);
+      rememberAboutWords(source, result.notes);
     }
     return read;
   }, fresh);
+}
+
+/**
+ * The about words a level listing carried (`folderNotesRoute.js` `words`), kept as the bodies a page draws under its
+ * title, so opening the folder or one of its subfolders reads none of them by name (Dev, 2026-12-21: one call per
+ * page). An about the listing carried no words for is read by name as before.
+ */
+function rememberAboutWords(source: FolderListSource, notes: readonly ListNote[]): void {
+  for (const note of notes) {
+    if (note.text === undefined || !note.path.endsWith(`/${ABOUT_NOTE}`)) continue;
+    rememberBody(source, note.path, isEncryptedNote(note.text) ? { kind: "locked" } : { kind: "text", text: note.text });
+  }
 }
 
 /**

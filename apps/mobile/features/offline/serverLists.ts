@@ -34,7 +34,7 @@ export interface ServerListIO {
 
 export interface FolderNotesPage {
   available: boolean;
-  notes: { path: string; updatedAt?: number; props: string }[];
+  notes: { path: string; updatedAt?: number; props: string; text?: string }[];
   cursor: string | null;
   missing: string[];
   /** A level listing's lifecycle sheets with their words; absent from a server that does not carry them. */
@@ -73,6 +73,7 @@ export async function tableListNotes(io: ServerListIO, folder: string, subfolder
         ...(Array.isArray(parsed.inlineTags) && parsed.inlineTags.length > 0 ? { inlineTags: parsed.inlineTags } : {}),
         heading: parsed.heading ?? null,
         lede: parsed.lede ?? null,
+        ...(row.text === undefined ? {} : { text: row.text }),
       });
     }
     missing.push(...answer.missing);

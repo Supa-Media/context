@@ -184,6 +184,49 @@ async function readBatch(store, session, paths, plain) {
   return answerBatch(answered, paths, plain, false);
 }
 
+/**
+ * The words of `paths`, read in the object as a batch read reads them, for a folder page's answer
+ * (`folderNotesRoute.js` `words`): judged the same way, path by path or in one call where the workspace reads that way,
+ * and bounded by `budget` bytes. A path not read (held back, missing, not a note, deferred, unreadable) is simply absent
+ * from the answer, and the app reads that one by name as before. Never throws: a failed read is an absent path.
+ */
+export async function readWordsInObject({ store, session, privacy, paths, budget }) {
+  const words = new Map();
+  if (paths.length === 0) return words;
+  const view = objectReadView(store);
+  if (view === null) return words;
+  try {
+    let answered = null;
+    if (store.batchReads === true && typeof view.readManyInObject === "function") {
+      answered = await readBatchInOneCall(view, session, privacy, paths, false);
+    }
+    if (answered === null) {
+      answered = [];
+      for (let at = 0; at < paths.length; at += CONCURRENCY) {
+        const group = paths.slice(at, at + CONCURRENCY);
+        const reads = await Promise.all(
+          group.map(async (path) => {
+            if (!isNotePath(path) || path.toLowerCase() === PRIVACY_KEY) return { path, outcome: "not_served" };
+            const read = await readOneInObject({ view, session, privacy, path, plain: false }).catch(() => ({ outcome: "unavailable" }));
+            return read.outcome === "read" ? { path, outcome: "read", note: read.note } : { path, outcome: "not_served" };
+          }),
+        );
+        answered.push(...reads);
+      }
+    }
+    let bytes = 0;
+    for (const result of answered) {
+      if (result.outcome !== "read" || typeof result.note?.text !== "string") continue;
+      if (bytes + result.note.text.length > budget) break;
+      bytes += result.note.text.length;
+      words.set(result.path, result.note.text);
+    }
+  } catch {
+    // Absent words are read by name in the app, as before.
+  }
+  return words;
+}
+
 /** The batch's answer, and its one log line: counts only, never a path, a name, a word or an id. */
 function answerBatch(answered, paths, plain, batched) {
   const count = (outcome) => answered.filter((result) => result.outcome === outcome).length;

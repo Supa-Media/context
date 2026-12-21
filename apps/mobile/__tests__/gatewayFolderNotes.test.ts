@@ -84,23 +84,38 @@ describe("a folder page through the gateway", () => {
 });
 
 describe("a page's front notes and description through the gateway", () => {
-  const page = (notes: { path: string }[], extra: Record<string, unknown> = {}) => ({
+  const page = (notes: { path: string; text?: string }[], extra: Record<string, unknown> = {}) => ({
     status: 200,
     body: { ...PAGE, notes: notes.map((each) => ({ ...each, props: JSON.stringify({ heading: each.path }) })), ...extra },
   });
 
-  test("the front notes of each folder, from one page each, without the folder's other notes", async () => {
+  // Dev, 2026-12-21: "consolidate all the calls into a unified folderPageDataFetch call". A home of thirty folders sent
+  // thirty calls; folders that share a parent are now one level listing of that parent, cut to front notes, with words.
+  // Sabotage, confirmed: one call per folder again fails "one call per parent…" (three calls sent, not two).
+  test("one call per parent for the front notes of its folders, with their about words", async () => {
     const sent: { url: string; init: RequestInit }[] = [];
     const notes = await frontNotesThroughGateway({
       url: URL_,
       token,
-      folders: ["p/a", "p/b"],
-      fetchImpl: fakeFetch([page([{ path: "p/a/about.md" }, { path: "p/a/plan.md" }]), page([{ path: "p/b/README.md" }])], sent),
+      folders: ["p/a", "p/b", "q"],
+      fetchImpl: fakeFetch(
+        [
+          page([
+            { path: "p/about.md" },
+            { path: "p/a/about.md", text: "# A\n\nThe A project.\n" },
+            { path: "p/b/README.md" },
+            { path: "p/c/about.md" },
+          ]),
+          page([{ path: "q/index.md" }, { path: "r/about.md" }]),
+        ],
+        sent,
+      ),
     });
-    expect(notes?.map((each) => each.path)).toEqual(["p/a/about.md", "p/b/README.md"]);
+    expect(notes?.map((each) => each.path)).toEqual(["p/a/about.md", "p/b/README.md", "q/index.md"]);
+    expect(notes?.find((each) => each.path === "p/a/about.md")?.text).toBe("# A\n\nThe A project.\n");
     expect(sent.map((each) => JSON.parse(String(each.init.body)))).toEqual([
-      { folder: "p/a", subfolders: false },
-      { folder: "p/b", subfolders: false },
+      { folder: "p", subfolders: false, depth: 1, fronts: true, words: true },
+      { folder: "", subfolders: false, depth: 1, fronts: true, words: true },
     ]);
   });
 
@@ -197,4 +212,24 @@ test("the gateway's sheets are read as words, or null where it named one unread"
   const page = folderNotesAnswer({ ...PAGE, sheets: [{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", unread: true }, { nope: 1 }] });
   expect(page?.sheets).toEqual([{ path: "p/lifecycle.csv", text: "x" }, { path: "q/lifecycle.csv", text: null }]);
   expect(folderNotesAnswer(PAGE)?.sheets).toBeUndefined();
+});
+
+/**
+ * Dev, 2026-12-21: one call per page. A level read's about words (`words`) are kept as the bodies the page draws, so
+ * opening the folder or a subfolder reads none by name.
+ * Sabotage, confirmed: drop the `rememberAboutWords` call in `readFolder` → this case fails (nothing kept).
+ */
+test("a level read keeps the about words it carried, and only an about's", async () => {
+  const notes = [
+    { path: "work/about.md", properties: {}, text: "# Work\n\nEverything we do.\n" },
+    { path: "work/a/about.md", properties: {}, text: "# A\n" },
+    { path: "work/b/index.md", properties: {}, text: "# B index\n" },
+    { path: "work/c/about.md", properties: {} },
+  ];
+  const source = { load: async () => ({ notes, complete: true }) } as never;
+  await readFolder(source, "work", true);
+  expect(cachedBody(source, "work/about.md")).toEqual({ kind: "text", text: "# Work\n\nEverything we do.\n" });
+  expect(cachedBody(source, "work/a/about.md")).toEqual({ kind: "text", text: "# A\n" });
+  expect(cachedBody(source, "work/b/index.md")).toBeUndefined();
+  expect(cachedBody(source, "work/c/about.md")).toBeUndefined();
 });

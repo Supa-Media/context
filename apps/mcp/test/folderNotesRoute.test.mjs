@@ -426,3 +426,53 @@ test("a level listing carries its lifecycle sheets, judged as its notes are; a w
   const whole = await (await handleFolderNotes(request({ folder: "", subfolders: true }), store, TEAM)).json();
   assert.equal(whole.sheets, undefined);
 });
+
+// Dev, 2026-12-21: "consolidate all the calls into a unified folderPageDataFetch call … by default we should grab the
+// about and index frontmatter … up to 2 levels deep". A listing of N folders asks their parent once for their front
+// notes (`fronts`), and their about words come in the same answer (`words`), so the app makes one call, not 2N.
+// Sabotage, confirmed: drop the `fronts` filter → "fronts keeps only…" fails (b.md comes back); drop `canSee` from the
+// visible filter → "the gateway judges the reader itself…" fails; the object's own listing still holds the member case.
+test("fronts keeps only the front notes of the folder and its subfolders, and words carries each about's text", { skip }, async () => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const notes = {
+    "areas/b.md": "# B\n",
+    "areas/about.md": "# Areas\n\nEverything ongoing.\n",
+    "areas/a/about.md": "---\nstatus: doing\n---\n# A\n\nThe A area.\n",
+    "areas/a/index.md": "# A index\n",
+    "areas/a/tasks.md": "# Tasks\n",
+    "areas/c/about.md": "# C\n\nThe C area.\n",
+  };
+  const w = { env, alice: await workspace(ns, env, { pwid: "pFronts", user: "uFronts", slug: "fronts", notes }) };
+  const { status, body } = await ask(w, w.alice, { folder: "areas", depth: 1, fronts: true, words: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(paths(body), ["areas/a/about.md", "areas/a/index.md", "areas/about.md", "areas/c/about.md"]);
+  const text = (path) => body.notes.find((note) => note.path === path)?.text;
+  assert.equal(text("areas/a/about.md"), notes["areas/a/about.md"]);
+  assert.equal(text("areas/c/about.md"), notes["areas/c/about.md"]);
+  assert.equal(text("areas/about.md"), notes["areas/about.md"]);
+  assert.equal(text("areas/a/index.md"), undefined, "only an about carries its words");
+  assert.equal(JSON.parse(body.notes.find((note) => note.path === "areas/a/about.md").props).properties.status, "doing");
+
+  const plain = await ask(w, w.alice, { folder: "areas", depth: 1 });
+  assert.ok(paths(plain.body).includes("areas/b.md"), "without fronts the folder's own notes still come back");
+  assert.ok(plain.body.notes.every((note) => note.text === undefined), "without words no text is sent");
+
+  for (const bad of [{ fronts: true }, { words: true }, { depth: 1, fronts: "yes" }, { depth: 1, words: 1 }]) {
+    assert.equal((await ask(w, w.alice, { folder: "areas", ...bad })).status, 400, JSON.stringify(bad));
+  }
+});
+
+test("words never carries an about the reader may not see", { skip }, async () => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const notes = { "areas/money.md": "# Money\n", "areas/secret.md": "# Secret\n\nNot for members.\n", "areas/open/about.md": "# Open\n\nFor all.\n" };
+  const w = { env, alice: await workspace(ns, env, { pwid: "pWords", user: "uWords", slug: "words", notes }) };
+  w.alice.object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role: "member", groups: [], at: 1 }]);
+  await workspaceClient(env, w.alice.pwid).access.reach.put([{ workspaceId: w.alice.pwid, slug: "words", kind: "personal", role: "member", groups: [], at: 1 }]);
+  const { status, body } = await ask(w, w.alice, { folder: "areas", depth: 1, words: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.ok(!JSON.stringify(body).includes("Not for members"), JSON.stringify(body));
+  assert.ok(!paths(body).includes("areas/secret.md"), "a note held back from a member was listed");
+  assert.equal(body.notes.find((note) => note.path === "areas/open/about.md")?.text, notes["areas/open/about.md"]);
+});

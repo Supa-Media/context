@@ -110,6 +110,8 @@ export function useFolderLists(
                   subfolders,
                   cursor,
                   depth,
+                  // A folder page's level listing carries its about words, so the page reads none by name.
+                  words: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");
