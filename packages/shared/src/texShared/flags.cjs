@@ -165,7 +165,7 @@ const FLAGS = Object.freeze({
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
     added: "2026-12-21",
     expires: "2026-12-28",
-    defaultOn: true,
+    defaultOn: false,
   },
 });
 
