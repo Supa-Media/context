@@ -54,7 +54,7 @@ export function liveCommand(harness) {
     `const D=${JSON.stringify(RUN_DIR)};` +
     `const stat=p=>{try{const s=fs.statSync(p);return {bytes:s.size,mtimeMs:Math.round(s.mtimeMs)}}catch{return {bytes:0,mtimeMs:0}}};` +
     `const tail=(p,n)=>{try{const s=fs.statSync(p);const len=Math.min(s.size,n);if(len<=0)return "";const fd=fs.openSync(p,"r");try{const b=Buffer.alloc(len);fs.readSync(fd,b,0,len,s.size-len);return b.toString("utf8")}finally{fs.closeSync(fd)}}catch{return ""}};` +
-    `const phase=fs.existsSync(D+"/exit")?"exited":(stat(D+"/prepare").bytes>0?"executing":(fs.existsSync(D+"/preparing")?"preparing":"starting"));` +
+    `const phase=fs.existsSync(D+"/exit")?"exited":(stat(D+"/prepare").bytes>0||fs.existsSync(D+"/launched")?"executing":(fs.existsSync(D+"/preparing")?"preparing":"starting"));` +
     `const outS=stat(D+"/out.jsonl"),errS=stat(D+"/err.log"),setupS=stat(D+"/setup.log");` +
     `const readEvents=(${reader.toString()});` +
     `let rawOut=tail(D+"/out.jsonl",${MAX_TAIL_BYTES});` +
