@@ -44,12 +44,17 @@ export async function saveRecord(client, decisionId, expectedVersion, record, ex
 // The owner's own connection publishes anything; one bound as their Executive assistant holding `admin` on the
 // published chart publishes the owner's own assistant links and seat changes, never anything about its own bots'
 // positions (`assistantAdmin.js`; Dev2, 2026-12-16: "anything should be able to be done through the MCP").
-export async function publishChart({ client, reader, session, store, args, principal, previous, files }) {
-  ensure(session.role === "owner" && !principal.observer && args.expectedVersion === (previous?.version ?? 0));
-  const { links, authorizedHumans, rules } = args.chart;
+//
+// `mirror` (Dev, 2026-12-20: "everything should be editable like a regular note", "allow bots to do whatever they
+// want"): a save of an organization note by anyone who could write it, bot, helper or editor included, brings the
+// chart's seats in line with the position notes. It keeps what the chart last published for links, rules and
+// authorizedHumans, so only the notes change the chart and no publish step is needed.
+export async function publishChart({ client, reader, session, store, args, principal, previous, files, mirror = false }) {
+  ensure((mirror ? Boolean(previous) : session.role === "owner") && !principal.observer && args.expectedVersion === (previous?.version ?? 0));
+  const { links, authorizedHumans, rules } = mirror ? previous.record : args.chart;
   const { positions, issues } = files;
   let acting = null;
-  if (!principal.human) {
+  if (!mirror && !principal.human) {
     ensure(previous && orgCoreOn(store?.env, session.workspaceSlug));
     // Who the assistant acts for is read off what the person last published. While the files match it, those are
     // today's positions; once an organization file changed (a seat moved, so the chart reads `authorityStale`), the

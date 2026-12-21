@@ -54,6 +54,10 @@ See [An Executive assistant acts for a person only under a named power](./identi
 
 See [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md).
 
+### The org chart is the position notes, whoever edits them
+
+See [The org chart is the position notes, whoever edits them](./identity-and-access/org-chart-is-the-notes.md).
+
 ### One inbox lists every obligation, and a person and an agent read it the same way
 
 See [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md).
