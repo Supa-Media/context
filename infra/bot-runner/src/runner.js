@@ -45,7 +45,7 @@ import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
-import { countsTowardPark, nextContinuations, stoppedWorking } from "./continuation.js";
+import { countsTowardPark, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -551,7 +551,8 @@ export class BotRunner extends DurableObject {
       const reconcileOnly = lastError !== null && result?.modelExit === 0 && result?.inboxStage === "end" && !result?.poolFailed;
       let failStreak = lastError === null ? 0 : reconcileOnly || stoppedWorking({ exit, result }) || result?.limited === true || handedOff ? await this.read("failStreak", 0) : (await this.read("failStreak", 0)) + 1;
       let error = lastError;
-      if (parked) {
+      if (parked && restsQuietly({ unreadable, exit, result, leftover })) log({ event: "continuations_rested", retries });
+      else if (parked) {
         error = "The inbox still needs reconciliation after three retries. " + (lastError ?? "Check the latest session and wake the bot again.");
         failStreak = Math.max(failStreak, 4);
       }

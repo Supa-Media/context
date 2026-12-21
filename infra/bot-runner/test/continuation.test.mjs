@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { execFileSync } from "node:child_process";
 
-import { countsTowardPark, nextContinuations, stoppedWorking } from "../src/continuation.js";
+import { countsTowardPark, nextContinuations, restsQuietly, stoppedWorking } from "../src/continuation.js";
 import { resultCommand } from "../src/scripts.js";
 import { streamUsage } from "../src/streamUsage.js";
 
@@ -11,6 +11,19 @@ const clean = { unreadable: false, exit: 0, result: { is_error: false, helpers: 
 
 test("a clean run that made progress and only has new arrivals left does not count toward parking", () => {
   assert.equal(countsTowardPark({ ...clean, leftover: [{ type: "mail" }] }), false);
+});
+
+test("a clean run that left only its own retry counts, so an unfinished routine can't restart the bot forever", () => {
+  // Torvalds, 2026-12-21: the hourly sweep was released for retry every run; uncounted, the bot ran every 3 minutes
+  // for 4.5 hours until its daily cap.
+  const own = [{ type: "continuation", unified: "1" }];
+  assert.equal(countsTowardPark({ ...clean, leftover: own }), true);
+  assert.equal(nextContinuations({ unfinished: true, counted: true, previous: 3 }), 4, "the fourth parks it");
+  assert.equal(restsQuietly({ ...clean, leftover: own }), true, "and it rests quietly, not as a failure");
+  assert.equal(countsTowardPark({ ...clean, leftover: [...own, { type: "mail" }] }), false, "a new ask beside it is still a busy bot");
+  assert.equal(restsQuietly({ ...clean, leftover: [...own, { type: "mail" }] }), false);
+  assert.equal(restsQuietly({ ...clean, exit: 1, leftover: own }), false, "a failed run is not quiet");
+  assert.equal(restsQuietly({ ...clean, result: { helpers: [0, 0, 0] }, leftover: own }), false, "no progress is not quiet");
 });
 
 test("a run with no progress, a failure or an unreadable result still counts", () => {
