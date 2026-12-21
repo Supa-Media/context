@@ -3,6 +3,7 @@
  * SUPA-272, B): the web export's `__vendor.js` is named by a hash of its code,
  * and that code names modules by id.
  */
+import { describe, expect, it } from "@jest/globals";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createLibraryStableModuleIdFactory, LIBRARY_BASE } = require("../stableModuleIds");
 

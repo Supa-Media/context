@@ -11,11 +11,11 @@ const { createHash } = require("node:crypto");
   repository root, placed above every app id. pnpm's store path already names
   the package's version, so a library's id changes only when that library is
   upgraded. Two paths that hash alike take the next free number; that is rare
-  (a few thousand libraries in a range of two billion) and only moves the
+  (a few thousand libraries in a range of 16 million) and only moves the
   colliding one.
 */
-const LIBRARY_BASE = 1_000_000;
-const LIBRARY_RANGE = 2 ** 31;
+const LIBRARY_BASE = 100_000;
+const LIBRARY_RANGE = 2 ** 24;
 
 function isLibraryPath(modulePath) {
   return /(?:^|[/\\])node_modules[/\\]/.test(modulePath);
