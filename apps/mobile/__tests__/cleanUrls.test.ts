@@ -5,7 +5,7 @@ import {
   hasPercentEncoding,
   resolveCleanNotePath,
 } from "@context/shared/src/cleanUrls.cjs";
-import { NOTE_PATHS_WAIT_MS, cleanPathIndexOf, isSignInAlias, settleNotePaths } from "../features/urls/cleanUrls";
+import { NOTE_PATHS_WAIT_MS, cleanPathIndexOf, isSignInAlias, settleNotePaths, waitsForNoteIndex } from "../features/urls/cleanUrls";
 import {
   browseHref,
   noteFromPathSegments,
@@ -157,6 +157,36 @@ describe("Clean URLs (SUPA-233 Option A) — mobile/web console routing", () => 
     expect(NOTE_PATHS_WAIT_MS).toBeLessThanOrEqual(5_000);
     expect(settleNotePaths(null)).toEqual([]);
     expect(settleNotePaths(["a.md"])).toEqual(["a.md"]);
+  });
+});
+
+describe("Clean URLs: a clean-form address opens without waiting for the index", () => {
+  const base = { cleanUrls: true, resolved: null, indexed: false };
+  // Dev, 2026-12-21: a cold note link sat on its skeleton for up to 4 s while
+  // the whole workspace's path list loaded. Sabotage: returning true for every
+  // unresolved address (the old rule) fails the first expectation.
+  test("a lossless path opens at once; one that needs the index waits", () => {
+    expect(waitsForNoteIndex({ ...base, requested: "projects/instant-pages/about.md" })).toBe(false);
+    expect(waitsForNoteIndex({ ...base, requested: "/projects/x.md/" })).toBe(false);
+    expect(waitsForNoteIndex({ ...base, requested: "Notes/A B.md" })).toBe(true);
+    expect(waitsForNoteIndex({ ...base, requested: "Projects/x.md" })).toBe(true);
+  });
+
+  test("nothing waits once resolved, once indexed, with no note, or with clean URLs off", () => {
+    expect(waitsForNoteIndex({ ...base, requested: "Notes/A B.md", resolved: "Notes/A B.md" })).toBe(false);
+    expect(waitsForNoteIndex({ ...base, requested: "Notes/A B.md", indexed: true })).toBe(false);
+    expect(waitsForNoteIndex({ ...base, requested: "Notes/A B.md", indexed: undefined })).toBe(false);
+    expect(waitsForNoteIndex({ ...base, requested: null })).toBe(false);
+    expect(waitsForNoteIndex({ ...base, cleanUrls: false, requested: "Notes/A B.md" })).toBe(false);
+  });
+
+  test("a lossless path that is stored is the item the index gives it, ahead of look-alikes", () => {
+    const index = cleanPathIndexOf(
+      { "": { entries: [{ kind: "folder", path: "Projects" }, { kind: "folder", path: "projects" }] },
+        projects: { entries: [{ kind: "file", path: "projects/a.md" }, { kind: "file", path: "projects/A.md" }] } },
+      [],
+    );
+    expect(index.toStored.get("projects/a.md")).toBe("projects/a.md");
   });
 });
 

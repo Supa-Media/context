@@ -16,6 +16,7 @@ import {
   resolveCleanNotePath,
   useCleanPathIndex,
   useCleanUrls,
+  waitsForNoteIndex,
 } from "../../../../features/urls/cleanUrls";
 import {
   SETTINGS_HOME,
@@ -97,14 +98,20 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
     or, from an old link, the stored one (`Notes/A B.md`). Either is looked
     up in the workspace's clean path map, never re-derived, so a clean path
     always opens the one note it was made for. Until the note-path index has
-    answered, an unresolved address waits (the URL's context is held back from
-    `useNoteAddress`) rather than opening a literal path that may not exist.
-    Once it has, an unknown path opens as given, which is the old behaviour.
+    answered, an unresolved address that is not already clean waits (the URL's
+    context is held back from `useNoteAddress`) rather than opening a literal
+    path that may not exist; a clean-form address opens at once
+    (`waitsForNoteIndex`). Once it has, an unknown path opens as given, which
+    is the old behaviour.
   */
   const cleanIndex = useCleanPathIndex(data.files.listings, data.files.linkPaths);
   const resolved = cleanUrls && requested !== null ? resolveCleanNotePath(cleanIndex, requested) : null;
-  const waitingForIndex =
-    cleanUrls && requested !== null && resolved === null && data.files.notePathsIndexed === false;
+  const waitingForIndex = waitsForNoteIndex({
+    cleanUrls,
+    requested,
+    resolved,
+    indexed: data.files.notePathsIndexed,
+  });
   const note = resolved ?? requested;
   /*
     A link to a comment thread, `?note=<path>&comment=<thread>`: the note opens at that thread's highlight with the
