@@ -1,5 +1,3 @@
-import { VENDOR_PROBE } from "../vendorProbe";
-(globalThis as Record<string, unknown>).__vendorProbe = VENDOR_PROBE;
 import { Slot } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
