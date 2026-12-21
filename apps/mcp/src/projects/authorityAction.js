@@ -42,7 +42,8 @@ async function identify(session, store, action) {
       !sandboxGateOf(store.env) &&
       !session.setupRead &&
       !session.texChatId &&
-      !session.helper &&
+      // A bot's helper reads its bot's chart, decisions and inbox, never writes: it acts for the bot that started it.
+      (!session.helper || (!write && session.helper.workspaceId === session.workspaceId)) &&
       hasScope(session, SCOPE_READ) &&
       (!write || hasScope(session, SCOPE_WRITE)) &&
       source?.workspaceId === session.workspaceId &&
@@ -60,9 +61,13 @@ async function identify(session, store, action) {
   // An ordinary connector acts for the signed-in account. A served
   // binding takes precedence even if that account is a workspace owner.
   const observer =
+    !session.helper &&
     action === "chart" && !hasScope(session, SCOPE_WRITE) && !auth.bots.length && session.actorClientId !== "context_console";
-  const human = !observer && !auth.bots.length;
-  const actors = human ? [session.actorUserId] : auth.bots.map((b) => b.bot);
+  // A helper's own grant is bound as no bot; it reads as the bot that started it (`session.helper.bot`, which the
+  // gateway took from the parent connection's own binding when it started the helper).
+  const helperBot = session.helper ? session.helper.bot : null;
+  const human = !helperBot && !observer && !auth.bots.length;
+  const actors = helperBot ? [helperBot] : human ? [session.actorUserId] : auth.bots.map((b) => b.bot);
   ensure(observer || (actors.length && actors.every((x) => typeof x === "string" && x.trim())));
   return { client, reader, principal: { human, actors, observer } };
 }

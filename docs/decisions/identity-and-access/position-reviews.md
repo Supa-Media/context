@@ -39,7 +39,9 @@ learns nothing of it. The record keeps ids, names, revisions and times only.
 `key`), `revise` and `read`, and `chart` with `position` lists the reviews the
 seat works now (`positionReviews`). The acting principal is the session's own
 (the signed-in person, or the bots the connection is bound as); no argument
-names another.
+names another. A bot's helper reads (`chart`, `read`, `simulate`, `owed`) as
+the bot that started it, so a bot that works through helpers can see its own
+seat; it never publishes, opens, votes or claims (Dev, 2026-12-20).
 
 **Quorum at publish.** A policy is refused when fewer distinct bots fill its
 eligible positions than its bot approvals, counted by bot as votes are, so one
