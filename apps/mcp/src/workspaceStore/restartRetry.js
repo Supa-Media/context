@@ -74,6 +74,7 @@ export const READ_OPS = Object.freeze(
     "ws.collab.readMany",
     "ws.members.get",
     "ws.trash.list",
+    "ws.trash.due",
     "ws.share.list",
     "ws.shares.digest",
     "ws.grants.view",

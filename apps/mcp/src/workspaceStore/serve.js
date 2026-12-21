@@ -21,7 +21,7 @@ import { isTokenIndexCall, serveTokenIndex } from "./tokenIndex.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
-import { trashListPage } from "./trashList.js";
+import { trashAsk } from "./trashList.js";
 import { orientSurvey } from "./orientSurvey.js";
 import { grepHere } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
@@ -615,10 +615,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.tree":
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
-      case "ws.trash.list":
-        // The Trash page's list, from this object's own rows and movers (`trashList.js`): members only, as `listTrash` is.
-        if (rows.home() !== HOMES.OBJECT || !store.sql || fields.audience !== "member") return Response.json({ served: false });
-        return Response.json(await settledAnswer(store, () => trashListPage(store.sql, judgeFor(rows, fields, store.members ?? null))));
+      case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
+      case "ws.trash.due":
+        if (rows.home() !== HOMES.OBJECT || !store.sql || (op === "ws.trash.list" && fields.audience !== "member")) return Response.json({ served: false });
+        return Response.json(await settledAnswer(store, () => trashAsk(op, store.sql, () => judgeFor(rows, fields, store.members ?? null))));
       case "ws.mark.open":
         if (!store.marks) throw new WorkspaceRowRefused("this object keeps no marks");
         return Response.json(store.marks.open(fields.token, fields.ttlMs));

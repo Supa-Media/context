@@ -184,6 +184,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The Trash page's list (`trashList.js`): each trashed thing this reader may see, judged as a listing is.
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+      // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
+      due: async () => await ask("ws.trash.due", {}),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {

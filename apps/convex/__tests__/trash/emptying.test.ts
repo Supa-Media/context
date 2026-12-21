@@ -230,21 +230,22 @@ describe("emptying the trash after 30 days", () => {
   });
 
   // Off Convex (SUPA-93): what is due is read from Convex's copy (`stampFolders`). Once that copy has stopped for a
-  // workspace on its object, nothing is erased on its word. Sabotage (checked): drop the `copyStale` skip and the last
-  // line fails.
-  test("the daily pass hands on no workspace on its object once Convex's copy has stopped", async () => {
+  // workspace on its object, nothing is decided on its word: the workspace is handed on even with nothing due in the
+  // copy, and the erase asks the object (`ws.trash.due`, `objectEmptying.test.ts`). Sabotage (checked): drop the
+  // `copyStale` check and the last line fails.
+  test("the daily pass hands on a workspace whose copy has stopped, whatever the copy says is due", async () => {
     const f = await keyedFixture();
     const pending = async () =>
       (await f.t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter(
         (job) => job.name.includes("trashEmptying") && job.state.kind === "pending",
       );
-    await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    await trash(f, "1-projects/launch", Date.now() - 2 * DAY);
     await putOnObject(f.t, f.ws);
     await f.t.mutation(internal.functions.trash.emptyDue, {});
-    expect(await pending()).toHaveLength(1);
+    expect(await pending()).toEqual([]);
     await clearScheduled(f.t);
     await stopTreeCopy(f.t);
     await f.t.mutation(internal.functions.trash.emptyDue, {});
-    expect(await pending()).toEqual([]);
+    expect(await pending()).toMatchObject([{ args: [{ workspaceId: f.ws }] }]);
   });
 });

@@ -9,6 +9,11 @@
  * folder's last page (`append` with `done`), or a later pass finds the folder gone from the mirror (`settle`). So a run
  * that dies between the object's answer and its own record still leaves the keys to delete, and a run that dies before
  * the object erased anything deletes nothing a restore could still want.
+ *
+ * Off Convex (SUPA-93): once `files.tree-copy-stopped` has stopped Convex's copy of a workspace on its object
+ * (`copyStale`), that copy is the stale side. What is due is then the object's word (`ws.trash.due`), the record starts
+ * with no keys from the copy (a note restored since would still be under the folder there, and its bytes would go),
+ * and `settle` no longer reads the copy to decide an erase finished. The object's own pages name every key it erased.
  */
 
 import { v } from "convex/values";
@@ -18,12 +23,20 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { nodeAt, rowsAfter } from "./lib/nodes/paths";
 import { GROUP_SCAN, stampFolders, TRASH_KEEP_DAYS } from "./lib/trash/bin";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
-/** The oldest stamp folder past its date, as the mirror holds it, or `null` when none is due at `now`. */
+/**
+ * The oldest stamp folder past its date, as the mirror holds it, or `null` when none is due at `now`. Once Convex's
+ * copy of the tree has stopped for the workspace (`copyStale`), it answers `{ stopped: true }` and names nothing: what
+ * is due is then the object's to say (`ws.trash.due`).
+ */
 export const dueFolder = internalQuery({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, { workspaceId, now }) => (await stampFolders(ctx.db, workspaceId)).find((stamp) => stamp.eraseAt <= now)?.folder ?? null,
+  returns: v.union(v.string(), v.null(), v.object({ stopped: v.literal(true) })),
+  handler: async (ctx, { workspaceId, now }) => {
+    if (await copyStale(ctx, workspaceId)) return { stopped: true as const };
+    return (await stampFolders(ctx.db, workspaceId)).find((stamp) => stamp.eraseAt <= now)?.folder ?? null;
+  },
 });
 
 async function pendingFor(db: DatabaseReader, workspaceId: Id<"workspaces">, folder: string) {
@@ -38,8 +51,9 @@ export const begin = internalMutation({
   handler: async (ctx, { workspaceId, folder }) => {
     const held = await pendingFor(ctx.db, workspaceId, folder);
     if (held !== null) return held._id;
-    // Bounded: the object's answers add what a folder bigger than this holds.
-    const rows = await rowsAfter(ctx.db, workspaceId, folder, undefined, GROUP_SCAN);
+    // Bounded: the object's answers add what a folder bigger than this holds. With the copy stopped, nothing is taken
+    // from it: the keys it holds under the folder may name a note restored since, and only the object's pages say.
+    const rows = (await copyStale(ctx, workspaceId)) ? [] : await rowsAfter(ctx.db, workspaceId, folder, undefined, GROUP_SCAN);
     const keys = [...new Set(rows.flatMap((row) => (row.kind === "file" && row.storageKey !== undefined ? [row.storageKey] : [])))];
     return await ctx.db.insert("trashErasures", {
       workspaceId,
@@ -80,6 +94,9 @@ export const settle = internalMutation({
   returns: v.number(),
   handler: async (ctx, { workspaceId }) => {
     let settled = 0;
+    // A stopped copy keeps a folder's rows after the object erased it, and never holds one trashed since: its word
+    // settles nothing. A record a run did not finish stays held (its bytes kept), and the next pass erases it again.
+    if (await copyStale(ctx, workspaceId)) return settled;
     for (const row of await ctx.db.query("trashErasures").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect()) {
       if (row.objectPending !== true) continue;
       const held = await nodeAt(ctx.db, workspaceId, row.folder);
