@@ -97,10 +97,11 @@ describe("workspace views prefetch at boot", () => {
   });
 
   test("now: a failed load is dropped quietly", async () => {
-    const failure = Promise.reject(new Error("chunk gone"));
-    scheduleWorkspacePrefetch(() => failure, true, true);
-    await expect(failure).rejects.toThrow("chunk gone");
-    await Promise.resolve();
+    const load = jest.fn(() => Promise.reject(new Error("chunk gone")));
+    expect(() => scheduleWorkspacePrefetch(load, true, true)).not.toThrow();
+    expect(load).toHaveBeenCalledTimes(1);
+    // An unhandled rejection would fail the run here.
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
   test("the rollback flag is in code and on by default", () => {

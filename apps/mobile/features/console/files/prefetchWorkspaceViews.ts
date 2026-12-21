@@ -28,7 +28,9 @@
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import { whenIdle } from "../../app/whenIdle";
-import { useFlagOrDefaultWhereConnected } from "../../flags/useFlag";
+import { useQuery } from "convex/react";
+import { api } from "@context/convex/_generated/api";
+import { FLAGS } from "@context/shared/src/flags.cjs";
 
 /** The longest the idle prefetch waits for an idle moment. Later than telemetry's 4 s. */
 export const WORKSPACE_PREFETCH_TIMEOUT_MS = 10_000;
@@ -60,11 +62,23 @@ export function scheduleWorkspacePrefetch(
 }
 
 /**
+ * Whether `app.instant-pages` is on: its code default until the signed-in
+ * person's flags answer, then that answer (a console row set to `off` wins).
+ * The flags query waits for sign-in, so nothing is subscribed while the stored
+ * token is still being restored (the `(app)` gate's rule).
+ */
+export function useInstantPages(authed: boolean): boolean {
+  const flags = useQuery(api.functions.featureFlags.myFlags, authed ? {} : "skip");
+  if (!authed || flags === undefined) return FLAGS[INSTANT_PAGES_FLAG]?.defaultOn === true;
+  return flags.includes(INSTANT_PAGES_FLAG);
+}
+
+/**
  * Prefetch the views: at once when `app.instant-pages` is on (it is on before
  * the flags' first answer, as `defaultOn` says), else on idle once signed in.
  */
 export function usePrefetchWorkspaceViews(authed: boolean): void {
-  const atBoot = useFlagOrDefaultWhereConnected(INSTANT_PAGES_FLAG);
+  const atBoot = useInstantPages(authed);
   const enabled = atBoot || authed;
   useEffect(() => {
     if (!enabled) return;
