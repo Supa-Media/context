@@ -575,6 +575,7 @@ test/mailBoardPost.test.mjs
 test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
+test/mailFooterMarkdown.test.mjs
 test/mailWakeWarning.test.mjs
 test/mailRoles.test.mjs
 test/mailSendKey.test.mjs
