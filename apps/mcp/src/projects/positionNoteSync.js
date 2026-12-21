@@ -1,18 +1,16 @@
 /**
- * Auto-sync the published org chart when an authorized owner (or admin assistant) saves a position note
+ * Keep the org chart in step with the position notes: a save (or move) of a position note, any note under
+ * `organization/`, or an area's `about.md` republishes the chart when its seats changed
  * (`organization/positions/<slug>/about.md` or `organization/positions/<slug>.md`).
  *
- * Why: updating `actor:` / `holder:` on a position's `about.md` previously left the published chart stale until a
- * separate manual chart republish, locking the newly seated holder out of `organization/positions/<slug>/` with
- * FORBIDDEN. Re-running `publishChart` immediately on an owner's save keeps the published chart in sync without
- * weakening any security invariant:
+ * Who: anyone who could write the note, bots, their helpers and editors included (Dev, 2026-12-20: "everything should
+ * be editable like a regular note", "allow bots to do whatever they want"). The org chart is the position notes, with
+ * no separate publish step. The workspace owner's own connection publishes in full (`publishChart`); every other
+ * writer mirrors the notes' seats and keeps the links, rules and authorizedHumans the chart last carried
+ * (`publishChart` with `mirror`), which only the owner changes.
  * - Only runs when `CONTEXT_ORG_CORE` is on. With `CONTEXT_ORG_AUTOPUBLISH` on (SUPA-268) an owner's own save also
- *   creates the first chart when none exists and the position notes are valid; an assistant never creates one
- *   (`publishChart` refuses it), and with the flag `off` a missing chart is left missing.
- * - Non-owners, helper threads and unauthorized bots are skipped cleanly. A bot connects through its person's owner account,
- *   so its save republishes only when the chart seats it as that person's admin assistant (the manual publish rule);
- *   admin assistants still pass through `assistantChartProblems`
- *   (cannot touch their own bots' seats, rules, or authorizedHumans).
+ *   creates the first chart when none exists and the position notes are valid; nobody else creates one, and with
+ *   the flag `off` a missing chart is left missing and only position notes count.
  * - Pure prose edits that do not change any seat binding do not bump the chart version.
  * - Any validation error (e.g. mid-edit syntax issue) leaves the note save intact and skips the chart publish.
  */
@@ -107,7 +105,7 @@ async function watchesSave(store, path) {
   if (isPositionNotePath(path)) return true;
   if (!orgAutopublishOn(store?.env) || typeof path !== "string") return false;
   if (isOrganizationNotePath(path)) return true;
-  if (!path.endsWith("/about.md") || store?.actor?.role !== "owner" || store.actor.helper) return false;
+  if (!path.endsWith("/about.md")) return false;
   return isAreaNotePath(path, await areasRootOf(store));
 }
 
@@ -115,7 +113,7 @@ async function republish(store) {
   const skipped = { synced: false };
   const actor = store?.actor;
   if (!orgCoreOn(store?.env, actor?.workspaceSlug)) return skipped;
-  if (actor?.role !== "owner" || !actor.userId || actor.helper) return skipped;
+  if (!["owner", "editor"].includes(actor?.role) || !actor.userId) return skipped;
 
   const reading = objectReader(store?.objectReading ?? {});
   if (!reading || reading.judged?.audience !== "member" || reading.judged?.setupRead) return skipped;
@@ -148,10 +146,11 @@ async function republish(store) {
   }
 
   const bots = bound.map((b) => b.bot).filter((b) => typeof b === "string" && b.trim() !== "");
-  const human = bots.length === 0;
-  // Only the owner's own connection creates a first chart; an assistant acts on what the owner last published.
-  if (first && !human) return skipped;
-  const principal = { human, actors: human ? [actor.userId] : bots, observer: false };
+  const human = bots.length === 0 && !actor.helper;
+  // The owner's own connection publishes in full and alone creates a first chart; everyone else mirrors the notes.
+  const mirror = !(human && actor.role === "owner");
+  if (first && mirror) return skipped;
+  const principal = { human, actors: human ? [actor.userId] : bots.length ? bots : [actor.helper?.bot ?? actor.userId], observer: false };
   const args = {
     expectedVersion: previous?.version ?? 0,
     chart: {
@@ -163,7 +162,7 @@ async function republish(store) {
   };
 
   try {
-    const published = await publishChart({ client, reader, session, store, args, principal, previous: previous ?? null, files });
+    const published = await publishChart({ client, reader, session, store, args, principal, previous: previous ?? null, files, mirror });
     return { synced: true, version: published?.version ?? (previous?.version ?? 0) + 1 };
   } catch {
     return skipped;

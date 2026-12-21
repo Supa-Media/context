@@ -119,11 +119,11 @@ test("(A) owner saving position about.md auto-syncs the published org chart and 
     "organization/positions/cto/about.md": positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor: "linus", reportsTo: "company-lead" }),
   };
 
-  // Non-owner editor cannot trigger auto-sync.
+  // An editor's save syncs too: the chart is the position notes, whoever saved them (Dev, 2026-12-20).
   const editorStore = makeOrgStore({ notes, role: "editor", mailSeats: initialSeats });
   const editorRes = await syncPublishedChartOnPositionSave(editorStore, "organization/positions/cto/about.md");
-  assert.equal(editorRes.synced, false);
-  assert.equal(editorStore.getDecision().version, 11);
+  assert.equal(editorRes.synced, true);
+  assert.equal(editorStore.getDecision().record.mailSeats.find((s) => s.id === "pos-3").actor, "linus");
 
   // Human owner save syncs v11 -> v12 immediately.
   const ownerStore = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
@@ -391,40 +391,30 @@ test("(SUPA-268) a move or archive in organization/ republishes once; errors, ot
   assert.equal(store.getDecision().version, 12);
 });
 
-test("(SUPA-268) a bot's save republishes only as its person's admin assistant, the same rule as a manual publish", async () => {
-  // Every bot in a workspace today connects through its person's owner account, bound to the bot. Its save
-  // republishes only when the chart seats it as that person's Executive assistant holding admin, through
-  // assistantChartProblems, exactly as publishChart lets it publish by hand. Any other bot's save leaves the chart for
-  // the next owner or admin-assistant save: who may publish is an authority decision, out of SUPA-268's scope.
-  const seats = [
-    ...SEATS_268,
-    { id: "pos-2", kind: "bot", actor: "grok-bot", parent: "pos-1", areas: [], path: "organization/positions/executive-assistant/about.md", aliases: ["executive-assistant"], title: "Executive assistant" },
-  ];
-  const notes = {
-    ...NOTES_268,
-    "organization/positions/executive-assistant/about.md": positionAboutMd({ id: "executive-assistant", pos: "pos-2", title: "Executive assistant", kind: "bot", actor: "grok-bot", reportsTo: "company-lead" }),
+test("any writer's save of a position note updates the chart's seats, bots and helpers included", async () => {
+  // Dev, 2026-12-20: "everything should be editable like a regular note", "allow bots to do whatever they want".
+  // The Dec 20 CTO swap was saved by Linus, a bot with no admin link, and left the chart pinning pos-3 to the old
+  // holder, so Torvalds' CTO inbox was refused. Every writer now mirrors the notes' seats into the chart; only the
+  // owner's own connection changes links, rules and authorizedHumans.
+  const links = [{ from: "pos-3", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail"], grantedBy: "pos-1" }];
+  const writers = {
+    plainBot: makeOrgStore({ notes: NOTES_268, role: "owner", bots: ["linus"], mailSeats: SEATS_268, links }),
+    editorBot: makeOrgStore({ notes: NOTES_268, role: "editor", bots: ["workhorse"], mailSeats: SEATS_268, links }),
+    helper: makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], mailSeats: SEATS_268, links }),
   };
-  const links = [{ from: "pos-2", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["admin"], grantedBy: "pos-1" }];
-
-  const assistant = makeOrgStore({ notes, role: "owner", bots: ["grok-bot"], mailSeats: seats, links });
-  assert.deepEqual(await syncPublishedChartOnPositionSave(assistant, "organization/positions/cto/about.md"), { synced: true, version: 12 });
-  assert.equal(assistant.getDecision().record.mailSeats.find((s) => s.id === "pos-3").actor, "linus");
-
-  // A bot bound to the owner's account with no admin link (Workhorse, Linus) publishes nothing.
-  const plainBot = makeOrgStore({ notes, role: "owner", bots: ["workhorse"], mailSeats: seats, links });
-  assert.equal((await syncPublishedChartOnPositionSave(plainBot, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(plainBot.getDecision().version, 11);
-
-  // An editor's connection, bot or not, never publishes.
-  const editor = makeOrgStore({ notes, role: "editor", bots: ["grok-bot"], mailSeats: seats, links });
-  assert.equal((await syncPublishedChartOnPositionSave(editor, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(editor.getDecision().version, 11);
-
-  // A bot's helper thread never publishes, as project_authority itself refuses helpers.
-  const helper = makeOrgStore({ notes, role: "owner", bots: ["grok-bot"], mailSeats: seats, links });
-  helper.actor = { ...helper.actor, helper: { helperId: "h-1", bot: "grok-bot" } };
-  assert.equal((await syncPublishedChartOnPositionSave(helper, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(helper.getDecision().version, 11);
+  writers.helper.actor = { ...writers.helper.actor, helper: { helperId: "h-1", bot: "torvalds" } };
+  for (const [who, store] of Object.entries(writers)) {
+    assert.deepEqual(await syncPublishedChartOnPositionSave(store, "organization/positions/cto/about.md"), { synced: true, version: 12 }, who);
+    const record = store.getDecision().record;
+    assert.equal(record.mailSeats.find((s) => s.id === "pos-3").actor, "linus", who);
+    assert.deepEqual(record.links, links, who);
+    // A second save with nothing changed publishes nothing.
+    assert.equal((await syncPublishedChartOnPositionSave(store, "organization/positions/cto/about.md")).synced, false, who);
+  }
+  // A member (read-only) connection never publishes.
+  const member = makeOrgStore({ notes: NOTES_268, role: "member", bots: [], mailSeats: SEATS_268, links });
+  assert.equal((await syncPublishedChartOnPositionSave(member, "organization/positions/cto/about.md")).synced, false);
+  assert.equal(member.getDecision().version, 11);
 });
 
 test("(SUPA-268) an area note in the workspace's areas folder outside organization/ republishes when it seats an area", async () => {
