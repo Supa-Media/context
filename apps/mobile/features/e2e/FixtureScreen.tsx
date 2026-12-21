@@ -46,7 +46,6 @@ import { FacesFixture } from "./FacesFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
-import { SetupDoneFixture } from "./SetupDoneFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
@@ -214,7 +213,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "domain") return <DomainFixture at={first(params.at)} site={first(params.site)} />;
   // The live map open over Browse, on invented data. See its own header.
   if (first(params.screen) === "live-map") return <LiveMapFixture />;
-  if (first(params.screen) === "setup-done") return <SetupDoneFixture />;
   if (first(params.screen) === "text-tex") return <TextTexFixture at={first(params.at)} />;
   // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
   if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;

@@ -1,7 +1,7 @@
 /**
  * Where somebody got to in a guide, remembered on this device.
  *
- * A device record, for `useSetupWidget`'s reason: which screen a person was
+ * A device record: which screen a person was
  * on is a fact about a person at a screen, and no control-plane table holds
  * it. Everything the guide can *observe* — signed in, read, wrote — is read
  * fresh every time (`checks.ts`) and never trusted from here; what is kept is

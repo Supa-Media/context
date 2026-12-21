@@ -109,8 +109,7 @@ export function WelcomeScreen() {
   if (decision.action === "redirect") return <Redirect href={decision.href} />;
   /*
     The end of the run is the console — the canvas's "Take me to the console →"
-    — opened on the workspace just made, where the setup widget carries on with
-    whatever is left. Or the link that sent somebody here, when one did.
+    — opened on the workspace just made. Or the link that sent somebody here, when one did.
   */
   if (controller.finished) {
     if (next !== null) return <Redirect href={next} />;
