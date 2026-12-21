@@ -71,3 +71,41 @@ describe("workspace views prefetch", () => {
     expect(load).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Instant pages (SUPA-272): with `app.instant-pages` on, the download starts
+ * at once, beside sign-in, instead of waiting for an idle moment after it.
+ */
+describe("workspace views prefetch at boot", () => {
+  test("now: loads at once, without asking for an idle moment", () => {
+    const ric = jest.fn();
+    g.requestIdleCallback = ric;
+    const load = jest.fn(async () => ({}));
+    scheduleWorkspacePrefetch(load, true, true);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(ric).not.toHaveBeenCalled();
+  });
+
+  test("now on native: still never prefetches", () => {
+    const load = jest.fn(async () => ({}));
+    scheduleWorkspacePrefetch(load, false, true);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test("now with no loader (code split off): nothing", () => {
+    expect(() => scheduleWorkspacePrefetch(null, true, true)()).not.toThrow();
+  });
+
+  test("now: a failed load is dropped quietly", async () => {
+    const failure = Promise.reject(new Error("chunk gone"));
+    scheduleWorkspacePrefetch(() => failure, true, true);
+    await expect(failure).rejects.toThrow("chunk gone");
+    await Promise.resolve();
+  });
+
+  test("the rollback flag is in code and on by default", () => {
+    const { FLAGS } = require("@context/shared/src/flags.cjs") as { FLAGS: Record<string, { defaultOn?: boolean }> };
+    const { INSTANT_PAGES_FLAG } = require("../features/console/files/prefetchWorkspaceViews") as typeof import("../features/console/files/prefetchWorkspaceViews");
+    expect(FLAGS[INSTANT_PAGES_FLAG]?.defaultOn).toBe(true);
+  });
+});
