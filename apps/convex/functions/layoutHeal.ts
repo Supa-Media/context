@@ -13,6 +13,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** The most bindings one `relayMissingLayouts` run looks at, newest first. */
 const RELAY_LAYOUT_SCAN = 1000;
@@ -75,6 +76,10 @@ export const relayMissingLayouts = internalMutation({
       const workspace = await ctx.db.get(binding.workspaceId);
       if (workspace === null || workspace.kind !== "personal" || workspace.structureTemplate !== "para") continue;
       if (!(await onlyProductRows(ctx.db, binding.workspaceId))) continue;
+      // Off Convex (SUPA-93): `onlyProductRows` reads Convex's copy of the tree. Once that copy has stopped for a
+      // workspace on its object, notes made since are not in it, so it cannot say the person has none: no layout is
+      // asked for.
+      if (await copyStale(ctx, binding.workspaceId)) continue;
       queued += 1;
       if (dryRun === true) continue;
       // `layoutHealAt` is the pause, and `recordVerification` never clears it: a refused layout is asked again

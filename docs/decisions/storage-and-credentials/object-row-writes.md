@@ -375,3 +375,13 @@ Once the copy has stopped for a workspace on its object, the barrier's fallbacks
 `nodes.served`, asked only when the object cannot answer) answer not served instead of listing it, because it is
 then the stale side (`copyStale`, 2026-12-18, SUPA-93). With the flag off they read the copy as before. The test is
 `apps/convex/__tests__/nodes/nodesListing.test.ts`.
+
+The crons that decide from the copy start nothing for such a workspace either (`copyStale`, 2026-12-21, SUPA-93):
+the Archive tidy (`archiveTidy.catchUp`), the old-copies pass (`oldCopies.catchUp`), the missing-layout heal
+(`layoutHeal.relayMissingLayouts`) and the trash's daily erase (`trash.emptyDue`). Each would otherwise move, lay out
+or erase on rows the object has since changed: a note restored in the object can still look trashed in the copy. The
+id-copy cron (`noteIds.keepCurrent`) already skips a workspace on its object. With the flag off all four run as
+before. The cost: while the copy is stopped for a workspace, its trash is not emptied after 30 days until the object
+names what is due itself, so that has to land before the flag goes on for everyone. The tests are in
+`relayMissingLayouts.test.ts`, `trash/emptying.test.ts`, `oldCopies/oldCopies.test.ts` and
+`nodes/archiveMirror.test.ts`.

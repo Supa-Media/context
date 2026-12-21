@@ -43,6 +43,7 @@ import {
   type StampFolder,
 } from "./lib/trash/bin";
 import { nodeAt, removalPage } from "./lib/nodes/paths";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
 /** Things one Trash page lists: soonest erased first, and `more` past it. */
 export const LIST_MAX = 200;
@@ -144,6 +145,10 @@ export const emptyDue = internalMutation({
     for (const copies of page.page) {
       if (copies.keyedAt === undefined) continue;
       if (!(await owesErasing(ctx, copies.workspaceId, now))) continue;
+      // Off Convex (SUPA-93): what is due is read from Convex's copy of the tree (`stampFolders`). Once that copy has
+      // stopped for a workspace on its object, a folder restored there may still look trashed here, and one trashed
+      // since is not seen. Nothing is erased on that word: the erasure waits until the object says what is due.
+      if (await copyStale(ctx, copies.workspaceId)) continue;
       await ctx.scheduler.runAfter(0, internal.functions.trashEmptying.eraseWorkspace, { workspaceId: copies.workspaceId });
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.functions.trash.emptyDue, { cursor: page.continueCursor });
