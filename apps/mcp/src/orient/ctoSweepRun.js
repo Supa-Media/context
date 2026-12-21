@@ -148,11 +148,14 @@ export async function scheduledCtoSweep(env, deps = {}) {
       },
       send: async (mail) => {
         const answer = await callTool({ name: "write", arguments: { action: "mail", path: "inbox/mail/direct", args: { to: mail.to, kind: "ask", topic: mail.topic, text: mail.text, position: seat.seat } } }, store, session);
-        if (answer?.isError === true) throw new Error("not_sent");
+        // The refusal's own words (a tool error names a rule, never a note's content) so a failing send says why.
+        if (answer?.isError === true) throw new Error(textOf(answer).slice(0, 160) || "not_sent");
         ledger[mail.key] = now;
       },
     };
-    await bind(store, { bot: seat.bot, name: card.name }).catch(() => null);
+    // Bound as the bot whose grant this is: the holder once the seat moved. Binding the configured bot instead made
+    // every send go out as a bot that no longer holds the seat, and position mail refused all of them (Dec 20-21).
+    await bind(store, { bot: where.bot, name: card.name }).catch(() => null);
     result = await runCtoSweep({ env, readers, now, log });
     if (result.sent > 0 && ledgerPath) await callTool({ name: "write", arguments: { path: ledgerPath, content: ledgerNote(ledger, now) } }, store, session).catch(() => null);
   } catch (error) {
