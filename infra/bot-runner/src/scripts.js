@@ -118,10 +118,11 @@ export function leftoverCommand() {
 }
 
 /**
- * Gets the run ready, in the background before the bot starts: each repository cloned shallow into
+ * Gets the run ready, in the background while the bot starts (Dev, 2026-12-21: a chat reply waited ~60s on pulls and
+ * setup it didn't need): each repository cloned shallow into
  * `~/work/<repo>` (or, where a kept workspace already has it, fast-forwarded), then the setup script, as the bot, with
  * its output in `/tmp/botrun/setup.log` and at most `SETUP_SECONDS`. What failed is written to `/tmp/botrun/prepare` for the
- * run's last error; the bot starts either way. GitHub's own sign-in, where there is one, is added by an intercept, so
+ * run's last error, and that file's existence tells the bot preparation is done (`PREPARE_WAIT` in `prompts.js`). GitHub's own sign-in, where there is one, is added by an intercept, so
  * no token is in a URL.
  */
 const PREPARE = [
@@ -233,7 +234,11 @@ export function runCommand(harness = "claude-code") {
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/botrun/work start) || status=failed; fi',
     '  if [ "$status" = pending ]; then',
     `  touch ${RUN_DIR}/preparing`,
-    PREPARE.split("\n").map((line) => `  ${line}`).join("\n"),
+    // Preparation runs beside the bot, which starts now and waits for it only before work that needs the repos.
+    "  (",
+    PREPARE.split("\n").map((line) => `    ${line}`).join("\n"),
+    "  ) &",
+    "  prep=$!",
     // Resolve the setup user's bin before Antigravity changes HOME. Keep image tools first.
     `  mkdir -p ${RUN_DIR}/bin`,
     `  cat > ${RUN_DIR}/bin/box-ui <<'BOX_UI'`,
@@ -243,8 +248,11 @@ export function runCommand(harness = "claude-code") {
     `  export PATH="$PATH:${RUN_DIR}/bin:$HOME/.local/bin"`,
     // A failed browser must be visible to the bot without stopping unrelated work.
     `  timeout 15 ${RUN_DIR}/bin/box-ui check >/dev/null 2>&1 || printf '\\nBrowser preflight failed. Retry box-ui check before UI work.\\n' >> ${RUN_DIR}/prompt.txt`,
+    `  touch ${RUN_DIR}/launched`,
     harnessOf(harness).command(RUN_SECONDS),
     "  code=$?",
+    // Its outcome is the run's, so the run doesn't end before it does (each step has its own timeout).
+    '  wait "$prep" 2>/dev/null',
     `  if [ ! -s ${RUN_DIR}/model-exit ]; then echo $code > ${RUN_DIR}/model-exit; fi`,
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
     '    timeout -k 3 105 /tmp/botrun/work end >/dev/null || {',
@@ -309,7 +317,7 @@ export function sweepCommand(harness) {
 /** Preserve the exit-only interface for callers that do not observe progress. */
 export function pollCommand(progress = false) {
   const pending = progress
-    ? `if [ -s ${RUN_DIR}/prepare ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
+    ? `if [ -s ${RUN_DIR}/prepare ] || [ -e ${RUN_DIR}/launched ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
     'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 16384 /tmp/botrun/helper-stats.json; fi',
