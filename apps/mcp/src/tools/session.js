@@ -735,7 +735,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority"].includes(params?.name) ? { ...options, session: target } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
-  if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore);
+  if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
   let result;
   try {
     result = await answeringNoteCap(() =>
