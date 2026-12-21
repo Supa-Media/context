@@ -49,9 +49,12 @@ import { columnDropFor } from "./projects/dropPlans";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
-import { useDerivedProjectItems } from "./projects/useDerivedProjectItems";
+import { useDerivedProjectItemsState } from "./projects/useDerivedProjectItems";
 import { projectListItems } from "./projects/projectIds";
-import { useOutsideProjects } from "./projects/useOutsideProjects";
+import { useOutsideProjectsState } from "./projects/useOutsideProjects";
+import { useDetailsHold } from "./projects/detailsHold";
+import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
+import { INSTANT_PAGES_FLAG } from "../prefetchWorkspaceViews";
 import { useSheetIndex } from "./projects/sheetPrs";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
@@ -242,7 +245,8 @@ export function FolderPage({
   );
   // The id is what makes a project: the Projects List's rows are the folder's id'd projects and those kept anywhere else.
   const projectsList = redesign && projectsRoot !== "" && folder === projectsRoot;
-  const outsideProjects = useOutsideProjects(host?.source, projectsList);
+  const outside = useOutsideProjectsState(host?.source, projectsList);
+  const outsideProjects = outside.notes;
   // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
   // While the folder listing is still on its way, draw from the notes already loaded (e.g. from preload or mirror)
@@ -260,7 +264,11 @@ export function FolderPage({
         : listed.items,
     [projectsList, folder, listed.items, outsideProjects],
   );
-  const items = useDerivedProjectItems(rawItems, isProjectsFolder(folder) ? host?.source : undefined);
+  const derived = useDerivedProjectItemsState(rawItems, isProjectsFolder(folder) ? host?.source : undefined);
+  const items = derived.items;
+  // Instant pages A4 (SUPA-272): hold until each row's lifecycle and the outside projects are in, so rows land once.
+  const instantPages = useFlagOrDefaultWhereConnected(INSTANT_PAGES_FLAG);
+  const holdingDetails = useDetailsHold(folder, instantPages, derived.known && outside.known);
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);
@@ -468,7 +476,7 @@ export function FolderPage({
   const ranked = drawsRedesign && tracks && view === "list";
   // Until the notes can say which group each item is in (and which rows hold a project id on the ranked Projects List),
   // hold the place rather than drawing an empty "0 active / P0 · 0" list or cards under No status.
-  const waiting = (boardLike || ranked) && !loaded.settled;
+  const waiting = (boardLike || ranked) && (!loaded.settled || holdingDetails);
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
