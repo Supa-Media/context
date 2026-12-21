@@ -27,6 +27,8 @@ import { dayLabels } from "../tex/chat/appChatDays";
 import type { AppChatRow } from "../tex/chat/appChatGateway";
 import { TexChatComposer, type ReplyTarget } from "../tex/chat/TexChatComposer";
 import { TexChatRow } from "../tex/chat/TexChatRow";
+import type { HelperStep } from "../console/files/folderPage/areas/botHelpers";
+import { HelperProgress } from "./HelperProgress";
 import { deliveryOf, deliveryWords, emptyWords, headerWords, lastMine, slowWake, type BotChatEntry, type BotReach } from "./botChatModel";
 
 /** Rows from the same side within this long share one time under them (as the Tex chat). */
@@ -56,6 +58,17 @@ export interface BotChatViewModel {
   readonly error: string | null;
   send(text: string, replyTo: ReplyTarget | null, pictures?: readonly Blob[]): void;
   retry(): void;
+  /**
+   * A helper's thread, not the bot's chat (Dev, 2026-12-21): the header names its task and status, its Progress list
+   * shows under it, a sent line is read at the helper's next check, and an ended helper's box is one quiet line.
+   */
+  readonly helper?: {
+    readonly title: string;
+    readonly status: string;
+    readonly steps: readonly HelperStep[];
+    /** "Done at 11:20 am.", in place of the box once it has ended; null while it works. */
+    readonly ended: string | null;
+  };
 }
 
 export function BotChatView({
@@ -132,6 +145,9 @@ export function BotChatView({
   }, [opened]);
 
   const disabled = reach === "unreachable";
+  const helper = view.helper;
+  const title = helper?.title ?? name;
+  const status = helper?.status ?? headerWords(reach, name);
 
   return (
     <View style={styles.root} testID="bot-chat">
@@ -144,21 +160,22 @@ export function BotChatView({
         <Pressable
           onPress={onOpenPanel}
           accessibilityRole="button"
-          accessibilityLabel={`${name}, ${headerWords(reach, name)}. Open its panel`}
+          accessibilityLabel={`${title}, ${status}. Open ${helper === undefined ? "its" : `${name}'s`} panel`}
           style={styles.who}
           testID="bot-chat-header"
         >
           <View aria-hidden>{face(32)}</View>
           <View style={styles.whoText}>
             <Text variant="tree" numberOfLines={1} style={styles.name}>
-              {name}
+              {title}
             </Text>
             <Text variant="meta" numberOfLines={1} style={styles.muted} aria-live="polite" testID="bot-chat-status">
-              {headerWords(reach, name)}
+              {status}
             </Text>
           </View>
         </Pressable>
       </View>
+      {helper === undefined ? null : <HelperProgress steps={helper.steps} />}
 
       <ScrollView
         ref={log}
@@ -177,7 +194,7 @@ export function BotChatView({
         {entries.length === 0 || disabled ? (
           <View style={styles.empty}>
             <Text variant="foot" style={styles.muted} testID="bot-chat-empty">
-              {view.phase === "idle" && !disabled ? "" : emptyWords(reach, name)}
+              {view.phase === "idle" && !disabled ? "" : helper !== undefined ? `Message ${name}'s helper. It reads your message at its next check.` : emptyWords(reach, name)}
             </Text>
             {disabled && onSetUp !== undefined ? <Button kind="quiet" label="Set it up" onPress={onSetUp} testID="bot-chat-setup" /> : null}
           </View>
@@ -233,8 +250,12 @@ export function BotChatView({
                   below={
                     isNewest && row.who === "me" && delivery !== null && delivery !== "replied" ? (
                       <DeliveryLine
-                        text={deliveryWords(delivery, { at: timeText(row.at), bot: name, checksEvery: view.checksEvery ?? null, slow })}
-                        tone={delivery === "failed" ? "crit" : slow ? "warn" : "dim"}
+                        text={
+                          helper !== undefined && (delivery === "sent" || delivery === "woken")
+                            ? `${timeText(row.at)} · Read at its next check`
+                            : deliveryWords(delivery, { at: timeText(row.at), bot: name, checksEvery: view.checksEvery ?? null, slow })
+                        }
+                        tone={delivery === "failed" ? "crit" : slow && helper === undefined ? "warn" : "dim"}
                         onRetry={delivery === "failed" ? view.retry : undefined}
                       />
                     ) : undefined
@@ -268,6 +289,11 @@ export function BotChatView({
         </Text>
       ) : null}
 
+      {helper?.ended != null ? (
+        <Text variant="foot" style={[styles.muted, styles.ended]} testID="bot-chat-ended">
+          {helper.ended}
+        </Text>
+      ) : (
       <TexChatComposer
         sending={view.pending !== null && !view.pending.failed}
         disabled={disabled}
@@ -280,6 +306,7 @@ export function BotChatView({
         attach={view.canAttach === true}
         picturesOnly
       />
+      )}
 
       {opened !== null ? (
         <Pressable onPress={() => setOpened(null)} accessibilityRole="button" accessibilityLabel="Close picture" style={styles.overlay} testID="bot-chat-picture">
@@ -396,6 +423,7 @@ const makeStyles = (colors: Colors) =>
     },
     dot: { width: 6, height: 6, borderRadius: radii.pill },
     error: { color: colors.critText, paddingHorizontal: space.x4 },
+    ended: { textAlign: "center", paddingHorizontal: space.x4, paddingVertical: space.x4 },
     // A picture full size over the chat, as the Tex chat opens one.
     overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 10, alignItems: "center", justifyContent: "center", padding: space.x4, backgroundColor: colors.scrim },
     full: { width: "100%", height: "100%" },

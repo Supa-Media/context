@@ -104,7 +104,7 @@ describe("a bot's helpers, read from their notes", () => {
 });
 
 describe("the Bots page and the bot's panel", () => {
-  test("the row says how many are working; the panel lists them with progress, and folds the ended", async () => {
+  test("the row says how many are working; the panel keeps them behind one line, and folds the ended", async () => {
     jest.useFakeTimers({ now: NOW, doNotFake: ["setTimeout", "setInterval", "queueMicrotask", "nextTick", "setImmediate", "clearTimeout", "clearInterval"] });
     try {
       windowOf(1440);
@@ -116,10 +116,12 @@ describe("the Bots page and the bot's panel", () => {
       expect(strip(one("areas-bots-view").textContent)).not.toContain("Claude");
       await press(one("areas-bot-Grok Bot"));
       await settle();
+      // One quiet line, closed until pressed (Dev, 2026-12-21: helpers are "more on an optional thing").
+      expect(strip(one("bot-panel-helpers").textContent)).toBe("1 helper working, 1 waiting · Helpers");
+      await press(one("bot-panel-helpers-toggle"));
       const section = strip(one("bot-panel-helpers").textContent);
-      expect(section).toContain("Grok Bot");
-      expect(section).toContain("Fix the reading-list search miss");
-      expect(section).toContain("Working · 14 min · Opened PR #3744, CI running");
+      expect(section).toContain("Fix the reading-list search miss · Working · 14 min");
+      expect(section).toContain("Check the calendar sync · Waiting on an answer · 3 min");
       expect(section).toContain("1 done earlier today");
       expect(section).not.toContain("Tidy the scorecard");
       expect(section).not.toMatch(/(^|[^a-z])Claude/);

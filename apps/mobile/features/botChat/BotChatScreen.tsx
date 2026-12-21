@@ -4,6 +4,7 @@
  * same slot the bot panel uses (chat-ui-spec section 1). Its header opens the bot panel.
  */
 
+import { useState } from "react";
 import { useMailIO } from "../console/mailPage/useMailIO";
 import { OwnerFace, type Face } from "../console/files/folderPage/Glyphs";
 import type { Bot } from "../console/files/folderPage/areas/bots";
@@ -11,6 +12,7 @@ import { BotLookupsScope, cardPresence, unreachable, useBotHealth, type BotLooku
 import { useBotRun } from "../console/files/folderPage/areas/useBotRun";
 import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
 import { helperOfBot, helperParts } from "../console/faces/helperName";
+import { endedWords, isLive, progressOf, statusWords, type Helper, type HelperStep } from "../console/files/folderPage/areas/botHelpers";
 import { BotChatView } from "./BotChatView";
 import { reachOf } from "./botChatModel";
 import { useBotChat, type ChatNoteIO, type ChatPictureIO } from "./useBotChat";
@@ -36,6 +38,11 @@ export interface BotChatScreenProps {
   readonly storePicture?: (picture: { bytes: ArrayBuffer; contentType: string }) => Promise<{ leaf: string } | { error: string }>;
   /** A picture a note embeds, read through that note (`readNoteImage`), as a URL to draw. */
   readonly readPicture?: (notePath: string, leaf: string) => Promise<string | null>;
+  /**
+   * One of the bot's helpers, whose thread this is in place of the reader's chat with the bot (Dev, 2026-12-21): `path`
+   * is then the helper's own note, and a line goes straight into it, addressed to the helper.
+   */
+  readonly helper?: Helper;
 }
 
 /** How often the open chat reads its bot's runner status. */
@@ -51,7 +58,10 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
   const runner = useBotRun(managed && bot.mine ? run : undefined, bot.slug, CHAT_STATUS_MS);
   const status = runner.status?.on === true ? runner.status.run : null;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
-  const reach = reachOf({ managed, runState: status?.state ?? null, via: health?.via ?? null, unreachable: !managed && unreachable(health) });
+  const helper = props.helper;
+  // A helper reads its note's mail at its next check, whatever its bot's runner is doing.
+  const reach = helper !== undefined ? "online" : reachOf({ managed, runState: status?.state ?? null, via: health?.via ?? null, unreachable: !managed && unreachable(health) });
+  const [steps, setSteps] = useState<readonly HelperStep[]>([]);
   const view = useBotChat({
     slug: bot.slug,
     name: bot.shown,
@@ -66,10 +76,17 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
     io: { read: io.read, write: io.write, create },
     run,
     ...(pictures === undefined ? {} : { pictures }),
+    ...(helper === undefined
+      ? {}
+      : { direct: { to: helper.mail ?? bot.slug }, onText: (text: string) => setSteps((was) => (sameSteps(was, progressOf(text)) ? was : progressOf(text))) }),
   });
+  const shown =
+    helper === undefined
+      ? view
+      : { ...view, helper: { title: helper.task, status: `${bot.shown} · ${statusWords(helper, Date.now())}`, steps, ended: isLive(helper) ? null : endedWords(helper) } };
   return (
     <BotChatView
-      view={view}
+      view={shown}
       face={(size) => <OwnerFace face={face} size={size} />}
       onOpenPanel={props.onOpenPanel}
       {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
@@ -78,6 +95,9 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
     />
   );
 }
+
+const sameSteps = (a: readonly HelperStep[], b: readonly HelperStep[]) =>
+  a.length === b.length && a.every((step, index) => step.text === b[index]!.text && step.done === b[index]!.done);
 
 function LiveChat(props: BotChatScreenProps & { workspaceId: string }) {
   const io = useMailIO(props.workspaceId);
@@ -92,12 +112,12 @@ function LiveChat(props: BotChatScreenProps & { workspaceId: string }) {
 
 export function BotChatScreen({ lookups, ...props }: BotChatScreenProps) {
   const fallback = props.run.mail;
-  // Keyed by the bot, so nothing one chat holds (a pending line, a reply) shows in another's.
+  // Keyed by the note (the bot's chat, or one helper's thread), so nothing one chat holds (a pending line, a reply) shows in another's.
   const body =
     props.workspaceId !== undefined && props.workspaceId !== "" ? (
-      <LiveChat key={props.bot.slug} {...props} workspaceId={props.workspaceId} />
+      <LiveChat key={props.path} {...props} workspaceId={props.workspaceId} />
     ) : fallback !== undefined ? (
-      <Chat key={props.bot.slug} {...props} io={{ read: fallback.read, write: fallback.write }} />
+      <Chat key={props.path} {...props} io={{ read: fallback.read, write: fallback.write }} />
     ) : null;
   return <BotLookupsScope lookups={lookups}>{body}</BotLookupsScope>;
 }

@@ -2,7 +2,9 @@
  * `/e2e-fixture?screen=bot-chat&state=<state>`: a person's chat with a bot (SUPA-267), drawn by the product's own
  * `BotChatView` on invented data with no network, one state per URL, for the UX review renders (chat-ui-spec
  * section 8). States: `chat` (incoming and outgoing groups, a day label, a system line), `sent`, `woken`, `working`,
- * `replied`, `offline`, `limit`, `checkin`, `slow`, `sending`, `failed`, `empty`, `unreachable`.
+ * `replied`, `offline`, `limit`, `checkin`, `slow`, `sending`, `failed`, `empty`, `unreachable`; and a helper's thread
+ * (Dev, 2026-12-21), the same chat over the helper's own note: `helper` (working, its progress, a sent line) and
+ * `helper-ended` (no box).
  *
  * At 390 it is the phone's full-screen chat with a back chevron; from 768 it is the right panel's width beside a plain
  * page, as the Bots page draws it on web. The chat list is the Bots page itself: `screen=bots-page&chats=seed`.
@@ -36,7 +38,41 @@ const HISTORY = [
 const SENT = `- ${at(1)} @ada to helper [ask]: Please ship the release notes when the checks are green.`;
 const REPLY = `- ${at(0.5)} helper (Claude) to everyone [re ${at(1)}]: Will do. Checks finish in about four minutes.`;
 
+const HELPER_LINES = [
+  `- ${at(30)} claude-via-helper-a3f1 (Claude) to helper: Pulled the invoices. Two tiers look under-priced for teams over 20 seats.`,
+  `- ${at(3)} @ada to claude-via-helper-a3f1 [ask]: Good. Keep the seat math, and skip the enterprise tier for now.`,
+];
+const STEPS = [
+  { text: "Read the last two quarters of invoices", done: true },
+  { text: "Pull the competitor price pages", done: true },
+  { text: "Compare seat and usage tiers", done: true },
+  { text: "Draft the three options", done: false },
+  { text: "Note open questions", done: false },
+];
+
+function helperView(ended: boolean): BotChatViewModel {
+  const lines = ended ? [...HELPER_LINES, `- ${at(1)} claude-via-helper-a3f1 (Claude) to helper: Done. The three options are in the pricing note.`] : HELPER_LINES;
+  return {
+    name: "Helper",
+    reach: "online",
+    phase: "listed",
+    entries: chatEntriesOf(note(lines), "@ada", ["helper"], (from) => from.startsWith("claude-via-helper")),
+    pending: null,
+    woke: false,
+    error: null,
+    send: () => {},
+    retry: () => {},
+    helper: {
+      title: "Draft pricing notes for Q1",
+      status: ended ? "Helper · Done 5:06 am" : "Helper · Working · 12 min",
+      steps: ended ? STEPS.map((step) => ({ ...step, done: true })) : STEPS,
+      ended: ended ? "Done at 5:06 am." : null,
+    },
+  };
+}
+
 function viewFor(state: string): BotChatViewModel {
+  if (state === "helper" || state === "helper-ended") return helperView(state === "helper-ended");
   const lines = state === "empty" || state === "unreachable" ? [] : state === "replied" || state === "chat" ? [...HISTORY, SENT, REPLY] : [...HISTORY, SENT];
   const reach: BotReach =
     state === "working" ? "working" : state === "offline" ? "offline" : state === "limit" ? "limit" : state === "checkin" ? "checkin" : state === "unreachable" ? "unreachable" : "online";

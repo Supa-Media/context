@@ -54,14 +54,22 @@ Claude by way of grok".
   Code or any agent only as a helper, because a bot's app treats an order in a
   tool's answer as a prompt injection.
 
-- **The app shows them where the bot is.** The bot's panel has a Helpers
-  section under its health: each live helper with its task, status, time and
-  last progress line, the ended ones folded into one line. The Bots page row
-  says "2 helpers working". Agent Mail and the panel's Mail tab name its lines
-  by its bot, "Grok Bot", with the bot's own face (2026-12-05).
-  A helper whose time ran out without ending reads stopped from its `ends:`.
-  All of it is read from the helper's note; there is no store of its own.
-
+- **The app shows them where the bot is, tucked away** (Dev, 2026-12-21: "humans should barely ever need to
+  interact with helpers and even bots, this is more on an optional thing"). The bot's panel has one quiet line,
+  "2 helpers working · Helpers", closed until pressed; open, each helper is one muted line, its task and status,
+  the ended folded under the live. A helper whose time ran out without ending reads stopped from its `ends:`. The
+  Bots page row says "2 helpers working". Agent Mail and the panel's Mail tab name its lines by its bot, "Grok
+  Bot", with the bot's own face (2026-12-05). All of it is read from the helper's note; there is no store of its
+  own.
+- **Each helper has a thread a person can write in** (Dev, 2026-12-21: "being able to message helpers/threads").
+  On the Bots page a helper's line opens its thread: the bot chat drawn over the helper's own note, its task and
+  status in the header, its Progress list as one "Progress 3 of 5" line under it, and the box "Message Grok Bot".
+  A line sent there goes straight into the helper's note, an `ask` addressed to its mail name (`mail:` in its
+  front matter) and signed with the reader's `@handle`, with no chat ticket: the ticket is for the reader's own
+  note with the bot. Like any line in `bots/<bot>/helpers/`, it wakes the bot, and the brief tells the helper to
+  read its note's mail between steps; the delivery line says "Read at its next check". An ended helper's thread
+  has no box, only "Done at 11:20 am." Where the panel opens outside the Bots page (an area, the bot's own folder
+  page), a helper opens in Agent Mail, the same note's mail.
 **What a simplification would cost.** Letting the helper use the bot's own
 connection makes it the bot: its work signs as the bot and nobody can tell the
 bot from its helper. Handing the token back in the tool's answer puts a live
@@ -73,4 +81,5 @@ route, the session field, the setup prompt) and
 `apps/convex/__tests__/botHelpers.test.ts` (start, one-time claim, revocation
 with the parent, who may end it, expiry), and
 `apps/mobile/__tests__/botHelpersView.test.ts` (the panel, the Bots row, the
-name read back from a mail name).
+name read back from a mail name) and `apps/mobile/__tests__/botHelperThread.test.ts` (the closed line, a helper's
+thread, a line sent straight to the helper with no ticket, an ended helper's thread with no box).

@@ -82,11 +82,13 @@ export interface BotPanelProps {
   back?: string;
   /** Opens one of its person's environments in the Bots page's editor (null for a new one). */
   editEnvironment?: (name: string | null) => void;
+  /** Opens a helper's thread, its chat, from the Helpers line (the Bots page); absent, it opens in Agent Mail. */
+  openHelper?: (path: string) => void;
 }
 
 type Tab = "activity" | "mail" | "seats" | "setup";
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const linkedCodex = useLinkedCodex();
@@ -355,8 +357,8 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             </Pressable>
           )}
           {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
-          {/* What it has working for it now; absent for a bot that has never had a helper. */}
-          <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />
+          {/* What it has working for it now, one quiet line; absent for a bot that has never had a helper. */}
+          <BotHelpers helpers={helpers} now={Date.now()} open={openHelper ?? openMail} />
           {activity.length === 0 ? (
             <Text variant="treeMeta" style={styles.muted}>Nothing yet.</Text>
           ) : (
