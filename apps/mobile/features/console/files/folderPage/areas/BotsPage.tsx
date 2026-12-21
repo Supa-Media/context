@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
@@ -54,6 +54,7 @@ import { BotChatScreen, type BotChatScreenProps } from "../../../../botChat/BotC
 import { botMailNote } from "./bots";
 import { useChatLasts } from "../../../../botChat/useChatLasts";
 import { chatListOrder, lastLineWords, listTime, type ChatListItem } from "../../../../botChat/botChatModel";
+import { PushedPage } from "../../../../design/components/PushedPage";
 
 export interface BotsPageProps {
   root: string;
@@ -89,6 +90,10 @@ export interface BotsPageProps {
   routineState?: RoutineStateNow;
   /** The reader's delegate seat (`DelegateBar.tsx`); absent where the gateway can't be asked. */
   seat?: SeatIO;
+  /** Keeps a picture in the workspace, for a picture sent in a bot's chat; absent where the reader may not write. */
+  storePicture?: BotChatScreenProps["storePicture"];
+  /** A picture a note embeds, read through that note, for the pictures in a bot's chat. */
+  readPicture?: BotChatScreenProps["readPicture"];
 }
 
 /** The mail notes the page reads in full: the open bot's own, none while only the list shows. */
@@ -119,7 +124,8 @@ export function useThreads(paths: readonly string[], read: BotsPageProps["read"]
 }
 
 export function BotsPage(props: BotsPageProps) {
-  const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace } = props;
+  const { hooks, routineState = null, seat, run, only, root, notes, compact, canEdit, me, faceOf, label, read, create, chooseMany, open, onPanel, people, addBot, workspaceId, workspace, storePicture, readPicture } = props;
+  const { width: windowWidth } = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
   // A bot with a saved webhook is reached by it, whatever its card says (`bots.ts` `withHooks`); every bot's health, for
   // everyone who can see the page (Dev, 2026-11-27: "see the health of each bot at a glance, even if I dont own the bot").
@@ -145,8 +151,11 @@ export function BotsPage(props: BotsPageProps) {
       setEnvOpen(null);
       setSelectedBot(null);
     }
+    setFromChat(null);
     setChatting(slug);
   };
+  // On a phone, a bot's settings opened from its chat's header go back to that chat, not to the list.
+  const [fromChat, setFromChat] = useState<string | null>(null);
   const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
   const environments = useMemo(() => environmentsIn(envFolder, notes), [envFolder, notes]);
@@ -225,8 +234,9 @@ export function BotsPage(props: BotsPageProps) {
           onCreated: (draft, done) => rememberAdd(root, { draft, done }),
           onAgain: () => rememberAdd(root, { draft: null, done: null }),
         };
-  // On a phone a panel is the page, with Back to the list (the bot runner mocks, fix 6).
-  const back = onPanel === undefined && listOnly === undefined ? "Bots" : undefined;
+  // On a phone a panel is a page of its own, with Back to the list (the bot runner mocks, fix 6), or to the chat it was
+  // opened from.
+  const back = onPanel === undefined && listOnly === undefined ? (fromChat !== null && fromChat === selected ? "Chat" : "Bots") : undefined;
   const envNotes: EnvironmentNotes = {
     read: async (path) => (read === undefined ? null : await read(path).then((found) => (found === null || found.encrypted ? null : { text: found.text })).catch(() => null)),
     write: async (path, text, etag) => {
@@ -247,7 +257,12 @@ export function BotsPage(props: BotsPageProps) {
       bot: chatBot, me, path, exists: notes.some((note) => note.path === path), run, create, face: faceOf(chatBot.ownerLine),
       ...(workspaceId === undefined ? {} : { workspaceId }), ...(lookups === undefined ? {} : { lookups }),
       ...(onPanel === undefined ? { onBack: () => setChatting(null) } : {}),
-      onOpenPanel: () => setSelected(slug),
+      onOpenPanel: () => {
+        setSelected(slug);
+        if (onPanel === undefined) setFromChat(slug);
+      },
+      ...(storePicture === undefined || !canEdit ? {} : { storePicture }),
+      ...(readPicture === undefined ? {} : { readPicture }),
     };
   }
   const panel =
@@ -259,7 +274,7 @@ export function BotsPage(props: BotsPageProps) {
       ? { chat: chatProps }
       : bot === undefined
       ? null
-      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(back === undefined ? {} : { back }), onClose: () => (listOnly === undefined ? setSelected(null) : open(botsFolder(root))) };
+      : { bot, root, notes, conversations, threads, canEdit, ...(me === undefined ? {} : { me }), faceOf, label, ...(create === undefined ? {} : { create }), ...(workspaceId === undefined ? {} : { workspaceId }), ...(workspace === undefined ? {} : { workspace }), ...(lookups === undefined ? {} : { lookups }), chooseMany, open, ...(run === undefined ? {} : { run, editEnvironment }), ...(back === undefined ? {} : { back }), onClose: () => (listOnly !== undefined ? open(botsFolder(root)) : fromChat !== null && fromChat === selected ? openChat(fromChat) : setSelected(null)) };
   useEffect(() => slot.set(panel));
   const panelOpen = (bot !== undefined || addProps !== null || envProps !== null || chatProps !== null) && onPanel !== undefined && listOnly === undefined;
   useEffect(() => {
@@ -267,14 +282,34 @@ export function BotsPage(props: BotsPageProps) {
   }, [onPanel, panelOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
 
-  if (envProps !== null) {
-    if (onPanel === undefined) return <AnyEnvironmentPanel {...envProps} width={inPlace} />;
-  } else if (panel !== null && "add" in panel) {
-    if (onPanel === undefined) return <AddBotPanel {...(addProps as Omit<AddBotPanelProps, "width">)} width={inPlace} />;
-  } else if (panel !== null && "chat" in panel) {
-    // On a phone the chat is the page, pushed with its back chevron (chat-ui-spec section 1).
-    if (onPanel === undefined && chatProps !== null) return <View style={styles.chatPage}><BotChatScreen {...chatProps} /></View>;
-  } else if (panel !== null && !("env" in panel) && (onPanel === undefined || listOnly !== undefined)) return <AnyBotPanel {...panel} width={inPlace} />;
+  // A bot's own folder page (`bots/<owner>/<bot>/`) is that bot's panel, drawn as the page.
+  if (listOnly !== undefined && panel !== null && !("env" in panel) && !("add" in panel) && !("chat" in panel)) return <AnyBotPanel {...panel} width={inPlace} />;
+  // On a phone each panel is a full page pushed over the list (`PushedPage.tsx`): the chat with its back chevron
+  // (chat-ui-spec section 1), and a bot's settings, Add a bot and an environment with their "‹ Bots".
+  const phoneWidth = Math.min(560, Math.max(280, windowWidth - 2 * space.x4));
+  const phonePanel = (body: React.ReactNode) => (
+    <ScrollView style={styles.phoneScroll} contentContainerStyle={styles.phoneBody} keyboardShouldPersistTaps="handled">
+      {body}
+    </ScrollView>
+  );
+  const phonePage =
+    onPanel !== undefined || listOnly !== undefined || panel === null ? null : envProps !== null ? (
+      <PushedPage onBack={envProps.onClose} testID="bots-phone-page">
+        {phonePanel(<AnyEnvironmentPanel {...envProps} width={phoneWidth} />)}
+      </PushedPage>
+    ) : addProps !== null ? (
+      <PushedPage onBack={addProps.onClose} testID="bots-phone-page">
+        {phonePanel(<AddBotPanel {...addProps} width={phoneWidth} />)}
+      </PushedPage>
+    ) : chatProps !== null ? (
+      <PushedPage onBack={chatProps.onBack ?? (() => setChatting(null))} testID="bots-phone-page">
+        <BotChatScreen {...chatProps} />
+      </PushedPage>
+    ) : bot !== undefined && "bot" in panel ? (
+      <PushedPage onBack={panel.onClose} testID="bots-phone-page">
+        {phonePanel(<AnyBotPanel {...panel} width={phoneWidth} />)}
+      </PushedPage>
+    ) : null;
   if (listOnly !== undefined) {
     return (
       <Text variant="treeMeta" style={styles.muted} testID="bot-page-missing">
@@ -294,6 +329,7 @@ export function BotsPage(props: BotsPageProps) {
   return (
     <BotLookupsScope lookups={lookups}>
     <View style={styles.page} testID="areas-bots-view">
+      {phonePage}
       {/* The reader's own seat, above the list (placement A, SUPA-194); drawn only while the seat is on for them. The
           gateway knows who is reading, so the bar never waits on the owner search that names the "Yours" group. */}
       {seat === undefined ? null : <DelegateBar io={seat} faceOf={faceOf} compact={compact} />}
@@ -311,7 +347,7 @@ export function BotsPage(props: BotsPageProps) {
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting)} onPress={() => { setAddPanel(false); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
         </View>
       ))}
@@ -451,5 +487,6 @@ const makeStyles = (colors: Colors) =>
     addRow: { minHeight: 40, marginTop: space.x1 },
     addWord: { color: colors.noteLink },
     needs: { color: colors.text2, marginTop: 2 },
-    chatPage: { flex: 1, minHeight: 480 },
+    phoneScroll: { flex: 1 },
+    phoneBody: { paddingHorizontal: space.x4, paddingVertical: space.x2, alignItems: "center" },
   });

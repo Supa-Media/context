@@ -437,6 +437,8 @@ export function AreasView(props: AreasViewProps) {
           routineState={routineState}
           {...(host?.seat === undefined ? {} : { seat: host.seat })}
           {...(host?.botRun === undefined ? {} : { run: host.botRun })}
+          {...(canEdit && host?.source.storePicture !== undefined ? { storePicture: host.source.storePicture } : {})}
+          {...(host?.source.readPicture === undefined ? {} : { readPicture: host.source.readPicture })}
         />
       ) : view === "chart" ? (
         <AreasChart

@@ -20,6 +20,7 @@ You need,Use,Look (Sayo's picks marked),Never
 "A tag",SketchBox look tape,,A pill for a tag
 "Actions on a thing",Menu (MenuRow),"Sayo: opens from the button you pressed, on desktop and on a phone",A sheet from the bottom for a menu; a custom dropdown
 "A question or a form over the page",Dialog,"Desktop: a 460 card, corner 16. Phone: open call 9","A raw Modal; a full screen for a short question on desktop"
+"A side panel on a phone (a bot's chat, its settings)",PushedPage,"Phone only: a full page over the page, no bar of its own (what it holds carries its one Back); the browser's Back and the keyboard handled (Dev, 2026-12-20)","Drawing the panel inside the page's column, under its header and behind its bottom bar"
 "Something that just happened, with Undo",Undo line,"Sayo: a quiet line of words with Undo as an underlined word, 8 seconds, no floating box",An alert dialog for a success; a floating card
 "A group of facts",Card + Row + Grow,"Hairline, corner 10, padding 17 × 18",A shadowed card; a card inside a card
 "A row you press",PressRow,Full row is the target,Nested buttons inside a row

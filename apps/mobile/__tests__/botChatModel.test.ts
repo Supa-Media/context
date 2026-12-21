@@ -13,9 +13,11 @@ import {
   deliveryWords,
   emptyWords,
   lastLineWords,
+  picturesOf,
   reachOf,
   slowWake,
   withChatLine,
+  withPicturesText,
   type BotChatEntry,
 } from "../features/botChat/botChatModel";
 
@@ -142,5 +144,34 @@ describe("reachOf", () => {
     expect(reachOf({ ...base, managed: false, via: "webhook" })).toBe("online");
     expect(reachOf({ ...base, managed: false, via: "check" })).toBe("checkin");
     expect(reachOf({ ...base, managed: false, via: null, unreachable: true })).toBe("unreachable");
+  });
+});
+
+describe("pictures in a chat line (Dev, 2026-12-20: \"make sure i can add images as well\")", () => {
+  const leaf = "paste-0123456789abcdef.jpg";
+
+  test("a sent line carries each picture as a note embed after its words, so the note's own image gate covers it", () => {
+    expect(withPicturesText("look at this", [leaf])).toBe(`look at this\n![[${leaf}]]`);
+    expect(withPicturesText("", [leaf, "paste-fedcba9876543210.png"])).toBe(`![[${leaf}]] ![[paste-fedcba9876543210.png]]`);
+    expect(withPicturesText("words only", [])).toBe("words only");
+  });
+
+  test("a line's embeds become the row's pictures and leave its words", () => {
+    expect(picturesOf(`look at this\n![[${leaf}]]`)).toEqual({ text: "look at this", pics: [leaf] });
+    expect(picturesOf(`![[${leaf}|300]]`)).toEqual({ text: "", pics: [leaf] });
+    // A link to a note, or a picture in some other folder, stays words: only a stored picture's leaf is drawn.
+    expect(picturesOf("see ![[plan.md]] and ![[a/b.png]]")).toEqual({ text: "see ![[plan.md]] and ![[a/b.png]]", pics: [] });
+  });
+
+  test("the log draws a picture line as a picture row, from either side", () => {
+    const note = withChatLine(null, { from: "@demo", bot: "helper-bot", botName: "Helper Bot", at: "2026-12-20T06:00:00.000Z", text: withPicturesText("what is this?", [leaf]) });
+    if ("error" in note) throw new Error(note.error);
+    const [entry] = chatEntriesOf(note.text, "@demo", ["helper-bot"]);
+    expect(entry).toMatchObject({ kind: "row", row: { who: "me", kind: "picture", text: "what is this?", pics: [leaf] } });
+  });
+
+  test("the chat list says Picture for a line with no words", () => {
+    expect(lastLineWords({ slug: "helper-bot", name: "Helper Bot", unread: 0, last: { text: `![[${leaf}]]`, at: 1, mine: true } })).toBe("You: Picture");
+    expect(lastLineWords({ slug: "helper-bot", name: "Helper Bot", unread: 0, last: { text: `done\n![[${leaf}]]`, at: 1, mine: false } })).toBe("done");
   });
 });

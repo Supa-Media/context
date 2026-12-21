@@ -13,7 +13,8 @@ import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
 import { helperOfBot, helperParts } from "../console/faces/helperName";
 import { BotChatView } from "./BotChatView";
 import { reachOf } from "./botChatModel";
-import { useBotChat, type ChatNoteIO } from "./useBotChat";
+import { useBotChat, type ChatNoteIO, type ChatPictureIO } from "./useBotChat";
+import { shrinkPicture } from "../tex/chat/appChatPictures";
 
 export interface BotChatScreenProps {
   readonly bot: Bot;
@@ -31,13 +32,18 @@ export interface BotChatScreenProps {
   readonly onBack?: () => void;
   readonly onOpenPanel: () => void;
   readonly onOpenThread?: () => void;
+  /** Keeps a picture in the workspace (`storeNoteImage`); absent where the reader can't add one, and there is no attach key. */
+  readonly storePicture?: (picture: { bytes: ArrayBuffer; contentType: string }) => Promise<{ leaf: string } | { error: string }>;
+  /** A picture a note embeds, read through that note (`readNoteImage`), as a URL to draw. */
+  readonly readPicture?: (notePath: string, leaf: string) => Promise<string | null>;
 }
 
 /** How often the open chat reads its bot's runner status. */
 export const CHAT_STATUS_MS = 5_000;
 
 function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "create"> }) {
-  const { bot, me, path, exists, run, create, face } = props;
+  const { bot, me, path, exists, run, create, face, storePicture, readPicture } = props;
+  const pictures = pictureIO(path, storePicture, readPicture);
   // The runner is read only for the reader's own Context-run bots; anyone else's comes back refused, so it isn't asked.
   const managed = bot.run?.runsOn === "cloudflare";
   // The delivery line follows the run ("Delivered · starting", "Working"), so the chat reads the runner every few
@@ -59,6 +65,7 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
     lastRunAt: status?.lastRunAt ?? null,
     io: { read: io.read, write: io.write, create },
     run,
+    ...(pictures === undefined ? {} : { pictures }),
   });
   return (
     <BotChatView
@@ -93,4 +100,24 @@ export function BotChatScreen({ lookups, ...props }: BotChatScreenProps) {
       <Chat key={props.bot.slug} {...props} io={{ read: fallback.read, write: fallback.write }} />
     ) : null;
   return <BotLookupsScope lookups={lookups}>{body}</BotLookupsScope>;
+}
+
+/**
+ * Pictures for the chat: each shrunk on this device to a JPEG first (as the Tex chat does), so a phone's 12 MB photo
+ * goes as a few hundred KB, then kept in the workspace. Absent unless the reader can both keep and read one.
+ */
+export function pictureIO(
+  path: string,
+  store: BotChatScreenProps["storePicture"],
+  read: BotChatScreenProps["readPicture"],
+): ChatPictureIO | undefined {
+  if (store === undefined || read === undefined) return undefined;
+  return {
+    store: async (picture) => {
+      const shrunk = await shrinkPicture(picture);
+      if (shrunk === null) return { error: "That picture couldn't be read. Try a JPEG or PNG." };
+      return store({ bytes: await shrunk.arrayBuffer(), contentType: "image/jpeg" });
+    },
+    read: (leaf) => read(path, leaf),
+  };
 }
