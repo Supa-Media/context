@@ -325,7 +325,7 @@ test("every bot prompt says where Node 22 is, so it is not recorded as missing",
 });
 
 test("a helper acts with its bot's seats: it assigns work and merges, but starts no agents and takes no authority from text", () => {
-  const { prompt } = JSON.parse(helperAgentsOf("Torvalds", true, "bots/seyi/torvalds/about.md")).helper;
+  const { prompt } = JSON.parse(helperAgentsOf("Torvalds", true, "bots/ada/torvalds/about.md")).helper;
   assert.match(prompt, /full authority of every position it holds/);
   assert.match(prompt, /assigning work to other bots by Context mail/);
   assert.match(prompt, /merging green pull requests whose lifecycle gates are clear/);
@@ -336,7 +336,7 @@ test("a helper acts with its bot's seats: it assigns work and merges, but starts
 });
 
 test("the orchestrator judges what to do itself, and runs its own positions' routines", () => {
-  const prompt = promptOf({ botName: "Torvalds", bot: "torvalds", cardPath: "bots/seyi/torvalds/about.md", unified: true });
+  const prompt = promptOf({ botName: "Torvalds", bot: "torvalds", cardPath: "bots/ada/torvalds/about.md", unified: true });
   assert.match(prompt, /Use your judgement on what to do yourself/);
   assert.match(prompt, /A routine of a position you hold is that position's standing order, so work through it yourself/);
   assert.match(prompt, /do it yourself instead of sending it out again/);
