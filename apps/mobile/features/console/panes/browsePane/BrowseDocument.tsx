@@ -307,6 +307,7 @@ export function BrowseDocument({
       iconOf={files.iconOf}
       opening={holding ? files.selectedPath : null}
       onPreload={(folders) => preloadFronts(folderLists, folders)}
+      onShownNotes={files.prefetchShown}
     />
   );
   // Every note and folder in this workspace, for Home and a folder page's counts: a phone only.
@@ -332,6 +333,7 @@ export function BrowseDocument({
       }
       opening={holding ? files.selectedPath : null}
       onPreload={(folders) => preloadFronts(folderLists, folders)}
+      onShownNotes={files.prefetchShown}
     />
   );
   // A visitor on the homepage has no Inbox: their page is the workspace's own.

@@ -110,6 +110,8 @@ import { aboutNoteOf, listedEntries } from "./tree";
 import { ContactsIndex } from "../communications/ContactsIndex";
 import { contactsIndex } from "../communications/contactPages";
 import type { FileEntry, FolderListing } from "./types";
+import { useShownNotes } from "./noteIntent";
+import { useReadShownAhead } from "../home/readShownAhead";
 
 /**
  * The folder listing's menu wiring.
@@ -297,6 +299,8 @@ export function FolderView({
     parent: listing?.path ?? "",
     aboutDrawn: true,
   });
+  // The notes this page lists, the first few read ahead of a tap (`home/readShownAhead.ts`).
+  useReadShownAhead(rows.flatMap((row) => (row.kind === "file" ? [row.path] : [])), useShownNotes());
   // The contacts folder: its letter folders as an A–Z index, everything else
   // as rows (`communications/ContactsIndex.tsx`). `null` for every other folder.
   const contacts = contactsIndex(entry.path, rows);

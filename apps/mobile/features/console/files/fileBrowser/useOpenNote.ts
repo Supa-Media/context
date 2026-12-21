@@ -27,7 +27,7 @@ import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
 import type { RestoredDraft } from "../editor";
 import { INSTANT_OPEN_MS } from "./timing";
-import { createNotePrefetch, type NotePrefetch } from "./notePrefetch";
+import { useReadAhead, type NoteRead } from "./useReadAhead";
 import { createLedgerReads, type LedgerReads } from "./saveLedger";
 import { leaveBlankNewNote } from "./unsentNotes";
 import type { BrowserStateValues } from "./useBrowserState";
@@ -36,7 +36,7 @@ import type { ListingsValues } from "./useListings";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 type OpenNoteDeps =
-  & Pick<FileActionsValues, "readNote" | "workspaceId" | "workspaceGenerationRef">
+  & Pick<FileActionsValues, "readNote" | "readNotesAction" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
     | "pendingMoveTo"
@@ -60,12 +60,10 @@ type OpenNoteDeps =
   & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef">
   & Pick<ListingsValues, "ensureListing" | "refresh" | "reportRefreshFailure">;
 
-/** What one `readNote` answers. */
-type NoteRead = Awaited<ReturnType<FileActionsValues["readNote"]>>;
 
 export function useOpenNote(deps: OpenNoteDeps) {
   const {
-    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, refresh,
+    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setNotFound,
     settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, renamingRef, unsentCreates,
     saveLedger,
@@ -81,19 +79,16 @@ export function useOpenNote(deps: OpenNoteDeps) {
     leaveBlankNewNote(editorRef.current, next, unsentCreates.current, offlineRef.current);
 
   /*
-    Reads asked for before the press (`notePrefetch.ts`), keyed by context and
-    the path the bucket knows the note by.
-  */
-  const readAhead = useRef<NotePrefetch<NoteRead> | null>(null);
-  /*
     A note opened by an address that outlived it (a reload on `?note=`) and
     found in the trash: shown there, read-only, with Restore, rather than as
     "That file does not exist". Set by `useTrashedNote`, which is declared after
     this part; it answers whether it showed the note.
   */
   const openMissing = useRef<((path: string, current: () => boolean) => Promise<boolean>) | null>(null);
-  if (readAhead.current === null) readAhead.current = createNotePrefetch<NoteRead>();
-  const earlyKey = (path: string) => `${workspaceId ?? ""}\n${path}`;
+  // Reads asked for before the press: a pointer on a row, or a list on screen (`useReadAhead.ts`).
+  const { readAhead, earlyKey, prefetch, prefetchShown } = useReadAhead({
+    workspaceId, readNotesAction, ledgerReads, timedRead, pendingMoveTo, pendingCreateTo, offlineRef, editorRef,
+  });
 
   /*
     A note that is in storage and can't be opened (`../unreadable.ts`) closes
@@ -402,24 +397,6 @@ export function useOpenNote(deps: OpenNoteDeps) {
     [readNote, settleOpening, workspaceId],
   );
 
-  /**
-   * Start reading a note somebody is about to open — see `notePrefetch.ts`.
-   * Only where `openNote` would ask the bucket anyway: online, a note that
-   * exists there, and not the one the editor is holding.
-   */
-  const prefetch = useCallback(
-    (path: string): void => {
-      if (workspaceId === null || !opensAsDocument(path)) return;
-      if (pendingMoveTo(path) !== undefined || pendingCreateTo(path) !== undefined) return;
-      const offline = offlineRef.current;
-      if (offline.reachability === "offline" || offline.pendingCreate(path) !== undefined) return;
-      if (editorRef.current.path === path) return;
-      const source = offline.serverPathOf(path);
-      readAhead.current?.prefetch(earlyKey(source), () => timedRead(source));
-    },
-    [readNote, workspaceId],
-  );
-
   const select = useCallback(
     /**
      * `written`: the note as a write that has just created it left it. A note
@@ -692,7 +669,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     [openNote, workspaceId, workspaceGenerationRef, autosave],
   );
 
-  return { openNote, prefetch, select, deselect, followRename, openMissing };
+  return { openNote, prefetch, prefetchShown, select, deselect, followRename, openMissing };
 }
 
 export type OpenNoteValues = ReturnType<typeof useOpenNote>;

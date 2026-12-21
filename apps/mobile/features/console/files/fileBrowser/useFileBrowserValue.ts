@@ -137,7 +137,7 @@ type FileBrowserValueDeps =
   & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
   & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
   & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
-  & Pick<OpenNoteValues, "prefetch">
+  & Pick<OpenNoteValues, "prefetch" | "prefetchShown">
   & Pick<TrashedNoteValues, "trashed" | "restoreTrashed" | "restoringTrashed" | "keptOpen">;
 
 export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
@@ -156,7 +156,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     setShareCollecting, setSharePreviewTitle,
     setShareSlug, setVisibility, share, shareWithGroup, shares, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
-    addBuiltInFolder, folderJobs, setFolderJob, prefetch, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
+    addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
     placeFolder, setFolderSort,
   } = deps;
 
@@ -195,6 +195,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       keptOpen,
       select,
       prefetch,
+      prefetchShown,
       navigations,
       renamed,
       deselect,
@@ -382,6 +383,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       openSearchResult,
       select,
       prefetch,
+      prefetchShown,
       navigations,
       renamed,
       deselect,

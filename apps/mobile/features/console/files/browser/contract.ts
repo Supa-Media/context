@@ -132,6 +132,13 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
   prefetch?: (path: string) => void;
 
   /**
+   * These notes are listed on screen: read the first few ahead, in one batch,
+   * so a tap opens without waiting (`fileBrowser/notePrefetch.ts`). Optional,
+   * as `prefetch` is.
+   */
+  prefetchShown?: (paths: readonly string[]) => void;
+
+  /**
    * How many times `select` has moved this browser somewhere.
    *
    * **A counter, because the URL has to tell a navigation from a correction**,
