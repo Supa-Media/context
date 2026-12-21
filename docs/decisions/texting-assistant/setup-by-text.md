@@ -38,3 +38,20 @@ answer is unchanged. `apps/convex/__tests__/textSignIn.test.ts` fails if `next` 
 Taking an SMS's handle without the code lets anyone who fakes a number create an account and a workspace on it under
 a handle they chose. `apps/convex/__tests__/textSetupNameFirst.test.ts` fails if a pick is set up without its code,
 if any code is accepted, if wrong tries never drop the pick, or if the flow runs where it is not switched on.
+
+## Tex reads the text, code checks the step (Dev, 2026-12-21)
+
+A new person was offered @keianna and said "Yes that is good", "Yes I like the username" and "YES I DO". Each was
+asked again: the Worker's yes was a fixed word list, and none of those texts was on it. Then "Bye", one word, became
+her username. Dev: "We should fully just rely on the model/harness, and just give it signals if someone is or isn't
+done with onboarding, and also give the onboarding skill."
+
+So `flow: "model"` (`lib/textSetup/nameFirst.ts` `modelStep`): Tex's onboarding turn reads what they meant and calls a
+tool that sends exactly one thing, the name they gave (`said.name`) or the username they chose or accepted
+(`said.word`), or the code. No word list judges them here: not the filler around a name, not the greetings, not
+"accepts the offer". `peek: true` (no `said`) answers where setup stands, the turn's signal, without taking a step,
+counting against the hour or minting a code. Everything code decided before it still decides: who may be set up, the
+username's format, the reserved list and whether it is taken, twenty steps an hour, and over SMS the code texted to
+the number. `apps/convex/__tests__/textSetupModel.test.ts` fails if a word list judges what Tex sends, if a peek counts
+or acts, or if an SMS pick is set up without its code. The name-first flow and its word lists stay for a Worker that
+still asks for `flow: "name"`, and go once Tex no longer does.
