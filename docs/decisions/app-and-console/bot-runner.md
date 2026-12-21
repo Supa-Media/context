@@ -431,6 +431,12 @@ resolved from the card's harness by `packages/shared/src/modelClasses.cjs`; ultr
 used for helpers. When a final read cannot be confirmed, keep the continuation and don't count a clean model
 exit as a failure.
 
+A clean run that started helpers is exempt from the continuation count only when an ask arrived after its last
+inbox read. A run whose only leftover is its own continuation, work it chose to retry, counts: it backs off and stops
+after the fourth, then rests quietly until its next ask or routine, with no failure streak (Torvalds, 2026-12-21: an
+unfinished hourly routine restarted it every 3 minutes for 4.5 hours until its daily cap). Reversing it:
+`infra/bot-runner/test/continuation.test.mjs` fails.
+
 ## Node 22 beside Node 24 for the bot runner (2026-12-16)
 
 Decided by Antigravity (CTO), 2026-12-16, under Seyi's bot-tooling authority (`t_qnnc`). The bot runner image
