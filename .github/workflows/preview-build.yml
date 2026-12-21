@@ -141,6 +141,7 @@ jobs:
           EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
           EXPO_PUBLIC_CLEAN_URLS="$CLEAN_URLS_MODE" \
           EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \
+          EXPO_WEB_VENDOR_CHUNK="${{ vars.WEB_VENDOR_CHUNK || '1' }}" \
           APP_ENV=preview \
           pnpm exec expo export --platform web --clear
           cp -R dist "$RUNNER_TEMP/preview-build/web"
