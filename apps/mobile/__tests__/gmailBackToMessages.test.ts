@@ -166,7 +166,7 @@ describe("a Gmail connected from a Tex link", () => {
       rememberFromTex();
       await backFromGoogle();
       await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
-      expect(container.textContent).toContain("Your Gmail is still finishing.");
+      expect(container.textContent).toContain("Google is still connecting your Gmail.");
       expect(mockOpenMessages).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();

@@ -142,8 +142,10 @@ export function GmailDoneView({
   // Somebody a Tex link brought is already on the way back there, so the page asks nothing more of them.
   const start = startedByText ? "Add any other Gmail you use, like one for work or a side project." : "Text Tex to get started.";
   const next = fromTex ? null : start;
+  // Not seen in time: the page can't say it connected, so it doesn't.
+  const stillLanding = fromTex && address === null;
   let body: React.ReactNode;
-  if (address === null && fromTex) body = "Your Gmail is still finishing. Tex will have it soon.";
+  if (stillLanding) body = "Google is still connecting your Gmail.";
   else if (address === null) body = mode === "primary" ? next : "Tex can read it now.";
   else if (mode === "another")
     body = main === null ? <>Tex can read {strong(address)} now.</> : <>Tex can read {strong(address)} now. Your main email is still {strong(main)}.</>;
@@ -162,11 +164,13 @@ export function GmailDoneView({
           </Text>
           {settled ? (
             <>
-              <View style={styles.tick}>
-                <Icon name="check" size={20} color={colors.ok} />
-              </View>
+              {stillLanding ? null : (
+                <View style={styles.tick}>
+                  <Icon name="check" size={20} color={colors.ok} />
+                </View>
+              )}
               <Text role="heading" aria-level={1} style={styles.pitch}>
-                {fromTex && address === null ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
+                {stillLanding ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
               </Text>
               <Text style={styles.body} role="status">
                 {body}
