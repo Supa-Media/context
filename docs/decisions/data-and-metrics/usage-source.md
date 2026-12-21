@@ -252,3 +252,15 @@ dropped others. Tests: `apps/mcp/test/dataSyncUsage.test.mjs`,
 
 *2026-12-01, approved by Sayo through Billy.* `onboarding.csv` and `rungs.csv` sit beside the other sheets and
 inherit every check above; what they hold and why is [onboarding-funnel](./onboarding-funnel.md).
+
+## The number signed up, public for tex.lc
+
+*2026-12-20, Dev:* tex.lc shows "41/100", the people signed up of the first hundred, and Dev chose a public count from
+Context for it. Each usage run writes one Analytics Engine point (`SIGNUP_TOTALS`, dataset `context_signup_totals`)
+carrying the rows of `sign-ups.csv` after its merge: one per account, test accounts left out. Tex's Worker reads the
+newest point with its read-only analytics token and serves the number to tex.lc. Only the count leaves: no person id,
+day or channel. A run that changes no row still writes the point, so the reader always finds a recent one.
+
+**What a simplification would cost.** A new Convex function for the count breaks the rule that nothing new goes in
+Convex outside sign-in; serving the sheet itself would publish rows that must stay owners only. Tests:
+`apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number signed up").

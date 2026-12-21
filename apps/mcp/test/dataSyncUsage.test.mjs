@@ -29,6 +29,7 @@ import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
 import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
+import { writeSignupTotal } from "../src/data/sync/signupTotal.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
 import { markCaller } from "../src/mcp/usage.js";
@@ -103,6 +104,31 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.equal(again.rows.length, activity.rows.length);
   // The bug sheet has rows now, so it reads back two days too.
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
+});
+
+test("each run writes the number signed up, the sign-ups sheet's rows, for tex.lc's counter, and nothing else", { skip }, async () => {
+  const w = await usageWorld();
+  const points = [];
+  w.env.SIGNUP_TOTALS = { writeDataPoint: (point) => points.push(point) };
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok");
+  const signups = await w.usage.sheet("signups");
+  assert.equal(signups.rows.length, 1);
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [1] }]);
+  // A run that changes no row still says the number, so the counter keeps a fresh point.
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [1] });
+});
+
+test("the signed-up number is written only as a whole count, and a missing or broken dataset never fails the run", () => {
+  const points = [];
+  const env = { SIGNUP_TOTALS: { writeDataPoint: (point) => points.push(point) } };
+  assert.equal(writeSignupTotal(env, 41), true);
+  for (const bad of [-1, 1.5, NaN, "41", null]) assert.equal(writeSignupTotal(env, bad), false);
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [41] }]);
+  assert.equal(writeSignupTotal({}, 41), false);
+  assert.equal(writeSignupTotal({ SIGNUP_TOTALS: { writeDataPoint: () => { throw new Error("down"); } } }, 41), false);
 });
 
 test("a test user's rows leave every sheet, the ones written before they were marked included (Dev, 2026-12-07)", { skip }, async () => {

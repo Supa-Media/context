@@ -457,6 +457,15 @@ dataset = "tex_text_counts"
 binding = "TEX_NUDGES"
 dataset = "tex_nudges"
 
+# One point per Context usage run (`src/data/sync/signupTotal.js`): the number
+# of people signed up, the rows of the usage source's sign-ups sheet, test
+# accounts left out. Tex's Worker reads the newest one for tex.lc's "41/100"
+# counter. A count only, never a person. Optional: without it nothing is
+# written.
+[[analytics_engine_datasets]]
+binding = "SIGNUP_TOTALS"
+dataset = "context_signup_totals"
+
 # `write_note` `site: { action: "screenshot" }`: the Worker in infra/site-shots,
 # which photographs a published website page with Browser Rendering. Reached
 # only through this binding, so it has no address and holds no secret. It must
@@ -729,6 +738,10 @@ dataset = "mcp_entry_staging"
 [[env.staging.analytics_engine_datasets]]
 binding = "CONNECTOR_CALLS"
 dataset = "connector_calls_staging"
+
+[[env.staging.analytics_engine_datasets]]
+binding = "SIGNUP_TOTALS"
+dataset = "context_signup_totals_staging"
 
 [[env.staging.analytics_engine_datasets]]
 binding = "CALL_COUNTS"
