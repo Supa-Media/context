@@ -97,4 +97,15 @@ describe("test users", () => {
     expect(out.signups.map((row: { userId: string }) => row.userId)).toEqual([real]);
     expect(out.testPeople).toEqual([fake]);
   });
+
+  test("the usage export counts every account, test users left out, however old (tex.lc's counter)", async () => {
+    const t = setupTest();
+    await phoneAccount(t, "+12125550178");
+    await createUser(t, "old@example.invalid");
+    await createUser(t, "new@example.invalid");
+    // A window that starts after both were made: they are no sign-ups in it, and still count.
+    const out = await t.query(internal.functions.usagePeople.exportRows, { since: Date.now() + 60_000 });
+    expect(out.signups).toEqual([]);
+    expect(out.accounts).toBe(2);
+  });
 });

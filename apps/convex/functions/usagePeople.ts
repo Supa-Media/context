@@ -135,6 +135,11 @@ export interface UsageExport {
    * (non-staff) can leave them out.
    */
   staffPeople: string[];
+  /**
+   * Every account there is now, test users left out: the People page's "Signed up" (archived accounts live in their own
+   * table). tex.lc's counter shows it (Dev, 2026-12-21), since `signups` holds only the export window's new accounts.
+   */
+  accounts: number;
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
@@ -243,7 +248,11 @@ export const exportRows = internalQuery({
       if (tools.cut) cut = true;
     }
 
-    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
+    const everyone = await ctx.db.query("users").take(MAX_EXPORT_ROWS + 1);
+    if (everyone.length > MAX_EXPORT_ROWS) cut = true;
+    const accounts = everyone.slice(0, MAX_EXPORT_ROWS).filter((user) => !isTest(user._id)).length;
+
+    return { activity, texts, signups, bugs, accounts, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
   },
 });
 

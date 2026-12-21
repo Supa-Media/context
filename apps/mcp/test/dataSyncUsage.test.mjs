@@ -121,6 +121,16 @@ test("each run writes the number signed up, the sign-ups sheet's rows, for tex.l
   assert.deepEqual(points.at(-1), { indexes: ["signups"], blobs: ["signups"], doubles: [1] });
 });
 
+test("the number signed up is every account the export counts, not the sheet's rows, once the export carries it", { skip }, async () => {
+  // Dev, 2026-12-21: tex.lc showed 39 while People listed far more; the sheet holds only the export window's sign-ups.
+  const exported = { ...structuredClone(EXPORT), accounts: 78 };
+  const w = await usageWorld({ exported });
+  const points = [];
+  w.env.SIGNUP_TOTALS = { writeDataPoint: (point) => points.push(point) };
+  await arm(w, w.alice, "data/usage/about.md");
+  assert.deepEqual(points, [{ indexes: ["signups"], blobs: ["signups"], doubles: [78] }]);
+});
+
 test("the signed-up number is written only as a whole count, and a missing or broken dataset never fails the run", () => {
   const points = [];
   const env = { SIGNUP_TOTALS: { writeDataPoint: (point) => points.push(point) } };

@@ -595,8 +595,9 @@ async function runUsageOnce(deps) {
       continue;
     }
     total += merged.rows;
-    // tex.lc's counter: the sign-ups sheet's rows are the people signed up (`signupTotal.js`).
-    if (name === "signups") writeSignupTotal(env, merged.rows);
+    // tex.lc's counter: every account now, test users left out (`signupTotal.js`); the sheet's rows only before the
+    // export carried that count.
+    if (name === "signups") writeSignupTotal(env, Number.isInteger(exported.accounts) ? exported.accounts : merged.rows);
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote !== null) return wrote.result;
