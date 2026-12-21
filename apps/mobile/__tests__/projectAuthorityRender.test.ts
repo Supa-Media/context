@@ -453,7 +453,7 @@ test("only owners edit decision grants and save the loaded positions without fil
     await render("editor");
     expect(control("Edit decision grants")).toBeUndefined();
     await render("owner");
-    expect(host.textContent).toContain("Decision grants are held until the position notes’ issues are fixed");
+    expect(host.textContent).toContain("Decision grants need review");
     expect(control("Edit positions")).toBeUndefined();
     expect(control("Edit chart JSON")).toBeUndefined();
     position.title = "Updated product lead";

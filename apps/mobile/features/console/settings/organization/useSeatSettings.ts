@@ -3,9 +3,10 @@
  * and the bot card through the note writer (with the etag it read, so a concurrent edit is caught), and the chart
  * through `project_authority` configure (with the version it read).
  *
- * The note is the seat: who holds it is its `actor`, and the change counts on the next read, whoever saved it
- * (docs/decisions/identity-and-access/org-chart-is-the-notes.md). An owner's save also tidies the owner's grants,
- * dropping assistant powers left with a vacant end; nobody else changes the grants.
+ * Seats change in two steps. The note says who holds the seat; the published chart is the authority. The chart's
+ * grants are read before the note changes, because once a bound seat's holder changes the gateway serves the chart
+ * stale (no links) until an owner republishes it. An owner's save then republishes the same grants over the new
+ * positions, dropping powers left with a vacant end; anyone else's save leaves the chart for an owner, and says so.
  */
 
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -176,11 +177,11 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
     run(async (now) => {
       const seat = findPosition(now.chart.positions, seatId);
       if (!seat?.path || !seat.etag || seat.noteWritable !== true) throw new Error("You can’t change this seat’s note.");
-      // The owner's grants as read before the holder changes.
+      // The grants as published, before the holder changes and the chart reads stale.
       const grants = now.stale ? null : now.chart;
       await writeFields(seat.path, seat.etag, { actor: holder });
-      if (!grants || now.version === 0) return now.stale ? "Saved. Fix the position notes’ issues in Organization settings for decisions to count." : undefined;
-      if (!owner) return undefined;
+      if (!grants || now.version === 0) return now.stale ? "Saved. The chart needs an owner to republish it." : undefined;
+      if (!owner) return "Saved. An owner republishes the chart for the change to count.";
       const after = await fetchData();
       const { links, dropped } = linksAfterSeats(grants.links, after.chart.positions);
       await send({
@@ -191,11 +192,11 @@ export function useSeatSettings(context: Pick<ConsoleContext, "id" | "slug" | "r
       return dropped.length ? `Saved. Assistant powers on ${dropped.map((d) => `${d.from} for ${d.to}`).join(", ")} ended with the seat.` : undefined;
     });
 
-  /** Turns one assistant power on or off on chart link `index`. Owners only: it publishes the owner's grants. */
+  /** Turns one assistant power on or off on chart link `index`. Owners only: it republishes the chart. */
   const setPower = (index: number, power: Power, on: boolean) =>
     run(async (now) => {
       if (!owner) throw new Error("Only a workspace owner can change assistant powers.");
-      if (now.stale) throw new Error("The position notes have issues. Fix them in Organization settings first.");
+      if (now.stale) throw new Error("The chart is out of date. Republish it in Organization settings first.");
       const links: PowerLink[] = withPower(now.chart.links, index, power, on);
       await send({ action: "configure", chart: chartForConfigure(now.chart, links), expectedVersion: now.version });
     });

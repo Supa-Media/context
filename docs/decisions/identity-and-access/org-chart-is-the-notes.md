@@ -23,9 +23,11 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   the positions they were granted against: a holder change in a note never
   makes the grants stale. A grant naming a position the reader cannot see is
   left out of what that reader gets (`authorityBinding.js` `grantsForFiles`).
-- A decision's write re-reads the notes just before it lands; a seat that
-  changed since the call began makes it stale, so a former holder's vote
-  never lands (`authorityAction.js` `recheckGrant`).
+- Whoever the notes seat now acts on every open decision, including ones
+  opened before a handover (Dev, 2026-12-21: no guardrails he did not ask
+  for). A decision's write re-reads the notes just before it lands, so a vote
+  checked against a holder who changed mid-call does not land
+  (`authorityAction.js` `recheckGrant`).
 - When a holder took a seat is history, not structure: `ws_seat_since` keeps
   each seat's holder as last read and when that holder was first read there,
   so a handover starts a new time and the new holder sees none of the former

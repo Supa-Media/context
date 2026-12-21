@@ -13,25 +13,9 @@ const quietReviewSkips = new Set([
   "Policy unavailable",
 ]);
 
-/** Who holds which seat, as one comparable string: a change between a call's first read and its write is stale. */
-export const seatsKey = (positions) => JSON.stringify(positions.map((p) => [p.id, p.kind, p.actor ?? null, p.parent ?? null, [...p.areas].sort()]));
-
-/**
- * Who holds the seats a decision turns on (the area's authorized people and the policy's eligible positions), as a
- * digest kept in its proposal. Only those seats, so every reader allowed to act on it computes the same one.
- */
-export async function seatsDigest(chart, area, policyMarkdown) {
-  const ids = new Set([...(chart.record.authorizedHumans[area] ?? []), ...parsePolicy(policyMarkdown).eligiblePositions]);
-  const seats = chart.record.positions.filter((p) => ids.has(p.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(seatsKey(seats)));
-  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 export async function decisionId(proposal) {
-  const { workspace, project, step, revision, decision, chartRevision, seats } = proposal;
-  // `seats`: who held the decision's seats when it opened, so a handover opens a new one (`authorityAction.js`).
-  const named = [workspace, project, step, revision, decision, chartRevision, ...(seats ? [seats] : [])];
-  const bytes = new TextEncoder().encode(JSON.stringify(named));
+  const { workspace, project, step, revision, decision, chartRevision } = proposal;
+  const bytes = new TextEncoder().encode(JSON.stringify([workspace, project, step, revision, decision, chartRevision]));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return "d-" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -65,7 +49,6 @@ export async function chartView(ctx, chart, present) {
         revision,
         workspace: session.workspaceId,
         chartRevision: String(chart.version),
-        seats: await seatsDigest(chart, area, policyMarkdown),
       });
       const state = await readRecord(client, id);
       if (!state) return { rules, reviews };

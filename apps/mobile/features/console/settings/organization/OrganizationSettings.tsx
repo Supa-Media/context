@@ -218,7 +218,7 @@ function WorkspaceOrganizationSettings({ context }: { context: ConsoleContext })
         {review === null && (
           <>
             {organization?.authorityStale === true && (
-              <Text variant="rowSub">Decision grants are held until the position notes’ issues are fixed.</Text>
+              <Text variant="rowSub">Decision grants need review after changes to positions.</Text>
             )}
             {!busy && (organization === null || !!error || context.role === "owner") && (
               <Button label="Reload authority" onPress={reloadAuthority} />

@@ -35,8 +35,8 @@ same way, and take a form no username or group can hold.
 grants: membership is removed on its own, by an owner, never by the chart. So a
 former holder who stays a member still reads the workspace's `team` notes, like
 any member. What they wrote stays, and the audit and history keep who acted and
-as which position. In-flight decisions are not a gap: each records who held
-the seats it turns on when it opened, and a different holder voids it.
+as which position. In-flight decisions are not a gap: a vote is checked against
+who holds the seat now, so the new holder acts on them and the former one cannot.
 
 **What a simplification would cost.** Copying a position's reach onto its
 holder (a grant, a group, a row token) makes leaving a position a revocation

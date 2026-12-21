@@ -1,7 +1,7 @@
 import { effectivePolicy } from "./decisionDelegation.js";
 import { organizationFiles } from "./organizationFiles.js";
 import { grantsForFiles } from "./authorityBinding.js";
-import { chartView, decisionId, seatsDigest, seatsKey } from "./authorityReviews.js";
+import { chartView, decisionId } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -108,7 +108,6 @@ async function openDecision(ctx, chart, stored) {
     subject,
     evidence,
     chartRevision: String(chart.version),
-    seats: await seatsDigest(chart, rule.area, policyMarkdown),
     proposer: principal.actors[0],
     openedAt: now,
   };
@@ -133,6 +132,9 @@ function withChart(proposal, chart) {
   const { positions, links, authorizedHumans } = chart.record;
   return { ...proposal, positions, links, authorizedHumans: authorizedHumans[proposal.area] };
 }
+/** Who holds which seat, as one comparable string: a change between a call's first read and its write is stale. */
+const seatsKey = (positions) => JSON.stringify(positions.map((p) => [p.id, p.kind, p.actor ?? null, p.parent ?? null, [...p.areas].sort()]));
+
 /**
  * Just before a write: the position notes read again must seat the same holders the call decided against (an edit
  * landing mid-call makes it stale, never a vote by a former holder), and the policy must still be readable.
@@ -249,11 +251,8 @@ export async function authorityAction({ store, session, args }) {
   ensure(proposal.workspace === session.workspaceId);
   await requireDecisionAccess({ store, session, project: proposal.project });
 
-  // A decision is bound to the grants it opened under and to who held every seat then: a holder change in the notes
-  // voids it, as a republish did, so whoever takes a seat cannot rule on what was opened before.
   ensure(proposal.chartRevision === String(chart.version));
   const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...proposal });
-  ensure(proposal.seats === (await seatsDigest(chart, proposal.area, policyMarkdown)));
   if (action === "read") return present(id, current, guidance);
   if (action === "retry" && args.expectedVersion !== undefined) ensure(args.expectedVersion === current.version);
   if (action === "retry" && route.status === "approved") return flush(ctx, id, current, chart, guidance);
