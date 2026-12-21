@@ -21,9 +21,9 @@
  * With no computer, nothing here changes the turn.
  */
 
-import { COMPUTER_AGENTS, codeComputers } from "../../../../packages/shared/src/texContract/computerTool.cjs";
+import { COMPUTER_AGENTS, codeComputers, codeToolComputers } from "../../../../packages/shared/src/texContract/computerTool.cjs";
 
-export { COMPUTER_AGENTS, codeComputers };
+export { COMPUTER_AGENTS, codeComputers, codeToolComputers };
 
 const TOOL_NAMES = { claude: "Claude Code", codex: "Codex" };
 
@@ -43,7 +43,12 @@ function described(machine) {
 export function computersLine(machines, { planning = false, own = false } = {}) {
   const usable = codeComputers(machines);
   const ownLine = own ? ownComputerLine() : "";
-  if (usable.length === 0) return ownLine;
+  if (usable.length === 0) {
+    const off = codeToolComputers(machines);
+    if (off.length === 0) return ownLine;
+    // Paired but off: a job there would never start, so code goes to Tex's cloud and the person is told why.
+    return `\n\nTheir paired ${off.length === 1 ? "computer is" : "computers are"} offline: ${off.map(described).join(", ")}. Code does not wait on ${off.length === 1 ? "it" : "them"}: run it in Tex's cloud (send action background with no on_computer) and say their computer is off.${ownLine}`;
+  }
   const first = String(usable[0].name).replace(/"/g, "'");
   return (
     `\n\n${usable.length === 1 ? "They have a computer" : "They have computers"} paired with Tex: ${usable.map(described).join(", ")}. ` +

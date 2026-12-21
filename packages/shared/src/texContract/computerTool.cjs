@@ -79,9 +79,17 @@ function computerToolOffered(session, group) {
 /** The agents `delegate` reaches on the web that a paired computer runs itself. */
 const COMPUTER_AGENTS = Object.freeze(new Set(["claude-code", "codex"]));
 
-/** The computers that can take code: Claude Code or Codex on them. */
-function codeComputers(machines) {
+/** Every paired computer with Claude Code or Codex on it, online or not (to name an offline one in words). */
+function codeToolComputers(machines) {
   return (Array.isArray(machines) ? machines : []).filter((machine) => (machine?.tools ?? []).some((tool) => tool === "claude" || tool === "codex"));
+}
+
+/**
+ * The computers code can go to: Claude Code or Codex on them, and online. An offline computer never starts a job
+ * (running-the-shop m112: "the fixes didn't start because the Mac is offline"), so it is not a code road.
+ */
+function codeComputers(machines) {
+  return codeToolComputers(machines).filter((machine) => machine?.online === true);
 }
 
 module.exports = {
@@ -99,4 +107,5 @@ module.exports = {
   computerToolOffered,
   COMPUTER_AGENTS,
   codeComputers,
+  codeToolComputers,
 };
