@@ -70,11 +70,11 @@ const KEPT_FILE = /\.(?:pdf|txt|md|csv|tsv|json|docx)$/i;
  * Asks the browser for pictures and files. A hidden file input, opened from the
  * attach button; nothing here runs on a surface with no document.
  */
-function chooseFiles(onChosen: (files: PickedFile[]) => void): void {
+function chooseFiles(onChosen: (files: PickedFile[]) => void, accept: string = PICK_ACCEPT): void {
   if (typeof document === "undefined") return;
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = PICK_ACCEPT;
+  input.accept = accept;
   input.multiple = true;
   input.onchange = () => {
     const picked = [...(input.files ?? [])];
@@ -113,6 +113,7 @@ export function TexChatComposer({
   dictationEngine,
   placeholder = "Ask Tex, or tell it what to do",
   attach = true,
+  picturesOnly = false,
 }: {
   sending: boolean;
   disabled: boolean;
@@ -133,6 +134,8 @@ export function TexChatComposer({
   placeholder?: string;
   /** False hides the paperclip: a bot's chat carries words only in v1 (SUPA-267 chat-ui-spec 3). */
   attach?: boolean;
+  /** The attach key offers pictures only, and leaves any other file out (a bot's chat: SUPA-267, Dev 2026-12-20). */
+  picturesOnly?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont(pointerType.lede);
@@ -146,7 +149,7 @@ export function TexChatComposer({
   // The box grows with its words, one line to start (a web textarea is two rows tall by default), up to 120 px.
   const [inputHeight, setInputHeight] = useState(INPUT_MIN);
   const attachRef = useRef<View>(null);
-  useHoverTitle(attachRef, "Attach a picture or file");
+  useHoverTitle(attachRef, picturesOnly ? "Attach a picture" : "Attach a picture or file");
   const picturesNow = useRef<Picture[]>([]);
   picturesNow.current = pictures;
   const textNow = useRef(text);
@@ -225,7 +228,7 @@ export function TexChatComposer({
         pictureSeq += 1;
         nextPictures.push({ key: `pic-${pictureSeq}`, file, url: previewOf(file) });
         left -= 1;
-      } else if (file.size <= MAX_FILE_BYTES && KEPT_FILE.test(file.name)) {
+      } else if (!picturesOnly && file.size <= MAX_FILE_BYTES && KEPT_FILE.test(file.name)) {
         nextFiles.push(file);
         left -= 1;
       }
@@ -267,7 +270,10 @@ export function TexChatComposer({
                 style={styles.thumbRemove}
                 testID={`tex-remove-${index}`}
               >
-                <Icon name="close" size={10} color={colors.text} />
+                {/* On a chip of its own, so it shows on any picture, light or dark (bot chat review, 2026-12-20). */}
+                <View style={styles.thumbRemoveChip}>
+                  <Icon name="close" size={12} color={colors.text} />
+                </View>
               </Pressable>
             </View>
           ))}
@@ -320,12 +326,12 @@ export function TexChatComposer({
         {editing || !attach ? null : (
           <Pressable
             ref={attachRef}
-            onPress={() => chooseFiles(addPicked)}
+            onPress={() => chooseFiles(addPicked, picturesOnly ? "image/*" : PICK_ACCEPT)}
             onHoverIn={() => setAttachHover(true)}
             onHoverOut={() => setAttachHover(false)}
             disabled={room === 0 || disabled}
             accessibilityRole="button"
-            accessibilityLabel="Attach"
+            accessibilityLabel={picturesOnly ? "Attach a picture" : "Attach"}
             style={[styles.iconButton, attachHover && room > 0 && styles.iconButtonHover, (room === 0 || disabled) && styles.disabled]}
             testID="tex-picture"
           >
@@ -429,10 +435,20 @@ const makeStyles = (colors: Colors) =>
     thumbPlaceholder: { backgroundColor: colors.chromePressed },
     thumbRemove: {
       position: "absolute",
-      top: -6,
-      right: -6,
-      width: 36,
-      height: 36,
+      top: -12,
+      right: -12,
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    thumbRemoveChip: {
+      width: 22,
+      height: 22,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.ground,
       alignItems: "center",
       justifyContent: "center",
     },

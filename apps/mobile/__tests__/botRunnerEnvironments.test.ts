@@ -179,26 +179,26 @@ describe("environments", () => {
 
   test("the editor says each mistake under its field, keeps Save pressable, and moves to the first one", async () => {
     const created: Array<[string, string]> = [];
-    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB], create: async (path, text) => created.push([path, text]) });
-    await press(one("bots-environment-new", container));
-    await type(one("env-name", container), "Web app");
-    await press(one("env-network-allowlist", container).firstElementChild as HTMLElement);
-    await typeArea(one("env-hosts", container), "registry.npmjs.org\napi example.com");
-    await typeArea(one("env-variables", container), "NODE_ENV=production\nLOG_LEVEL");
-    await press(one("env-save", container));
-    const text = strip(one("env-panel", container).textContent);
+    await page(fakeIO(status("idle", 0)), { notes: [WEB], create: async (path, text) => created.push([path, text]) });
+    await press(one("bots-environment-new"));
+    await type(one("env-name"), "Web app");
+    await press(one("env-network-allowlist").firstElementChild as HTMLElement);
+    await typeArea(one("env-hosts"), "registry.npmjs.org\napi example.com");
+    await typeArea(one("env-variables"), "NODE_ENV=production\nLOG_LEVEL");
+    await press(one("env-save"));
+    const text = strip(one("env-panel").textContent);
     expect(text).toContain("You already have an environment called Web app.");
     expect(text).toContain('"api example.com" isn\'t a host. Remove the space.');
     expect(text).toContain("Line 2 needs KEY=value.");
-    expect(strip(one("env-variables-help", container).textContent)).toBe("Bots can read these. Put API keys in Network secrets.");
-    expect(one("env-save", container).getAttribute("aria-disabled")).not.toBe("true");
-    expect(document.activeElement).toBe(one("env-name", container));
+    expect(strip(one("env-variables-help").textContent)).toBe("Bots can read these. Put API keys in Network secrets.");
+    expect(one("env-save").getAttribute("aria-disabled")).not.toBe("true");
+    expect(document.activeElement).toBe(one("env-name"));
     expect(created).toEqual([]);
 
-    await type(one("env-name", container), "Docs site");
-    await typeArea(one("env-hosts", container), "registry.npmjs.org");
-    await typeArea(one("env-variables", container), "NODE_ENV=production");
-    await press(one("env-save", container));
+    await type(one("env-name"), "Docs site");
+    await typeArea(one("env-hosts"), "registry.npmjs.org");
+    await typeArea(one("env-variables"), "NODE_ENV=production");
+    await press(one("env-save"));
     expect(created.map(([path]) => path)).toEqual(["bots/environments/docs-site.md"]);
     expect(parseEnvironment(created[0]![1], "docs-site")).toEqual({ environment: { name: "docs-site", network: "allowlist", hosts: ["registry.npmjs.org"], repos: [], setup: "", variables: { NODE_ENV: "production" } } });
   });
@@ -232,22 +232,22 @@ describe("a saved environment, opened", () => {
   const WEB = { path: "bots/environments/web-app.md", properties: { network: "allowlist", hosts: ["registry.npmjs.org", "api.example.com"], repos: ["example-org/web"] } };
 
   test("the editor shows its hosts, setup, variables and repositories, read from its note", async () => {
-    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB], read: async (path) => (path === WEB.path ? { text: TEXT, encrypted: false } : null) });
-    await press(one("bots-environment-web-app", container));
+    await page(fakeIO(status("idle", 0)), { notes: [WEB], read: async (path) => (path === WEB.path ? { text: TEXT, encrypted: false } : null) });
+    await press(one("bots-environment-web-app"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect((one("env-hosts", container) as HTMLTextAreaElement).value).toBe("registry.npmjs.org\napi.example.com");
-    expect((one("env-setup", container) as HTMLTextAreaElement).value).toBe("pnpm install");
-    expect((one("env-variables", container) as HTMLTextAreaElement).value).toBe("NODE_ENV=production");
-    expect(all("env-repo-example-org/web", container)).toHaveLength(1);
+    expect((one("env-hosts") as HTMLTextAreaElement).value).toBe("registry.npmjs.org\napi.example.com");
+    expect((one("env-setup") as HTMLTextAreaElement).value).toBe("pnpm install");
+    expect((one("env-variables") as HTMLTextAreaElement).value).toBe("NODE_ENV=production");
+    expect(all("env-repo-example-org/web")).toHaveLength(1);
   });
 
   test("a note that can't be read is never written over with empty boxes", async () => {
     const created: string[] = [];
-    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB], read: async () => Promise.reject(new Error("offline")), create: async (path) => created.push(path) });
-    await press(one("bots-environment-web-app", container));
+    await page(fakeIO(status("idle", 0)), { notes: [WEB], read: async () => Promise.reject(new Error("offline")), create: async (path) => created.push(path) });
+    await press(one("bots-environment-web-app"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    await press(one("env-save", container));
-    expect(strip(one("env-panel", container).textContent)).toContain("Its note couldn't be read, so nothing is saved.");
+    await press(one("env-save"));
+    expect(strip(one("env-panel").textContent)).toContain("Its note couldn't be read, so nothing is saved.");
     expect(created).toEqual([]);
   });
 });
@@ -265,15 +265,15 @@ describe("a secret link: the Bots page opened on an environment's Add secret for
 
   test("the named environment opens with its secret form, the Value field focused, and no value in the address", async () => {
     mockQuery = { note: "bots", environment: "web-app" };
-    const container = await page(fakeIO(status("idle", 0)), { notes: [WEB] });
-    expect(all("env-panel", container)).toHaveLength(1);
-    expect(all("env-secret-adding", container)).toHaveLength(1);
-    expect(document.activeElement).toBe(one("env-secret-value", container));
+    await page(fakeIO(status("idle", 0)), { notes: [WEB] });
+    expect(all("env-panel")).toHaveLength(1);
+    expect(all("env-secret-adding")).toHaveLength(1);
+    expect(document.activeElement).toBe(one("env-secret-value"));
     // Read once: closing it leaves the page, and the address still naming it doesn't open it again.
-    await press(one("env-secret-cancel", container));
-    await press(one("env-cancel", container));
-    expect(all("env-panel", container)).toHaveLength(0);
-    expect(all("bots-environment-web-app", container)).toHaveLength(1);
+    await press(one("env-secret-cancel"));
+    await press(one("env-cancel"));
+    expect(all("env-panel")).toHaveLength(0);
+    expect(all("bots-environment-web-app")).toHaveLength(1);
   });
 
   test("an environment the page doesn't hold just shows the page", async () => {

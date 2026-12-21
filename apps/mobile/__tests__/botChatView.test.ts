@@ -313,4 +313,70 @@ describe("useBotChat", () => {
     expect(store.calls.some((call) => call.startsWith("create"))).toBe(false);
     expect(out.view!.pending?.failed).toBe(true);
   });
+
+  describe("pictures (Dev, 2026-12-20: \"make sure i can add images as well\")", () => {
+    const ticket = async () => ({ sender: "@demo", at: "2026-12-20T05:10:00.000Z", path: PATH });
+    const picture = () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" });
+
+    test("a picture is kept first, then the line embeds it after the words, and the log draws it", async () => {
+      const store = memoryNotes({ [PATH]: NOTE });
+      const kept: number[] = [];
+      const pictures = {
+        store: async (blob: Blob) => {
+          kept.push(blob.size);
+          store.calls.push("keep picture");
+          return { leaf: "paste-0123456789abcdef.jpg" };
+        },
+        read: async (leaf: string) => `data:image/jpeg;base64,${leaf}`,
+      };
+      const out: { view: BotChatViewModel | null } = { view: null };
+      mount(createElement(Probe, { input: { ...base(store.io, async () => { store.calls.push("ticket"); return ticket(); }), pictures }, out }));
+      await flush();
+      expect(out.view!.canAttach).toBe(true);
+      store.calls.length = 0;
+      await act(async () => out.view!.send("what is this?", null, [picture()]));
+      await flush();
+      // Never a line naming a picture that isn't kept.
+      expect(store.calls.slice(0, 2)).toEqual(["keep picture", "ticket"]);
+      const events = parseMail(store.notes.get(PATH)!).events;
+      expect(events[events.length - 1]).toMatchObject({ from: "@demo", text: "what is this?\n![[paste-0123456789abcdef.jpg]]" });
+      const last = out.view!.entries[out.view!.entries.length - 1]!;
+      expect(last).toMatchObject({ kind: "row", row: { kind: "picture", text: "what is this?", pics: ["paste-0123456789abcdef.jpg"] } });
+      // Read through the chat's own note, once, then drawn from what came back.
+      expect(out.view!.pictureUrl!("paste-0123456789abcdef.jpg")).toBeNull();
+      await flush();
+      expect(out.view!.pictureUrl!("paste-0123456789abcdef.jpg")).toBe("data:image/jpeg;base64,paste-0123456789abcdef.jpg");
+    });
+
+    test("a picture that can't be kept sends nothing and says why; a retry keeps it once and sends", async () => {
+      const store = memoryNotes({ [PATH]: NOTE });
+      let tries = 0;
+      const pictures = {
+        store: async () => (++tries === 1 ? { error: "That picture didn't save. Try again." } : { leaf: "paste-fedcba9876543210.jpg" }),
+        read: async () => null,
+      };
+      const out: { view: BotChatViewModel | null } = { view: null };
+      mount(createElement(Probe, { input: { ...base(store.io, ticket), pictures }, out }));
+      await flush();
+      await act(async () => out.view!.send("", null, [picture()]));
+      await flush();
+      expect(store.notes.get(PATH)).toBe(NOTE);
+      expect(out.view!.error).toBe("That picture didn't save. Try again.");
+      expect(out.view!.pending?.failed).toBe(true);
+      await act(async () => out.view!.retry());
+      await flush();
+      expect(tries).toBe(2);
+      const events = parseMail(store.notes.get(PATH)!).events;
+      expect(events[events.length - 1]).toMatchObject({ text: "![[paste-fedcba9876543210.jpg]]" });
+      expect(out.view!.pending).toBeNull();
+    });
+
+    test("without a way to keep pictures there is no attach key", async () => {
+      const store = memoryNotes({ [PATH]: NOTE });
+      const out: { view: BotChatViewModel | null } = { view: null };
+      mount(createElement(Probe, { input: base(store.io, ticket), out }));
+      await flush();
+      expect(out.view!.canAttach).toBe(false);
+    });
+  });
 });

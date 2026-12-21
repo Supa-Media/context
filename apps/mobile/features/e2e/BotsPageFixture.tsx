@@ -209,6 +209,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
   // The bot runner's flag, on here unless `?runner=off` (`projects/bot-runner`).
   const runnerOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("runner") !== "off";
   const [mail] = useState(() => new Map<string, string>(Object.entries(chatSeed())));
+  const [pictures] = useState(() => new Map<string, string>());
   const botRun = useMemo(() => (runnerOn ? fakeRunIO(mail) : undefined), [mail, runnerOn]);
   const [seat, setSeat] = useState<SeatState>(seatOn ? { on: true, seat: "Grok Bot", dead_letter: "", bots: MINE } : { on: false });
   const seatIO = useMemo<SeatIO>(
@@ -253,12 +254,18 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
         load: async () => ({ notes, complete: true }),
         readBody: async (path: string) => (bodies[path] === undefined ? null : { text: bodies[path], encrypted: false }),
         searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
-        readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
+        // A picture sent in a bot's chat is kept here, by its leaf, and read back the same way.
+        readPicture: async (card: string, leaf?: string) => (leaf !== undefined ? pictures.get(leaf) : undefined) ?? LOGOS[card.split("/")[1] ?? ""] ?? null,
+        storePicture: async (picture: { bytes: ArrayBuffer; contentType: string }) => {
+          const leaf = `paste-${(pictures.size + 1).toString(16).padStart(16, "0")}.jpg`;
+          pictures.set(leaf, URL.createObjectURL(new Blob([picture.bytes], { type: picture.contentType })));
+          return { leaf };
+        },
         setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),
       },
     } as unknown as FolderPageHost;
-  }, [notes, bodies, seatIO, botRun, mail]);
+  }, [notes, bodies, seatIO, botRun, mail, pictures]);
   // Each bot's health, as the workspace's webhook list and routine state would give it: Grok Bot's webhook answered,
   // Capabilities checked in from Muse 4 minutes ago, and Finance, a Poke bot, has no webhook saved yet.
   const lookups = useMemo(() => {

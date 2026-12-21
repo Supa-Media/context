@@ -11,7 +11,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toFileError } from "../console/files/browser/errors";
 import type { ReplyTarget } from "../tex/chat/TexChatComposer";
 import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
-import { chatEntriesOf, lastMine, withChatLine, type BotChatEntry, type BotReach } from "./botChatModel";
+import { previewUrlOf, revokeUrl } from "../tex/chat/appChatPictures";
+import { chatEntriesOf, lastMine, withChatLine, withPicturesText, type BotChatEntry, type BotReach } from "./botChatModel";
 import type { BotChatViewModel } from "./BotChatView";
 
 /** How often the note is read while the reader waits on an answer, and otherwise. */
@@ -23,6 +24,26 @@ export interface ChatNoteIO {
   write(path: string, text: string, expectedEtag: string): Promise<unknown>;
   /** Starts the note; only for one the reader's notes list doesn't hold yet. */
   create(path: string, text: string): Promise<unknown>;
+}
+
+/**
+ * Pictures in the chat (Dev, 2026-12-20): `store` keeps one in the workspace and gives the leaf the line embeds;
+ * `read` gives a picture the note embeds as a URL to draw, read through that note. Absent where the reader can't add
+ * pictures, and the chat then has no attach key.
+ */
+export interface ChatPictureIO {
+  store(picture: Blob): Promise<{ leaf: string } | { error: string }>;
+  read(leaf: string): Promise<string | null>;
+}
+
+/** The person's line while it is saved: its words, the pictures it carries, and the leaves of those already stored. */
+interface Pending {
+  readonly text: string;
+  readonly at: number;
+  readonly failed: boolean;
+  readonly pictures: readonly Blob[];
+  readonly previews: readonly string[];
+  readonly leaves: readonly string[] | null;
 }
 
 export interface BotChatInput {
@@ -49,6 +70,7 @@ export interface BotChatInput {
   readonly lastRunAt: number | null;
   readonly io: ChatNoteIO;
   readonly run: Pick<BotRunIO, "chat">;
+  readonly pictures?: ChatPictureIO;
 }
 
 /** A refusal in words for the person (the gateway's own sentence, or ours); anything else shows the plain line. */
@@ -63,7 +85,19 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
   runRef.current = input.run;
   const [entries, setEntries] = useState<readonly BotChatEntry[]>([]);
   const [phase, setPhase] = useState<"idle" | "listed">("idle");
-  const [pending, setPending] = useState<{ text: string; at: number; failed: boolean } | null>(null);
+  const [pending, setPendingState] = useState<Pending | null>(null);
+  const picturesRef = useRef(input.pictures);
+  picturesRef.current = input.pictures;
+  // A sent picture's preview stays until the saved line replaces it; then its object URL is let go.
+  const pendingRef = useRef<Pending | null>(null);
+  const setPending = (next: Pending | null) => {
+    const before = pendingRef.current;
+    if (before !== null && before.previews !== next?.previews) before.previews.forEach(revokeUrl);
+    pendingRef.current = next;
+    setPendingState(next);
+  };
+  useEffect(() => () => pendingRef.current?.previews.forEach(revokeUrl), []);
+  const pictureUrl = usePictureUrls(path, input.pictures);
   const [error, setError] = useState<string | null>(null);
   const signs = useRef(input.signs);
   signs.current = input.signs;
@@ -96,10 +130,24 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
   }, [read, waiting]);
 
   const deliver = useCallback(
-    async (text: string) => {
+    async (text: string, pictures: readonly Blob[], previews: readonly string[], stored: readonly string[] | null) => {
       setError(null);
-      setPending({ text, at: Date.now(), failed: false });
+      let leaves = stored;
+      setPending({ text, at: Date.now(), failed: false, pictures, previews, leaves });
       try {
+        // Pictures first: a line is never saved naming a picture that isn't kept. Each is kept once, then a retry
+        // reuses its leaf.
+        if (leaves === null) {
+          const io = picturesRef.current;
+          if (pictures.length > 0 && io === undefined) throw new Said("Pictures can't be sent from here.");
+          const kept: string[] = [];
+          for (const picture of pictures) {
+            const result = await io!.store(picture);
+            if ("error" in result) throw new Said(result.error);
+            kept.push(result.leaf);
+          }
+          leaves = kept;
+        }
         const ticket = await runRef.current.chat(slug);
         if ("error" in ticket) throw new Said(ticket.error);
         // The ticket names the note and the sender from the session; a mismatch means this chat is not that thread.
@@ -115,7 +163,7 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
           current = null;
         }
         if (current !== null && !current.etag) throw new Said("Couldn't read the chat. Try again.");
-        const next = withChatLine(current?.text ?? null, { from: ticket.sender, bot: slug, botName: name, at: ticket.at, text });
+        const next = withChatLine(current?.text ?? null, { from: ticket.sender, bot: slug, botName: name, at: ticket.at, text: withPicturesText(text, leaves) });
         if ("error" in next) throw new Said(next.error);
         if (current === null) {
           await ioRef.current.create(path, next.text);
@@ -124,7 +172,7 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
         setEntries(entriesOf(next.text));
         setPending(null);
       } catch (problem) {
-        setPending({ text, at: Date.now(), failed: true });
+        setPending({ text, at: Date.now(), failed: true, pictures, previews, leaves });
         setError(problem instanceof Said && problem.message !== "" ? problem.message : "That didn't send. Try again.");
       }
     },
@@ -133,9 +181,10 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
   );
 
   const send = useCallback(
-    (text: string, replyTo: ReplyTarget | null) => {
-      const quoted = replyTo === null ? text : `> ${replyTo.text.split("\n")[0]}\n\n${text}`;
-      void deliver(quoted);
+    (text: string, replyTo: ReplyTarget | null, pictures: readonly Blob[] = []) => {
+      const quoted = replyTo === null || text.trim() === "" ? text : `> ${replyTo.text.split("\n")[0]}\n\n${text}`;
+      const previews = pictures.flatMap((picture) => previewUrlOf(picture) ?? []);
+      void deliver(quoted, pictures, previews, null);
     },
     [deliver],
   );
@@ -146,12 +195,52 @@ export function useBotChat(input: BotChatInput): BotChatViewModel {
     checksEvery: input.checksEvery ?? null,
     phase,
     entries,
-    pending,
+    pending: pending === null ? null : { text: pending.text, at: pending.at, failed: pending.failed, previews: pending.previews },
+    canAttach: input.pictures !== undefined,
+    pictureUrl,
     woke: mine !== null && input.lastRunAt !== null && input.lastRunAt >= mine.at,
     error,
     send,
     retry: () => {
-      if (pending !== null) void deliver(pending.text);
+      if (pending !== null) void deliver(pending.text, pending.pictures, pending.previews, pending.leaves);
     },
   };
+}
+
+/**
+ * Each picture a line embeds, as a URL to draw: read once through the chat's note, then kept for as long as the chat
+ * is open. A picture that fails stays failed rather than being asked for again on every poll.
+ */
+function usePictureUrls(path: string, io: ChatPictureIO | undefined): (leaf: string) => string | null {
+  const [, setVersion] = useState(0);
+  const urls = useRef(new Map<string, string | null | "loading">());
+  const ioRef = useRef(io);
+  ioRef.current = io;
+  useEffect(() => {
+    urls.current = new Map();
+    setVersion((version) => version + 1);
+  }, [path]);
+  return useCallback(
+    (leaf: string) => {
+      // A picture still being sent is drawn from this device.
+      if (leaf.startsWith("blob:") || leaf.startsWith("data:")) return leaf;
+      const known = urls.current.get(leaf);
+      if (known !== undefined) return known === "loading" ? null : known;
+      const reader = ioRef.current;
+      if (reader === undefined) return null;
+      const held = urls.current;
+      held.set(leaf, "loading");
+      void reader
+        .read(leaf)
+        .catch(() => null)
+        .then((url) => {
+          if (urls.current !== held) return;
+          held.set(leaf, url);
+          setVersion((version) => version + 1);
+        });
+      return null;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [path],
+  );
 }

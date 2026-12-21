@@ -6,7 +6,9 @@
  * - The header names the bot, with one status line, and opens its panel (Activity, Mail, Setup) when pressed.
  * - Incoming bubbles carry the bot's avatar on the first of a group; anyone else in the note is a centred line.
  * - The hover bar has Reply and Copy only: mail is append-only, so no edit or unsend, and no tapbacks.
- * - No urgent toggle: the gateway makes every person's line urgent (brief rule 2). The paperclip is hidden.
+ * - No urgent toggle: the gateway makes every person's line urgent (brief rule 2).
+ * - The paperclip adds pictures only (Dev, 2026-12-20), each kept in the workspace and embedded in the mail line, so the
+ *   bot reads it with `read_image` through the same note.
  * - One delivery line, under the person's newest message only (section 4).
  *
  * It draws a `BotChatViewModel` and decides nothing, so the fixture (`BotChatFixture.tsx`) draws every state with no
@@ -14,7 +16,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
@@ -43,12 +45,16 @@ export interface BotChatViewModel {
   readonly phase: "idle" | "listed";
   readonly entries: readonly BotChatEntry[];
   /** The person's line being saved now, shown at once; null when none. */
-  readonly pending: { readonly text: string; readonly at: number; readonly failed: boolean } | null;
+  readonly pending: { readonly text: string; readonly at: number; readonly failed: boolean; readonly previews?: readonly string[] } | null;
+  /** The reader can add pictures to a line: the composer shows its attach key. */
+  readonly canAttach?: boolean;
+  /** A URL to draw a picture a line embeds (or a preview being sent), null while it loads. */
+  pictureUrl?(id: string): string | null;
   /** The runner said a run started or queued at or after the person's newest line. */
   readonly woke: boolean;
   /** A short sentence above the composer, or null. */
   readonly error: string | null;
-  send(text: string, replyTo: ReplyTarget | null): void;
+  send(text: string, replyTo: ReplyTarget | null, pictures?: readonly Blob[]): void;
   retry(): void;
 }
 
@@ -86,7 +92,11 @@ export function BotChatView({
   const reach = view.reach;
   const name = view.name;
   const pendingRow: AppChatRow | null =
-    view.pending === null ? null : { id: "pending", who: "me", kind: "text", text: view.pending.text, at: view.pending.at };
+    view.pending === null
+      ? null
+      : view.pending.previews !== undefined && view.pending.previews.length > 0
+        ? { id: "pending", who: "me", kind: "picture", text: view.pending.text, at: view.pending.at, pics: [...view.pending.previews] }
+        : { id: "pending", who: "me", kind: "text", text: view.pending.text, at: view.pending.at };
   const entries: BotChatEntry[] = pendingRow === null ? [...view.entries] : [...view.entries, { kind: "row", row: pendingRow, from: "me" }];
   const days = dayLabels(
     entries.map((entry) => ({ entry, at: entry.kind === "row" ? entry.row.at : entry.at })),
@@ -105,11 +115,21 @@ export function BotChatView({
     return () => clearInterval(timer);
   }, [delivery, nowProp]);
 
-  const send = (text: string) => {
+  const send = (text: string, pictures: readonly Blob[] = []) => {
     stuck.current = true;
-    view.send(text, reply);
+    view.send(text, reply, pictures);
     setReply(null);
   };
+  // A picture opened full size, over the chat; Escape or a press closes it.
+  const [opened, setOpened] = useState<string | null>(null);
+  useEffect(() => {
+    if (opened === null || typeof document === "undefined") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpened(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [opened]);
 
   const disabled = reach === "unreachable";
 
@@ -198,10 +218,10 @@ export function BotChatView({
                   line={row}
                   askOpen={false}
                   answer={undefined}
-                  pictureUrl={() => null}
+                  pictureUrl={(id) => view.pictureUrl?.(id) ?? null}
                   timeLabel={timeLabel}
                   reacts={false}
-                  onOpenPicture={() => {}}
+                  onOpenPicture={setOpened}
                   onAnswer={() => {}}
                   onDecide={() => {}}
                   onReact={() => {}}
@@ -222,7 +242,7 @@ export function BotChatView({
                 />
               );
               return (
-                <View key={row.id} accessibilityLabel={`${row.who === "me" ? "You" : name}, ${timeText(row.at)}: ${row.text}`}>
+                <View key={row.id} accessibilityLabel={`${row.who === "me" ? "You" : name}, ${timeText(row.at)}: ${row.text || "Picture"}`}>
                   {dayLine}
                   {incoming ? (
                     <View style={styles.incoming}>
@@ -255,10 +275,17 @@ export function BotChatView({
         edit={null}
         onCancelReply={() => setReply(null)}
         onCancelEdit={() => {}}
-        onSend={(text) => send(text)}
+        onSend={(text, pictures) => send(text, pictures)}
         placeholder={`Message ${name}`}
-        attach={false}
+        attach={view.canAttach === true}
+        picturesOnly
       />
+
+      {opened !== null ? (
+        <Pressable onPress={() => setOpened(null)} accessibilityRole="button" accessibilityLabel="Close picture" style={styles.overlay} testID="bot-chat-picture">
+          <Image source={{ uri: opened }} style={styles.full} resizeMode="contain" accessibilityLabel="Picture, full size" />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -369,4 +396,7 @@ const makeStyles = (colors: Colors) =>
     },
     dot: { width: 6, height: 6, borderRadius: radii.pill },
     error: { color: colors.critText, paddingHorizontal: space.x4 },
+    // A picture full size over the chat, as the Tex chat opens one.
+    overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 10, alignItems: "center", justifyContent: "center", padding: space.x4, backgroundColor: colors.scrim },
+    full: { width: "100%", height: "100%" },
   });

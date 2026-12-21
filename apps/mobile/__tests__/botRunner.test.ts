@@ -454,7 +454,7 @@ describe("Add a bot in the panel", () => {
   test("its steps write the card's run lines through addBot, then seal its key for the new mail name", async () => {
     const io = fakeIO(status("idle", 0));
     const added: unknown[][] = [];
-    const container = await render(
+    await render(
       createElement(BotsPage, {
         root: "areas",
         notes: notesWith(CARD),
@@ -469,25 +469,25 @@ describe("Add a bot in the panel", () => {
         run: io,
       }),
     );
-    await press(one("bots-add", container));
-    expect(strip(one("add-bot-step-count", container).textContent)).toBe("Step 1 of 8");
-    await type(one("add-bot-name", container), "Ledger");
-    await press(one("add-bot-next", container));
-    await press(one("add-bot-next", container)); // Harness: Claude Code
-    await press(one("add-bot-next", container)); // Model: Sonnet
-    await press(one("add-bot-billing-anthropic-key", container));
-    await press(one("add-bot-next", container));
-    expect(strip(one("add-bot-step-name", container).textContent)).toBe("Anthropic API key");
-    await type(one("add-bot-key", container), "sk-ant-ledger-4242");
-    await press(one("add-bot-next", container));
-    await press(one("add-bot-next", container)); // $10 a day
-    await press(one("add-bot-next", container)); // Cloudflare
-    await press(one("add-bot-create", container));
+    await press(one("bots-add"));
+    expect(strip(one("add-bot-step-count").textContent)).toBe("Step 1 of 8");
+    await type(one("add-bot-name"), "Ledger");
+    await press(one("add-bot-next"));
+    await press(one("add-bot-next")); // Harness: Claude Code
+    await press(one("add-bot-next")); // Model: Sonnet
+    await press(one("add-bot-billing-anthropic-key"));
+    await press(one("add-bot-next"));
+    expect(strip(one("add-bot-step-name").textContent)).toBe("Anthropic API key");
+    await type(one("add-bot-key"), "sk-ant-ledger-4242");
+    await press(one("add-bot-next"));
+    await press(one("add-bot-next")); // $10 a day
+    await press(one("add-bot-next")); // Cloudflare
+    await press(one("add-bot-create"));
     expect(added).toEqual([
       ["Ledger", "@nora", "Claude Code", [["runs_on", "cloudflare"], ["harness", "claude-code"], ["model", "claude-sonnet-5-5"], ["billing", "anthropic-key"], ["plan", null], ["daily_limit", "10"], ["role", null]]],
     ]);
     expect(io.calls).toContainEqual(["key", "ledger", "anthropic-key", "sk-ant-ledger-4242"]);
-    expect(strip(one("add-bot-created", container).textContent)).toBe("Ledger is added.");
+    expect(strip(one("add-bot-created").textContent)).toBe("Ledger is added.");
   });
 
   test("with the flag off, + Add a bot opens today's inline form", async () => {

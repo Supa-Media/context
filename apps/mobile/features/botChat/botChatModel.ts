@@ -65,11 +65,12 @@ export function chatEntriesOf(text: string, me: string, botNames: readonly strin
   for (const event of events) {
     const at = timeOf(event);
     const id = `${event.at}|${event.from}`;
-    const body = (event.text ?? "").replace(/^\[topic: [^\]\n]*\] /, "");
+    const { text: body, pics } = picturesOf((event.text ?? "").replace(/^\[topic: [^\]\n]*\] /, ""));
+    const shown = pics.length === 0 ? { kind: "text" as const, text: body } : { kind: "picture" as const, text: body, pics };
     if (same(event.from, me)) {
-      out.push({ kind: "row", from: event.from, row: { id, who: "me", kind: "text", text: body, at } });
+      out.push({ kind: "row", from: event.from, row: { id, who: "me", ...shown, at } });
     } else if (botNames.some((name) => same(name, event.from)) || isHelper(event.from)) {
-      out.push({ kind: "row", from: event.from, row: { id, who: "tex", kind: "text", text: body, at } });
+      out.push({ kind: "row", from: event.from, row: { id, who: "tex", ...shown, at } });
     } else {
       out.push({ kind: "system", id, at, text: `${nameWords(event.from)} added a note` });
     }
@@ -201,7 +202,8 @@ export interface ChatListItem {
 /** "You: …" when the reader sent the newest line, else its words, on one line. */
 export function lastLineWords(item: ChatListItem): string | null {
   if (item.last === null) return null;
-  const words = item.last.text.replace(/^\[topic: [^\]\n]*\] /, "").replace(/\s+/g, " ").trim();
+  const { text, pics } = picturesOf(item.last.text.replace(/^\[topic: [^\]\n]*\] /, ""));
+  const words = text.replace(/\s+/g, " ").trim() || (pics.length > 0 ? "Picture" : "");
   return item.last.mine ? `You: ${words}` : words;
 }
 
@@ -245,4 +247,25 @@ export function reachOf(input: {
   if (input.via === "webhook") return "online";
   if (input.via === "check") return "checkin";
   return input.unreachable ? "unreachable" : "checkin";
+}
+
+/**
+ * A stored picture embedded in a chat line, `![[paste-….jpg]]`: a leaf with no folder and a picture's extension, the
+ * name `storeNoteImage` gives. The embed is the note's own gate: the picture is read through the note that names it
+ * (`readNoteImage`, and `read_image` for a bot), so a picture in the chat is seen by exactly who sees the chat.
+ */
+const PICTURE_EMBED = /!\[\[([^\]\n|#/\\]+\.(?:png|jpe?g|gif|webp))(?:\|[^\]\n]*)?\]\]/gi;
+
+/** A line's pictures and the words left around them. */
+export function picturesOf(text: string): { text: string; pics: string[] } {
+  const pics = [...text.matchAll(PICTURE_EMBED)].map((match) => match[1]!);
+  if (pics.length === 0) return { text, pics };
+  return { text: text.replace(PICTURE_EMBED, "").replace(/[ \t]+\n/g, "\n").trim(), pics };
+}
+
+/** The words of a line with its pictures after them, each as an embed on the line's last row. */
+export function withPicturesText(text: string, leaves: readonly string[]): string {
+  const embeds = leaves.map((leaf) => `![[${leaf}]]`).join(" ");
+  if (embeds === "") return text;
+  return text.trim() === "" ? embeds : `${text}\n${embeds}`;
 }
