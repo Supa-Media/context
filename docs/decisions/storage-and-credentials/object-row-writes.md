@@ -393,3 +393,12 @@ decide an erase finished, so a run that dies between the object's erase and its 
 bucket (a leak, never a loss). The owner's delete of old copies (`oldCopiesObject`) uses the same record, and the
 same rule. An object that is behind on a change, does not serve the ask, or answers with anything but a stamp folder
 erases nothing that pass. The tests are in `trash/objectEmptying.test.ts` and `apps/mcp/test/trashListRoute.test.mjs`.
+
+A path written under a built-in folder's default name (`inbox/...`) is carried to the folder doing that job on the
+object's word for such a workspace (2026-12-21, SUPA-93). The barrier's job lens (`lib/filesFns/jobLens.ts`) asked
+Convex's copy (`jobPaths.carry`, `canonicalJobPath`); once the copy has stopped that query carries nothing and says
+so, and the lens asks the object for its unfiltered folder jobs (`ws.facts.rows`, ask `jobs`: the same `folderJobs`
+over its own folder rows, through `jobPath`). An object that cannot answer refuses the operation as a retryable
+`CONFLICT`: the copy could name a folder renamed since, and an uncarried write is the twin the guard refuses. With the
+flag off the lens reads the copy as before. The tests are `apps/convex/__tests__/jobLensObject.test.ts` and
+`apps/mcp/test/objectFacts.test.mjs`.
