@@ -22,14 +22,22 @@ export function holdsForDetails(on: boolean, known: boolean, timedOut: boolean):
   return on && !known && !timedOut;
 }
 
-/** `holdsForDetails` with its cap, restarted whenever `page` changes (another folder opened). */
+/**
+ * `holdsForDetails` with its cap, restarted whenever `page` changes (another folder opened). Only before the page's
+ * first draw: once a folder has drawn, a later change (a task made a folder, a new project) never puts it back behind
+ * the loading place, which would flash the page away from under the person.
+ */
 export function useDetailsHold(page: string, on: boolean, known: boolean, wait: number = DETAILS_WAIT_MS): boolean {
   const [timedOutFor, setTimedOut] = useState<string | null>(null);
-  const holding = on && !known;
+  const [drawnFor, setDrawn] = useState<string | null>(null);
+  const holds = drawnFor !== page && holdsForDetails(on, known, timedOutFor === page);
   useEffect(() => {
-    if (!holding) return;
+    if (!holds) {
+      if (drawnFor !== page) setDrawn(page);
+      return;
+    }
     const timer = setTimeout(() => setTimedOut(page), wait);
     return () => clearTimeout(timer);
-  }, [page, holding, wait]);
-  return holdsForDetails(on, known, timedOutFor === page);
+  }, [page, holds, wait, drawnFor]);
+  return holds;
 }

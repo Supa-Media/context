@@ -6,6 +6,7 @@
  * are in, so rows are drawn once in their final group; capped so a slow read never strands the page.
  */
 
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -114,6 +115,24 @@ describe("useDetailsHold", () => {
     act(() => root.render(probe("projects/sub", true, false, out)));
     expect(out.holding).toBe(true);
     act(() => root.render(probe("projects/sub", true, true, out)));
+    expect(out.holding).toBe(false);
+  });
+
+  test("once a page has drawn, a later unknown detail never puts it back behind the loading place", () => {
+    const out: { holding?: boolean } = {};
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(() => {
+      act(() => root.unmount());
+      container.remove();
+    });
+    act(() => root.render(probe("projects", true, false, out)));
+    expect(out.holding).toBe(true);
+    act(() => root.render(probe("projects", true, true, out)));
+    expect(out.holding).toBe(false);
+    // A task made a folder: its sheet path is new and unread, but the page is already drawn.
+    act(() => root.render(probe("projects", true, false, out)));
     expect(out.holding).toBe(false);
   });
 
