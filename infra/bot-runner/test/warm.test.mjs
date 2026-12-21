@@ -3,11 +3,11 @@
  * left and no secret reachable, and the next run reuses it only when it is the same box, in time, on the same network.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import test from "node:test";
 
 import { IMAGE } from "../src/workspace.js";
-import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "../src/warm.js";
+import { KILL, aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "../src/warm.js";
 
 function storage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -65,7 +65,7 @@ test("a parked box has no bot process, no secret on its hosts, a marker, and its
   const container = box();
   const store = storage();
   const now = 1_000_000;
-  assert.equal(await park(container, store, exportsOf(), ended(), { kept: true }, now), true);
+  assert.deepEqual(await park(container, store, exportsOf(), ended(), { kept: true }, now), { parked: true });
   const kill = container.calls.findIndex((call) => call[0] === "exec" && call[1][2].includes("kill -KILL"));
   const swap = container.calls.findIndex((call) => call[0] === "https" && call[1] === "api.github.com");
   assert.ok(kill >= 0 && kill < swap, "the bot's processes go before anything else");
@@ -79,15 +79,15 @@ test("a parked box has no bot process, no secret on its hosts, a marker, and its
 });
 
 test("nothing is parked when it is off, the workspace wasn't kept clean, or a bot process survives", async () => {
-  for (const [run, kept, options] of [
-    [ended({ warmMinutes: 0 }), { kept: true }, {}],
-    [ended(), { kept: false, why: "secret" }, {}],
-    [ended(), null, {}],
-    [ended(), { kept: true }, { killExit: 1 }],
+  for (const [run, kept, options, why] of [
+    [ended({ warmMinutes: 0 }), { kept: true }, {}, "off"],
+    [ended(), { kept: false, why: "secret" }, {}, "not_kept"],
+    [ended(), null, {}, "not_kept"],
+    [ended(), { kept: true }, { killExit: 1 }, "processes_left"],
   ]) {
     const container = box(options);
     const store = storage();
-    assert.equal(await park(container, store, exportsOf(), run, kept), false);
+    assert.deepEqual(await park(container, store, exportsOf(), run, kept), { parked: false, why });
     assert.equal(store.map.has("warm"), false);
     assert.ok(!container.calls.some((call) => call[0] === "https" && call[2] === "allow" && call[1] === "api.github.com") || options.killExit, "no swap without a park");
   }
@@ -139,4 +139,17 @@ test("the kill command finds processes by owner through /proc", { skip: process.
   const finder = `mine() { for p in /proc/[0-9]*; do [ "$(stat -c %u "$p" 2>/dev/null)" = ${uid} ] && echo "\${p#/proc/}"; done; }; mine`;
   const listed = spawnSync("bash", ["-c", finder]).stdout.toString().split("\n");
   assert.ok(listed.includes(String(process.pid)));
+});
+
+test("the kill finder skips a zombie, which is already dead and only its parent can clear", { skip: process.platform !== "linux" }, async () => {
+  // Torvalds, 2026-12-21: no run ever parked; a helper's unreaped child stays in /proc owned by the bot's user.
+  const uid = String(process.getuid());
+  const parent = spawn("bash", ["-c", "sleep 0 & exec sleep 3"]);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const zombies = spawnSync("bash", ["-c", `grep -ls "^State:[[:space:]]*Z" /proc/[0-9]*/status`]).stdout.toString().split("\n").filter(Boolean).map((p) => p.split("/")[2]);
+  assert.ok(zombies.length > 0, "a zombie exists to test with");
+  const listed = spawnSync("bash", ["-c", `${KILL.replaceAll("= 1000", `= ${uid}`)}; mine`]).stdout.toString().split("\n");
+  for (const pid of zombies) assert.ok(!listed.includes(pid), `zombie ${pid} is not counted`);
+  assert.ok(listed.includes(String(parent.pid)), "a live process still is");
+  parent.kill();
 });

@@ -41,7 +41,8 @@ export function shapeOf(plan, instance) {
 const markerCommand = (id) => ["bash", "-c", `umask 077; printf '%s' "$1" > ${MARKER}`, "warm", id];
 const checkCommand = (id) => ["bash", "-c", `[ "$(cat ${MARKER} 2>/dev/null)" = "$1" ]`, "warm", id];
 // Through /proc, since the image has no procps: every process the bot's user owns, then a check that none is left.
-const KILL = 'mine() { for p in /proc/[0-9]*; do [ "$(stat -c %u "$p" 2>/dev/null)" = 1000 ] && echo "${p#/proc/}"; done; }';
+// A zombie (State: Z) is already dead and holds nothing; only its parent can clear it, so it is not counted.
+export const KILL = 'mine() { for p in /proc/[0-9]*; do [ "$(stat -c %u "$p" 2>/dev/null)" = 1000 ] && ! grep -qs "^State:[[:space:]]*Z" "$p/status" && echo "${p#/proc/}"; done; }';
 const killCommand = () => ["bash", "-c", `${KILL}; for i in 1 2 3; do mine | xargs -r kill -KILL 2>/dev/null; sleep 1; [ -z "$(mine)" ] && exit 0; done; exit 1`];
 
 async function exitOf(container, command) {
@@ -49,25 +50,29 @@ async function exitOf(container, command) {
 }
 
 /**
- * Parks the ended run's box for `run.warmMinutes`, or returns false when it can't (the caller then destroys it as
- * before). `kept` is `keepWorkspace`'s answer: a workspace that wasn't swept clean is never kept warm.
+ * Parks the ended run's box for `run.warmMinutes`: `{parked: true}`, or `{parked: false, why}` when it can't (the caller
+ * then destroys it as before, and logs why). `kept` is `keepWorkspace`'s answer: a workspace that wasn't swept clean
+ * is never kept warm.
  */
 export async function park(container, storage, exports, run, kept, now = Date.now()) {
   const minutes = warmMinutesOf(run?.warmMinutes);
-  if (minutes === 0 || kept?.kept !== true || !container.running || typeof run.shape !== "string") return false;
+  const no = (why) => ({ parked: false, why });
+  if (minutes === 0) return no("off");
+  if (kept?.kept !== true) return no("not_kept");
+  if (!container.running || typeof run.shape !== "string") return no("no_box");
   try {
-    if ((await exitOf(container, killCommand())) !== 0) return false;
+    if ((await exitOf(container, killCommand())) !== 0) return no("processes_left");
     for (const host of Array.isArray(run.injectHosts) ? run.injectHosts : []) {
       container.interceptOutboundHttps(host, exports.AllowHost({ props: { host, protocol: "https" } }));
     }
     const id = crypto.randomUUID();
-    if ((await exitOf(container, markerCommand(id))) !== 0) return false;
+    if ((await exitOf(container, markerCommand(id))) !== 0) return no("marker");
     const until = now + minutes * 60 * 1000;
     await container.setInactivityTimeout(minutes * 60 * 1000);
     await storage.put("warm", { id, until, shape: run.shape });
-    return true;
-  } catch {
-    return false;
+    return { parked: true };
+  } catch (error) {
+    return no(String(error?.name ?? "Error").slice(0, 40));
   }
 }
 
