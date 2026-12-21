@@ -60,6 +60,7 @@ const isBuild = (task) => task?.step === "code" || task?.thread === "lifecycle:c
 
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
 // value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
+const MAX_REMAINS = 2000;
 const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
@@ -191,7 +192,7 @@ export function dispatchedGroups(dir) {
   for (const [claim, job] of Object.entries(state.jobs)) {
     if (!job.dispatch || job.status !== "claimed") continue;
     if (!groups.has(job.group)) groups.set(job.group, []);
-    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}) } : null);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
   }
   return groups;
 }
@@ -390,8 +391,9 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
       dispatched.push(group);
       const size = action === "dispatch" ? sizes[index] ?? "medium" : undefined;
       for (const { claim, kind, note, thread, step } of tasks) {
+        const remains = action === "dispatch" && state.jobs[claim]?.remains;
         state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
-          dispatch: action === "dispatch", ...(size ? { size } : {}) };
+          dispatch: action === "dispatch", ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
       }
     }
     save();
@@ -415,6 +417,8 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     if (evidence.length < 8 || /^(acknowledged|received|will do|on it|accepted|noted|done)\W*$/i.test(evidence)) throw Error("Evidence required");
     const route = state.jobs[id]?.route;
     state.jobs[id] = { status: action, evidence: hash(evidence) };
+    // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
+    if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
     let saved = "";
     if (action === "blocked") {
       const deadline = words[2].trim();
