@@ -1,8 +1,8 @@
 diff --git a/build/serializer/serializeChunks.js b/build/serializer/serializeChunks.js
-index 6351df5c2851c510416d6097b406113cc598614e..b925ea8c2d593e353d63395b80459f04f1599a11 100644
+index 6351df5c2851c510416d6097b406113cc598614e..b6e0a8398e6499894214d2acfbdc4fb65a661687 100644
 --- a/build/serializer/serializeChunks.js
 +++ b/build/serializer/serializeChunks.js
-@@ -86,6 +86,29 @@ async function graphToSerialAssetsAsync(config, serializeChunkOptions, ...props)
+@@ -86,6 +86,38 @@ async function graphToSerialAssetsAsync(config, serializeChunkOptions, ...props)
                  }
              }
          }
@@ -18,8 +18,17 @@ index 6351df5c2851c510416d6097b406113cc598614e..b925ea8c2d593e353d63395b80459f04
 +        if (process.env.EXPO_WEB_VENDOR_CHUNK === '1') {
 +            const isLibrary = (p) => /(?:^|[/\\])node_modules[/\\]/.test(p);
 +            const preModulePaths = new Set([...entryChunk.preModules].map((m) => m.path));
++            // Metro writes a module's run statement (`__r(id)`) only into the chunk
++            // that holds the module, and a vendor chunk writes none. The entry
++            // (`expo-router/entry`, itself a library) and the modules run before it
++            // must stay in the entry chunk, or the app is defined but never started.
++            const runPaths = new Set([
++                ...(config.serializer?.getModulesRunBeforeMainModule?.(path_1.default.relative(options.projectRoot, entryFile)) ?? []),
++                entryFile,
++            ]);
 +            const vendorDeps = [...entryChunk.deps].filter((dep) => isLibrary(dep.path) &&
 +                !preModulePaths.has(dep.path) &&
++                !runPaths.has(dep.path) &&
 +                [...dep.dependencies.values()].every((d) => !(0, isResolvedDependency_1.isResolvedDependency)(d) || isLibrary(d.absolutePath)));
 +            if (vendorDeps.length) {
 +                for (const dep of vendorDeps)
@@ -32,7 +41,7 @@ index 6351df5c2851c510416d6097b406113cc598614e..b925ea8c2d593e353d63395b80459f04
          // Remove empty chunks
          for (const chunk of [...chunks.values()]) {
              if (!chunk.isEntry && chunk.deps.size === 0) {
-@@ -93,7 +116,7 @@ async function graphToSerialAssetsAsync(config, serializeChunkOptions, ...props)
+@@ -93,7 +125,7 @@ async function graphToSerialAssetsAsync(config, serializeChunkOptions, ...props)
              }
          }
          // Create runtime chunk
