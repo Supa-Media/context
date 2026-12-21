@@ -127,6 +127,8 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
 export async function dropWorkspace(storage, now = Date.now()) {
   const dropped = valid((await storage.get("workspace")) ?? null);
   await storage.delete("workspace");
+  // A box kept warm (`warm.js`) is the same workspace still running: the next run starts fresh instead.
+  await storage.delete("warm");
   await storage.put("workspaceDroppedAt", now);
   return { ok: true, dropped };
 }

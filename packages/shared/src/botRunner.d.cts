@@ -23,6 +23,7 @@ export interface RunSettings {
   batchMinutes: number;
   /** Maximum concurrent helpers per run, 1 to 6. */
   helperLimit: number;
+  warmMinutes: number;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];
@@ -59,6 +60,7 @@ export declare function boxParts(box: Box, helperLimit: number): string[];
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
 export declare const DEFAULT_BATCH_MINUTES: number;
+export declare const MAX_WARM_MINUTES: number;
 export declare const HARNESS_LABEL: Readonly<Record<Harness, string>>;
 export declare const BILLING_LABEL: Readonly<Record<Billing, string>>;
 export declare const PLAN_LABEL: Readonly<Record<Plan, string>>;
@@ -66,6 +68,7 @@ export declare function modelOf(id: unknown): RunModel | null;
 export declare function providerOf(billing: Billing): Provider;
 export declare function dollars(value: unknown): number | null;
 export declare function batchMinutesOf(value: unknown): number | null;
+export declare function warmMinutesOf(value: unknown): number | null;
 export declare function runSettings(props: Record<string, unknown> | null | undefined): RunSettings;
 export declare const DEFAULT_FALLBACK_MODEL: string;
 export declare const DEFAULT_CLAUDE_FALLBACK_MODEL: string;

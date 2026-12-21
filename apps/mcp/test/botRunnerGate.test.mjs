@@ -58,6 +58,7 @@ test("a run starts with placeholders in its environment and the credential and p
   assert.equal(answer.run.model, "claude-sonnet-5-5");
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.helperLimit, 6);
+  assert.equal(answer.run.warmMinutes, 0, "no box is kept warm unless the card asks");
   // Helpers start on the harness's small, medium and large models, by the class the orchestrator gives each group.
   assert.deepEqual(answer.run.modelClasses, { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
@@ -306,4 +307,14 @@ test("the current bot card controls the helper group limit at run start", async 
   } });
   const answer = await (await serveRunnerGate(start({}), env, deps)).json();
   assert.equal(answer.run.helperLimit, 4);
+});
+
+test("the card's warm_minutes reaches the run, capped at an hour", async () => {
+  for (const [line, minutes] of [["60", 60], [45, 45], ["61", 0], ["soon", 0]]) {
+    const { deps } = harness({ card: {
+      path: "bots/nora/ledger/about.md", props: { ...CLOUD, warm_minutes: line }, name: "Ledger", owner: "@nora", mine: true,
+    } });
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.run.warmMinutes, minutes, String(line));
+  }
 });

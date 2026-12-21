@@ -273,8 +273,9 @@ test("the run's workspace is snapshotted after the transcript and before the con
   assert.ok(transcript > 0 && keep > transcript, "kept after the transcript is read");
   assert.ok(keep < poll.indexOf("this.endRun("), "and before endRun destroys the container");
   const start = source.slice(source.indexOf("  async start() {"), source.indexOf("  async poll() {"));
-  assert.match(start, /openWorkspace\(/);
-  assert.doesNotMatch(start, /container\.start\(/, "every run starts through openWorkspace");
+  assert.match(start, /openBox\(/);
+  assert.doesNotMatch(start, /container\.start\(/, "every run starts through openBox (warm.js), which opens the workspace");
+  assert.match(readFileSync(new URL("../src/warm.js", import.meta.url), "utf8"), /openWorkspace\(/);
   assert.match(start, /lastError: opened\.note/);
 });
 
