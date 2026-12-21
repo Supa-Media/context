@@ -13,19 +13,14 @@ import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
 import { deliverResume } from "./deliverResume.js";
 import { positionByIdOrAlias } from "./positionIds.js";
-import { samePositionNote } from "./positionPaths.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
 import { positionCards } from "./positionCards.js";
 import { orgRouting } from "../workspaceStore/positionMail.js";
 import { simulateOrganization } from "./orgSim/action.js";
 
-function publishedSeat(stored, files, asked) {
-  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same published seat. A note moved from `cto.md`
-  // into `cto/about.md` is still the published one: the move changes no holder or line, so needs no republish.
-  const id = positionByIdOrAlias(files.positions, asked)?.id ?? asked;
-  const pinned = stored?.record.mailSeats?.find(p => p.id === id);
-  return pinned && files.positions.some(p => p.id === id && p.kind === pinned.kind &&
-    p.actor === pinned.actor && samePositionNote(p.path, pinned.path)) ? pinned : null;
+function seatOf(files, asked) {
+  // A slug alias (`cto`) and the permanent ID (`pos-17`) reach the same seat, read from the position notes.
+  return positionByIdOrAlias(files.positions, asked) ?? null;
 }
 
 async function identify(session, store, action) {
@@ -130,15 +125,23 @@ async function openDecision(ctx, chart, stored) {
     evidence: "decision-" + crypto.randomUUID(),
     nextAttemptAt: route.status === "pending" ? deadline : null,
   };
-  await recheckGrant(ctx, stored, proposal);
+  await recheckGrant(ctx, stored, proposal, chart.record.positions);
   return present(id, await saveRecord(client, id, 0, record, chart.version), guidance);
 }
 function withChart(proposal, chart) {
   const { positions, links, authorizedHumans } = chart.record;
   return { ...proposal, positions, links, authorizedHumans: authorizedHumans[proposal.area] };
 }
-async function recheckGrant(ctx, stored, proposal) {
-  ensure(!(await grantsForFiles(stored, await organizationFiles(ctx))).authorityStale);
+/** Who holds which seat, as one comparable string: a change between a call's first read and its write is stale. */
+const seatsKey = (positions) => JSON.stringify(positions.map((p) => [p.id, p.kind, p.actor ?? null, p.parent ?? null, [...p.areas].sort()]));
+
+/**
+ * Just before a write: the position notes read again must seat the same holders the call decided against (an edit
+ * landing mid-call makes it stale, never a vote by a former holder), and the policy must still be readable.
+ */
+async function recheckGrant(ctx, stored, proposal, positions = null) {
+  const fresh = await grantsForFiles(stored, await organizationFiles(ctx));
+  ensure(!fresh.authorityStale && (positions === null || seatsKey(fresh.chart.record.positions) === seatsKey(positions)));
   await loadDecisionPolicy({ client: ctx.client, reader: ctx.reader, ...proposal });
 }
 
@@ -146,7 +149,7 @@ async function checkDeliveryVersions(ctx, id, current, chart) {
   const { client } = ctx;
   const [latest, latestChart] = await Promise.all([readRecord(client, id), readRecord(client, "chart")]);
   ensure(latest?.version === current.version && latestChart?.version === chart.version);
-  await recheckGrant(ctx, latestChart, current.record.proposal);
+  await recheckGrant(ctx, latestChart, current.record.proposal, chart.record.positions);
 }
 
 async function flush(ctx, id, current, chart, guidance) {
@@ -221,15 +224,15 @@ export async function authorityAction({ store, session, args }) {
     if (action === "runner_reviews") return { reviews: view.reviews };
     if (!files.positions.length) view.chart = null;
     if (action === "chart" && args.position) {
-      const seat = publishedSeat(stored, files, args.position);
+      const seat = seatOf(files, args.position);
       ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || (principal.human && session.role === "owner")));
-      view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored.version, offset: args.offset ?? 0 });
+      view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored?.version ?? 0, offset: args.offset ?? 0 });
       ensure(view.inbox?.served);
       // The reviews this seat works now (SUPA-236): read against the live chart, so a former holder sees none.
       const reviews = await reviewsFor(ctx, seat.id);
       if (reviews) view.positionReviews = reviews;
     }
-    if (action === "chart" && args.forDelivery) view.deliverySeat = publishedSeat(stored, files, args.forDelivery);
+    if (action === "chart" && args.forDelivery) view.deliverySeat = seatOf(files, args.forDelivery);
     if (action === "chart" && args.seats === true && !principal.observer) {
       // The seat settings panel (Supa HQ): the positions held on today's route, which it shows but never edits, and
       // where each bot position's card is, so it can pause a bot or change how it runs.
@@ -286,7 +289,7 @@ export async function authorityAction({ store, session, args }) {
     ballots.push({ ...ballot, reason, at: now });
     next = result;
   } else next = decisionRoute({ ...bound, policyMarkdown, now, votes: ballots });
-  await recheckGrant(ctx, stored, proposal);
+  await recheckGrant(ctx, stored, proposal, chart.record.positions);
   const approved = next.status === "approved";
   current = await saveRecord(
     client,

@@ -1,6 +1,7 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
 import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
 import { OWED_OP } from "./owedList.js";
+import { orgChart } from "./orgChart.js";
 
 export const DECISION_OPS = Object.freeze({
   REVIEW: REVIEW_OP,
@@ -101,8 +102,26 @@ export function workspaceDecisionLedger(sql) {
   };
 }
 
+/** A chart record with no seats in it: seats live in the position notes. */
+function grantsOnly(record) {
+  const { mailSeats: _seats, ...grants } = record;
+  return grants;
+}
+
+/**
+ * The chart as every reader sees it: the stored grants with the seats the position notes describe now. With no grants
+ * stored yet, the notes' seats alone at version 0, so a workspace's chart exists as soon as its notes do.
+ */
+function withLiveSeats(answer, store) {
+  if (!store?.sql) return answer;
+  const { seats } = orgChart(store.sql);
+  if (answer?.ok) return { ...answer, decision: { ...answer.decision, record: { ...answer.decision.record, mailSeats: seats } } };
+  if (answer?.reason === "missing" && seats.length) return { ok: true, decision: { version: 0, record: { mailSeats: seats, links: [], rules: [], authorizedHumans: {} } } };
+  return answer;
+}
+
 export function serveDecisionCall(ledger, op, fields, store = null) {
-  // Position reviews (SUPA-236): read against the published chart in the same object turn as the write.
+  // Position reviews (SUPA-236): read against the org chart in the same object turn as the write.
   if (op === DECISION_OPS.REVIEW) {
     if (!store?.sql) return Response.json({ error: "unavailable" }, { status: 503 });
     return Response.json(serveReviewCall(store.sql, fields, { hold: store.orgHold?.() ?? [] }));
@@ -129,7 +148,13 @@ export function serveDecisionCall(ledger, op, fields, store = null) {
   if (!validChart || !validId || (op !== DECISION_OPS.READ && !validRecord) || (op === DECISION_OPS.REPLACE && !validVersion)) {
     return Response.json({ error: "bad_call" }, { status: 400 });
   }
-  if (op === DECISION_OPS.READ) return Response.json(ledger.read(decisionId));
-  if (op === DECISION_OPS.CREATE) return Response.json(ledger.create(decisionId, record, expectedChartVersion));
-  return Response.json(ledger.replace(decisionId, expectedVersion, record, expectedChartVersion));
+  // The chart row keeps only the decision grants an owner sets; its seats are the position notes, read now
+  // (`orgChart.js`), and never stored (Dev, 2026-12-20: "we should not be duplicating state").
+  if (op === DECISION_OPS.READ) {
+    const answer = ledger.read(decisionId);
+    return Response.json(decisionId === "chart" ? withLiveSeats(answer, store) : answer);
+  }
+  const kept = decisionId === "chart" ? grantsOnly(record) : record;
+  if (op === DECISION_OPS.CREATE) return Response.json(ledger.create(decisionId, kept, expectedChartVersion));
+  return Response.json(ledger.replace(decisionId, expectedVersion, kept, expectedChartVersion));
 }

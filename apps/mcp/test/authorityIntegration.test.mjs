@@ -13,6 +13,7 @@ import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js";
+import { registerOrgSource } from "../src/workspaceStore/orgChart.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { authorityNoteFolders, authorityPositionNotes } from "./authorityPositionNotes.mjs";
@@ -81,6 +82,8 @@ function fixture(waiting = "Finance") {
     );
   const client = workspaceClient(env, "ws");
   const notes = authorityPositionNotes(chart.positions);
+  // The workspace object reads the same position notes (`orgChart.js`).
+  registerOrgSource(sql, { seats: notes.seats });
   const path = "projects/orbit/lifecycle.csv";
   let content = `id,step,state,owner,waiting_on,approvers,approved,link\ncheck,Review,active,Ops,${waiting},launch,,\nnext,Publish,waiting,Ops,,,,\n`;
   let version = "v1";
@@ -374,7 +377,7 @@ test("a note edit during voting invalidates the vote before it is recorded", { s
 
 test("position reviews run through project_authority as the session's own principal (SUPA-236)", { skip: !DatabaseSync }, async () => {
   const { act, review, other, client } = fixture();
-  // This harness keeps no position notes in rows, so the seat's mail list is stubbed; reviews are the real store's.
+  // The seat's mail list is stubbed; reviews are the real store's, over the same position notes.
   client.positionInbox = async () => ({ served: true, threads: [] });
   assert.equal((await act({ action: "configure", expectedVersion: 0, chart })).version, 1);
   // The reviewer bot asks the lead's position; nothing in the arguments names who acts.

@@ -13,6 +13,7 @@ import { workspaceDecisionLedger } from "../src/workspaceStore/decisionLedger.js
 import { servePositionMail } from "../src/workspaceStore/positionConversations.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
+import { seedChart } from "./orgSeats.mjs";
 
 const seat = (id, actor, parent, kind = "bot", aliases = []) => ({ id, kind, actor, parent, areas: [], aliases, path: `organization/positions/${id}/about.md` });
 // pos-1 Lee (a person) leads; pos-2 Atlas (CTO) under Lee; pos-3 Beacon under Atlas; pos-4 Wren under Beacon.
@@ -123,7 +124,7 @@ async function world(enforced = "true", { at = ["policies/company/mail.md"], old
   store.treeFacts = async (request) => (request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request));
   store.treeEntries = async () => (await base.list({})).objects;
   const sql = sqlite();
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: SEATS, links: LINKS }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links: LINKS }).ok, true);
   const bots = { cardOfMail: (name) => (["atlas", "beacon", "wren", "quill"].includes(name) ? { props: { belongs_to: "@lee" } } : null), mailOf: (v) => v };
   // The mail watch that indexes asks is not run here: nothing is owed between these positions.
   store.objectBots = { position: async (action, fields) => action === "candidates" ? { ok: true, items: [] } : servePositionMail(sql, bots, { action, ...fields }, { sees: () => true, pathOf: () => null, routing: { hold: [] } }) };

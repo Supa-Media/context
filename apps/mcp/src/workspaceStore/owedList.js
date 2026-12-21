@@ -3,11 +3,11 @@
  * whatever it came from (role mail, a tag in a doc or comment, a review), in one list, and the open obligations of the
  * positions under theirs, so a manager sees what their team owes beside their own.
  *
- * Read from this object's own tables in one turn (`obligations.js`, the published chart's `mailSeats`) and judged at
+ * Read from this object's own tables in one turn (`obligations.js`, the chart's seats, read from the position notes (`orgChart.js`)) and judged at
  * the reader's clearance: a row whose note the reader cannot open is left out and counted nowhere.
  *
  * - **Yours**: owed by, or handled by, one of `actors` (the person's account id, or the bots a bound connection acts
- *   as), or owed by a position one of them holds in the published chart. An obligation an executive assistant handles
+ *   as), or owed by a position one of them holds in the org chart. An obligation an executive assistant handles
  *   for the reader is theirs too, and says who handles it and under which power.
  * - **Team**: owed by a position under one the reader holds (its parent chain in the chart), and not theirs.
  * - **State**: `blocked` while a blocker its debtor recorded holds (`askBlockers.js`, newer than any claim), `working`
@@ -57,7 +57,7 @@ export function seatOfRow(seats, row) {
   return held.length === 1 ? held[0] : null;
 }
 
-/** The positions `actors` hold, and every position under them (not theirs), from the published chart. */
+/** The positions `actors` hold, and every position under them (not theirs), from the org chart. */
 export function reach(seats, actors) {
   const mine = new Set(seats.filter((seat) => named(seat.actor) && actors.includes(seat.actor)).map((seat) => seat.id));
   const team = new Set();

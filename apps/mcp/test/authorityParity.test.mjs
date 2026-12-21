@@ -332,8 +332,8 @@ test("review ledger failures log a sanitized diagnostic and preserve chart acces
   ]);
 });
 
-test("a changed position occupant suspends approvals and old decision access until owner republication", { skip: !DatabaseSync }, async (t) => {
-  const { client, consoleCall, mcpCall, viewer, setPositions } = fixture();
+test("a changed position occupant holds the seat on the next call: no republish, and the former holder cannot decide", { skip: !DatabaseSync }, async () => {
+  const { consoleCall, mcpCall, viewer, setPositions } = fixture();
   await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
   const opened = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
 
@@ -345,33 +345,20 @@ test("a changed position occupant suspends approvals and old decision access unt
   assert.equal(renamed.chart.positions.find(({ id }) => id === "lead").title, "Renamed Lead");
   assert.equal((await consoleAnswer(await consoleCall({ action: "read", id: opened.id }))).id, opened.id);
 
-  const revised = {
-    ...chart,
-    positions: chart.positions.map((position) =>
-      position.id === "lead" ? { ...position, actor: "viewer" } : position,
-    ),
-  };
-  setPositions(revised.positions);
-  const decisionRead = t.mock.method(client, "readDecision");
-  const stale = await consoleAnswer(await consoleCall({ action: "chart" }));
-  assert.equal(stale.authorityStale, true);
-  assert.deepEqual(stale.reviews, []);
-  assert.ok(!stale.myPositions.includes("lead"));
-  assert.equal(stale.chart.positions.find(({ id }) => id === "lead").actor, "viewer");
-  const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, position: "lead", outcome: "approve" };
-  assert.equal((await consoleCall({ action: "read", id: opened.id })).status, 400);
-  assert.equal((await mcpCall({ action: "read", id: opened.id }, viewer)).isError, true);
-  assert.equal((await consoleCall(vote)).status, 400);
-  assert.equal((await mcpCall(vote, viewer)).isError, true);
-  assert.ok(decisionRead.mock.calls.every(({ arguments: [input] }) => input.decisionId === "chart"));
+  // The position note now seats someone else: every reader sees it at once, with the owner's grants unchanged.
+  setPositions(chart.positions.map((position) => (position.id === "lead" ? { ...position, actor: "viewer" } : position)));
+  const moved = await consoleAnswer(await consoleCall({ action: "chart" }));
+  assert.equal(moved.authorityStale, false);
+  assert.equal(moved.version, 1);
+  assert.ok(!moved.myPositions.includes("lead"));
+  assert.equal(moved.chart.positions.find(({ id }) => id === "lead").actor, "viewer");
+  const asViewer = mcpAnswer(await mcpCall({ action: "chart" }, viewer));
+  assert.ok(asViewer.myPositions.includes("lead"));
 
-  assert.equal((await consoleCall({ action: "configure", expectedVersion: 1, chart: revised }, viewer)).ok, false);
-  assert.equal((await consoleCall({ action: "configure", expectedVersion: 1, chart })).status, 400);
-  assert.equal((await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 1, chart: revised }))).version, 2);
-  assert.equal((await consoleCall({ action: "read", id: opened.id })).status, 400);
-  const replacement = await consoleAnswer(await consoleCall({ action: "open", ...gate }));
-  assert.notEqual(replacement.id, opened.id);
-  assert.equal((await consoleAnswer(await consoleCall({ action: "read", id: replacement.id }, viewer))).id, replacement.id);
+  // The former holder can no longer decide as the seat; whoever the note seats now acts on everything.
+  const vote = { action: "vote", id: opened.id, expectedVersion: opened.version, position: "lead", outcome: "approve" };
+  assert.equal((await consoleCall(vote)).status, 400);
+  assert.equal((await consoleAnswer(await consoleCall({ action: "read", id: opened.id }))).id, opened.id);
 });
 
 test("owner connectors publish and rule directly while bot grants cannot inherit the account", { skip: !DatabaseSync }, async () => {

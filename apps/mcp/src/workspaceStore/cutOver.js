@@ -1,7 +1,8 @@
 // The workspace object's side of retiring delegate lines (`projects/assistantSeat.js`): the person's seat from the
-// chart this object holds, read on each lookup so a republished chart moves it at once.
+// org chart, read from the position notes on each lookup (`orgChart.js`), so a saved note moves it at once.
 import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { cutOverSeat, mailAssistants } from "../projects/assistantSeat.js";
+import { orgChart } from "./orgChart.js";
 
 const { cardOwner } = folders;
 
@@ -11,14 +12,13 @@ const { cardOwner } = folders;
  */
 export function cutOverOf(sql, routing, handle, bots, now) {
   if (!routing || !bots) return null;
-  let record;
+  let chart;
   try {
-    record = JSON.parse(sql.exec("SELECT record FROM ws_decisions WHERE id='chart'").toArray()[0]?.record ?? "null");
+    chart = orgChart(sql, now);
   } catch {
     return null;
   }
-  if (!record) return null;
-  const candidates = mailAssistants({ positions: record.mailSeats ?? [], links: record.links ?? [] }, { hold: routing.hold, now });
+  const candidates = mailAssistants({ positions: chart.seats, links: chart.links }, { hold: routing.hold, now });
   return cutOverSeat(candidates, handle, (mail) => {
     const card = bots.cardOfMail(mail);
     return card ? cardOwner(card) : null;

@@ -63,7 +63,7 @@ async function senderOf(store, request) {
 }
 
 const REFUSED = {
-  access: (position) => `refused: you cannot act as ${position ?? "that position"} now. Check the published chart (manage project_authority { action: "chart" })`,
+  access: (position) => `refused: you cannot act as ${position ?? "that position"} now. Check the org chart (manage project_authority { action: "chart" })`,
   which: (positions) => `you act as several positions (${positions.join(", ")}): pass mail.position, the one this line is from`,
   stale: () => "refused: that reference is stale or not yours to answer. Check in again (orient { for, check: true }) and answer from the asks it lists",
 };
@@ -120,9 +120,9 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
   const acts = await bots.position("acts", { by, as, to, human });
   if (!acts) return { result: toolError("position mail could not be read right now; try again") };
   if (!acts.ok) return { result: toolError(acts.error === "which" ? REFUSED.which(acts.positions) : REFUSED.access(as)) };
-  if (!acts.to) return { result: toolError(`refused: "${to}" is no position in the published chart`) };
+  if (!acts.to) return { result: toolError(`refused: "${to}" is no position in the org chart`) };
   if (!numbered(acts.position) || !numbered(acts.to) || acts.position === acts.to) {
-    return { result: toolError("position conversations are between two different numbered positions (pos-N); have the owner republish the chart so both are numbered") };
+    return { result: toolError("position conversations are between two different numbered positions (pos-N); give both position notes a pos: number") };
   }
   const path = directPathOf(acts.position, acts.to);
   const made = await makeConversation(store, scope, rules, overrides, path, acts.position, acts.to, acts.titles ?? {});

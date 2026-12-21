@@ -15,6 +15,7 @@ import { conversationPath, conversationPositions, servePositionMail } from "../s
 import { isWorking, obligations } from "../src/workspaceStore/obligations.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
+import { seedChart, replaceChart } from "./orgSeats.mjs";
 
 const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
@@ -46,7 +47,7 @@ async function world() {
   const sql = sqlite();
   const ledger = workspaceDecisionLedger(sql);
   let version = 1;
-  assert.equal(ledger.create("chart", { mailSeats: SEATS, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: SEATS, links: [] }).ok, true);
   const bots = { cardOfMail: (name) => (["beacon", "atlas", "wren"].includes(name) ? { props: { belongs_to: "@ana" } } : null), mailOf: (v) => v };
   const ids = new Map();
   const texts = new Map();
@@ -92,7 +93,7 @@ async function world() {
   const reassign = (id, actor) => {
     const i = SEATS.findIndex((s) => s.id === id);
     SEATS[i] = { ...SEATS[i], actor };
-    assert.equal(ledger.replace("chart", version, { mailSeats: SEATS, links: [] }).ok, true);
+    assert.equal(replaceChart(sql, version, { mailSeats: SEATS, links: [] }).ok, true);
     version += 1;
   };
   return { store, sync, as, text, sql, bots, pathOf, reassign };
@@ -216,7 +217,7 @@ test("position mail needs a bound bot and a position it acts as", async () => {
   assert.match(said(refused), /cannot act as/);
   await as("beacon");
   assert.match(said(await write(store, "inbox/mail/direct", { kind: "ask", topic: "x", text: "x" })), /pass to: "role:/);
-  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the published chart/);
+  assert.match(said(await write(store, "inbox/mail/direct", { to: "role:nobody", kind: "ask", topic: "x", text: "x" })), /no position in the org chart/);
   assert.match(said(await write(store, "inbox/mail/direct", { to: "role:ops-lead", kind: "ask", topic: "x", text: "x" })), /two different numbered positions/);
 });
 
@@ -267,7 +268,7 @@ test("a person's own connection writes position mail as the position they hold",
 
 test("the object takes a person's account only from the reader, and never lets a bot act as a person's position", () => {
   const sql = sqlite();
-  assert.equal(workspaceDecisionLedger(sql).create("chart", { mailSeats: START, links: [] }).ok, true);
+  assert.equal(seedChart(sql, { mailSeats: START, links: [] }).ok, true);
   const bots = { cardOfMail: () => null, mailOf: (v) => v };
   const ask = (fields) => servePositionMail(sql, bots, { action: "acts", as: "pos-5", audience: "member", ...fields }, { sees: () => true, pathOf: () => null, routing: { hold: [] } });
   assert.equal(ask({ by: "u1", userId: "u1", human: true }).position, "pos-5");

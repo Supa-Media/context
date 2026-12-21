@@ -2,7 +2,7 @@
  * Position reviews (SUPA-236, `@supa projects/organization-and-authority/position-approvals/brief.md`): a review
  * request addressed to positions, decided by whoever holds them when they decide.
  *
- * Every call reads the published chart (`ws_decisions` row `chart`: `mailSeats` and `links`) in the same object turn
+ * Every call reads the chart (seats from the position notes, `orgChart.js`, and the `links` in `ws_decisions` row `chart`) in the same object turn
  * as the write, so a handover, a vacancy or a revoked power takes effect on the next call with nothing to migrate:
  * - A requirement names a position (`pos-N` or its slug alias), a person (the person holding a human position when
  *   the review was asked; only they, or their assistant with the `personal` power, can meet it), or a pool (`any`).
@@ -18,6 +18,7 @@
  * so a caller without it learns nothing about the review. The record keeps ids, names, revisions and times only.
  */
 import { assistantsWithPower } from "../projects/assistantPowers.js";
+import { orgChart } from "./orgChart.js";
 import { obligations } from "./obligations.js";
 
 const SCHEMA = [
@@ -33,13 +34,8 @@ const fail = (error) => ({ ok: false, error });
 export const REVIEW_ID = /^rv-[A-Za-z0-9_-]{1,64}$/;
 
 function readChart(sql) {
-  const row = all(sql.exec("SELECT version, record FROM ws_decisions WHERE id = 'chart'"))[0];
-  const record = JSON.parse(row?.record ?? "{}");
-  return {
-    version: row?.version ?? 0,
-    seats: Array.isArray(record.mailSeats) ? record.mailSeats : [],
-    links: Array.isArray(record.links) ? record.links : [],
-  };
+  const chart = orgChart(sql);
+  return { ...chart, version: chart.version ?? 0 };
 }
 
 const seatOf = (chart, id) =>

@@ -161,9 +161,10 @@ test("agent tool calls stay within WorkspaceStore budgets", async (t) => {
   const plan = "areas/ops/plan.md";
   const cases = [
     { label: "overview", name: "orient", args: {}, bound: false, cap: 7, op: "ws.orient.survey", text: /^# Context/ },
-    // Check-ins read the published org chart once more (`orient/orgGuide.js`): the bot's positions and what moved.
-    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 12, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
-    { label: "runner first check", name: "orient", args: checkIn, cap: 17, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
+    // Check-ins read the org chart once more (`orient/orgGuide.js`): the bot's positions and what moved. The fixture's
+    // position notes are the chart now (no publish step), so the check finds the bot seated and reads two more facts.
+    { label: "unbound check", name: "orient", args: checkIn, bound: false, cap: 14, op: "ws.rows.manifest", text: /^# Areas Grok Bot holds/ },
+    { label: "runner first check", name: "orient", args: checkIn, cap: 19, op: "ws.bots.check", text: /^# Areas Grok Bot holds/ },
     { label: "runner repeat check", name: "orient", args: checkIn, cap: 8, op: "ws.bots.check", text: /^Nothing new/ },
     { label: "runner work without reviews", name: "orient", args: { ...checkIn, work: true }, cap: 9, op: "ws.decisions.hasReview", text: /"total":0,"tasks":\[\]/ },
     { label: "area", name: "orient", args: { area: "areas/ops" }, cap: 15, op: "ws.rows.manifest", text: /^# Area: Ops/ },

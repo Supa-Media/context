@@ -1,13 +1,14 @@
 /**
  * Seat onboarding & position memory upgrades:
- * (A) Auto-syncing the published org chart when an owner saves a position note (positionNoteSync.js)
+ * (A) The org chart is the position notes: a holder change in a note holds on the next call, with no publish step
  * (B) Turn-1 seat bootstrap in orient (orgGuide.js: direct report mail, MEMORY.md, about.md mandate, remember hint)
  * (C) One-call position memory in write { action: "remember", args: { scope: "position" } } (remember.js)
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { syncPublishedChartAfterOrganizationMove, syncPublishedChartOnPositionSave } from "../src/projects/positionNoteSync.js";
+import { noteProperties } from "../src/lists/properties.js";
+import { positionsFromNotes } from "../src/projects/positionsFromNotes.js";
 import { positionMemorySave } from "../src/tools/notes/positionMemorySave.js";
 import { orgGuideSection } from "../src/orient/orgGuide.js";
 import { toolRemember } from "../src/tools/notes/remember.js";
@@ -37,39 +38,30 @@ function positionAboutMd({ id, pos, title, kind, actor, reportsTo = null, body =
   ].join("\n");
 }
 
-function makeOrgStore({ notes = {}, bots = [], userId = "user-owner", role = "owner", chartVersion = 11, mailSeats, links = [] }) {
+function makeOrgStore({ notes = {}, bots = [], userId = "user-owner", role = "owner", chartVersion = 11, mailSeats = null, links = [] }) {
   const base = withPrivacyAuthority(withServedTree(createMemoryStore()), { rules: { etag: "rows-v1", accessVersion: 1, folders: FOLDERS, notes: [] } });
   const files = new Map(Object.entries(notes));
   for (const [k, v] of files) base.put(k, v);
 
-  // chartVersion 0: no chart published yet (SUPA-268 first-chart case).
-  let decision = chartVersion === 0 ? null : {
-    version: chartVersion,
-    record: {
-      binding: "b0",
-      ids: (mailSeats ?? []).map((s) => s.id),
-      links,
-      authorizedHumans: {},
-      rules: [],
-      mailSeats,
-      publishedBy: { at: NOW - 10000, by: userId },
-    },
+  // The workspace object answers a chart read with the owner's grants and the seats the position notes give now
+  // (`workspaceStore/orgChart.js`), so this stub reads them from the same files on every call.
+  const grants = chartVersion === 0 ? null : { links, authorizedHumans: {}, rules: [], publishedBy: { at: NOW - 10000, by: userId } };
+  // A test with no position notes passes `mailSeats`: the seats such notes would give.
+  const liveSeats = () => {
+    if (mailSeats) return mailSeats;
+    const at = (path) => noteProperties(files.get(path));
+    const positionPaths = [...files.keys()].filter((path) => path.startsWith("organization/positions/") && path.endsWith("/about.md"));
+    const areaPaths = [...files.keys()].filter((path) => path.startsWith("areas/") && path.endsWith("/about.md"));
+    const areas = areaPaths.map((path) => ({ position: at(path).position, area: path.slice("areas/".length, -"/about.md".length), metrics: at(path).metrics }));
+    return positionsFromNotes(positionPaths.map((path) => ({ path, properties: at(path) })), areas, true).positions;
   };
 
   const client = {
-    readDecision: async ({ decisionId }) =>
-      decisionId === "chart" && decision ? { ok: true, decision } : { ok: false, reason: "missing" },
-    createDecision: async ({ decisionId, record }) => {
-      if (decisionId !== "chart" || decision) return { ok: false, reason: "conflict" };
-      decision = { version: 1, record };
-      return { ok: true, decision };
-    },
-    replaceDecision: async ({ decisionId, expectedVersion, record }) => {
-      if (decisionId !== "chart" || !decision || expectedVersion !== decision.version) {
-        return { ok: false, reason: "conflict" };
-      }
-      decision = { version: decision.version + 1, record };
-      return { ok: true, decision };
+    readDecision: async ({ decisionId }) => {
+      if (decisionId !== "chart") return { ok: false, reason: "missing" };
+      const mailSeats = liveSeats();
+      if (!grants && !mailSeats.length) return { ok: false, reason: "missing" };
+      return { ok: true, decision: { version: grants ? chartVersion : 0, record: { ...(grants ?? { links: [], authorizedHumans: {}, rules: [] }), mailSeats } } };
     },
     listTree: async ({ prefix = "" }) => {
       const entries = [];
@@ -102,58 +94,35 @@ function makeOrgStore({ notes = {}, bots = [], userId = "user-owner", role = "ow
       files.set(path, content);
       base.put(path, content);
     },
-    getDecision() {
-      return decision;
-    },
   });
   return store;
 }
 
-test("(A) owner saving position about.md auto-syncs the published org chart and unblocks the new holder", async () => {
-  const initialSeats = [
-    { id: "pos-1", kind: "human", actor: "user-owner", parent: null, areas: [], path: "organization/positions/company-lead/about.md", aliases: ["company-lead"], title: "Company lead" },
-    { id: "pos-3", kind: "bot", actor: "antigravity", parent: "pos-1", areas: [], path: "organization/positions/cto/about.md", aliases: ["cto"], title: "CTO" },
-  ];
-  const notes = {
-    "organization/positions/company-lead/about.md": positionAboutMd({ id: "company-lead", pos: "pos-1", title: "Company lead", kind: "human", actor: "user-owner" }),
-    "organization/positions/cto/about.md": positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor: "linus", reportsTo: "company-lead" }),
-  };
-
-  // An editor's save syncs too: the chart is the position notes, whoever saved them (Dev, 2026-12-20).
-  const editorStore = makeOrgStore({ notes, role: "editor", mailSeats: initialSeats });
-  const editorRes = await syncPublishedChartOnPositionSave(editorStore, "organization/positions/cto/about.md");
-  assert.equal(editorRes.synced, true);
-  assert.equal(editorStore.getDecision().record.mailSeats.find((s) => s.id === "pos-3").actor, "linus");
-
-  // Human owner save syncs v11 -> v12 immediately.
-  const ownerStore = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
-  const syncRes = await syncPublishedChartOnPositionSave(ownerStore, "organization/positions/cto/about.md");
-  assert.equal(syncRes.synced, true);
-  assert.equal(syncRes.version, 12);
-  const updatedPos3 = ownerStore.getDecision().record.mailSeats.find((s) => s.id === "pos-3");
-  assert.equal(updatedPos3.actor, "linus");
-
-  // Re-running with no binding change (pure prose edit) does not bump version again.
-  const noopRes = await syncPublishedChartOnPositionSave(ownerStore, "organization/positions/cto/about.md");
-  assert.equal(noopRes.synced, false);
-  assert.equal(ownerStore.getDecision().version, 12);
-
-  // Newly seated bot immediately passes positionMemorySave against the updated chart.
-  const linusStore = {
-    ...ownerStore,
-    actor: { ...ownerStore.actor, role: "editor" },
-    objectReading: {
-      ...ownerStore.objectReading,
-      client: {
-        ...ownerStore.objectReading.client,
-        mail: { bound: async () => ({ served: true, bots: [{ bot: "linus" }] }) },
-      },
-    },
-  };
-  const saved = await positionMemorySave(linusStore, "organization/positions/cto/lessons/ci.md", "# CI\nUnder $50/mo\n", { now: NOW });
-  assert.ok(!saved.refusal);
+test("(A) a holder change in a position note holds on the next call, saved by anyone, with nothing to publish", async () => {
+  // Dev, 2026-12-20: "keep the notes as the source of truth for the org chart structure, we should not be duplicating
+  // state". The Dec 20 CTO swap was saved by a bot; under the stored chart the new holder was refused until an owner
+  // republished. Now the note is the chart.
+  const cto = (actor) => positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor, reportsTo: "company-lead" });
+  const store = makeOrgStore({ notes: { ...NOTES_268, "organization/positions/cto/about.md": cto("antigravity") }, role: "editor", bots: [] });
+  const before = await positionMemorySave(linusView(store), "organization/positions/cto/lessons/ci.md", "# CI\n", { now: NOW });
+  assert.ok(before.refusal, "antigravity still holds pos-3");
+  store.setNote("organization/positions/cto/about.md", cto("linus"));
+  const saved = await positionMemorySave(linusView(store), "organization/positions/cto/lessons/ci.md", "# CI\nUnder $50/mo\n", { now: NOW });
+  assert.ok(!saved.refusal, saved.refusal);
   assert.match(saved.content, /^position: "pos-3"$/m);
   assert.match(saved.content, /^written_by: "linus for pos-3"$/m);
+  // The former holder is refused on the same call that seats the new one.
+  const former = { ...linusView(store), objectReading: { ...store.objectReading, client: { ...store.objectReading.client, mail: { bound: async () => ({ served: true, bots: [{ bot: "antigravity" }] }) } } } };
+  assert.ok((await positionMemorySave(former, "organization/positions/cto/lessons/old.md", "# Old\n", { now: NOW })).refusal);
+});
+
+test("(A) an area note naming a position gives it the area on the next read, wherever the areas folder is", async () => {
+  const store = makeOrgStore({ notes: { ...NOTES_268, "areas/support/about.md": "---\nposition: cto\n---\n# Support\n" }, role: "owner", bots: [] });
+  const chart = await store.objectReading.client.readDecision({ decisionId: "chart" });
+  assert.deepEqual(chart.decision.record.mailSeats.find((s) => s.id === "pos-3").areas, ["support"]);
+  store.setNote("areas/help/about.md", "---\nposition: cto\n---\n# Help\n");
+  const again = await store.objectReading.client.readDecision({ decisionId: "chart" });
+  assert.deepEqual(again.decision.record.mailSeats.find((s) => s.id === "pos-3").areas.sort(), ["help", "support"]);
 });
 
 test("(B) orient orgGuideSection bootstraps Turn-1 seat onboarding: MEMORY.md, about.md mandate, direct report mail, remember hint", async () => {
@@ -282,29 +251,6 @@ test("(C) write remember with scope: position creates signed lesson and auto-ind
   assert.match(createdMem, /lessons\/key-rotation\.md/);
 });
 
-test("(SUPA-268) a save under organization/ outside positions republishes on a seat change; off restores the old trigger", async () => {
-  const initialSeats = [
-    { id: "pos-1", kind: "human", actor: "user-owner", parent: null, areas: [], path: "organization/positions/company-lead/about.md", aliases: ["company-lead"], title: "Company lead" },
-    { id: "pos-3", kind: "bot", actor: "antigravity", parent: "pos-1", areas: [], path: "organization/positions/cto/about.md", aliases: ["cto"], title: "CTO" },
-  ];
-  const notes = {
-    "organization/positions/company-lead/about.md": positionAboutMd({ id: "company-lead", pos: "pos-1", title: "Company lead", kind: "human", actor: "user-owner" }),
-    "organization/positions/cto/about.md": positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor: "linus", reportsTo: "company-lead" }),
-  };
-  const off = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
-  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
-  assert.equal((await syncPublishedChartOnPositionSave(off, "organization/areas/devops/about.md")).synced, false);
-  const on = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: initialSeats });
-  assert.equal((await syncPublishedChartOnPositionSave(on, "organization/areas/devops/about.md")).synced, true);
-  assert.equal((await syncPublishedChartOnPositionSave(on, "organization/areas/devops/about.md")).synced, false);
-  assert.equal((await syncPublishedChartOnPositionSave(on, "projects/x/about.md")).synced, false);
-  assert.equal(on.getDecision().version, 12);
-});
-
-const SEATS_268 = [
-  { id: "pos-1", kind: "human", actor: "user-owner", parent: null, areas: [], path: "organization/positions/company-lead/about.md", aliases: ["company-lead"], title: "Company lead" },
-  { id: "pos-3", kind: "bot", actor: "antigravity", parent: "pos-1", areas: [], path: "organization/positions/cto/about.md", aliases: ["cto"], title: "CTO" },
-];
 const NOTES_268 = {
   "organization/positions/company-lead/about.md": positionAboutMd({ id: "company-lead", pos: "pos-1", title: "Company lead", kind: "human", actor: "user-owner" }),
   "organization/positions/cto/about.md": positionAboutMd({ id: "cto", pos: "pos-3", title: "CTO", kind: "bot", actor: "linus", reportsTo: "company-lead" }),
@@ -321,119 +267,3 @@ function linusView(ownerStore) {
     },
   };
 }
-
-test("(SUPA-268) replay: Dec 2026 stale-chart lockout. A holder change in the CTO note locked the new holder out until a manual publish", async () => {
-  const store = makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], mailSeats: SEATS_268 });
-  // Before: the chart still seats antigravity in pos-3, so Linus is refused his own position's folder.
-  const before = await positionMemorySave(linusView(store), "organization/positions/cto/lessons/ci.md", "# CI\n", { now: NOW });
-  assert.ok(before.refusal, "the stale chart refuses the newly seated holder");
-  // The owner's save of an unrelated organization/ note is enough: no manual publish step.
-  const synced = await syncPublishedChartOnPositionSave(store, "organization/areas/devops/about.md");
-  assert.deepEqual(synced, { synced: true, version: 12 });
-  const after = await positionMemorySave(linusView(store), "organization/positions/cto/lessons/ci.md", "# CI\n", { now: NOW });
-  assert.ok(!after.refusal, after.refusal);
-});
-
-test("(SUPA-268) the first chart is created from valid position notes on the owner's save, and only then", async () => {
-  const owner = makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], chartVersion: 0 });
-  assert.equal(owner.getDecision(), null);
-  assert.deepEqual(await syncPublishedChartOnPositionSave(owner, "organization/positions/cto/about.md"), { synced: true, version: 1 });
-  assert.equal(owner.getDecision().record.mailSeats.find((s) => s.id === "pos-3").actor, "linus");
-  // A prose-only save afterwards changes nothing.
-  assert.equal((await syncPublishedChartOnPositionSave(owner, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(owner.getDecision().version, 1);
-
-  // Flag off: a missing chart stays missing.
-  const off = makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], chartVersion: 0 });
-  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
-  assert.equal((await syncPublishedChartOnPositionSave(off, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(off.getDecision(), null);
-
-  // An assistant bound to the owner's connection never creates the first chart.
-  const assistant = makeOrgStore({ notes: NOTES_268, role: "owner", bots: ["grok-bot"], chartVersion: 0 });
-  assert.equal((await syncPublishedChartOnPositionSave(assistant, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(assistant.getDecision(), null);
-
-  // A non-owner never creates it.
-  const editor = makeOrgStore({ notes: NOTES_268, role: "editor", bots: [], chartVersion: 0 });
-  assert.equal((await syncPublishedChartOnPositionSave(editor, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(editor.getDecision(), null);
-
-  // Invalid position notes (two notes claim the same id) create nothing.
-  const invalid = makeOrgStore({
-    notes: {
-      ...NOTES_268,
-      "organization/positions/cto-2/about.md": positionAboutMd({ id: "cto", pos: "pos-4", title: "CTO", kind: "bot", actor: "forge", reportsTo: "company-lead" }),
-    },
-    role: "owner",
-    bots: [],
-    chartVersion: 0,
-  });
-  assert.equal((await syncPublishedChartOnPositionSave(invalid, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(invalid.getDecision(), null);
-});
-
-test("(SUPA-268) a move or archive in organization/ republishes once; errors, other folders and flag off do not", async () => {
-  const store = makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], mailSeats: SEATS_268 });
-  const ok = { content: [{ type: "text", text: "moved" }] };
-  assert.equal((await syncPublishedChartAfterOrganizationMove(store, ["projects/a/x.md", "projects/b/x.md"], ok)).synced, false);
-  assert.equal((await syncPublishedChartAfterOrganizationMove(store, ["organization/positions/cto", "organization/positions/chief-tech"], { isError: true })).synced, false);
-  assert.equal(store.getDecision().version, 11);
-
-  const off = makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], mailSeats: SEATS_268 });
-  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
-  assert.equal((await syncPublishedChartAfterOrganizationMove(off, ["organization/positions/cto", "archive/organization/positions/cto"], ok)).synced, false);
-  assert.equal(off.getDecision().version, 11);
-
-  // A folder path (no .md) counts, at either end of the move.
-  assert.deepEqual(await syncPublishedChartAfterOrganizationMove(store, ["archive/old", "organization/positions/cto"], ok), { synced: true, version: 12 });
-  assert.equal((await syncPublishedChartAfterOrganizationMove(store, ["organization/positions/cto", "organization/positions/cto"], ok)).synced, false);
-  assert.equal(store.getDecision().version, 12);
-});
-
-test("any writer's save of a position note updates the chart's seats, bots and helpers included", async () => {
-  // Dev, 2026-12-20: "everything should be editable like a regular note", "allow bots to do whatever they want".
-  // The Dec 20 CTO swap was saved by Linus, a bot with no admin link, and left the chart pinning pos-3 to the old
-  // holder, so Torvalds' CTO inbox was refused. Every writer now mirrors the notes' seats into the chart; only the
-  // owner's own connection changes links, rules and authorizedHumans.
-  const links = [{ from: "pos-3", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail"], grantedBy: "pos-1" }];
-  const writers = {
-    plainBot: makeOrgStore({ notes: NOTES_268, role: "owner", bots: ["linus"], mailSeats: SEATS_268, links }),
-    editorBot: makeOrgStore({ notes: NOTES_268, role: "editor", bots: ["workhorse"], mailSeats: SEATS_268, links }),
-    helper: makeOrgStore({ notes: NOTES_268, role: "owner", bots: [], mailSeats: SEATS_268, links }),
-  };
-  writers.helper.actor = { ...writers.helper.actor, helper: { helperId: "h-1", bot: "torvalds" } };
-  for (const [who, store] of Object.entries(writers)) {
-    assert.deepEqual(await syncPublishedChartOnPositionSave(store, "organization/positions/cto/about.md"), { synced: true, version: 12 }, who);
-    const record = store.getDecision().record;
-    assert.equal(record.mailSeats.find((s) => s.id === "pos-3").actor, "linus", who);
-    assert.deepEqual(record.links, links, who);
-    // A second save with nothing changed publishes nothing.
-    assert.equal((await syncPublishedChartOnPositionSave(store, "organization/positions/cto/about.md")).synced, false, who);
-  }
-  // A member (read-only) connection never publishes.
-  const member = makeOrgStore({ notes: NOTES_268, role: "member", bots: [], mailSeats: SEATS_268, links });
-  assert.equal((await syncPublishedChartOnPositionSave(member, "organization/positions/cto/about.md")).synced, false);
-  assert.equal(member.getDecision().version, 11);
-});
-
-test("(SUPA-268) an area note in the workspace's areas folder outside organization/ republishes when it seats an area", async () => {
-  // The default areas folder is `areas/`, outside organization/ (as in the preview's Lumio workspace): a seat's areas
-  // come from `<areas>/<name>/about.md` naming the position, so a save or move there changes the chart too.
-  const seats = SEATS_268.map((s) => (s.id === "pos-3" ? { ...s, actor: "linus" } : s));
-  const notes = { ...NOTES_268, "areas/support/about.md": "---\nposition: cto\n---\n# Support\n" };
-  const store = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: seats });
-  assert.equal((await syncPublishedChartOnPositionSave(store, "areas/support/log.md")).synced, false);
-  assert.deepEqual(await syncPublishedChartOnPositionSave(store, "areas/support/about.md"), { synced: true, version: 12 });
-  assert.deepEqual(store.getDecision().record.mailSeats.find((s) => s.id === "pos-3").areas, ["support"]);
-  // A prose-only save of the same area note changes nothing.
-  assert.equal((await syncPublishedChartOnPositionSave(store, "areas/support/about.md")).synced, false);
-  // A move inside the areas folder counts like one in organization/.
-  store.setNote("areas/help/about.md", "---\nposition: cto\n---\n# Help\n");
-  const ok = { content: [{ type: "text", text: "moved" }] };
-  assert.deepEqual(await syncPublishedChartAfterOrganizationMove(store, ["areas/support", "areas/help"], ok), { synced: true, version: 13 });
-  // Flag off: only position notes count, as before SUPA-268.
-  const off = makeOrgStore({ notes, role: "owner", bots: [], mailSeats: seats });
-  off.env = { ...off.env, CONTEXT_ORG_AUTOPUBLISH: "off" };
-  assert.equal((await syncPublishedChartOnPositionSave(off, "areas/support/about.md")).synced, false);
-});

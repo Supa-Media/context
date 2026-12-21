@@ -161,7 +161,7 @@ test("refusals say the fix: unknown id, a one-note project, an owner nobody hold
   const loose = await send(store, { mail: { to: "project:SUPA-11", text: "hi", topic: "x", used: 1 } });
   assert.match(said(loose), /is one note \(projects\/one-note\.md\), not a folder/);
   const nobody = await send(store, { mail: { to: "project:SUPA-7", text: "hi", topic: "x", used: 1 } });
-  assert.match(said(nobody), /owner \(Claude Project\) holds no position in the published chart and is no bot here; set owner_position:/);
+  assert.match(said(nobody), /owner \(Claude Project\) holds no position in the org chart and is no bot here; set owner_position:/);
   assert.equal(await text(MAIL), null, "nothing was written");
   const wrongPath = await send(store, { path: "areas/devops/mail/ana.md", mail: { to: "project:SUPA-7", text: "hi", topic: "x", used: 1 } });
   assert.match(said(wrongPath), /SUPA-7's mail is projects\/launch\/mail\.md; leave path out, or pass that one/);

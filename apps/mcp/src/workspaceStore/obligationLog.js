@@ -292,7 +292,7 @@ export const OBLIGATION_LOG_OP = "ws.obligations.log";
 /**
  * Serve `ws.obligations.log` `{window, bot?, position?}` at this reader's clearance: only obligations in notes the
  * reader may open are counted, as the office and the owed list count (`orgLive.js`, `owedList.js`). A position a review
- * named is read as the bot holding it on the published chart now. `{served: false}` where the notes are not yet in
+ * named is read as the bot holding it on the org chart now. `{served: false}` where the notes are not yet in
  * this object, or with the flag off.
  *
  * @param {{sql: any, rows: any}} store

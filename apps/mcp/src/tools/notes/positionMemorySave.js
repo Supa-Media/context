@@ -1,6 +1,6 @@
 /**
  * The gateway's side of position memory (SUPA-235; rules in `projects/positionMemory.js`). Every save through the
- * shared write path (app, MCP, runner) to a position's folder is checked against the published chart as it is now,
+ * shared write path (app, MCP, runner) to a position's folder is checked against the org chart as it is now,
  * and signed with who wrote it for which position; a position's record aimed at a bot's own folder is refused with
  * where it belongs. A search aimed at a position's folder runs only for someone who acts for that position, and a
  * search aimed nowhere in particular leaves position records out, so a bot with two jobs sees one job's lessons only
@@ -15,7 +15,7 @@ import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMem
 import { readPublishedChart } from "../../projects/publishedChart.js";
 
 export const MEMORY_ACCESS_REFUSAL =
-  "permission denied: this connection does not act for that position in the published chart, so its records are not " +
+  "permission denied: this connection does not act for that position in the org chart, so its records are not " +
   "open to it. Save a lesson only in organization/positions/<position>/ for a position the chart gives you (manage " +
   "project_authority, action chart, lists yours), or ask an owner. No private-path information is disclosed by this error.";
 export const WRONG_PLACE_REFUSAL =
@@ -24,7 +24,7 @@ export const WRONG_PLACE_REFUSAL =
 
 const on = (store) => orgCoreOn(store?.env, store?.actor?.workspaceSlug);
 
-/** The published chart's positions and links, `{seats: null}` when none is published or it cannot be read. */
+/** The org chart's positions and links, `{seats: null}` when the workspace has no positions or it cannot be read. */
 async function publishedChart(store) {
   const { seats, links } = await readPublishedChart(store);
   return { seats, links };

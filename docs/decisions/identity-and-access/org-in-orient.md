@@ -21,17 +21,17 @@ notes (`apps/mcp/src/orient/orgGuide.js`). It says:
   to a person's position goes;
 - the other notes under `policies/`;
 - where lessons go: `organization/positions/<slug>/`, never the bot's folder;
-- what changed since the bot's previous check-in: a seat it took, a
-  republished chart, an edited policy note. A cheap check-in
+- what changed since the bot's previous check-in: a seat it took, the
+  owner's grants republished, an edited policy note. A cheap check-in
   (`orient { for, check: true }`) carries one line when the chart moved for it,
   pointing at the full orient.
 
 **Why from the live chart.** Bots hosted outside Context (an assistant in
 another app) learn the organization only from what orient returns, and Context's
 own runner starts every run with `orient { for }`. Reading the chart each call
-means a republished chart reaches every bot on its next orient with nothing to
+means an edited position note reaches every bot on its next orient with nothing to
 redeploy or re-prompt, and nothing in the text belongs to one organization: a
-workspace with no published chart gets no section, and a public connection never
+workspace with no position notes gets no section, and a public connection never
 does.
 
 **What a simplification would cost.** Caching the chart, or writing an
@@ -41,7 +41,7 @@ until someone edits it by hand. Listing powers straight from the links, without
 was revoked. `apps/mcp/test/orgGuide.test.mjs` fails on both.
 
 **Open.** "Since your last check-in" uses the check-in record, so a position a
-bot lost is said as "the chart was republished", not by name: the chart keeps no
+bot lost is not named, and a changed manager or area is not yet said: the chart keeps no
 history of former seats. Project mail (`projects/<slug>/mail.md`, `to:
 "project:<id>"`) is in the mail lines; bot-to-bot mail in `inbox/mail/direct` is
 added to `ORG_MAIL_LINES` when it ships.

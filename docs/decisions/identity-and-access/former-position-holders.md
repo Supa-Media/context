@@ -5,8 +5,9 @@ Authority shared core (SUPA-228, Step 0). Proposed and self-reviewed by the
 project's owner, approved by Dev2.
 
 **The rule.** A position gives its holder three things, and all three are read
-from the published chart (`ws_decisions` row `chart`, its `mailSeats`) on every
-call, never copied to the holder:
+from the position notes on every call (`workspaceStore/orgChart.js`;
+[org-chart-is-the-notes](./org-chart-is-the-notes.md)), never copied to the
+holder:
 
 1. **Its mail.** Asks addressed to `role:<position>` and the position's mail
    history (`workspaceStore/positionMail.js`, `positionAsks` and
@@ -17,7 +18,7 @@ call, never copied to the holder:
    held (`projects/positionGraph.js`, `actsFor`); an assistant's named powers
    ride on that link.
 
-So when the chart is republished with someone else in the position, or nobody,
+So when a position note is saved with someone else in the position, or nobody,
 the former holder is refused all three on its next call. Nothing is revoked,
 because nothing was handed out: there is no per-holder grant to forget.
 
@@ -34,8 +35,8 @@ same way, and take a form no username or group can hold.
 grants: membership is removed on its own, by an owner, never by the chart. So a
 former holder who stays a member still reads the workspace's `team` notes, like
 any member. What they wrote stays, and the audit and history keep who acted and
-as which position. In-flight decisions are not a gap: a republished chart bumps
-its version, which voids them.
+as which position. In-flight decisions are not a gap: a vote is checked against
+who holds the seat now, so the new holder acts on them and the former one cannot.
 
 **What a simplification would cost.** Copying a position's reach onto its
 holder (a grant, a group, a row token) makes leaving a position a revocation

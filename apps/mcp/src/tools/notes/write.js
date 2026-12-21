@@ -39,7 +39,6 @@ import { botPictureClash } from "../../notes/botPictureClash.js";
 import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
 import { positionMemorySave } from "./positionMemorySave.js";
-import { syncPublishedChartOnPositionSave } from "../../projects/positionNoteSync.js";
 import { statusAdvice, statusListAhead } from "./statusList.js";
 import { frontMatterChanged } from "../../activity/changes.js";
 import { mailInSave } from "./writeMail.js";
@@ -653,10 +652,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
-  // Keeping the published org chart synced when an owner updates a position's about.md prevents newly seated holders from being locked out.
-  const positionSync = await phase(store, "write_position_sync", () =>
-    syncPublishedChartOnPositionSave(store, path).catch(() => ({ synced: false })),
-  );
   // A save under website/ says which address or part of the site it is, and that it waits for Publish.
   const siteLine = websiteSaveLine([args?.path, path], body);
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
@@ -684,7 +679,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (projectLines.length ? `\n${projectLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
       (siteLine === null ? "" : `\n${siteLine}`) +
-      (positionSync?.synced ? `\norg chart: published version ${positionSync.version} to match this position update` : "") +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }
