@@ -54,13 +54,13 @@ describe("Tex reads the text", () => {
     const t = setupTest();
     await admit(t);
     expect(await peek(t)).toEqual({ status: "ask_name" });
-    expect(await said(t, { name: "Keianna" })).toEqual({ status: "suggest", name: "Keianna", suggested: "keianna" });
-    expect(await peek(t)).toEqual({ status: "suggest", name: "Keianna", suggested: "keianna" });
-    const done = await said(t, { word: "keianna" });
-    expect(done).toMatchObject({ status: "set_up", handle: "keianna", name: "Keianna" });
+    expect(await said(t, { name: "Ada" })).toEqual({ status: "suggest", name: "Ada", suggested: "ada" });
+    expect(await peek(t)).toEqual({ status: "suggest", name: "Ada", suggested: "ada" });
+    const done = await said(t, { word: "ada" });
+    expect(done).toMatchObject({ status: "set_up", handle: "ada", name: "Ada" });
     const { user, workspace } = await made(t);
-    expect(user?.name).toBe("Keianna");
-    expect(workspace?.slug).toBe("keianna");
+    expect(user?.name).toBe("Ada");
+    expect(workspace?.slug).toBe("ada");
   });
 
   test("no word list judges what Tex sends: a name is kept whole and a chosen username is taken as chosen", async () => {
@@ -76,15 +76,15 @@ describe("Tex reads the text", () => {
     await admit(t);
     await peek(t);
     await said(t, { name: "Kei" });
-    expect(await said(t, { name: "Keianna Brown" })).toMatchObject({ status: "suggest", name: "Keianna Brown", suggested: "keianna" });
+    expect(await said(t, { name: "Ada Brown" })).toMatchObject({ status: "suggest", name: "Ada Brown", suggested: "ada" });
   });
 
   test("code still refuses a reserved or malformed username, beside a fresh offer", async () => {
     const t = setupTest();
     await admit(t);
     await peek(t);
-    await said(t, { name: "Keianna" });
-    expect(await said(t, { word: "workspace" })).toMatchObject({ status: "rejected", reason: "reserved", suggested: "keianna" });
+    await said(t, { name: "Ada" });
+    expect(await said(t, { word: "workspace" })).toMatchObject({ status: "rejected", reason: "reserved", suggested: "ada" });
     expect((await made(t)).user).toBeNull();
   });
 
@@ -92,8 +92,8 @@ describe("Tex reads the text", () => {
     const t = setupTest();
     await admit(t);
     for (let i = 0; i < 25; i++) expect(await peek(t)).toEqual({ status: "ask_name" });
-    expect(await said(t, { name: "Keianna" })).toMatchObject({ status: "suggest" });
-    expect((await agentPost(t, { phone: PHONE, flow: "model", peek: true, said: { word: "keianna" } })).status).toBe(400);
+    expect(await said(t, { name: "Ada" })).toMatchObject({ status: "suggest" });
+    expect((await agentPost(t, { phone: PHONE, flow: "model", peek: true, said: { word: "ada" } })).status).toBe(400);
     expect((await agentPost(t, { phone: PHONE, peek: true })).status).toBe(400);
     expect((await made(t)).user).toBeNull();
   });
@@ -102,18 +102,18 @@ describe("Tex reads the text", () => {
     const t = setupTest();
     await admit(t);
     await peek(t, { sms: true });
-    await said(t, { name: "Keianna" }, { sms: true });
-    const held = await said(t, { word: "keianna" }, { sms: true });
-    expect(held).toMatchObject({ status: "confirm", handle: "keianna" });
+    await said(t, { name: "Ada" }, { sms: true });
+    const held = await said(t, { word: "ada" }, { sms: true });
+    expect(held).toMatchObject({ status: "confirm", handle: "ada" });
     expect(typeof held.code).toBe("string");
-    expect(await peek(t, { sms: true })).toEqual({ status: "confirm", handle: "keianna" });
+    expect(await peek(t, { sms: true })).toEqual({ status: "confirm", handle: "ada" });
     expect((await made(t)).user).toBeNull();
     expect(await said(t, { code: "000000" === held.code ? "111111" : "000000" }, { sms: true })).toMatchObject({ status: "rejected", reason: "wrong_code" });
-    expect(await said(t, { code: held.code }, { sms: true })).toMatchObject({ status: "set_up", handle: "keianna" });
+    expect(await said(t, { code: held.code }, { sms: true })).toMatchObject({ status: "set_up", handle: "ada" });
   });
 
   test("a name Tex reads keeps only a name's characters", () => {
-    expect(plainName("Keianna!")).toBe("Keianna");
+    expect(plainName("Ada!")).toBe("Ada");
     expect(plainName("Mary-Jane O'Neil")).toBe("Mary-Jane O'Neil");
     expect(plainName("123")).toBeUndefined();
   });
