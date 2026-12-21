@@ -160,6 +160,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-28",
     defaultOn: true,
   },
+  "app.instant-pages": {
+    label: "Instant pages",
+    description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
+    added: "2026-12-21",
+    expires: "2026-12-28",
+    defaultOn: true,
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
