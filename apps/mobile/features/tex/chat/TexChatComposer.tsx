@@ -270,7 +270,10 @@ export function TexChatComposer({
                 style={styles.thumbRemove}
                 testID={`tex-remove-${index}`}
               >
-                <Icon name="close" size={10} color={colors.text} />
+                {/* On a chip of its own, so it shows on any picture, light or dark (bot chat review, 2026-12-20). */}
+                <View style={styles.thumbRemoveChip}>
+                  <Icon name="close" size={12} color={colors.text} />
+                </View>
               </Pressable>
             </View>
           ))}
@@ -432,10 +435,20 @@ const makeStyles = (colors: Colors) =>
     thumbPlaceholder: { backgroundColor: colors.chromePressed },
     thumbRemove: {
       position: "absolute",
-      top: -6,
-      right: -6,
-      width: 36,
-      height: 36,
+      top: -12,
+      right: -12,
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    thumbRemoveChip: {
+      width: 22,
+      height: 22,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.ground,
       alignItems: "center",
       justifyContent: "center",
     },
