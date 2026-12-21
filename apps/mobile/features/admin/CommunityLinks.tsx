@@ -2,8 +2,9 @@
  * Community links: the outside places staff point people at — the Discord
  * join link, the GitHub repository, the newsletter.
  *
- * They live in the Waitlist tab because they are part of letting people in:
- * the Discord link is shown at the end of setup. A link marked "Signed-in
+ * They live in the Waitlist tab because they are part of letting people in.
+ * Since the setup checklist went (2026-12-21) no app screen shows the Discord
+ * link to people; agents and staff still read it from here. A link marked "Signed-in
  * people only" is never sent to somebody who is not in; that is decided by
  * the server, and this panel only says so.
  *
@@ -58,8 +59,8 @@ export function CommunityLinks() {
       testID="admin-community-links"
     >
       <Text variant="meta" style={[styles.lead, { paddingHorizontal: pad.x }]}>
-        The Discord link shows at the end of setup and in everyone's account menu. Only people who are in can
-        see links marked Signed-in people only.
+        No app screen shows these to people right now. Only people who are in can see links marked Signed-in
+        people only.
       </Text>
       {links === undefined ? (
         <View style={{ padding: pad.x }}>

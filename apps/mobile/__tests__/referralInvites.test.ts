@@ -8,7 +8,6 @@ import { describe, expect, test } from "@jest/globals";
 import {
   blocker,
   describeInvite,
-  discordLink,
   dots,
   menuDetail,
   sendError,
@@ -82,12 +81,4 @@ describe("what stops a send", () => {
     expect(sendError("RATE_LIMITED")).toMatch(/tomorrow/);
     expect(sendError(undefined)).toMatch(/Nothing was used/);
   });
-});
-
-test("the Discord link is found among the others", () => {
-  expect(discordLink([{ kind: "github", url: "https://g" }, { kind: "discord", url: "https://d" }])?.url).toBe(
-    "https://d",
-  );
-  expect(discordLink([])).toBeNull();
-  expect(discordLink(undefined)).toBeNull();
 });

@@ -99,7 +99,3 @@ export function sendError(code: string | undefined): string {
 /** Undo is offered for this long after a cancel; the server allows ten minutes. */
 export const UNDO_SHOWN_MS = 60 * 1000;
 
-/** The Discord join link among the community links, if staff set one. */
-export function discordLink<T extends { kind: string; url: string }>(links: readonly T[] | undefined): T | null {
-  return links?.find((link) => link.kind === "discord") ?? null;
-}
