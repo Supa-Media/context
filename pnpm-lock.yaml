@@ -30,6 +30,9 @@ patchedDependencies:
   '@convex-dev/auth':
     hash: rd3sknrf6fomc6yqew77kogqmq
     path: patches/@convex-dev__auth.patch
+  '@expo/metro-config@54.0.17':
+    hash: eje3r546geksnablrwux2hnmlq
+    path: patches/@expo__metro-config@54.0.17.patch
   decode-uri-component@0.2.2:
     hash: 3oaarrrxssiishdhnnigcj2qs4
     path: patches/decode-uri-component@0.2.2.patch
@@ -376,7 +379,7 @@ importers:
         version: 2.1.5
       posthog-js:
         specifier: ^1.429.2
-        version: 1.429.5(@types/react@19.1.17)(preact-render-to-string@6.5.11)(react@19.1.0)
+        version: 1.429.5(@types/react@19.1.17)(preact-render-to-string@6.5.11(preact@10.24.3))(react@19.1.0)
       posthog-react-native:
         specifier: ^4.68.6
         version: 4.68.9(ohiom62wyrczzcsohh7isxq75a)
@@ -449,7 +452,7 @@ importers:
         version: 1.0.1(eslint@8.57.1)
       '@supa-media/metro':
         specifier: ^1.0.1
-        version: 1.0.1(@expo/metro-config@54.0.17(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))
+        version: 1.0.1(@expo/metro-config@54.0.17(patch_hash=eje3r546geksnablrwux2hnmlq)(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))
       '@supa-media/testing':
         specifier: ^1.0.1
         version: 1.0.1
@@ -5987,6 +5990,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
@@ -10617,7 +10621,7 @@ snapshots:
       '@expo/image-utils': 0.8.17(typescript@5.9.3)
       '@expo/json-file': 10.2.0
       '@expo/metro': 54.2.0
-      '@expo/metro-config': 54.0.17(expo@54.0.37)
+      '@expo/metro-config': 54.0.17(patch_hash=eje3r546geksnablrwux2hnmlq)(expo@54.0.37)
       '@expo/osascript': 2.7.1
       '@expo/package-manager': 1.13.1
       '@expo/plist': 0.4.9
@@ -10794,7 +10798,7 @@ snapshots:
       '@babel/code-frame': 7.29.7
       json5: 2.2.3
 
-  '@expo/metro-config@54.0.17(expo@54.0.37)':
+  '@expo/metro-config@54.0.17(patch_hash=eje3r546geksnablrwux2hnmlq)(expo@54.0.37)':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@babel/core': 7.29.7
@@ -12512,9 +12516,9 @@ snapshots:
     dependencies:
       eslint: 8.57.1
 
-  '@supa-media/metro@1.0.1(@expo/metro-config@54.0.17(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))':
+  '@supa-media/metro@1.0.1(@expo/metro-config@54.0.17(patch_hash=eje3r546geksnablrwux2hnmlq)(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))':
     dependencies:
-      '@expo/metro-config': 54.0.17(expo@54.0.37)
+      '@expo/metro-config': 54.0.17(patch_hash=eje3r546geksnablrwux2hnmlq)(expo@54.0.37)
     optionalDependencies:
       '@sentry/react-native': 8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0)
 
@@ -14934,7 +14938,7 @@ snapshots:
       '@expo/devtools': 0.1.8(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       '@expo/fingerprint': 0.15.5
       '@expo/metro': 54.2.0
-      '@expo/metro-config': 54.0.17(expo@54.0.37)
+      '@expo/metro-config': 54.0.17(patch_hash=eje3r546geksnablrwux2hnmlq)(expo@54.0.37)
       '@expo/vector-icons': 15.1.1(expo-font@14.0.12(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       '@ungap/structured-clone': 1.3.3
       babel-preset-expo: 54.0.12(@babel/core@7.29.7)(@babel/runtime@7.29.7)(expo@54.0.37)(react-refresh@0.14.2)
@@ -17289,7 +17293,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  posthog-js@1.429.5(@types/react@19.1.17)(preact-render-to-string@6.5.11)(react@19.1.0):
+  posthog-js@1.429.5(@types/react@19.1.17)(preact-render-to-string@6.5.11(preact@10.24.3))(react@19.1.0):
     dependencies:
       '@posthog/browser-common': 0.8.2
       '@posthog/core': 1.53.1
@@ -17297,7 +17301,7 @@ snapshots:
       core-js: 3.50.0
       dompurify: 3.4.17
       fflate: 0.4.9
-      preact: 10.29.8(preact-render-to-string@6.5.11)
+      preact: 10.29.8(preact-render-to-string@6.5.11(preact@10.24.3))
       query-selector-shadow-dom: 1.0.1
       web-vitals: 6.2.1
       web-vitals-soft-navs: web-vitals@6.2.1
@@ -17331,16 +17335,11 @@ snapshots:
     dependencies:
       preact: 10.24.3
 
-  preact-render-to-string@6.5.11(preact@10.29.8):
-    dependencies:
-      preact: 10.29.8(preact-render-to-string@6.5.11)
-    optional: true
-
   preact@10.24.3: {}
 
-  preact@10.29.8(preact-render-to-string@6.5.11):
+  preact@10.29.8(preact-render-to-string@6.5.11(preact@10.24.3)):
     optionalDependencies:
-      preact-render-to-string: 6.5.11(preact@10.29.8)
+      preact-render-to-string: 6.5.11(preact@10.24.3)
 
   prelude-ls@1.2.1: {}
 

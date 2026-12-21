@@ -9,6 +9,35 @@ const config = createMetroConfig({
   withSentry: true,
 });
 
+/*
+  ── LIBRARIES IN A FILE OF THEIR OWN THAT SURVIVES DEPLOYS (SUPA-272, Instant pages B) ──
+
+  Production deploys 16 to 20 times a day, and every deploy renamed the 2 MB
+  entry, so a phone downloaded it again on almost every visit. Two changes keep
+  the libraries' part the same file across deploys that change only app code:
+
+  1. Stable module ids. Metro numbers modules in the order it meets them, so
+     one new app file renumbers every library after it, and the libraries'
+     bytes change with it. Here a module's id is a hash of its path from this
+     folder (`stableModuleId`), and the same library at the same version gets the
+     same id in every build. Metro also sorts a chunk's modules by id, so the
+     order is fixed too.
+  2. A vendor chunk. `patches/@expo__metro-config@54.0.17.patch` moves the
+     entry's node_modules modules into `__vendor-<hash>.js`, which the HTML loads
+     before the entry. Its hash is of its content, so it changes only when a
+     library (or the lockfile) does.
+
+  On for the split web build (`EXPO_PUBLIC_CODE_SPLIT=1`, production's), unless
+  `EXPO_WEB_VENDOR_CHUNK=0`. Native and unsplit builds are unchanged. It is a
+  build layout, so its rollback is a revert of the pull request, not a flag.
+*/
+const VENDOR_CHUNK = process.env.EXPO_PUBLIC_CODE_SPLIT === "1" && process.env.EXPO_WEB_VENDOR_CHUNK !== "0";
+if (VENDOR_CHUNK) {
+  process.env.EXPO_WEB_VENDOR_CHUNK = "1";
+  const { stableModuleIdFactory } = require("./scripts/stableModuleId.js");
+  config.serializer.createModuleIdFactory = () => stableModuleIdFactory(__dirname);
+}
+
 // CI exports must read the checkout on disk, not a long-lived parent Watchman
 // watch whose cache can still name files from a branch that was just replaced.
 if (process.env.CI) config.resolver.useWatchman = false;

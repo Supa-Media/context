@@ -1,0 +1,51 @@
+diff --git a/build/serializer/serializeChunks.js b/build/serializer/serializeChunks.js
+--- a/build/serializer/serializeChunks.js
++++ b/build/serializer/serializeChunks.js
+@@ -86,6 +86,38 @@
+                 }
+             }
+         }
++        // Patched by Context (patches/@expo__metro-config@54.0.17.patch; SUPA-272, Instant pages B). With
++        // EXPO_WEB_VENDOR_CHUNK=1 on a web export, the entry's node_modules modules move to their own `__vendor` chunk,
++        // which the entry requires, so the HTML loads it first with its own <script defer>. With stable module ids
++        // (apps/mobile/metro.config.js) its name changes only when a library does, so a deploy that changes only app
++        // code leaves it cached. The entry module and the modules run before it stay in the entry, which is what
++        // emits their __r() calls (Metro's getAppendScripts only runs modules the chunk holds).
++        let vendorChunk;
++        if (process.env.EXPO_WEB_VENDOR_CHUNK === '1' &&
++            options.serializerOptions?.exporting &&
++            graph.transformOptions?.platform === 'web') {
++            const keep = new Set([
++                entryFile,
++                ...(config.serializer?.getModulesRunBeforeMainModule?.(path_1.default.relative(options.projectRoot, entryFile)) ?? []),
++            ]);
++            // The common chunk is required by the entry too, so its libraries load at boot as well: they join the vendor chunk.
++            const isVendorDep = (dep) => /[\\/]node_modules[\\/]/.test(dep.path) && !keep.has(dep.path);
++            const vendorDeps = [...entryChunk.deps, ...(commonChunk ? commonChunk.deps : [])].filter(isVendorDep);
++            if (vendorDeps.length) {
++                for (const dep of vendorDeps) {
++                    entryChunk.deps.delete(dep);
++                    commonChunk?.deps.delete(dep);
++                }
++                if (commonChunk && commonChunk.deps.size === 0) {
++                    entryChunk.requiredChunks.delete(commonChunk);
++                    chunks.delete(commonChunk);
++                    commonChunk = undefined;
++                }
++                vendorChunk = new Chunk('/__vendor.js', vendorDeps, graph, options, false, true);
++                entryChunk.requiredChunks.add(vendorChunk);
++                chunks.add(vendorChunk);
++            }
++        }
+         // Remove empty chunks
+         for (const chunk of [...chunks.values()]) {
+             if (!chunk.isEntry && chunk.deps.size === 0) {
+@@ -93,7 +125,7 @@
+             }
+         }
+         // Create runtime chunk
+-        if (commonChunk) {
++        if (commonChunk || vendorChunk) {
+             const runtimeChunk = new Chunk('/__expo-metro-runtime.js', [], graph, options, false, true);
+             // All premodules (including metro-runtime) should load first
+             for (const preModule of entryChunk.preModules) {
