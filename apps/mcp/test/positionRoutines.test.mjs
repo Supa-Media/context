@@ -48,7 +48,7 @@ test("the seat's holder is its actor, else its holder; a person's seat or an emp
   assert.equal(positionHolderBot(props({ kind: "bot", holder: "Torvalds", actor: "torvalds" })), "torvalds");
   assert.equal(positionHolderBot(props({ kind: "bot", holder: "Torvalds" })), "Torvalds");
   assert.equal(positionHolderBot(props({ kind: "human", holder: "Sam", actor: "sam" })), null);
-  assert.equal(positionHolderBot(props({ holder: "@seyi" })), null);
+  assert.equal(positionHolderBot(props({ holder: "@lin" })), null);
   assert.equal(positionHolderBot(props({ holder: "Tex" })), null);
   assert.equal(positionHolderBot(props({})), null);
   assert.equal(positionHolderBot("not json"), null);
@@ -59,8 +59,8 @@ function world() {
   const notes = new Map([["r1", { path: ROUTINE, text: DAILY }]]);
   const seat = { kind: "bot", holder: "Torvalds", actor: "torvalds" };
   const cards = new Map([
-    ["bots/seyi/torvalds/about.md", { bot: "grok", holder: "Torvalds", mail_name: "torvalds", belongs_to: "@seyi" }],
-    ["bots/seyi/forge/about.md", { bot: "grok", holder: "Forge", mail_name: "forge", belongs_to: "@seyi" }],
+    ["bots/lin/torvalds/about.md", { bot: "grok", holder: "Torvalds", mail_name: "torvalds", belongs_to: "@lin" }],
+    ["bots/lin/forge/about.md", { bot: "grok", holder: "Forge", mail_name: "forge", belongs_to: "@lin" }],
   ]);
   const told = [];
   const rows = {
