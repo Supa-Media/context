@@ -88,12 +88,13 @@ describe("holdsForDetails", () => {
 });
 
 describe("useDetailsHold", () => {
+  // One component type for every render, so React keeps its state between them as a page does.
+  function Probe({ page, on, known, out }: { page: string; on: boolean; known: boolean; out: { holding?: boolean } }) {
+    out.holding = useDetailsHold(page, on, known, 100);
+    return null;
+  }
   function probe(page: string, on: boolean, known: boolean, out: { holding?: boolean }) {
-    function Probe() {
-      out.holding = useDetailsHold(page, on, known, 100);
-      return null;
-    }
-    return createElement(Probe);
+    return createElement(Probe, { page, on, known, out });
   }
 
   test("lets go after the cap, and starts again for another page", () => {
