@@ -27,6 +27,7 @@ import {
 } from "./liveGrants";
 import { TEX_MACHINE_RUN_CLIENT_ID } from "../texMachineRules";
 import { resolveHelperGrant, type HelperInfo } from "./helperGrants";
+import { userIsStaff } from "../admin";
 
 export const resolveLivePresenceGrantsArgs = {
   expectedWorkspaceId: v.string(),
@@ -158,6 +159,12 @@ export const resolveGrantByAccessTokenReturns = v.union(
     /** The account whose own tag this turn is, in that chat (`textGroups.ts` `ownTagToken`): logins they saved for themselves count. */
     texTaggerId: v.optional(v.id("users")),
     /**
+     * That tagger is staff (`lib/admin.ts` `userIsStaff`: a verified `ADMIN_EMAILS` address), so Tex counts the turn as
+     * a staff turn for a flag set to "staff". A group chat's session is the room's, never the sender's, so without
+     * this no group turn could be one. Present only beside `texTaggerId`.
+     */
+    texTaggerStaff: v.optional(v.literal(true)),
+    /**
      * A bot's helper's token (`helperGrants.ts`): which bot it works for and its own name and note, so the gateway
      * signs and shows what it does as "<name> via <bot>". Names and paths only; it acts as the bot's grant.
      */
@@ -274,6 +281,8 @@ async function resolveGrant(
         .withIndex("by_clientId", (q) => q.eq("clientId", live.grant.clientId))
         .unique();
   const chatId = await texChatIdOf(ctx, live);
+  const ownTag = ownTagOf(live, chatId, args.hashedAccessToken);
+  const taggerStaff = ownTag.texTaggerId !== undefined && (await userIsStaff(ctx, ownTag.texTaggerId));
   // One row kept: build the list fresh, reading names for that row only. The saved list is skipped, since it is
   // saved only by `/gateway/session`, which a session the person's object answers never reaches (2026-11-28).
   const loaded =
@@ -295,7 +304,8 @@ async function resolveGrant(
       expiresAt: live.run ? live.run.expiresAt : live.helper ? live.helper.expiresAt : (live.grant.accessTokenExpiresAt as number),
       toolsListedAt: live.grant.toolsListedAt ?? live.grant.createdAt,
       ...(chatId === null ? {} : { texChatId: chatId }),
-      ...ownTagOf(live, chatId, args.hashedAccessToken),
+      ...ownTag,
+      ...(taggerStaff ? { texTaggerStaff: true as const } : {}),
       ...(live.helper ? { helper: (({ expiresAt, ...rest }) => rest)(live.helper) } : {}),
       // A run's token acts as Tex on a computer, never as a bot its parent grant bound.
       workspaceId: live.grant.workspaceId,
