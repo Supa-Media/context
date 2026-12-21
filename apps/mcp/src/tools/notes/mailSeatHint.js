@@ -8,6 +8,12 @@
  * the read the mail-reach check makes), so a workspace with no chart, a recipient with no seat, a reply in a thread, a
  * person's own line and a line to a role, a project or everyone are never touched. Each hint is logged by names and
  * position ids only (`mail_named_seated_bot`), so how often bots still mail by name can be counted.
+ *
+ * SUPA-275 (b), Steve Jobs for Hermes, 2026-12-21: a new line to `inbox/mail/direct` that names a seated bot instead of
+ * its position is refused with the same hint (`seatedBotRefusal`, called from `mailBotPair.js`). That line lands in a
+ * bot pair note, not in the position's conversation, so the ask never follows the job and was being lost. A line
+ * written in a bot's own mail folder keeps the hint only. The deployment's off switch is
+ * `CONTEXT_MAIL_DIRECT_NAMED_REFUSAL=off`, which sends the line again with the hint.
  */
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
@@ -32,8 +38,8 @@ export function seatsOfBot(seats, to) {
   return seats.filter((seat) => seat?.kind === "bot" && mailJoinName(text(seat.actor)) === name);
 }
 
-/** The hint for a line to `to`, who holds `held`. Pure. */
-export function seatHintText(to, held) {
+/** The hint for a line to `to`, who holds `held`; `refused` when the line was not sent. Pure. */
+export function seatHintText(to, held, { refused = false } = {}) {
   const label = (seat) => {
     const alias = Array.isArray(seat.aliases) ? seat.aliases.find((each) => text(each) !== "" && each !== seat.id) : null;
     return alias ? `${seat.id} (${alias})` : seat.id;
@@ -42,8 +48,38 @@ export function seatHintText(to, held) {
   return (
     `hint: ${to} holds ${held.map(label).join(", ")}. Mail the position, not the bot, when the work belongs to the job: ` +
     `write { action: "mail", path: "inbox/mail/direct", args: { to: "${target}", kind: "ask", text, topic } }. ` +
-    "Whoever holds the seat next gets the thread; this line was still sent to the bot."
+    (refused
+      ? "Whoever holds the seat next gets the thread. This line was not sent: a new line to inbox/mail/direct by a seated bot's name reaches no position."
+      : "Whoever holds the seat next gets the thread; this line was still sent to the bot.")
   );
+}
+
+/**
+ * `{held, version}`, the seats `to` holds, for a bot's new line that names a seated bot; else null: a person's line, a
+ * reply, a line to a role, a project, everyone or the sender itself, an unseated bot and a chart that cannot be read.
+ * Never throws.
+ */
+async function heldSeats(store, { bot, to, root }) {
+  if (!bot || root || notABotName(text(to))) return null;
+  if (mailJoinName(text(to)) === mailJoinName(text(bot))) return null;
+  if (typeof store?.objectBots?.position !== "function") return null;
+  try {
+    const chart = await store.objectBots.position("reach", { by: bot });
+    if (!chart?.ok) return null;
+    const held = seatsOfBot(chart.seats, to);
+    return held.length === 0 ? null : { held, version: chart.version ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/** Names and position ids only. */
+function logSeated(store, event, { bot, to }, found) {
+  try {
+    console.log(JSON.stringify({ event, workspace: store.workspaceId ?? null, from: bot, to, positions: found.held.map((seat) => seat.id), chart: found.version }));
+  } catch {
+    // Logging never breaks the answer.
+  }
 }
 
 /**
@@ -54,22 +90,28 @@ export function seatHintText(to, held) {
  * @param {{bot: string|null, to: string, root: string|null}} line `bot` the sending bot's mail name (null for a person),
  *   `root` the thread this line answers (null for a new thread)
  */
-export async function seatedBotHint(store, { bot, to, root }) {
-  if (!bot || root || notABotName(text(to))) return null;
-  if (mailJoinName(text(to)) === mailJoinName(text(bot))) return null;
-  if (typeof store?.objectBots?.position !== "function") return null;
-  try {
-    const chart = await store.objectBots.position("reach", { by: bot });
-    if (!chart?.ok) return null;
-    const held = seatsOfBot(chart.seats, to);
-    if (held.length === 0) return null;
-    try {
-      console.log(JSON.stringify({ event: "mail_named_seated_bot", workspace: store.workspaceId ?? null, from: bot, to, positions: held.map((seat) => seat.id), chart: chart.version ?? null }));
-    } catch {
-      // Logging never breaks the answer.
-    }
-    return seatHintText(to, held);
-  } catch {
-    return null;
-  }
+export async function seatedBotHint(store, line) {
+  const found = await heldSeats(store, line);
+  if (found === null) return null;
+  logSeated(store, "mail_named_seated_bot", line, found);
+  return seatHintText(line.to, found.held);
+}
+
+/** Whether the deployment left the SUPA-275 refusal on (anything but `CONTEXT_MAIL_DIRECT_NAMED_REFUSAL=off`). */
+export const directNamedRefusalOn = (env) => String(env?.CONTEXT_MAIL_DIRECT_NAMED_REFUSAL ?? "").trim().toLowerCase() !== "off";
+
+/**
+ * SUPA-275 (b): `null`, or the refusal for a bot's new line to `inbox/mail/direct` that names a seated bot instead of
+ * its position. The same cases as the hint pass: a reply, a person's line, an unseated bot or an unreadable chart is
+ * never refused. Logged as `mail_direct_named_seated_refused`, by names and position ids only.
+ *
+ * @param {object} store
+ * @param {{bot: string|null, to: string, root: string|null}} line
+ */
+export async function seatedBotRefusal(store, line) {
+  if (!directNamedRefusalOn(store?.env)) return null;
+  const found = await heldSeats(store, line);
+  if (found === null) return null;
+  logSeated(store, "mail_direct_named_seated_refused", line, found);
+  return `refused: ${seatHintText(line.to, found.held, { refused: true })}`;
 }
