@@ -257,10 +257,13 @@ inherit every check above; what they hold and why is [onboarding-funnel](./onboa
 
 *2026-12-20, Dev:* tex.lc shows "41/100", the people signed up of the first hundred, and Dev chose a public count from
 Context for it. Each usage run writes one Analytics Engine point (`SIGNUP_TOTALS`, dataset `context_signup_totals`)
-carrying the rows of `sign-ups.csv` after its merge: one per account, test accounts left out. Tex's Worker reads the
+carrying the export's `accounts`: every account there is now, test users left out, the People page's "Signed up"
+(2026-12-21, Dev: the first version carried the rows of `sign-ups.csv`, 39, which holds only the accounts the export
+window reached; `exportRows` counts them instead, so no new Convex function). Tex's Worker reads the
 newest point with its read-only analytics token and serves the number to tex.lc. Only the count leaves: no person id,
 day or channel. A run that changes no row still writes the point, so the reader always finds a recent one.
 
 **What a simplification would cost.** A new Convex function for the count breaks the rule that nothing new goes in
 Convex outside sign-in; serving the sheet itself would publish rows that must stay owners only. Tests:
-`apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number signed up").
+`apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number signed up", "the number signed up is every
+account") and `apps/convex/__tests__/testAccounts.test.ts` ("the usage export counts every account").
