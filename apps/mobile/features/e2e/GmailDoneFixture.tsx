@@ -7,7 +7,7 @@ import { GmailDoneView } from "../auth/gmailFirst/GmailDone";
  */
 export function GmailDoneFixture({ state = "messages" }: { state?: string }) {
   const first = state === "first";
-  const gmails = first ? ["maya@example.com"] : ["maya@example.com", "maya@harbor.example"];
+  const gmails = first || state === "late" ? ["maya@example.com"] : ["maya@example.com", "maya@harbor.example"];
   return (
     <GmailDoneView
       mode={first ? "primary" : "another"}
