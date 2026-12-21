@@ -17,7 +17,7 @@ import { scheduleSignInAlert } from "./signInAlerts";
 import { isPhoneNumber, TEXTS_CLIENT_ID } from "./textLinks";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { clearTextingStopped } from "./lib/numberList";
-import { cleanName, nameFirstSetupOn, nameFirstStep, offer, setupAvailability, type Said } from "./lib/textSetup/nameFirst";
+import { cleanName, modelStep, nameFirstSetupOn, nameFirstStep, offer, setupAvailability, whereItStands, type NameFirstAnswer, type Said } from "./lib/textSetup/nameFirst";
 import { recordOnboarding } from "./texOnboarding";
 
 /**
@@ -155,8 +155,13 @@ export const answerSetupText = internalMutation({
   args: {
     phone: v.string(),
     candidate: v.optional(v.string()),
-    /** The Worker words the name-first steps (`lib/textSetup/nameFirst.ts`). */
-    flow: v.optional(v.literal("name")),
+    /**
+     * The Worker words the name-first steps (`lib/textSetup/nameFirst.ts`); `model`: Tex's onboarding turn read the
+     * text and sends exactly the name or the username it meant (`modelStep`).
+     */
+    flow: v.optional(v.union(v.literal("name"), v.literal("model"))),
+    /** With `flow: "model"`: where setup stands, without acting or counting against the hour (the turn's signal). */
+    peek: v.optional(v.boolean()),
     said: v.optional(
       v.object({
         word: v.optional(v.string()),
@@ -172,16 +177,18 @@ export const answerSetupText = internalMutation({
     newCodeHash: v.optional(v.string()),
   },
   returns: setupAnswerValidator,
-  handler: async (ctx, { phone, candidate, flow, said, sms, newCodeHash }): Promise<SetupAnswer> => {
+  handler: async (ctx, { phone, candidate, flow, peek, said, sms, newCodeHash }): Promise<SetupAnswer> => {
     const who = await whoMaySetUp(ctx, phone);
     if (who === null) return { status: "not_eligible" };
     if (who === "has_account") return { status: "not_eligible", why: "has_account" };
+    if (flow === "model" && peek === true) return await modelFlow(ctx, phone, who, await askedRow(ctx, phone), Date.now(), {}, { sms: sms === true }, true);
     if (!(await tryConsumeRateLimit(ctx, { key: `texts.setup:${phone}`, limit: SETUP_TEXTS_PER_HOUR, windowMs: WINDOW_MS }))) {
       return { status: "too_many" };
     }
 
     const now = Date.now();
     const asked = await askedRow(ctx, phone);
+    if (flow === "model") return await modelFlow(ctx, phone, who, asked, now, said ?? {}, { sms: sms === true, newCodeHash }, false);
     if (flow === "name" && nameFirstSetupOn()) {
       return await nameFirst(ctx, phone, who, asked, now, said ?? {}, { sms: sms === true, newCodeHash });
     }
@@ -252,6 +259,35 @@ async function nameFirst(
   const step = await nameFirstStep(ctx, asked, said, over);
   if (step.status !== "set_up_with") return step;
   return await setUp(ctx, phone, who, step.handle, asked._id, step.name);
+}
+
+/**
+ * Tex's onboarding turn (`lib/textSetup/nameFirst.ts` `modelStep`): a first text opens the row as name first does, a
+ * peek says where it stands, and every other call does the one step the turn asked for.
+ */
+async function modelFlow(
+  ctx: MutationCtx,
+  phone: string,
+  who: Who,
+  asked: Doc<"textSetups"> | null,
+  now: number,
+  said: Said,
+  over: { sms: boolean; newCodeHash?: string },
+  peek: boolean,
+): Promise<SetupAnswer> {
+  let row = asked;
+  if (row === null || row.at + SETUP_ASK_TTL_MS <= now) {
+    const fresh = { stage: "asked" as const, phone, at: now, step: "name" as const };
+    const rowId = row === null ? await ctx.db.insert("textSetups", fresh) : (await ctx.db.replace(row._id, fresh), row._id);
+    // A name the account already has skips the question, as name first does.
+    const known = who.kind === "held" ? cleanName((await ctx.db.get(who.userId))?.name) : undefined;
+    if (known !== undefined) await offer(ctx, rowId, known, now);
+    row = await ctx.db.get(rowId);
+    if (row === null) return { status: "not_eligible" };
+  }
+  const step: NameFirstAnswer = peek ? whereItStands(row, now) : await modelStep(ctx, row, said, over);
+  if (step.status !== "set_up_with") return step;
+  return await setUp(ctx, phone, who, step.handle, row._id, step.name);
 }
 
 async function setUp(

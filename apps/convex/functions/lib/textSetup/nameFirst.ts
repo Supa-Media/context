@@ -238,29 +238,44 @@ export async function nameFirstStep(
     return await offer(ctx, row._id, name, now);
   }
 
-  // A code past its ten minutes drops the pick, as five wrong tries do; a pick made before codes kept their own expiry
-  // lasts ten minutes from the row's last change.
-  if (row.pending !== undefined && (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) <= now) {
-    await ctx.db.patch(row._id, { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now });
-    row = { ...row, pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined };
-  }
-
+  row = await withLiveCode(ctx, row, now);
   // Over SMS, the code Tex texted the number is what proves it.
-  if (over.sms && said.codeHash !== undefined && row.pending !== undefined) {
-    if (said.codeHash === row.codeHash) return { status: "set_up_with", handle: row.pending, name: row.name };
-    const tries = (row.codeTries ?? 0) + 1;
-    await ctx.db.patch(row._id, tries >= MAX_CODE_TRIES
-      ? { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now }
-      : { codeTries: tries, at: now });
-    return { status: "rejected", reason: "wrong_code", handle: row.pending };
-  }
+  if (over.sms && said.codeHash !== undefined && row.pending !== undefined) return await checkCode(ctx, row, row.pending, said.codeHash, now);
 
   // A yes, or one word that accepts it ("good"), takes the username on offer; any other word is their own pick.
   const pick = said.yes || (row.suggested !== undefined && acceptsOffer(said.word)) ? row.suggested : said.word;
   if (pick === undefined) {
     return { status: "rejected", reason: "not_a_handle", ...(row.suggested === undefined ? {} : { suggested: row.suggested }) };
   }
-  const availability = await setupAvailability(ctx, pick.slice(0, 64));
+  return await claim(ctx, row, await setupAvailability(ctx, pick.slice(0, 64)), over, now);
+}
+
+/** A pick past its code's ten minutes is dropped, as five wrong tries drop it. */
+async function withLiveCode(ctx: MutationCtx, row: Row, now: number): Promise<Row> {
+  // A pick made before codes kept their own expiry lasts ten minutes from the row's last change.
+  if (row.pending === undefined || (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) > now) return row;
+  await ctx.db.patch(row._id, { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now });
+  return { ...row, pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined };
+}
+
+/** The code texted for a pending SMS pick: the right one sets it up, five wrong ones drop it. */
+async function checkCode(ctx: MutationCtx, row: Row, pending: string, codeHash: string, now: number): Promise<NameFirstAnswer> {
+  if (codeHash === row.codeHash) return { status: "set_up_with", handle: pending, name: row.name };
+  const tries = (row.codeTries ?? 0) + 1;
+  await ctx.db.patch(row._id, tries >= MAX_CODE_TRIES
+    ? { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now }
+    : { codeTries: tries, at: now });
+  return { status: "rejected", reason: "wrong_code", handle: pending };
+}
+
+/** A username that passed or failed the app's checks: refused beside a fresh offer, set up over iMessage, or held for a code over SMS. */
+async function claim(
+  ctx: MutationCtx,
+  row: Row,
+  availability: NameAvailability,
+  over: { sms: boolean; newCodeHash?: string },
+  now: number,
+): Promise<NameFirstAnswer> {
   if (!availability.available) {
     // Their own pick, or a suggestion taken since: offer a fresh one beside the refusal.
     const suggested = row.name === undefined ? undefined : await suggestHandle(ctx, row.name);
@@ -276,6 +291,51 @@ export async function nameFirstStep(
   if (over.newCodeHash === undefined) return { status: "not_eligible" };
   await ctx.db.patch(row._id, { pending: availability.normalized, codeHash: over.newCodeHash, codeTries: 0, codeExpiresAt: now + SETUP_CODE_TTL_MS, at: now });
   return { status: "confirm", handle: availability.normalized };
+}
+
+/**
+ * ## Tex reads the text (Dev, 2026-12-21)
+ *
+ * A new person said "Yes that is good" to the username on offer, then "YES I DO", and was asked again each time: the
+ * Worker's yes was a fixed word list. Then "Bye", one word, became her username. Dev: "We should fully just rely on
+ * the model/harness". With `flow: "model"`, Tex's onboarding turn reads what they meant and calls a tool, which sends
+ * exactly one of: the name they gave (`said.name`), or the username they chose or accepted (`said.word`). Nothing here
+ * judges words: no filler, greeting or "accepts the offer" list applies. What code still decides is unchanged: who
+ * may be set up, the username's format, the reserved list and whether it is taken, the rate limit, and over SMS the
+ * code texted to the number.
+ */
+
+/** A name the onboarding turn read out of their text: only its characters are held to a name's shape. */
+export function plainName(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const name = raw.replace(/[^\p{L}\p{M}\s'’.-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME).trim();
+  return /\p{L}/u.test(name) ? name : undefined;
+}
+
+/** Where a live row stands, without acting or counting against the hour: the onboarding turn's signal. */
+export function whereItStands(row: Row, now = Date.now()): NameFirstAnswer {
+  if (row.step !== "handle" || row.name === undefined) return { status: "ask_name" };
+  const pendingLive = row.pending !== undefined && (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) > now;
+  if (pendingLive) return { status: "confirm", handle: row.pending! };
+  return { status: "suggest", name: row.name, ...(row.suggested === undefined ? {} : { suggested: row.suggested }) };
+}
+
+/** One step the onboarding turn asked for: a name kept and a username offered, a username claimed, or a code checked. */
+export async function modelStep(
+  ctx: MutationCtx,
+  row: Row,
+  said: Said,
+  over: { sms: boolean; newCodeHash?: string },
+): Promise<NameFirstAnswer> {
+  const now = Date.now();
+  row = await withLiveCode(ctx, row, now);
+  if (over.sms && said.codeHash !== undefined && row.pending !== undefined) return await checkCode(ctx, row, row.pending, said.codeHash, now);
+  if (said.name !== undefined) {
+    const name = plainName(said.name);
+    return name === undefined ? { status: "rejected", reason: "not_a_name" } : await offer(ctx, row._id, name, now);
+  }
+  if (said.word === undefined) return whereItStands(row, now);
+  return await claim(ctx, row, await checkAvailability(ctx, said.word.slice(0, 64)), over, now);
 }
 
 /** Keep `name` on the row and offer a handle made from it. */

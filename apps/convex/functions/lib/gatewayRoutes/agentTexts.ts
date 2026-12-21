@@ -149,18 +149,22 @@ export async function agentTextsSetupHandler(
   const raw = body.candidate;
   if (raw !== undefined && (typeof raw !== "string" || raw.length === 0 || raw.length > 64)) return badRequest();
   const flow = body.flow;
-  if (flow !== undefined && flow !== "name") return badRequest();
+  if (flow !== undefined && flow !== "name" && flow !== "model") return badRequest();
   const sms = body.sms;
   if (sms !== undefined && typeof sms !== "boolean") return badRequest();
+  // Where setup stands, for Tex's onboarding turn: no step is taken and nothing is minted.
+  const peek = body.peek;
+  if (peek !== undefined && (peek !== true || flow !== "model" || body.said !== undefined)) return badRequest();
   const said = await saidOf(phone, body.said);
   if (said === null) return badRequest();
-  const code = flow === "name" && sms === true ? newCode() : undefined;
+  const code = flow !== undefined && sms === true && peek !== true ? newCode() : undefined;
   let answer: SetupAnswer;
   try {
     answer = await ctx.runMutation(internal.functions.textSetup.answerSetupText, {
       phone,
       ...(raw === undefined ? {} : { candidate: raw }),
       ...(flow === undefined ? {} : { flow }),
+      ...(peek === true ? { peek } : {}),
       ...(said === undefined ? {} : { said }),
       ...(sms === true ? { sms } : {}),
       ...(code === undefined ? {} : { newCodeHash: await hashOneTimeCode("text-setup", `${phone}:${code}`) }),
