@@ -182,6 +182,8 @@ export function normalizeSession(raw) {
     ...(texChatId === null ? {} : { texChatId }),
     // The account whose own tag this turn is (`session.ts` `texTaggerId`): only beside a chat, never on its own.
     ...(texChatId !== null && typeof raw.texTaggerId === "string" && raw.texTaggerId !== "" ? { texTaggerId: raw.texTaggerId } : {}),
+    // That tagger is staff (`session.ts` `texTaggerStaff`): only beside the tagger, so Tex's "staff" flags reach their group turn.
+    ...(texChatId !== null && typeof raw.texTaggerId === "string" && raw.texTaggerId !== "" && raw.texTaggerStaff === true ? { texTaggerStaff: true } : {}),
     expiresAt: typeof raw.expiresAt === "number" ? raw.expiresAt : undefined,
     // A bot's helper's token (`apps/convex/.../helperGrants.ts`): names and paths only, and only whole. It acts as the
     // bot's grant; this says who to sign and show it as ("Claude via Grok Bot"). A malformed one is refused.
