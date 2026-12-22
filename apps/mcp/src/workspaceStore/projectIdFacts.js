@@ -176,7 +176,20 @@ export function projectIdAsks({ sql, notes, parsed, stale, read }) {
     positionHeld({ id, path } = {}) {
       const asked = positionNumber(id);
       if (asked === null) return { served: true, held: false };
-      for (const [other, held] of positionNumbers()) if (held === asked && other !== path) return { served: true, held: true };
+      const n = Number(asked.slice(4));
+      let own = false;
+      for (const [other, held] of positionNumbers()) {
+        if (held !== asked) continue;
+        if (other !== path) return { served: true, held: true };
+        own = true;
+      }
+      if (own) return { served: true, held: false };
+      // Taken when the counter already handed it out (a stamp in flight); otherwise reserved on the spot (the counter
+      // moves up to it), so a hand-typed number and a counter ask racing for one number never both get it. No await
+      // between the statements: atomic in the object.
+      const handed = finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'pos'"))[0]?.v) ?? 0;
+      if (handed >= n) return { served: true, held: true };
+      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('pos', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?)", n, n);
       return { served: true, held: false };
     },
 

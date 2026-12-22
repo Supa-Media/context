@@ -91,7 +91,23 @@ test("positionHeld: a number another position note holds, archived included, but
   assert.equal(await held("pos-3", "organization/positions/copy/about.md"), true);
   assert.equal(await held("pos-9", "organization/positions/copy/about.md"), true);
   assert.equal(await held("pos-3", "organization/positions/cto/about.md"), false);
+  assert.equal(await held("pos-11", "organization/positions/copy/about.md"), false); // free: reserved by the ask
   assert.equal(await held("pos-40", "organization/positions/copy/about.md"), false);
-  assert.equal(await held("pos-11", "organization/positions/copy/about.md"), false);
   assert.equal(await held("not a number", "organization/positions/copy/about.md"), false);
+});
+
+test("a hand-typed number and a counter ask racing for the same number never both get it", { skip }, async () => {
+  for (const typedFirst of [true, false]) {
+    const ws = await seeded();
+    const typed = () => ws.facts({ ask: "positionHeld", id: "pos-10", path: "organization/positions/new/about.md", ...team });
+    const next = () => ws.facts({ ask: "positionNext", ...team });
+    const [a, b] = typedFirst ? [await typed(), await next()] : [await next(), await typed()];
+    const [held, n] = typedFirst ? [a.held, b.n] : [b.held, a.n];
+    // Either the typed number is refused (the counter had it) or the counter moved past it: never both 10.
+    assert.ok(held === true || n > 10, `typedFirst ${typedFirst}: held ${held}, next ${n}`);
+    assert.ok(!(held === false && n === 10));
+    // Once reserved, the same typed number from another position is held.
+    const again = await ws.facts({ ask: "positionHeld", id: "pos-10", path: "organization/positions/other/about.md", ...team });
+    assert.equal(again.held, true);
+  }
 });
