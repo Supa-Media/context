@@ -357,15 +357,15 @@ anything else. **`/@seyi` alone stays the frozen card on context.lc and asks
 nobody**, because a bare handle is guessable and unbounded; a site's home page
 unfurls as itself at the site's own domain, and its other pages at
 `/@seyi/<page>` too. The two routes are pinned in `httpRoutes.test.ts` with
-their four fields.
+their fields.
 
 The card is the site's, not ours (`lib/siteCardArt.ts`): Paper, the title in
 the site's heading serif, the name in its header sans, no Context mark. It is
 drawn on request and cached at the edge under a version that digests what it
 draws, so a retitled page is a new image URL; nothing is written to the
 bucket. A page whose name or title the card faces cannot draw carries no image
-tags at all, rather than wearing Context's card. Pages cannot pick their own
-image yet, because the public site does not load images.
+tags at all, rather than wearing Context's card. A site can choose its own
+picture with `image:` ([preview-image](./websites/preview-image.md)).
 
 `siteCard.test.ts` fails if a members-only, draft or switched-off page answers,
 if a signed-in request is answered as its member, or if the card draws
