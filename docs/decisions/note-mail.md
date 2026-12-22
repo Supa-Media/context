@@ -616,6 +616,11 @@ A reference that is unknown, or not the acting position's, is a bare "stale", so
 bot-held position's ask now also opens an obligation, and the row clearing in its thread is its receipt, so a new
 holder's answer settles what the former one left open.
 
+**One ask owed by several positions** (2026-12-22): `write mail { to: "role:<a>", also: ["role:<b>"], kind: "ask" }` writes
+one line whose text names the others after its topic (`[topic: X] [also: role:pos-5] …`), so older readers (Tex's copy
+of `mail.cjs`) still parse it. Each `also` name is read from the chart and judged by reach like `to`; a typed marker is
+refused. Each position gets its own reference and settles only its own ask (`positionGroupMail.test.mjs`).
+
 Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
 its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
 a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and

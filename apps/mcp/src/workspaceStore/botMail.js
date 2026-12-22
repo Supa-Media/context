@@ -293,7 +293,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
   function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake, members = null }) {
-    const recipient = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person: takePersonLine(sql, noteId, line) });
+    // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
+    const recipients = indexPositionLine(sql, bots, noteId, line, { orgCore: orgCore(), now: now(), path: row.path, person: takePersonLine(sql, noteId, line) });
     const writer = line.from.toLowerCase();
     const at = Date.parse(line.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
@@ -336,7 +337,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       wake({ ...message, version: line.at, ...flags });
     };
     if (line.to?.startsWith("role:")) {
-      if (recipient && recipient !== writer) notify(recipient);
+      for (const recipient of recipients) if (recipient !== writer) notify(recipient);
       return;
     }
     // A group's line reaches the member it names, or every member but its writer when it is to everyone.

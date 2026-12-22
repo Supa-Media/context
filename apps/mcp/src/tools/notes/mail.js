@@ -29,6 +29,7 @@ import { toolWriteNote } from "./write.js";
 import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { botCardOf } from "./botBind.js";
 import { followUpRole, roleRecipient } from "./mailRoleTo.js";
+import { alsoOfRequest, resolveAlso } from "./mailAlso.js";
 import { botFor, boundBotsOf, seatNoteOf } from "../../mail/boundBot.js";
 import { makeMailNote } from "./mailNoteMade.js";
 import { botsRootRefusal } from "./botsRoot.js";
@@ -155,6 +156,10 @@ export function mailGuard({ events, from, to, mailKind, role, now }) {
  * another folder's mail writes in the note named for its seat (`mail/boundBot.js` `seatNoteOf`), and is told where.
  */
 export async function toolMailNote(store, scope, rules, overrides, args, session = null) {
+  // `also`: the other positions one line is owed by (SUPA-234, `mailAlso.js`), checked before it is routed anywhere.
+  const also = alsoOfRequest(args);
+  if (also.error) return toolError(also.error);
+  args = also.args;
   // Position mail (SUPA-234, `mailPosition.js`): a line to `inbox/mail/direct`, or a reply by an ask's reference.
   if (isPositionMail(args)) return await sendPositionMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   // Project mail (`mailProject.js`): to `project:<id>`, or unaddressed in a project's `mail.md`: to its owner position.
@@ -460,7 +465,17 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const seated = await seatedBotVerdict(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, root });
       if (seated?.error) return toolError(seated.error);
       if (seated?.warn) warnings.push(seated.warn);
-      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
+      // The other positions this line is owed by, each read from the live chart as `to` was (`mailAlso.js`).
+      const alsoTo = await resolveAlso(store, request.also, { to, names: addressable(events), folder: AGENT_MAIL_NOTE.test(path), silent: SILENT_KINDS.includes(mailKind) });
+      if (alsoTo.error) return toolError(alsoTo.error);
+      // Each other position is held to who this bot may mail, as `to` was above.
+      for (const other of alsoTo.also) {
+        const reached = await reachCheck(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to: other, events, root, escalation: escalation.reason });
+        if (reached.error) return toolError(`${other}: ${reached.error}`);
+        if (reached.warn) warnings.push(reached.warn);
+        if (reached.copy && !escalationCopy) escalationCopy = reached.copy;
+      }
+      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
     const at = new Date().toISOString();

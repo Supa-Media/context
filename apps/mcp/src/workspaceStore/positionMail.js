@@ -95,6 +95,10 @@ export function visible(row, seat, bots) {
 // Only explicit addresses create an entry. Subsequent replies stay in that
 // thread. Repeated saves cannot reopen a later answer.
 //
+// Returns the bots to wake for the line: one per addressed position whose handler it reaches, [] for none. A line owed by
+// several positions (`[also: role:pos-5, …]`, `mail.cjs` `alsoOf`) opens an entry, a reference and an obligation for
+// each, so each position's answer clears its own ask only (SUPA-234, "Group and inbox behavior").
+//
 // `person`: the account id of the person who wrote this line from their own connection, as the gateway staged it
 // before the save (`personLines.js`), or null. A mail name proves nobody; only that id lets a person-held position's
 // own holder answer its role mail. `path`: the note's path, so a position conversation's FYI lines owe nothing.
@@ -118,7 +122,7 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     if (person !== null) owed.start({ source: "mail", noteId, thread: line.thread, by: person, at, account: true });
   }
   const position = line.to?.startsWith("role:") ? line.to.slice(5) : null;
-  if (!position && !line.replyTo) return null;
+  if (!position && !line.replyTo) return [];
   const entries = all(
     sql.exec(
       "SELECT * FROM ws_position_mail WHERE note_id=? AND thread=?",
@@ -126,11 +130,10 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
       line.thread,
     ),
   );
-  if (!position && !entries.length) return null;
+  if (!position && !entries.length) return [];
   const current = chart(sql);
   const { seats } = current;
   const silent = ["close", "ack", "topic"].includes(line.mailKind);
-  const addressed = position && seatOf(seats, position);
   for (const row of entries) {
     const seat = seatOf(seats, row.position);
     if (row.at >= at || !visible(row, seat, bots)) continue;
@@ -159,9 +162,25 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
           store.settle(owed.id, { by: line.from, kind: line.mailKind === "close" ? "close" : "reply", at });
     }
   }
-  if (!addressed || silent) return null;
+  if (!position || silent) return [];
   // In a position conversation (SUPA-234) only an ask is owed: a note or a reply with no ask is an FYI, and opens nothing.
   const conversation = isConversation(path);
+  // A conversation is between its two positions: a line there is owed by the one it is to, never by others it names.
+  const named = [position, ...(conversation ? [] : (line.also ?? []).map((each) => each.slice(5)))];
+  const done = new Set();
+  const told = [];
+  for (const id of named) {
+    const addressed = seatOf(seats, id);
+    if (!addressed || done.has(addressed.id)) continue;
+    done.add(addressed.id);
+    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path });
+    if (bot && !told.includes(bot)) told.push(bot);
+  }
+  return told;
+}
+
+/** One position a line is addressed to: its entry, reference and obligation; the bot to wake, or null. */
+function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path }) {
   if (conversation && !["ask", "interrupt"].includes(line.mailKind)) {
     // An answer in a thread still reaches whoever works the position it is addressed to; a fresh FYI wakes nobody.
     if (!line.replyTo) return null;

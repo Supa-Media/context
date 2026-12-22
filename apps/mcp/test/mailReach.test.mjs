@@ -312,3 +312,13 @@ test("write mail: the policy under organization/policies is read, and wins over 
   const warned = await send(store, "inbox/mail/direct", { text: "Approve?", to: "role:pos-2", kind: "ask", topic: "Deploy" });
   assert.equal(warned.isError, undefined, said(warned));
 });
+
+test("write mail: each position in also is judged by reach like to, and the line is not written when one is refused", async () => {
+  const { store, as, text } = await world();
+  as("wren");
+  const path = "bots/lee/beacon/mail/wren.md";
+  const refused = await send(store, path, { text: "Can you both approve?", to: "role:pos-3", also: ["role:pos-2"], kind: "ask", topic: "Approve" });
+  assert.equal(refused.isError, true, said(refused));
+  assert.match(said(refused), /^role:pos-2: refused: .*above your manager/);
+  assert.equal((await lines(text, path)).length, 0);
+});

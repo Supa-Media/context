@@ -148,6 +148,9 @@ export async function prepareProjectMail(store, args) {
   if (owner.error) return id === null ? { args: { ...args, path } } : { result: toolError(owner.error) };
   // The owner's own line is to the project's readers, not to itself.
   const mine = (await senderNames(store)).some((name) => name === owner.actor || `role:${name}` === owner.to);
+  // With other positions named (`also`), the owner's line goes to them instead of everyone.
+  const others = Array.isArray(request.also) ? request.also.filter((each) => each !== owner.to) : [];
+  if (mine && others.length) return { args: { ...args, path, mail: { ...request, to: others[0], also: others.slice(1) } }, line: `mail: you answer ${id ?? folder} yourself, so this went to ${others.join(", ")}` };
   if (mine) return { args: { ...args, path, mail: { ...request, to: EVERYONE } }, line: `mail: you answer ${id ?? folder} yourself, so this went to everyone in its mail` };
   return {
     args: { ...args, path, mail: { ...request, to: owner.to } },
