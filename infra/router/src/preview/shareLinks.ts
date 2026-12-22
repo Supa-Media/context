@@ -136,15 +136,13 @@ export function previewForShare(
 
   return {
     ...GENERIC_PREVIEW,
-    title: `${bounded} — Context`,
+    title: bounded,
     description: openToAnyone
       ? "Shared with you on Context. Open it — no account needed — plain " +
         "markdown in a bucket its owner controls."
       : "Shared with you on Context. Sign in to read it — plain markdown in a " +
         "bucket its owner controls.",
     /**
-     * The title is drawn into the card image too, not only into the tags.
-     *
      * The `v=` is a **cache key, never an input.** The renderer re-resolves the
      * title from the token and ignores this parameter entirely — see
      * `shareCardPath`. That is the single most important property of this URL:

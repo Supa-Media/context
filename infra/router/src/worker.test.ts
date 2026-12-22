@@ -341,7 +341,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     const response = await get("/note/@nora/1-projects/launch%20plan.md", IMESSAGE_UA);
     const html = await response.text();
     expect(response.status).toBe(200);
-    expect(html).toContain('<meta property="og:title" content="Launch plan — Context">');
+    expect(html).toContain('<meta property="og:title" content="Launch plan">');
     expect(html).not.toContain("og:image");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
@@ -499,7 +499,7 @@ describe("a page link opens the page viewer", () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan" }));
     const response = await get("/p/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot);
     const html = await response.text();
-    expect(html).toContain('<meta property="og:title" content="Trip plan — Context">');
+    expect(html).toContain('<meta property="og:title" content="Trip plan">');
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
     expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/trip.page.md" });
@@ -547,13 +547,13 @@ describe("a legacy note link still unfurls as a note with Clean URLs on", () => 
     const response = await ask("/console/@nora?note=1-projects/launch-plan.md", IMESSAGE_UA);
     expect(response.status).toBe(200);
     expect(response.headers.get("Location")).toBeNull();
-    expect(await response.text()).toContain('<meta property="og:title" content="Launch plan — Context">');
+    expect(await response.text()).toContain('<meta property="og:title" content="Launch plan">');
   });
 
   it("shows the note's title to iMessage, as it does with Clean URLs off", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
     const html = await (await ask("/note/@nora/1-projects/launch-plan.md", IMESSAGE_UA)).text();
-    expect(html).toContain('<meta property="og:title" content="Launch plan — Context">');
+    expect(html).toContain('<meta property="og:title" content="Launch plan">');
   });
 
   it("still sends a person on the legacy note link to its clean address", async () => {
