@@ -146,6 +146,24 @@ describe("a page's pictures never blank it", () => {
   });
 });
 
+describe("a picture at its own address", () => {
+  const served = `/_site/picture/acme/${"a1".repeat(32)}.webp?path=%2F`;
+
+  test("is drawn where a served page is composed, and nowhere a site's code is cleaned", () => {
+    const template = `<img src="${served}" alt="">`;
+    const design = { frame: "{ content }", template };
+    expect(composeSitePage(design, page(), { servedPictures: true })).toContain(`src="${served}"`);
+    expect(composeSitePage(design, page())).not.toContain("_site");
+    expect(sanitizeSiteHtml(template, { image: () => null }).html).not.toContain("_site");
+  });
+
+  test("no other address gets through with it", () => {
+    for (const src of [`https://x.test${served}`, `//x.test${served}`, "/_site/page?handle=a", "https://x.test/a.png", served.replace("webp", "svg")]) {
+      expect(sanitizeSiteHtml(`<img src="${src}">`, { servedPictures: true }).html).toBe("<img>");
+    }
+  });
+});
+
 describe("code-note blocks", () => {
   test("names say the language", () => {
     expect(websiteCodeLanguage("website/layout.html.md")).toBe("html");

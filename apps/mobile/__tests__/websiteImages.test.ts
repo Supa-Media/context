@@ -28,6 +28,8 @@ import { publishedImages } from "../features/share/publishedImages";
 
 const LEAF = "paste-be3b688afc175efb.png";
 const PICTURE = "data:image/png;base64,iVBORw0KGgo=";
+/** The router's own address for a picture (`infra/router/src/sitePictures.ts`). */
+const SERVED = `/_site/picture/acme/${"a1".repeat(32)}.png?path=%2Fabout`;
 const LINE = `![[${LEAF}|356]] <!-- context: align=center -->`;
 
 const roots: (() => void)[] = [];
@@ -62,6 +64,13 @@ describe("which pictures a page publishes", () => {
         ].join("\n"),
       ),
     ).toEqual([LEAF, "paste-0123456789abcdef.jpg"]);
+  });
+
+  test("the router's own picture address is kept, and no other address is", () => {
+    expect(publishedImages({ [LEAF]: SERVED })).toEqual({ [LEAF]: SERVED });
+    for (const url of [`https://attacker.example${SERVED}`, `//attacker.example${SERVED}`, "/_site/page?handle=acme&path=%2F", SERVED.replace(".png", ".svg"), `${SERVED}"onerror=`, SERVED.replace("a1", "../")]) {
+      expect(publishedImages({ [LEAF]: url })).toEqual({});
+    }
   });
 
   test("the app keeps only inline pictures of the four types, under stored leaves", () => {

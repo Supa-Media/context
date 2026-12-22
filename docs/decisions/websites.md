@@ -533,9 +533,9 @@ Whoever can Publish chooses what a page embeds, so a leaf named on a page is
 published even when the same picture is also pasted into a private note: the
 leaf is a content hash, which nobody can name without having seen the picture.
 
-**What a simplification costs.** Serving pictures from a URL makes each view a
-request the visitor did not ask for and needs a route that answers for leaves;
-one that answered for any leaf would publish every picture in the store.
+**What a simplification costs.** A route that answered for any leaf would
+publish every picture in the store, so a large picture's own address
+([picture-addresses](./websites/picture-addresses.md)) never names one.
 `apps/convex/__tests__/websiteImages.test.ts`,
 `apps/mobile/__tests__/websiteImages.test.ts` and
 `infra/router/src/homeSite.test.ts` fail if a leaf the page does not embed, one
