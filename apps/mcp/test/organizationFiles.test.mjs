@@ -68,6 +68,19 @@ test("projects readable position notes and area metrics without opening hidden f
   assert.deepEqual(listed, [root, "areas"]);
 });
 
+test("markdownReads gives the same chart from the stored Markdown, without read_note's lookups", async () => {
+  const extra = { [root + "/orphan.md"]: position("bot", "orphan-bot", "reports_to: hidden\n") };
+  const plain = fixture(extra);
+  const expected = await organizationFiles({ store: plain.store, session: plain.session });
+  const markdown = fixture(extra);
+  let heads = 0;
+  const head = markdown.store.head;
+  markdown.store.head = async (key) => { heads += 1; return head.call(markdown.store, key); };
+  assert.deepEqual(await organizationFiles({ store: markdown.store, session: markdown.session, markdownReads: true }), expected);
+  assert.ok(!markdown.opened.some((path) => path.includes("hidden")));
+  assert.equal(heads, 0);
+});
+
 test("does not read the areas tree when there are no visible positions", async () => {
   const { session, store, listed } = fixture({
     [root + "/lead.md"]: "",

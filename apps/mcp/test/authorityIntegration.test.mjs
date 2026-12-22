@@ -91,6 +91,7 @@ function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
   let writes = 0;
   let lifecycleReads = 0;
   let lifecycleGets = 0;
+  let lifecycleHeads = 0;
   let afterLifecycleRead;
   const policyPath = "organization/policies/product/launch.md";
   const policyKey = "notes/policy.md";
@@ -157,6 +158,7 @@ escalate_after: 30m
         list: notes.list,
         treeManifest: notes.treeManifest,
         async head(key) {
+          if (key === path) lifecycleHeads += 1;
           return key === path ? { etag: version, size: content.length } : notes.get(key);
         },
         async get(key) {
@@ -201,6 +203,7 @@ escalate_after: 30m
     },
     writes: () => writes,
     lifecycleGets: () => lifecycleGets,
+    lifecycleHeads: () => lifecycleHeads,
     queue: () => queue,
     readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
     hidePolicy: () => { policyVisible = false; },
@@ -363,6 +366,29 @@ test("with mcp.review-sheet-once off, each rule's checks read the sheet themselv
   const before = lifecycleGets();
   assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
   assert.ok(lifecycleGets() - before > 1);
+});
+
+test("with mcp.authority-markdown-reads on, a review pass reads the stored sheet alone and finds the same decision", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets, lifecycleHeads } = fixture("Finance", ["mcp.review-sheet-once", "mcp.authority-markdown-reads"]);
+  await act({ action: "configure", expectedVersion: 0, chart });
+  // Opened through `read_note` (an action that writes): the decision id hashes that read's etag.
+  const { id } = await act({ action: "open", ...gate });
+  const heads = lifecycleHeads();
+  const gets = lifecycleGets();
+  // The pass reads the stored text alone, so the etag, and the id hashed from it, are the same.
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.equal(lifecycleGets() - gets, 1);
+  // `read_note` asks whether the note is there before reading it; the stored-text read does not.
+  assert.equal(lifecycleHeads() - heads, 0);
+});
+
+test("without mcp.authority-markdown-reads, a review pass reads the sheet through read_note (the rollback)", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleHeads } = fixture("Finance", ["mcp.review-sheet-once"]);
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const { id } = await act({ action: "open", ...gate });
+  const heads = lifecycleHeads();
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.ok(lifecycleHeads() - heads > 0);
 });
 
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {

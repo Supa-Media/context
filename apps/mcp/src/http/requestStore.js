@@ -21,6 +21,8 @@ import { batchReadsOn } from "./batchReads.js";
 import { noteDatesOn } from "../notes/addedDates.js";
 import { decisionReviews, scheduleDecisionSweep } from "../projects/decisionSweep.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
+import { MARKDOWN_READS_FLAG } from "../projects/markdownRead.js";
+import { flagOn } from "../flags.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -65,7 +67,9 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
       : null;
   if (authorityPreviewEnabled(store)) {
     store.sweepProjectDecisions = (bot) => scheduleDecisionSweep({ store, session, bot });
-    store.mailPositionChart = (forDelivery) => runProjectAuthority(session, store, { action: "chart", forDelivery });
+    // Read-only and the gateway's own: the chart is read from notes' stored Markdown (`projects/markdownRead.js`, SUPA-274).
+    store.mailPositionChart = (forDelivery) =>
+      runProjectAuthority(session, store, { action: "chart", forDelivery }, { markdownReads: flagOn(session, MARKDOWN_READS_FLAG) });
     store.projectDecisionReviews = (bot) => decisionReviews({ store, session, bot });
   }
   // The bucket's backup copy of every save is written behind the response too (`store/workspaceRouting.js`), as
