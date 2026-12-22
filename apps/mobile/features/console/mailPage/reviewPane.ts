@@ -118,7 +118,8 @@ const sentence = (slug: string) => {
 export function ruleWords(policy: string): string {
   const at = policy.lastIndexOf("/");
   if (at <= 0 || at === policy.length - 1) return `${sentence(policy.replace(/\//g, " "))} rule`;
-  const area = policy.slice(0, at).split("/").pop()!;
+  // A policy id, not a note path: its area is the part before the decision.
+  const area = policy.slice(policy.lastIndexOf("/", at - 1) + 1, at);
   return `${sentence(policy.slice(at + 1))} rule in ${sentence(area)}`;
 }
 
