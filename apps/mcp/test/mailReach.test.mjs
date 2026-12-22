@@ -360,7 +360,7 @@ test("write mail: private: true sends a DM to a seated bot by name, in the pair 
 });
 
 
-// QA fail, 2026-12-22 (`@supa bots/seyi/workhorse/reviews/2026-12-22-supa234-qa.md`): on production the documented call
+// QA fail, 2026-12-22 (the SUPA-234 QA review): on production the documented call
 // was refused twice. With no path the argument check said `missing required argument "path"` (the v2 table gave mail no
 // path for a DM), and with `inbox/mail/direct` every bot was "no bot with a card here" (a tool call's store has no
 // `treeEntries`, so `botCards` found none). This goes through the v2 translation and the advertised schema's check, on a
