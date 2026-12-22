@@ -166,7 +166,7 @@ export {
 
 /** The pasted pictures a published page embeds, carried with it. */
 export { PUBLISHED_IMAGE_LEAF, publishedImageLeaves } from "./publishedImages";
-export { websitePreviewImage, type WebsitePreviewImage } from "./websitePreviewImage";
+export { previewImageField, websitePreviewImage, type WebsitePreviewImage } from "./websitePreviewImage";
 
 /**
  * The path-only contract for bucket-backed website routes. Page metadata and

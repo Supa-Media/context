@@ -1,6 +1,6 @@
 /**
- * A site chooses its link preview picture with `image:` (`docs/decisions/
- * websites.md`, "A page unfurls as itself"): the home page's line covers the
+ * A site chooses its link preview picture with `image:` (`docs/decisions/websites/
+ * preview-image.md`): the home page's line covers the
  * site, a page's own wins, and nothing the published text does not name is
  * ever handed out.
  */
@@ -86,7 +86,7 @@ const preview = async (f: Fixture, routePath: string) =>
   (await (await post(f, "/site/preview", { handle: "atlas", routePath })).json()) as {
     title: string | null;
     cardVersion: string | null;
-    cardImage?: { type: string; width: number | null; height: number | null };
+    cardType: string | null;
   };
 
 async function site(home: string): Promise<Fixture> {
@@ -107,12 +107,12 @@ describe("the routes", () => {
   test("the home page's picture covers the site, and a page's own wins", async () => {
     const f = await site(`title: Home\nimage: ${HOME}`);
     const home = await preview(f, "/");
-    expect(home.cardImage).toEqual({ type: "image/png", width: 1200, height: 630 });
+    expect(home).toMatchObject({ cardType: "image/png", cardWidth: 1200, cardHeight: 630 });
     expect(home.cardVersion).toMatch(/^[0-9a-f]{8}$/);
     expect((await preview(f, "/writing")).cardVersion).toBe(home.cardVersion);
 
     const own = await preview(f, "/own");
-    expect(own.cardImage).toEqual({ type: "image/jpeg", width: 800, height: 400 });
+    expect(own).toMatchObject({ cardType: "image/jpeg", cardWidth: 800, cardHeight: 400 });
     expect(own.cardVersion).not.toBe(home.cardVersion);
 
     const card = await post(f, "/site/card", { handle: "atlas", routePath: "/own", version: own.cardVersion });
@@ -127,14 +127,14 @@ describe("the routes", () => {
 
   test("a members-only page's picture never leaves", async () => {
     const f = await site("title: Home");
-    expect(await preview(f, "/team")).toEqual({ title: null, description: null, siteName: null, cardVersion: null });
+    expect(new Set(Object.values(await preview(f, "/team")))).toEqual(new Set([null]));
   });
 
   test("a members-only home page lends its picture to nobody", async () => {
     const f = await site(`title: Home\naudience: members\nimage: ${HOME}`);
     const page = await preview(f, "/writing");
     expect(page.title).toBe("Writing");
-    expect(page).not.toHaveProperty("cardImage");
+    expect(page).toMatchObject({ cardType: null });
   });
 
   test.each([
@@ -147,13 +147,13 @@ describe("the routes", () => {
     const page = await preview(f, "/");
     expect(page.title).toBe("Atlas Studio");
     expect(page.cardVersion).toMatch(/^[0-9a-f]{8}$/);
-    expect(page).not.toHaveProperty("cardImage");
+    expect(page).toMatchObject({ cardType: null });
   });
 
   test("a saved line waits for Publish", async () => {
     const f = await site("title: Home");
     f.backend.seed("website/index.md", front(`title: Home\nimage: ${HOME}`));
-    expect(await preview(f, "/")).not.toHaveProperty("cardImage");
+    expect(await preview(f, "/")).toMatchObject({ cardType: null });
   });
 });
 

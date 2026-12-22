@@ -44,9 +44,8 @@ export interface SiteCardImage {
 /** The picture types a site's card may be served as. */
 export const SITE_CARD_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
-function siteCardImage(value: unknown): SiteCardImage | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { type, width, height } = value as Record<string, unknown>;
+function siteCardImage(payload: Record<string, unknown>): SiteCardImage | null {
+  const { cardType: type, cardWidth: width, cardHeight: height } = payload;
   if (typeof type !== "string" || !SITE_CARD_TYPES.has(type)) return null;
   const edge = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 20_000;
   return { type, size: edge(width) && edge(height) ? { width, height } : null };
@@ -61,7 +60,7 @@ export function parseSitePreview(body: unknown): SitePreviewAnswer {
     return clean === "" ? null : clean.slice(0, max);
   };
   const version = payload.cardVersion;
-  const cardImage = siteCardImage(payload.cardImage);
+  const cardImage = siteCardImage(payload);
   return {
     title: text(payload.title, MAX_TITLE),
     description: text(payload.description, MAX_DESCRIPTION),

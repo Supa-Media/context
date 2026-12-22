@@ -29,7 +29,15 @@ export async function sitePreviewHandler(
 ): Promise<Response> {
   const found = await previewFor(ctx, request);
   if (found === null) {
-    return json({ title: null, description: null, siteName: null, cardVersion: null });
+    return json({
+      title: null,
+      description: null,
+      siteName: null,
+      cardVersion: null,
+      cardType: null,
+      cardWidth: null,
+      cardHeight: null,
+    });
   }
   const { preview, picture } = found;
   // The site's own picture has no title to draw, so no font has to cover it.
@@ -48,15 +56,10 @@ export async function sitePreviewHandler(
     description: preview.description,
     siteName: preview.siteName,
     cardVersion: version,
-    ...(picture === null
-      ? {}
-      : {
-          cardImage: {
-            type: picture.contentType,
-            width: picture.size?.width ?? null,
-            height: picture.size?.height ?? null,
-          },
-        }),
+    // Null for a card we draw, which is always the same PNG.
+    cardType: picture?.contentType ?? null,
+    cardWidth: picture?.size?.width ?? null,
+    cardHeight: picture?.size?.height ?? null,
   });
 }
 

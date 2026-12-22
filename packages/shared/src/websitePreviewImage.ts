@@ -21,6 +21,12 @@ export interface WebsitePreviewImage {
   leaf: string | null;
 }
 
+/** The field a resolved page carries it in: absent, never null, when the page names none. */
+export function previewImageField(markdown: string): { previewImage?: string } {
+  const leaf = websitePreviewImage(markdown)?.leaf ?? null;
+  return leaf === null ? {} : { previewImage: leaf };
+}
+
 /** The page's `image:` line, or null when it has none (or an empty one). */
 export function websitePreviewImage(markdown: string): WebsitePreviewImage | null {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");

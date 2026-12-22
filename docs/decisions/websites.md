@@ -357,30 +357,15 @@ anything else. **`/@seyi` alone stays the frozen card on context.lc and asks
 nobody**, because a bare handle is guessable and unbounded; a site's home page
 unfurls as itself at the site's own domain, and its other pages at
 `/@seyi/<page>` too. The two routes are pinned in `httpRoutes.test.ts` with
-their four fields.
+their fields.
 
 The card is the site's, not ours (`lib/siteCardArt.ts`): Paper, the title in
 the site's heading serif, the name in its header sans, no Context mark. It is
 drawn on request and cached at the edge under a version that digests what it
 draws, so a retitled page is a new image URL; nothing is written to the
 bucket. A page whose name or title the card faces cannot draw carries no image
-tags at all, rather than wearing Context's card.
-
-**A site can choose the picture instead** (Dev, 2026-12-22: "can we add a
-property in index for context websites so that people can update the og image?").
-`image: card.jpg` on `website/index.md` is the picture for every page of the
-site, and another page's own `image:` wins for that page. It names a stored
-picture by its leaf, as an embed does, so nothing new is stored and publishing
-is what puts it out: a saved line waits for Publish like the rest of the page.
-The router serves its bytes at the same card address, under a version made from
-the leaf, with the type and size read from the bytes. A page reads the home
-page's line only as an anonymous visitor would, so a members-only home page
-lends nothing. A line that names no stored picture, or one over 2 MB, is not a
-page problem, because notes had `image:` properties before it meant this: the
-drawn card stays, and the site check says why. A remote address is never
-fetched or passed on, so a preview cannot send a crawler to another host.
-`websitePreviewImage.test.ts` fails if a page hands out a picture its published
-text does not name.
+tags at all, rather than wearing Context's card. A site can choose its own
+picture with `image:` ([preview-image](./websites/preview-image.md)).
 
 `siteCard.test.ts` fails if a members-only, draft or switched-off page answers,
 if a signed-in request is answered as its member, or if the card draws

@@ -13,7 +13,7 @@ export const WEBSITE_GUIDE = [
   "`website/` is this context's website. Every file in it is a note.",
   "",
   "- **Saving is not publishing.** Owners/editors: manage `website`: `{ action: \"status\" }` maps the site (frame, stylesheets, layouts, each address's note); `{ action: \"check\" }` lists broken links, pictures, cleaner removals, empty pages (`inspect: \"website/x.css.md\"` shows a note as drawn); `{ action: \"publish\" }` publishes every saved change in one call; `{ action: \"screenshot\", page: \"/\" }` shows it at three widths; `{ action: \"history\" }` lists publishes, `revision` writes one back. Others ask someone to Publish.",
-  "- **Pages** are notes: `index.md` is `/`, `about.md` is `/about`. Frontmatter: `title`, `description`, `nav: 1` (menu order), `layout: cards`, `draft: true`, `image: card.jpg` (link preview, 1200x630; `index.md`'s covers the site). Link to a page by its address (`/about`), not its file (`/index`).",
+  "- **Pages** are notes: `index.md` is `/`, `about.md` is `/about`. Frontmatter: `title`, `description`, `nav: 1` (menu order), `layout: cards`, `draft: true`, `image: card.jpg` (link preview; `index.md`'s covers the site). Link to a page by its address (`/about`), not its file (`/index`).",
   "- **`layout.html.md`** is the frame around every page: header, logo, nav, footer, and `{ content }` where the page goes.",
   "- **`<name>.html.md`** is a layout a page picks with `layout: <name>`; one no page names is an all-HTML page at `/<name>`.",
   "- **`<name>.css.md`** is a stylesheet for every page, scoped for you: `:root`, `html` and `body` mean the site and every other selector is placed inside it, so never write `.ctx-site`. Colours and fonts go in `:root` variables; `@import` Google Fonts.",

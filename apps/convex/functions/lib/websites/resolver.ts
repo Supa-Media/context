@@ -9,7 +9,7 @@ import {
   stripWebsiteCast,
   stripWebsiteJoin,
   websiteFileAddressAlias,
-  websitePreviewImage,
+  previewImageField,
   websiteRouteLookupKey,
   type ResolvedWebsiteAddress,
   type ResolvedWebsitePage,
@@ -610,11 +610,6 @@ async function resolveFromBucket(
       markdown: "",
     },
   });
-}
-
-function previewImageField(text: string): { previewImage?: string } {
-  const leaf = websitePreviewImage(text)?.leaf ?? null;
-  return leaf === null ? {} : { previewImage: leaf };
 }
 
 /** Lists, link rewriting and share checks: the same for every served page. */

@@ -36,7 +36,7 @@ const SITES: Record<string, { handle: string; homeSlug: string | null } | { hand
 };
 
 /** The control plane's answer for a website page, by `handle:routePath`. */
-const PAGES: Record<string, { title: string; description: string | null; siteName: string; cardVersion: string | null; cardImage?: unknown }> = {
+const PAGES: Record<string, { title: string; description: string | null; siteName: string; cardVersion: string | null; cardType?: string; cardWidth?: number | null; cardHeight?: number | null }> = {
   "globex:/": { title: "Globex", description: "We make things.", siteName: "Globex", cardVersion: "0123abcd" },
   "globex:/writing/hello": {
     title: "Hello, world",
@@ -46,15 +46,15 @@ const PAGES: Record<string, { title: string; description: string | null; siteNam
   },
   "globex:/chosen": {
     title: "Chosen", description: null, siteName: "Globex", cardVersion: "c0c0c0c0",
-    cardImage: { type: "image/webp", width: 1600, height: 900 },
+    cardType: "image/webp", cardWidth: 1600, cardHeight: 900,
   },
   "globex:/unsized": {
     title: "Unsized", description: null, siteName: "Globex", cardVersion: "c1c1c1c1",
-    cardImage: { type: "image/jpeg", width: null, height: null },
+    cardType: "image/jpeg", cardWidth: null, cardHeight: null,
   },
   "globex:/odd": {
     title: "Odd", description: null, siteName: "Globex", cardVersion: "c2c2c2c2",
-    cardImage: { type: "text/html", width: 1, height: 1 },
+    cardType: "text/html", cardWidth: 1, cardHeight: 1,
   },
   "globex:/hostile": {
     title: '"><script>x()</script>',
@@ -110,7 +110,7 @@ beforeEach(() => {
         };
         const page = PAGES[`${handle}:${routePath}`];
         const current = page?.cardVersion;
-        const type = (page?.cardImage as { type: string } | undefined)?.type ?? "image/png";
+        const type = page?.cardType ?? "image/png";
         return current && current === version
           ? new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "Content-Type": type } })
           : new Response(null, { status: 404 });
