@@ -99,11 +99,11 @@ afterEach(() => {
 });
 
 describe("the rows", () => {
-  test("every provider in the catalogue gets a row and a link button", () => {
+  test("every provider in the catalogue gets a row and one Connect", () => {
     const screen = mount();
     for (const provider of CLIENT_PROVIDERS) {
       expect(screen.q(`provider-${provider.id}`)).not.toBeNull();
-      expect(screen.q(`provider-${provider.id}-open`)).not.toBeNull();
+      expect(screen.q(`provider-${provider.id}-toggle`)?.textContent).toBe("Connect");
     }
     screen.unmount();
   });
@@ -184,11 +184,12 @@ describe("what is already connected", () => {
     screen.unmount();
   });
 
-  test("a second account of the same client counts, and the button offers another", () => {
+  test("a second account of the same client counts, and another can still be connected", () => {
     const screen = mount([{ name: "Claude" }, { name: "claude.ai" }]);
 
     expect(screen.q("provider-claude-connected")!.textContent).toContain("2 connected");
-    expect(screen.q("provider-claude-open")!.textContent).toContain("Connect another");
+    screen.click("provider-claude-toggle");
+    expect(screen.q("provider-claude-open")!.getAttribute("aria-label")).toContain("Connect another");
     // Never disabled: a work account and a personal one are two grants, each
     // revocable on its own, so there is nothing here to have "already done".
     expect(screen.q("provider-claude-open")!.getAttribute("disabled")).toBeNull();
@@ -379,6 +380,7 @@ describe("the customization instruction", () => {
 describe("pressing the link button", () => {
   test("a hosted connector page opens in a new tab", () => {
     const screen = mount();
+    screen.click("provider-claude-toggle");
     screen.click("provider-claude-open");
 
     expect(screen.assigned).toEqual([]);
@@ -391,6 +393,7 @@ describe("pressing the link button", () => {
 
   test("an app-scheme install navigates in place, leaving no blank tab", () => {
     const screen = mount();
+    screen.click("provider-cursor-toggle");
     screen.click("provider-cursor-open");
 
     expect(screen.opened).toEqual([]);
@@ -404,6 +407,7 @@ describe("pressing the link button", () => {
   test("every button carries the endpoint the pane was given", () => {
     const screen = mount();
     for (const provider of CLIENT_PROVIDERS) {
+      screen.click(`provider-${provider.id}-toggle`);
       screen.click(`provider-${provider.id}-open`);
     }
 
@@ -429,6 +433,7 @@ describe("Claude and ChatGPT, where the full screen guide can open", () => {
     // Every other client still goes straight to its own screen.
     screen.click("provider-codex-toggle");
     expect(screen.q("provider-codex-details")).not.toBeNull();
+    screen.click("provider-cursor-toggle");
     screen.click("provider-cursor-open");
     expect(guided).toEqual(["claude", "chatgpt"]);
     expect(screen.assigned).toHaveLength(1);
@@ -446,7 +451,7 @@ describe("Claude and ChatGPT, where the full screen guide can open", () => {
   test("connect another is the guide too, once one is connected", () => {
     const guided: string[] = [];
     const screen = mount([{ name: "ChatGPT" }], (agent) => guided.push(agent));
-    expect(screen.q("provider-chatgpt-open")?.textContent).toContain("Connect another");
+    expect(screen.q("provider-chatgpt-open")?.getAttribute("aria-label")).toContain("Connect another");
     screen.click("provider-chatgpt-open");
     expect(guided).toEqual(["chatgpt"]);
     expect(screen.opened).toEqual([]);

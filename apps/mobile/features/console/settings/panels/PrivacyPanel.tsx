@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { PressRow } from "../../../design/components/Button";
-import { StatusWords } from "../../../design/components/StatusWords";
-import { Row } from "../../../design/components/Card";
-import { Hint } from "../../../design/components/Field";
-import { Icon } from "../../../design/components/Icon";
+import { StyleSheet, View } from "react-native";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
-import { radii } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { fonts, pointerType, space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 import { capabilitiesForRole } from "../../capabilities";
 import type { FileBrowser } from "../../files/browser";
 import type { Visibility } from "../../files/types";
@@ -23,7 +19,6 @@ import {
   exceptionLine,
   filteredViewLine,
   linkExceptionLine,
-  manifestFootLine,
   noExceptionsLine,
   privateMeans,
   rootDefaultLine,
@@ -86,20 +81,9 @@ import { isFilteredView } from "../../visibility";
  * thing to keep honest. This says which state the reader is in.
  */
 export function PrivacyPanel({ data }: { data: ConsoleData }) {
-  const styles = useThemedStyles(makeStyles);
   const files = data.files;
   const current = selectedContext(data);
-  const kind = contextKindOf(current?.kind);
-  /*
-    Whether these notes are the reader's own, which decides the voice the two
-    definitions are written in — `privateMeans` has the case that made it
-    matter. From `capabilitiesForRole` rather than a fresh `role === "owner"`,
-    so this reads the same table the controls do, and a role that has not
-    loaded answers `false`: the wrong direction for a copy default is telling
-    somebody notes are theirs before we know whose they are.
-  */
   const role = current?.role;
-  const viewerIsOwner = capabilitiesForRole(role).isOwner;
 
   /**
    * The folders opened *here*, separate from the tree's own `expanded`.
@@ -111,7 +95,6 @@ export function PrivacyPanel({ data }: { data: ConsoleData }) {
    * or expanding anything.
    */
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const [explain, setExplain] = useState(false);
 
   /**
    * Which paths have already been asked for, per context.
@@ -203,90 +186,71 @@ export function PrivacyPanel({ data }: { data: ConsoleData }) {
   */
 
   return (
-    <View>
-      <Text variant="noteTitle" style={styles.sectionHead}>
-        Who sees each folder
-      </Text>
+    <SettingsGroup title="Who sees each folder">
+      {root.state === "loading" ? (
+        <SettingsRow title="Loading" />
+      ) : (
+        <>
+          {root.folders.map((row) => (
+            <FolderBlock key={row.path} files={files} row={row} depth={0} opened={opened} onToggle={toggle} />
+          ))}
+          {/* The default nothing else names: a fact, never a control. */}
+          <SettingsRow title="New folders" control={<Choice visibility={root.folderDefault} />} />
+          {/* No empty state at the root: it would read as a claim about the whole workspace. */}
+          <Exceptions view={root} showEmpty={false} />
+          {root.truncated ? <RowNote>{truncatedLine()}</RowNote> : null}
+        </>
+      )}
+      {isFilteredView(role) ? <RowNote>{filteredViewLine()}</RowNote> : null}
+    </SettingsGroup>
+  );
+}
 
-      <View>
-        {root.state === "loading" ? (
-          <Text variant="rowSub" role="status">
-            Reading this workspace&apos;s rules…
-          </Text>
-        ) : (
-          <>
-            {root.folders.map((row, index) => (
-              <FolderBlock
-                key={row.path}
-                first={index === 0}
-                files={files}
-                row={row}
-                depth={0}
-                opened={opened}
-                onToggle={toggle}
-              />
-            ))}
-
-            {/* The default nothing else names: a fact, never a control. */}
-            <Row style={styles.folderRow} divided={root.folders.length > 0}>
-              <View style={styles.rowMain}>
-                <Text variant="rowSub">
-                  New folders
-                </Text>
-              </View>
-              <Choice visibility={root.folderDefault} />
-            </Row>
-
-            {/* No empty state at the root: it would read as a claim about the whole workspace. */}
-            <Exceptions view={root} showEmpty={false} />
-
-            {root.truncated ? (
-              <Text variant="foot" style={styles.rowSub}>
-                {truncatedLine()}
-              </Text>
-            ) : null}
-          </>
-        )}
-      </View>
-
-      <Text variant="foot" style={styles.foot}>
-        Nothing here is public.{" "}
-        <TextLink
-          label={explain ? "Hide how privacy works" : "How privacy works"}
-          onPress={() => setExplain((open) => !open)}
-          style={styles.inlineLink}
-          testID="privacy-explain-toggle"
-        />
-      </Text>
+/** "How privacy works", a row that opens the two definitions under it. */
+export function PrivacyExplain({ data }: { data: ConsoleData }) {
+  const files = data.files;
+  const current = selectedContext(data);
+  const kind = contextKindOf(current?.kind);
+  /*
+    Whether these notes are the reader's own, which decides the voice the two
+    definitions are written in: `privateMeans` has the case that made it
+    matter. From `capabilitiesForRole` rather than a fresh `role === "owner"`,
+    so this reads the same table the controls do, and a role that has not
+    loaded answers `false`: the wrong direction for a copy default is telling
+    somebody notes are theirs before we know whose they are.
+  */
+  const viewerIsOwner = capabilitiesForRole(current?.role).isOwner;
+  const root = privacyViewOf(files.listings ?? {}, "");
+  const [explain, setExplain] = useState(false);
+  return (
+    <>
+      <SettingsRow
+        icon="shield"
+        title="How privacy works"
+        control={
+          <RowButton
+            label={explain ? "Close" : "Read"}
+            expanded={explain}
+            accessibilityLabel={explain ? "Close how privacy works" : "Read how privacy works"}
+            onPress={() => setExplain((open) => !open)}
+            testID="privacy-explain-toggle"
+          />
+        }
+      />
       {explain ? (
-        <View style={styles.explain} testID="privacy-explain">
-          <Text variant="rowSub">
-            <Text variant="check">Only owners. </Text>
-            {privateMeans(kind, viewerIsOwner)}
-          </Text>
-          <Text variant="rowSub">
-            <Text variant="check">Everyone here. </Text>
-            {teamMeans(kind, viewerIsOwner)}
-          </Text>
-          <Text variant="rowSub">
+        <RowDetail testID="privacy-explain">
+          <RowNote>{`Only owners: ${privateMeans(kind, viewerIsOwner)}`}</RowNote>
+          <RowNote>{`Everyone here: ${teamMeans(kind, viewerIsOwner)}`}</RowNote>
+          <RowNote>
             {files.canSetVisibility
               ? "A folder's setting covers every note in it that is not named on its own line. Open a folder to see those."
               : "A folder's setting covers every note in it that is not named on its own line. Only an owner of this workspace can change one."}
-          </Text>
-          {root.state === "ready" ? (
-            <Text variant="rowSub">{rootDefaultLine(root.folderDefault)}</Text>
-          ) : null}
-          <Text variant="rowSub">{linkExceptionLine()}</Text>
-          <Text variant="foot">{manifestFootLine()}</Text>
-        </View>
+          </RowNote>
+          {root.state === "ready" ? <RowNote>{rootDefaultLine(root.folderDefault)}</RowNote> : null}
+          <RowNote>{linkExceptionLine()}</RowNote>
+        </RowDetail>
       ) : null}
-
-      {isFilteredView(role) ? (
-        <Text variant="foot" style={styles.foot}>
-          {filteredViewLine()}
-        </Text>
-      ) : null}
-    </View>
+    </>
   );
 }
 
@@ -307,17 +271,9 @@ function Choice({
   accessibilityLabel?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  /* A group is neither word: drawn as its own name, lit, with nothing to press. */
+  /* A group is neither word: its own name, with nothing to press. */
   if (visibility !== "team" && visibility !== "private") {
-    return (
-      <View style={styles.choice}>
-        <View style={[styles.seg, styles.segOn]}>
-          <Text variant="rowSub" style={styles.segOnText}>
-            {visibility}
-          </Text>
-        </View>
-      </View>
-    );
+    return <Text style={styles.word}>{visibilityWord(visibility)}</Text>;
   }
   const owners = visibility === "private";
   const sides = [
@@ -327,50 +283,21 @@ function Choice({
   return (
     <View style={styles.choice} role="radiogroup">
       {sides.map((side) => {
+        // The pick itself, and both words where nothing can be changed, are facts: nothing to press.
         const live = !side.on && onPress !== undefined;
-        const body = (
-          <Text variant="rowSub" style={side.on ? styles.segOnText : undefined}>
-            {side.label}
-          </Text>
-        );
-        return live ? (
-          <Pressable
+        return (
+          <SwipeChoice
             key={side.key}
-            role="radio"
-            aria-checked={false}
-            accessibilityLabel={accessibilityLabel}
-            onPress={onPress}
-            style={styles.seg}
-            testID={pressTestID}
-          >
-            {body}
-          </Pressable>
-        ) : (
-          <View key={side.key} role="radio" aria-checked={side.on} style={[styles.seg, side.on ? styles.segOn : null]}>
-            {body}
-          </View>
+            label={side.label}
+            on={side.on}
+            radio
+            disabled={!live}
+            onPress={live ? onPress : () => {}}
+            {...(live ? { accessibilityLabel, testID: pressTestID } : {})}
+          />
         );
       })}
     </View>
-  );
-}
-
-/** A padlock and the word, which are the same state said twice. */
-function VisibilityPill({ visibility }: { visibility: Visibility }) {
-  const colors = useColors();
-  return (
-    <StatusWords
-      tone="quiet"
-      leading={
-        <Icon
-          name={visibility === "team" ? "lockOpen" : "lock"}
-          size={11}
-          color={colors.text2}
-        />
-      }
-    >
-      {visibilityWord(visibility)}
-    </StatusWords>
   );
 }
 
@@ -387,18 +314,13 @@ function FolderBlock({
   depth,
   opened,
   onToggle,
-  first = false,
 }: {
   files: FileBrowser;
   row: PrivacyFolderRow;
   depth: number;
-  /** The card's top row, which takes no rule above it: the card's edge is one. */
-  first?: boolean;
   opened: ReadonlySet<string>;
   onToggle: (path: string) => void;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   const reach = "everyone on People";
   const isOpen = opened.has(row.path);
   const control = folderControl(files.canSetVisibility, row);
@@ -419,76 +341,48 @@ function FolderBlock({
   const inside = privacyViewOf(files.listings ?? {}, row.path);
 
   return (
-    <View>
-      <Row
-        style={StyleSheet.flatten([
-          styles.folderRow,
-          depth > 0 ? styles.nested : null,
-          first ? styles.firstRow : null,
-        ])}
-        divided={!first}
-      >
-        <PressRow
-          accessibilityLabel={`${isOpen ? "Close" : "Open"} ${row.name}`}
-          onPress={() => onToggle(row.path)}
-          radius={radii.md}
-          style={styles.disclosure}
-          testID={`privacy-folder-${row.path}`}
-        >
-          <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={13} color={colors.text2} />
-        </PressRow>
-        <View style={styles.rowMain}>
-          <Text variant="rowTitle">{row.name}</Text>
-        </View>
-        <Choice
-          visibility={row.visibility}
-          onPress={control === null ? undefined : control.arm ? arming.press : apply}
-          pressTestID={`privacy-set-${row.path}`}
-          /* The armed state is in the spoken label too: it is the signal that the next press publishes. */
-          pressLabel={arming.stage === "armed" ? "Press again to confirm" : undefined}
-          accessibilityLabel={
-            control === null
-              ? undefined
-              : !control.arm
-                ? `Restrict ${row.name}`
-                : arming.stage === "armed"
-                  ? `Press again to open ${row.name} to ${reach}`
-                  : `Open ${row.name} to ${reach}`
-          }
-        />
-      </Row>
+    <View style={depth > 0 ? layout.inside : null}>
+      <SettingsRow
+        title={row.name}
+        disclosure={{ open: isOpen, label: `${isOpen ? "Close" : "Open"} ${row.name}`, onToggle: () => onToggle(row.path), testID: `privacy-folder-${row.path}` }}
+        control={
+          <Choice
+            visibility={row.visibility}
+            onPress={control === null ? undefined : control.arm ? arming.press : apply}
+            pressTestID={`privacy-set-${row.path}`}
+            /* The armed state is in the spoken label too: it is the signal that the next press publishes. */
+            pressLabel={arming.stage === "armed" ? "Press again" : undefined}
+            accessibilityLabel={
+              control === null
+                ? undefined
+                : !control.arm
+                  ? `Restrict ${row.name}`
+                  : arming.stage === "armed"
+                    ? `Press again to open ${row.name} to ${reach}`
+                    : `Open ${row.name} to ${reach}`
+            }
+          />
+        }
+      />
       {control !== null && control.arm && arming.stage === "armed" ? (
-        <Hint style={StyleSheet.flatten([styles.hint, depth > 0 ? styles.nested : null])}>
-          {/* Announced when it appears, not only drawn — it is the warning. */}
-          <Text variant="hint" role="status">
-            {widenWarning(row.name)}
-          </Text>
-        </Hint>
+        // Announced when it appears, not only drawn: it is the warning.
+        <View role="status">
+          <RowDetail>
+            <RowNote>{widenWarning(row.name)}</RowNote>
+          </RowDetail>
+        </View>
       ) : null}
       {isOpen ? (
-        <View style={styles.children}>
+        <View>
           {inside.state === "loading" ? (
-            <Text variant="rowSub" style={styles.nested} role="status">
-              Reading {row.name}…
-            </Text>
+            <SettingsRow nested title="Loading" />
           ) : (
             <>
               {inside.folders.map((child) => (
-                <FolderBlock
-                  key={child.path}
-                  files={files}
-                  row={child}
-                  depth={depth + 1}
-                  opened={opened}
-                  onToggle={onToggle}
-                />
+                <FolderBlock key={child.path} files={files} row={child} depth={depth + 1} opened={opened} onToggle={onToggle} />
               ))}
-              <Exceptions view={inside} nested />
-              {inside.truncated ? (
-                <Text variant="foot" style={styles.nested}>
-                  {truncatedLine()}
-                </Text>
-              ) : null}
+              <Exceptions view={inside} />
+              {inside.truncated ? <RowNote>{truncatedLine()}</RowNote> : null}
             </>
           )}
         </View>
@@ -507,88 +401,35 @@ function FolderBlock({
  */
 function Exceptions({
   view,
-  nested = false,
   showEmpty = true,
 }: {
   view: PrivacyFolderView;
-  nested?: boolean;
   /** See the root's call site: an empty state there would over-claim. */
   showEmpty?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   if (view.state !== "ready") return null;
-  if (view.exceptions.length === 0) {
-    if (!showEmpty) return null;
-    return (
-      <Text variant="foot" style={nested ? styles.nested : styles.rowSub}>
-        {noExceptionsLine(view.folderDefault)}
-      </Text>
-    );
-  }
+  if (view.exceptions.length === 0) return showEmpty ? <SettingsRow nested title={noExceptionsLine(view.folderDefault)} /> : null;
   return (
     <>
       {view.exceptions.map((note) => (
-        <Row
+        <SettingsRow
           key={note.path}
-          style={StyleSheet.flatten([styles.folderRow, nested ? styles.nested : null])}
-          divided
-        >
-          <View style={styles.rowMain}>
-            <Text variant="rowTitle">{note.name}</Text>
-            <Text variant="rowSub" style={styles.rowSub}>
-              {exceptionLine(note)}
-            </Text>
-          </View>
-          <View style={styles.rowActions}>
-            <VisibilityPill visibility={note.visibility} />
-          </View>
-        </Row>
+          nested
+          title={note.name}
+          value={exceptionLine(note)}
+          control={<Text style={styles.word}>{visibilityWord(note.visibility)}</Text>}
+        />
       ))}
     </>
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  sectionHead: { marginBottom: 10 },
-  folderRow: { flexWrap: "wrap" },
-  // Divided rows carry 10 above and below; the first has only the space under it.
-  firstRow: { paddingBottom: 10 },
-  /**
-   * The name and its sentence, with a floor under how narrow they may get.
-   *
-   * `flexBasis` and `minWidth` rather than a bare `flex: 1`, and it is not a
-   * polish detail: it is the phone defect the first version of this panel
-   * actually had, caught by looking at a 390pt screenshot rather than by any
-   * test. A growing column shrinks to zero before a sibling wraps, so the pill
-   * and the button took the row and "1-projects" came out as five lines of one
-   * letter each. With a floor, the action group wraps to its own line instead,
-   * which is what a phone should have done in the first place.
-   */
-  rowMain: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 150 },
-  /** The pill and, for an owner, the control — one item, so it wraps whole. */
-  rowActions: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  rowSub: { marginTop: 2 },
-  hint: { marginTop: 12 },
-  foot: { marginTop: 12, maxWidth: 546 },
-  noticeNext: { marginTop: 4 },
-  /** The disclosure triangle, sized as a target rather than as a glyph. */
-  disclosure: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  children: { borderLeftWidth: 1, borderLeftColor: colors.line, marginLeft: 11 },
-  nested: { paddingLeft: 13 },
-  inlineLink: { paddingVertical: 0 },
-  explain: { marginTop: 8, gap: 8, maxWidth: 546 },
-  choice: {
-    flexDirection: "row",
-    padding: 2,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface3,
-  },
-  seg: { paddingVertical: 5, paddingHorizontal: 10, borderRadius: radii.md - 2 },
-  segOn: { backgroundColor: colors.surface },
-  segOnText: { color: colors.text, fontWeight: "600" },
-});
+/** A subfolder sits one icon in from the folder it is in. */
+const layout = StyleSheet.create({ inside: { paddingLeft: 24 } });
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    choice: { flexDirection: "row", gap: space.x2, flexShrink: 0 },
+    word: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.muted, flexShrink: 0 },
+  });

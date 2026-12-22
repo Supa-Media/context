@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { Row } from "../../../design/components/Card";
-import { Hint } from "../../../design/components/Field";
+import { ScrollView, StyleSheet } from "react-native";
 import { FormError } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useCopy } from "../../../design/useCopy";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import { useArming } from "../../useArming";
 import {
   describeKeyExportFailure,
@@ -18,54 +16,18 @@ import { pointerType as t } from "../../../design/tokens";
 import { radii } from "../../../design/tokens/radii";
 
 /**
- * The key export of the old "Advanced" block, which belongs with storage: it
- * sits beside Download everything, because both are about the files
- * themselves. (Background folder moves went with the move queue.)
- *
- * "Advanced" was a block at the foot of the workspace page holding these, the
- * audit trail and deleting the workspace: four unrelated things under a word
- * that means "not for me". The settings cleanup (2026-09-29) gave the trail
- * its own Activity section and put deletion on General under "Can't be undone".
- */
-
-/**
- * The key export, under a heading of its own.
+ * The key export, beside the download: both are about the files themselves.
  *
  * `keyExport` is **absent**, the whole property, for anyone who is not the
  * owner, and in the demo; `exportEncryptionKeys` is owner-only on the backend,
- * so rendering the button for anybody else would offer a control whose only
- * possible outcome is a permission error. The heading goes with it.
+ * so rendering the row for anybody else would offer a control whose only
+ * possible outcome is a permission error.
  */
-export function EncryptionKeysBlock({
-  action,
-  demo,
-}: {
-  action?: KeyExportAction;
-  demo: boolean;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  if (action === undefined) return null;
-  return (
-    <View style={styles.block}>
-      <Text variant="rowTitle" style={styles.subHead}>
-        Encryption keys
-      </Text>
-      <Text variant="rowSub" style={styles.subSub}>
-        The keys that open this workspace&apos;s encrypted notes, so you can always read
-        them yourself, even without us.
-      </Text>
-      <KeyExportCard action={action} demo={demo} />
-    </View>
-  );
+export function EncryptionKeysRow({ action }: { action?: KeyExportAction }) {
+  return action === undefined ? null : <KeyExportRow action={action} />;
 }
 
-function KeyExportCard({
-  action,
-  demo,
-}: {
-  action?: KeyExportAction;
-  demo: boolean;
-}) {
+function KeyExportRow({ action }: { action: KeyExportAction }) {
   const styles = useThemedStyles(makeStyles);
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<KeyExportFailure | null>(null);
@@ -78,7 +40,6 @@ function KeyExportCard({
    * from whichever branch the promise takes.
    */
   const run = () => {
-    if (action === undefined) return;
     setWorking(true);
     setFailure(null);
     setEmpty(false);
@@ -96,8 +57,7 @@ function KeyExportCard({
   };
 
   /**
-   * Two presses, and the second expires — the same shape `SettingsPane`'s
-   * Disconnect uses. Exporting cannot be undone: the key is wherever the
+   * Two presses, and the second expires, the shape Disconnect uses. Exporting cannot be undone: the key is wherever the
    * owner puts it the moment it leaves this screen, so a mis-tap is exactly
    * the input `useArming` guards against.
    */
@@ -107,95 +67,62 @@ function KeyExportCard({
   const { label: copyLabel, copy } = useCopy(text, "Copy");
 
   return (
-    <View>
-      <Text variant="rowSub">
-        This document opens every note this workspace has ever encrypted, entirely on its
-        own — the offline decryptor (
-        <Text variant="mono" style={styles.inlineMono}>
-          npx @supa-media/context-encryption-decryptor
-        </Text>
-        ) reads it with no Context service involved at all. Once it leaves this screen
-        the key is wherever you put it; there is no way to un-export it.
-      </Text>
-
-      {action === undefined ? (
-        <Text variant="foot" style={styles.readOnly}>
-          {demo
-            ? "Sign in and open your own workspace to export its keys."
-            : "Only an owner of this workspace can export its encryption keys."}
-        </Text>
-      ) : (
-        <Row style={styles.actions}>
-          <Button
-            label={
-              working
-                ? "Exporting…"
-                : armed.stage === "armed"
-                  ? "Press again to export"
-                  : "Export encryption keys"
-            }
-            variant="danger"
+    <>
+      <SettingsRow
+        icon="key"
+        title="Encryption keys"
+        value={empty ? "None yet · nothing here was ever encrypted" : "Open every encrypted note"}
+        control={
+          <RowButton
+            label={working ? "Exporting" : armed.stage === "armed" ? "Confirm" : "Export"}
+            confirm={armed.stage === "armed"}
+            tone={armed.stage === "armed" ? "danger" : undefined}
             disabled={working}
-            accessibilityLabel="Export this workspace's encryption keys in the clear"
+            accessibilityLabel={
+              armed.stage === "armed" ? "Confirm showing this workspace's encryption keys" : "Export this workspace's encryption keys"
+            }
             onPress={armed.press}
             testID="advanced-export-keys"
           />
-        </Row>
-      )}
+        }
+      />
 
       {armed.stage === "armed" ? (
-        <Hint>
-          <Text variant="hint">
-            The keys leave this screen in the clear the moment you press again — have
-            somewhere safe ready for them. There is no way to un-export them.
-          </Text>
-        </Hint>
+        <RowDetail>
+          <RowNote testID="advanced-export-warning">
+            The keys are shown in the clear and open every encrypted note here, without Context. Have somewhere safe ready:
+            this can&apos;t be undone.
+          </RowNote>
+        </RowDetail>
       ) : null}
 
-      {empty ? (
-        <Text variant="rowSub" style={styles.rowSub}>
-          This workspace has never encrypted a note, so there is no key to export yet.
-        </Text>
-      ) : null}
-
-      {failure !== null ? (
-        <FormError headline={failure.headline} next={failure.next} style={styles.notice} />
-      ) : null}
+      {failure !== null ? <FormError headline={failure.headline} next={failure.next} /> : null}
 
       {exported !== null ? (
-        <View style={styles.exportBox} testID="advanced-export-document">
+        <RowDetail testID="advanced-export-document">
           <ScrollView style={styles.exportScroll} nestedScrollEnabled>
             <Text variant="mono" selectable style={styles.exportText}>
               {text}
             </Text>
           </ScrollView>
-          <Row style={styles.actions}>
-            <Button label={copyLabel} onPress={copy} testID="advanced-export-copy" />
-          </Row>
-          <Hint>
-            <Text variant="hint">
-              Keep this somewhere offline and outside this workspace&apos;s own notes — a
-              password manager, an encrypted drive. Anybody who has it can read every
-              encrypted note here.
+          <RowNote>
+            {"Keep this offline and outside this workspace. "}
+            <Text variant="mono" style={styles.exportText}>
+              npx @supa-media/context-encryption-decryptor
             </Text>
-          </Hint>
-        </View>
+            {" opens your notes with it."}
+          </RowNote>
+          <RowButtons>
+            <RowButton label={copyLabel} accessibilityLabel="Copy the keys" onPress={copy} testID="advanced-export-copy" />
+          </RowButtons>
+        </RowDetail>
       ) : null}
-    </View>
+    </>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    block: { marginTop: 30 },
-    subHead: { marginBottom: 4 },
-    subSub: { marginBottom: 12, maxWidth: 546 },
-    rowSub: { marginTop: 2 },
-    inlineMono: { fontSize: t.meta },
-    actions: { marginTop: 15, gap: 9, flexWrap: "wrap" },
-    notice: { marginTop: 15 },
-    readOnly: { marginTop: 4 },
-    exportBox: { marginTop: 15 },
     exportScroll: {
       maxHeight: 220,
       borderWidth: 1,

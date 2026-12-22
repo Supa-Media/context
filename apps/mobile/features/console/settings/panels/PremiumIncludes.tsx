@@ -1,7 +1,5 @@
-import { StyleSheet, View } from "react-native";
-import { StatusWords } from "../../../design/components/StatusWords";
-import { Text } from "../../../design/components/Text";
-import { useThemedStyles } from "../../../design/theme";
+import { View } from "react-native";
+import { SettingsRow } from "../rows/SettingsRow";
 import { foundingAtNoCharge } from "./founding";
 import { formatBytes, premiumStateOf, type PremiumStatus } from "./premium";
 
@@ -60,36 +58,12 @@ const DOMAIN_ROW: IncludeRow = {
 };
 
 export function PremiumIncludes({ status }: { status: PremiumStatus }) {
-  const styles = useThemedStyles(makeStyles);
   const paying = premiumStateOf(status.status) === "premium";
-
   return (
-    <View style={styles.card} testID="premium-includes">
-      <Text variant="eyebrow">What Premium includes</Text>
+    <View testID="premium-includes">
       {premiumIncludeRows(status).map((row) => (
-        <View key={row.key} style={styles.row}>
-          <View style={styles.head}>
-            <Text variant="rowTitle">{row.label}</Text>
-            {paying ? <StatusWords tone="quiet">Included</StatusWords> : null}
-          </View>
-          <Text variant="rowSub" style={styles.blurb}>
-            {row.detail}
-          </Text>
-        </View>
+        <SettingsRow key={row.key} nested title={row.label} value={paying ? `Included · ${row.detail}` : row.detail} wrap />
       ))}
     </View>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    card: { marginTop: 12 },
-    row: { marginTop: 14 },
-    head: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
-    },
-    blurb: { marginTop: 4 },
-  });

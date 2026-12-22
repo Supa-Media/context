@@ -191,18 +191,14 @@ describe("the page fills the window", () => {
     ).toEqual([]);
   });
 
-  test("the page paints the ground, and the pane beside it paints the chrome", () => {
+  test("the page is one flat ground: nothing beside it to lift a pane from (the settings board, 2026-12-22)", () => {
     const body = pointer();
     expect(window.getComputedStyle(find(body, "settings-overlay-panel")!).backgroundColor).toBe(
       rgb(darkColors.ground),
     );
-    expect(window.getComputedStyle(find(body, "settings-overlay-pane")!).backgroundColor).toBe(
-      rgb(darkColors.surface),
-    );
-    // The one corner, and it is the pane's: the page's own four run to the edges.
-    expect(window.getComputedStyle(find(body, "settings-overlay-pane")!).borderTopLeftRadius).toBe(
-      "10px",
-    );
+    const pane = window.getComputedStyle(find(body, "settings-overlay-pane")!);
+    expect(pane.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(pane.borderTopLeftRadius).not.toBe("10px");
   });
 });
 
@@ -239,20 +235,11 @@ describe("the bar says where you are and how to leave", () => {
     expect(find(section, "settings-overlay-close")).toBeNull();
   });
 
-  /*
-    `?settings=storage` is a real address and always was; what it never did was
-    look like one. The bar states the path so that a person who is told to
-    "open settings, storage" can see they got there, and so a screenshot in a
-    support thread says which screen it is.
-  */
-  test("the bar states the open section as a path", () => {
-    const bar = find(pointer("plugins"), "settings-overlay-breadcrumb");
-    expect(bar).not.toBeNull();
-    expect(bar!.textContent).toContain("settings");
-    expect(bar!.textContent).toContain("plugins");
-    // The scope rides in the path too, which is what lets the pane stop
-    // repeating it above every section's title.
-    expect(bar!.textContent).toContain("@");
+  test("the bar carries no path: the page's title says where this is", () => {
+    // Removed with the sidebar (Dev, 2026-12-22): a monospace path over a page that names itself.
+    const body = pointer("plugins");
+    expect(find(body, "settings-overlay-breadcrumb")).toBeNull();
+    expect(body.querySelector('[role="heading"]')!.textContent).toBe("Plugins");
   });
 
   test("the bar carries no health pill: the list's Storage row says it", () => {
@@ -287,12 +274,12 @@ describe("the home is one page, not a sidebar beside a pane (2026-11-12)", () =>
   });
 
   test("every row a test sweeps by prefix is a labelled control", () => {
-    // `settings.spec.ts` sweeps `[data-testid^="settings-section-"]`; a child
-    // sharing the prefix would join the sweep as a row with no label.
+    // `settings.spec.ts` sweeps `[data-testid^="settings-section-"]`. The row is a target for a thumb; the
+    // button in it is the one stop a keyboard or a screen reader makes, so that is what carries the name.
     const rows = pointer("workspace", () => {}, true).querySelectorAll('[data-testid^="settings-section-"]');
     expect(rows.length).toBeGreaterThan(3);
     for (const row of rows) {
-      expect(row.getAttribute("aria-label")).not.toBe(null);
+      expect(row.querySelectorAll("[role='button'][aria-label]")).toHaveLength(1);
     }
   });
 });

@@ -164,13 +164,14 @@ describe("storage settings import", () => {
         { client },
         createElement(SettingsPane, {
           data: consoleData({ connected: true }),
-          onClose: () => {},
           section: "storage",
         }),
       ),
     );
+    expect(screen.text).toContain("Obsidian vault");
+    expect(screen.q("settings-vault-import")).toBe(null);
+    screen.click("settings-vault-open");
     expect(screen.q("settings-vault-import")).not.toBe(null);
-    expect(screen.text).toContain("Have an Obsidian vault or existing Markdown notes?");
     expect(screen.text).toContain("How should these notes be added?");
     expect(screen.text).toContain("Merge without replacing");
     expect(screen.text).toContain("Keep it in its own folder");
@@ -268,7 +269,7 @@ function mountSettings(storage: Partial<ConsoleStorage>): Screen {
   return mount(
     createElement(SettingsPane, {
       data: consoleData(storage),
-      onClose: () => {},
+      section: "storage",
     }),
   );
 }
@@ -287,7 +288,7 @@ describe("a binding on a provider this build no longer supports", () => {
       endpoint: undefined,
     });
     expect(screen.q("storage-unsupported")).not.toBe(null);
-    expect(screen.text).toContain("no longer supported");
+    expect(screen.text).toContain("isn't supported any more");
     expect(screen.q("storage-rebind")).toBe(null);
     expect(screen.q("storage-disconnect")).toBe(null);
     expect(screen.text).not.toContain("Rotate key");
@@ -334,8 +335,6 @@ describe("an S3 binding on the settings pane", () => {
     screen.click("storage-details-toggle");
     expect(screen.text).toContain("example-bucket");
     expect(screen.q("storage-rebind")?.textContent).toContain("Rotate key");
-    // R2 is Cloudflare's, so the sentence names where the key is removed.
-    expect(screen.text).toContain("Remove our key at Cloudflare");
     screen.unmount();
   });
 
@@ -351,8 +350,8 @@ describe("an S3 binding on the settings pane", () => {
     expect(screen.text).toContain("Context-managed storage");
     expect(screen.q("storage-rebind")).toBeNull();
     expect(screen.q("storage-disconnect")).toBeNull();
-    expect(screen.q("storage-handoff")?.textContent).toContain("Move to my own bucket");
-    expect(screen.q("storage-download-all")?.textContent).toContain("Download everything");
+    expect(screen.q("storage-handoff")?.getAttribute("aria-label")).toBe("Move to my own bucket");
+    expect(screen.q("storage-download-all")?.textContent).toBe("Download");
     screen.unmount();
   });
 

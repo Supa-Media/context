@@ -1,15 +1,6 @@
-import { useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Dot } from "../../design/components/Dot";
-import { Menu } from "../../design/components/Menu";
-import type { Anchor } from "../../design/components/popoverPlacement";
-import type { MenuItem } from "../files/menuItem";
+import { useState, type ReactNode } from "react";
 import { FormError } from "../../design/components/Input";
-import { Icon, type IconName } from "../../design/components/Icon";
-import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
-import { pointerType as t } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { RowButton, RowButtons, RowControls, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
 import { GOOGLE_REDIRECT_ORIGINS, type GoogleSyncServices } from "./google";
 import {
   SERVICE_TITLES,
@@ -19,7 +10,6 @@ import {
   listWords,
   needsReconnect,
   readOnlyOf,
-  serviceTone,
   type GoogleService,
 } from "./googleStatus";
 import { aiMissingSentence, useGoogleAiAccess, type GoogleAiRow } from "./useGoogleAiAccess";
@@ -27,7 +17,6 @@ import { useGoogleStart } from "./useGoogleStart";
 import { cameFromTex } from "../../auth/gmailFirst/fromTex";
 import { rememberGmailFirst } from "../../auth/gmailFirst/gmailFirst";
 import { narrowedSentence, reconnectWarning, type NarrowedProduct } from "./reconnectWords";
-import { radii } from "../../design/tokens/radii";
 
 export { accountStatus } from "./googleStatus";
 
@@ -146,33 +135,17 @@ export interface GoogleActions {
 }
 
 
-/** The mark for each service, on the row and in its folders. */
-const SERVICE_ICONS: Record<GoogleService, IconName> = {
-  gmail: "mail",
-  calendar: "calendar",
-  chat: "chat",
-};
-
 /** Google is always asked for all three at once; see `GoogleAddRow`. */
 const EVERYTHING: GoogleSyncServices = { gmail: true, calendar: true, chat: true };
 
 type StartGoogle = ReturnType<typeof useGoogleStart>;
 
 /**
- * Every Google account this context reads, one row each.
- *
- * ## The shape (owner's pick, board 2, 2026-10-17)
- *
- * A row is the address, one short sentence, and a mark per service with its
- * own health dot, so which of Email, Calendar or Chat is stuck shows at a
- * glance. Everything there is to do to an account — Reconnect, its folders and
- * times, Disconnect — is in one menu behind "…", so the page carries no
- * buttons for the action nobody came to take. The one exception is a broken
- * account: its Reconnect is also on the row itself, because "there is no way
- * to reconnect" is the complaint this layout answers.
- *
- * Where a day lands and how often an account is polled are facts, stated once
- * under the list, not settings.
+ * Every Google account this context reads, one row each (the settings board,
+ * 2026-12-22): the address, its state in one line, and Manage, which opens
+ * Reconnect, AI access and Disconnect under the row. A broken account wears
+ * its Reconnect on the row too, because "there is no way to reconnect" is the
+ * complaint that has to have an answer in sight.
  *
  * The owner gate is the object's: `actions` is absent for anybody who is not
  * this context's owner, so Add, Reconnect and Disconnect are absent rather than
@@ -182,17 +155,20 @@ export function GoogleConnectionsCard({
   connections = [],
   actions,
   loading = false,
+  old,
 }: {
   connections?: GoogleConnection[];
   actions?: GoogleActions;
   loading?: boolean;
+  /** The Old copies row, while there are any to answer about. */
+  old?: ReactNode;
 }) {
   // The Google hook needs a Convex client, so it is only mounted for an owner:
   // nobody else has anything to start.
   return actions ? (
-    <OwnerGoogleCard connections={connections} actions={actions} loading={loading} />
+    <OwnerGoogleCard connections={connections} actions={actions} loading={loading} old={old} />
   ) : (
-    <GoogleCardBody connections={connections} loading={loading} />
+    <GoogleCardBody connections={connections} loading={loading} old={old} />
   );
 }
 
@@ -200,6 +176,7 @@ function OwnerGoogleCard(props: {
   connections: GoogleConnection[];
   actions: GoogleActions;
   loading: boolean;
+  old?: ReactNode;
 }) {
   const { start, ...rest } = useGoogleStart(props.actions.workspaceId);
   const google: StartGoogle = {
@@ -224,84 +201,79 @@ function GoogleCardBody({
   loading,
   google,
   aiAsks,
+  old,
 }: {
   connections: GoogleConnection[];
   actions?: GoogleActions;
   loading: boolean;
+  old?: ReactNode;
   google?: StartGoogle;
   aiAsks?: ReadonlyMap<string, GoogleAiRow>;
 }) {
-  const styles = useThemedStyles(makeStyles);
+  const [reading, setReading] = useState(false);
   const empty = connections.length === 0;
 
   return (
-    <View>
-      <View style={styles.card}>
-        {empty && !(actions && !loading) ? (
-          <View style={styles.row}>
-            <Text variant="rowSub">
-              {loading ? "Loading Google accounts…" : "No Google account connected yet."}
-            </Text>
-          </View>
-        ) : null}
-        {connections.map((connection, index) => (
-          <GoogleAccountRow
-            key={connection.connectionId}
-            connection={connection}
-            actions={actions}
-            google={google}
-            aiAsk={aiAsks?.get(connection.connectionId)}
-            first={index === 0}
-          />
-        ))}
-        {google ? <GoogleAddRow google={google} first={empty} /> : null}
-      </View>
-
-      {google?.state.kind === "failed" ? (
-        <View style={styles.failure}>
-          <FormError headline={google.state.headline} next={google.state.message} />
-        </View>
-      ) : null}
+    <SettingsGroup title="Mail and calendar">
+      {empty && (loading || !google) ? <SettingsRow logo="google" title="Google" value={loading ? "Loading" : "Not connected"} /> : null}
+      {connections.map((connection) => (
+        <GoogleAccountRow
+          key={connection.connectionId}
+          connection={connection}
+          actions={actions}
+          google={google}
+          aiAsk={aiAsks?.get(connection.connectionId)}
+        />
+      ))}
+      {google && !(empty && loading) ? <GoogleAddRow google={google} first={empty} /> : null}
+      {google?.state.kind === "failed" ? <FormError headline={google.state.headline} next={google.state.message} /> : null}
       {google?.redirectUri === null ? (
-        <Text variant="foot" style={styles.note}>
-          Google connect works in a browser at {GOOGLE_REDIRECT_ORIGINS.join(" or ")}.
-        </Text>
+        <RowProblem>Connect Google in a browser at {GOOGLE_REDIRECT_ORIGINS.filter((origin) => origin.startsWith("https:")).join(" or ")}</RowProblem>
       ) : null}
-      <Text variant="foot" style={styles.note}>
-        Your AI reads mail, calendar and chat from Google when you ask, and during check-ins and routines you allow. Nothing is copied into your notes in bulk; Tex's replies, the quotes and sources they use, check-in records and any note you save stay until you delete them.
-        {actions ? "" : " Only an owner can connect or remove Google accounts."}
-      </Text>
-    </View>
+      {old ?? null}
+      <SettingsRow
+        icon="shield"
+        title="How Google data is used"
+        control={
+          <RowButton
+            label={reading ? "Close" : "Read"}
+            expanded={reading}
+            accessibilityLabel={reading ? "Close how Google data is used" : "Read how Google data is used"}
+            onPress={() => setReading(!reading)}
+            testID="google-data-use"
+          />
+        }
+      />
+      {reading ? (
+        <RowDetail>
+          <RowNote>
+            Your AI reads mail, calendar and chat from Google when you ask, and during check-ins and routines you allow. Nothing is copied into your notes in bulk; Tex's replies, the quotes and sources they use, check-in records and any note you save stay until you delete them.
+            {actions ? "" : " Only an owner can connect or remove Google accounts."}
+          </RowNote>
+        </RowDetail>
+      ) : null}
+    </SettingsGroup>
   );
 }
 
-type RowAction = "reconnect" | "allow-ai" | "disconnect";
-
-/** One connected account: the address, one sentence, its services, and "…". */
+/** One connected account: the address, its state, and Manage. */
 function GoogleAccountRow({
   connection,
   actions,
   google,
   aiAsk,
-  first,
 }: {
   connection: GoogleConnection;
   actions?: GoogleActions;
   google?: StartGoogle;
   /**
    * AI reads this account through its own consent, which it has not had:
-   * offered in the menu while that is optional, and on the row once AI
+   * offered under Manage while that is optional, and on the row once AI
    * cannot read the account without it.
    */
   aiAsk?: GoogleAiRow;
-  first: boolean;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const triggerRef = useRef<View>(null);
-  const [menu, setMenu] = useState<Anchor | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [warning, setWarning] = useState(false);
+  const [step, setStep] = useState<"closed" | "manage" | "confirming" | "warning">("closed");
   const status = accountStatus(connection);
   const services = enabledServices(connection);
   const words = listWords(services.map((service) => SERVICE_TITLES[service]));
@@ -317,197 +289,120 @@ function GoogleAccountRow({
   const said = offerAi ? `${withStop(status.text)} ${aiMissingSentence(aiAsk?.missing ?? [])}` : status.text;
   const narrowed = off ? "" : narrowedSentence(connection.narrowed?.missing ?? []);
   const sentence = narrowed === "" ? said : `${withStop(said)} ${narrowed}`;
-  const tint = broken ? styles.critText : null;
 
   const goToGoogle = () => google?.start(EVERYTHING, connection.email);
   // A live account is told first which boxes keep what it has; a disconnected one has nothing to keep.
-  const reconnect = () => (off || services.length === 0 ? goToGoogle() : setWarning(true));
+  const reconnect = () => (off || services.length === 0 ? goToGoogle() : setStep("warning"));
   const allowAi = () => google?.allowAi(connection.connectionId);
-  const items: MenuItem<RowAction>[] = [
-    ...(canReconnect
-      ? [{ id: "reconnect" as const, label: "Reconnect with Google", testID: `menu-reconnect-${connection.connectionId}` }]
-      : []),
-    // A disconnected account has no grant to widen and nothing left to disconnect.
-    ...(aiAsk !== undefined && canReconnect && !off
-      ? [{ id: "allow-ai" as const, label: "Allow AI access", testID: `menu-allow-ai-${connection.connectionId}` }]
-      : []),
-    ...(actions === undefined || off
-      ? []
-      : [{
-          id: "disconnect" as const,
-          label: "Disconnect",
-          danger: true,
-          separatorBefore: true,
-          testID: `menu-disconnect-${connection.connectionId}`,
-        }]),
-  ];
-  const choose = (id: RowAction) => {
-    setMenu(null);
-    if (id === "reconnect") reconnect();
-    if (id === "allow-ai") allowAi();
-    if (id === "disconnect") setConfirming(true);
-  };
-  const openMenu = () => {
-    // The button's own rect: `Menu` places it flush with the button's end edge, under it.
-    const fallback = { x: 0, y: 0 };
-    setMenu(fallback);
-    triggerRef.current?.measureInWindow?.((x, y, width, height) => {
-      setMenu({ x, y, width, height });
-    });
-  };
+  // A disconnected account has no grant to widen and nothing left to disconnect.
+  const canAllowAi = aiAsk !== undefined && canReconnect && !off;
+  const canDisconnect = actions !== undefined && !off;
+  const manageable = canReconnect || canAllowAi || canDisconnect;
+  const id = connection.connectionId;
 
   return (
-    <View style={first ? null : styles.divided}>
-      <View style={styles.row}>
-        <View style={styles.rowText}>
-          <Text variant="rowTitle" numberOfLines={1}>
-            {connection.email}
-          </Text>
-          <Text
-            variant="rowSub"
-            style={[styles.rowSub, tint]}
-            /*
-              Announced when it changes rather than only drawn: a grant that
-              expired while somebody had this screen open is the one line on
-              it that has to reach a reader who is not looking at it.
-            */
-            role={broken ? "status" : undefined}
-          >
-            {sentence}
-            {offerReconnect ? " " : ""}
+    <>
+      <SettingsRow
+        logo="google"
+        title={connection.email}
+        value={sentence}
+        // A grant that expired is the one line here that has to be read whole.
+        wrap={broken || narrowed !== "" || offerAi}
+        control={
+          <RowControls>
             {offerReconnect ? (
-              <TextLink
+              <RowButton
+                label={starting ? "Opening" : "Reconnect"}
+                disabled={starting}
                 onPress={reconnect}
-                disabled={starting}
-                style={{ fontSize: t.meta }}
                 accessibilityLabel={`Reconnect ${connection.email} with Google`}
-                testID={`reconnect-google-${connection.connectionId}`}
-                label={starting ? "Opening Google…" : "Reconnect"}
+                testID={`reconnect-google-${id}`}
               />
             ) : null}
-            {offerAi ? " " : ""}
             {offerAi ? (
-              <TextLink
-                onPress={allowAi}
+              <RowButton
+                label={starting ? "Opening" : "Allow AI"}
                 disabled={starting}
-                style={{ fontSize: t.meta }}
+                onPress={allowAi}
                 accessibilityLabel={`Allow AI access to ${connection.email}`}
-                testID={`allow-ai-google-${connection.connectionId}`}
-                label={starting ? "Opening Google…" : "Allow AI access"}
+                testID={`allow-ai-google-${id}`}
               />
             ) : null}
-          </Text>
-        </View>
-        <View
-          style={styles.services}
-          accessibilityRole="text"
-          accessibilityLabel={serviceLabel(connection, services)}
-        >
-          {services.map((service) => (
-            <View key={service} style={styles.serviceMark}>
-              <Icon name={SERVICE_ICONS[service]} size={13} color={colors.text2} />
-              <Dot tone={serviceTone(connection, service)} size={9} style={styles.serviceDot} />
-            </View>
-          ))}
-        </View>
-        {items.length > 0 ? (
-          <View ref={triggerRef}>
-            <Pressable
-              onPress={openMenu}
-              style={styles.more}
-              accessibilityRole="button"
-              aria-haspopup="menu"
-              accessibilityLabel={`More for ${connection.email}`}
-              testID={`google-account-${connection.connectionId}`}
-            >
-              <Icon name="more" size={16} color={colors.muted} />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-      {menu !== null ? (
-        <Menu<RowAction>
-          items={items}
-          title={connection.email}
-          titleDetail={sentence}
-          anchor={menu}
-          onSelect={choose}
-          onDismiss={() => setMenu(null)}
-        />
+            {manageable ? (
+              <RowButton
+                label={step === "closed" ? "Manage" : "Close"}
+                expanded={step !== "closed"}
+                onPress={() => setStep(step === "closed" ? "manage" : "closed")}
+                accessibilityLabel={`${step === "closed" ? "Manage" : "Close"} ${connection.email}`}
+                testID={`google-account-${id}`}
+              />
+            ) : null}
+          </RowControls>
+        }
+      />
+      {step === "manage" ? (
+        <RowDetail>
+          <RowNote>{serviceLabel(connection, services)}</RowNote>
+          <RowButtons stack>
+            {canReconnect ? (
+              <RowButton label="Reconnect" disabled={starting} accessibilityLabel={`Reconnect ${connection.email}`} onPress={reconnect} testID={`menu-reconnect-${id}`} />
+            ) : null}
+            {canAllowAi ? <RowButton label="Allow AI access" disabled={starting} onPress={allowAi} testID={`menu-allow-ai-${id}`} /> : null}
+            {canDisconnect ? (
+              <RowButton
+                label="Disconnect"
+                tone="danger"
+                accessibilityLabel={`Disconnect ${connection.email}`}
+                onPress={() => setStep("confirming")}
+                testID={`menu-disconnect-${id}`}
+              />
+            ) : null}
+          </RowButtons>
+        </RowDetail>
       ) : null}
-      {warning ? (
-        <View style={styles.confirm}>
-          <Text variant="rowSub" role="status">
-            {reconnectWarning(services)}
-          </Text>
-          <View style={styles.confirmActions}>
-            <TextLink
+      {step === "warning" ? (
+        <RowDetail>
+          <RowNote>{reconnectWarning(services)}</RowNote>
+          <RowButtons>
+            <RowButton
+              label="Continue to Google"
+              accessibilityLabel={`Continue to Google to reconnect ${connection.email}`}
               onPress={() => {
-                setWarning(false);
+                setStep("closed");
                 void goToGoogle();
               }}
-              accessibilityLabel={`Continue to Google to reconnect ${connection.email}`}
-              testID={`continue-google-${connection.connectionId}`}
-              label="Continue to Google"
+              testID={`continue-google-${id}`}
             />
-            <Text
-              variant="rowTitle"
-              role="button"
-              onPress={() => setWarning(false)}
-              style={styles.keep}
-              testID={`cancel-reconnect-${connection.connectionId}`}
-            >
-              Cancel
-            </Text>
-          </View>
-        </View>
+            <RowButton label="Cancel" onPress={() => setStep("closed")} testID={`cancel-reconnect-${id}`} />
+          </RowButtons>
+        </RowDetail>
       ) : null}
-      {confirming && actions !== undefined ? (
-        <View style={styles.confirm}>
-          <Text variant="rowSub" role="status">
-            {words === ""
-              ? `Context stops reading ${connection.email}. Google ends Context's access to this account, for you and your AI. Notes already saved stay where they are, and you can connect it again.`
-              : `${words} stop for ${connection.email}. Google ends Context's access to this account, for you and your AI. Notes already saved stay where they are, and you can connect it again.`}
-          </Text>
-          <View style={styles.confirmActions}>
-            {/*
-              Red text rather than a filled button: disconnecting is undone by
-              connecting again and deletes nothing, so it is not a delete.
-            */}
-            <Text
-              variant="rowTitle"
-              role="button"
+      {step === "confirming" && actions !== undefined ? (
+        <RowDetail>
+          <RowNote>
+            {words === "" ? `Context stops reading ${connection.email}.` : `${words} stop for ${connection.email}.`} Google ends Context's
+            access to this account, for you and your AI. Notes already saved stay where they are, and you can connect it again.
+          </RowNote>
+          <RowButtons>
+            <RowButton
+              confirm
+              label="Disconnect"
               onPress={() => {
-                setConfirming(false);
-                void actions.disconnect(connection.connectionId);
+                setStep("closed");
+                void actions.disconnect(id);
               }}
-              style={styles.disconnect}
-              accessibilityLabel={
-                words === ""
-                  ? `Disconnect ${connection.email}`
-                  : `Disconnect ${connection.email}, which stops ${words}`
-              }
-              testID={`disconnect-google-${connection.connectionId}`}
-            >
-              Disconnect
-            </Text>
-            <Text
-              variant="rowTitle"
-              role="button"
-              onPress={() => setConfirming(false)}
-              style={styles.keep}
-              testID={`keep-google-${connection.connectionId}`}
-            >
-              Keep it
-            </Text>
-          </View>
-        </View>
+              accessibilityLabel={words === "" ? `Disconnect ${connection.email}` : `Disconnect ${connection.email}, which stops ${words}`}
+              testID={`disconnect-google-${id}`}
+            />
+            <RowButton label="Cancel" onPress={() => setStep("closed")} testID={`keep-google-${id}`} />
+          </RowButtons>
+        </RowDetail>
       ) : null}
-    </View>
+    </>
   );
 }
 
-/** The marks in words, with each one's health: an icon and a dot are not a label. */
+/** Each service in words with its own health, so which of them is stuck can be read. */
 function serviceLabel(connection: GoogleConnection, services: GoogleService[]): string {
   if (services.length === 0) return "No services granted";
   const said = (service: GoogleService) =>
@@ -523,95 +418,24 @@ function serviceLabel(connection: GoogleConnection, services: GoogleService[]): 
  * a toggle here would be a control that lies about what consent it asks for.
  */
 function GoogleAddRow({ google, first }: { google: StartGoogle; first: boolean }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   const starting = google.state.kind === "starting";
   return (
-    <Pressable
-      onPress={() => google.start(EVERYTHING)}
-      disabled={starting || google.redirectUri === null}
-      style={[styles.row, first ? null : styles.divided, google.redirectUri === null ? styles.busy : null]}
-      accessibilityRole="button"
-      testID="connect-google"
-    >
-      <View style={styles.plus}>
-        {starting ? (
-          <ActivityIndicator color={colors.accent} size="small" />
-        ) : (
-          <Icon name="plus" size={16} color={colors.accent} />
-        )}
-      </View>
-      <Text variant="rowTitle" style={styles.addLabel}>
-        {starting ? "Opening Google…" : first ? "Connect Google" : "Add a Google account"}
-      </Text>
-    </Pressable>
+    <SettingsRow
+      logo="google"
+      title={first ? "Google" : "Another Google account"}
+      value={first ? "Not connected" : null}
+      control={
+        <RowButton
+          label={starting ? "Opening" : first ? "Connect" : "Add"}
+          accessibilityLabel={first ? "Connect Google" : "Add a Google account"}
+          disabled={starting || google.redirectUri === null}
+          onPress={() => google.start(EVERYTHING)}
+          testID="connect-google"
+        />
+      }
+    />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    /*
-      Longhands, not `padding`: RN-web lets `Card`'s own paddingVertical and
-      paddingHorizontal win over a shorthand. The rows carry their own.
-    */
-    card: { paddingVertical: 0, paddingHorizontal: 0, overflow: "hidden" },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      paddingVertical: 12,
-      minHeight: 58,
-    },
-    divided: { borderTopWidth: 1, borderTopColor: colors.line },
-    rowText: { flex: 1, minWidth: 0 },
-    rowSub: { marginTop: 2 },
-    critText: { color: colors.critText, fontWeight: "700" },
-    warnText: { color: colors.warnText },
-    services: { flexDirection: "row", gap: 6, alignItems: "center", flexShrink: 0 },
-    serviceMark: {
-      width: 26,
-      height: 26,
-      borderRadius: radii.sm,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.surface3,
-    },
-    serviceDot: {
-      position: "absolute",
-      right: -2,
-      top: -2,
-      borderWidth: 2,
-      borderColor: colors.surface2,
-      width: 11,
-      height: 11,
-      borderRadius: radii.sm,
-    },
-    more: {
-      width: 30,
-      height: 30,
-      borderRadius: radii.tile,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    confirm: { paddingHorizontal: 14, paddingBottom: 12, gap: 6 },
-    confirmActions: { flexDirection: "row", gap: 20, alignItems: "center" },
-    keep: { color: colors.text2, fontWeight: "600", paddingVertical: 4 },
-    busy: { opacity: 0.6 },
-    disconnect: { color: colors.crit, fontWeight: "700", paddingVertical: 4, alignSelf: "flex-start" },
-    plus: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1.5,
-      borderStyle: "dashed",
-      borderColor: colors.lineStrong,
-    },
-    addLabel: { color: colors.accent },
-    failure: { marginTop: 8 },
-    note: { marginTop: 8 },
-  });
 
 /** "Connected" ends a sentence when another follows it on the row. */
 function withStop(text: string): string {

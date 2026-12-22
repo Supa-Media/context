@@ -10,7 +10,7 @@
  * here, for any surface to pick.
  */
 
-export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape" | "statusLine" | "swipe";
+export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape" | "statusLine" | "swipe" | "pick";
 
 /** One stroke: its path, its width in points, and whether it is a broad marker or a pencil line. */
 export type SketchStroke = { d: string; width: number; pen: "marker" | "pencil" | "tape" | "swipe"; opacity: number; dashed?: boolean };
@@ -31,6 +31,9 @@ export function seededRandom(seed: number): Random {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** How tall a pick's swipe is, whatever its box: just over the words' own height. */
+const PICK_HEIGHT = 20;
 
 /** A stable seed from text (FNV-1a), so one chip keeps one drawing. */
 export function seedOf(text: string): number {
@@ -134,6 +137,15 @@ export function sketchStrokes(look: SketchLook, width: number, height: number, s
         [-1 + j(), height * 0.55],
       ];
       return [{ d: `${pathOf(points)}Z`, width: 0, pen: "swipe", opacity: 0.92 }];
+    }
+    case "pick": {
+      // The chosen one in a row of words (the settings board, 2026-12-22): one slim, nearly straight swipe that stays
+      // inside the words' own box, so the last choice never runs past the edge its row ends at.
+      const half = Math.min(height, PICK_HEIGHT) / 2;
+      const j = () => (random() - 0.5) * 0.5;
+      const at = (x: number, y: number): Point => [2 + x * (width - 4) + j(), height / 2 + y * half + j()];
+      const points = [at(0, -0.88), at(0.4, -0.98), at(0.8, -0.92), at(1, -0.98), at(0.985, -0.05), at(1, 0.88), at(0.5, 1), at(0.01, 0.98), at(0.012, 0.1)];
+      return [{ d: `${pathOf(points)}Z`, width: 0, pen: "swipe", opacity: 1 }];
     }
     case "underline":
       return [{ d: pathOf(handLine([6, height - 3], [width - 5, height - 3.5], random, mess)), width: 1.15, pen: "pencil", opacity: 0.7 }];

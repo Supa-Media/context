@@ -1,10 +1,4 @@
-import { StyleSheet } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Grow, Row } from "../../design/components/Card";
-import { Dot } from "../../design/components/Dot";
-import { Pill } from "../../design/components/Pill";
-import { Text } from "../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import type { ConsoleClient } from "../types";
 import { useArming } from "../useArming";
 
@@ -18,7 +12,7 @@ import { useArming } from "../useArming";
  * a shared context the owner's list holds their colleagues' apps too, under
  * a heading that says every app *you* add appears below, on a card under
  * *your* address. Unmarked, a colleague's Claude is indistinguishable from
- * one of your own, and Revoke beside it is a button that disconnects somebody
+ * one of your own, and Remove beside it is a button that disconnects somebody
  * else's laptop without saying so.
  *
  * It does not name the person. `listGrants` returns a `userId` and no more, and
@@ -31,52 +25,33 @@ import { useArming } from "../useArming";
  * caller.
  */
 export function ClientRow({ client }: { client: ConsoleClient }) {
-  const styles = useThemedStyles(makeStyles);
   /*
     Two presses, and the second expires: an app that loses access has to be
     connected again from scratch, and the button sits in a list of look-alike
     rows where a mis-tap is easy.
   */
   const armed = useArming(() => client.revoke?.());
+  const confirming = armed.stage === "armed";
+  const whose = client.mine ? `${client.name}'s access to ${client.context}` : `another member's ${client.name} access to ${client.context}`;
   return (
-    <Row divided>
-      <Dot tone={client.status} />
-      <Grow>
-        <Row style={styles.rowTitle}>
-          <Text variant="rowTitle">{client.name}</Text>
-          {client.mine ? null : <Pill tone="neutral">another member&apos;s</Pill>}
-        </Row>
-        <Text variant="rowSub" style={styles.rowSub}>
-          {/* Which context, then what it can do there. */}
-          <Text variant="rowSub" style={styles.rowContext}>
-            {client.context}
-          </Text>
-          {` · ${client.detail}`}
-        </Text>
-      </Grow>
-      {/*
-        Present in the demo but disabled: the mockup shows a Revoke on every
-        row, and hiding it there would misrepresent the design — but a demo
-        console must never offer a button that pretends to act.
-      */}
-      <Button
-        label={armed.stage === "armed" ? "Press again to revoke" : "Revoke"}
-        variant="danger"
-        accessibilityLabel={
-          client.mine
-            ? `Revoke ${client.name}'s access to ${client.context}`
-            : `Revoke another member's ${client.name} access to ${client.context}`
-        }
-        disabled={client.revoke === undefined}
-        onPress={armed.press}
-      />
-    </Row>
+    <SettingsRow
+      nested
+      title={client.context}
+      value={client.mine ? client.detail : `Another member's · ${client.detail}`}
+      /*
+        Present in the demo but disabled: the mockup shows it on every row, and
+        hiding it there would misrepresent the design, but a demo console must
+        never offer a button that pretends to act.
+      */
+      control={
+        <RowButton
+          label={confirming ? "Confirm" : "Remove"}
+          confirm={confirming}
+          accessibilityLabel={confirming ? `Confirm: remove ${whose}` : `Remove ${whose}`}
+          disabled={client.revoke === undefined}
+          onPress={armed.press}
+        />
+      }
+    />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    rowTitle: { gap: 8 },
-    rowSub: { marginTop: 2 },
-    rowContext: { color: colors.text2, fontWeight: "600" },
-  });

@@ -106,12 +106,11 @@ describe("the switch", () => {
   test("a member reads the state and gets no switch", () => {
     mount({ state: "on", canChange: false });
     expect(switches()).toHaveLength(0);
-    expect(text()).toContain("Only an owner of this workspace can change this.");
+    expect(text()).toBe("Search by meaningOn");
   });
 
   test("an owner sees how far it has got while it gets ready", () => {
     mount({ state: "preparing", canChange: true, notesIndexed: 3, notesPending: 1 }, async () => {});
     expect(text()).toContain("3 of 4 notes ready");
-    expect(text()).toContain("Getting ready");
   });
 });

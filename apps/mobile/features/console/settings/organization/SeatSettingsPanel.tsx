@@ -16,7 +16,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, PressRow } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { TextField } from "../../../design/components/Input";
-import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { StatusWords } from "../../../design/components/StatusWords";
 import { Switch } from "../../../design/components/Switch";
 import { Text } from "../../../design/components/Text";
@@ -191,7 +191,7 @@ export function SeatSettingsView({ selection, onClose, onChanged, nameOf, fill =
               <>
                 <View style={styles.row} role="radiogroup" aria-label="How it runs">
                   {RUN_MODES.map(({ mode, label }) => (
-                    <LoopChoice
+                    <SwipeChoice
                       key={mode}
                       radio
                       label={label}

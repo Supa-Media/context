@@ -249,9 +249,9 @@ describe("Plan and Website, read from their own subscriptions", () => {
     expect(planRowValue(plan({ status: "past_due", canManage: false }))).toBe("Not active");
   });
 
-  test("Website is On or Off once the server has answered", () => {
+  test("Website is Live or Off once the server has answered", () => {
     expect(websiteRowValue(undefined)).toBeNull();
-    expect(websiteRowValue({ state: "enabled" } as WebsiteStateView)).toBe("On");
+    expect(websiteRowValue({ state: "enabled" } as WebsiteStateView)).toBe("Live");
     expect(websiteRowValue({ state: "disabled" } as WebsiteStateView)).toBe("Off");
   });
 });

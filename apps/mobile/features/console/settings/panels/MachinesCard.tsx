@@ -1,12 +1,7 @@
-import { StyleSheet, View } from "react-native";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useArming } from "../../useArming";
+import { RowButton, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
 
 /**
  * The Macs this person has approved, and the one thing settings can do about
@@ -39,7 +34,6 @@ import { useArming } from "../../useArming";
  * throws during render rather than answering an empty list.
  */
 export function MachinesCard() {
-  const styles = useThemedStyles(makeStyles);
   const { isAuthenticated } = useConvexAuth();
   const machines = useQuery(
     api.functions.authorizations.listMyMachines,
@@ -52,23 +46,14 @@ export function MachinesCard() {
   if (machines === undefined || machines.length === 0) return null;
 
   return (
-    <View>
-      <Text variant="eyebrow" style={styles.head}>
-        Your Macs
-      </Text>
-      <Text variant="rowSub" style={styles.sub}>
-        Every Mac approved to capture into one of your contexts. Revoking one does
-        not sign it out of anything else.
-      </Text>
-      <View>
-        {machines.map((machine, index) => (
-          <Row key={machine.grantId} divided={index > 0}>
-            <Grow>
-              <Text variant="rowTitle">{machine.name}</Text>
-              <Text variant="rowSub" style={styles.rowSub}>
-                {`Approved ${formatApprovedAt(machine.approvedAt)} · ${captureLine(machine.tier)}`}
-              </Text>
-            </Grow>
+    <SettingsGroup title="Your Macs">
+      {machines.map((machine) => (
+        <SettingsRow
+          key={machine.grantId}
+          icon="device"
+          title={machine.name}
+          value={`${captureLine(machine.tier)} · ${formatApprovedAt(machine.approvedAt)}`}
+          control={
             <RevokeMachine
               name={machine.name}
               onRevoke={() => {
@@ -76,18 +61,18 @@ export function MachinesCard() {
               }}
               testID={`revoke-machine-${machine.grantId}`}
             />
-          </Row>
-        ))}
-      </View>
-    </View>
+          }
+        />
+      ))}
+    </SettingsGroup>
   );
 }
 
 /** What a tier means to somebody deciding whether to revoke it. */
 function captureLine(tier: "team" | "private"): string {
   return tier === "private"
-    ? "can capture into private notes"
-    : "can capture team-visible notes only";
+    ? "Saves to private notes"
+    : "Saves to team notes only";
 }
 
 function formatApprovedAt(approvedAt: number): string {
@@ -98,13 +83,6 @@ function formatApprovedAt(approvedAt: number): string {
     minute: "2-digit",
   }).format(new Date(approvedAt));
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginBottom: 4 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    rowSub: { marginTop: 2 },
-  });
 
 /** Two presses, like Revoke on an AI app: a revoked Mac has to sign in again. */
 function RevokeMachine({
@@ -118,10 +96,10 @@ function RevokeMachine({
 }) {
   const armed = useArming(onRevoke);
   return (
-    <Button
-      label={armed.stage === "armed" ? "Press again to revoke" : "Revoke"}
-      variant="danger"
-      accessibilityLabel={`Revoke ${name}'s access`}
+    <RowButton
+      label={armed.stage === "armed" ? "Confirm" : "Remove"}
+      confirm={armed.stage === "armed"}
+      accessibilityLabel={armed.stage === "armed" ? `Confirm: remove ${name}'s access` : `Remove ${name}'s access`}
       onPress={armed.press}
       testID={testID}
     />

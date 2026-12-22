@@ -161,7 +161,7 @@ export interface ConsoleClient {
    * silent.
    */
   context: string;
-  /** "Full access · last used 4 minutes ago" */
+  /** "Full access · used 4 min ago" */
   detail: string;
   /**
    * Whether this is the viewer's own client, from `listGrants`' `isMine`.

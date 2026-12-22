@@ -14,7 +14,7 @@ import { useEverywhereSearch, type EverywhereSearch } from "./useEverywhereSearc
 import type { PaletteSearch } from "../../design/components/Palette";
 import { useBlendedDeviceSearch } from "../../offline/useDeviceSearch";
 import type { Reachability } from "../../offline/copy";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
 
 /**
  * ⌘K's chrome for searching every workspace: the timing pill beside the field,
@@ -67,7 +67,7 @@ export function WorkspaceChips({
   // One workspace is nothing to choose between.
   if (contexts.length < 2) return null;
   const chip = (slug: string | null, label: string) => {
-    return <LoopChoice key={slug ?? "all"} label={label} on={narrowed === slug} onPress={() => onNarrow(slug)} testID={`palette-scope-${slug ?? "all"}`} />;
+    return <SwipeChoice key={slug ?? "all"} label={label} on={narrowed === slug} onPress={() => onNarrow(slug)} testID={`palette-scope-${slug ?? "all"}`} />;
   };
   return (
     <View style={styles.chipRow}>
@@ -215,7 +215,7 @@ const makeStyles = (colors: Colors) =>
       paddingTop: space.x3,
       paddingBottom: space.x2,
     },
-    // Room above and below for the pencil loop, which a scroll view would clip.
+    // Room above and below for the highlighter, which a scroll view would clip.
     chips: { gap: space.x1, paddingVertical: 4, paddingHorizontal: 4 },
     pressed: { opacity: 0.6 },
     hint: { flexShrink: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.muted },

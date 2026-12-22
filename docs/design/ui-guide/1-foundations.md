@@ -12,7 +12,7 @@ Paper and ink, in two designed palettes: Paper in light and Graphite in dark, no
 Hue,Token,Light,Dark,Means,Never
 Tex blue,accent / accentText / hint*,#2A45CF,"#3550E0 (marks, links); main button cream #EDE8E0","Yours, here, do this: the main button, focus, the selected thing, the logo. Links use the brighter link blue #3B5BDB (dark #657CE6), with no underline until hover or focus (Sayo, Dec 8)","A status. Decoration. The pale #8A9BF2 as a fill (Sayo, Dec 8)"
 Sage,ok / okText,#3E7A4E,#82C98E,"On track: the green pencil underline under a status",Brand or emphasis; a pill or dot
-Amber,warn / warnText,#96600A,#DFAC52,"Waiting: the amber pencil underline under a status",An error; a pill or dot
+Amber,warn / warnText,#96600A,#DFAC52,"Waiting: the soft amber highlighter behind a status (`warnSwipe`; Dev, 2026-12-22)",An error; a pill or dot
 Rust,crit / critText,#B23A2B,#F08C7C,"Blocked or failed: the red highlighter behind a status; an error box edge and its words; the final delete button",Emphasis; a pill or dot
 Iris,shared* / markTeam,#6A46B8,#B9A3F2,"Someone else's workspace, or a team note",Anything else
 Neutrals,"ground, surface, surface2, surface3, line, lineStrong, text, text2, muted","#FFFDF9 … #1A1714","#100F0E … #EDE8E0","Everything else, including private (the default wears no hue)",
@@ -41,7 +41,7 @@ display,40,46,Instrument Sans,Landing and first run only
 - **Libron is for reading and for titles** (note text since Oct 11; titles with style A on Dec 8). Everything you operate (rows, buttons, menus, dialog and panel heads) stays Instrument Sans. Mono is only for a value you copy: an address, a path, a key.
 - Weights: 400 and 600. 500 only for a link. No italics in the interface.
 - Line height 1.5 for the interface, 24 for body text. Sentence case for everything, including buttons and titles.
-- Findings (code differs): `fonts.display` is still Instrument Sans, so titles are not yet Libron; four side scales sit off the scale (`texChatType` 14 and 14.5, `areasType` 14, `settingsHomeType` 21, `texPageType` 9). Each folds onto a role or gets a recorded reason.
+- Findings (code differs): `fonts.display` is still Instrument Sans, so titles are not yet Libron; four side scales sit off the scale (`texChatType` 14 and 14.5, `areasType` 14, `settingsHomeType` 21, `texPageType` 9). `settingsRowType` (14, a row's value on a phone) has its reason: the settings board Dev approved on 2026-12-22. Each folds onto a role or gets a recorded reason.
 
 ## Spacing (Option A)
 

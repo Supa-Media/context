@@ -34,6 +34,7 @@ export {
   texPageType,
   texChatType,
   areasType,
+  settingsRowType,
   settingsHomeType,
   castKeyboardType,
   type TypeScale,

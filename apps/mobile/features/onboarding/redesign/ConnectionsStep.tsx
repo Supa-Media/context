@@ -96,7 +96,7 @@ export function ConnectionsStep({
           <TextLink label="Skip for now" onPress={onSkip} testID="welcome-connections-continue" />
         )}
         <Text variant="foot" style={styles.footHint}>
-          You can come back to this from Settings › Connections.
+          You can come back to this from Settings › Connected apps.
         </Text>
       </View>
     </View>
