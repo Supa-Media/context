@@ -65,7 +65,7 @@ export function afterName(): Next {
  *
  * A bucket somebody brought is reported on before anything is written to it.
  * Every other outcome — our bucket settled, a skip, a carry-on past a failed
- * probe — goes straight to the console, whose setup widget says what is left.
+ * probe — goes straight to the console.
  */
 export function afterStorage(outcome: StorageOutcome, route?: StorageRoute): Next {
   if (outcome === "connected" && route === "byo") return "dryrun";

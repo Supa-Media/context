@@ -28,7 +28,6 @@ import { useRememberPlace } from "../../../../features/console/useLastPlace";
 import { useNoteAddress } from "../../../../features/console/useNoteAddress";
 import { useNoteUrl } from "../../../../features/console/useNoteUrl";
 import { BrowsePane } from "../../../../features/console/panes/BrowsePane";
-import { SetupWidgetHost } from "../../../../features/console/setupWidget/SetupWidgetHost";
 import type { SetupAgent } from "../../../../features/agentSetup/guides";
 import { selectedContext } from "../../../../features/console/types";
 import { visibilityTierForRole } from "../../../../features/console/visibility";
@@ -293,13 +292,6 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
         onConnectAgent={connectAgent}
         pendingNote={note}
         anchor={anchor}
-      />
-      {/* The first run's second half — see `SetupWidgetHost`. */}
-      <SetupWidgetHost
-        data={data}
-        onOpenSettings={openSettings}
-        onNavigate={(href) => router.push(href)}
-        onConnectAgent={connectAgent}
       />
     </View>
   );

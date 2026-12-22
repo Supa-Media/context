@@ -28,10 +28,6 @@ import { DryRunStep } from "./DryRunStep";
 import { dryRunReport } from "../dryRun";
 import { PointAtBucket } from "../steps/PointAtBucket";
 import { LayingOutPage } from "../../console/panes/browsePane/LayingOutFolders";
-import { SetupWidget } from "../../console/setupWidget/SetupWidget";
-import { SetupDone } from "../../console/setupWidget/SetupDone";
-import { setupView } from "../../console/setupWidget/rules";
-import type { ConsoleStorage } from "../../console/types";
 import { AGENT_SETUP_PREVIEWS, type AgentSetupPreviewKey } from "../../agentSetup/previews";
 
 export type PreviewKey =
@@ -42,8 +38,6 @@ export type PreviewKey =
   | "tools-live-connected"
   | "dry-run"
   | "point-at-bucket"
-  | "setup-widget"
-  | "setup-done"
   | "laying-out"
   | AgentSetupPreviewKey;
 
@@ -72,22 +66,6 @@ const MOCK_REPORT = dryRunReport({
 });
 
 const noop = () => {};
-const copied = async () => true;
-
-/** "Start fresh" just landed: our bucket, five folders, no tool yet — 3 of 4. */
-const MOCK_SETUP = setupView({
-  slug: "seyi",
-  storage: {
-    connected: true,
-    status: "connected",
-    provider: "r2",
-    conditionalWrite: true,
-    updatedAt: 0,
-    managed: true,
-    scaffoldReason: "created",
-  } as ConsoleStorage,
-  grants: [],
-});
 
 /**
  * Every preview: which component, and a set of mock props good enough to draw
@@ -144,24 +122,6 @@ export const PREVIEWS: readonly PreviewEntry[] = [
     title: "B1-01 · Point at what you have",
     Component: PointAtBucket as ComponentType<Record<string, unknown>>,
     props: { connect: async () => ({ status: "unverified" }), onPickFree: noop },
-  },
-  {
-    key: "setup-widget",
-    title: "W-07 · Setup widget (in the console)",
-    Component: SetupWidget as ComponentType<Record<string, unknown>>,
-    props: {
-      slug: "seyi",
-      view: MOCK_SETUP,
-      actions: { onOpenStorage: noop, onOpenConnections: noop, onOpenGuide: noop, onPutAway: noop },
-      workspaceId: "preview",
-      grants: [],
-    },
-  },
-  {
-    key: "setup-done",
-    title: "A-09 · You're set up (in the console)",
-    Component: SetupDone as ComponentType<Record<string, unknown>>,
-    props: { onClose: noop, onNewWorkspace: noop, onCopyBootstrap: copied },
   },
   {
     key: "laying-out",
