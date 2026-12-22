@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from "react";
+import { opensAsDocument } from "../../files/paths";
 import type { FileEntry } from "../../files/types";
 
+/** The selection is a note still being read. `opening` also names a folder whose listing is not loaded, which is not one. */
+function noteOnItsWay(opening: string | null, selectedPath: string | null): boolean {
+  return opening !== null && opening === selectedPath && opensAsDocument(opening);
+}
+
 /**
- * What the region draws while the next note is on its way: the page that is
- * already there.
+ * What the region draws while the next page is on its way.
+ *
+ * Dev, 2026-12-21, reversing the owner's 2026-09-28 rule quoted below: a note
+ * is never held for. The region moves to the note at once and draws
+ * `NoteLoading` until the editor holds it, so neither the last note nor Notes
+ * home stays up while it is read. What follows is the history of the rule;
+ * it now applies only to a folder page waiting to arrive whole.
  *
  * Owner, 2026-09-28: "loading a page first shows a blank page before actually
  * loading … we keep the preview of the currently loaded note until the note
@@ -50,9 +61,16 @@ export function shownEntry({
    */
   waiting?: boolean;
 }): FileEntry | null {
+  /*
+    A note is never held for (Dev, 2026-12-21: "i hate the fact that it still renders the previous note for a split
+    second even though ive clicked on another note", and a link that showed Notes home for four seconds before the
+    note). The region moves to the note at once and draws `NoteLoading` until the editor holds it, which is the
+    empty-editor problem this was written for solved the other way. Folder pages still wait to arrive whole.
+  */
+  if (!waiting && noteOnItsWay(opening, selectedPath)) return target;
   const arriving = waiting || (opening !== null && opening === selectedPath && editorPath !== selectedPath);
   if (!arriving || held === undefined || selectedPath === null) return target;
-  // Home stays while the note or folder opened from it is read (owner, 2026-10-16).
+  // Home stays while the folder opened from it is read (owner, 2026-10-16).
   if (held === null) return null;
   if (held.path === selectedPath) return target;
   /*
@@ -107,7 +125,8 @@ export function useShownEntry({
     glass rather than one an effect caught a commit late.
   */
   last.current = { contextId, entry: shown };
+  // A note on its way is never held for (see `shownEntry`), so nothing is "holding" for it either.
   const arriving = waitingNow || (opening !== null && opening === selectedPath && editorPath !== selectedPath);
-  const holding = arriving && held !== undefined && selectedPath !== null && (shown === null || shown.path !== selectedPath);
+  const holding = (waitingNow || !noteOnItsWay(opening, selectedPath)) && arriving && held !== undefined && selectedPath !== null && (shown === null || shown.path !== selectedPath);
   return { entry: shown, holding };
 }

@@ -16,7 +16,7 @@
   Plain, dependency-free and not built: a file served as it is written.
   `infra/router/src/noteReaderScript.test.ts` runs its pure parts.
 */
-/* global window, document, localStorage, fetch, URL, AbortController, Event, atob, setTimeout, clearTimeout */
+/* global window, document, localStorage, navigator, fetch, URL, AbortController, Event, atob, setTimeout, clearTimeout */
 (function () {
   "use strict";
 
@@ -24,6 +24,9 @@
   // A shown note never outstays the app: if the app has not taken over by then, it goes anyway.
   var SHOWN_MAX_MS = 20000;
   var JWT_KEY = "__convexAuthJWT";
+  // `@convex-dev/auth` keeps the refresh token beside the JWT, and takes a browser lock of this same name around
+  // every renewal (`browserMutex`), so the reader and the app never both spend one refresh token.
+  var REFRESH_KEY = "__convexAuthRefreshToken";
   var SLUG = /^@?([a-z0-9][a-z0-9-]{0,62})$/;
 
   /**
@@ -43,6 +46,11 @@
   /** The storage key `@convex-dev/auth` keeps the session's JWT under for `convexUrl`. */
   function jwtKey(convexUrl) {
     return JWT_KEY + "_" + String(convexUrl).replace(/[^a-zA-Z0-9]/g, "");
+  }
+
+  /** The storage key `@convex-dev/auth` keeps the session's refresh token under for `convexUrl`. */
+  function refreshKey(convexUrl) {
+    return REFRESH_KEY + "_" + String(convexUrl).replace(/[^a-zA-Z0-9]/g, "");
   }
 
   /** The JWT if it is well formed and good for at least another `marginMs`, else `null`. */
@@ -209,6 +217,8 @@
   var api = {
     parseAddress: parseAddress,
     jwtKey: jwtKey,
+    refreshKey: refreshKey,
+    REFRESH_LOCK: REFRESH_KEY,
     usableJwt: usableJwt,
     noteReadUrl: noteReadUrl,
     readNoteAnswer: readNoteAnswer,
@@ -228,19 +238,41 @@
   var done = false;
   var abort = typeof AbortController === "function" ? new AbortController() : null;
 
-  function giveUp() {
+  var startedAt = Date.now();
+  var renewed = false;
+
+  /*
+    Why the reader stopped, as one fixed word, for the app to count (`noteReaderHandoff.ts`): never an address, a
+    path or a token. It is also on <html data-note-reader>, where a person debugging the page can see it.
+  */
+  function outcome(word) {
+    window.__noteReaderOutcome = { outcome: word, ms: Date.now() - startedAt, renewed: renewed };
+    try {
+      document.documentElement.setAttribute("data-note-reader", word);
+    } catch (e) {
+      /* The word is only a diagnostic. */
+    }
+    try {
+      window.dispatchEvent(new Event("note-reader:outcome"));
+    } catch (e) {
+      /* Nobody is listening yet: the app reads the value when it starts. */
+    }
+  }
+
+  function giveUp(word) {
     if (done) return;
     done = true;
+    outcome(typeof word === "string" ? word : "late");
     if (abort) abort.abort();
     if (el.parentNode) el.parentNode.removeChild(el);
   }
 
-  var deadline = setTimeout(giveUp, DEADLINE_MS);
+  var deadline = setTimeout(function () { giveUp("late"); }, DEADLINE_MS);
 
   function post(url, body, token) {
     return fetch(url, {
       method: "POST",
-      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      headers: token ? { authorization: "Bearer " + token, "content-type": "application/json" } : { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: abort ? abort.signal : undefined,
     }).then(function (response) {
@@ -264,9 +296,9 @@
     if (ground && ground.nonce) style.nonce = ground.nonce;
     style.textContent =
       "#note-reader{position:fixed;inset:0;z-index:2147483000;overflow:auto;-webkit-overflow-scrolling:touch;" +
-      "background:#FFFDF9;color:#1A1714;font-family:Libron,ui-serif,Georgia,serif;font-size:16px;line-height:24px}" +
-      "html[data-appearance=dark] #note-reader{background:#100F0E;color:#EDE8E0}" +
-      "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) #note-reader{background:#100F0E;color:#EDE8E0}}" +
+      "background:#FBF8F1;color:#1A1714;font-family:Libron,ui-serif,Georgia,serif;font-size:16px;line-height:24px}" +
+      "html[data-appearance=dark] #note-reader{background:#1C1A17;color:#EDE8E0}" +
+      "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) #note-reader{background:#1C1A17;color:#EDE8E0}}" +
       "#note-reader .nr-page{max-width:40em;margin:0 auto;padding:14px 16px 32px}" +
       "@media (max-width:879.98px) and (pointer:coarse){#note-reader .nr-page{padding:8px 24px 32px;line-height:1.5}#note-reader .nr-title{font-size:28px}}" +
       "#note-reader .nr-title{font-size:32px;line-height:1.2;letter-spacing:-0.015em;font-weight:600;margin:16px 0 12px}" +
@@ -296,33 +328,67 @@
     el.setAttribute("data-state", "shown");
   }
 
+  function stored(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /*
+    A JWT good for another 30 seconds: the stored one, or, when it has expired (it lasts an hour, so every cold
+    load after a break), a new one bought with the stored refresh token, exactly as the app would buy it. The
+    renewal runs inside the lock the app's own renewal takes, so they queue rather than race: whichever goes second
+    finds a JWT that is good and uses it, and the refresh token, which is spent by the renewal, is only ever
+    presented once. Both new tokens are written back where the app reads them, before the lock is let go. Anything
+    unexpected (no lock to take, no refresh token, a refusal, the stored token changed under us) answers `null`
+    and leaves the session to the app untouched: the reader never signs anybody out.
+  */
+  async function signedIn(convexUrl) {
+    var jwt = usableJwt(stored(jwtKey(convexUrl)), Date.now(), 30000);
+    if (jwt) return jwt;
+    var locks = typeof navigator === "object" && navigator ? navigator.locks : undefined;
+    if (!locks || typeof locks.request !== "function") return null;
+    return locks.request(REFRESH_KEY, async function () {
+      var again = usableJwt(stored(jwtKey(convexUrl)), Date.now(), 30000);
+      if (again) return again;
+      var refresh = stored(refreshKey(convexUrl));
+      if (!refresh || done) return null;
+      var answer = await post(convexUrl + "/api/action", { path: "auth:signIn", args: { refreshToken: refresh }, format: "json" }, null);
+      var tokens = answer.status === 200 && answer.body && answer.body.status === "success" && answer.body.value ? answer.body.value.tokens : null;
+      if (!tokens || typeof tokens.token !== "string" || typeof tokens.refreshToken !== "string") return null;
+      if (stored(refreshKey(convexUrl)) !== refresh) return null;
+      localStorage.setItem(jwtKey(convexUrl), tokens.token);
+      localStorage.setItem(refreshKey(convexUrl), tokens.refreshToken);
+      renewed = true;
+      return usableJwt(tokens.token, Date.now(), 30000);
+    });
+  }
+
   async function run() {
     var address = parseAddress(el.getAttribute("data-slug"), el.getAttribute("data-path"));
     var convexUrl = el.getAttribute("data-convex-url");
     var readUrl = address && noteReadUrl(el.getAttribute("data-mcp-endpoint") || "", address.slug);
-    if (!address || !convexUrl || !readUrl) return giveUp();
-    var jwt = null;
-    try {
-      jwt = usableJwt(localStorage.getItem(jwtKey(convexUrl)), Date.now(), 30000);
-    } catch (e) {
-      jwt = null;
-    }
-    if (!jwt) return giveUp();
+    if (!address || !convexUrl || !readUrl) return giveUp("no-address");
+    var jwt = await signedIn(convexUrl);
+    if (!jwt) return giveUp("no-sign-in");
 
     var workspaces = await convex(convexUrl, "query", "functions/workspaces:listMyWorkspaces", {}, jwt);
     var workspace = Array.isArray(workspaces)
       ? workspaces.filter(function (w) { return w && w.slug === address.slug && typeof w.workspaceId === "string"; })[0]
       : null;
-    if (!workspace) return giveUp();
+    if (!workspace) return giveUp("no-workspace");
     var grant = await convex(convexUrl, "action", "functions/agentGrant:mintConsoleGrant", { workspaceId: workspace.workspaceId }, jwt);
-    if (!grant || typeof grant.accessToken !== "string" || grant.accessToken === "") return giveUp();
+    if (!grant || typeof grant.accessToken !== "string" || grant.accessToken === "") return giveUp("no-grant");
 
     var answer = await post(readUrl, { path: address.path }, grant.accessToken);
     var read = answer.status === 200 ? readNoteAnswer(answer.body) : null;
-    if (!read || read.encrypted || done || !el.isConnected) return giveUp();
+    if (!read || read.encrypted || done || !el.isConnected) return giveUp("no-read");
 
     show(address, read);
     done = true;
+    outcome("shown");
     clearTimeout(deadline);
     window.__noteReader = { slug: address.slug, path: address.path, workspaceId: workspace.workspaceId, read: read, grant: grant };
     window.dispatchEvent(new Event("note-reader:ready"));
@@ -332,5 +398,5 @@
   }
 
   // The reason is dropped: an error here can carry an address or a token.
-  run().catch(function () { giveUp(); });
+  run().catch(function () { giveUp("failed"); });
 })();

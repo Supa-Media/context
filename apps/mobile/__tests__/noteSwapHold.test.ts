@@ -37,7 +37,7 @@ jest.mock("convex/react", () => {
 });
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
-import { shownEntry } from "../features/console/panes/browsePane/useShownEntry";
+import { shownEntry, useShownEntry, type ShownEntry } from "../features/console/panes/browsePane/useShownEntry";
 
 const NOTE = "1-projects/note.md";
 const FOLDER = "1-projects";
@@ -108,9 +108,11 @@ async function settle() {
 
 
 /**
- * **The page on screen stays until the next one is ready** (owner,
- * 2026-09-28: switching notes flashed a blank page with the editor's
- * placeholder in it before the note arrived).
+ * **A note is drawn as on its way, never as the page before it** (Dev,
+ * 2026-12-21, replacing the owner's 2026-09-28 hold: the last note or Notes
+ * home stayed up while the next note was read). The 2026-09-28 problem, the
+ * editor's placeholder over a note not yet read, stays solved by
+ * `NoteLoading`; folder pages still wait to arrive whole.
  *
  * Two halves. `shownEntry` decides what the region draws while an open is in
  * flight; `select` keeps the note in the editor until a folder it is leaving
@@ -122,16 +124,28 @@ describe("shownEntry", () => {
   const B = entry("1-projects/b.md", "file");
   const F = entry("2-areas", "folder");
 
-  test("while the next note is being read, the note on screen stays", () => {
-    expect(shownEntry({ target: B, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBe(A);
+  // Dev, 2026-12-21: no note is held for. The region moves to the note at once and draws its loading state.
+  test("while the next note is being read, the region is already on it, not on the last note", () => {
+    expect(shownEntry({ target: B, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBe(B);
   });
 
-  test("…even when no listing names the next note yet (a link, a phone)", () => {
-    expect(shownEntry({ target: null, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBe(A);
+  test("…and with no listing naming it yet (a link, a phone), it draws the note on its way, not the last page", () => {
+    expect(shownEntry({ target: null, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBeNull();
   });
 
-  test("a folder page stays while a note from it is read", () => {
-    expect(shownEntry({ target: B, held: F, selectedPath: B.path, opening: B.path, editorPath: null })).toBe(F);
+  test("a note opened from a folder page or Home does not keep that page up", () => {
+    expect(shownEntry({ target: B, held: F, selectedPath: B.path, opening: B.path, editorPath: null })).toBe(B);
+    expect(shownEntry({ target: null, held: null, selectedPath: B.path, opening: B.path, editorPath: null })).toBeNull();
+  });
+
+  test("a folder page still waits to arrive whole", () => {
+    expect(shownEntry({ target: F, held: A, selectedPath: F.path, opening: null, editorPath: A.path, waiting: true })).toBe(A);
+  });
+
+  test("…also while its listing is not loaded yet, when `opening` names the folder", () => {
+    // A laptop: the open note stays. A phone, on a link to a folder no listing names: Home stays, with no blank between.
+    expect(shownEntry({ target: F, held: A, selectedPath: F.path, opening: F.path, editorPath: A.path })).toBe(A);
+    expect(shownEntry({ target: null, held: null, selectedPath: F.path, opening: F.path, editorPath: null })).toBeNull();
   });
 
   test("the swap happens the moment the read lands", () => {
@@ -212,5 +226,63 @@ describe("select, leaving a note for a folder", () => {
     await settle();
     expect(browser.selectedPath).toBe(FOLDER);
     expect(browser.editor.path).toBeNull();
+  });
+});
+
+describe("useShownEntry, render after render (Dev's phone: a link showed Notes home before the note)", () => {
+  type Props = Parameters<typeof useShownEntry>[0];
+  function renderHook(first: Props) {
+    const seen: ShownEntry[] = [];
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const Probe = (props: Props) => {
+      seen.push(useShownEntry(props));
+      return null;
+    };
+    act(() => root.render(createElement(Probe, first)));
+    return {
+      seen,
+      rerender: (props: Props) => act(() => root.render(createElement(Probe, props))),
+      unmount: () => act(() => root.unmount()),
+    };
+  }
+  const B = entry("1-projects/b.md", "file");
+  const A = entry("1-projects/a.md", "file");
+
+  test("Home, then a note no listing names: never held, never 'holding', on any render", () => {
+    const hook = renderHook({ target: null, contextId: "c", selectedPath: null, opening: null, editorPath: null });
+    hook.rerender({ target: null, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: null });
+    hook.rerender({ target: null, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: null });
+    const after = hook.seen.slice(1);
+    expect(after.every((s) => s.entry === null && s.holding === false)).toBe(true);
+    hook.unmount();
+  });
+
+  test("one note, then another: the region is on the new one and not holding", () => {
+    const hook = renderHook({ target: A, contextId: "c", selectedPath: A.path, opening: null, editorPath: A.path });
+    hook.rerender({ target: B, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: A.path });
+    hook.rerender({ target: B, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: A.path });
+    expect(hook.seen.slice(1).every((s) => s.entry === B && s.holding === false)).toBe(true);
+    hook.unmount();
+  });
+
+  test("Home, then a folder no loaded listing names: Home stays until the folder is whole, with no blank between", () => {
+    const F = entry("2-areas", "folder");
+    const hook = renderHook({ target: null, contextId: "c", selectedPath: null, opening: null, editorPath: null });
+    hook.rerender({ target: null, contextId: "c", selectedPath: F.path, opening: F.path, editorPath: null });
+    hook.rerender({ target: F, contextId: "c", selectedPath: F.path, opening: null, editorPath: null, waiting: true });
+    // `holding` is what makes the region draw Home, not an empty page, for a `null` entry (`BrowseDocument`).
+    expect(hook.seen.slice(1).every((s) => s.entry === null && s.holding)).toBe(true);
+    hook.rerender({ target: F, contextId: "c", selectedPath: F.path, opening: null, editorPath: null });
+    expect(hook.seen.at(-1)).toEqual({ entry: F, holding: false });
+    hook.unmount();
+  });
+
+  test("a note, then a folder not loaded yet: the note stays until the folder arrives", () => {
+    const F = entry("2-areas", "folder");
+    const hook = renderHook({ target: A, contextId: "c", selectedPath: A.path, opening: null, editorPath: A.path });
+    hook.rerender({ target: F, contextId: "c", selectedPath: F.path, opening: F.path, editorPath: A.path });
+    expect(hook.seen.at(-1)).toEqual({ entry: A, holding: true });
+    hook.unmount();
   });
 });

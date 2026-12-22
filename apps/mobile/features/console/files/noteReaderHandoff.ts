@@ -18,10 +18,32 @@
  */
 
 import type { ConsoleGrant } from "../../agent/consoleGrantCache";
+import { trackEvent } from "../../observability/client";
 import { readNoteAnswer, type GatewayNoteRead } from "./gatewayNoteRead";
 
 export const NOTE_READER_OVERLAY_ID = "note-reader";
 export const NOTE_READER_READY_EVENT = "note-reader:ready";
+/** Fired by the reader when it has finished, shown or not; its word is on `window.__noteReaderOutcome`. */
+export const NOTE_READER_OUTCOME_EVENT = "note-reader:outcome";
+/** The fixed words the reader finishes with. Anything else is counted as `other`. */
+export const NOTE_READER_OUTCOMES = ["shown", "late", "no-address", "no-sign-in", "no-workspace", "no-grant", "no-read", "failed"] as const;
+
+/** How the reader finished, as the app counts it: a fixed word, the milliseconds it took, whether it renewed the sign-in. */
+export interface NoteReaderOutcome {
+  outcome: (typeof NOTE_READER_OUTCOMES)[number] | "other";
+  ms: number;
+  renewed: boolean;
+}
+
+/** The reader's outcome when it left one, read by name and clamped to the fixed words, or `null`. */
+export function noteReaderOutcome(value: unknown): NoteReaderOutcome | null {
+  if (!value || typeof value !== "object") return null;
+  const { outcome, ms, renewed } = value as Record<string, unknown>;
+  if (typeof outcome !== "string") return null;
+  const word = (NOTE_READER_OUTCOMES as readonly string[]).includes(outcome) ? (outcome as NoteReaderOutcome["outcome"]) : "other";
+  const took = typeof ms === "number" && Number.isFinite(ms) && ms >= 0 ? Math.min(Math.round(ms), 60_000) : 0;
+  return { outcome: word, ms: took, renewed: renewed === true };
+}
 /** However the app's open goes, the overlay never outstays this. */
 export const NOTE_READER_BACKSTOP_MS = 10_000;
 
@@ -39,6 +61,7 @@ export interface NoteReaderValue {
 /** The page, as far as this module touches it. */
 export interface NoteReaderHost {
   __noteReader?: unknown;
+  __noteReaderOutcome?: unknown;
   document?: { getElementById(id: string): { remove(): void } | null };
   addEventListener?(type: string, listener: () => void): void;
   setTimeout(fn: () => void, ms: number): unknown;
@@ -84,8 +107,21 @@ export interface NoteReaderHandoff {
   dismiss(): void;
 }
 
-export function createNoteReaderHandoff(host: NoteReaderHost, backstopMs = NOTE_READER_BACKSTOP_MS): NoteReaderHandoff {
+export function createNoteReaderHandoff(
+  host: NoteReaderHost,
+  backstopMs = NOTE_READER_BACKSTOP_MS,
+  /** Told once how the reader finished, when this page had a reader (`trackEvent` on the page). */
+  report?: (outcome: NoteReaderOutcome) => void,
+): NoteReaderHandoff {
   let readClosed = false;
+  let reported = false;
+  const reportOutcome = (): void => {
+    if (reported || report === undefined) return;
+    const outcome = noteReaderOutcome(host.__noteReaderOutcome);
+    if (outcome === null) return;
+    reported = true;
+    report(outcome);
+  };
   let read: { workspaceId: string; path: string; read: GatewayNoteRead } | null = null;
   let grant: { workspaceId: string; grant: ConsoleGrant; consoleInstanceId?: string } | null = null;
   let grantTaken = false;
@@ -114,6 +150,8 @@ export function createNoteReaderHandoff(host: NoteReaderHost, backstopMs = NOTE_
 
   // Once the app has opened a note the read is too late and dropped; the grant may still save a mint.
   host.addEventListener?.(NOTE_READER_READY_EVENT, collect);
+  host.addEventListener?.(NOTE_READER_OUTCOME_EVENT, reportOutcome);
+  reportOutcome();
   host.setTimeout(dismiss, backstopMs);
 
   return {
@@ -154,7 +192,7 @@ export function noteReaderHandoff(): NoteReaderHandoff {
   if (bound !== null) return bound;
   const page = globalThis as unknown as NoteReaderHost & { document?: unknown };
   if (typeof page.document !== "object" || page.document === null || typeof page.addEventListener !== "function") return inert;
-  bound = createNoteReaderHandoff(page);
+  bound = createNoteReaderHandoff(page, NOTE_READER_BACKSTOP_MS, (outcome) => trackEvent("note_reader", { ...outcome }));
   return bound;
 }
 

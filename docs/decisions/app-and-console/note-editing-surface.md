@@ -445,9 +445,15 @@ essential, especially for a notetaking app."
 **An empty note and a note that has not arrived never look alike.** Until the
 editor holds the selected note, the region draws `NoteLoading` (blank for
 150ms, then quiet bars) instead of the editor, so the placeholder can only ever
-mean the note is empty. `useShownEntry` still keeps the page already on screen
-when there is one; this covers the opens with nothing before them. Reverting it
-fails `noteLoadingState.test.ts`.
+mean the note is empty. Reverting it fails `noteLoadingState.test.ts`.
+
+**No page is held for a note (Dev, 2026-12-21).** "i hate the fact that it
+stills renders the previous note for a split second even though ive clicked on
+another note", and a note link on a phone showed Notes home for seconds before
+the note. This reverses the owner's 2026-09-28 hold: the region moves to the
+note at once and draws `NoteLoading`, on a desktop and on a phone, from a list,
+Home or a link. A folder page still waits to arrive whole (`PAGE_WAIT_MS`).
+`noteSwapHold.test.ts` fails if a note is held for again.
 
 **The read starts when the pointer rests on a note's row** (65ms, or at once on
 press-in), and the open that follows uses that answer (`notePrefetch.ts`). It is

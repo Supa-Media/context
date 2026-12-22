@@ -40,6 +40,9 @@ import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FolderListing } from "../features/console/files/types";
 import { emptyEditor } from "../features/console/files/editor";
+import { darkColors, lightColors } from "../features/design/tokens/colors";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { NOTE_LOADING_DELAY_MS } from "../features/console/panes/browsePane/NoteLoading";
 
 const roots: (() => void)[] = [];
@@ -162,6 +165,49 @@ function mount(over: Partial<FileBrowser>, width = 1440): HTMLElement {
 
 
 const EDITOR = '[contenteditable="true"], [data-testid="note-editor"]';
+
+describe("the loading state wears the note's own colour", () => {
+  // Dev, 2026-12-21: "the background colors for loading and the note itself are different".
+  const sheet = (hex: string) => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = hex;
+    return probe.style.backgroundColor;
+  };
+  /** The nearest painted background behind the loading state: what the eye sees. */
+  function groundBehind(container: HTMLElement): string {
+    let node = container.querySelector('[data-testid="note-loading"]') as HTMLElement | null;
+    expect(node).not.toBeNull();
+    for (; node !== null; node = node.parentElement) {
+      const painted = getComputedStyle(node).backgroundColor;
+      if (painted !== "" && painted !== "transparent" && painted !== "rgba(0, 0, 0, 0)") return painted;
+    }
+    return "none";
+  }
+  const UNLISTED = "1-projects/not-listed-yet.md";
+
+  for (const [name, width] of [["a phone", 390], ["a laptop", 1440]] as const) {
+    test(`on ${name}, whether or not the note's row is known`, () => {
+      const colors = [sheet(lightColors.noteSheet), sheet(darkColors.noteSheet)];
+      expect(colors).toContain(groundBehind(mount({ opening: NOTE }, width)));
+      expect(colors).toContain(groundBehind(mount({ selectedPath: UNLISTED, opening: UNLISTED }, width)));
+    });
+  }
+
+  test("on a phone it clears the top bar, whether or not the note's row is known", () => {
+    for (const path of [NOTE, UNLISTED]) {
+      const container = mount({ selectedPath: path, opening: path }, 390);
+      const loading = container.querySelector('[data-testid="note-loading"]');
+      // The phone's page scroller pays for the bar in its content padding; outside it the bars sat under "‹ Notes".
+      expect(loading?.closest('[data-testid="browse-scroll"]')).not.toBeNull();
+    }
+  });
+
+  test("and so does the plain copy the page shows before the app", () => {
+    const reader = readFileSync(join(__dirname, "../public/note-reader.js"), "utf8");
+    expect(reader).toContain(`"background:${lightColors.noteSheet};`);
+    expect(reader.split(`#note-reader{background:${darkColors.noteSheet};`)).toHaveLength(3);
+  });
+});
 
 describe("opening a note with nothing on screen before it", () => {
   test("draws the loading state, not an empty editor", () => {

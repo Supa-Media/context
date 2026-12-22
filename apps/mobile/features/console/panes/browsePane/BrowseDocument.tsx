@@ -486,7 +486,7 @@ export function BrowseDocument({
       ) : opensAsDocument(files.opening ?? pendingNote ?? "") ? (
         // A note on its way with nothing yet to draw it from: say so. The surface
         // draws the band itself with nothing selected, so it is not passed in twice.
-        <NoteLoading pathBar={pathBar} />
+        <NoteLoading pathBar={compact ? undefined : pathBar} />
       ) : null
     ) : commsRoute?.kind === "channel-day" ? (
       /*
@@ -543,12 +543,12 @@ export function BrowseDocument({
       /*
         A note the listing names, whose body is still on its way. The editor
         here would be empty, with its "Write in markdown…" placeholder, over a
-        note that is not — see `NoteLoading`. `useShownEntry` keeps the page
-        that was already on screen instead whenever there is one; this is the
-        open with nothing before it (the phone's Home, an empty region, a
-        closed note).
+        note that is not — see `NoteLoading`. Every note open draws this
+        (Dev, 2026-12-21): `useShownEntry` no longer keeps the last note or
+        Notes home up while a note is read. On a phone the surface draws the
+        path and the notices above it (`noteComing`).
       */
-      <NoteLoading pathBar={pathBar} notices={compact ? notices : null} />
+      <NoteLoading pathBar={compact ? undefined : pathBar} />
     ) : files.conflict?.path === selected.path ? (
       /*
         A conflict takes the region.

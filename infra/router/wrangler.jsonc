@@ -122,7 +122,8 @@
     "preview": {
       "name": "context-router-__PREVIEW__",
       "workers_dev": true,
-      "vars": { "DEV_SIGN_IN": "on" },
+      // The note reader reads through this preview's own gateway: unset, it is production's, which refuses the preview.
+      "vars": { "DEV_SIGN_IN": "on", "MCP_ENDPOINT": "https://context-mcp-__PREVIEW__.__WORKERS_DEV__/mcp" },
       "services": [
         { "binding": "TEXTS_SIMULATOR", "service": "context-agent-__PREVIEW__" },
         { "binding": "TEXTS", "service": "context-agent-__PREVIEW__" }
