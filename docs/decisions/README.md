@@ -534,6 +534,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - One account button at the bottom left replaces the chip and the row
 - The URL is a mirror of the open note, and the phone's copy of it is a pointer
 - A URL is a context and a note, and half of one is not an instruction
+- A saved list cannot close a note the link just opened
 - A note link is a path with a keyword in front, because a scheme has a host
 - A reference follows the note it points at, and a link is something you follow
 - A web link opens on a click, and only a web scheme opens

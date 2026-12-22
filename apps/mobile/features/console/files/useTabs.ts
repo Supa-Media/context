@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
 import { emptyTabs, tabsReducer, tabsToClose, type TabsState } from "./tabs";
+import { findEntry } from "./tree";
 
 /**
  * The tab strip, wired to the file browser.
@@ -130,13 +131,24 @@ export function useTabs(
    * folder *is* loaded and does not contain it — an unloaded folder means "we
    * have not looked", not "it is gone", and closing on that would shut every
    * tab whenever a folder collapsed.
+   *
+   * **The note on screen goes only when a list that held it stops holding it.**
+   * One read by its address can be newer than the list: a note Tex made a
+   * minute ago is not in the tree this device saved yesterday, and "not listed
+   * yet" read as "deleted" closed it as it opened (2026-12-22).
    */
   const listings = files.listings;
   const editorPath = files.editor.path;
   // The open note in the trash, or being looked for after it left, stays open (`useTrashedNote`).
   const keptOpen = files.keptOpen ?? null;
+  const openNoteListed = useRef<string | null>(null);
   useEffect(() => {
+    if (openNoteListed.current !== editorPath) openNoteListed.current = null;
+    if (editorPath !== null && findEntry(listings, editorPath) !== null) {
+      openNoteListed.current = editorPath;
+    }
     for (const path of tabsToClose(state.tabs, listings)) {
+      if (path === editorPath && openNoteListed.current !== editorPath) continue;
       if (path === keptOpen && editorPath === keptOpen) continue;
       // Not the note a rename is carrying while the editor is still on its
       // old name: a listing that lands mid-move without it is behind, not

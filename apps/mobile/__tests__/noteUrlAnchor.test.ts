@@ -80,23 +80,31 @@ describe("useNoteUrl", () => {
   }
 
   /*
-    A note link carries its card's title and signature (`?t=…&k=…`). On the path route the note is a path segment,
-    so clearing it with `setParams` wrote the word: `/console/nora/undefined?t=…&k=…` (Dev, 2026-12-22).
+    A note link carries its card's title and signature (`?t=…&k=…`). On the path route the note is path segments,
+    so clearing it with `setParams` wrote the word: `/console/nora/undefined?t=…&k=…` (2026-12-22).
   */
   describe("a clean address that carries more than the note", () => {
-    const query = { t: "Launch plan", k: "fake", slug: "nora", note: ["1-projects", "a.md"] };
+    const link = { t: "Launch plan", k: "fake", slug: "nora", note: ["1-projects", "a.md"] };
+
+    test("a note link's title and signature are about its note alone; anything else is not", () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { onlyNamesNote } = require("../features/console/useNoteUrl") as typeof import("../features/console/useNoteUrl");
+      expect(onlyNamesNote(link)).toBe(true);
+      expect(onlyNamesNote({ ...link, comment: "c1" })).toBe(true);
+      expect(onlyNamesNote({ ...link, settings: "groups" })).toBe(false);
+    });
 
     test("clearing the note goes to the workspace's root, and never writes \"undefined\"", () => {
-      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query });
+      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query: { ...link, settings: "groups" } });
       act(() => address(null, "replace"));
-      expect(replaced).toEqual(["/console/nora?t=Launch%20plan&k=fake"]);
+      expect(replaced).toEqual(["/console/nora?settings=groups"]);
       expect(calls).toEqual([]);
     });
 
-    test("another note keeps the rest of the address, as real path segments", () => {
-      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query: { ...query, settings: "groups" } });
+    test("another note is written as path segments, with the settings panel still open", () => {
+      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query: { ...link, settings: "groups" } });
       act(() => address("1-projects/b.md", "push"));
-      expect(replaced).toEqual(["/console/nora/1-projects/b.md?t=Launch%20plan&k=fake&settings=groups"]);
+      expect(replaced).toEqual(["/console/nora/1-projects/b.md?settings=groups"]);
       expect(pushed).toEqual([]);
       expect(calls).toEqual([]);
     });
