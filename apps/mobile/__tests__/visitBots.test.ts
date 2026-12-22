@@ -4,7 +4,7 @@
 /** The real PostHog SDK, started as the app starts it: a known bot sends its one pageview and nothing else. */
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { PostHog } from "posthog-js";
-import { startPostHog } from "../features/observability/runtime.web";
+import { forgetAccount, startPostHog } from "../features/observability/runtime.web";
 
 const options = { apiKey: "phc_fixture", host: "https://us.i.posthog.example", replaySampleRate: 0, pageOrigin: "http://localhost", pagePath: "/" };
 
@@ -19,6 +19,17 @@ function sentBy({ bot }: { bot: boolean }): string[] {
   for (const name of ["$screen", "$pageview", "visit_started", "visit_touched", "app_active", "button_tapped"]) client.capture(name);
   return sent;
 }
+
+test("a visitor keeps the id they are counted by, and an account a past session left is forgotten", () => {
+  const client = startPostHog(new PostHog(), options);
+  const visitor = client.get_distinct_id();
+  forgetAccount(client);
+  expect(client.get_distinct_id()).toBe(visitor);
+  client.identify("fixture-user");
+  forgetAccount(client);
+  expect(client.get_distinct_id()).not.toBe("fixture-user");
+  expect(client.get_property("$user_id")).toBeUndefined();
+});
 
 describe("what leaves the browser", () => {
   afterEach(() => {

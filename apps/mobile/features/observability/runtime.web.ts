@@ -242,6 +242,11 @@ export function setWebCapturing(
   else client.opt_out_capturing();
 }
 
+/** `identify` leaves `$user_id` behind; without one there is no account to forget, and a reset would mint a new visitor. */
+export function forgetAccount(client: Pick<PostHog, "get_property" | "reset">): void {
+  if (client.get_property("$user_id") !== undefined) client.reset();
+}
+
 /** Starts the SDK it is given, so a test can start the real one. */
 export function startPostHog(posthog: PostHog, options: Omit<Parameters<typeof postHogWebOptions>[0], "isBot">): PostHog {
   return posthog.init(options.apiKey, postHogWebOptions({ ...options, isBot: () => posthog._is_bot() === true })) as PostHog;
@@ -277,6 +282,7 @@ export async function createAnalyticsClient({
     register: (properties) => client.register(properties),
     identify: (userId) => client.identify(userId),
     reset: () => client.reset(),
+    forgetAccount: () => forgetAccount(client),
     getSessionId: () => client.get_session_id(),
     setCapturing: (enabled) => {
       setWebCapturing(client, enabled, location.pathname);

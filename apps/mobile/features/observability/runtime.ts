@@ -66,6 +66,10 @@ export async function createAnalyticsClient({
     register: (properties) => void client.register(properties),
     identify: (userId) => client.identify(userId),
     reset: () => client.reset(),
+    // `identify` moves the distinct id off the anonymous one; still equal means there is no account to forget.
+    forgetAccount: () => {
+      if (client.getDistinctId() !== client.getAnonymousId()) client.reset();
+    },
     getSessionId: () => client.getSessionId(),
     setCapturing: (enabled) => {
       void (enabled ? client.optIn() : client.optOut());

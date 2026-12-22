@@ -9,6 +9,8 @@ export interface AnalyticsClient {
   register(properties: TelemetryProperties): void;
   identify(userId: string): void;
   reset(): void;
+  /** Forget an account a past visit left behind. A browser that has none keeps the anonymous id it is counted by. */
+  forgetAccount(): void;
   getSessionId(): string;
   /** Settings → Feedback: stop or resume sending anything at all. */
   setCapturing(enabled: boolean): void;

@@ -32,6 +32,8 @@ let sentry: SentrySdk | null = null;
 let posthog: AnalyticsClient | null = null;
 let initPromise: Promise<void> | null = null;
 let currentUserId: string | null = null;
+/** Auth said nobody is signed in before the SDK was ready to hear it. */
+let accountToForget = false;
 
 const pendingErrors: Array<{ error: unknown; context?: ErrorContext }> = [];
 type PendingAnalytics = { kind: "screen"; name: string } | { kind: "event"; name: string; properties?: TelemetryProperties };
@@ -135,6 +137,8 @@ async function startPostHog(): Promise<void> {
       : 0,
   });
   await client.ready();
+  if (accountToForget && currentUserId === null) client.forgetAccount();
+  accountToForget = false;
   client.register({
     app_env: analyticsEnvironment(),
     app_product: typeof location !== "undefined" && /^(?:tex\.lc|tex-staging\.context\.lc)$/.test(location.hostname) ? "tex" : "context",
@@ -281,6 +285,17 @@ export function resetObservabilityUser(): void {
   sentry?.setUser(null);
   posthog?.reset();
   if (changed) for (const listener of userListeners) listener();
+}
+
+/**
+ * Auth resolved and nobody is signed in. Somebody who was is signed out as `resetObservabilityUser` does it. A visitor
+ * who never was keeps their id and what the page has queued: this is every signed-out page load, and dropping the queue
+ * here lost each one's first screen and source, since auth answers before the SDK is ready.
+ */
+export function noteNobodySignedIn(): void {
+  if (currentUserId !== null) resetObservabilityUser();
+  else if (posthog === null) accountToForget = true;
+  else posthog.forgetAccount();
 }
 
 const userListeners = new Set<() => void>();

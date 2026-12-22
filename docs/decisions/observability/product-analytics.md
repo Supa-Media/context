@@ -60,3 +60,9 @@ these.
 The SDK's setting that sends `$bot_pageview` also stops it dropping a bot's other
 events, which its name does not say. `before_send` drops them, and
 `visitBots.test.ts` runs the real SDK as a bot to hold that across upgrades.
+
+Auth answering "nobody is signed in" is not a sign-out. It happens on every
+signed-out page load, usually before the SDK is ready, and treating it as one
+dropped the visitor's first screen and source, or gave them a new id and made
+one visitor look like many. `noteNobodySignedIn` forgets only an account that a
+past session left behind (2026-12-22).
