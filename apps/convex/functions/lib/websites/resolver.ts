@@ -9,6 +9,7 @@ import {
   stripWebsiteCast,
   stripWebsiteJoin,
   websiteFileAddressAlias,
+  websitePreviewImage,
   websiteRouteLookupKey,
   type ResolvedWebsiteAddress,
   type ResolvedWebsitePage,
@@ -486,6 +487,7 @@ export async function resolveWebsitePageAs(
       audience: plan.audience,
       title: status.title,
       description: status.description,
+      ...previewImageField(result.text),
       markdown: "",
       navigation: plan.navigation,
     },
@@ -562,6 +564,7 @@ async function resolveReleasedPage(
       audience: plan.audience,
       title: plan.title,
       description: plan.description,
+      ...previewImageField(page.text),
       markdown: "",
       navigation: plan.navigation,
     },
@@ -603,9 +606,15 @@ async function resolveFromBucket(
       audience: status.audience,
       title: status.title,
       description: status.description,
+      ...previewImageField(found.text),
       markdown: "",
     },
   });
+}
+
+function previewImageField(text: string): { previewImage?: string } {
+  const leaf = websitePreviewImage(text)?.leaf ?? null;
+  return leaf === null ? {} : { previewImage: leaf };
 }
 
 /** Lists, link rewriting and share checks: the same for every served page. */
