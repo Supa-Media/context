@@ -38,11 +38,12 @@ import { createRoot } from "react-dom/client";
 describe("useNoteUrl", () => {
   const calls: Record<string, unknown>[] = [];
   const pushed: string[] = [];
+  const replaced: string[] = [];
   const setParams = (params: Record<string, unknown>) => calls.push(params);
 
   jest.mock("expo-router", () => ({
     useNavigation: () => ({ setParams }),
-    useRouter: () => ({ push: (href: string) => pushed.push(href) }),
+    useRouter: () => ({ push: (href: string) => pushed.push(href), replace: (href: string) => replaced.push(href) }),
   }));
 
   const roots: (() => void)[] = [];
@@ -51,16 +52,17 @@ describe("useNoteUrl", () => {
     document.body.innerHTML = "";
     calls.length = 0;
     pushed.length = 0;
+    replaced.length = 0;
   });
 
   function mount(
-    options: { slug?: string | null; pushable?: boolean } = {},
+    options: { slug?: string | null; pushable?: boolean; cleanUrls?: boolean; query?: Record<string, string | string[] | undefined> } = {},
   ): (note: string | null, mode: "push" | "replace") => void {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { useNoteUrl } = require("../features/console/useNoteUrl") as typeof import("../features/console/useNoteUrl");
     let address: ((note: string | null, mode: "push" | "replace") => void) | null = null;
     function Probe() {
-      address = useNoteUrl(options.slug === undefined ? "@nora" : options.slug, options.pushable ?? true);
+      address = useNoteUrl(options.slug === undefined ? "@nora" : options.slug, options.pushable ?? true, options.cleanUrls ?? false, null, options.query);
       return null;
     }
     const container = document.createElement("div");
@@ -76,6 +78,29 @@ describe("useNoteUrl", () => {
     if (address === null) throw new Error("useNoteUrl did not return a callback");
     return address;
   }
+
+  /*
+    A note link carries its card's title and signature (`?t=…&k=…`). On the path route the note is a path segment,
+    so clearing it with `setParams` wrote the word: `/console/nora/undefined?t=…&k=…` (Dev, 2026-12-22).
+  */
+  describe("a clean address that carries more than the note", () => {
+    const query = { t: "Launch plan", k: "fake", slug: "nora", note: ["1-projects", "a.md"] };
+
+    test("clearing the note goes to the workspace's root, and never writes \"undefined\"", () => {
+      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query });
+      act(() => address(null, "replace"));
+      expect(replaced).toEqual(["/console/nora?t=Launch%20plan&k=fake"]);
+      expect(calls).toEqual([]);
+    });
+
+    test("another note keeps the rest of the address, as real path segments", () => {
+      const address = mount({ slug: "nora", pushable: false, cleanUrls: true, query: { ...query, settings: "groups" } });
+      act(() => address("1-projects/b.md", "push"));
+      expect(replaced).toEqual(["/console/nora/1-projects/b.md?t=Launch%20plan&k=fake&settings=groups"]);
+      expect(pushed).toEqual([]);
+      expect(calls).toEqual([]);
+    });
+  });
 
   describe("a correction, which is what every write used to be", () => {
     test("writing a note writes only the note", () => {
