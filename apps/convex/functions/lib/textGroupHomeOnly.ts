@@ -300,7 +300,7 @@ export interface HomeOnlyRow {
   chatHome?: string;
   homeOnly?: true;
   askerOwn?: true;
-  /** Rule A only (`CONTEXT_GROUP_RULE_A`): each person in the chat as they stand in this workspace now (`RoomPerson`). */
+  /** Rule A only (flag `tex.group-rule-a`): each person in the chat as they stand in this workspace now (`RoomPerson`). */
   people?: RoomPerson[];
   /** Rule A only, a shared workspace: each person's display name and role, and the asker's role (Tex's RIGHT NOW line). */
   roomRoles?: RoomRole[];

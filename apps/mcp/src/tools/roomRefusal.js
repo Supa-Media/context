@@ -1,5 +1,5 @@
 /**
- * WHAT A GROUP CHAT IS TOLD WHEN RULE A SAYS NO (`CONTEXT_GROUP_RULE_A`; `docs/decisions/texting-assistant/group-rule-a.md`;
+ * WHAT A GROUP CHAT IS TOLD WHEN RULE A SAYS NO (flag `tex.group-rule-a`; `docs/decisions/texting-assistant/group-rule-a.md`;
  * the interface Tex's leg reads, `groupRoomFact.js`).
  *
  * A session reading as a room (`session.js` `roomReading`, `session.room`) is refused in two ways, and only those:

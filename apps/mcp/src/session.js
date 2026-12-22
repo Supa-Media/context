@@ -447,7 +447,7 @@ function normalizeContextName(name) {
  * every name, so there the guest marker still shuts `team`.
  */
 /**
- * Rule A (`CONTEXT_GROUP_RULE_A`; `docs/decisions/texting-assistant/group-rule-a.md`): how a group chat reads a workspace
+ * Rule A (flag `tex.group-rule-a`; `docs/decisions/texting-assistant/group-rule-a.md`): how a group chat reads a workspace
  * whose row carries its people (`sessionPayload.js` `roomPeopleOf`). A note opens only when it opens for every person,
  * and a write goes only where the asker's own role can write. This is the one place it is decided: every `canSee` call
  * site already judges with the session's `scope` and `grantedGroups`, so they are set here to the room's, and nothing
