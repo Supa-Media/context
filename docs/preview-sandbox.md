@@ -55,6 +55,13 @@ A preview is the quick way to iterate on a code change: open the pull request as
    still carries the old push-triggered `deploy-preview.yml`, which runs that
    branch's code with the preview keys: merge main into it before you push
    again, and its preview moves to the keyless build.
+   **A preview is Context alone unless the pull request asks for Tex** (Dev,
+   2026-12-21: "allow context previews to run on its own"). A line `Tex ref:
+   main` in the description, then a push, adds Tex's Worker from Tex's main;
+   everything that texts Tex below needs it. Without the line nothing starts
+   or waits for Supa-Media/tex, the preview takes 8 fewer Durable Object
+   classes, and the app's Tex panel has nobody to answer it. A preview that
+   already had Tex keeps the Worker it has, no longer rebuilt.
    **Trying a Tex pull request before it merges.** Tex's merges go straight to
    production, so a Tex change is tried here first. Put a line `Tex ref:
    <tex branch>` in a Context pull request's description (a draft is fine;
@@ -64,7 +71,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
    (`scripts/tex-preview-ref.mjs`; Sayo, 2026-11-30: "id like to not be testing
    in prod"). Tex's workflow itself always runs at tex's main, since tex's
    `preview` environment deploys only from main, and keeps main's checks
-   (tex#202). Anything but a plain branch name, or no line, runs main. Then
+   (tex#202). Anything but a plain branch name runs main; no line deploys no Tex. Then
    text it as below: a 1:1 and a group in `/texts-simulator`, or a made-up
    group in the Lab with `code: "#<this pull request>"`. To pick up a new tex
    commit, push the tex branch and run `pnpm preview <this pull request>` in
@@ -157,7 +164,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Five personas, their workspaces, memberships and 41 fixture notes, in managed buckets of their own | The seed, every preview |
 | Tex answering in the app's Tex chat | Checked on every preview |
 | A fresh sign-up's starter notes (What I'm working on, People, Ask Tex): on for everyone, in production too (launched 2026-12-10, Sayo 2026-12-09; `notes.starter-notes` deleted), so a new web or Tex sign-up shows them | `apps/convex/functions/lib/workspaces/starters.ts` |
-| Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request. Each preview run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails. The wait is `scripts/tex-run.mjs`: conditional reads every 20 seconds, so an unchanged run costs no rate limit, and a GitHub rate limit is waited out; if it outlasts the ten-minute wait the run cancels itself and its report says pending, never failed, so re-run it once the limit resets; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
+| Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request, and only when the description has a `Tex ref:` line. Each such run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails. The wait is `scripts/tex-run.mjs`: conditional reads every 20 seconds, so an unchanged run costs no rate limit, and a GitHub rate limit is waited out; if it outlasts the ten-minute wait the run cancels itself and its report says pending, never failed, so re-run it once the limit resets; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
 | Tex's setup (`ai/production/`, `ai/agents/`) in the `context-lc` pin, copied from production once, when the pin has none. Label the pull request `refresh-tex-setup` to copy it again on each deploy after production's setup changed | `.github/workflows/deploy-preview.yml` ("Give the preview's pin Tex's setup"), `packages/sandbox/src/seed.mjs` `writeSetupNotes` |
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |
 | Web search, maps | Same keys as staging |

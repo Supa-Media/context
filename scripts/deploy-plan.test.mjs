@@ -207,6 +207,30 @@ test("a preview's Tex Worker deploys from Tex's repository, not from this plan",
   assert.doesNotMatch(workflow, /apps\/agent/);
 });
 
+// Dev, 2026-12-21: "let's separate that, and allow context previews to run on its own". Tex's daily CI cap had left
+// every Context preview pending, because each one deployed Tex and waited for it.
+test("a preview starts and waits for Tex only when its pull request asks", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  const deploy = workflow.slice(workflow.indexOf("\n  deploy:\n"));
+  const steps = deploy.split(/\n {6}- (?=name: |uses: )/).slice(1);
+  const touchesTex = /scripts\/tex-run\.mjs|TEX_DISPATCH_TOKEN|PREVIEW_AGENT_ORIGIN\/health|--name "context-agent-pr\$PR"/;
+  const code = (step) => step.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+  const found = steps.filter((step) => touchesTex.test(code(step)));
+  assert.deepEqual(found.map((step) => step.split("\n")[0]), [
+    "name: Deploy the texting assistant from Tex's repository",
+    "name: Wait for the texting assistant",
+    "name: Check the texting assistant holds no line, mail or payment key",
+    "name: Give the preview's pin Tex's setup",
+  ]);
+  for (const step of found) assert.match(step.split("\n")[1], /^\s+if: \$\{\{ env\.PREVIEW_TEX == 'yes' && /, step.split("\n")[0]);
+  // The gateway keeps its Tex-less form, and "live" asks nothing of a Tex that is not there.
+  assert.match(workflow, /env\.GATEWAY_REDEPLOY == 'true' && env\.PREVIEW_TEX == 'yes'/);
+  assert.match(workflow, /\{ \[ "\$PREVIEW_TEX" != "yes" \] \|\| node packages\/sandbox\/src\/guards\.mjs agent-health/);
+  // The web app never depends on it.
+  const router = steps.find((step) => step.startsWith("name: Deploy the router with the web app"));
+  assert.doesNotMatch(router.split("\n")[1], /PREVIEW_TEX/);
+});
+
 test("a preview copies Tex's setup again when its pull request is labelled refresh-tex-setup", () => {
   const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
   // The label is read in the resolve job (main's workflow), and the copy step runs on it as well as on a missing setup:

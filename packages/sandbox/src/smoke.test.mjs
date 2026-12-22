@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  previewHasTex,
   SMOKE_PHONE,
   SMOKE_TEXT,
   appChatReplyAfter,
@@ -149,6 +150,12 @@ test('the personal workspace is the owned, unpinned personal one', () => {
   ]);
   assert.equal(picked.workspaceId, 'mine');
   assert.equal(personalWorkspaceOf([{ workspaceId: 'x', kind: 'personal', role: 'editor' }]), null);
+});
+
+test('Tex is skipped only on a preview deployed without it', () => {
+  assert.equal(previewHasTex({ PREVIEW_TEX: 'no' }), false);
+  assert.equal(previewHasTex({ PREVIEW_TEX: 'yes' }), true);
+  assert.equal(previewHasTex({}), true);
 });
 
 test('elapsed time is never negative', () => {
