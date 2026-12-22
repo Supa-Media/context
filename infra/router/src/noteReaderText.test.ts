@@ -13,7 +13,7 @@ interface TextApi {
   inline(raw: string): string;
   split(markdown: string): { front: string[]; body: string };
   properties(front: string[]): { key: string; value: string }[];
-  textHtml(body: string, options?: { writable?: boolean; under?: string }): string;
+  textHtml(body: string, options?: { writable?: boolean; under?: string; hidden?: boolean }): string;
   firstHeading(body: string): string | null;
 }
 
@@ -34,7 +34,10 @@ describe("one block for each line", () => {
   it("draws headings, code and rules as single lines", () => {
     expect(html("## Two ##")).toBe(line('<span class="nr-h2">Two</span>'));
     expect(html("---")).toBe(line('<span class="nr-rule">---</span>'));
-    expect(html("```\n<b>x</b>\n\n```")).toBe(line("") + line('<span class="nr-code">&lt;b&gt;x&lt;/b&gt;</span>') + line("") + line(""));
+    const code = line('<span class="nr-code">&lt;b&gt;x&lt;/b&gt;</span>') + line("");
+    // The editor hides the fences, but keeps the first one's line when it names a language.
+    expect(html("```\n<b>x</b>\n\n```")).toBe(code);
+    expect(html("```js\n<b>x</b>\n\n```")).toBe(line('<span class="nr-code">js</span>') + code);
   });
 
   it("hangs a list item from its marker, by the characters the editor counts", () => {
@@ -49,6 +52,9 @@ describe("one block for each line", () => {
 
   it("puts the chips' room under the title, or first when the text has none", () => {
     expect(text.textHtml("\n# T\nA", { under: "<U>" })).toBe(line("") + line('<span class="nr-h1">T</span>') + "<U>" + line("A"));
+    // Hidden front matter takes the row's place at the top, so a note with no title has none (`propertySlot.ts`).
+    expect(text.textHtml("A", { under: "<U>", hidden: true })).toBe(line("A"));
+    expect(text.textHtml("# T", { under: "<U>", hidden: true })).toContain("<U>");
     expect(text.textHtml("A\n# T", { under: "<U>" })).toBe("<U>" + line("A") + line('<span class="nr-h1">T</span>'));
   });
 
@@ -67,7 +73,7 @@ describe("one block for each line", () => {
   it("draws a quote and a callout by the line", () => {
     expect(html("> a\n> b").match(/nr-quote/g)).toHaveLength(2);
     expect(html("> [!warning] Mind\n> it")).toBe(
-      '<div class="nr-l nr-callout nr-first"><span class="nr-badge">Warning \u00b7 </span><b>Mind</b></div><div class="nr-l nr-callout nr-last">it</div>',
+      '<div class="nr-l nr-callout nr-first"><span class="nr-badge"><i></i>Warning<s>\u00b7</s></span><b>Mind</b></div><div class="nr-l nr-callout nr-last">it</div>',
     );
   });
 });

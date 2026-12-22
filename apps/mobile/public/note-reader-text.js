@@ -9,7 +9,7 @@
 
   Plain, dependency-free and not built. `infra/router/src/noteReaderText.test.ts` runs it.
 */
-/* global window, module */
+/* global window */
 /* eslint-disable no-control-regex -- \u0000 is a placeholder and a guard here, never a note's own text */
 (function () {
   "use strict";
@@ -158,7 +158,7 @@
     return words.map(function (line, i) {
       var name = "callout" + (i === 0 ? " nr-first" : "") + (i === words.length - 1 ? " nr-last" : "");
       if (i > 0) return block(name, inline(line));
-      return block(name, callout[2] === "" ? "<b>" + escapeHtml(capital(callout[1])) + "</b>" : span("badge", escapeHtml(capital(callout[1])) + " \u00b7 ") + "<b>" + inline(callout[2]) + "</b>");
+      return block(name, callout[2] === "" ? "<b><i></i>" + escapeHtml(capital(callout[1])) + "</b>" : span("badge", "<i></i>" + escapeHtml(capital(callout[1])) + "<s>\u00b7</s>") + "<b>" + inline(callout[2]) + "</b>");
     }).join("");
   }
 
@@ -193,7 +193,7 @@
         i += 1;
         out.push(DRAWN.test(fence[2])
           ? block("drawn", "")
-          : block("", "") + code.map(function (each) { return block("", each === "" ? "" : span("code", escapeHtml(each))); }).join("") + block("", ""));
+          : (fence[2] === "" ? "" : block("", span("code", escapeHtml(fence[2])))) + code.map(function (each) { return block("", each === "" ? "" : span("code", escapeHtml(each))); }).join(""));
         columns = 0;
         continue;
       }
@@ -227,7 +227,9 @@
       }
       out.push(columns > 0 ? hanging(columns, inline(line)) : block("", inline(line)));
     }
-    return (titled ? "" : under) + out.join("");
+    // The app's row stands under the title. With no title it opens the note, but not after hidden front matter, whose
+    // block takes its place (`propertySlot.ts`).
+    return (titled || (options && options.hidden) ? "" : under) + out.join("");
   }
 
   /** How many of the lines before `at` are blank: all of them, when the line at `at` is the note's first words. */

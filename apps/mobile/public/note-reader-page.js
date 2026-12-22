@@ -12,7 +12,7 @@
 
   Plain, dependency-free and not built. Its text is `note-reader-text.js`.
 */
-/* global window, module, document */
+/* global window, document */
 (function () {
   "use strict";
 
@@ -93,7 +93,7 @@
       "& .nr-quote{border-left:2px solid var(--text);padding-left:16px}& .nr-quote span{opacity:.85;font-style:italic;color:var(--text)}",
       "& .nr-callout{background:var(--surface2);border:solid var(--lineStrong);border-width:0 1px;padding:0 16px}",
       "& .nr-first{border-top-width:1px;border-radius:10px 10px 0 0;padding-top:10px}& .nr-last{border-bottom-width:1px;border-radius:0 0 10px 10px;padding-bottom:12px}",
-      "& .nr-first.nr-last{border-radius:10px}& .nr-callout b{font-weight:600;color:var(--text)}& .nr-badge{color:var(--text2);font-size:.82em}",
+      "& .nr-first.nr-last{border-radius:10px}& .nr-callout b{font-weight:600;color:var(--text)}& .nr-badge{color:var(--text2);font-size:.82em;line-height:1.5}& .nr-callout i{display:inline-block;width:15px;margin-right:6px}& .nr-badge s{margin:0 8px;text-decoration:none}",
       "& .nr-image{height:140px;margin:10px 0;border-radius:6px;background:var(--well)}& .nr-drawn{height:200px}",
       // The row of property chips under the title: its height, and the chips it will hold, not drawn (`propertySlot.ts`).
       "& .nr-chips{padding:2px 0 12px;visibility:hidden;display:flex;flex-wrap:wrap;gap:8px;font:13px/18px " + FACE.body + "}& .nr-chips span{height:26px;padding:4px 6px}",
@@ -101,17 +101,17 @@
       "& .nr-grid{overflow-x:auto;padding:.4em 0}& .nr-grid.nr-live{padding-top:2.1em}",
       "& .nr-gridframe{display:inline-block;border:1px solid var(--line);border-radius:10px;max-width:100%}& .nr-live .nr-gridframe{min-width:12em}",
       "& .nr-grid table{border-collapse:collapse;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}",
-      "& .nr-grid th,& .nr-grid td{height:34px;padding:0 8px;text-align:left;vertical-align:middle;border-top:1px solid var(--line)}",
+      "& .nr-grid th,& .nr-grid td{box-sizing:content-box;height:34px;padding:0 8px;text-align:left;vertical-align:middle;border-top:1px solid var(--line)}",
       "& .nr-grid th{font-weight:600;color:var(--text);white-space:nowrap;border-top:0;border-bottom:1px solid var(--lineStrong)}",
-      "& .nr-grid .nr-right{text-align:right}& .nr-grid .nr-center{text-align:center}& .nr-grid tr>:first-child{padding-left:0}& .nr-grid tr>:last-child{padding-right:0}",
-      "& .nr-grid .nr-gutter{width:1.2em;padding:0;border:0}& .nr-grid .nr-strip th{height:1.1em;padding:0;border:0}& .nr-gridcap{height:24px}",
+      "& .nr-grid .nr-right{text-align:right}& .nr-grid .nr-center{text-align:center}& .nr-grid td:first-child,& .nr-grid .nr-gutter+td{font-weight:600}",
+      "& .nr-grid .nr-gutter{min-width:3ch;padding:0;border:0}& .nr-grid .nr-strip th{padding:0;border:0}& .nr-gridcap{height:30px}",
 
       // The phone.
       "&.nr-phone{--ink:var(--text);--top:env(safe-area-inset-top,0px);--foot:max(env(safe-area-inset-bottom,0px)," + L.floatingGap + "px)}",
       "&.nr-phone .nr-scroll{padding:calc(var(--top) + " + L.topBarHeightCompact + "px) 0 calc(var(--foot) + " + L.bottomBarHeight + "px)}",
-      "&.nr-phone .nr-text{padding:12px " + L.editorPadPhone + "px 36px}&.nr-phone .nr-h1{font-size:28px}",
+      "&.nr-phone .nr-text{padding:12px " + L.editorPadPhone + "px 36px}&.nr-phone .nr-h1{font-size:28px}&.nr-phone .nr-gridcap{height:25.5px}",
       "&.nr-phone .nr-props{height:44px;margin:4px " + L.readingMargin + "px 8px}",
-      "&.nr-phone .nr-title{margin:20px " + L.readingMargin + "px 4px;font-weight:700;line-height:36px;letter-spacing:-.5px}",
+      "&.nr-phone .nr-title{margin:20px " + L.readingMargin + "px 0;padding-bottom:4px;font-weight:700;line-height:36px;letter-spacing:-.5px}",
       "& .nr-phonetop{position:absolute;left:12px;right:16px;top:calc(var(--top) + 6px);height:44px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}",
       "& .nr-back{display:flex;align-items:center;gap:8px;color:var(--accent);text-decoration:none;font-size:17px;line-height:23px;pointer-events:auto}",
       "& .nr-key{display:flex;width:44px;height:44px;align-items:center;justify-content:center;border-radius:999px;background:var(--chrome);box-shadow:var(--shadow)}",
@@ -127,14 +127,14 @@
       "&.nr-desk .nr-sheet{top:" + (L.topBarHeight - 1) + "px;border:1px solid var(--line);border-bottom:0}",
       "&.nr-desk .nr-scroll{top:48px}&.nr-desk .nr-column{margin:0 var(--measure);padding:16px " + L.notePadX + "px 18px}",
       "&.nr-desk .nr-text{padding-top:18px}&.nr-desk .nr-props{height:24px;margin:4px 0 8px}",
-      "&.nr-desk .nr-title{margin-top:16px;font-family:" + FACE.reading + ";font-weight:600;line-height:39px}",
-      "& .nr-tab{position:absolute;left:8px;top:11px;height:34px;min-width:112px;display:flex;align-items:center;padding:0 9px 0 11px;background:var(--ground);" +
+      "&.nr-desk .nr-title{margin-top:16px;font-family:" + FACE.reading + ";font-weight:600;line-height:39px;padding-bottom:12px}",
+      "& .nr-tab{position:absolute;left:8px;top:11px;height:34px;min-width:112px;display:flex;align-items:center;padding:0 6px 0 12px;background:var(--ground);" +
         "border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;font-style:italic;font-weight:500}",
-      "& .nr-tab span{flex:1;max-width:200px;margin:0 12px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-tab svg:last-child{color:var(--chromeMuted)}",
+      "& .nr-tab span{flex:1;max-width:200px;margin:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-tab svg:last-child{color:var(--chromeMuted)}",
       "& .nr-crumbs{position:absolute;left:0;right:160px;top:16px;height:24px;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;font:11px/20px " + FACE.mono + ";color:var(--muted)}",
-      "& .nr-crumbs{padding-left:calc(max(0px,(100% + 160px - " + (L.notePadX * 2 + L.readingMeasureEm * L.noteFontSize) + "px) / 2) + " + L.notePadX + "px)}",
+      "& .nr-crumbs{padding-left:calc(max(0px,(100% - " + (L.notePadX * 2 + L.readingMeasureEm * L.noteFontSize) + "px) / 2) + " + L.notePadX + "px)}",
       "& .nr-crumbs b{font-weight:400;padding:0 3px}& .nr-crumbs i{font-style:normal;color:var(--heroDim)}& .nr-crumbs svg{color:var(--line)}& .nr-crumbs svg+b{margin-left:2px}& .nr-crumbs .nr-edit{color:var(--text)}",
-      "& .nr-tools{position:absolute;right:8px;top:9px;display:flex;gap:8px;color:var(--text2)}",
+      "& .nr-tools{position:absolute;right:8px;top:9px;display:flex;gap:8px;color:var(--text2)}& .nr-tool{display:flex;align-items:center;justify-content:center;width:30px;height:30px}",
       "& .nr-treehead{position:absolute;left:0;top:0;width:" + L.explorerWidth + "px;height:" + L.topBarHeight + "px;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-right:8px;color:var(--text2)}",
       "& .nr-box{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--chromeMuted)}",
       "& .nr-treefoot{position:absolute;left:0;width:" + L.explorerWidth + "px;bottom:" + (L.statusBarHeight + 80) + "px;border-top:1px solid var(--line)}",
@@ -254,7 +254,7 @@
     var name = stated && stated.value !== heading ? (options.compact ? stated.value : "") : heading === null && (options.compact || options.writable) ? nameOf(read.path, options.kind) : "";
     return (name === "" ? "" : '<div class="nr-title" role="heading" aria-level="1">' + text.escapeHtml(name) + "</div>") +
       (parts.front.length === 0 ? "" : '<div class="nr-props">' + KEY.closed + "<span>" + (counted === 0 ? "Add a property" : counted === 1 ? "1 property" : counted + " properties") + "</span></div>") +
-      '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: chipsHtml(read.path, rows, options.compact, options.writable, text.escapeHtml) }) + "</div>";
+      '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: chipsHtml(read.path, rows, options.compact, options.writable, text.escapeHtml), hidden: parts.front.length > 0 }) + "</div>";
   }
 
   /** Draw the bars into `el`, which is shown from then on. */

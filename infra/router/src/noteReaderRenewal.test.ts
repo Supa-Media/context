@@ -28,6 +28,10 @@ interface Call {
   auth: string | undefined;
 }
 
+class FakeEvent {
+  constructor(readonly type: string) {}
+}
+
 /** Runs the reader in a fake page and resolves once it has given up or shown the note. */
 async function runReader(options: {
   stored: Record<string, string>;
@@ -36,6 +40,12 @@ async function runReader(options: {
   renewed?: { token: string; refreshToken: string };
   /** Something the app writes while the reader waits for the lock. */
   appWritesFirst?: Record<string, string>;
+  /** The control plane and the gateway answer, so the reader gets as far as showing the note. */
+  answers?: boolean;
+  /** How many looks at the page find no app yet. */
+  looksBeforeApp?: number;
+  /** The app sends the person to another page after the first look. */
+  appLeaves?: boolean;
 }) {
   const storage = new Map(Object.entries(options.stored));
   const calls: Call[] = [];
@@ -70,7 +80,13 @@ async function runReader(options: {
     calls.push({ url, body, auth: init.headers.authorization });
     const reply = (value: unknown) => ({ status: 200, json: async () => ({ status: "success", value }) });
     if (body.path === "auth:signIn") return options.renewed ? reply({ tokens: options.renewed }) : reply({ tokens: null });
-    // Everything after the sign-in is refused: these tests stop at the sign-in.
+    if (options.answers) {
+      if (body.path === "functions/workspaces:listMyWorkspaces") return reply([{ slug: "alpha", workspaceId: "w1", role: "owner" }]);
+      if (body.path === "functions/agentGrant:mintConsoleGrant") return reply({ accessToken: "grant", expiresAt: 1, scopes: [] });
+      const read = { kind: "file", path: "inbox/about.md", text: "# About", etag: "e", visibility: "private", inherited: "private" };
+      return { status: 200, json: async () => ({ ...read, exception: false, readOnly: false, encrypted: false }) };
+    }
+    // Otherwise everything after the sign-in is refused: most of these tests stop at the sign-in.
     return { status: 500, json: async () => null };
   };
   const attributes: Record<string, string> = {
@@ -83,25 +99,42 @@ async function runReader(options: {
   const finished = new Promise<void>((resolve) => (resolveDone = resolve));
   const el = {
     getAttribute: (name: string) => attributes[name] ?? null,
+    setAttribute: () => {},
     get parentNode() {
-      return { removeChild: () => resolveDone() };
+      return {
+        removeChild: () => {
+          drawn.push("gone");
+          resolveDone();
+        },
+      };
     },
     isConnected: true,
   };
   const drawn: string[] = [];
+  const location = { pathname: "/console/alpha/inbox/about.md" };
   const window: Record<string, unknown> = {
-    dispatchEvent: () => true,
+    location,
+    dispatchEvent: (event: FakeEvent) => {
+      if (event.type === "note-reader:ready") resolveDone();
+      return true;
+    },
     __noteReaderText: {},
     __noteReaderPage: { drawFrame: () => drawn.push("bars"), setRole: () => drawn.push("role"), drawNote: () => drawn.push("note") },
   };
-  const document = { getElementById: () => el, documentElement: { setAttribute: () => {} } };
-  class FakeEvent {}
+  let looks = 0;
+  const querySelector = () => {
+    looks += 1;
+    drawn.push("look");
+    if (options.appLeaves) location.pathname = "/sign-in";
+    return looks > (options.looksBeforeApp ?? 0) ? {} : null;
+  };
+  const document = { getElementById: () => el, querySelector, documentElement: { setAttribute: () => {} } };
   new Function(
     "module", "window", "document", "localStorage", "navigator", "fetch", "setTimeout", "clearTimeout", "Event", "AbortController", "URL", "atob",
     SOURCE,
   )(undefined, window, document, localStorage, navigator, fetch, (fn: () => void, ms: number) => (ms > 7000 ? 0 : setTimeout(fn, ms)), () => {}, FakeEvent, AbortController, URL, atob);
   await finished;
-  return { storage, calls, drawn, writesBeforeRelease, outcome: window.__noteReaderOutcome as { outcome: string; renewed: boolean } };
+  return { storage, calls, drawn, writesBeforeRelease, handed: window.__noteReader as { consoleInstanceId?: string } | undefined, outcome: window.__noteReaderOutcome as { outcome: string; renewed: boolean } };
 }
 
 const signIns = (calls: Call[]) => calls.filter((call) => call.body.path === "auth:signIn");
@@ -159,9 +192,41 @@ describe("the reader renews an expired sign-in only safely", () => {
 
   it("draws the bars before it asks for anything, and only for somebody with a session here", async () => {
     const run = await runReader({ stored: { [JWT_KEY]: jwt(-60), [REFRESH_KEY]: "r" } });
-    expect(run.drawn).toEqual(["bars"]);
+    expect(run.drawn).toEqual(["bars", "gone"]);
     const stranger = await runReader({ stored: {} });
-    expect(stranger.drawn).toEqual([]);
+    expect(stranger.drawn).toEqual(["gone"]);
     expect(stranger.outcome.outcome).toBe("no-sign-in");
+  });
+});
+
+describe("the reader beside the app", () => {
+  const stored = { [JWT_KEY]: jwt(3600) };
+
+  it("mints for a console of its own, and hands that console over with the grant", async () => {
+    const mints: unknown[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const run = await runReader({ stored, answers: true });
+      const mint = run.calls.find((call) => call.body.path === "functions/agentGrant:mintConsoleGrant");
+      expect(mint?.body.args).toEqual({ workspaceId: "w1", consoleInstanceId: expect.stringMatching(/^[a-zA-Z0-9-]{8,64}$/) });
+      expect(run.handed?.consoleInstanceId).toBe(mint?.body.args?.consoleInstanceId);
+      mints.push(mint?.body.args?.consoleInstanceId);
+    }
+    expect(mints[0]).not.toBe(mints[1]);
+  });
+
+  it("giving up keeps its bars until the app's are there", async () => {
+    const run = await runReader({ stored, looksBeforeApp: 2 });
+    expect(run.outcome.outcome).toBe("failed");
+    expect(run.drawn).toEqual(["bars", "look", "look", "look", "gone"]);
+  });
+
+  it("the app going to another page ends the wait", async () => {
+    const run = await runReader({ stored, looksBeforeApp: 1000, appLeaves: true });
+    expect(run.drawn).toEqual(["bars", "look", "gone"]);
+  });
+
+  it("with nobody signed in, goes at once so the sign-in page is not covered", async () => {
+    const run = await runReader({ stored: { [REFRESH_KEY]: "r" }, looksBeforeApp: 1000 });
+    expect(run.drawn).toEqual(["bars", "gone"]);
   });
 });

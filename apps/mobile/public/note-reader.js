@@ -22,6 +22,8 @@
   "use strict";
 
   var DEADLINE_MS = 8000;
+  // Bars with no words to come wait this long for the app's own.
+  var FRAME_WAIT_MS = 10000;
   // A shown note never outstays the app: if the app has not taken over by then, it goes anyway.
   var SHOWN_MAX_MS = 20000;
   var JWT_KEY = "__convexAuthJWT";
@@ -125,7 +127,11 @@
   var abort = typeof AbortController === "function" ? new AbortController() : null;
 
   var startedAt = Date.now();
+  /** This page's console, in letters, digits and dashes: the app takes it over with the grant (`useConsoleGrant.ts`). */
+  var instanceId = "reader-" + startedAt.toString(36) + "-" + Math.random().toString(36).slice(2);
   var renewed = false;
+  var barred = false;
+  var openedAt = window.location.pathname;
 
   /*
     Why the reader stopped, as one fixed word, for the app to count (`noteReaderHandoff.ts`): never an address, a
@@ -150,7 +156,19 @@
     done = true;
     outcome(typeof word === "string" ? word : "late");
     if (abort) abort.abort();
-    if (el.parentNode) el.parentNode.removeChild(el);
+    leave(word === "no-sign-in" ? 0 : FRAME_WAIT_MS);
+  }
+
+  /*
+    Bars already on the screen stay until the app's own are there, rather than going out and coming back. Somebody
+    with no session, or whom the app has sent to another page, is let through at once, and nothing waits past the limit.
+  */
+  function leave(waitMs) {
+    if (!barred || waitMs <= 0 || window.location.pathname !== openedAt || document.querySelector('[data-testid="app-frame"]')) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    setTimeout(function () { leave(waitMs - 50); }, 50);
   }
 
   var deadline = setTimeout(function () { giveUp("late"); }, DEADLINE_MS);
@@ -221,7 +239,10 @@
     if (!address || !convexUrl || !readUrl) return giveUp("no-address");
     // The bars go up at once for somebody who has a session here, usable or not yet renewed; nobody else sees them.
     address.kind = el.getAttribute("data-kind");
-    if (stored(jwtKey(convexUrl)) || stored(refreshKey(convexUrl))) page.drawFrame(el, address, window, text);
+    if (stored(jwtKey(convexUrl)) || stored(refreshKey(convexUrl))) {
+      page.drawFrame(el, address, window, text);
+      barred = true;
+    }
     var jwt = await signedIn(convexUrl);
     if (!jwt) return giveUp("no-sign-in");
 
@@ -231,7 +252,10 @@
       : null;
     if (!workspace) return giveUp("no-workspace");
     page.setRole(el, workspace.role);
-    var grant = await convex(convexUrl, "action", "functions/agentGrant:mintConsoleGrant", { workspaceId: workspace.workspaceId }, jwt);
+    // Named, as each console's is: a grant minted with no instance is cancelled by the next one with none, and the app
+    // asks for one (its activity poll) while this read is still out.
+    var mint = { workspaceId: workspace.workspaceId, consoleInstanceId: instanceId };
+    var grant = await convex(convexUrl, "action", "functions/agentGrant:mintConsoleGrant", mint, jwt);
     if (!grant || typeof grant.accessToken !== "string" || grant.accessToken === "") return giveUp("no-grant");
 
     var answer = await post(readUrl, { path: address.path }, grant.accessToken);
@@ -243,7 +267,7 @@
     done = true;
     outcome("shown");
     clearTimeout(deadline);
-    window.__noteReader = { slug: address.slug, path: address.path, workspaceId: workspace.workspaceId, read: read, grant: grant };
+    window.__noteReader = { slug: address.slug, path: address.path, workspaceId: workspace.workspaceId, read: read, grant: grant, consoleInstanceId: instanceId };
     window.dispatchEvent(new Event("note-reader:ready"));
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);

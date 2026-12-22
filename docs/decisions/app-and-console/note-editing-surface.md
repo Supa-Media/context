@@ -587,12 +587,26 @@ used to draw moved the title 100 to 133 points when the app arrived.
   the shared document is on its way (`PropertyChips`, `settling`), and somebody
   who has scrolled is kept at their line (`noteReaderHandoff`, `handOver`).
 
+- **A copy that gives up keeps its bars until the app's are there**, for ten
+  seconds at the most, unless the app has gone to another page. Somebody whose
+  sign-in cannot be renewed is let through to the sign-in page at once.
+- **The reader mints for a console instance of its own** and hands that to the
+  app with the grant. A grant minted with no instance is cancelled by the next
+  one with none, and the app's activity poll asks for one as it starts, so the
+  reader's read was refused and the copy never showed.
+
+Still moving: when somebody else changed the note last, the app adds a line
+saying so under the title a moment later, and what is below goes down 23
+points.
+
 The scripts can import nothing, so their numbers are a copy.
 `__tests__/noteReaderPage.test.ts` holds the copy to the design tokens: a
 redesign of the bars or the editor fails there until the copy follows it.
 
 Reversing it: `noteReaderPage.test.ts` fails when a measure, a colour or the
 layout rule drifts, `notePropertyChips.test.ts` when the row gives up its room,
-`noteReaderHandoff.test.ts` when the scroll is dropped, and
+`noteReaderHandoff.test.ts` when the scroll is dropped,
+`infra/router/src/noteReaderRenewal.test.ts` when the instance or the wait for
+the app's bars is, and
 `infra/router/src/noteReaderText.test.ts` when a line of the note stops being a
 line, or a note's own HTML gets through.

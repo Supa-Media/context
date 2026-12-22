@@ -84,6 +84,19 @@ describe("its numbers are the app's", () => {
     }
   });
 
+  test("a table's rows, first column and gutter are the editor's own", () => {
+    // Read off the running editor (2026-12-22): a row is 34 inside its hairlines, and the caption 6 and one line.
+    const css = page.css();
+    const editor = liveEditorCss(lightColors);
+    expect(editor).toMatch(/\.cm-lp-grid-csv \.cm-lp-grid-table td \{\s*height: 34px;\s*padding: 0 8px;/);
+    expect(css).toContain("td{box-sizing:content-box;height:34px;padding:0 8px;");
+    expect(editor).toContain('td[data-lp-column="0"] { font-weight: 600; }');
+    expect(css).toContain(".nr-gutter+td{font-weight:600}");
+    expect(editor).toContain(".cm-lp-grid-live th, .cm-lp-grid-live td { min-width: 3ch; }");
+    expect(css).toContain(".nr-gutter{min-width:3ch;");
+    expect(editor).toContain(".cm-lp-grid-cap { height: auto; padding: 6px 2px 0; }");
+  });
+
   test("the rail's icons, in number", () => {
     const { el } = draw({}, { on: DESK });
     const apps = RAIL_PANEL_APPS.filter((app) => ["meetings", "tex", "vault"].includes(app)).length + RAIL_PAGE_APPS.length;
