@@ -233,7 +233,6 @@ describe("the page", () => {
         rootLabel: "Supa",
         listings: LISTINGS,
         ensureListing: (path: string) => calls.ensured.push(path),
-        compact: false,
         onOpen: (path: string) => calls.opened.push(path),
         onSearch: (words: string) => calls.searched.push(words),
         onBack: () => (calls.back += 1),
@@ -247,7 +246,8 @@ describe("the page", () => {
     page();
     const text = byId("note-not-found")!.textContent!;
     expect(text).toContain(NOT_FOUND_TITLE);
-    expect(byId("note-not-found-address")!.textContent).toBe(`@supa${GROUP}/last-7-days.page.md`);
+    expect(byId("note-not-found-address")!.textContent).toContain("last-7-days");
+    expect(byId("note-not-found-address")!.textContent).toContain(`@supa · ${GROUP}`);
     expect(document.querySelector('[role="progressbar"]')).toBeNull();
     // The old words are gone, and the copy never claims the note does not exist.
     expect(text).not.toMatch(/does not exist|file|bucket|—/i);
@@ -255,14 +255,14 @@ describe("the page", () => {
 
   test("the similar notes open, and so do search, the folder and back", () => {
     const calls = page();
-    expect(byId("note-not-found-similar")!.children).toHaveLength(3);
+    expect(document.querySelectorAll('[data-testid^="note-not-found-similar-"]')).toHaveLength(3);
     act(() => byId("note-not-found-similar-0")!.click());
     expect(calls.opened).toEqual([`${GROUP}/last-7-days-oct-27-to-nov-2.page.md`]);
     act(() => byId("note-not-found-search")!.click());
     expect(calls.searched).toEqual(["last 7 days"]);
     act(() => byId("note-not-found-folder")!.click());
     expect(calls.opened.at(-1)).toBe(GROUP);
-    expect(words("note-not-found-folder")).toBe("Open kite-willow-rocket");
+    expect(byId("note-not-found-folder")!.getAttribute("aria-label")).toBe("Open kite-willow-rocket");
     act(() => byId("note-not-found-back")!.click());
     expect(calls.back).toBe(1);
   });
@@ -270,7 +270,7 @@ describe("the page", () => {
   test("nothing similar: no list, and the root is named for the workspace", () => {
     page({ path: "nowhere/budget.md" });
     expect(byId("note-not-found-similar")).toBeNull();
-    expect(words("note-not-found-folder")).toBe("Open Supa");
+    expect(byId("note-not-found-folder")!.getAttribute("aria-label")).toBe("Open Supa");
   });
 
   test("the nearest folder's notes are asked for when the tree has not listed them", () => {
@@ -280,7 +280,7 @@ describe("the page", () => {
   });
 
   test("a phone has no Go back: its ‹ is already at the top", () => {
-    page({ compact: true, onBack: undefined });
+    page({ onBack: undefined });
     expect(byId("note-not-found-back")).toBeNull();
     expect(byId("note-not-found-search")).not.toBeNull();
   });

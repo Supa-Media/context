@@ -261,7 +261,7 @@ describe("the page (board A2)", () => {
     expect(chaosRow).toContain("Beneath the Chaos");
     expect(chaosRow).toContain("Ana Ruiz");
     expect(chaosRow).not.toContain("in Ana");
-    expect(chaosRow).toContain("Can read");
+    expect(chaosRow).toContain("can read");
     expect(chaosRow).toContain("2h ago");
     expect(ui.find("shared-new-tok-chaos")).not.toBeNull();
     expect(ui.find("shared-new-tok-plan")).toBeNull();
@@ -271,21 +271,12 @@ describe("the page (board A2)", () => {
     expect(opened).toEqual(["tok-plan"]);
   });
 
-  test("Can edit is honestly empty: every share reads for now", () => {
-    const ui = list([chaos]);
-    ui.press("shared-filter-edit");
-    expect(ui.find("shared-row-tok-chaos")).toBeNull();
-    expect(ui.find("shared-none-editable")).not.toBeNull();
-    ui.press("shared-filter-all");
-    expect(ui.find("shared-row-tok-chaos")).not.toBeNull();
-  });
-
   test("empty says who it is for and that membership is not needed; loading draws nothing", () => {
     const empty = list([]);
     const words = empty.find("shared-empty")!.textContent ?? "";
     expect(words).toContain("Nothing shared with you yet");
     expect(words).toContain("@nora");
-    expect(words).toContain("not in their workspace");
+    expect(words).toContain("from any workspace");
     live.pop()!();
     const loading = list(undefined);
     expect(loading.find("shared-empty")).toBeNull();

@@ -84,6 +84,10 @@ export interface SettingsRowProps {
   onPress?: () => void;
   /** What pressing the row's name opens under it, when its one control is for something else. */
   disclosure?: { open: boolean; label: string; onToggle: () => void; testID?: string };
+  /** Pressing the row's words goes somewhere: a note in a list of notes. Its one control stays its own. */
+  opens?: { label: string; onPress: () => void; testID?: string };
+  /** Drawn bold: something new to this reader. */
+  strong?: boolean;
   /** One of a few and the one picked: its name wears the highlighter. Pair it with a `RowPick`. */
   chosen?: boolean;
   /** Wraps the value instead of cutting it, for a refusal or an error that must be read. */
@@ -103,6 +107,8 @@ export function SettingsRow({
   control,
   onPress,
   disclosure,
+  opens,
+  strong = false,
   chosen = false,
   wrap = false,
   nested = false,
@@ -115,7 +121,7 @@ export function SettingsRow({
   const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} /> : null);
   const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />;
   const name = (
-    <Text style={[styles.name, compact ? styles.nameTouch : null, chosen ? styles.nameChosen : null]} numberOfLines={wrap ? undefined : 2}>
+    <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null]} numberOfLines={wrap ? undefined : 2}>
       {title}
     </Text>
   );
@@ -142,7 +148,11 @@ export function SettingsRow({
           {mark}
         </View>
       )}
-      {disclosure === undefined ? (
+      {opens !== undefined ? (
+        <Pressable role="link" accessibilityLabel={opens.label} onPress={opens.onPress} style={styles.words} testID={opens.testID}>
+          {words}
+        </Pressable>
+      ) : disclosure === undefined ? (
         <View style={styles.words}>{words}</View>
       ) : (
         <Pressable
@@ -317,6 +327,7 @@ const makeStyles = (colors: Colors) =>
     opensWords: { flexShrink: 1, minWidth: 0 },
     name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
     nameTouch: { fontSize: pointerType.body, lineHeight: 22 },
+    nameStrong: { fontWeight: "700" },
     nameChosen: { color: colors.pickInk, fontWeight: "600" },
     /* The swipe reaches a little past the word on each side, and the word stays in the column. */
     pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },

@@ -18,8 +18,7 @@ import type { FileEntry, FolderListing } from "./types";
 export const NOT_FOUND_TITLE = "Not found";
 export const SIMILAR_HEADING = "Similar notes nearby";
 export const BACK_LABEL = "Go back";
-export const searchLabel = (words: string): string => `Search for “${isolateForDisplay(words)}”`;
-export const openFolderLabel = (name: string): string => `Open ${name}`;
+export const quotedWords = (words: string): string => `“${isolateForDisplay(words)}”`;
 
 /**
  * Whether the not-found page is what the pane shows: the path refused is the

@@ -84,7 +84,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mount(props: { source?: string; editable?: boolean; entries?: ActivityEntry[] } = {}) {
+function mount(props: { source?: string; entries?: ActivityEntry[] } = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -99,7 +99,6 @@ function mount(props: { source?: string; editable?: boolean; entries?: ActivityE
         shared: false,
         now: NOW,
         source: props.source,
-        editable: props.editable,
         onOpen: () => {},
       }),
     );
@@ -148,22 +147,22 @@ describe("a row somebody edited by hand", () => {
   test("names a row whose comment was deleted", () => {
     const container = mount({ source: CLEAN.replace(/ <!--ctx[\s\S]*?-->/, "") });
     expect(container.querySelector('[data-testid="activity-stray"]')).not.toBeNull();
-    expect(text(container)).toContain("One line between the markers");
-    // The half that stops it reading as a threat: their own prose is safe.
-    expect(text(container)).toContain("outside the markers is kept");
+    expect(text(container)).toContain("1 line here can't be read");
+    // Said before it happens, with the way to keep it.
+    expect(text(container)).toContain("Your AI app can put it back");
   });
 
   test("and says how many when there are several", () => {
     const two = renderFile([entry(), entry({ paths: ["1-projects/beta.md"] })]);
     const container = mount({ source: two.replace(/ <!--ctx[\s\S]*?-->/g, "") });
-    expect(text(container)).toContain("2 lines between the markers");
+    expect(text(container)).toContain("2 lines here can't be read");
   });
 
   test("offers a prompt to copy, and never a button that deletes them", () => {
     const container = mount({ source: CLEAN.replace(/ <!--ctx[\s\S]*?-->/, "") });
     const copy = container.querySelector('[data-testid="activity-stray-copy"]');
     expect(copy).not.toBeNull();
-    expect(copy!.textContent).toContain("Copy a prompt");
+    expect(copy!.getAttribute("aria-label")).toContain("Copy a prompt");
     // No control on this page removes anything. If one is ever added, this is
     // the test that should stop it — the reasoning is in the file header.
     expect(text(container)).not.toMatch(/\b(Delete|Remove|Clean up|Tidy)\b/);
@@ -172,16 +171,9 @@ describe("a row somebody edited by hand", () => {
 
 describe("the foot", () => {
   test("says what the page is, to everybody", () => {
-    expect(text(mount())).toContain("a note in your own storage");
+    expect(text(mount())).toContain("This page is a note tooactivity.md, in your own storage");
   });
 
-  test("tells an owner the pencil reaches the Markdown", () => {
-    expect(text(mount({ editable: true }))).toContain("pencil");
-  });
-
-  test("a member is not told to press a pencil they have not got", () => {
-    expect(text(mount({ editable: false }))).not.toContain("pencil");
-  });
 });
 
 /*

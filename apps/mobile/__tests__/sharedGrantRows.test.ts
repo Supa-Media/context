@@ -150,7 +150,7 @@ describe("grant rows in the list", () => {
     );
     const row = ui.find(`shared-row-${GRANT_KEY}`)!.textContent ?? "";
     expect(row).toContain("in Acme Editorial Collective for the Long Tail of Shared Work");
-    expect(row).toContain("Can read");
+    expect(row).toContain("can read");
     expect(row).toContain("A long plan title that runs well past seventy characters");
   });
 
@@ -166,7 +166,7 @@ describe("grant rows in the list", () => {
         onBack: () => {},
       }),
     );
-    expect(ui.find("shared-report-tok-chaos")?.textContent).toBe("Report or block");
+    expect(ui.find("shared-report-tok-chaos")?.textContent).toBe("Report");
     expect(ui.find(`shared-report-${GRANT_KEY}`)?.textContent).toBe("Report");
   });
 
