@@ -16,7 +16,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { conversationsOf, nameOf, waitingOnOf } from "../features/console/mailPage/model";
 import { stateWords } from "../features/console/mailPage/threads";
 import { owedStatus, owedTitle, owedWhere, type OwedItem } from "../features/console/mailPage/owedInbox";
-import { positionIdOf, positionLabels, positionPairOf, positionSidesOf, seatDetails, positionWords, setPositionNames } from "../features/console/mailPage/positionNames";
+import { positionIdOf, positionLabels, positionPairOf, seatDetails, positionWords, setPositionNames } from "../features/console/mailPage/positionNames";
 import type { Position } from "../features/console/settings/organization/projectAuthority";
 
 const CHART: Position[] = [
