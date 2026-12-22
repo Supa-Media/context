@@ -15,6 +15,7 @@
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { resolveStatusList, statusGroupOf } from "../lists/statuses.js";
 import { normalizePath } from "../notes/paths.js";
@@ -29,6 +30,12 @@ import { authorityPreview } from "./authorityPreview.js";
 import { botMailRulesText } from "./botMailRules.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 import { botsNamed, orgGuideSection } from "./orgGuide.js";
+import { POLICIES_ROOTS } from "../projects/policyPaths.js";
+
+const { botsHome } = areaRoutines;
+
+/** Orient's area seats and a bot's check-in list only the folders they read (`visibleEntries`); `off` is the rollback. */
+export const ORIENT_NARROW_LISTING_FLAG = "mcp.orient-narrow-listing";
 
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
@@ -84,11 +91,16 @@ function isPerson(word) {
 
 const same = (a, b) => String(a ?? "").trim().replace(/^@+/, "").toLowerCase() === String(b ?? "").trim().replace(/^@+/, "").toLowerCase();
 
-/** The entries this connection may see. */
-export async function visibleEntries(store, scope, rules, overrides) {
+/**
+ * The entries this connection may see: the whole tree, or with `folders` only those folders' subtrees where the
+ * listing can read them alone (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`). A caller passes `folders` only
+ * when it reads nothing outside them.
+ */
+export async function visibleEntries(store, scope, rules, overrides, folders = null) {
   if (typeof store?.treeEntries !== "function") return null;
   try {
-    const entries = await store.treeEntries();
+    const narrow = Array.isArray(folders) && typeof store.treeEntriesUnder === "function";
+    const entries = narrow ? await store.treeEntriesUnder(folders) : await store.treeEntries();
     return entries.filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
   } catch {
     return null;
@@ -280,14 +292,16 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea, { all 
 export async function holderAnswer(store, scope, rules, overrides, rawHolder, { since = null } = {}) {
   const holder = String(rawHolder ?? "").trim();
   if (!holder || holder.length > 80) return toolError('invalid: for must be the person or bot an area names as its owner, e.g. "@seyi"');
-  const entries = await visibleEntries(store, scope, rules, overrides);
+  const jobs = await factJobs(store);
+  const areasRoot = jobs?.jobs?.areas ?? "areas";
+  // What this answer reads from the tree: area notes and older bot cards under the areas folder, bot cards, and the
+  // policies (`orgGuide.js` `policiesOf`), so a narrow listing reads those folders, never the whole tree.
+  const entries = await visibleEntries(store, scope, rules, overrides, [areasRoot, botsHome(areasRoot), ...POLICIES_ROOTS]);
   if (entries === null) return toolError("This workspace's map cannot be read just now; try again shortly.");
   // A bot's place in the published org chart and the house rules, read now (`orgGuide.js`); "" with no chart.
   const org = isPerson(holder)
     ? ""
     : await orgGuideSection(store, { bots: await botsNamed(store, holder), who: holder, entries, since, scope, sees: (path) => isVisibleTextFile(path, scope, rules, overrides) });
-  const jobs = await factJobs(store);
-  const areasRoot = jobs?.jobs?.areas ?? "areas";
   const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md"));
   const props = await propsOf(store, abouts);
   const held = [];
@@ -346,10 +360,11 @@ const SEATS_SHOWN = 30;
  */
 export async function areaSeatsSection(store, scope, rules, overrides) {
   try {
-    const entries = await visibleEntries(store, scope, rules, overrides);
-    if (entries === null) return "";
     const jobs = await factJobs(store);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
+    // Only the areas' own about.md notes are read here, so a narrow listing reads the areas folder alone.
+    const entries = await visibleEntries(store, scope, rules, overrides, [areasRoot]);
+    if (entries === null) return "";
     const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md")).sort();
     if (abouts.length === 0) return "";
     const props = await propsOf(store, abouts);
