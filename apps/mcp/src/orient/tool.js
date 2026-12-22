@@ -36,6 +36,7 @@ import { orientMailSection, readMailHealth } from "../../../../packages/shared/s
 import { phase } from "../mcp/phase.js";
 import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer, visibleEntries } from "./area.js";
+import { withOneTreeListing } from "./treeOnce.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
@@ -216,8 +217,10 @@ async function overview(store, scope, rules, overrides) {
   // `index.md` read once for the front page and the save procedure, and only where this caller may see it.
   let indexText = null;
   const indexOnce = () => (indexText ??= canSee("index.md", scope, rules, overrides) ? readIndexText(store) : Promise.resolve(null));
+  // The whole tree is listed once for this answer, not once per part that reads it (`treeOnce.js`).
+  const tree = withOneTreeListing(store);
   const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats, invitations, comments, org] = await Promise.all([
-    timed("survey", () => surveyOf(store, store, scope, rules, overrides)),
+    timed("survey", () => surveyOf(tree, store, scope, rules, overrides)),
     timed("front_page", () => frontParagraphOf(store, scope, rules, overrides, indexOnce())),
     timed("save_procedure", () => readSaveProcedure(store, scope, rules, overrides, indexOnce())),
     scope === "private" ? timed("private_index", () => getWithLegacyFallback(store, "index-private.md")) : Promise.resolve(null),
@@ -234,7 +237,7 @@ async function overview(store, scope, rules, overrides) {
     // Their own mailboxes, said only when one needs them (`agent/mailHealth.js`); the control plane answers the owner alone.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("mail_health", () => readMailHealth(store)) : Promise.resolve([]),
     // Who holds each area and how to reach it, so an agent routes a problem to the area that owns it.
-    timed("area_seats", () => areaSeatsSection(store, scope, rules, overrides)),
+    timed("area_seats", () => areaSeatsSection(tree, scope, rules, overrides)),
     // The workspaces the person was invited to (t116): theirs alone, so only on their own workspace.
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
     // The comments waiting for this person (or bound bot): the same counts the app's mail page reads (`tools/commentsList.js`).
@@ -243,7 +246,7 @@ async function overview(store, scope, rules, overrides) {
     timed("org", () =>
       orgGuideForConnection(store, {
         scope,
-        entries: () => visibleEntries(store, scope, rules, overrides),
+        entries: () => visibleEntries(tree, scope, rules, overrides),
         sees: (path) => canSee(path, scope, rules, overrides),
       }).catch(() => ""),
     ),
