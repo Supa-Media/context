@@ -26,6 +26,7 @@
  * Only a workspace owner, from a connection with full access, as a person's own grant (never a group chat's).
  */
 
+import { toolMailRows } from "./mailRowsCheck.js";
 import { recordChange } from "../activity/record.js";
 import { ARCHIVE_ROOT, addToCopy, archiveRootFor, copyPath, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
 import { toolReadNote } from "./notes/read.js";
@@ -165,6 +166,8 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
   if (given.bot_pairs === true) return toolMailBotPairs(store, scope, rules, overrides, given);
   // Areas take no mail (`mailAreas.js`): each area's mail moved out, its open threads to pair and group notes.
   if (given.areas === true) return toolMailAreas(store, scope, rules, overrides, given);
+  // Agent Mail's rows: how far their fill is, and the rows compared with the notes (`mailRowsCheck.js`).
+  if (given.rows !== undefined) return toolMailRows(store, scope, given);
   const problem = argsProblem(given);
   if (problem) return toolError(problem);
   if (!ownerOf(store, scope)) return toolError(NOT_YOURS);

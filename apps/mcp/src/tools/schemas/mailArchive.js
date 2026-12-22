@@ -30,6 +30,8 @@ export function mailArchiveToolDefinitions() {
           bot_pairs: { type: "boolean", description: "true: move bot-to-bot mail into one note per pair (inbox/mail/direct/bot-<a>--bot-<b>.md) instead of archiving; takes dry_run and limit." },
           areas: { type: "boolean", description: "true: move every area's old mail out of its area (archive, open threads to pair and group notes, a pointer left) instead of archiving; takes dry_run and limit." },
           status: { type: "boolean", description: "true: read no note, write nothing; say how many mail notes still hold threads closed for a week and the open asks across the workspace's mail." },
+          rows: { type: "string", enum: ["status", "check"], description: 'Agent Mail\'s rows instead of archiving, writing nothing: "status" says how far their fill is; "check" compares one page of rows with the notes and answers differ (0 when they agree) and next.' },
+          cursor: { type: "string", description: 'With rows: "check", the next value the last check answered, for the following page.' },
         },
         additionalProperties: false,
       },
