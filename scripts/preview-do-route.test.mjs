@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { parseJsonc, renderConfig } from "../packages/sandbox/src/config.mjs";
 import { test } from "node:test";
-import { gatewayNeedsTex, previewNamespacePlan } from "./preview-do-route.mjs";
+import { gatewayNeedsTex, previewNamespacePlan, routerWithoutTex } from "./preview-do-route.mjs";
 
 const head = "a".repeat(40);
 const repository = "Supa-Media/context";
@@ -82,4 +84,24 @@ test("adding Tex to a preview that went up without it redeploys the gateway", ()
   assert.equal(gatewayNeedsTex({ body: "Tex ref: main", existing: joined }), false);
   assert.equal(gatewayNeedsTex({ body: "Follows: none", existing: alone }), false);
   assert.equal(gatewayNeedsTex({ body: "Tex ref: main", existing: null }), false);
+});
+
+const repoFile = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("a preview without Tex has a router that binds no Tex Worker, and keeps everything else", () => {
+  const router = renderConfig(repoFile("infra/router/wrangler.jsonc"), { pr: 42, subdomain: "example-sub" });
+  const before = parseJsonc(router);
+  const after = parseJsonc(routerWithoutTex(router, "42"));
+  assert.doesNotMatch(JSON.stringify(after.env.preview), /context-agent/);
+  before.env.preview.services = [];
+  assert.deepEqual(after, before);
+  assert.throws(() => routerWithoutTex(router, "7"), /bind its Tex Worker/);
+});
+
+// The gateway has its form without Tex in packages/sandbox/src/bootstrap.mjs, the router here. A third config that
+// binds the preview's Tex Worker would fail every preview without Tex, as the router's did (run 50976387322).
+test("only the gateway and the router bind a preview's Tex Worker", () => {
+  const files = execFileSync("git", ["ls-files", "*wrangler*.toml", "*wrangler*.jsonc"], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  const naming = files.split("\n").filter(Boolean).filter((path) => repoFile(path).includes("context-agent-__PREVIEW__"));
+  assert.deepEqual(naming.sort(), ["apps/mcp/wrangler.toml", "infra/router/wrangler.jsonc"]);
 });

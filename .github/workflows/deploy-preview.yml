@@ -580,7 +580,8 @@ jobs:
           node scripts/wait-health.mjs "$PREVIEW_MCP_ORIGIN/health" --name "the preview gateway" --commit "$HEAD_SHA"
 
       # A preview whose pull request never touched the app had no web app at
-      # all: the router is also deployed when its Worker does not exist yet.
+      # all: the router is also deployed when its Worker does not exist yet, or
+      # when this preview has Tex now and the router went up without it.
       - name: Find whether this preview has its web app yet
         id: webapp
         if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
@@ -589,11 +590,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+          settings="$RUNNER_TEMP/router-settings.json"
+          status="$(curl --silent --output "$settings" --write-out '%{http_code}' \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/context-router-pr$PR/settings")"
           case "$status" in
-            200) echo "missing=false" >> "$GITHUB_OUTPUT" ;;
+            200)
+              if [ "$PREVIEW_TEX" = "yes" ] && ! jq -e '.result.bindings | any(.name == "TEXTS")' "$settings" > /dev/null; then
+                echo "missing=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "missing=false" >> "$GITHUB_OUTPUT"
+              fi ;;
             404) echo "missing=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "Cloudflare answered $status for the router's settings." >&2; exit 1 ;;
           esac
@@ -611,6 +618,7 @@ jobs:
             exit 1
           fi
 
+      # Without Tex on the preview, scripts/preview-do-route.mjs has already taken its bindings out of this config.
       - name: Deploy the router with the web app
         if: ${{ (needs.resolve.outputs.app == 'true' || needs.resolve.outputs.router == 'true' || steps.webapp.outputs.missing == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
