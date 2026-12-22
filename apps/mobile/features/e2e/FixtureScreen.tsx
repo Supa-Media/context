@@ -24,6 +24,7 @@ import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
 import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
 import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
+import { GmailDoneFixture } from "./GmailDoneFixture";
 import { OneSignInFixture } from "../auth/oneSignIn/OneSignInFixture";
 import { ForkFixture } from "../onboarding/ForkFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
@@ -70,7 +71,7 @@ import { VaultPanelFixture } from "./VaultPanelFixture";
  * framework's own guardrails fail the build for it.
  */
 export interface FixtureParams {
-  /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. */
+  /** `screen=bot-chat`: which state of a person's chat with a bot to draw; `BotChatFixture` lists them. `screen=gmail-done`: see `GmailDoneFixture`. */
   state?: string | string[];
   /**
    * `screen=collaboration`: which note. `screen=resume&surface=menu`: `0` draws
@@ -288,6 +289,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
 
   // The one sign-in (step 3 of the sign-in redo), for shots beside the sign-in sketch.
   if (first(params.screen) === "one-sign-in") return <OneSignInFixture step={first(params.step)} />;
+
+  // The page Google returns to after a Gmail connects; `GmailDoneFixture` lists its states.
+  if (first(params.screen) === "gmail-done") return <GmailDoneFixture state={first(params.state)} />;
 
   // The screen after the handle: the free start taken for them; `fork=asked` draws the old question.
   if (first(params.screen) === "first-run-fork") return <ForkFixture asked={first(params.fork) === "asked"} />;

@@ -14,7 +14,9 @@ import { useGoogleStart } from "../../console/google/useGoogleStart";
 import { textBackHref } from "../../texts/textsLink";
 import { GmailAddedList } from "./GmailAddedList";
 import { GMAIL_SERVICES, newGmail, readGmailFirstBefore, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
+import { rememberFromTex } from "./fromTex";
 import { makeGmailStyles } from "./gmailStyles";
+import { useBackToMessages } from "./useBackToMessages";
 
 /** How long to wait for the binding before saying "Connected" without the address. */
 const LANDING_MS = 30_000;
@@ -29,10 +31,11 @@ const LANDING_MS = 30_000;
  * are done (Tex's `worker/gmailWatch.ts`). The binding lands a moment after
  * Google returns, so the address is read live: `primary` waits for the first
  * Gmail, `another` for one not there when the page opened.
+ *
+ * Somebody a Tex link brought here goes back to Messages by themselves
+ * (`useBackToMessages`), and no way on from here leads into Context.
  */
 export function GmailDone({ mode }: { mode: GmailFirstMode }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeGmailStyles);
   const router = useRouter();
   const home = useQuery(api.functions.texHome.mine, {});
   // The Gmails kept from before leaving for Google (`rememberGmailFirst`), read once, before the callback forgets them;
@@ -63,23 +66,87 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const google = useGoogleStart(home?.workspaceId ?? null);
   const step = useMutation(api.functions.texHome.gmailStep);
   const adding = google.state.kind === "starting";
+  const back = useBackToMessages({ ready: settled, line, tellTex: () => step({ step: "done" }) });
   const addAnother = () => {
     if (adding) return;
     void step({ step: "adding" }).catch(() => undefined);
     rememberGmailFirst("another", gmails);
+    if (back.fromTex) rememberFromTex();
     google.start(GMAIL_SERVICES);
   };
   const done = () => {
     void step({ step: "done" }).catch(() => undefined);
-    if (backToTex !== null) void Linking.openURL(backToTex);
+    if (back.fromTex) back.open?.();
+    else if (backToTex !== null) void Linking.openURL(backToTex);
     else openConsole();
   };
+  return (
+    <GmailDoneView
+      mode={mode}
+      address={address}
+      settled={settled}
+      mainEmail={main}
+      gmails={gmails}
+      startedByText={home?.firstText === false}
+      knowsLine={backToTex !== null}
+      fromTex={back.fromTex}
+      canOpenMessages={back.open !== null}
+      adding={adding}
+      canAdd={google.redirectUri !== null}
+      failed={google.state.kind === "failed" ? google.state : null}
+      onDone={done}
+      onAddAnother={addAnother}
+    />
+  );
+}
+
+/** The page itself, apart from its live answers so the visual fixture can draw every state. */
+export function GmailDoneView({
+  mode,
+  address,
+  settled,
+  mainEmail: main,
+  gmails,
+  startedByText,
+  knowsLine,
+  fromTex,
+  canOpenMessages,
+  adding,
+  canAdd,
+  failed,
+  onDone,
+  onAddAnother,
+}: {
+  mode: GmailFirstMode;
+  /** The Gmail that was just connected, or null while (or if) it can't be named. */
+  address: string | null;
+  settled: boolean;
+  mainEmail: string | null;
+  gmails: readonly string[];
+  /** Tex set them up by text, so he is waiting to hear they're done. */
+  startedByText: boolean;
+  knowsLine: boolean;
+  fromTex: boolean;
+  canOpenMessages: boolean;
+  adding: boolean;
+  canAdd: boolean;
+  failed: { headline: string; message?: string } | null;
+  onDone: () => void;
+  onAddAnother: () => void;
+}) {
+  const colors = useColors();
+  const styles = useThemedStyles(makeGmailStyles);
   const strong = (text: string) => <Text style={styles.strong}>{text}</Text>;
 
   // Somebody Tex set up by text hears from Tex once they're done (`gmailWatch.ts`); anybody else starts the thread.
-  const next = home?.firstText === false ? "Add any other Gmail you use, like one for work or a side project." : "Text Tex to get started.";
+  // Somebody a Tex link brought is already on the way back there, so the page asks nothing more of them.
+  const start = startedByText ? "Add any other Gmail you use, like one for work or a side project." : "Text Tex to get started.";
+  const next = fromTex ? null : start;
+  // Not seen in time: the page can't say it connected, so it doesn't.
+  const stillLanding = fromTex && address === null;
   let body: React.ReactNode;
-  if (address === null) body = mode === "primary" ? next : "Tex can read it now.";
+  if (stillLanding) body = "Google is still connecting your Gmail.";
+  else if (address === null) body = mode === "primary" ? next : "Tex can read it now.";
   else if (mode === "another")
     body = main === null ? <>Tex can read {strong(address)} now.</> : <>Tex can read {strong(address)} now. Your main email is still {strong(main)}.</>;
   else if (main === address) body = <>{strong(address)} is your main email. {next}</>;
@@ -97,44 +164,51 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
           </Text>
           {settled ? (
             <>
-              <View style={styles.tick}>
-                <Icon name="check" size={20} color={colors.ok} />
-              </View>
+              {stillLanding ? null : (
+                <View style={styles.tick}>
+                  <Icon name="check" size={20} color={colors.ok} />
+                </View>
+              )}
               <Text role="heading" aria-level={1} style={styles.pitch}>
-                {mode === "primary" ? "Connected." : "Added."}
+                {stillLanding ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
               </Text>
               <Text style={styles.body} role="status">
                 {body}
               </Text>
               <GmailAddedList gmails={gmails} mainEmail={main} />
+              {fromTex && !canOpenMessages ? (
+                <Text style={styles.body}>Go back to your texts with Tex on your phone.</Text>
+              ) : null}
               <View style={styles.primaryRow}>
-                <Button
-                  label={backToTex !== null ? "I'm done, back to Tex" : "I'm done"}
-                  variant="accent"
-                  leading={backToTex !== null ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
-                  onPress={done}
-                  testID="gmail-done-finished"
-                />
+                {fromTex && !canOpenMessages ? null : (
+                  <Button
+                    label={fromTex ? "Back to Messages" : knowsLine ? "I'm done, back to Tex" : "I'm done"}
+                    variant="accent"
+                    leading={fromTex || knowsLine ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
+                    onPress={onDone}
+                    testID="gmail-done-finished"
+                  />
+                )}
                 <Button
                   label="Add another Gmail"
                   variant="decision"
-                  disabled={adding || google.redirectUri === null}
+                  disabled={adding || !canAdd}
                   leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} color={colors.text} />}
-                  onPress={addAnother}
+                  onPress={onAddAnother}
                   testID="gmail-done-another"
                 />
               </View>
-              {google.state.kind === "failed" ? (
+              {failed !== null ? (
                 <View style={styles.error}>
-                  <FormError headline={google.state.headline} next={google.state.message} />
+                  <FormError headline={failed.headline} next={failed.message} />
                 </View>
               ) : null}
-              {backToTex !== null && home?.firstText === false ? (
+              {!fromTex && knowsLine && startedByText ? (
                 <Text variant="foot" style={styles.foot}>
                   Tex waits until you're done before he texts you.
                 </Text>
               ) : null}
-              {mode === "primary" && address !== null && main === address ? (
+              {!fromTex && mode === "primary" && address !== null && main === address ? (
                 <Text variant="foot" style={styles.foot}>
                   You can change your main email in Settings › Account.
                 </Text>
