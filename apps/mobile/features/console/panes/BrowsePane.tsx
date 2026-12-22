@@ -434,8 +434,12 @@ export function BrowsePane({
 
   // The loading state sits on the note's own colour, with a row or without one yet
   // (Dev, 2026-12-21: "the background colors for loading and the note itself are different").
-  const noteComing = selected === null && !holding && opensAsDocument(files.opening ?? pendingNote ?? "");
-  const onNoteSheet = selected?.kind === "file" || noteComing;
+  const opening = files.opening ?? pendingNote ?? "";
+  const noteComing =
+    selected === null
+      ? !holding && opensAsDocument(opening) ? opening : null
+      : selected.kind === "file" && commsRoute === null && files.opening === selected.path && files.editor.path !== selected.path ? selected.path : null;
+  const onNoteSheet = selected?.kind === "file" || noteComing !== null;
 
   return (
     <NoteIntentContext.Provider value={files.prefetch}>

@@ -193,6 +193,15 @@ describe("the loading state wears the note's own colour", () => {
     });
   }
 
+  test("on a phone it clears the top bar, whether or not the note's row is known", () => {
+    for (const path of [NOTE, UNLISTED]) {
+      const container = mount({ selectedPath: path, opening: path }, 390);
+      const loading = container.querySelector('[data-testid="note-loading"]');
+      // The phone's page scroller pays for the bar in its content padding; outside it the bars sat under "‹ Notes".
+      expect(loading?.closest('[data-testid="browse-scroll"]')).not.toBeNull();
+    }
+  });
+
   test("and so does the plain copy the page shows before the app", () => {
     const reader = readFileSync(join(__dirname, "../public/note-reader.js"), "utf8");
     expect(reader).toContain(`"background:${lightColors.noteSheet};`);

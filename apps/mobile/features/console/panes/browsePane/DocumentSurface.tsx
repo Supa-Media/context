@@ -29,7 +29,7 @@ export function DocumentSurface({
   fill = false,
   onSwipeHome,
   topPage = "",
-  noteComing = false,
+  noteComing = null,
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -49,8 +49,11 @@ export function DocumentSurface({
   onSwipeHome?: () => void;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
   topPage?: string;
-  /** A note is on its way and has no row yet: the page wears the note's colour, so nothing changes when it lands. */
-  noteComing?: boolean;
+  /**
+   * The note on its way, with a row or without one yet. The page wears the note's colour and, on a phone, clears the
+   * top bar for the loading bars, which bring no scroller of their own; the slide counts it as the note's page already.
+   */
+  noteComing?: string | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   /**
@@ -98,7 +101,7 @@ export function DocumentSurface({
    */
   const documentOwnsScroller = selected !== null && (commsRoute === null ? selected.kind === "file" : commsRoute.kind === "channel-day");
 
-  const pageKey = selected?.path ?? topPage;
+  const pageKey = selected?.path ?? noteComing ?? topPage;
   const restoredOffset = usePageScroll(pageKey);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
@@ -151,7 +154,7 @@ export function DocumentSurface({
         */
         <EdgeSwipeHome onHome={onSwipeHome}>
           <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
-            {selected !== null && selected.kind === "file" ? (
+            {selected !== null && selected.kind === "file" && noteComing === null ? (
               openDocument
             ) : (
               /*
@@ -160,7 +163,7 @@ export function DocumentSurface({
               together on the content, the whole inset scrolled away with the
               listing and the folder's rows rode up under the clock.
             */
-              <ScreenViewport padding={padding} style={noteComing ? styles.noteRegion : styles.statusBand}>
+              <ScreenViewport padding={padding} style={noteComing !== null ? styles.noteRegion : styles.statusBand}>
                 <ScrollView
                   /*
                     One scroller per page. It was one for every page, so a
@@ -172,7 +175,7 @@ export function DocumentSurface({
                   contentOffset={startAt}
                   onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={64}
-                  style={noteComing ? [styles.scroll, styles.noteRegion] : styles.scroll}
+                  style={noteComing !== null ? [styles.scroll, styles.noteRegion] : styles.scroll}
                   contentContainerStyle={{
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,
