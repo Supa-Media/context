@@ -24,7 +24,6 @@ import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
 import { NO_DRAFT, type Draft } from "./parts/Composer";
-import { PagePane } from "./parts/PagePane";
 import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import type { MailPorts } from "./ports";

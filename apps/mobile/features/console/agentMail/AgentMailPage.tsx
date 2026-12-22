@@ -25,11 +25,12 @@ export type AgentMailPageProps = {
 };
 
 /**
- * Nothing of the page is read until someone with the flag opens it: a chunk of its own where the build splits
- * (`../../app/lazyView.tsx`), else a module of the one entry first run then.
+ * Nothing of the page runs until someone with the flag opens it. Where the build splits, it loads with the note and
+ * folder views it shares an editor with (`../files/workspaceViews.ts`): a chunk of its own would move everything the
+ * two share into the first load.
  */
 export const AgentMailPage: ComponentType<AgentMailPageProps> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("./live/LiveAgentMail").then((m) => m.LiveAgentMail))
+    ? lazyView(() => import("../files/workspaceViews").then((m) => m.LiveAgentMail))
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       lazyView(async () => (require("./live/LiveAgentMail") as typeof import("./live/LiveAgentMail")).LiveAgentMail);

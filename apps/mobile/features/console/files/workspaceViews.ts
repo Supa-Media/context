@@ -1,6 +1,7 @@
 /**
  * The views that open a folder or a note, as one chunk: the folder page, the
- * data folder's pages, the note editor and the conflict view.
+ * data folder's pages, the note editor and the conflict view, and Agent Mail,
+ * which opens pages and bots' files in the same editor (`AgentMailPage`).
  *
  * With `EXPO_PUBLIC_CODE_SPLIT` on, each is lazy-loaded from this one module
  * (`FolderPageEntry`, `DataFolderPageEntry`, `NoteEditor`,
@@ -15,3 +16,4 @@ export { FolderPage } from "./folderPage/FolderPage";
 export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";
+export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Button } from "../../../design/components/Button";
 import { PressRow } from "../../../design/components/PressRow";
 import { StatusWords } from "../../../design/components/StatusWords";
@@ -11,6 +12,7 @@ import { pointerType, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { BotLimit } from "../../files/folderPage/areas/BotSpend";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
+import { baseName } from "../../files/paths";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 import { Bar, Key, Working } from "./Bits";
@@ -151,7 +153,7 @@ function Bot({ bot, file, onFile }: { bot: BotView; file: string | null; onFile:
             ) : (
               <PressRow key={row.label} accessibilityLabel={`${group.of}, ${row.label}`} selected={file === row.path} onPress={() => onFile({ who: group.of, label: row.label, path: row.path! })} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} selectedStyle={styles.on} testID={`agent-mail-file-${group.what === "the bot" ? "bot" : "seat"}-${row.label === "Memory" ? "memory" : "agent"}`}>
                 <Text style={[styles.muted, words]}>{row.label}</Text>
-                <Text numberOfLines={1} style={[styles.ink, styles.value, words]}>{row.path.split("/").pop()}</Text>
+                <Text numberOfLines={1} style={[styles.ink, styles.value, words]}>{isolateForDisplay(baseName(row.path))}</Text>
               </PressRow>
             ),
           )}
