@@ -8,6 +8,11 @@ name: Preview
 # packages/sandbox/src/guards.mjs refuse to deploy a preview that holds a line or a
 # mail key, and they run before the first deploy.
 #
+# Tex is on a preview only when the pull request asks for it with a `Tex ref:`
+# line (`Tex ref: main` for Tex's main). Without one, nothing here starts or
+# waits for Supa-Media/tex, so Tex's CI cannot hold up a Context preview (Dev,
+# 2026-12-21, after Tex's daily CI cap left every Context preview pending).
+#
 # Two halves (P-24, 2026-11-30; docs/decisions/testing/preview-environments.md).
 # preview-build.yml builds the branch with no secret into the `preview-build`
 # artifact. This starts when that build succeeds (`workflow_run`), so GitHub
@@ -422,6 +427,7 @@ jobs:
 
       # The gateway first: the texting assistant binds it, so it must exist.
       # Keep staging services out of the preview bindings.
+      # A preview without Tex stays on that first form, unless an earlier deploy of it made one.
       # The gateway and the texting assistant bind each other, and Cloudflare
       # refuses a binding to a Worker, or to a Durable Object class in one, that
       # does not exist. So on a preview whose texting assistant does not exist
@@ -457,6 +463,10 @@ jobs:
             # which Cloudflare refuses. Tex's main is rebuilt next, without it, and
             # the gateway deploys again after; a failure of its own fails there.
             if [ "$code" != "200" ]; then exit 1; fi
+            if [ "$PREVIEW_TEX" != "yes" ]; then
+              echo "::error::The gateway did not deploy beside the texting assistant an earlier deploy of this preview made. If the refusal above names context-agent-pr$PR, add a 'Tex ref: main' line to the pull request's description and push, so it is rebuilt."
+              exit 1
+            fi
             echo "::warning::The gateway did not deploy while this preview's texting assistant exists; it deploys again once the texting assistant is rebuilt from Tex's main."
             echo "GATEWAY_REDEPLOY=true" >> "$GITHUB_ENV"
           else
@@ -485,7 +495,7 @@ jobs:
       # The deploy order (docs/deploy-order.md): Tex's preview deploy reads this
       # gateway's /health for the tex-contract version it serves, so the gateway
       # answers first, on this commit when it just deployed.
-      - name: Wait for the gateway before Tex deploys
+      - name: Wait for the gateway
         if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         run: |
           set -euo pipefail
@@ -506,7 +516,7 @@ jobs:
       # until it ends, so a failed Tex deploy fails this preview. The control
       # plane origin is masked here, and tex's run masks its input the same way.
       - name: Deploy the texting assistant from Tex's repository
-        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ env.PREVIEW_TEX == 'yes' && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.TEX_DISPATCH_TOKEN }}
           # Reads this pull request's description for its `Tex ref:` line (scripts/tex-preview-ref.mjs).
@@ -554,13 +564,13 @@ jobs:
       # The gateway's TEXTING binding and the router after it need the texting
       # assistant answering, not just deployed (docs/deploy-order.md).
       - name: Wait for the texting assistant
-        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ env.PREVIEW_TEX == 'yes' && env.PREVIEW_PR_CLOSED != 'true' }}
         run: node scripts/wait-health.mjs "$PREVIEW_AGENT_ORIGIN/health" --name "the preview texting assistant"
 
       # The full gateway, its TEXTING binding included, now that the texting
       # assistant exists. Its secrets carry over to the new version.
       - name: Deploy the gateway again with its texting binding
-        if: ${{ ((needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.GATEWAY_REDEPLOY == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ ((needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes') && env.GATEWAY_REDEPLOY == 'true' && env.PREVIEW_TEX == 'yes') && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -665,7 +675,7 @@ jobs:
       # Tex's repository deploys it, and this repository still checks it: the
       # secret list is read by name, so no config of Tex's is needed here.
       - name: Check the texting assistant holds no line, mail or payment key
-        if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
+        if: ${{ env.PREVIEW_TEX == 'yes' && env.PREVIEW_PR_CLOSED != 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -694,15 +704,15 @@ jobs:
         if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         run: echo "T_WORKERS=$(date +%s)" >> "$GITHUB_ENV"
 
-      # Live means the gateway answers as the gateway does and the texting
-      # assistant reports no line. Ten attempts, for the deploy to reach the edge.
-      - name: Wait until the gateway and the texting assistant are live
+      # Live means the gateway answers as the gateway does and, on a preview with
+      # Tex, the texting assistant reports no line. Ten attempts, for the deploy to reach the edge.
+      - name: Wait until the preview is live
         if: ${{ env.PREVIEW_PR_CLOSED != 'true' }}
         run: |
           set -euo pipefail
           for attempt in $(seq 1 10); do
             if node scripts/health-check-gateway.mjs --origin "$PREVIEW_MCP_ORIGIN" \
-              && node packages/sandbox/src/guards.mjs agent-health "$PREVIEW_AGENT_ORIGIN"; then
+              && { [ "$PREVIEW_TEX" != "yes" ] || node packages/sandbox/src/guards.mjs agent-health "$PREVIEW_AGENT_ORIGIN"; }; then
               echo "T_LIVE=$(date +%s)" >> "$GITHUB_ENV"
               echo "The preview is live."
               exit 0
@@ -733,7 +743,7 @@ jobs:
       # The label `refresh-tex-setup` on the pull request copies it again on every deploy, so a pin that already has a
       # setup takes production's current words (a changed note is rewritten, an unchanged one left).
       - name: Give the preview's pin Tex's setup
-        if: ${{ env.PREVIEW_PR_CLOSED != 'true' && (env.PREVIEW_SETUP_MISSING == '1' || needs.resolve.outputs.refresh_setup == 'true') }}
+        if: ${{ env.PREVIEW_TEX == 'yes' && env.PREVIEW_PR_CLOSED != 'true' && (env.PREVIEW_SETUP_MISSING == '1' || needs.resolve.outputs.refresh_setup == 'true') }}
         continue-on-error: true
         timeout-minutes: 30
         env:
@@ -803,8 +813,6 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           DEPLOYED_MCP: ${{ needs.resolve.outputs.mcp == 'true' || env.PREVIEW_FORCE_GATEWAY == 'yes' }}
-          # Tex's repository deploys it on every preview run, from its own main.
-          DEPLOYED_AGENT: "true"
           DEPLOYED_ROUTER: ${{ needs.resolve.outputs.router }}
           DEPLOYED_APP: ${{ needs.resolve.outputs.app }}
           ROUTER_WAS_MISSING: ${{ steps.webapp.outputs.missing }}
@@ -826,7 +834,11 @@ jobs:
             printf '%s\n' '| Piece | Name | Redeployed for this commit |' '| --- | --- | --- |'
             printf '| Convex | preview deployment `pr%s` | yes |\n' "$PR"
             printf '| Gateway | `context-mcp-pr%s` | %s |\n' "$PR" "$(word "$DEPLOYED_MCP")"
-            printf '| Texting assistant | `context-agent-pr%s` | %s |\n' "$PR" "$(word "$DEPLOYED_AGENT")"
+            if [ "${PREVIEW_TEX:-}" = "yes" ]; then
+              printf '| Texting assistant | `context-agent-pr%s` | yes |\n' "$PR"
+            else
+              printf '%s\n' '| Texting assistant | not deployed: add a line `Tex ref: main` to the description and push to add Tex | no |'
+            fi
             router_changed=no
             if [ "$DEPLOYED_ROUTER" = "true" ] || [ "$DEPLOYED_APP" = "true" ] || [ "$ROUTER_WAS_MISSING" = "true" ]; then router_changed=yes; fi
             printf '| Router and web app | `context-router-pr%s` | %s |\n\n' "$PR" "$router_changed"

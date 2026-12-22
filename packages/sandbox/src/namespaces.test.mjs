@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { NAMESPACE_LIMIT, PREVIEW_NAMESPACES, RESERVED_NAMESPACES, headroomFor, headroomLines, listNamespaces, summarize } from "./namespaces.mjs";
+import { NAMESPACE_LIMIT, PREVIEW_NAMESPACES, TEX_NAMESPACES, RESERVED_NAMESPACES, headroomFor, headroomLines, listNamespaces, summarize } from "./namespaces.mjs";
 
 const ns = (script, count = 1) => Array.from({ length: count }, (_, i) => ({ script, class: `C${i}` }));
 
@@ -58,4 +58,11 @@ test("verified sharing leaves six gateway classes and emulators in the account-w
   const summary = { free: 36, byPullRequest: new Map() };
   assert.deepEqual(headroomFor(summary, 801, { shared: true }), { ok: true, needed: 13, existing: 0 });
   assert.equal(headroomFor(summary, 801).ok, false);
+});
+
+test("a preview without Tex needs room only for its own classes", () => {
+  const fits = NAMESPACE_LIMIT - RESERVED_NAMESPACES - (PREVIEW_NAMESPACES - TEX_NAMESPACES);
+  const summary = summarize(ns("context-mcp", fits));
+  assert.deepEqual(headroomFor(summary, 5, { tex: false }), { ok: true, needed: PREVIEW_NAMESPACES - TEX_NAMESPACES, existing: 0 });
+  assert.equal(headroomFor(summary, 5).ok, false);
 });

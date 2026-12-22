@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { previewNamespacePlan } from "./preview-do-route.mjs";
+import { gatewayNeedsTex, previewNamespacePlan } from "./preview-do-route.mjs";
 
 const head = "a".repeat(40);
 const repository = "Supa-Media/context";
@@ -73,4 +73,13 @@ test("only scoped credentials reach a preview and old gateway secrets are scrubb
   const prepare = workflow.indexOf("node packages/sandbox/src/gateway-credentials.mjs");
   assert.ok(prepare > 0 && prepare < workflow.indexOf("pnpm --dir apps/mcp exec wrangler deploy"));
   assert.ok(workflow.includes("env.PREVIEW_FORCE_GATEWAY == 'yes'"));
+});
+
+test("adding Tex to a preview that went up without it redeploys the gateway", () => {
+  const alone = { bindings: [{ name: "PRESENCE", type: "durable_object_namespace" }] };
+  const joined = { bindings: [...alone.bindings, { name: "TEXTING", type: "service" }] };
+  assert.equal(gatewayNeedsTex({ body: "Tex ref: main", existing: alone }), true);
+  assert.equal(gatewayNeedsTex({ body: "Tex ref: main", existing: joined }), false);
+  assert.equal(gatewayNeedsTex({ body: "Follows: none", existing: alone }), false);
+  assert.equal(gatewayNeedsTex({ body: "Tex ref: main", existing: null }), false);
 });

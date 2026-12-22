@@ -1,4 +1,4 @@
-import { texRef } from "./tex-preview-ref.mjs";
+import { texRef, wantsTex } from "./tex-preview-ref.mjs";
 import { pathToFileURL } from "node:url";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -64,6 +64,14 @@ export function useScopedAuth({ existing }) {
   return true;
 }
 
+/**
+ * Whether the gateway must go up for Tex's sake: the pull request asks for Tex and the gateway that is up was
+ * deployed without its bindings to it, so a push that changes no gateway code would leave the two unconnected.
+ */
+export function gatewayNeedsTex({ body, existing }) {
+  return wantsTex(body) && existing !== null && !existing.bindings.some(b => b.name === "TEXTING");
+}
+
 async function settings(name, env) {
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CLOUDFLARE_ACCOUNT_ID +
     "/workers/scripts/" + name + "/settings", {
@@ -85,6 +93,8 @@ async function main(env) {
   const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
   if (repository !== REPO || String(pull.number) !== pr ||
       previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
+  // With no `Tex ref:` line the preview is Context alone: nothing is started in Supa-Media/tex or waited for.
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_TEX=" + (wantsTex(pull.body) ? "yes" : "no") + "\n");
   appendFileSync(env.GITHUB_ENV, "PLANNED_TEX_REF=" + texRef(pull.body) + "\n");
   const existing = await settings("context-mcp-pr" + pr, env);
   const emulator = await settings("context-emulators-pr" + pr, env);
@@ -121,7 +131,7 @@ async function main(env) {
   appendFileSync(env.GITHUB_ENV, "PREVIEW_SCOPED_AUTH=yes\n");
   // A transition must upload the new bindings even for an otherwise UI-only build.
   const converting = route.provision && existing.bindings.some(b => b.name === "PREVIEW_POOL");
-  appendFileSync(env.GITHUB_ENV, "PREVIEW_FORCE_GATEWAY=" + (converting || !existing ? "yes" : "no") + "\n");
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_FORCE_GATEWAY=" + (converting || !existing || gatewayNeedsTex({ body: pull.body, existing }) ? "yes" : "no") + "\n");
   console.log("Gateway namespace mode: " + route.mode + ". " + route.reason);
 }
 

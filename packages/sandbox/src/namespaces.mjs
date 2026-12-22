@@ -6,8 +6,8 @@
  *   node packages/sandbox/src/namespaces.mjs count       print the account's count and headroom
  *
  * Cloudflare allows 500 Durable Object classes (namespaces) per account on Workers Paid, and every
- * class on every Worker is one. A full preview (gateway, texting assistant, emulators) makes about
- * 19, so the account runs out long before the number of Workers does. Reaching the cap mid-deploy
+ * class on every Worker is one. A preview with Tex (gateway, texting assistant, emulators) makes about
+ * 19 and one without it about 11, so the account runs out long before the number of Workers does. Reaching the cap mid-deploy
  * left a half-deployed preview that failed with code 10067. `check` runs before any Worker deploys:
  * a preview passes when its remaining namespace budget fits above the reserve.
  *
@@ -22,6 +22,8 @@ import { cloudflareApi, workerPullRequest } from "./cleanup.mjs";
 export const NAMESPACE_LIMIT = 500;
 /** What one full preview makes: the gateway's classes, the texting assistant's, the emulators'. */
 export const PREVIEW_NAMESPACES = 20;
+/** The texting assistant's share of those (Supa-Media/tex's preview migrations), made only when the preview has Tex. */
+export const TEX_NAMESPACES = 8;
 /** Kept free for production and staging, which add a class with a migration and must never be the one refused. */
 export const RESERVED_NAMESPACES = 20;
 /** The sweep warns when fewer than this many are free. */
@@ -49,9 +51,9 @@ export function summarize(namespaces) {
 /**
  * Whether pull request `n`'s remaining preview budget fits above the reserve.
  */
-export function headroomFor(summary, n, { recreate = false, shared = false } = {}) {
+export function headroomFor(summary, n, { recreate = false, shared = false, tex = true } = {}) {
   const existing = recreate ? 0 : (summary.byPullRequest.get(String(n)) ?? 0);
-  const needed = Math.max(0, PREVIEW_NAMESPACES - (shared ? POOL_BINDINGS.length : 0) - existing);
+  const needed = Math.max(0, PREVIEW_NAMESPACES - (shared ? POOL_BINDINGS.length : 0) - (tex ? 0 : TEX_NAMESPACES) - existing);
   return { ok: needed === 0 || summary.free - needed >= RESERVED_NAMESPACES, needed, existing };
 }
 
@@ -75,7 +77,7 @@ async function main(argv) {
     if (!/^[1-9][0-9]{0,6}$/.test(value ?? "") || argv.length > 3 || (flag && flag !== "--recreate")) {
       throw new Error("usage: namespaces.mjs check <pull request number> [--recreate]");
     }
-    const { ok, needed } = headroomFor(summary, value, { recreate: flag === "--recreate", shared: env.PREVIEW_GATEWAY_POOL === "yes" });
+    const { ok, needed } = headroomFor(summary, value, { recreate: flag === "--recreate", shared: env.PREVIEW_GATEWAY_POOL === "yes", tex: env.PREVIEW_TEX !== "no" });
     if (ok) return;
     console.error(
       `::error::No room for this preview: it needs ${needed} Durable Object namespaces and only ${summary.free} of ${NAMESPACE_LIMIT} are free ` +
