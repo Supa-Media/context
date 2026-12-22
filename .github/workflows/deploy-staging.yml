@@ -105,6 +105,8 @@ jobs:
       LINQ_API_KEY: ${{ secrets.LINQ_API_KEY }}
       # Tex's dedicated Sendblue line(s): the number the "Text Tex at" SMS names.
       TEX_LINE_NUMBERS: ${{ secrets.TEX_LINE_NUMBERS }}
+      # The number the app tells people to text. Without it "back to Messages" opens a message to nobody.
+      TEX_NUMBER: ${{ vars.TEX_NUMBER }}
       TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
       TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
       ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
