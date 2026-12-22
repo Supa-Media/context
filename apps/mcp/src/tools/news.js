@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-22",
+    text: "manage action mail_archive (owner) now moves only threads closed for a week or more, as written, into the note's archive copy; open and recently closed threads stay. It takes direct and group conversations too, 2 notes a call unless limit says more, and names how many are left.",
+  },
+  {
+    date: "2026-12-22",
     text: "project_authority request takes note (a note path you can open) and thread (a thread in it) to say what a position review is about; read returns them only to a reader who can open that note.",
   },
   {
