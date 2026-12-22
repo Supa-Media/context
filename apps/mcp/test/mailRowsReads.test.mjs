@@ -365,8 +365,12 @@ test("unread is what came after the person last looked, never their own, and not
   const id = `${w.made.notes[0].noteId}:t_000`;
   const unread = (who = PERSON) => ask(w, { ask: "chats", view: "inbox" }, { who }).chats[0].unread;
   const saw = (thread, at, who = ME) => w.sql.exec(`INSERT OR REPLACE INTO ${T.seen} (who, thread, seen_at) VALUES (?, ?, ?)`, who, thread, at);
+  const first = (who = PERSON) => ask(w, { ask: "chats", view: "inbox" }, { who }).first;
   assert.equal(unread(), false);
+  assert.equal(first(), true, "their first look, on any device");
+  assert.equal(first(ADA), false, "a bot has none");
   saw("", w.now - HOUR);
+  assert.equal(first(), false);
   assert.equal(unread(), true);
   saw(id, w.now, THEM);
   assert.equal(unread(), true, "somebody else's look is not theirs");

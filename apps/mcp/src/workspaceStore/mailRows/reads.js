@@ -4,7 +4,7 @@
  * counted (`seams.js`).
  *
  *   ws.mailrows.ask { ask, …, next? } → { served, …, people, notes, next }
- *     chats   { view: "inbox" | "team" }  → { chats }                 one row a chat, newest first
+ *     chats   { view: "inbox" | "team" }  → { chats, first }          one row a chat, newest first
  *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
  *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
@@ -75,15 +75,16 @@ function contextOf(store, fields, judge, now) {
   };
 }
 
-/** When this person last saw a thread, or null where nothing is known (then nothing is called unread). */
+/** When this person last saw a thread, or null where nothing is known (then nothing is called unread); `known` is whether they have ever marked everything read. */
 function seenBy(sql, person) {
-  if (person === null) return () => null;
+  if (person === null) return Object.assign(() => null, { known: false });
   const at = (thread) => all(sql.exec(`SELECT seen_at FROM ${T.seen} WHERE who = ? AND thread = ?`, person, thread))[0]?.seen_at ?? null;
   const everything = at(SEEN_ALL);
-  return (thread) => {
+  const seen = (thread) => {
     const one = at(thread);
     return one === null ? everything : everything === null ? one : Math.max(one, everything);
   };
+  return Object.assign(seen, { known: everything !== null });
 }
 
 function unreadOf(ctx, row) {
@@ -235,6 +236,8 @@ function readChats(ctx, { view, next }) {
       for (const note of notes) ctx.uses(note.note_id);
       return chatOf(ctx, chat, notes);
     }),
+    // Nothing is known of what this person has read: the page marks everything read once, so only later mail is new.
+    first: ctx.reader.person !== null && !ctx.seen.known,
     next: more ? nextOf(last.at, last.id) : null,
   };
 }
