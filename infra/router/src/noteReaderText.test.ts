@@ -23,44 +23,50 @@ const text = ((): TextApi => {
   return module.exports;
 })();
 
-const line = (html: string) => `<div class="nr-l">${html}</div>`;
+const line = (html: string, ...names: string[]) => `<div class="${["l", ...names].map((name) => `nr-${name}`).join(" ")}">${html}</div>`;
 const html = (md: string) => text.textHtml(md);
 
 describe("one block for each line", () => {
-  it("keeps every source line and every blank one", () => {
-    expect(html("One\nTwo\n\nThree")).toBe(line("One") + line("Two") + line("") + line("Three"));
+  it("keeps every source line, and draws a blank one at the height of the gap it stands for", () => {
+    expect(html("One\nTwo\n\nThree")).toBe(line("One") + line("Two") + line("", "gap-16") + line("Three"));
+    expect(html("One\n\n\nTwo")).toBe(line("One") + line("", "gap-16") + line("") + line("Two"));
   });
 
   it("draws headings, code and rules as single lines", () => {
     expect(html("## Two ##")).toBe(line('<span class="nr-h2">Two</span>'));
-    expect(html("---")).toBe(line('<span class="nr-rule">---</span>'));
-    const code = line('<span class="nr-code">&lt;b&gt;x&lt;/b&gt;</span>') + line("");
-    // The editor hides the fences, but keeps the first one's line when it names a language.
-    expect(html("```\n<b>x</b>\n\n```")).toBe(code);
-    expect(html("```js\n<b>x</b>\n\n```")).toBe(line('<span class="nr-code">js</span>') + code);
+    expect(html("---")).toBe(line("", "hr"));
+    // The fences are the box's padding, and the first names the language.
+    const code = line('<span class="nr-code">&lt;b&gt;x&lt;/b&gt;</span>', "fence") + line("", "fence") + line("", "fence", "head", "end");
+    expect(html("```\n<b>x</b>\n\n```")).toBe(line("", "fence", "head") + code);
+    expect(html("```js\n<b>x</b>\n\n```")).toBe(line("<span>js</span>", "fence", "head") + code);
   });
 
-  it("hangs a list item from its marker, by the characters the editor counts", () => {
-    const columns = (md: string) => [...html(md).matchAll(/data-columns="(\d+)"/g)].map((match) => Number(match[1]));
-    expect(columns("- one\n  - nested\n1. first\n12. twelfth\n- [ ] task")).toEqual([2, 4, 3, 4, 4]);
-    expect(columns("- one\ncarried on\n\nafter")).toEqual([2, 2]);
+  it("hangs a list item from its marker, in the editor's own steps", () => {
+    const hang = (md: string) => [...html(md).matchAll(/data-hang="([^"]+)"/g)].map((match) => match[1]);
+    expect(hang("- one\n  - nested\n- [ ] task\n\n1. first\n12. twelfth")).toEqual(["24 24px", "48 24px", "28 28px", "24 24px", "32 32px"]);
+    expect(hang("- one\ncarried on\n\nafter")).toEqual(["24 24px", "24 0em"]);
+    expect(html("- one\n  - nested").match(/[\u2022\u25e6]/g)).toEqual(["\u2022", "\u25e6"]);
+  });
+
+  it("raises a footnote's number, in the sentence and on the line that answers it", () => {
+    expect(html("Said[^1]\n\n[^1]: By Sam")).toBe(line('Said<span class="nr-foot">1</span>') + line("", "gap-16") + line('<span class="nr-foot">1</span> By Sam', "answer"));
   });
 
   it("writes no style attribute, which the page's policy refuses", () => {
     expect(html("- one\n> [!note] A\n> b\n\n|a|b|\n|-|-:|\n|1|2|\n- [x] done")).not.toContain("style=");
   });
 
-  it("puts the chips' room under the title, or first when the text has none", () => {
-    expect(text.textHtml("\n# T\nA", { under: "<U>" })).toBe(line("") + line('<span class="nr-h1">T</span>') + "<U>" + line("A"));
+  it("puts the details line under the title, or first when the text has none", () => {
+    expect(text.textHtml("\n# T\nA", { under: "<U>" })).toBe(line("") + line('<span class="nr-h1">T</span>', "balance") + "<U>" + line("A"));
     // Hidden front matter takes the row's place at the top, so a note with no title has none (`propertySlot.ts`).
     expect(text.textHtml("A", { under: "<U>", hidden: true })).toBe(line("A"));
     expect(text.textHtml("# T", { under: "<U>", hidden: true })).toContain("<U>");
-    expect(text.textHtml("A\n# T", { under: "<U>" })).toBe("<U>" + line("A") + line('<span class="nr-h1">T</span>'));
+    expect(text.textHtml("A\n# T", { under: "<U>" })).toBe("<U>" + line("A") + line('<span class="nr-h1">T</span>', "balance", "space-32"));
   });
 
   it("draws a table with the handles' room only where it can be written", () => {
     const md = "| a | b |\n| - | -: |\n| 1 | x \\| y |";
-    expect(html(md)).toContain('<tr><td>1</td><td class="nr-right">x | y</td></tr>');
+    expect(html(md)).toContain('<tr><td>1</td><td class="nr-right" data-label="b">x | y</td></tr>');
     expect(html(md)).not.toContain("nr-gutter");
     expect(text.textHtml(md, { writable: true })).toContain('<td class="nr-gutter"></td><td>1</td>');
   });
@@ -72,9 +78,8 @@ describe("one block for each line", () => {
 
   it("draws a quote and a callout by the line", () => {
     expect(html("> a\n> b").match(/nr-quote/g)).toHaveLength(2);
-    expect(html("> [!warning] Mind\n> it")).toBe(
-      '<div class="nr-l nr-callout nr-first"><span class="nr-badge"><i></i>Warning<s>\u00b7</s></span><b>Mind</b></div><div class="nr-l nr-callout nr-last">it</div>',
-    );
+    expect(html("> [!warning] Mind\n> it")).toBe(line("Mind", "callout", "first") + line("it", "callout", "last"));
+    expect(html("> [!warning]")).toBe(line("Warning", "callout", "first", "last"));
   });
 });
 
@@ -95,7 +100,7 @@ describe("the words", () => {
 });
 
 describe("the front matter", () => {
-  it("is split off with the blank lines under it, and counted as the Properties row counts it", () => {
+  it("is split off with the blank lines under it, and read as the app reads it", () => {
     const parts = text.split('---\ntitle: "A: b"\nstatus: doing\n---\n\n# A');
     expect(parts.body).toBe("# A");
     expect(text.properties(parts.front)).toEqual([{ key: "title", value: "A: b" }, { key: "status", value: "doing" }]);
@@ -112,7 +117,7 @@ describe("a note cannot put anything of its own in the page", () => {
   it("escapes every piece of HTML it holds, wherever it stands", () => {
     const evil = '<img src=x onerror="alert(1)">';
     const places = [evil, `# ${evil}`, `- ${evil}`, `- [ ] ${evil}`, `> ${evil}`, `> [!note] ${evil}`, `> [!note]\n> ${evil}`, `|${evil}|b|\n|-|-|\n|${evil}|${evil}|`,
-      "```\n" + evil + "\n```", "`" + evil + "`", `**${evil}**`, `[${evil}](https://example.test)`, `[[${evil}]]`, `[[a|${evil}]]`, `![[${evil}]]x`, `==${evil}==`, `<u>${evil}</u>`, `\\<img src=x onerror="alert(1)">`];
+      "```\n" + evil + "\n```", "```" + evil + "\nx\n```", `[^1]: ${evil}`, `|a|"${evil}"|\n|-|-|\n|1|2|`, "`" + evil + "`", `**${evil}**`, `[${evil}](https://example.test)`, `[[${evil}]]`, `[[a|${evil}]]`, `![[${evil}]]x`, `==${evil}==`, `<u>${evil}</u>`, `\\<img src=x onerror="alert(1)">`];
     for (const place of places) {
       const out = html(place);
       expect(out, place).not.toMatch(/<img|<script/);

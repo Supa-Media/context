@@ -2,8 +2,9 @@
   The note reader's text: a note's Markdown drawn as the app's editor draws it, line for line.
 
   The editor (`features/console/files/livePreview.ts`) is CodeMirror over the note's own source, so every line of the
-  file is one block, a blank line keeps its height, and a list item hangs from its own marker. This draws the same
-  blocks at the same sizes, so when the editor takes over, no line moves. Its look is `note-reader-page.js`.
+  file is one block. What stands between two blocks is decided by what they are (`livePreview/rhythm.ts`): the blank
+  line is drawn as tall as the gap should be, and a list item hangs from its own marker. This draws the same blocks at
+  the same sizes, so when the editor takes over, no line moves. Its look is `note-reader-page.js`.
 
   Every piece of the note is escaped; no HTML in a note reaches the page.
 
@@ -69,6 +70,7 @@
     text = text.replace(/(!?)\[\[([^[\]|]+)(?:\|([^[\]]*))?\]\]/g, function (whole, embed, target, alias) {
       return hold(embed ? escapeHtml(whole) : span("wiki", escapeHtml(wikiName(target, alias))));
     });
+    text = text.replace(/\[\^([^\]\s]+)\]/g, function (_, mark) { return hold(span("foot", escapeHtml(mark))); });
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (_, label, href) { return link(label, href); });
     text = text.replace(/https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?'"]/g, function (url) { return url.indexOf("\u0000") === -1 ? link(url, url) : url; });
     text = text.replace(/(^|\s)#([A-Za-z][\w/-]*)/g, function (_, before, tag) { return before + hold(span("tag", "#" + escapeHtml(tag))); });
@@ -103,24 +105,58 @@
     }, []);
   }
 
+  /** A top-level property as its values, a block list and an inline one included (`apps/mcp/src/lists/properties.js`). */
+  function values(front, key) {
+    function plain(raw) {
+      var value = raw.trim().replace(/\s+#.*$/, "");
+      return /^(["']).*\1$/.test(value) && value.length > 1 ? value.slice(1, -1) : value;
+    }
+    var found = [];
+    var open = false;
+    front.forEach(function (line) {
+      var item = /^\s*-\s+(.*)$/.exec(line);
+      if (item && open) { found.push(plain(item[1])); return; }
+      if (/^\s/.test(line) || line.trim() === "" || line.charAt(0) === "#") return;
+      var keyed = /^([^:#\s][^:]*?)\s*:(?:\s+(.*))?$/.exec(line);
+      open = false;
+      if (!keyed || keyed[1] !== key) return;
+      var raw = (keyed[2] || "").trim();
+      open = raw === "";
+      found = open ? [] : /^\[.*\]$/.test(raw) ? raw.slice(1, -1).split(",").map(plain) : [plain(raw)];
+    });
+    return found.filter(function (value) { return value !== ""; });
+  }
+
   var FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w-]*)/;
   var ITEM = /^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/;
   var TASK = /^\[([ xX])\](?:\s+|$)(.*)$/;
   var IMAGES = /^\s*(?:!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)\s*)+\s*$/;
+  var RULE = /^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
+  /** What starts a block of its own right under a list item, instead of carrying its words on. */
+  var STARTS = /^\s{0,3}(?:#{1,6}\s|`{3}|~{3}|>|(?:-\s*){3,}$|(?:\*\s*){3,}$|(?:_\s*){3,}$)/;
   /** Fences the app draws as something else, whose size is not known here: their room is held, never their source. */
   var DRAWN = /^(html-preview|mermaid|form|list|csv|cast|join)$/;
 
-  function block(name, html) {
-    return '<div class="nr-l' + (name ? " nr-" + name : "") + '">' + html + "</div>";
+  /** One line of the page. `hang` is where a list item's words start, and how much of that its marker takes. */
+  function line(html, name, hang) {
+    return { html: html, name: name || "", hang: hang || null, item: false, blank: false, whole: false };
   }
 
-  /** A line that hangs `columns` characters from its marker; `note-reader-page.js` sets the indent. */
-  function hanging(columns, html) {
-    return '<div class="nr-l" data-columns="' + columns + '">' + html + "</div>";
+  /** Something that is not a line: a table, and what stands for a picture or a drawing. */
+  function whole(html) {
+    var out = line(html);
+    out.whole = true;
+    return out;
   }
 
-  function cells(line) {
-    return line.trim().replace(/\\\|/g, "\u0000").replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (cell) {
+  function lineHtml(each) {
+    if (each.whole) return each.html;
+    var names = ("nr-l " + each.name).trim().split(/\s+/).map(function (name, i) { return i === 0 ? name : "nr-" + name; });
+    return '<div class="' + names.join(" ") + '"' + (each.hang ? ' data-hang="' + each.hang.join(" ") + '"' : "") + ">" + each.html + "</div>";
+  }
+
+  function cells(row) {
+    return row.trim().replace(/\\\|/g, "\u0000").replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (cell) {
       return cell.trim().replace(/\u0000/g, "|");
     });
   }
@@ -129,22 +165,32 @@
     return lines[at].indexOf("|") !== -1 && at + 1 < lines.length && lines[at + 1].indexOf("|") !== -1 && /^[\s|:-]*-[\s|:-]*$/.test(lines[at + 1]);
   }
 
-  /** A pipe table as the editor's grid, with the handles' room held where the note can be written. */
+  /**
+   * A pipe table as the editor's grid (`livePreview/tableWidget.ts`), with the handles' room held where the note can
+   * be written. A cell carries its column's name, which a phone draws beside it.
+   */
   function table(rows, writable) {
     var header = cells(rows[0]);
     var align = cells(rows[1]).map(function (rule) {
       return /:$/.test(rule) ? (/^:/.test(rule) ? "center" : "right") : "";
     });
-    function row(tag, values) {
-      return "<tr>" + (writable ? "<" + tag + ' class="nr-gutter"></' + tag + ">" : "") + header.map(function (_, i) {
-        return "<" + tag + (align[i] ? ' class="nr-' + align[i] + '"' : "") + ">" + inline(values[i] || "") + "</" + tag + ">";
+    var body = rows.slice(2).map(cells);
+    var words = function (cell) { return String(cell || "").replace(/[*_`~=[\]]/g, "").trim(); };
+    var isShort = [header].concat(body).every(function (row) { return row.slice(1).every(function (cell) { return words(cell).length <= 14; }); });
+    header.forEach(function (_, i) {
+      if (align[i] || i === 0 || body.length === 0) return;
+      // A column of figures sits at the right without being told (`tableCsvView.ts`).
+      var filled = body.map(function (row) { return words(row[i]); }).filter(Boolean);
+      if (filled.length > 0 && filled.every(function (cell) { return /^[-+]?[$€£]?[\d,]*\.?\d+%?$/.test(cell); })) align[i] = "right";
+    });
+    function row(tag, each) {
+      return "<tr>" + (writable ? "<" + tag + ' class="nr-gutter"></' + tag + ">" : "") + header.map(function (name, i) {
+        return "<" + tag + (align[i] ? ' class="nr-' + align[i] + '"' : "") + (tag === "td" && i > 0 ? ' data-label="' + escapeHtml(words(name)) + '"' : "") + ">" + inline(each[i] || "") + "</" + tag + ">";
       }).join("") + "</tr>";
     }
-    var body = rows.slice(2);
-    return '<div class="nr-grid' + (writable ? " nr-live" : "") + '"><div class="nr-gridframe"><table>' +
-      (writable ? '<tr class="nr-strip"><th colspan="' + (header.length + 1) + '"></th></tr>' : "") +
-      row("th", header) + body.map(function (line) { return row("td", cells(line)); }).join("") +
-      '</table></div><div class="nr-gridcap"></div></div>';
+    return '<div class="nr-grid' + (writable ? " nr-live" : "") + (isShort ? " nr-short" : "") + '"><table><thead>' +
+      (writable ? '<tr class="nr-strip"><th colspan="' + (header.length + 1) + '"></th></tr>' : "") + row("th", header) + "</thead><tbody>" +
+      body.map(function (each) { return row("td", each); }).join("") + '</tbody></table><div class="nr-gridcap"></div></div>';
   }
 
   function capital(word) {
@@ -152,91 +198,179 @@
   }
 
   function quote(lines) {
-    var words = lines.map(function (line) { return line.replace(/^\s{0,3}>\s?/, ""); });
-    var callout = /^\[!([\w-]+)\][+-]?\s*(.*)$/.exec(words[0]);
-    if (!callout) return words.map(function (line) { return block("quote", "<span>" + inline(line) + "</span>"); }).join("");
-    return words.map(function (line, i) {
-      var name = "callout" + (i === 0 ? " nr-first" : "") + (i === words.length - 1 ? " nr-last" : "");
-      if (i > 0) return block(name, inline(line));
-      return block(name, callout[2] === "" ? "<b><i></i>" + escapeHtml(capital(callout[1])) + "</b>" : span("badge", "<i></i>" + escapeHtml(capital(callout[1])) + "<s>\u00b7</s>") + "<b>" + inline(callout[2]) + "</b>");
-    }).join("");
+    var words = lines.map(function (each) { return each.replace(/^\s{0,3}>\s?/, ""); });
+    var callout = /^\[!([^\]\s]+)\][+-]?\s*(.*)$/.exec(words[0]);
+    if (!callout) return words.map(function (each) { return line("<span>" + inline(each) + "</span>", "quote"); });
+    return words.map(function (each, i) {
+      var name = "callout" + (i === 0 ? " first" : "") + (i === words.length - 1 ? " last" : "");
+      return line(i > 0 ? inline(each) : callout[2] === "" ? escapeHtml(capital(callout[1])) : inline(callout[2]), name);
+    });
+  }
+
+  /** The heights a gap may have and what asks for which: `livePreview/rhythm.ts`, rule for rule. */
+  function above(name) {
+    if (name === "H1" || name === "H2") return 32;
+    if (/^H/.test(name) || name === "Quote" || name === "Rule") return 24;
+    return name === "Table" ? 8 : 16;
+  }
+  function below(name) {
+    if (name === "H1" || name === "H2") return 16;
+    if (/^H/.test(name)) return 8;
+    if (name === "Quote" || name === "Rule") return 24;
+    return name === "Table" ? 8 : 16;
+  }
+  function gapBetween(before, after) {
+    if (after === "Table" || before === "Table") {
+      var other = before === "Table" ? above(after) : below(before);
+      return other === 16 ? 8 : other;
+    }
+    if (/^H/.test(before) && !/^H/.test(after) && above(after) === 16) return below(before);
+    return Math.max(below(before), above(after));
+  }
+
+  /** Draw the first blank line between two blocks at its gap's height, or give the second one that much air. */
+  function space(out, blocks, titled) {
+    blocks.forEach(function (block, i) {
+      if (i > 0) {
+        var before = blocks[i - 1];
+        var underTitle = titled && i === 1;
+        var gap = underTitle ? 16 : gapBetween(before.name, block.name);
+        if (block.from > before.to + 1) out[before.to + 1].name = "gap-" + gap;
+        else if (!underTitle && block.name !== "Quote") out[block.from].name += " space-" + gap;
+      }
+      if (block.name !== "Bullets" && block.name !== "Numbers") return;
+      for (var at = block.from + 1; at <= block.to; at += 1) {
+        if (out[at].item && !out[at - 1].blank) out[at].name += " space-8";
+        else if (out[at].blank && !out[at - 1].blank) out[at].name = "gap-8";
+      }
+    });
   }
 
   /**
    * The note's body as the editor's blocks. `under` is drawn right under the title when the body's first words are
-   * one, else before everything, where the editor keeps the property chips.
+   * one, else before everything, where the editor keeps the details line (`liveEditorWeb/propertySlot.ts`).
    */
   function textHtml(body, options) {
     var writable = !!(options && options.writable);
     var under = (options && options.under) || "";
     var lines = String(body).split("\n");
     var out = [];
+    var blocks = [];
+    /** The list items the next line may belong to, outermost first: where its text starts in the file and on the page. */
+    var open = [];
     var titled = false;
-    var columns = 0;
     var i = 0;
+    function add(name, drawn) {
+      blocks.push({ name: name, from: out.length, to: out.length + drawn.length - 1 });
+      Array.prototype.push.apply(out, drawn);
+      open = [];
+    }
+    /** Into the block before, which the line before is the end of. */
+    function carry(drawn) {
+      out.push(drawn);
+      blocks[blocks.length - 1].to = out.length - 1;
+    }
     while (i < lines.length) {
-      var line = lines[i];
-      if (line.trim() === "") { out.push(block("", "")); columns = 0; i += 1; continue; }
-      var heading = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line);
-      if (heading) {
-        out.push(block("", span("h" + heading[1].length, inline(heading[2]))));
-        if (heading[1].length === 1 && !titled && out.length === 1 + blanks(lines, i)) { out.push(under); titled = true; }
-        columns = 0;
+      var source = lines[i];
+      var afterBlank = out.length === 0 || out[out.length - 1].blank;
+      if (source.trim() === "") {
+        var blank = line("");
+        blank.blank = true;
+        out.push(blank);
         i += 1;
         continue;
       }
-      var fence = FENCE.exec(line);
+      var lead = /^\s*/.exec(source)[0].replace(/\t/g, "    ").length;
+      if (open.length > 0) {
+        var item = ITEM.exec(source);
+        var deep = open.filter(function (each) { return each.text <= lead; });
+        var sibling = item && deep.length === 0 && open[0].numbered === /\d/.test(item[2]);
+        if (item && (deep.length > 0 || sibling)) {
+          open = deep;
+          carry(listItem(item, open));
+          i += 1;
+          continue;
+        }
+        if (!item && (deep.length > 0 || (!afterBlank && !STARTS.test(source) && !isTable(lines, i)))) {
+          if (afterBlank) open = deep;
+          var at = open[open.length - 1].at;
+          carry(line(escapeHtml(/^\s*/.exec(source)[0]) + inline(source.trim()), "", [at, lead / 4 + "em"]));
+          i += 1;
+          continue;
+        }
+        open = [];
+      }
+      var heading = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(source);
+      if (heading) {
+        var level = heading[1].length;
+        titled = titled || (level === 1 && blocks.length === 0);
+        add("H" + level, [line(span("h" + level, inline(heading[2])), level === 1 ? "balance" : "")]);
+        i += 1;
+        continue;
+      }
+      var fence = FENCE.exec(source);
       if (fence) {
         var code = [];
         i += 1;
         while (i < lines.length && lines[i].trim().indexOf(fence[1]) !== 0) { code.push(lines[i]); i += 1; }
+        var closed = i < lines.length;
         i += 1;
-        out.push(DRAWN.test(fence[2])
-          ? block("drawn", "")
-          : (fence[2] === "" ? "" : block("", span("code", escapeHtml(fence[2])))) + code.map(function (each) { return block("", each === "" ? "" : span("code", escapeHtml(each))); }).join(""));
-        columns = 0;
+        if (DRAWN.test(fence[2])) { add("Code", [whole('<div class="nr-l nr-drawn"></div>')]); continue; }
+        add("Code", [line(fence[2] === "" ? "" : "<span>" + escapeHtml(fence[2]) + "</span>", "fence head")].concat(
+          code.map(function (each, k) { return line(each === "" ? "" : span("code", escapeHtml(each)), "fence" + (!closed && k === code.length - 1 ? " end" : "")); }),
+          closed ? [line("", "fence head end")] : []));
         continue;
       }
       if (isTable(lines, i)) {
         var rows = [];
         while (i < lines.length && lines[i].indexOf("|") !== -1) { rows.push(lines[i]); i += 1; }
-        out.push(table(rows, writable));
-        columns = 0;
+        add("Table", [whole(table(rows, writable))]);
         continue;
       }
-      if (/^\s{0,3}>/.test(line)) {
+      if (/^\s{0,3}>/.test(source)) {
         var quoted = [];
         while (i < lines.length && /^\s{0,3}>/.test(lines[i])) { quoted.push(lines[i]); i += 1; }
-        out.push(quote(quoted));
-        columns = 0;
+        add("Quote", quote(quoted));
         continue;
       }
       i += 1;
-      if (IMAGES.test(line)) { out.push(block("image", "")); columns = 0; continue; }
-      if (/^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push(block("", span("rule", escapeHtml(line)))); columns = 0; continue; }
-      var item = ITEM.exec(line);
-      if (item) {
-        var indent = item[1].replace(/\t/g, "    ");
-        var bullet = /^[-*+]$/.test(item[2]);
-        var task = TASK.exec(item[4]);
-        columns = indent.length + (task && bullet ? 4 : item[2].length + 1 + (task ? 4 : 0));
-        var box = task ? span("task" + (task[1] === " " ? "" : " nr-on"), "<i></i>") : "";
-        var words = task ? (task[1] === " " ? inline(task[2]) : span("done", inline(task[2]))) : inline(item[4]);
-        out.push(hanging(columns, indent + (bullet ? (task ? "" : span("bullet", "\u2022")) : span("mark", item[2]) + " ") + box + words));
+      if (IMAGES.test(source)) { add("Text", [whole('<div class="nr-l nr-image"></div>')]); continue; }
+      if (RULE.test(source)) { add("Rule", [line("", "hr")]); continue; }
+      var first = ITEM.exec(source);
+      if (first) {
+        add(/\d/.test(first[2]) ? "Numbers" : "Bullets", [listItem(first, [])]);
+        open = [first.opened];
         continue;
       }
-      out.push(columns > 0 ? hanging(columns, inline(line)) : block("", inline(line)));
+      var answer = /^\[\^([^\]\s]+)\]:(.*)$/.exec(source);
+      var words = answer ? line(span("foot", escapeHtml(answer[1])) + inline(answer[2]), "answer") : line(inline(source));
+      if (!afterBlank && blocks.length > 0 && blocks[blocks.length - 1].name === "Text") carry(words);
+      else add("Text", [words]);
     }
+
+    /** One item's first line, hung from its marker, and itself put on `parents` for what follows. */
+    function listItem(item, parents) {
+      var numbered = /\d/.test(item[2]);
+      var task = TASK.exec(item[4]);
+      // The markers' own widths (`livePreview/lists.ts`): 24 a level, 8 more for each digit past the first, 28 for a box.
+      var step = numbered ? 24 + Math.max(0, item[2].length - 2) * 8 : task ? 0 : 24;
+      var marker = step + (task ? 28 : 0);
+      var outer = parents.length === 0 ? 0 : parents[parents.length - 1].at;
+      var lead = item[1].replace(/\t/g, "    ").length;
+      item.opened = { text: lead + item[2].length + Math.min(item[3].length, 4), at: outer + marker, numbered: numbered };
+      if (parents === open) open.push(item.opened);
+      var words = task ? (task[1] === " " ? inline(task[2]) : span("done", inline(task[2]))) : inline(item[4]);
+      var drawn = line((numbered ? '<span class="nr-number" data-width="' + step + '">' + item[2] + " </span>" : task ? "" : span("bullet", lead > 0 ? "\u25e6" : "\u2022")) +
+        (task ? span("task" + (task[1] === " " ? "" : " nr-on"), "<i></i>") : "") + words, "", [outer + marker, marker + "px"]);
+      drawn.item = true;
+      return drawn;
+    }
+
+    space(out, blocks, titled);
     // The app's row stands under the title. With no title it opens the note, but not after hidden front matter, whose
     // block takes its place (`propertySlot.ts`).
-    return (titled || (options && options.hidden) ? "" : under) + out.join("");
-  }
-
-  /** How many of the lines before `at` are blank: all of them, when the line at `at` is the note's first words. */
-  function blanks(lines, at) {
-    var count = 0;
-    while (count < at && lines[count].trim() === "") count += 1;
-    return count;
+    var title = titled ? blocks[0].to : -1;
+    return (titled || (options && options.hidden) ? "" : under) + out.map(function (each, k) { return lineHtml(each) + (k === title ? under : ""); }).join("");
   }
 
   /** The text of the body's first `# Heading`, outside any fence, or `null` (`frontmatter.ts`, `firstHeading`). */
@@ -252,7 +386,7 @@
     return null;
   }
 
-  var api = { escapeHtml: escapeHtml, inline: inline, split: split, properties: properties, textHtml: textHtml, firstHeading: firstHeading };
+  var api = { escapeHtml: escapeHtml, inline: inline, split: split, properties: properties, values: values, textHtml: textHtml, firstHeading: firstHeading };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   else window.__noteReaderText = api;
 })();

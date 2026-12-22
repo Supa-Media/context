@@ -6,8 +6,8 @@
   working ones over the same spots a moment later, and only the phone's ‹ is a real link meanwhile. Controls that
   depend on the person's role wait until it is known (`data-role`), so nobody is shown one they do not have.
 
-  The numbers are the app's: `design/tokens/layout.ts` and `colors.ts`, `app/appFrame`, `ConsoleBottomBar.tsx`,
-  `NoteQuickBar.tsx`, `liveEditorWeb/stylesheet.ts`. `apps/mobile/__tests__/noteReaderPage.test.ts` holds them to
+  The numbers are the app's: `design/tokens/layout.ts` and `colors.ts`, `app/appFrame`, `browsePane/NoteBar.tsx`,
+  `layout/PhoneNoteBar.tsx`, `noteEditor/styles.ts`, `liveEditorWeb/stylesheet.ts`. `apps/mobile/__tests__/noteReaderPage.test.ts` holds them to
   those tokens, so a change to the app's layout fails there instead of bringing the jump back.
 
   Plain, dependency-free and not built. Its text is `note-reader-text.js`.
@@ -18,13 +18,13 @@
 
   /** The app's palette, by its token names (`design/tokens/colors.ts`). */
   var LIGHT = {
-    ground: "#FFFDF9", noteSheet: "#FBF8F1", surface2: "#F7F4ED", chrome: "#F4F1EA", chromeSurface: "#FFFDF9", well: "#EDE9E1",
+    ground: "#FFFDF9", noteSheet: "#FBF8F1", surface2: "#F7F4ED", chipFill: "rgba(26,23,20,0.05)", chrome: "#F4F1EA", chromeSurface: "#FFFDF9", well: "#EDE9E1",
     text: "#1A1714", text2: "#4A443C", muted: "#635C52", chromeMuted: "#7A7264", heroDim: "#7A7264",
     accent: "#2A45CF", noteLink: "#3B5BDB", line: "rgba(26,23,20,0.09)", lineStrong: "rgba(26,23,20,0.18)",
     markWash: "rgba(255,229,0,0.42)", tapeWash: "rgba(122,114,100,0.13)",
   };
   var DARK = {
-    ground: "#100F0E", noteSheet: "#1C1A17", surface2: "#201E1B", chrome: "#262421", chromeSurface: "#191715", well: "#0A0908",
+    ground: "#100F0E", noteSheet: "#1C1A17", surface2: "#201E1B", chipFill: "rgba(237,232,224,0.05)", chrome: "#262421", chromeSurface: "#191715", well: "#0A0908",
     text: "#EDE8E0", text2: "#C3BCB2", muted: "#A79F95", chromeMuted: "#8D857B", heroDim: "#7A736A",
     accent: "#8A9BF2", noteLink: "#657CE6", line: "rgba(237,232,224,0.07)", lineStrong: "rgba(237,232,224,0.14)",
     markWash: "rgba(255,226,64,0.26)", tapeWash: "rgba(232,220,192,0.12)",
@@ -34,8 +34,8 @@
 
   /** The app's measures, by its token names (`design/tokens/layout.ts`), in points. */
   var LAYOUT = {
-    narrowBreakpoint: 880, explorerWidth: 260, asideRail: 48, topBarHeight: 45, statusBarHeight: 26, topBarHeightCompact: 56,
-    bottomBarHeight: 66, floatingGap: 25, readingMeasureEm: 50, noteFontSize: 16, notePadX: 16, readingMargin: 25, editorPadPhone: 24,
+    narrowBreakpoint: 880, explorerWidth: 260, asideRail: 48, topBarHeight: 45, statusBarHeight: 26, noteBarHeight: 48,
+    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, readingMargin: 25, editorPadPhone: 20,
   };
 
   var FACE = {
@@ -43,6 +43,9 @@
     body: "'Instrument Sans',ui-sans-serif,system-ui,-apple-system,sans-serif",
     mono: "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace",
   };
+
+  /** The heights of the air between two blocks (`livePreview/rhythm.ts`). */
+  var GAPS = [8, 16, 24, 32];
 
   /** Whether the app draws its phone layout here (`features/app/density.ts`): a narrow page that is not on a computer. */
   function isCompact(page) {
@@ -65,82 +68,89 @@
       "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) &{" + variables(DARK, DARK_SHADOW) + "}}",
       "& *,& ::before,& ::after{box-sizing:border-box}",
       "& svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}",
-      "&:not([data-role=owner]) .nr-own,&:not([data-role=owner]):not([data-role=editor]) .nr-edit,&:not([data-role]) .nr-known{visibility:hidden}",
+      "&:not([data-role=owner]) .nr-own,&:not([data-role=owner]):not([data-role=editor]) .nr-edit{visibility:hidden}",
       "&[data-role=editor] .nr-own,&[data-role=member] .nr-own,&[data-role=member] .nr-edit,&:not([data-role=member]) .nr-member{display:none}",
 
       // The sheet and its scroller.
       "& .nr-sheet{position:absolute;inset:0;background:var(--noteSheet);overflow:hidden}",
       "& .nr-scroll{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch}",
-      "& .nr-props{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;line-height:17px}",
-      "& .nr-title{font-size:30px;color:var(--text);overflow:hidden;white-space:nowrap}",
+      "& .nr-title{color:var(--text);font-family:" + FACE.reading + ";font-weight:600;letter-spacing:-.015em;overflow:hidden;white-space:nowrap}",
 
-      // The note's text, as the editor sets it (`liveEditorWeb/stylesheet.ts`, `livePreview/styles`).
-      "& .nr-text{font:" + L.noteFontSize + "px/24px " + FACE.reading + ";color:var(--ink);tab-size:4}",
-      "& .nr-l{min-height:24px;white-space:pre-wrap;white-space:break-spaces;word-break:break-word;overflow-wrap:anywhere}",
-      "& .nr-h1,& .nr-h2,& .nr-h3,& .nr-h4,& .nr-h5,& .nr-h6{font-weight:600;line-height:1.3;color:var(--text)}",
-      "& .nr-h1{font-size:2em;letter-spacing:-0.015em}& .nr-h2{font-size:1.4375em}& .nr-h3{font-size:1.1875em}",
-      "& .nr-h4,& .nr-h5,& .nr-h6{font-size:1.05em}",
-      "& .nr-text strong{font-weight:650;color:var(--text)}& .nr-text del{opacity:.7}& .nr-text u{text-underline-offset:.15em}",
+      // The note's text, as the editor sets it (`liveEditorWeb/stylesheet.ts`, `livePreview/styles/text.ts`).
+      "& .nr-text{font-family:" + FACE.reading + ";color:var(--text);tab-size:4}",
+      "& .nr-l{min-height:var(--row);white-space:pre-wrap;white-space:break-spaces;word-break:break-word;overflow-wrap:anywhere}",
+      "& .nr-h1,& .nr-h2,& .nr-h3,& .nr-h4,& .nr-h5,& .nr-h6{font-weight:600;line-height:1.3;color:var(--text)}& .nr-balance{text-wrap:balance}",
+      "& .nr-h1{font-size:2em;line-height:1.25;letter-spacing:-0.015em}& .nr-h2{font-size:1.4375em;line-height:1.22;letter-spacing:-0.01em}",
+      "& .nr-h3{font-size:1.1875em;line-height:1.27}& .nr-h4,& .nr-h5,& .nr-h6{font-size:1.05em}",
+      // The air between blocks (`livePreview/rhythm.ts`).
+      GAPS.map(function (gap) { return "& .nr-gap-" + gap + "{min-height:" + gap + "px;line-height:" + gap + "px}& .nr-space-" + gap + "{padding-top:" + gap + "px}"; }).join(""),
+      "& .nr-text strong{font-weight:600;color:var(--text)}& .nr-text del{opacity:.7}& .nr-text u{text-underline-offset:.15em}",
       "& .nr-text mark{background:var(--markWash);color:inherit;border-radius:2px;padding:.05em 0}",
       "& .nr-text a,& .nr-wiki{color:var(--noteLink);text-decoration:none}",
-      "& .nr-text code{font-family:" + FACE.mono + ";font-size:.92em;background:var(--well);border-radius:4px;padding:.1em .32em}",
-      "& .nr-code{font-family:" + FACE.mono + ";font-size:.92em;background:var(--well)}",
+      "& .nr-text code{font-family:" + FACE.mono + ";font-size:.875em;background:var(--chipFill);border-radius:4px;padding:2px 4px}",
+      "& .nr-fence{background:var(--chipFill);padding-left:16px;padding-right:16px}& .nr-code{font-family:" + FACE.mono + ";font-size:13px}",
+      "& .nr-head{min-height:16px;line-height:16px;text-align:right;border-radius:6px 6px 0 0}& .nr-fence.nr-end{border-radius:0 0 6px 6px}",
+      "& .nr-head span{position:relative;top:5px;font-family:" + FACE.body + ";font-size:12px;color:var(--muted)}",
+      "& .nr-hr{min-height:16px;background:linear-gradient(var(--lineStrong),var(--lineStrong)) center/100% 1px no-repeat}",
+      "& .nr-foot{color:var(--noteLink);font-size:.7em;line-height:0;vertical-align:.45em}& .nr-answer{font-size:.875em;color:var(--muted)}",
       "& .nr-tag{background:var(--tapeWash);color:var(--text);border-radius:1px;padding:.05em .45em .1em;font-size:13px;font-weight:500}",
-      "& .nr-bullet,& .nr-task{display:inline-block;text-indent:0;color:var(--text2)}& .nr-bullet{width:2ch}& .nr-mark,& .nr-rule{color:var(--text2)}",
-      "& .nr-task{display:inline-flex;align-items:center;justify-content:center;width:4ch;padding-right:1ch}",
-      "& .nr-task i{width:.95em;height:.95em;border:1.5px solid var(--text2);border-radius:3px;transform:translateY(.04em)}",
-      "& .nr-on i{background:var(--text);border-color:var(--text)}& .nr-done{opacity:.5;text-decoration:line-through;text-decoration-thickness:1px}",
-      "& .nr-quote{border-left:2px solid var(--text);padding-left:16px}& .nr-quote span{opacity:.85;font-style:italic;color:var(--text)}",
-      "& .nr-callout{background:var(--surface2);border:solid var(--lineStrong);border-width:0 1px;padding:0 16px}",
-      "& .nr-first{border-top-width:1px;border-radius:10px 10px 0 0;padding-top:10px}& .nr-last{border-bottom-width:1px;border-radius:0 0 10px 10px;padding-bottom:12px}",
-      "& .nr-first.nr-last{border-radius:10px}& .nr-callout b{font-weight:600;color:var(--text)}& .nr-badge{color:var(--text2);font-size:.82em;line-height:1.5}& .nr-callout i{display:inline-block;width:15px;margin-right:6px}& .nr-badge s{margin:0 8px;text-decoration:none}",
-      "& .nr-image{height:140px;margin:10px 0;border-radius:6px;background:var(--well)}& .nr-drawn{height:200px}",
-      // The row of property chips under the title: its height, and the chips it will hold, not drawn (`propertySlot.ts`).
-      "& .nr-chips{padding:2px 0 12px;visibility:hidden;display:flex;flex-wrap:wrap;gap:8px;font:13px/18px " + FACE.body + "}& .nr-chips span{height:26px;padding:4px 6px}",
-      // A table (`livePreview/styles/tables.ts`, `csvEmbed/styles.ts`).
-      "& .nr-grid{overflow-x:auto;padding:.4em 0}& .nr-grid.nr-live{padding-top:2.1em}",
-      "& .nr-gridframe{display:inline-block;border:1px solid var(--line);border-radius:10px;max-width:100%}& .nr-live .nr-gridframe{min-width:12em}",
-      "& .nr-grid table{border-collapse:collapse;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}",
-      "& .nr-grid th,& .nr-grid td{box-sizing:content-box;height:34px;padding:0 8px;text-align:left;vertical-align:middle;border-top:1px solid var(--line)}",
-      "& .nr-grid th{font-weight:600;color:var(--text);white-space:nowrap;border-top:0;border-bottom:1px solid var(--lineStrong)}",
-      "& .nr-grid .nr-right{text-align:right}& .nr-grid .nr-center{text-align:center}& .nr-grid td:first-child,& .nr-grid .nr-gutter+td{font-weight:600}",
-      "& .nr-grid .nr-gutter{min-width:3ch;padding:0;border:0}& .nr-grid .nr-strip th{padding:0;border:0}& .nr-gridcap{height:30px}",
+      "& .nr-bullet,& .nr-task,& .nr-number{display:inline-block;text-indent:0;color:var(--muted)}& .nr-bullet{width:24px;padding-left:7px}",
+      "& .nr-number{color:var(--text2);white-space:pre;text-align:right;font-variant-numeric:tabular-nums}& .nr-task{width:28px}",
+      "& .nr-task i{position:relative;display:inline-block;width:16px;height:16px;border:1.5px solid var(--muted);border-radius:4px;vertical-align:-2.5px}",
+      "& .nr-on i::after{content:'';position:absolute;left:4px;top:.5px;width:5px;height:9px;border:solid var(--text);border-width:0 1.8px 1.8px 0;transform:rotate(42deg)}",
+      "& .nr-done{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}",
+      "& .nr-quote{border-left:2px solid var(--text);padding-left:16px}& .nr-quote span{font-style:italic;color:var(--text2)}",
+      "& .nr-callout{background:var(--chipFill);padding-left:16px;padding-right:16px}",
+      "& .nr-first{border-radius:6px 6px 0 0;padding-top:12px;min-height:32px;font:600 13px/20px " + FACE.body + ";color:var(--text)}& .nr-last{border-radius:0 0 6px 6px;padding-bottom:12px}",
+      "& .nr-first.nr-last{border-radius:6px}& .nr-callout a{color:inherit}",
+      "& .nr-image{height:140px;margin:10px 0;border-radius:6px;background:var(--chipFill)}& .nr-drawn{height:200px}",
+      // The line of details under the title (`noteEditor/chips/PropertyChips.tsx`), which keeps its height when it is empty.
+      "& .nr-details{padding:8px 0 16px;font-family:" + FACE.body + ";font-size:13px;color:var(--muted)}& .nr-details>div{display:flex;flex-wrap:wrap;align-items:center;min-height:20px;line-height:20px}",
+      "& .nr-details span{display:flex;max-width:100%;white-space:nowrap}& .nr-details span+span::before{content:'\\B7';width:20px;text-align:center}& .nr-details b{font-weight:400;color:var(--text)}",
+      // A table (`livePreview/styles/plainTable.ts`).
+      "& .nr-grid{padding:8px 0 0;overflow-x:auto}& .nr-grid table{width:100%;border-collapse:collapse;line-height:1.5;font-variant-numeric:tabular-nums}",
+      "& .nr-grid th{padding:0 16px 8px 0;font:600 12px/18px " + FACE.body + ";color:var(--muted);text-align:left;vertical-align:bottom;white-space:nowrap;border-bottom:1px solid var(--lineStrong)}",
+      "& .nr-grid td{padding:8px 16px 8px 0;text-align:left;vertical-align:top;overflow-wrap:break-word;border-bottom:1px solid var(--line)}",
+      "& .nr-grid .nr-right{text-align:right}& .nr-grid .nr-center{text-align:center}",
+      "& .nr-grid .nr-gutter,& .nr-grid .nr-strip th{padding:0;border:0}& .nr-gutter{width:20px;min-width:20px}& .nr-strip th{height:12px;line-height:12px}& .nr-gridcap{height:16px}",
 
-      // The phone.
-      "&.nr-phone{--ink:var(--text);--top:env(safe-area-inset-top,0px);--foot:max(env(safe-area-inset-bottom,0px)," + L.floatingGap + "px)}",
-      "&.nr-phone .nr-scroll{padding:calc(var(--top) + " + L.topBarHeightCompact + "px) 0 calc(var(--foot) + " + L.bottomBarHeight + "px)}",
-      "&.nr-phone .nr-text{padding:12px " + L.editorPadPhone + "px 36px}&.nr-phone .nr-h1{font-size:28px}&.nr-phone .nr-gridcap{height:25.5px}",
-      "&.nr-phone .nr-props{height:44px;margin:4px " + L.readingMargin + "px 8px}",
-      "&.nr-phone .nr-title{margin:20px " + L.readingMargin + "px 0;padding-bottom:4px;font-weight:700;line-height:36px;letter-spacing:-.5px}",
-      "& .nr-phonetop{position:absolute;left:12px;right:16px;top:calc(var(--top) + 6px);height:44px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}",
-      "& .nr-back{display:flex;align-items:center;gap:8px;color:var(--accent);text-decoration:none;font-size:17px;line-height:23px;pointer-events:auto}",
-      "& .nr-key{display:flex;width:44px;height:44px;align-items:center;justify-content:center;border-radius:999px;background:var(--chrome);box-shadow:var(--shadow)}",
-      "& .nr-more{color:var(--text2)}",
-      "& .nr-phonebar{position:absolute;left:0;right:0;bottom:0;padding:0 12px var(--foot);border-top:1px solid var(--line);background:var(--ground)}",
-      "& .nr-keys{display:flex;align-items:center;gap:8px;height:" + L.bottomBarHeight + "px}& .nr-gap{flex:1}",
-      "& .nr-capsule{display:flex;align-items:center;gap:4px;height:44px;border:1px solid var(--lineStrong);border-radius:10px}",
-      "& .nr-field{flex:1;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border:1px solid var(--lineStrong);border-radius:10px;color:var(--muted);font-size:16px}",
+      // The phone: the note runs to the bottom of the glass, under one bar on its own paper.
+      "&.nr-phone{--top:env(safe-area-inset-top,0px);--row:26px}",
+      "&.nr-phone .nr-scroll{padding:calc(var(--top) + " + L.phoneNoteBarHeight + "px) 0 env(safe-area-inset-bottom,0px)}",
+      "&.nr-phone .nr-text{font-size:17px;line-height:26px;padding:16px " + L.editorPadPhone + "px 100px}&.nr-phone .nr-h1{font-size:28px}&.nr-phone .nr-h2{font-size:22px}",
+      "&.nr-phone .nr-title{margin:12px " + L.readingMargin + "px -4px;font-size:28px;line-height:34px}",
+      "&.nr-phone .nr-details>div{min-height:22px;line-height:22px}",
+      // A row of a table is a short list there: its first cell, then every other beside its column's name.
+      "&.nr-phone .nr-grid table,&.nr-phone .nr-grid tbody{display:block}&.nr-phone .nr-grid thead,&.nr-phone .nr-grid td.nr-gutter{display:none}&.nr-phone .nr-live{padding-top:0}",
+      "&.nr-phone .nr-grid tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}&.nr-phone .nr-grid td{display:flex;padding:1px 0;border:0;text-align:left}",
+      "&.nr-phone .nr-grid td:not([data-label]){font-weight:600;padding-right:44px}",
+      "&.nr-phone .nr-grid td[data-label]::before{content:attr(data-label);flex:none;width:88px;padding-right:8px;font:400 13px/26px " + FACE.body + ";color:var(--muted)}",
+      "& .nr-phonetop{position:absolute;left:0;right:0;top:0;height:calc(var(--top) + " + L.phoneNoteBarHeight + "px);padding:var(--top) 8px 2px;display:flex;align-items:center;gap:4px;background:var(--noteSheet);color:var(--text2)}",
+      "& .nr-back{display:flex;align-items:center;min-width:0;height:44px;color:inherit;text-decoration:none;font-size:16px;line-height:22px}& .nr-back b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      "& .nr-key{flex:none;display:flex;width:28px;height:44px;align-items:center;justify-content:center}& .nr-gap{flex:1}& .nr-say{margin-right:8px;padding:0 8px;font-size:13px;line-height:20px;white-space:nowrap}",
 
       // A computer.
-      "&.nr-desk{--ink:var(--text2);background:var(--chromeSurface);--measure:max(0px,calc((100% - " + L.notePadX * 2 + "px - " + L.readingMeasureEm * L.noteFontSize + "px) / 2))}",
+      "&.nr-desk{--row:24px;background:var(--chromeSurface);--measure:max(0px,calc((100% - " + (L.notePadX * 2 + L.readingMeasureEm * L.noteFontSize) + "px) / 2))}",
       "& .nr-main{position:absolute;left:" + L.explorerWidth + "px;right:" + L.asideRail + "px;top:0;bottom:" + L.statusBarHeight + "px;background:var(--ground)}",
       "&.nr-desk .nr-sheet{top:" + (L.topBarHeight - 1) + "px;border:1px solid var(--line);border-bottom:0}",
-      "&.nr-desk .nr-scroll{top:48px}&.nr-desk .nr-column{margin:0 var(--measure);padding:16px " + L.notePadX + "px 18px}",
-      "&.nr-desk .nr-text{padding-top:18px}&.nr-desk .nr-props{height:24px;margin:4px 0 8px}",
-      "&.nr-desk .nr-title{margin-top:16px;font-family:" + FACE.reading + ";font-weight:600;line-height:39px;padding-bottom:12px}",
+      "&.nr-desk .nr-scroll{top:" + L.noteBarHeight + "px}&.nr-desk .nr-column{margin:0 var(--measure);padding:0 " + L.notePadX + "px}",
+      "&.nr-desk .nr-text{font-size:" + L.noteFontSize + "px;line-height:24px;padding:28px 0 164px}",
+      "&.nr-desk .nr-title{margin:24px 0 -4px;font-size:32px;line-height:40px}",
+      // Short values sit in narrow columns; the row handles hang in the margin, so the table lines up with the text.
+      "&.nr-desk .nr-short th:not(:first-child):not(.nr-gutter+th),&.nr-desk .nr-short td[data-label]{width:112px}&.nr-desk .nr-live{padding-top:0;margin-left:-20px}",
       "& .nr-tab{position:absolute;left:8px;top:11px;height:34px;min-width:112px;display:flex;align-items:center;padding:0 6px 0 12px;background:var(--ground);" +
         "border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;font-style:italic;font-weight:500}",
       "& .nr-tab span{flex:1;max-width:200px;margin:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-tab svg:last-child{color:var(--chromeMuted)}",
-      "& .nr-crumbs{position:absolute;left:0;right:160px;top:16px;height:24px;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;font:11px/20px " + FACE.mono + ";color:var(--muted)}",
-      "& .nr-crumbs{padding-left:calc(max(0px,(100% - " + (L.notePadX * 2 + L.readingMeasureEm * L.noteFontSize) + "px) / 2) + " + L.notePadX + "px)}",
-      "& .nr-crumbs b{font-weight:400;padding:0 3px}& .nr-crumbs i{font-style:normal;color:var(--heroDim)}& .nr-crumbs svg{color:var(--line)}& .nr-crumbs svg+b{margin-left:2px}& .nr-crumbs .nr-edit{color:var(--text)}",
-      "& .nr-tools{position:absolute;right:8px;top:9px;display:flex;gap:8px;color:var(--text2)}& .nr-tool{display:flex;align-items:center;justify-content:center;width:30px;height:30px}",
+      "& .nr-bar{position:absolute;left:0;right:0;top:-1px;height:" + L.noteBarHeight + "px;padding:0 16px 0 24px;display:flex;align-items:center;gap:8px;color:var(--text2)}",
+      "& .nr-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow:hidden;white-space:nowrap;font-size:12px;line-height:17px;color:var(--muted)}",
+      "& .nr-crumbs b{font-weight:400;padding:1px 3px}& .nr-crumbs i{font-style:normal;color:var(--chromeMuted)}& .nr-crumbs svg{color:var(--chromeMuted);opacity:.45;margin-right:4px}& .nr-crumbs svg+svg{margin-right:2px}",
+      "& .nr-share{height:28px;padding:0 10px;border:1px solid var(--lineStrong);border-radius:10px;color:var(--text);display:flex;align-items:center;font-size:12px;line-height:17px;font-weight:600}& .nr-tool{display:flex;align-items:center;justify-content:center;width:30px;height:30px}",
       "& .nr-treehead{position:absolute;left:0;top:0;width:" + L.explorerWidth + "px;height:" + L.topBarHeight + "px;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-right:8px;color:var(--text2)}",
       "& .nr-box{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--chromeMuted)}",
       "& .nr-treefoot{position:absolute;left:0;width:" + L.explorerWidth + "px;bottom:" + (L.statusBarHeight + 80) + "px;border-top:1px solid var(--line)}",
       "& .nr-rail{position:absolute;right:0;top:8px;width:" + L.asideRail + "px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--accent)}",
       "& .nr-rail span{width:36px;height:36px;display:flex;align-items:center;justify-content:center}& .nr-rail hr{width:24px;height:1px;margin:4px 0;border:0;background:var(--lineStrong)}",
-      "& .nr-status{position:absolute;left:0;right:0;bottom:0;height:" + L.statusBarHeight + "px;border-top:1px solid var(--line);background:var(--chromeSurface);color:var(--muted);font-size:12px;line-height:25px}",
+      "& .nr-status{position:absolute;left:0;right:0;bottom:0;height:" + L.statusBarHeight + "px;border-top:1px solid var(--line);background:var(--chromeSurface);color:var(--muted);font-size:12px;line-height:23px}",
       "& .nr-status svg{position:absolute;top:0;color:var(--chromeMuted)}& .nr-status span{position:absolute;right:52px}",
     ].join("\n").replace(/&(?=[^#\w]|$)/g, "#note-reader");
   }
@@ -157,10 +167,6 @@
     back: svg(20, 20, path("M11.9 5L6.9 10L11.9 15"), "", 2),
     more: svg(44, 44, '<g fill="currentColor" stroke="none"><circle cx="15.8" cy="22" r="1.5"/><circle cx="22" cy="22" r="1.5"/><circle cx="28.2" cy="22" r="1.5"/></g>'),
     share: svg(44, 44, '<g stroke-linecap="butt" stroke-linejoin="miter">' + path("M15.9 21.6V28.7Q15.9 29.8 17 29.8H27.1Q28.2 29.8 28.2 28.7V21.6M22 14.5V24.5M18.2 18.8L22 15L25.7 18.8") + "</g>"),
-    move: svg(44, 44, '<rect x="15" y="17.5" width="13.9" height="9.8" rx="1.5"/>' + path("M15.6 16.5H19")),
-    compose: svg(22, 22, path("M.5 .16L.27 .16A.13 .13 0 0 0 .14 .29L.14 .73A.13 .13 0 0 0 .27 .86L.71 .86A.13 .13 0 0 0 .84 .73L.84 .5M.42 .58L.44 .45L.76 .13A.078 .078 0 0 1 .87 .24L.55 .56Z"), "0 0 1 1", 0.0909),
-    search: svg(18, 18, '<circle cx="7.6" cy="7.6" r="4.8"/>' + path("M11.2 11.2L15 15"), "", 1.5),
-    closed: svg(13, 13, path("M5.3 3.2L8.6 6.5L5.3 9.8"), "", 1),
     plus: svg(12, 12, path("M1.8 6H10.2M6 1.8V10.2"), "", 1.5),
     dots: svg(12, 12, '<g fill="currentColor" stroke="none"><circle cx="1.4" cy="6" r="1.1"/><circle cx="6" cy="6" r="1.1"/><circle cx="10.6" cy="6" r="1.1"/></g>'),
     tree: svg(30, 30, '<rect x="8.9" y="9.7" width="12.3" height="10.5" rx="2.2"/><rect x="9.9" y="10.7" width="2.9" height="8.5" rx="1.5" fill="currentColor" stroke="none"/>', "", 1),
@@ -168,10 +174,7 @@
     close: svg(18, 20, path("M6.7 7.7L11.3 12.3M11.3 7.7L6.7 12.3"), "", 1.1),
     crumbBack: svg(24, 24, path("M14 8.7L10.7 12L14 15.3"), "", 1),
     crumbOn: svg(24, 24, path("M9.7 8.7L13 12L9.7 15.3"), "", 1),
-    read: svg(17, 17, path("M.06 .5A.486 .486 0 0 1 .94 .5A.486 .486 0 0 1 .06 .5Z") + '<circle cx=".5" cy=".5" r=".165"/>', "0 0 1 1", 0.0882),
-    bell: svg(17, 17, path("M.27 .68L.27 .46A.23 .23 0 0 1 .73 .46L.73 .68L.82 .76L.18 .76ZM.42 .84A.08 .08 0 0 0 .58 .84"), "0 0 1 1", 0.0882),
-    copy: svg(17, 17, '<rect x=".375" y=".375" width=".5" height=".5" rx=".083"/>' + path("M.208 .625L.167 .625A.042 .042 0 0 1 .125 .583L.125 .167A.042 .042 0 0 1 .167 .125L.583 .125A.042 .042 0 0 1 .625 .167L.625 .208"), "0 0 1 1", 0.0882),
-    send: svg(30, 30, '<g stroke-linecap="butt" stroke-linejoin="miter">' + path("M9.7 14.7V20.7Q9.7 21.7 10.7 21.7H19.2Q20.2 21.7 20.2 20.7V14.7M11.8 12.1L15 8.9L18.2 12.1") + '<path d="M15 8.7V17" stroke-width="1.5"/></g>', "", 1),
+    dotsTool: svg(30, 30, '<g fill="currentColor" stroke="none"><circle cx="10" cy="15" r="1.2"/><circle cx="15" cy="15" r="1.2"/><circle cx="20" cy="15" r="1.2"/></g>'),
   };
 
   /** The rail's sketched icons, top to bottom, `null` for its rule (`console/aside/railApps.ts`); Tex's figure is his own. */
@@ -209,33 +212,59 @@
     var folders = address.path.split("/").slice(0, -1).map(withoutNumber);
     var name = escapeHtml(nameOf(address.path, address.kind));
     if (compact) {
-      var folder = folders.length > 0 ? folders[folders.length - 1] : "";
       return '<div class="nr-sheet"><div class="nr-scroll"><div class="nr-note"></div></div></div>' +
-        '<div class="nr-phonetop"><a class="nr-back" href="/console/@' + escapeHtml(address.slug) + '" aria-label="Back to Notes"><span class="nr-key">' + KEY.back + '</span>Notes</a><span class="nr-more">' + KEY.more + "</span></div>" +
-        '<div class="nr-phonebar" aria-hidden="true"><div class="nr-keys"><div class="nr-capsule nr-edit"><span class="nr-own">' + KEY.share + "</span><span>" + KEY.move + "</span></div>" +
-        '<div class="nr-gap nr-edit"></div><div class="nr-field nr-member">' + KEY.search + (folder === "" ? "Search everything" : "Search in " + escapeHtml(folder.charAt(0).toUpperCase() + folder.slice(1))) + "</div>" +
-        '<span class="nr-edit nr-compose">' + KEY.compose + "</span></div></div>";
+        '<div class="nr-phonetop"><a class="nr-back" href="/console/@' + escapeHtml(address.slug) + '" aria-label="Back to Notes"><span class="nr-key">' + KEY.back + "</span><b>Notes</b></a>" +
+        '<span class="nr-gap"></span><span class="nr-say nr-member">View only</span><span class="nr-own" aria-hidden="true">' + KEY.share + '</span><span aria-hidden="true">' + KEY.more + "</span></div>";
     }
     var crumbs = folders.map(function (each) { return "<b>" + escapeHtml(each) + "</b>"; }).join("<i>/</i>");
     return '<div class="nr-treehead" aria-hidden="true"><span class="nr-box nr-edit">' + KEY.plus + '</span><span class="nr-box">' + KEY.dots + "</span>" + KEY.tree + "</div>" +
-      '<div class="nr-treefoot"></div><div class="nr-main"><div class="nr-sheet"><div class="nr-crumbs" aria-hidden="true">' + KEY.crumbBack + KEY.crumbOn + crumbs +
-      (folders.length > 0 ? '<i class="nr-edit nr-slash">/</i>' : "") + '<b class="nr-edit">' + name + "</b></div>" +
-      '<div class="nr-tools nr-known" aria-hidden="true">' + ["read", "bell", "copy"].map(function (key) { return '<span class="nr-tool">' + KEY[key] + "</span>"; }).join("") + '<span class="nr-tool nr-own">' + KEY.send + "</span></div>" +
+      '<div class="nr-treefoot"></div><div class="nr-main"><div class="nr-sheet"><div class="nr-bar" aria-hidden="true"><div class="nr-crumbs">' + KEY.crumbBack + KEY.crumbOn + crumbs + "</div>" +
+      '<span class="nr-share nr-own">Share</span><span class="nr-tool">' + KEY.dotsTool + "</span></div>" +
       '<div class="nr-scroll"><div class="nr-column nr-note"></div></div></div><div class="nr-tab" aria-hidden="true">' + KEY.file + "<span>" + name + "</span>" + KEY.close + "</div></div>" +
       '<div aria-hidden="true">' + rail() + '<div class="nr-status"><span>@' + escapeHtml(address.slug) + "</span></div></div>";
   }
 
-  var CHIP_KEYS = ["status", "owner", "priority", "due", "estimate", "tags"];
+  /** The details a note has, in the app's words and order (`noteEditor/chips/chipModel.ts`): `[key, words]` each. */
+  function details(front, now, values) {
+    var first = function (key) { return values(front, key)[0] || ""; };
+    var owners = values(front, "owner").filter(function (each, i, all) { return all.findIndex(function (other) { return other.toLowerCase() === each.toLowerCase(); }) === i; });
+    var due = /^(\d{4})-(\d{2})-(\d{2})$/.exec(first("due"));
+    var status = first("status").replace(/[-_]+/g, " ");
+    var priority = /^p([0-4])$/i.exec(first("priority"));
+    var size = /^(XS|S|M|L|XL|XXL)$/i.exec(first("estimate"));
+    var tags = values(front, "tags").join(",").split(",").map(function (tag) { return tag.trim(); }).filter(Boolean);
+    return [
+      ["owner", owners.length === 0 ? "" : owners[0] + (owners.length > 1 ? " +" + (owners.length - 1) : "")],
+      ["due", due ? dueWords(Number(due[1]), Number(due[2]) - 1, Number(due[3]), new Date(now)) : ""],
+      ["status", /^in progress$/i.test(status) ? "On track" : status.charAt(0).toUpperCase() + status.slice(1)],
+      ["priority", priority ? "P" + priority[1] : ""],
+      ["estimate", size ? "Size " + size[1].toUpperCase() : ""],
+      ["tags", tags.map(function (tag) { return "#" + tag; }).join(" ")],
+    ].filter(function (each) { return each[1] !== ""; });
+  }
 
-  /** The row the app keeps under the title for the property chips (`noteEditor/chips/PropertyChips.tsx`), empty. */
-  function chipsHtml(notePath, rows, compact, writable, escapeHtml) {
+  function dueWords(year, month, day, now) {
+    var date = new Date(year, month, day);
+    if (date.getMonth() !== month || date.getDate() !== day) return "";
+    var days = Math.round((date - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+    if (days === 0) return "Due today";
+    if (days > 0 && days < 7) return "Due " + date.toLocaleString("en-US", { weekday: "short" });
+    return date.toLocaleString("en-US", { month: "long" }) + " " + day + (year === now.getFullYear() ? "" : ", " + year);
+  }
+
+  /**
+   * The line of details the app keeps under the title: three values, then how many more there are. What only the app
+   * knows, such as who changed the note last, joins it later in the room the line already has.
+   */
+  function detailsHtml(notePath, front, rows, text) {
     var name = notePath.split("/").pop().toLowerCase();
-    if (notePath.indexOf("website/") === 0 || name === "privacy.md" || /\.(html|css)\.md$/.test(name)) return "";
-    var set = rows.filter(function (row) { return CHIP_KEYS.indexOf(row.key) !== -1 && row.value !== "" && row.value !== "[]"; });
-    var tracks = /^(?:\d+-)?projects\//i.test(notePath);
-    var chips = set.map(function (row) { return "<span>" + escapeHtml(row.value.replace(/[[\]]/g, "").slice(0, 40)) + "</span>"; });
-    if (writable && (tracks || !compact)) chips.push("<span>Add property</span>");
-    return '<div class="nr-chips">' + chips.join("") + "</div>";
+    var fits = notePath.indexOf("website/") !== 0 && !/\.(html|css)\.md$/.test(name);
+    if (!fits && rows.length === 0) return "";
+    var shown = fits ? details(front, Date.now(), text.values).slice(0, 3) : [];
+    var rest = rows.filter(function (row) { return !shown.some(function (each) { return each[0] === row.key; }); }).length;
+    var parts = shown.map(function (each) { return each[0] === "status" ? "<b>" + text.escapeHtml(each[1]) + "</b>" : text.escapeHtml(each[1]); });
+    if (rest > 0) parts.push(shown.length > 0 ? rest + " more" : rest === 1 ? "1 property" : rest + " properties");
+    return '<div class="nr-details"><div>' + parts.map(function (each) { return "<span>" + each + "</span>"; }).join("") + "</div></div>";
   }
 
   /** Files the app draws as something other than their text: they get the bars, and the app draws the rest. */
@@ -243,18 +272,17 @@
     return kind !== "note" || /\.(page|excalidraw)\.md$/i.test(notePath) || /(^|\/)(activity|privacy)\.md$/i.test(notePath);
   }
 
-  /** The note's own part of the page: its properties row, its name where the text has none, and its text. */
+  /** The note's own part of the page: its name where the text has none, and its text with the details under its title. */
   function noteHtml(read, options, text) {
     if (drawnElsewhere(read.path, options.kind)) return "";
     var parts = text.split(read.text);
-    var rows = text.properties(parts.front);
-    var counted = rows.filter(function (row) { return row.key !== "visibility" && row.key !== "starter"; }).length;
-    var stated = rows.filter(function (row) { return /^(title|subject|name)$/.test(row.key) && row.value !== ""; })[0];
+    var all = text.properties(parts.front);
+    var rows = all.filter(function (row) { return row.key !== "visibility" && row.key !== "starter"; });
+    var stated = all.filter(function (row) { return /^(title|subject|name)$/.test(row.key) && row.value !== ""; })[0];
     var heading = text.firstHeading(parts.body);
-    var name = stated && stated.value !== heading ? (options.compact ? stated.value : "") : heading === null && (options.compact || options.writable) ? nameOf(read.path, options.kind) : "";
+    var name = stated && stated.value !== heading ? stated.value : heading === null ? nameOf(read.path, options.kind) : "";
     return (name === "" ? "" : '<div class="nr-title" role="heading" aria-level="1">' + text.escapeHtml(name) + "</div>") +
-      (parts.front.length === 0 ? "" : '<div class="nr-props">' + KEY.closed + "<span>" + (counted === 0 ? "Add a property" : counted === 1 ? "1 property" : counted + " properties") + "</span></div>") +
-      '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: chipsHtml(read.path, rows, options.compact, options.writable, text.escapeHtml), hidden: parts.front.length > 0 }) + "</div>";
+      '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: detailsHtml(read.path, parts.front, rows, text), hidden: parts.front.length > 0 }) + "</div>";
   }
 
   /** Draw the bars into `el`, which is shown from then on. */
@@ -282,15 +310,19 @@
     if (read.readOnly) setRole(el, "member");
     note.innerHTML = noteHtml(read, { kind: el.getAttribute("data-kind"), compact: el.className === "nr-phone", writable: role !== "member" && !read.readOnly }, text);
     // Set here rather than written as a style attribute, which the page's policy does not allow.
-    Array.prototype.forEach.call(note.querySelectorAll("[data-columns]"), function (line) {
-      line.style.paddingLeft = line.getAttribute("data-columns") + "ch";
-      line.style.textIndent = "-" + line.getAttribute("data-columns") + "ch";
+    Array.prototype.forEach.call(note.querySelectorAll("[data-hang]"), function (line) {
+      var hang = line.getAttribute("data-hang").split(" ");
+      line.style.paddingLeft = hang[0] + "px";
+      line.style.textIndent = "-" + hang[1];
+    });
+    Array.prototype.forEach.call(note.querySelectorAll("[data-width]"), function (mark) {
+      mark.style.minWidth = mark.getAttribute("data-width") + "px";
     });
   }
 
   var api = {
     LIGHT: LIGHT, DARK: DARK, LIGHT_SHADOW: LIGHT_SHADOW, DARK_SHADOW: DARK_SHADOW, LAYOUT: LAYOUT, FACE: FACE,
-    isCompact: isCompact, css: css, frameHtml: frameHtml, noteHtml: noteHtml, drawFrame: drawFrame, setRole: setRole, drawNote: drawNote,
+    isCompact: isCompact, css: css, frameHtml: frameHtml, noteHtml: noteHtml, details: details, drawFrame: drawFrame, setRole: setRole, drawNote: drawNote,
   };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   else window.__noteReaderPage = api;

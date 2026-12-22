@@ -12,10 +12,12 @@
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { layout, pointerType, radii, space, touchType } from "../features/design/tokens";
+import { layout, pointerType, radii, touchType } from "../features/design/tokens";
 import { darkColors, lightColors } from "../features/design/tokens/colors";
 import { darkShadows, lightShadows } from "../features/design/tokens/shadows";
 import { liveEditorCss } from "../features/console/files/liveEditorWeb/stylesheet";
+import { GAPS } from "../features/console/files/livePreview/rhythm";
+import { noteChips } from "../features/console/files/noteEditor/chips/chipModel";
 import { RAIL_PAGE_APPS, RAIL_PANEL_APPS } from "../features/console/aside/railApps";
 import { kindOf } from "@context/shared/src/fileKinds.cjs";
 import { densityFor } from "../features/app/density";
@@ -30,8 +32,9 @@ const page = require("../public/note-reader-page.js") as {
   drawFrame(el: HTMLElement, address: { slug: string; path: string; kind: string }, page: unknown, text: unknown): void;
   setRole(el: HTMLElement, role: string): void;
   drawNote(el: HTMLElement, read: Read, text: unknown): void;
+  details(front: string[], now: number, values: unknown): [string, string][];
 };
-const text = require("../public/note-reader-text.js") as unknown;
+const text = require("../public/note-reader-text.js") as { values: unknown };
 
 const PHONE = { innerWidth: 390, matchMedia: () => ({ matches: false }) };
 const DESK = { innerWidth: 1440, matchMedia: () => ({ matches: true }) };
@@ -65,36 +68,56 @@ describe("its numbers are the app's", () => {
   });
 
   test("the measures", () => {
-    const { asideRail, topBarHeightCompact, editorPadPhone, ...tokens } = page.LAYOUT;
+    const { asideRail, editorPadPhone, ...tokens } = page.LAYOUT;
     for (const [name, value] of Object.entries(tokens)) expect([name, value]).toEqual([name, (layout as unknown as Record<string, number>)[name]]);
     expect(asideRail).toBe(48);
-    expect(topBarHeightCompact).toBe(layout.chromeButton + space.x3);
-    expect(liveEditorCss(lightColors)).toContain(`padding: 8px ${editorPadPhone}px 32px;`);
+    expect(liveEditorCss(lightColors)).toContain(`padding: 12px ${editorPadPhone}px 96px;`);
+    expect(liveEditorCss(lightColors)).toContain(`padding: 24px ${layout.notePadX}px 160px;`);
+    // The editor's own content adds 4 above and below.
+    expect(page.css()).toContain("#note-reader.nr-desk .nr-text{font-size:16px;line-height:24px;padding:28px 0 164px}");
   });
 
   test("the type", () => {
     const css = page.css();
-    expect(css).toContain(`#note-reader.nr-phone .nr-h1{font-size:${touchType.noteTitle}px}`);
-    expect(css).toContain(`.nr-text{font:${layout.noteFontSize}px/24px`);
-    expect(css).toContain(`.nr-title{font-size:${pointerType.title}px`);
-    expect(css).toContain(`border-radius:${radii.control}px`);
-    for (const ratio of ["2em", "1.4375em", "1.1875em", "1.05em"]) {
-      expect(liveEditorCss(lightColors)).toContain(`font-size: ${ratio}`);
-      expect(css).toContain(`font-size:${ratio}`);
+    const editor = liveEditorCss(lightColors);
+    expect(css).toContain(`#note-reader.nr-phone .nr-text{font-size:${touchType.body}px;line-height:26px;`);
+    expect(editor).toContain(`font-size: ${touchType.body}px;\n    line-height: 26px;`);
+    expect(css).toContain(`#note-reader.nr-phone .nr-h1{font-size:${touchType.noteTitle}px}#note-reader.nr-phone .nr-h2{font-size:${touchType.h2}px}`);
+    expect(css).toContain(`-4px;font-size:${touchType.noteTitle}px;line-height:34px}`);
+    expect(css).toContain(`-4px;font-size:${pointerType.noteTitle}px;line-height:40px}`);
+    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.1875em", "1.27"]]) {
+      expect(editor).toContain(`font-size: ${size}; line-height: ${height};`);
+      expect(css).toContain(`font-size:${size};line-height:${height}`);
     }
   });
 
-  test("a table's rows, first column and gutter are the editor's own", () => {
-    // Read off the running editor (2026-12-22): a row is 34 inside its hairlines, and the caption 6 and one line.
+  test("the air between blocks, the details line and the boxes", () => {
     const css = page.css();
     const editor = liveEditorCss(lightColors);
-    expect(editor).toMatch(/\.cm-lp-grid-csv \.cm-lp-grid-table td \{\s*height: 34px;\s*padding: 0 8px;/);
-    expect(css).toContain("td{box-sizing:content-box;height:34px;padding:0 8px;");
-    expect(editor).toContain('td[data-lp-column="0"] { font-weight: 600; }');
-    expect(css).toContain(".nr-gutter+td{font-weight:600}");
-    expect(editor).toContain(".cm-lp-grid-live th, .cm-lp-grid-live td { min-width: 3ch; }");
-    expect(css).toContain(".nr-gutter{min-width:3ch;");
-    expect(editor).toContain(".cm-lp-grid-cap { height: auto; padding: 6px 2px 0; }");
+    for (const gap of GAPS) {
+      expect(editor).toContain(`.cm-lp-gap-${gap} { line-height: ${gap}px; }`);
+      expect(css).toContain(`.nr-gap-${gap}{min-height:${gap}px;line-height:${gap}px}`);
+      expect(css).toContain(`.nr-space-${gap}{padding-top:${gap}px}`);
+    }
+    expect(editor).toContain(".cm-lp-property-slot { padding: 8px 0 16px;");
+    expect(css).toContain(".nr-details{padding:8px 0 16px;");
+    expect(editor).toContain(".cm-lp-callout-head { padding-top: 12px; }");
+    expect(css).toContain(`.nr-first{border-radius:${radii.sm}px ${radii.sm}px 0 0;padding-top:12px;`);
+    expect(editor).toContain(".cm-lp-fence-head, .cm-lp-fence-tail { line-height: 16px; min-height: 16px; }");
+    expect(css).toContain(".nr-head{min-height:16px;line-height:16px;");
+  });
+
+  test("a table's rows, first column and gutter are the editor's own", () => {
+    const css = page.css();
+    const editor = liveEditorCss(lightColors);
+    expect(editor).toMatch(/\.cm-lp-grid-plain \.cm-lp-grid-table td\[data-lp-row\] \{\s*padding: 8px 16px 8px 0;/);
+    expect(css).toContain(".nr-grid td{padding:8px 16px 8px 0;");
+    expect(editor).toMatch(/th\[data-lp-row\] \{\s*padding: 0 16px 8px 0;/);
+    expect(css).toContain(".nr-grid th{padding:0 16px 8px 0;");
+    expect(editor).toContain("--grid-gutter: 20px; padding: 8px 0 0;");
+    expect(css).toContain(".nr-gutter{width:20px;");
+    expect(editor).toContain('.cm-lp-grid-plain tbody tr { display: block; position: relative; padding: 10px 0;');
+    expect(css).toContain(".nr-phone .nr-grid tr{display:block;padding:10px 0;");
   });
 
   test("the rail's icons, in number", () => {
@@ -127,9 +150,10 @@ describe("the bars", () => {
   test("a computer gets the tab, the path, the tree's column and the rail", () => {
     const { at } = draw({ path: "1-projects/launch/2-brief.md" }, { on: DESK });
     expect(at(".nr-tab")!.textContent).toBe("brief");
-    expect(at(".nr-crumbs")!.textContent).toBe("projects/launch/brief");
+    expect(at(".nr-crumbs")!.textContent).toBe("projects/launch");
+    expect(at(".nr-bar .nr-share")!.textContent).toBe("Share");
     expect(at(".nr-treehead")).not.toBeNull();
-    expect(at(".nr-phonebar")).toBeNull();
+    expect(at(".nr-phonetop")).toBeNull();
   });
 
   test("the role decides the controls, and a note nobody writes is drawn as a reader's", () => {
@@ -151,15 +175,15 @@ describe("the bars", () => {
           }
           return true;
         });
-        return { own: seen(".nr-own"), edit: seen(".nr-edit"), known: seen(".nr-known") };
+        return { own: seen(".nr-own"), edit: seen(".nr-edit") };
       };
       const all = shown("owner");
       const counts = Object.fromEntries(Object.entries(all).map(([key, each]) => [key, each.length]));
-      expect(counts).toEqual(on === PHONE ? { own: 1, edit: 3, known: 0 } : { own: 1, edit: 3, known: 1 });
+      expect(counts).toEqual({ own: 1, edit: on === PHONE ? 0 : 1 });
       expect(Object.values(all).flat().every(Boolean)).toBe(true);
       expect(Object.values(shown(null)).flat().some(Boolean)).toBe(false);
       expect(shown("editor")).toEqual({ ...all, own: [false] });
-      expect(shown("member")).toEqual({ ...all, own: [false], edit: [false, false, false] });
+      expect(shown("member")).toEqual({ own: [false], edit: all.edit.map(() => false) });
     }
   });
 
@@ -170,22 +194,28 @@ describe("the bars", () => {
 });
 
 describe("the note between them", () => {
-  test("counts the properties as the app's row does", () => {
-    const row = (front: string) => draw({ text: `---\n${front}\n---\n# A` }).at(".nr-props")?.textContent;
-    expect(row("status: doing\nvisibility: team")).toBe("1 property");
-    expect(row("status: doing\nowner: a")).toBe("2 properties");
-    expect(draw({}).at(".nr-props")).toBeNull();
+  test("draws the details line as the app will, and keeps its room when it is empty", () => {
+    const line = (front: string, path = "projects/a.md") =>
+      [...(draw({ path, text: front === "" ? "# A" : `---\n${front}\n---\n# A` }).at(".nr-details")?.querySelectorAll("span") ?? [])].map((each) => each.textContent);
+    expect(line("status: in-progress\nowner: Sam\nvisibility: team\npriority: P1\nestimate: m\nnote: x")).toEqual(["Sam", "On track", "P1", "2 more"]);
+    expect(line("note: x")).toEqual(["1 property"]);
+    expect(line("a: 1\nb: 2")).toEqual(["2 properties"]);
+    expect(draw({}).at(".nr-details")!.textContent).toBe("");
+    expect(draw({ path: "website/a.md" }).at(".nr-details")).toBeNull();
+    expect(line("title: Home", "website/a.md")).toEqual(["1 property"]);
   });
 
-  test("holds the chips' room exactly where the app will draw them", () => {
-    const chips = (path: string, front: string, options = {}) => draw({ path, text: `${front}# A` }, options).at(".nr-chips")?.children.length;
-    // In Projects somebody who can write is offered them; a loose note on a phone is not, and on a computer is.
-    expect(chips("projects/a.md", "")).toBe(1);
-    expect(chips("notes/a.md", "")).toBe(0);
-    expect(chips("notes/a.md", "", { on: DESK })).toBe(1);
-    expect(chips("projects/a.md", "", { role: "member" })).toBe(0);
-    expect(chips("notes/a.md", "---\nstatus: doing\n---\n")).toBe(1);
-    expect(chips("website/a.md", "")).toBeUndefined();
+  test("reads each detail as the app's own model does", () => {
+    const now = new Date(2026, 11, 22, 9).getTime();
+    for (const front of [
+      "owner: Sam", "owner: [Sam, Alex, sam]", "owner:\n  - Sam\n  - \"Al, ex\"\nstatus: blocked", "owner: Sam # lead",
+      "due: 2026-12-22", "due: 2026-12-25", "due: 2026-12-29", "due: 2026-12-01", "due: 2027-02-03", "due: 2026-02-31", "due: soon",
+      "status: In Progress", "status: on-track", "status: 'waiting_on Lin'", "priority: p0", "priority: high", "estimate: xl", "estimate: big",
+      "tags: [a, b]", "tags: a, b", "tags:\n- a\n- b", "team:\n  owner: Sam",
+    ]) {
+      const chips = noteChips(`---\n${front}\n---\n# A`, now).set.map((chip) => [chip.key, chip.label]);
+      expect([front, page.details(front.split("\n"), now, text.values)]).toEqual([front, chips]);
+    }
   });
 
   test("names a note whose text has no title, as the app does", () => {
@@ -202,8 +232,8 @@ describe("the note between them", () => {
   });
 
   test("a list item's indent is set on the line, not written as a style attribute in its markup", () => {
-    const line = draw({ text: "- one" }).at("[data-columns]")!;
-    expect(line.style.paddingLeft).toBe("2ch");
-    expect(line.style.textIndent).toBe("-2ch");
+    const line = draw({ text: "- one" }).at("[data-hang]")!;
+    expect(line.style.paddingLeft).toBe("24px");
+    expect(line.style.textIndent).toBe("-24px");
   });
 });

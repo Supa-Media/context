@@ -573,22 +573,22 @@ A note link is drawn before the app has started by three plain scripts
 used to draw moved the title 100 to 133 points when the app arrived.
 
 - **The bars go up at once**, before the note is read, for anybody with a
-  session on this device: the phone's ‹, ••• and bottom bar, or the computer's
-  tab, path line, tree column, rail and status row. They are a picture until
+  session on this device: the phone's one bar over the note, or the computer's
+  tab, note bar, tree column, rail and status row. They are a picture until
   the app draws the working ones over them. ‹ is a real link meanwhile.
 - **Controls that depend on a role wait for the role**, so nobody is shown a
   Share they do not have.
 - **The words land where the editor will put them**: one block for each line of
-  the file, at the editor's sizes, with the room for the chips under the title
-  held. What the app draws another way (a page, a drawing, a sheet) gets the
+  the file, at the editor's sizes, with the air between two blocks that
+  `livePreview/rhythm.ts` gives them, and the details line under the title.
+  What the app draws another way (a page, a drawing, a sheet) gets the
   bars alone, and a picture or a diagram inside a note gets an empty box, so
   the text under one of those can still move once.
-- **The app keeps its side still too.** The chips row holds its height while
-  the shared document is on its way (`PropertyChips`, `settling`), and somebody
-  who has scrolled is kept at their line (`noteReaderHandoff`, `handOver`).
-  A phone's editor opens without the blank lines under the frontmatter, which
-  it used to show and then take back (`splitForPhone`).
-
+- **The app keeps its side still too.** Its details line keeps its height when
+  it is empty ([quiet note page](./quiet-note-page.md)), so what only the app
+  knows, such as who changed the note last, joins it without moving the text,
+  and somebody who has scrolled is kept at their line (`noteReaderHandoff`,
+  `handOver`).
 - **A copy that gives up keeps its bars until the app's are there**, for ten
   seconds at the most, unless the app has gone to another page. Somebody whose
   sign-in cannot be renewed is let through to the sign-in page at once.
@@ -597,16 +597,14 @@ used to draw moved the title 100 to 133 points when the app arrived.
   one with none, and the app's activity poll asks for one as it starts, so the
   reader's read was refused and the copy never showed.
 
-Still moving: when somebody else changed the note last, the app adds a line
-saying so under the title a moment later, and what is below goes down 23
-points.
-
-The scripts can import nothing, so their numbers are a copy.
-`__tests__/noteReaderPage.test.ts` holds the copy to the design tokens: a
+The scripts can import nothing, so their numbers and rules are a copy.
+`__tests__/noteReaderPage.test.ts` holds the numbers to the design tokens and
+the details to `chipModel.ts`, and `__tests__/livePreview/noteReaderRhythm.test.ts`
+compares the air and the list indents with the editor's on the same notes: a
 redesign of the bars or the editor fails there until the copy follows it.
 
 Reversing it: `noteReaderPage.test.ts` fails when a measure, a colour or the
-layout rule drifts, `notePropertyChips.test.ts` when the row gives up its room,
+layout rule drifts, `noteReaderRhythm.test.ts` when a gap does,
 `noteReaderHandoff.test.ts` when the scroll is dropped,
 `infra/router/src/noteReaderRenewal.test.ts` when the instance or the wait for
 the app's bars is, and
