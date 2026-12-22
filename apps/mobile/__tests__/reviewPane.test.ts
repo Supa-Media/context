@@ -10,7 +10,8 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { owedFrom, owedTitle } from "../features/console/mailPage/owedInbox";
-import { actingSeat, isReviewRow, refusedWords, reviewFacts, reviewFrom, reviewState, reviewVote, votedWords } from "../features/console/mailPage/reviewPane";
+import { aboutWords, actingSeat, isReviewRow, refusedWords, reviewFacts, reviewFrom, reviewState, reviewVote, ruleWords, signerWords, votedWords } from "../features/console/mailPage/reviewPane";
+import { setPositionNames } from "../features/console/mailPage/positionNames";
 import { owedInboxAsk } from "../features/e2e/owedInboxFixture";
 
 const ID = "rv-0123456789abcdef0123456789abcdef";
@@ -49,7 +50,8 @@ describe("who it waits on", () => {
   test("an escalated review says where it went", () => {
     const view = reviewFrom(answer({ policy: "ops/release", escalatesAt: NOW - 1, escalated: ["pos-1"] }))!;
     expect(reviewState(view).words).toBe("Waiting on Position 2 · escalated to Position 1");
-    expect(reviewFacts(view, NOW)).toContain("Rule · ops/release · its wait has passed");
+    expect(reviewFacts(view, NOW)).toContain("Release rule in Ops · waited past its limit, so it went up a level");
+    expect(reviewFacts(view, NOW).join(" ")).not.toContain("ops/release");
   });
 
   test("decided, withdrawn and returned reviews read as such", () => {
@@ -89,5 +91,32 @@ describe("deciding", () => {
     await expect(ask(reviewVote(view, "pos-1", "approve", "k2"))).rejects.toThrow();
     expect(reviewFrom(await ask({ action: "read", id: row.path }))!.status).toBe("approved");
     expect(owedFrom(await ask({ action: "owed" }))!.yours.some((each) => each.path === row.path)).toBe(false);
+  });
+});
+
+describe("plain words, never ids (UX review of 2026-12-22)", () => {
+  test("a signer reads as who signed for which position, by its title", () => {
+    setPositionNames(new Map([["pos-2", "Operations lead (Muse)"]]), { titles: new Map([["pos-2", "Operations lead"]]), actors: new Map([["muse", "Muse"], ["user-a", "Ari"]]) });
+    expect(signerWords("muse for pos-2")).toBe("Muse for Operations lead");
+    expect(signerWords("muse for user-a, under personal")).toBe("Muse for Ari · as their assistant, under the personal power");
+    expect(signerWords("you for pos-2")).toBe("You for Operations lead");
+    setPositionNames(new Map());
+    expect(signerWords("bot-b for pos-9")).toBe("Bot B for Position 9");
+  });
+
+  test("a rule reads as its decision and area", () => {
+    expect(ruleWords("growth/release")).toBe("Release rule in Growth");
+    expect(ruleWords("product/ship-plan")).toBe("Ship plan rule in Product");
+    expect(ruleWords("release")).toBe("Release rule");
+  });
+
+  test("what is reviewed: a link to the thread or note when the reader can open it, else nothing", () => {
+    const title = (path: string) => `title of ${path}`;
+    const withThread = reviewFrom(answer({ note: "inbox/mail/direct/pos-1--pos-2.md", thread: "t_b2" }))!;
+    expect(aboutWords(withThread, title)).toBe("Open the thread · title of inbox/mail/direct/pos-1--pos-2.md");
+    expect(aboutWords(reviewFrom(answer({ note: "projects/x/brief.md" }))!, title)).toBe("Open the note · title of projects/x/brief.md");
+    const none = reviewFrom(answer({ thread: "t_b2" }))!;
+    expect(none.thread).toBeNull();
+    expect(aboutWords(none, title)).toBeNull();
   });
 });

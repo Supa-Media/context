@@ -1,6 +1,7 @@
 /**
  * A position review, opened from Agent Mail's Owed tab (SUPA-236; the brief's mock under "Mocks"): the reading pane on
- * a wide page, the whole screen on a phone. The head says what is being reviewed; then who it waits on now (after a
+ * a wide page, the whole screen on a phone. The head says what is being reviewed, and a link opens the note or thread
+ * under review (when the reader can open it); then who it waits on now (after a
  * handover, a vacancy or an escalation, the position that works it today), the current revision, separate holds and
  * who signed; then the decision: Approve revision N, Request changes, Decline, cast as the reader's position. Replying
  * "approved" in a thread casts nothing, and the pane says so. The model and its words are `reviewPane.ts`.
@@ -15,9 +16,10 @@ import { StatusWords } from "../../design/components/StatusWords";
 import { pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { MAIL_BAR } from "./MailThread";
-import type { OwedItem } from "./owedInbox";
+import { owedTitle, type OwedItem } from "./owedInbox";
 import type { OwedAsk } from "./useOwed";
 import {
+  aboutWords,
   actingSeat,
   refusedWords,
   reviewFacts,
@@ -41,6 +43,7 @@ export function ReviewPane({
   mine,
   wide,
   onDecided,
+  onOpenNote,
   onClose,
   onBack,
 }: {
@@ -50,6 +53,8 @@ export function ReviewPane({
   mine: readonly string[];
   wide: boolean;
   onDecided: () => void;
+  /** Opens the reviewed note, at its thread when the review names one. */
+  onOpenNote?: (path: string, thread: string | null) => void;
   onClose?: () => void;
   onBack?: () => void;
 }) {
@@ -158,8 +163,33 @@ export function ReviewPane({
   } else {
     const state = reviewState(view);
     const open = view.status === "pending";
+    const about = aboutWords(view, (path) => owedTitle({ path }));
+    const note = view.note;
     body = (
       <>
+        <View style={styles.section} testID="review-about">
+          <Text variant="eyebrow" style={styles.muted}>
+            {`Under review · revision ${view.revision}`}
+          </Text>
+          {about !== null && note !== null && onOpenNote !== undefined ? (
+            <Pressable
+              onPress={() => onOpenNote(note, view.thread)}
+              accessibilityRole="link"
+              accessibilityLabel={about}
+              style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.link, !wide && styles.linkPhone, hovered && styles.hover]}
+              testID="review-open-thread"
+            >
+              <Icon name="chevronRight" size={16} color={colors.noteLink} />
+              <Text variant="tree" style={styles.linkWord} numberOfLines={2}>
+                {about}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text variant="treeMeta" style={styles.muted}>
+              The request names no note you can open. Ask the requester for the link before you decide.
+            </Text>
+          )}
+        </View>
         <View style={styles.section}>
           <StatusWords tone={state.tone} testID="review-state">
             {state.words}
@@ -187,13 +217,13 @@ export function ReviewPane({
             <Text variant="eyebrow" style={styles.muted}>
               {`Decide as ${seatWords(as)}`}
             </Text>
-            <View style={styles.actions}>
+            <View style={[styles.actions, !wide && styles.actionsPhone]}>
               <Button label={`Approve revision ${view.revision}`} kind="primary" size={wide ? "md" : "lg"} disabled={busy} onPress={() => void decide("approve")} testID="review-approve" />
               <Button label="Request changes" size={wide ? "md" : "lg"} disabled={busy} onPress={() => void decide("changes")} testID="review-changes" />
               <Button label="Decline" kind="quiet" size={wide ? "md" : "lg"} disabled={busy} onPress={() => void decide("decline")} testID="review-decline" />
             </View>
             <Text variant="treeMeta" style={styles.muted}>
-              Only these buttons decide. A reply that says “approved” is a reply, not a vote.
+              {"Only these buttons decide. A reply that says “approved” is a reply, not a\u00a0vote."}
             </Text>
           </View>
         ) : open ? (
@@ -240,5 +270,10 @@ const makeStyles = (colors: Colors) =>
     bodyPhone: { paddingTop: space.x3 },
     section: { gap: space.x1 },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, marginVertical: space.x1 },
+    // On a phone the three choices stack, full width, so none wraps alone onto a row of its own.
+    actionsPhone: { flexDirection: "column", alignItems: "stretch" },
+    link: { flexDirection: "row", alignItems: "center", gap: space.x1, alignSelf: "flex-start", maxWidth: "100%", paddingVertical: space.x1, paddingRight: space.x2, borderRadius: radii.control },
+    linkPhone: { minHeight: 44 },
+    linkWord: { color: colors.noteLink, flexShrink: 1 },
     problem: { color: colors.critText },
   });

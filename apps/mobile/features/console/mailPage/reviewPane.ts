@@ -4,11 +4,12 @@
  * current revision. Read with `project_authority { action: "read", id: "rv-…" }` and decided with `vote`, the same calls
  * an agent makes over MCP (`apps/mcp/src/projects/reviewAction.js`). Pure: no React, no network.
  *
- * What a review answer holds: ids, the topic, positions, revisions, signer lines ("bot-b for pos-2") and times. Never a
- * message's words. The gateway decides who may read and vote; nothing here widens that.
+ * What a review answer holds: ids, the topic, positions, revisions, signer lines ("bot-b for pos-2"), times and, when
+ * the reader can open it, the path of the note (and thread) being reviewed. Never a message's words. The gateway decides who may read and vote; nothing here widens that.
  */
 
-import { positionWords } from "./positionNames";
+import { holderName, positionTitle, positionWords } from "./positionNames";
+import { nameOf } from "./model";
 
 export const REVIEW_PATH = /^rv-[a-f0-9]{32}$/;
 
@@ -33,6 +34,9 @@ export interface ReviewView {
   readonly escalatesAt: number | null;
   /** Where unmet requirements have escalated to, after the policy's wait. */
   readonly escalated: readonly string[];
+  /** The note being reviewed and the thread in it, only when the reader can open that note. */
+  readonly note: string | null;
+  readonly thread: string | null;
 }
 
 const STATUSES = new Set<ReviewStatus>(["pending", "changes-requested", "approved", "declined", "withdrawn"]);
@@ -58,6 +62,8 @@ export function reviewFrom(body: unknown): ReviewView | null {
     policy: text(b.policy) ? b.policy : null,
     escalatesAt: Number.isSafeInteger(b.escalatesAt) ? (b.escalatesAt as number) : null,
     escalated: texts(b.escalated),
+    note: text(b.note) ? b.note : null,
+    thread: text(b.note) && text(b.thread) ? b.thread : null,
   };
 }
 
@@ -96,15 +102,46 @@ export function reviewFacts(view: ReviewView, now: number = Date.now()): string[
   if (view.reserved) out.push("Reserved · only the position's holder decides, never an assistant");
   if (view.policy !== null) {
     const due = view.escalatesAt;
-    out.push(due === null ? `Rule · ${view.policy}` : due <= now ? `Rule · ${view.policy} · its wait has passed` : `Rule · ${view.policy} · escalates ${new Date(due).toLocaleString()}`);
+    const rule = ruleWords(view.policy);
+    out.push(due === null ? rule : due <= now ? `${rule} · waited past its limit, so it went up a level` : `${rule} · goes up a level ${new Date(due).toLocaleString()}`);
   }
   if (view.withdrawn !== null) out.push(`Withdrawn · ${signerWords(view.withdrawn)}`);
   return out;
 }
 
-/** "bot-b for pos-2" as "bot-b for Builder (Bot B)"; an assistant's line keeps its power. */
+const sentence = (slug: string) => {
+  const words = slug.split(/[-_\s]+/).filter((part) => part !== "").join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** A policy's area and decision ("growth/release") in words: "Release rule in Growth". Never the id. */
+export function ruleWords(policy: string): string {
+  const at = policy.lastIndexOf("/");
+  if (at <= 0 || at === policy.length - 1) return `${sentence(policy.replace(/\//g, " "))} rule`;
+  const area = policy.slice(0, at).split("/").pop()!;
+  return `${sentence(policy.slice(at + 1))} rule in ${sentence(area)}`;
+}
+
+/** Whoever an actor id is: the name the chart gives its seat's holder, else its words ("muse" → "Muse"). */
+const actorWords = (actor: string): string => holderName(actor) ?? nameOf(actor);
+
+/**
+ * A signer line from the store ("muse for pos-2", "muse for user-a, under personal") in words: who signed, for which
+ * position by its title alone ("Muse for Operations lead"), and an assistant's power when it signed under one.
+ */
 export function signerWords(line: string): string {
-  return line.replace(/\bpos-[1-9]\d*\b/g, (id) => seatWords(id));
+  const match = /^(.+?) for (.+?)(?:, under ([a-z]+))?$/.exec(line.trim());
+  if (match === null) return line.replace(/\bpos-[1-9]\d*\b/g, (id) => seatWords(id));
+  const [, actor, seat, under] = match as unknown as [string, string, string, string | undefined];
+  const forWhom = /^pos-[1-9]\d*$/.test(seat) ? (positionTitle(seat) ?? seatWords(seat)) : actorWords(seat);
+  const by = actor === "you" ? "You" : actorWords(actor);
+  return under === undefined ? `${by} for ${forWhom}` : `${by} for ${forWhom} · as their assistant, under the ${under} power`;
+}
+
+/** What the link to the reviewed note says: the thread when it names one, else the note. */
+export function aboutWords(view: Pick<ReviewView, "note" | "thread">, title: (path: string) => string): string | null {
+  if (view.note === null) return null;
+  return `${view.thread === null ? "Open the note" : "Open the thread"} · ${title(view.note)}`;
 }
 
 export type ReviewOutcome = "approve" | "changes" | "decline";

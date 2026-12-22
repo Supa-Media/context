@@ -245,6 +245,12 @@ export function MailPage({
         mine={owedInbox.state.status === "ready" ? owedInbox.state.owed.positions : []}
         wide={!compact}
         onDecided={owedInbox.refresh}
+        onOpenNote={(path, at) => {
+          setReview(null);
+          if (conversations.some((each) => (each.paths ?? [each.path]).includes(path))) return pick(path);
+          if (at !== null) wantThreadIn(path, at);
+          onOpen(path);
+        }}
         {...(compact ? { onBack: () => setReview(null) } : { onClose })}
       />
     ) : null;

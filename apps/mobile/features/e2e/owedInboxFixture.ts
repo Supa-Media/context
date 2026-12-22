@@ -11,14 +11,17 @@ const MIN = 60_000;
 
 /**
  * Two position reviews (SUPA-236), as `project_authority { action: "read" }` answers them: one the reader's seat owes on
- * revision 4 with a separate Finance hold, and one on the Finance lead, whose wait under the release rule has passed.
+ * revision 4 with a separate Finance hold, about a direct thread the reader can open, and one on the Finance lead,
+ * whose wait under the release rule has passed and which names no note. A third the reader may no longer read
+ * (`GONE`) shows the pane's "can't be opened" state.
  */
 const RELEASE = "rv-0000000000000000000000000000a001";
 const COPY = "rv-0000000000000000000000000000a002";
-type FixtureReview = { status: string; revision: number; owed: string[]; signers: string[]; holds: string[]; met: number; policy?: string; escalated?: string[]; escalatesAt?: number };
+const GONE = "rv-0000000000000000000000000000a003";
+type FixtureReview = { note?: string; thread?: string; status: string; revision: number; owed: string[]; signers: string[]; holds: string[]; met: number; policy?: string; escalated?: string[]; escalatesAt?: number };
 function reviews(now: number): Record<string, FixtureReview & { topic: string }> {
   return {
-    [RELEASE]: { topic: "Release checklist", status: "pending", revision: 4, owed: ["pos-1"], signers: ["muse for pos-2"], holds: ["Finance"], met: 1 },
+    [RELEASE]: { topic: "Release checklist", note: "inbox/mail/direct/pos-1--pos-2.md", thread: "t_b2", status: "pending", revision: 4, owed: ["pos-1"], signers: ["muse for pos-2"], holds: ["Finance"], met: 1 },
     [COPY]: { topic: "Pricing page copy", status: "pending", revision: 2, owed: ["pos-3"], signers: [], holds: [], met: 0, policy: "growth/release", escalated: ["pos-1"], escalatesAt: now - 30 * MIN },
   };
 }
@@ -33,6 +36,7 @@ function items(now: number) {
     team: [
       { id: "ob-4", source: "mail", path: "inbox/mail/direct/pos-1--pos-2.md", thread: "t_b2", position: { id: "pos-2", title: "Operations lead" }, owedBy: "muse", handledBy: null, via: "holder", power: null, openedAt: now - 4 * 60 * MIN, dueAt: null, state: "working", overdue: false, startedBy: "muse", mayClaim: false },
       { id: "ob-6", source: "review", path: COPY, thread: "req-0", topic: "Pricing page copy", position: { id: "pos-3", title: "Finance lead" }, owedBy: "pos-3", handledBy: null, via: "holder", power: null, openedAt: now - 9 * 60 * MIN, dueAt: null, state: "waiting", overdue: false, startedBy: null, mayClaim: false },
+      { id: "ob-7", source: "review", path: GONE, thread: "req-0", topic: "Vendor contract", position: { id: "pos-3", title: "Finance lead" }, owedBy: "pos-3", handledBy: null, via: "holder", power: null, openedAt: now - 12 * 60 * MIN, dueAt: null, state: "waiting", overdue: false, startedBy: null, mayClaim: false },
       { id: "ob-5", source: "mail", path: "areas/operations/finance/mail/ada.md", thread: "t_c3", position: { id: "pos-3", title: "Finance lead" }, owedBy: "finance", handledBy: null, via: "holder", power: null, openedAt: now - 26 * 60 * MIN, dueAt: now - 2 * 60 * MIN, state: "waiting", overdue: true, startedBy: null, mayClaim: false },
     ],
   };
@@ -44,6 +48,7 @@ export function owedInboxAsk(): OwedAsk {
   return async (request: Request) => {
     const now = Date.now();
     const open = (held ??= reviews(now));
+    if (request.action === "read" && request.id === GONE) return { ok: false, error: "access" };
     if (request.action === "read" && open[request.id]) return { ok: true, id: request.id, version: 1, reserved: false, ...open[request.id] };
     if (request.action === "vote" && "revision" in request && open[request.id]) {
       const review = open[request.id]!;
