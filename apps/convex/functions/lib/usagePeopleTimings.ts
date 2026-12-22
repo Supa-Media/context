@@ -31,7 +31,7 @@ const CLIENT = /^[A-Za-z0-9 ._-]{0,40}$/;
 /** A connector point's blob 3, `connector:<tool>:<action>`, as the gateway writes it: `connector:send:email`. */
 const CONNECTOR_STEP = /^connector:([a-z][a-z0-9_]{0,31}):([a-z][a-z0-9_]{0,31})$/;
 /** The fixed cause codes a connector point can carry (blob 7); anything else reads as "other". */
-const CONNECTOR_CAUSES = new Set(["", "held", "refused", "thrown", "5xx"]);
+const CONNECTOR_CAUSES = new Set(["", "held", "refused", "refused:scope", "refused:approval", "refused:target", "thrown", "5xx"]);
 
 export interface TimingsEnv {
   CLOUDFLARE_ANALYTICS_TOKEN?: string;

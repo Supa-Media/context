@@ -22,7 +22,15 @@ const CALL_PREFIX = "tools/call:";
 export const CONNECTOR_CALLS = Object.freeze(buildCatalog());
 
 /** The causes a connector point can carry, in blob 7: "" is ok; the rest are the fixed codes, never words. */
-export const CONNECTOR_CAUSES = Object.freeze(["", "held", "refused", "thrown", "5xx"]);
+export const CONNECTOR_CAUSES = Object.freeze(["", "held", "refused", "refused:scope", "refused:approval", "refused:target", "thrown", "5xx"]);
+
+/** The refusal reasons a tool may name on its result (`refusal`); anything else stays plain "refused". */
+const REFUSAL_REASONS = new Set(["scope", "approval", "target"]);
+
+/** A refusal result that names why, by a fixed reason only (`scope`, `approval`, `target`), never words. */
+export function refusal(reason, result) {
+  return { ...result, refusal: reason };
+}
 
 /**
  * The canonical connector (`send:email`) for a call as `mcpEntryPoint.js` holds it (`tools/call:send:email`,
@@ -36,13 +44,14 @@ export function connectorOf(call) {
 
 /**
  * The cause of a connector call's tool result: "" when it did its job, "held" when it waits for the person's yes (not a
- * failure), otherwise "refused". Reads only the booleans `isError` and `held`, never the text.
+ * failure), otherwise "refused", or "refused:<reason>" when the tool names one of the fixed reasons. Reads only `isError`, `held` and `refusal`, never the text.
  */
 export function connectorResultCause(result) {
   if (!result || typeof result !== "object") return "refused";
   if (result.isError !== true) return "";
   if (result.held === true) return "held";
-  return "refused";
+  const reason = result.refusal;
+  return typeof reason === "string" && REFUSAL_REASONS.has(reason) ? `refused:${reason}` : "refused";
 }
 
 function buildCatalog() {

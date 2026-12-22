@@ -24,6 +24,7 @@
 
 import { callKey, createPending, findPending, ALREADY_ASKED, shownBefore, takeDone } from "./approvals.js";
 import { toolError } from "./results.js";
+import { refusal } from "../mcp/connectorCalls.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { CALENDAR_TOOL, REFUSED, calendarCopy, calendarSummary, readCalendarChange, refusalFor } from "./calendarWrite.js";
 import { emailCaller } from "./emailGate.js";
@@ -42,7 +43,7 @@ const ROUTINES_CLIENT_ID = "context_routines";
 export async function calendarGate(supplied, { store, session, target }) {
   if (session.egress?.approved === true) return null;
   if (!namesOwnAccount(session, target)) {
-    return toolError("Not changed: calendar_event changes only the person's own calendar, never another workspace's. Leave context out.");
+    return refusal("scope", toolError("Not changed: calendar_event changes only the person's own calendar, never another workspace's. Leave context out."));
   }
   const read = readCalendarChange(supplied);
   if (read.error) return toolError(`Not changed: ${read.error}`);
@@ -62,7 +63,7 @@ export async function calendarGate(supplied, { store, session, target }) {
     return toolError("Not changed: this routine read something from outside, so it may only add events now. Text them the change in one line instead.");
   }
   if (emailCaller(session.actorClientId) === null && !routineRun) {
-    return toolError("Not changed: this connection may not change the person's calendar. Tell them what to change instead.");
+    return refusal("scope", toolError("Not changed: this connection may not change the person's calendar. Tell them what to change instead."));
   }
 
   if (typeof store?.calendar?.check !== "function") return toolError(REFUSED.not_configured);
@@ -133,7 +134,7 @@ export async function calendarGate(supplied, { store, session, target }) {
     }));
   stages.pending = Date.now() - pendingAt;
   if (record === null) {
-    return toolError("Not changed: the person has too many things waiting for their OK. Ask them to clear some first.");
+    return refusal("approval", toolError("Not changed: the person has too many things waiting for their OK. Ask them to clear some first."));
   }
   if (ledger && !ledger.asked.some((asked) => asked.id === record.id)) ledger.asked.push(record);
   // Texted: the facts, and Tex's own answer is the ask (`heldFacts.js`).
