@@ -114,6 +114,16 @@ It dies with the tab and is cleared at sign-out and on leaving a
 context. A tab re-walks a context at most once per 15 seconds however often the
 tree signal fires.
 
+**Agent Mail's lists are kept the same way** (SUPA-290, 2026-12-22). The page
+opens on the Inbox, Team and Asks it last showed, says "Saved copy, updating",
+and replaces them with the server's. The copy (`offline/savedMail.ts`) is who
+each chat is with and what each ask is called, never a message's words. It is in
+`sessionStorage`, so it lasts through a reload and ends with the tab; it is keyed
+by reader and clearance, and cleared at sign-out and on leaving a workspace.
+Writing it to `localStorage` would leave a copy on the device, which a browser
+does not keep. Tests: `agentMail/live.test.ts` ("the saved copy") and
+`offlineForget.test.ts` ("Agent Mail's first drawing").
+
 Search was already server-first online (`useDeviceSearch`). The phone app's
 Home still counts from its copy, which is the app's offline copy by design.
 

@@ -10,7 +10,9 @@ import { liveApi, newChatWith } from "../../features/console/agentMail/live/live
 import type { ListNote } from "../../features/console/files/listBlock/model";
 import { headingOf, workspaceOf } from "../../features/console/agentMail/live/pageLink";
 import { frameOf, liveMail } from "../../features/console/agentMail/live/liveSocket";
-import { savedFor } from "../../features/console/agentMail/live/saved";
+import { savedFor } from "../../features/console/agentMail/live/savedPort";
+import { endSession } from "../../features/offline/epoch";
+import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
 import { timeOf, Wire } from "../../features/console/agentMail/live/wire";
 
 const AT = Date.UTC(2026, 5, 16, 15, 52);
@@ -232,11 +234,61 @@ describe("the live socket", () => {
   });
 });
 
-test("the saved copy is one reader's in one workspace", () => {
-  savedFor("w1", "@ada").keep({ chats: {}, people: {} });
-  expect(savedFor("w1", "@ada").read()).not.toBeNull();
-  expect(savedFor("w2", "@ada").read()).toBeNull();
-  expect(savedFor("w1", "@bram").read()).toBeNull();
+describe("the saved copy", () => {
+  const tab = new Map<string, string>();
+  const storage = { getItem: (key: string) => tab.get(key) ?? null, setItem: (key: string, value: string) => void tab.set(key, value), removeItem: (key: string) => void tab.delete(key), key: (at: number) => [...tab.keys()][at] ?? null, get length() { return tab.size; } };
+  const was = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  beforeEach(() => void Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: storage }));
+  afterEach(() => {
+    forgetSavedMail();
+    if (was === undefined) delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+    else Object.defineProperty(globalThis, "sessionStorage", was);
+  });
+  const open = (workspace = "w1", scope: "private" | "team" = "private", me = "@ada", wire = new Wire(me)) => savedFor(workspace, scope, me, wire);
+  const mail = () => ({ chats: { inbox: new Wire("ada").chats(chats).chats }, people: {} });
+  /** A reload: this module's memory is gone and the tab's storage is not. */
+  const reloaded = () => {
+    const kept = [...tab];
+    forgetSavedMail();
+    for (const [key, value] of kept) tab.set(key, value);
+  };
+
+  test("is there after a reload, and says who each chat is with before any read has", () => {
+    open().keep(mail());
+    reloaded();
+    const wire = new Wire("@ada");
+    expect(open("w1", "private", "@ada", wire).read()).toEqual(mail());
+    expect(wire.sides("pos-1--pos-3", {}).map((each) => each.name)).toEqual(["Marlow"]);
+  });
+
+  test("is one reader's, at one clearance, in one workspace", () => {
+    open().keep(mail());
+    for (const other of [open("w2"), open("w1", "team"), open("w1", "private", "@bram")]) expect(other.read()).toBeNull();
+  });
+
+  test("goes at sign-out, which a page still open can't undo, and with a workspace that is left", () => {
+    const signedIn = open();
+    signedIn.keep(mail());
+    endSession();
+    forgetSavedMail();
+    signedIn.keep(mail());
+    expect([open().read(), tab.size]).toEqual([null, 0]);
+    for (const workspace of ["w1", "w2", "w3"]) open(workspace).keep(mail());
+    forgetSavedMailOf("w1");
+    forgetSavedMailExcept(["w3"]);
+    expect(["w1", "w2", "w3"].map((workspace) => open(workspace).read() !== null)).toEqual([false, false, true]);
+    expect(tab.size).toBe(1);
+  });
+
+  test("one that is not a copy this version can draw is none", () => {
+    open().keep(mail());
+    const key = [...tab.keys()][0]!;
+    for (const bad of ["{", "7", "{}", '{"chats":{"inbox":[{}]},"people":{}}', '{"chats":{},"people":{},"asks":{"you":[]}}']) {
+      forgetSavedMail();
+      tab.set(key, bad);
+      expect(open().read()).toBeNull();
+    }
+  });
 });
 
 test("a position's files are found by its number or its title, and a missing memory is none", () => {

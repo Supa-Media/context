@@ -38,6 +38,8 @@ export interface ChatRow {
 }
 export interface ChatsPage extends Paged {
   chats: ChatRow[];
+  /** This person has never opened Agent Mail, on any device. */
+  first?: boolean;
 }
 
 export type ThreadState = "open" | "waiting" | "answered" | "closed";

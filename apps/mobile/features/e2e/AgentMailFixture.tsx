@@ -11,12 +11,13 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * and `long` gives the first thread 120 messages, to scroll and load.
+ * `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
   const ports = useMemo(() => {
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
-    const mail = fakeMail({ threads, wait: at === "updating" ? 60_000 : 0 });
+    const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
+    const mail = fakeMail({ threads: drawn, wait: at === "updating" ? 60_000 : 0 });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());

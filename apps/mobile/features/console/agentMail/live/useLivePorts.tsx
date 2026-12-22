@@ -13,13 +13,14 @@ import { texChatTarget } from "../../layout/slots";
 import type { MailRoute } from "../../mailPage/MailRouteContext";
 import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
+import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
 import { LivePage } from "./LivePage";
 import { liveApi, newChatWith } from "./liveApi";
 import { liveMail } from "./liveSocket";
-import { savedFor } from "./saved";
+import { savedFor } from "./savedPort";
 import { useLiveBot } from "./useLiveBot";
 import { Wire } from "./wire";
 
@@ -49,10 +50,13 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
               gatewayOrigin: new URL(url).origin,
               token: async (refresh) => (last = await token(refresh && last !== "" ? { rejected: last } : false)),
             }),
-      saved: savedFor(workspaceId, me),
     };
     // `mint` is read through `grant`; only its type is used here.
   }, [workspaceId, me]);
+
+  // Nothing is drawn from a saved copy, or kept, until the reader and their role are known.
+  const tier = visibilityTierForRole(data?.contexts.find((each) => each.id === workspaceId)?.role);
+  const saved = useMemo(() => (tier === "unknown" || me === "" ? null : savedFor(workspaceId, tier, me, mail.wire)), [workspaceId, tier, me, mail.wire]);
 
   // The body is one component for the page's life; the room it draws through changes with the note.
   const room = useRef(presence);
@@ -76,7 +80,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     me,
     api: mail.api,
     live: mail.live,
-    saved: mail.saved,
+    saved,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
     sides: (chat, people) => mail.wire.sides(chat, people),
     Page,

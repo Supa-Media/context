@@ -62,6 +62,11 @@ export class Wire {
     return { answer, page: { next: word(answer.next), people: this.people(answer) } };
   }
 
+  /** Learn who the chats of a saved copy are with, before any read has said. */
+  recall(chats: readonly ChatRow[]): void {
+    for (const each of chats) if (!this.withs.has(each.chat)) this.withs.set(each.chat, each.with);
+  }
+
   /** Who a chat is with. Before a read has said, the key's own two sides, less the reader. */
   sides(chat: string, people: PeopleMap): MailParty[] {
     const known = this.withs.get(chat);
@@ -95,7 +100,7 @@ export class Wire {
         unread: each.unread === true,
       };
     });
-    return { ...page, chats };
+    return { ...page, chats, first: answer.first === true };
   }
 
   private thread = (each: Raw): ThreadRow | null => {

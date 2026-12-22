@@ -106,7 +106,8 @@ export class MailStore {
 
   /** Read what the page opens on, and listen. Answers how to stop. */
   open(): () => void {
-    void Promise.all([this.readChats("inbox"), this.readAsks()]).then(() => {
+    const opened = new Date().toISOString();
+    void Promise.all([this.readChats("inbox", { opened }), this.readAsks()]).then(() => {
       this.set({ updating: false });
       this.keep();
     });
@@ -190,12 +191,14 @@ export class MailStore {
     this.set({ chats: { ...this.state.chats, [view]: { ...this.state.chats[view], ...change } } });
   }
 
-  async readChats(view: MailView, { live = false }: { live?: boolean } = {}): Promise<void> {
+  async readChats(view: MailView, { live = false, opened }: { live?: boolean; opened?: string } = {}): Promise<void> {
     const current = this.asking(`chats:${view}`);
     this.setChats(view, { loading: true, failed: false });
     try {
       const page = await this.api.chats(view);
       if (!current()) return;
+      // Someone's first opening ever: what came before it is read, so only mail from now on shows as new.
+      if (page.first === true && opened !== undefined) void this.api.seen("all", opened).catch(() => {});
       const had = this.state.chats[view].rows;
       const fresh = orderChats(page.chats);
       // Rows past the first page were read by scrolling; the first page alone must not take them away.

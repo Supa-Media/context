@@ -33,6 +33,27 @@ afterEach(() => {
 });
 const names = (store: MailStore) => store.get().chats.inbox.rows!.map((each) => each.chat);
 
+test("a person's first opening ever marks what came before it read, once; any other marks nothing", async () => {
+  const mail = fakeMail();
+  const { chats, seen } = mail.api;
+  const marked: string[][] = [];
+  let first = true;
+  mail.api.chats = async (view, next) => ({ ...(await chats(view, next)), first });
+  mail.api.seen = async (thread, at) => {
+    marked.push([thread, at]);
+    await seen(thread, at);
+  };
+  const before = new Date().toISOString();
+  const { store } = await opened(mail);
+  expect(marked).toEqual([["all", expect.any(String)]]);
+  expect(marked[0]![1]! >= before && marked[0]![1]! <= new Date().toISOString()).toBe(true);
+  store.refresh();
+  await settle();
+  first = false;
+  await opened(mail);
+  expect(marked).toHaveLength(1);
+});
+
 describe("fifty at a time", () => {
   test("the next page joins the first, and asks only once while it is on its way", async () => {
     const { store, mail } = await opened(fakeMail({ threads: manyThreads(120) }));
