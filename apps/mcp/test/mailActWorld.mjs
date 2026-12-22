@@ -153,10 +153,10 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     const response = await handleMailAct(request, store, session);
     return response === null ? null : { status: response.status, ...(await response.json()) };
   };
-  /** The app's Agent Mail page asking for its list, through the gateway's own route, and everything left behind it. */
-  const page = async (who) => {
+  /** The app's Agent Mail page asking for its list (or `body`: a row read, an act), through the gateway's own route, and everything left behind it. */
+  const page = async (who, body = {}) => {
     const { ctx, settle } = createWorkerCtx();
-    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json" }, body: "{}" });
+    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     const response = await worker.fetch(request, env, ctx);
     const answer = { status: response.status, ...(await response.json()) };
     await settle();

@@ -60,6 +60,18 @@ test("an owner opening Agent Mail moves two notes' old threads, whole, and the r
   assert.deepEqual(rows.map((row) => [row.topic, row.state, row.archived]), [["Old", "closed", w.idAt(w.copy(at(1)))], ["New", "waiting", null]]);
 });
 
+test("the new page's own reads and acts start it too, and a refused one does not", async () => {
+  for (const body of [{ ask: "chats", view: "team" }, { start: { to: "pos-2", topic: "Hello", text: "Are you there?" } }]) {
+    const w = await world();
+    const answer = await w.page("nora", body);
+    assert.equal(answer.status, 200, JSON.stringify(answer));
+    assert.deepEqual(w.moved(), [at(1)], JSON.stringify(body));
+  }
+  const w = await world();
+  assert.notEqual((await w.page("nora", { ask: "nothing" })).status, 200);
+  assert.deepEqual(w.moved(), []);
+});
+
 test("a second page within the minute moves nothing, and the next minute goes on to the end", async () => {
   const w = await world({ notes: 5 });
   await Promise.all([w.page("nora"), w.page("nora")]);
