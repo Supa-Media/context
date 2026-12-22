@@ -32,7 +32,7 @@ const chart = {
   rules: [gate],
 };
 
-function fixture(waiting = "Finance") {
+function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...binds) {
@@ -76,6 +76,7 @@ function fixture(waiting = "Finance") {
         defaultWorkspaceId: "ws",
         workspaces: [{ workspaceId: "ws", slug: "test", role: "owner", kind: "shared" }],
         scopes,
+        flags,
       },
       null,
       "token",
@@ -352,6 +353,16 @@ test("a review pass reads a project's lifecycle sheet once, however many rules a
   // A second pass reads afresh: nothing is held between passes.
   await runnerReviews();
   assert.equal(lifecycleGets() - before, 2);
+});
+
+test("with mcp.review-sheet-once off, each rule's checks read the sheet themselves (the rollback)", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets } = fixture("Finance", []);
+  const twoRules = { ...chart, rules: [gate, { ...gate, step: "next" }] };
+  await act({ action: "configure", expectedVersion: 0, chart: twoRules });
+  const { id } = await act({ action: "open", ...gate });
+  const before = lifecycleGets();
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.ok(lifecycleGets() - before > 1);
 });
 
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {

@@ -3,6 +3,10 @@ import { readDecisionStep, requireDecisionAccess } from "./decisionWriteback.js"
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { readRecord } from "./authorityChart.js";
+import { flagOn } from "../flags.js";
+
+/** One review pass reads each lifecycle sheet once (`readDecisionSheet`); `off` is the rollback. */
+export const REVIEW_SHEET_ONCE_FLAG = "mcp.review-sheet-once";
 
 // The visibility helpers deliberately use the same errors for absent and hidden data.
 const quietReviewSkips = new Set([
@@ -32,7 +36,7 @@ export async function chartView(ctx, chart, present) {
   const admin = session.role === "owner" && principal.human;
   // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
   // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readDecisionSheet`).
-  const sheets = new Map();
+  const sheets = flagOn(session, REVIEW_SHEET_ONCE_FLAG) ? new Map() : null;
   const shown = await Promise.all((data?.rules ?? []).map(async (rule) => {
     const rules = [],
       reviews = [];
