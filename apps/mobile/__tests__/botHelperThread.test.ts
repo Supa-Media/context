@@ -17,12 +17,21 @@
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { act } from "react";
 import { parseMail } from "@context/shared/src/mail.cjs";
 import { endedWords, helpersOf, progressOf, progressWords } from "../features/console/files/folderPage/areas/botHelpers";
 import { fakeIO, page, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
+
+/*
+  "Earlier today" is a calendar day: a helper that ended 30 minutes ago is
+  yesterday's in the first half hour after midnight, and this test failed then.
+  The clock is pinned to midday so every relative time below stays in one day.
+*/
+const midday = new Date();
+midday.setHours(12, 0, 0, 0);
+jest.useFakeTimers({ now: midday, advanceTimers: true });
 
 const LIVE = "bots/steve-jobs/helpers/2026-12-21-draft-pricing-notes.md";
 const ENDED = "bots/steve-jobs/helpers/2026-12-21-check-webhook-logs.md";
