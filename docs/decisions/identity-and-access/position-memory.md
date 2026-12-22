@@ -51,10 +51,18 @@ organization/positions/<slug>/
   is still read until a workspace moves it, and loses to its folder when both
   exist. The chart is read from the notes, so a move changes nothing else.
 
-**Not covered yet.** Edits typed in the app's live editor are flushed by the
-collaboration room, not the shared write path, so they are not checked here.
+- **Every door that saves** (SUPA-235, 2026-12-22): `write` and its `rows`,
+  the app's whole-note save (`/files/write`) and the live editor
+  (`/collaboration`, which the typing room's elected writer saves through) all
+  ask `positionMemoryEdit`. A refusal reaches the app as 403
+  `POSITION_READ_ONLY`, which the app says and never hands to the control
+  plane's save. A live update is judged against the note as it stands and
+  signed after it lands, one replacement on that exact version, as dates are
+  stamped; the editor gets it from presence. A sheet (`.csv`) in a position's
+  folder is checked like any record and never signed, since it has no front
+  matter to carry it.
 
 **What reversing it costs.** Lessons go back to each bot's own `MEMORY.md`, and
 a replacement bot starts without the last correction (the SUPA-225 repeat).
 `apps/mcp/test/positionMemoryAcceptance.test.mjs` (the `supa235-handover`
-fixture on the real store) and `apps/mcp/test/positionMemorySave.test.mjs` fail.
+fixture on the real store), `apps/mcp/test/positionMemorySave.test.mjs` and `apps/mcp/test/positionMemoryLive.test.mjs` fail.

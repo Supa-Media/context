@@ -13,6 +13,8 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { orgCoreOn } from "../../projects/orgCore.js";
 import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMemoryRecord, NOTE_PART, SIGNED_PARTS, signRecord, wrongPlace } from "../../projects/positionMemory.js";
 import { readPublishedChart } from "../../projects/publishedChart.js";
+import { replaceNoteText } from "./replaceInObject.js";
+import { announceCommittedToPresence } from "../../live/presence.js";
 
 export const MEMORY_ACCESS_REFUSAL =
   "permission denied: this connection does not act for that position in the org chart, so its records are not " +
@@ -42,11 +44,26 @@ function underOf(content) {
   return /^under:[ \t]*["']?([a-z]+)["']?[ \t]*$/m.exec(head)?.[1] ?? null;
 }
 
+/** Whether a record is Markdown, the only kind with front matter to sign: a sheet (`.csv`) is checked, never signed. */
+const signable = (path) => /\.md$/i.test(path);
+
 /**
  * For a save of `content` to `path`: null when position memory has nothing to say, `{refusal}` to answer with, or
  * `{content}` signed for the position.
  */
-export async function positionMemorySave(store, path, content, { now = Date.now() } = {}) {
+export async function positionMemorySave(store, path, content, options = {}) {
+  const decided = await positionMemoryEdit(store, path, content, options);
+  if (!decided || decided.refusal) return decided;
+  return { content: decided.sign(content) };
+}
+
+/**
+ * What position memory says about a save of `content` to `path`: null when nothing, `{refusal}` to answer with, or
+ * `{sign}`, which signs a text of this record for this writer (unchanged where nothing is signed). Every door that
+ * saves runs it: `write` and its `rows` (through `toolWriteNote`), and the app's whole-note save and live editor
+ * (`live/noteWriteRoute.js`, `live/collaborationRoute.js`).
+ */
+export async function positionMemoryEdit(store, path, content, { now = Date.now() } = {}) {
   if (!on(store)) return null;
   if (wrongPlace(path, content)) return { refusal: WRONG_PLACE_REFUSAL };
   const found = memoryPathOf(path);
@@ -59,7 +76,8 @@ export async function positionMemorySave(store, path, content, { now = Date.now(
   // aimed at its pos-N or an old alias is pointed there. Told only to a caller who acts for it, so it discloses nothing.
   if (access.folder !== found.folder)
     return { refusal: `nothing was written: this position's records live under ${memoryPrefixOf(access.folder)}/. Save it there instead.` };
-  return { content: SIGNED_PARTS.has(found.part) ? signRecord(content, access) : content };
+  const signed = SIGNED_PARTS.has(found.part) && signable(path);
+  return { sign: (text) => (signed ? signRecord(text, access) : text) };
 }
 
 /**
@@ -105,4 +123,27 @@ export async function positionMemoryMove(store, paths, { now = Date.now() } = {}
     if (!access.ok) return { refusal: MEMORY_ACCESS_REFUSAL };
   }
   return null;
+}
+
+/** The app's refusal code for a position's record this person or bot may not write (`live/` routes answer 403 with it). */
+export const POSITION_READ_ONLY = "POSITION_READ_ONLY";
+
+/**
+ * After a live edit of a position's record (`live/collaborationRoute.js`): the editor sends Yjs updates, not text, so
+ * the signature cannot ride in the update. When `committed.text` is not yet signed for this writer, it is signed as
+ * one more replacement on top of that exact version (`onlyCurrent`), the way dates are stamped (`notes/dateStamp.js`),
+ * and the editor gets it from presence. Returns the signed version, or null when nothing changed or a later edit won
+ * the race (that edit signs on its own commit).
+ */
+export async function signLiveEdit(store, path, committed, sign) {
+  if (typeof sign !== "function" || typeof committed?.text !== "string" || typeof committed.etag !== "string") return null;
+  const text = sign(committed.text);
+  if (text === committed.text) return null;
+  try {
+    const result = await replaceNoteText(store, path, { expectedEtag: committed.etag, onlyCurrent: true, text });
+    await announceCommittedToPresence(store, path, result);
+    return result;
+  } catch {
+    return null;
+  }
 }

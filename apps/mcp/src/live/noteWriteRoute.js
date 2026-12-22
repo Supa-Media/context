@@ -39,6 +39,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { parseFormBlocks } from "../forms.js";
 import { nameTwinRefusal } from "../tree/twins.js";
 import { seatChangeRefusal } from "../tools/notes/personSeat.js";
+import { POSITION_READ_ONLY, positionMemoryEdit } from "../tools/notes/positionMemorySave.js";
 import { inChatHome } from "../notes/chatHomeSeal.js";
 import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
@@ -75,6 +76,7 @@ const UNSAFE_CODES = new Set(["UNSUPPORTED_STORAGE", "STORAGE_WRITE_FAILED", "CO
 /** A save that posts in a memo, or changes one, from someone who may not: the app shows the words. */
 const refusedMemo = (message) => json({ error: "forbidden", code: "MAIL_READ_ONLY", message }, 403);
 const refusedSeat = (message) => json({ error: "forbidden", code: "SEAT_READ_ONLY", message }, 403);
+const refusedPosition = (message) => json({ error: "forbidden", code: POSITION_READ_ONLY, message }, 403);
 
 const conflict = (reason, currentEtag) =>
   json({ error: "conflict", code: "CONFLICT", message: CONFLICT_MESSAGES[reason], ...(typeof currentEtag === "string" ? { currentEtag } : {}) }, 409);
@@ -134,13 +136,20 @@ export async function handleNoteWrite(request, store, session) {
   // before anything else is read, so a save sent to the wrong address learns nothing and writes nothing.
   if (asked.workspaceId !== session.workspaceId) return json({ error: "wrong_workspace" }, 409);
 
-  const { path, text, expectedEtag } = asked;
+  const { path, expectedEtag } = asked;
+  let { text } = asked;
   if (isPlumbing(path)) return json({ error: "invalid_path" }, 400);
   // The same refusal `write_note` gives, in the same words, before anything is read (`htmlMocks.cjs`).
   const mockRefusal = isNotePath(path) ? inlineMockRefusal(text) : null;
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return notServed(store, "not_object");
+  // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
+  // (`positionMemorySave.js`, SUPA-235). Asked before any answer that hands the save to the control plane, a sheet's
+  // included, so a refused save is said here and never made there.
+  const memory = await positionMemoryEdit(store, path, text);
+  if (memory?.refusal) return refusedPosition(memory.refusal);
+  if (memory) text = memory.sign(text);
   // Markdown only: pictures, sheets and the old access file stay with the control plane's save.
   if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
