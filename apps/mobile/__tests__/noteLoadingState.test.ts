@@ -203,9 +203,10 @@ describe("the loading state wears the note's own colour", () => {
   });
 
   test("and so does the plain copy the page shows before the app", () => {
-    const reader = readFileSync(join(__dirname, "../public/note-reader.js"), "utf8");
-    expect(reader).toContain(`"background:${lightColors.noteSheet};`);
-    expect(reader.split(`#note-reader{background:${darkColors.noteSheet};`)).toHaveLength(3);
+    const page = readFileSync(join(__dirname, "../public/note-reader-page.js"), "utf8");
+    expect(page).toContain("background:var(--noteSheet)");
+    expect(page).toContain(`noteSheet: "${lightColors.noteSheet}"`);
+    expect(page).toContain(`noteSheet: "${darkColors.noteSheet}"`);
   });
 });
 

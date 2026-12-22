@@ -177,14 +177,14 @@ export function NoteEditor({
   */
   // An offline draft takes typing before the shared document is here (`offlineDraft.ts`).
   const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
-  const editable =
+  const writable =
     canEdit &&
-    durableReady &&
     !state.readOnly &&
     !reading &&
     // A note in the trash is read where it is; Restore is the way back to typing.
     trashed === undefined &&
     !(state.path === ACTIVITY_PATH && !activityEditable);
+  const editable = writable && durableReady;
   /*
     A passphrase note is `state.encrypted` exactly as a workspace-encrypted
     one is — the flag does not (and must not) say which recipient locked it,
@@ -295,7 +295,7 @@ export function NoteEditor({
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
   // The app's editor has a note on screen: the note reader's overlay over it goes (`../noteReaderHandoff.ts`).
-  useEffect(() => void (state.path !== null && noteReaderHandoff().dismiss()), [state.path]);
+  useEffect(() => void (state.path !== null && noteReaderHandoff().handOver()), [state.path]);
   // And ••• → Add property, where a loose note on a phone has no chip for it (`addPropertyAsk.ts`).
   useEffect(() => onAddPropertyAsked(() => setAddAsked((asked) => asked + 1)), []);
   const controls = useRef<EditorControls | null>(null);
@@ -509,7 +509,7 @@ export function NoteEditor({
     onUpdateFormResponse, onRetractFormResponse, onLoadImage, onStoreImage, onImageProblem,
     folderLists, people, onTitleCaret, titleNote, nameEdit, encryption, activity, activityShared, activityEditable, onOpenNote, trashed,
     // Derived above, in the order the hooks require.
-    styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
+    styles, editable, settling: writable && !durableReady, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
     setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,

@@ -64,7 +64,8 @@ function mount({
   draft = "",
   path = "projects/cafe/untitled-2026-10-14.md",
   folderLists,
-}: { width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource } = {}) {
+  ready,
+}: { width?: number; canEdit?: boolean; draft?: string; path?: string; folderLists?: FolderListSource; ready?: boolean } = {}) {
   const changes: string[] = [];
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 956, configurable: true });
@@ -84,6 +85,7 @@ function mount({
         state,
         canEdit,
         ...(folderLists === undefined ? {} : { folderLists }),
+        ...(ready === undefined ? {} : { presence: { members: [], collaboration: { ready, text: draft } } as never }),
         onChange: (text: string) => {
           changes.push(text);
           state = { ...state, status: "dirty", draft: text };
@@ -119,6 +121,24 @@ const flush = () => act(async () => {
 });
 
 const hidden = (node: HTMLElement | null) => node !== null && getComputedStyle(node).opacity === "0";
+
+/*
+  The row used to come, go and come again while the shared document arrived, and the whole note moved 26pt each time
+  (Dev, 2026-12-22, "its a jarring transition").
+*/
+describe("while the shared document is on its way", () => {
+  const DRAFT = "# Plan\n\nSome words.";
+  test("the row's room is held, so the text under it does not move when the chips arrive", () => {
+    const app = mount({ draft: DRAFT, width: 390, ready: false });
+    expect(app.chip("note-chips-room")).not.toBeNull();
+    expect(app.chip("note-chips")).toBeNull();
+  });
+
+  test("and not for somebody who will never have chips there", () => {
+    expect(mount({ draft: DRAFT, width: 390, ready: false, canEdit: false }).chip("note-chips-room")).toBeNull();
+    expect(mount({ draft: DRAFT, width: 390, ready: false, path: "notes/loose.md" }).chip("note-chips-room")).toBeNull();
+  });
+});
 
 describe("a new note", () => {
   test("offers its common properties as chips, with nothing written", async () => {

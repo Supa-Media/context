@@ -88,7 +88,12 @@ async function runReader(options: {
     },
     isConnected: true,
   };
-  const window: Record<string, unknown> = { dispatchEvent: () => true };
+  const drawn: string[] = [];
+  const window: Record<string, unknown> = {
+    dispatchEvent: () => true,
+    __noteReaderText: {},
+    __noteReaderPage: { drawFrame: () => drawn.push("bars"), setRole: () => drawn.push("role"), drawNote: () => drawn.push("note") },
+  };
   const document = { getElementById: () => el, documentElement: { setAttribute: () => {} } };
   class FakeEvent {}
   new Function(
@@ -96,7 +101,7 @@ async function runReader(options: {
     SOURCE,
   )(undefined, window, document, localStorage, navigator, fetch, (fn: () => void, ms: number) => (ms > 7000 ? 0 : setTimeout(fn, ms)), () => {}, FakeEvent, AbortController, URL, atob);
   await finished;
-  return { storage, calls, writesBeforeRelease, outcome: window.__noteReaderOutcome as { outcome: string; renewed: boolean } };
+  return { storage, calls, drawn, writesBeforeRelease, outcome: window.__noteReaderOutcome as { outcome: string; renewed: boolean } };
 }
 
 const signIns = (calls: Call[]) => calls.filter((call) => call.body.path === "auth:signIn");
@@ -150,5 +155,13 @@ describe("the reader renews an expired sign-in only safely", () => {
     const run = await runReader({ stored: { [JWT_KEY]: jwt(-60) } });
     expect(run.calls).toEqual([]);
     expect(run.outcome.outcome).toBe("no-sign-in");
+  });
+
+  it("draws the bars before it asks for anything, and only for somebody with a session here", async () => {
+    const run = await runReader({ stored: { [JWT_KEY]: jwt(-60), [REFRESH_KEY]: "r" } });
+    expect(run.drawn).toEqual(["bars"]);
+    const stranger = await runReader({ stored: {} });
+    expect(stranger.drawn).toEqual([]);
+    expect(stranger.outcome.outcome).toBe("no-sign-in");
   });
 });

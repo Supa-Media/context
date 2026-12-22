@@ -72,6 +72,7 @@ export function PropertyChips({
   path,
   now,
   edit,
+  settling = false,
   source,
   touch,
   revealed,
@@ -83,6 +84,8 @@ export function PropertyChips({
   now: number;
   /** Undefined where the note can't be changed here. */
   edit: ChipEdit | undefined;
+  /** It can be in a moment, when the shared document is ready: the row keeps its height, so the text never moves. */
+  settling?: boolean;
   /** Where the folder's statuses and the workspace's people are read. */
   source: FolderListSource | undefined;
   /** No hover: a phone, or the native app. */
@@ -153,7 +156,9 @@ export function PropertyChips({
   const unset = folded || !writable ? [] : chips.unset;
   const more = folded ? [...chips.unset, ...chips.more] : chips.more;
 
-  if (chips.set.length === 0 && (!writable || !offered)) return null;
+  if (chips.set.length === 0 && (!writable || !offered)) {
+    return settling && offered ? <View style={styles.row} testID="note-chips-room" /> : null;
+  }
   const plus = <Icon name="plus" size={12} color={colors.chromeMuted} />;
 
   return (

@@ -76,6 +76,7 @@ export function noteDocument(view: NoteView) {
     bodyOnly,
     body,
     editable,
+    settling,
     collaborativeChange,
     collaborativeVersionedChange,
     onSave,
@@ -461,6 +462,7 @@ export function noteDocument(view: NoteView) {
             path={state.path!}
             now={openedAt}
             edit={wholeEdit}
+            settling={settling}
             source={folderLists}
             tracks={inProjectsNow(parentPath(state.path!))}
             onOther={wholeEdit === undefined ? undefined : () => setAddAsked(addAsked + 1)}

@@ -13,6 +13,8 @@ export interface ChipsPlacementProps {
   path: string;
   now: number;
   edit: ChipEdit | undefined;
+  /** The note can be changed here as soon as its shared document is ready, so the chips' room is held until then. */
+  settling?: boolean;
   source: FolderListSource | undefined;
   /** In the Projects folder: the task properties are offered (`PropertyChips`). */
   tracks: boolean;
