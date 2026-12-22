@@ -152,7 +152,7 @@ export function previewForShare(
      * into an arbitrary-text image generator on our own domain, wearing our
      * branding, which is a ready-made phishing asset.
      */
-    imageUrl: token === undefined ? undefined : `${ORIGIN}${shareCardPath(token, bounded)}`,
+    imageUrl: token === undefined ? null : `${ORIGIN}${shareCardPath(token, bounded)}`,
     ...coverPreview(token === undefined ? null : `${SHARE_CARD_PREFIX}${token}.png`, cover),
   };
 }

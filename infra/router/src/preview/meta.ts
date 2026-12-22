@@ -122,11 +122,9 @@ export interface PreviewMeta {
   /** `og:image` alt text. Describes the card, never the page's subject. */
   readonly imageAlt: string;
   /**
-   * The card image. Defaults to the static product card.
-   *
-   * A share whose title can be drawn points at a per-share PNG instead — see
-   * `previewForShare`. Everything else on the domain keeps the one frozen
-   * image, which is what the nine-variant byte-identity test above pins.
+   * The card image, or `null` for a preview that is only its title. Defaults to
+   * the static product card, which only the homepage shows. A share whose title
+   * can be drawn points at a per-share PNG — see `previewForShare`.
    */
   readonly imageUrl?: string | null;
   /**
@@ -163,12 +161,16 @@ export const GENERIC_PREVIEW: PreviewMeta = Object.freeze({
     "One MCP endpoint for every AI client, backed by plain markdown in a " +
     "bucket you own. Sign in to open this link.",
   canonical: `${ORIGIN}/`,
-  imageAlt: "Context. Less chaos. Finally, everyone’s on the same page.",
+  imageAlt: "",
+  // Title only. The product picture on every turned-off, unknown or private
+  // link made them all look like one advert (Dev, 2026-12-22).
+  imageUrl: null,
   robots: "noindex, nofollow",
 });
 
 /**
- * The only paths that get anything other than GENERIC_PREVIEW.
+ * The public pages with a card of their own. The links Tex and Context send have
+ * theirs in `linkCards.ts`; every other path is GENERIC_PREVIEW.
  *
  * Every entry is a page that is public by intent and identical for every
  * visitor. Adding a row here is a decision to publish that page's copy to the
@@ -178,7 +180,7 @@ export const GENERIC_PREVIEW: PreviewMeta = Object.freeze({
  *
  * Keys are normalised paths (no trailing slash, no query).
  */
-const PREVIEW_ROUTES: ReadonlyMap<string, PreviewMeta> = new Map<
+export const PREVIEW_ROUTES: ReadonlyMap<string, PreviewMeta> = new Map<
   string,
   PreviewMeta
 >([
@@ -197,12 +199,13 @@ const PREVIEW_ROUTES: ReadonlyMap<string, PreviewMeta> = new Map<
   [
     "/login",
     Object.freeze({
-      title: "Sign in — Context",
+      title: "Sign in to Context",
       description:
         "Sign in to Context.LC to manage your context, your storage " +
         "connection, and the AI clients you have authorised.",
       canonical: `${ORIGIN}/login`,
-      imageAlt: "Context. Less chaos. Finally, everyone’s on the same page.",
+      imageAlt: "",
+      imageUrl: null,
       // The sign-in form itself is not search-result material, and keeping it
       // out avoids it outranking the landing page for the brand name.
       robots: "noindex, follow",
@@ -221,59 +224,6 @@ export function normalisePath(pathname: string): string {
       ? ""
       : pathname;
 }
-
-/**
- * Resolve a path to the metadata a crawler should be told.
- *
- * Note what it does NOT take: the query string, the headers, the host. A miss
- * is not an error and not a 404 — an unknown path is simply the product, which
- * is also what makes "this name exists" unobservable.
- */
-export function previewFor(pathname: string): PreviewMeta {
-  if (CONNECT_SLACK_LINK.test(normalisePath(pathname))) return CONNECT_SLACK_PREVIEW;
-  if (CONNECT_GMAIL_LINK.test(normalisePath(pathname))) return CONNECT_GMAIL_PREVIEW;
-  return PREVIEW_ROUTES.get(normalisePath(pathname)) ?? GENERIC_PREVIEW;
-}
-
-/** The 1200x630 card a Connect Gmail link shows (`og-connect-gmail.source.html`). */
-export const CONNECT_GMAIL_CARD_PATH = "/og/connect-gmail.png";
-/** The 1200x630 card a Slack connect link shows, bundled like `/og/card.png`. */
-export const CONNECT_SLACK_CARD_PATH = "/og/connect-slack.png";
-/** The guide Tex texts beside a Google connect link: Google's warning and consent screens, what to tap (`og-google-connect.source.html`). */
-export const GOOGLE_CONNECT_GUIDE_PATH = "/og/google-connect.png";
-
-/**
- * A link Tex texts so the person connects Slack (`/connect/slack/<token>`,
- * `docs/decisions/connectors.md`). iMessage shows it as a card, the way
- * Instinct's "Connect Slack to Instinct" is. One frozen card for every such
- * link: the token is never read, so a live link, a spent one and a guess
- * unfurl the same, and nothing about whose link it is reaches the card.
- */
-const CONNECT_SLACK_LINK = /^\/connect\/slack\/[A-Za-z0-9_-]{16,128}$/;
-const CONNECT_SLACK_PREVIEW: PreviewMeta = Object.freeze({
-  title: "Connect Slack to Tex",
-  description: "Tap to approve in Slack. Tex can then read and post in Slack for you.",
-  canonical: `${ORIGIN}/`,
-  imageAlt: "The Slack logo and Tex.",
-  imageUrl: `${ORIGIN}${CONNECT_SLACK_CARD_PATH}`,
-  robots: "noindex, nofollow",
-});
-
-/**
- * The two links Tex texts to connect Gmail: at sign-up, the one that signs them in (`/signin/<token>`,
- * `functions/lib/gatewayRoutes/agentTexts.ts`), and later, `/add-gmail` (`ADD_GMAIL_ROUTE`). The first unfurled as
- * tex.lc's home card and the second as Context's, so one ask looked like two products; Dev picked this card for both
- * (2026-12-22). Frozen like the Slack one: the token is never read, so nothing about whose link it is reaches the card.
- */
-const CONNECT_GMAIL_LINK = /^\/(?:signin\/[A-Za-z0-9_-]{16,128}|add-gmail)$/;
-const CONNECT_GMAIL_PREVIEW: PreviewMeta = Object.freeze({
-  title: "Connect your Gmail to Tex",
-  description: "Tap to sign in and connect your Gmail. Tex is who you text; Context is where your notes live.",
-  canonical: `${ORIGIN}/`,
-  imageAlt: "The Google logo, an arrow, and Tex.",
-  imageUrl: `${ORIGIN}${CONNECT_GMAIL_CARD_PATH}`,
-  robots: "noindex, nofollow",
-});
 
 /**
  * Escape text for interpolation into an HTML attribute or text node.

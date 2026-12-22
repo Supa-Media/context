@@ -456,9 +456,9 @@ describe("a readable team link", () => {
   );
 
   it("a console URL with no note is still frozen", () => {
-    for (const pathname of ["/console/@nora", "/console/@nora/settings", "/console"]) {
-      expect(previewHtml(pathname)).toBe(previewHtml("/@alice"));
-    }
+    expect(previewHtml("/console/@nora")).toBe(previewHtml("/console"));
+    expect(previewHtml("/console/@nora")).toBe(previewHtml("/console/@nobody-here"));
+    expect(previewHtml("/console/@nora/settings")).toBe(previewHtml("/console/@nobody-here/settings"));
   });
 
   it("still refuses everything the frozen card refuses", () => {

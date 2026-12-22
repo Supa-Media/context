@@ -355,7 +355,7 @@ export function previewForNote(
           "read it.",
     imageUrl:
       cardToken === undefined || cardToken === null
-        ? undefined
+        ? null
         : `${ORIGIN}${shareCardPath(cardToken, bounded, inside)}`,
     ...coverPreview(typeof cardToken === "string" ? `${SHARE_CARD_PREFIX}${cardToken}.png` : null, cover),
   };

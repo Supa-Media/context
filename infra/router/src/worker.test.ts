@@ -342,7 +342,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('<meta property="og:title" content="Launch plan — Context">');
-    expect(html).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+    expect(html).not.toContain("og:image");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
@@ -355,7 +355,7 @@ describe("the note link Tex texts unfurls as a note", () => {
     const other = await (await get("/note/@someone-else/2-areas/x.md", IMESSAGE_UA)).text();
     expect(missing).toBe(other);
     expect(missing).toContain('<meta property="og:title" content="A note in Context">');
-    expect(missing).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+    expect(missing).not.toContain("og:image");
     expect(missing).not.toContain("secret");
     expect(missing).not.toContain("nora");
   });
@@ -538,7 +538,7 @@ describe("a legacy note link still unfurls as a note with Clean URLs on", () => 
     expect(response.headers.get("Location")).toBeNull();
     const html = await response.text();
     expect(html).toContain('<meta property="og:title" content="A note in Context">');
-    expect(html).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
+    expect(html).not.toContain("og:image");
   });
 
   it("serves a team-linked console note's own card to iMessage instead of a 301", async () => {
