@@ -13,6 +13,7 @@
  * build step between this file and the code it is checking.
  */
 
+import { runTokensChecks } from "./tokens.test.mjs";
 import { runSettingsChecks } from "./settings.test.mjs";
 import { runBlocklistChecks } from "./blocklist.test.mjs";
 import { runConsentChecks } from "./consent.test.mjs";
@@ -153,6 +154,7 @@ function skip(label, why) {
   check("...and a rejected promise is caught the same way", reported.length === 2 && reported[1].includes("later"));
 }
 
+await suite("runTokensChecks", () => runTokensChecks(check));
 await suite("runSettingsChecks", () => runSettingsChecks(check));
 await suite("runBlocklistChecks", () => runBlocklistChecks(check));
 await suite("runConsentChecks", () => runConsentChecks(check));
