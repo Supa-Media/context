@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { afterSignIn, codeSentTo, toOrdinarySignIn } from "../features/signInLink/signInLink";
+import { afterSignIn, codeSentTo, OPEN_RETRY_MS, openLink, toOrdinarySignIn } from "../features/signInLink/signInLink";
 
 /**
  * A link Tex texted opens sign-in and never signs in by itself (Q14, Sayo and Billy, 2026-11-30): the page asks for
@@ -30,6 +30,33 @@ describe("a link Tex texted", () => {
     );
     expect(toOrdinarySignIn(open("too_many", "/console/@ada"))).toBe(`/login?next=${encodeURIComponent("/console/@ada")}`);
     expect(toOrdinarySignIn({ status: "spent" })).toBe("/login");
+  });
+
+  // Dev, 2026-12-21: the first tap landed on the email sign-in and the second worked. The first connection had dropped
+  // before the server saw the opening, and the page took that for a dead link.
+  it("tries again when the connection drops, and asks for the code once it answers", async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const answer = await openLink(
+      async () => {
+        calls += 1;
+        if (calls < 3) throw new Error("Connection lost while action was in flight");
+        return open("sent");
+      },
+      async (ms) => void waits.push(ms),
+    );
+    expect(answer).toEqual(open("sent"));
+    expect(calls).toBe(3);
+    expect(waits).toEqual(OPEN_RETRY_MS.slice(0, 2));
+  });
+
+  it("takes an answer as final, and gives up on one that never comes", async () => {
+    let calls = 0;
+    const spent = await openLink(async () => ((calls += 1), { status: "spent", next: "/x" }), async () => undefined);
+    expect([spent, calls]).toEqual([{ status: "spent", next: "/x" }, 1]);
+    calls = 0;
+    const never = await openLink(async () => { calls += 1; throw new Error("offline"); }, async () => undefined);
+    expect([never, calls]).toEqual([{ status: "spent" }, OPEN_RETRY_MS.length + 1]);
   });
 
   it("never leaves the app", () => {
