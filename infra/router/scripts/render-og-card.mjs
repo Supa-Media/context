@@ -2,7 +2,8 @@
  * Render `og-card.source.html` into `src/og-card.png`.
  *
  *   node scripts/render-og-card.mjs        # the Context card
- *   node scripts/render-og-card.mjs google # the Google connect guide Tex texts (1080x1350)
+ *   node scripts/render-og-card.mjs google # the Google connect guide Tex texts (1080x1080)
+ *   node scripts/render-og-card.mjs gmail  # the card a Connect Gmail link shows
  *
  * ## Why this file exists
  *
@@ -63,7 +64,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const CARDS = {
   context: { source: "og-card.source.html", output: "og-card.png", libron: false },
   // A phone-shaped picture, not a card: texted beside a Google connect link.
-  google: { source: "og-google-connect.source.html", output: "og-google-connect.png", libron: false, width: 1080, height: 1350 },
+  google: { source: "og-google-connect.source.html", output: "og-google-connect.png", libron: true, width: 1080, height: 1080 },
+  gmail: { source: "og-connect-gmail.source.html", output: "og-connect-gmail.png", libron: false, wordless: true },
 };
 const which = process.argv[2] ?? "context";
 const card = CARDS[which];
@@ -124,12 +126,12 @@ try {
 
   // Every injected face must have actually loaded — counted per family, so a
   // Libron that failed to decode cannot hide behind an Instrument Sans that
-  // did. See the note above on why `document.fonts.check` is not the guard.
+  // did. A wordless card loads no face at all. See the note above on why `document.fonts.check` is not the guard.
   const families = await page.evaluate(() =>
     [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replace(/"/g, "")),
   );
   const faces = families.length;
-  for (const family of ["Instrument Sans", ...(card.libron ? ["Libron"] : [])]) {
+  for (const family of [...(card.wordless ? [] : ["Instrument Sans"]), ...(card.libron ? ["Libron"] : [])]) {
     if (!families.includes(family)) {
       throw new Error(`${family} did not load — the card would render in a fallback face`);
     }

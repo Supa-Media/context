@@ -57,6 +57,7 @@
 import {
   isCrawler,
   OG_CARD_PATH,
+  CONNECT_GMAIL_CARD_PATH,
   CONNECT_SLACK_CARD_PATH,
   GOOGLE_CONNECT_GUIDE_PATH,
   consoleNoteFrom,
@@ -138,6 +139,7 @@ export type RouteDecision =
   | { kind: "ingest"; target: string }
   // The Worker's own OpenGraph card image, served from the bundle.
   | { kind: "og-card" }
+  | { kind: "connect-gmail-card" }
   | { kind: "connect-slack-card" }
   | { kind: "google-connect-guide" }
   // The site's favicons, served from the bundle. See `icons.ts`.
@@ -302,6 +304,10 @@ export function route(
 
   if (pathname === OG_CARD_PATH) {
     return { kind: "og-card" };
+  }
+  // The card a Connect Gmail link unfurls with (`preview/meta.ts`).
+  if (pathname === CONNECT_GMAIL_CARD_PATH) {
+    return { kind: "connect-gmail-card" };
   }
   // The card a Slack connect link unfurls with (`preview/meta.ts`).
   if (pathname === CONNECT_SLACK_CARD_PATH) {

@@ -231,10 +231,12 @@ export function normalisePath(pathname: string): string {
  */
 export function previewFor(pathname: string): PreviewMeta {
   if (CONNECT_SLACK_LINK.test(normalisePath(pathname))) return CONNECT_SLACK_PREVIEW;
-  if (TEX_SIGN_IN_LINK.test(normalisePath(pathname))) return TEX_SIGN_IN_PREVIEW;
+  if (CONNECT_GMAIL_LINK.test(normalisePath(pathname))) return CONNECT_GMAIL_PREVIEW;
   return PREVIEW_ROUTES.get(normalisePath(pathname)) ?? GENERIC_PREVIEW;
 }
 
+/** The 1200x630 card a Connect Gmail link shows (`og-connect-gmail.source.html`). */
+export const CONNECT_GMAIL_CARD_PATH = "/og/connect-gmail.png";
 /** The 1200x630 card a Slack connect link shows, bundled like `/og/card.png`. */
 export const CONNECT_SLACK_CARD_PATH = "/og/connect-slack.png";
 /** The guide Tex texts beside a Google connect link: Google's warning and consent screens, what to tap (`og-google-connect.source.html`). */
@@ -258,18 +260,18 @@ const CONNECT_SLACK_PREVIEW: PreviewMeta = Object.freeze({
 });
 
 /**
- * The link Tex texts when someone's notes are ready, which signs them in and opens Connect Gmail
- * (`/signin/<token>`, `functions/lib/gatewayRoutes/agentTexts.ts`). Mid-setup it unfurled as Context's home card,
- * so it looked like another product (Sayo, through Billy, 2026-12-01). It shows Tex's own card, frozen like the
- * Slack one: the token is never read, so nothing about whose link it is reaches the card.
+ * The two links Tex texts to connect Gmail: at sign-up, the one that signs them in (`/signin/<token>`,
+ * `functions/lib/gatewayRoutes/agentTexts.ts`), and later, `/add-gmail` (`ADD_GMAIL_ROUTE`). The first unfurled as
+ * tex.lc's home card and the second as Context's, so one ask looked like two products; Dev picked this card for both
+ * (2026-12-22). Frozen like the Slack one: the token is never read, so nothing about whose link it is reaches the card.
  */
-const TEX_SIGN_IN_LINK = /^\/signin\/[A-Za-z0-9_-]{16,128}$/;
-const TEX_SIGN_IN_PREVIEW: PreviewMeta = Object.freeze({
+const CONNECT_GMAIL_LINK = /^\/(?:signin\/[A-Za-z0-9_-]{16,128}|add-gmail)$/;
+const CONNECT_GMAIL_PREVIEW: PreviewMeta = Object.freeze({
   title: "Connect your Gmail to Tex",
   description: "Tap to sign in and connect your Gmail. Tex is who you text; Context is where your notes live.",
   canonical: `${ORIGIN}/`,
-  imageAlt: "Tex.",
-  imageUrl: "https://tex.lc/og/tex-card.png",
+  imageAlt: "The Google logo, an arrow, and Tex.",
+  imageUrl: `${ORIGIN}${CONNECT_GMAIL_CARD_PATH}`,
   robots: "noindex, nofollow",
 });
 
