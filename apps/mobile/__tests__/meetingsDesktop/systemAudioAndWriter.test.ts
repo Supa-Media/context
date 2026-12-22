@@ -13,7 +13,6 @@ import {
   DESKTOP_MESSAGES,
   DESKTOP_WRITE_SENTENCES,
   CALL_AUDIO_PICKER_SENTENCE,
-  CALL_AUDIO_SENTENCE,
   MIC_ONLY_SENTENCE,
   MeetingGatewayError,
   MeetingsController,
@@ -156,10 +155,8 @@ describe("the whole call is always taken, and there is no switch for it", () => 
   });
 
   test("the settings pane says it is always on, and never offers to turn it off", () => {
-    for (const sentence of [CALL_AUDIO_SENTENCE, CALL_AUDIO_PICKER_SENTENCE]) {
-      expect(sentence).toMatch(/both sides of a call/i);
-      expect(sentence).not.toMatch(/turn (this|it) off/i);
-    }
+    expect(CALL_AUDIO_PICKER_SENTENCE).toMatch(/both sides of a call/i);
+    expect(CALL_AUDIO_PICKER_SENTENCE).not.toMatch(/turn (this|it) off/i);
   });
 
   test("in a browser it names the picker's own choices, not a tab to find", () => {

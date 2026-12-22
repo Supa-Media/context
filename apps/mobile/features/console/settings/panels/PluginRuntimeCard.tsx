@@ -1,9 +1,10 @@
 import { usePluginPower } from "../../plugins/usePluginPower";
 import { StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
+import { RowButton } from "../rows/SettingsRow";
 import { Grow, Row } from "../../../design/components/Card";
 import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
+import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import {
   REGISTRATION_NOTE,
@@ -78,7 +79,7 @@ export function PluginRuntimeCard({
       <View testID={`plugin-runtime-${plugin.id}`} style={styles.wrap}>
         <Row style={styles.head}>
           <Grow><Text variant="rowSub">Approved is permission, not execution. Start it when you want this bundle to run.</Text></Grow>
-          <Button label={busy ? "Starting…" : "Start"} disabled={busy} onPress={() => void act("start")} />
+          <RowButton label={busy ? "Starting…" : "Start"} disabled={busy} onPress={() => void act("start")} />
         </Row>
         {failure ? <Text variant="error">{failure}</Text> : null}
       </View>
@@ -169,7 +170,7 @@ export function PluginRuntimeCard({
             const command = editorCommandState(one, view.openNote);
             return run ? (
               <View key={`${one.kind}:${one.id}`} style={styles.command}>
-                <Button
+                <RowButton
                   label={command.label}
                   disabled={!command.runnable}
                   onPress={() => {
@@ -256,7 +257,7 @@ export function PluginRuntimeCard({
         draw from a frame that is not there.
       */}
       {state.status === "loaded" && hasSettings ? (
-        <Button
+        <RowButton
           label="Settings…"
           onPress={() => view.actions?.openSettingsPane?.(state.pluginId)}
           testID={`plugin-settings-open-${state.pluginId}`}
@@ -264,7 +265,7 @@ export function PluginRuntimeCard({
       ) : null}
 
       {canStart && !revoked ? (
-        <Button
+        <RowButton
           label={busy ? (state.status === "loaded" ? "Stopping…" : "Starting…") : (state.status === "loaded" ? "Stop" : "Start again")}
           disabled={busy}
           onPress={() => void act(state.status === "loaded" ? "stop" : "start")}
@@ -281,7 +282,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   status: { gap: 2, marginTop: 2 },
   statusNote: { color: colors.muted },
   registration: { color: colors.muted },
-  wrap: { marginTop: 8, gap: 6 },
+  wrap: { paddingVertical: space.x3, gap: 6, alignItems: "flex-start" },
   head: { alignItems: "flex-start", gap: 12 },
   detail: { color: colors.critText, fontSize: t.meta },
 });

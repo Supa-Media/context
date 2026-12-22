@@ -1,18 +1,15 @@
 import { createContext, useContext, useState } from "react";
 import { useConvex } from "convex/react";
 import { Platform, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
-import { Grow, Row } from "../../../design/components/Card";
-import { CopyField } from "../../../design/components/CopyField";
-import { Hint } from "../../../design/components/Field";
-import { FormError, Notice, TextField } from "../../../design/components/Input";
+import { FormError, TextField } from "../../../design/components/Input";
 import { Menu } from "../../../design/components/Menu";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import type { MenuItem } from "../../files/menu";
-import { Text } from "../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
+import { useCopy } from "../../../design/useCopy";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
+import { settingsSectionLabel } from "../sections";
 import { useArming } from "../../useArming";
 import {
   cleanDomainInput,
@@ -29,8 +26,7 @@ import { useDomain } from "../../domain/useDomain";
 import { ForwardingStep } from "./DomainHelp";
 import { chosenHostname, initialChoice, LookupResult, useDomainLookup } from "./DomainLookup";
 import { CheckLine, DomainSetup } from "./DomainSetup";
-import { PanelHead } from "./PanelHead";
-import { LiveWebsiteCard, WebsiteCard, WebsiteViewOverride } from "./WebsiteCard";
+import { LiveWebsiteRows, WebsiteRows, WebsiteViewOverride } from "./WebsiteCard";
 import { consoleOrigin } from "../../files/shareOrigin";
 
 /**
@@ -78,12 +74,10 @@ const DEMO_DOMAIN_VIEW: DomainPanelView = {
 
 /** The whole section as `SettingsPane` mounts it: heading, then the panel. */
 export function DomainSection({
-  sectioned,
   workspaceId,
   handle,
   demo,
 }: {
-  sectioned: boolean;
   workspaceId: string | null;
   handle: string;
   demo: boolean;
@@ -96,42 +90,21 @@ export function DomainSection({
   const client = useConvex();
   const override = useContext(DomainViewOverride);
   const websiteOverride = useContext(WebsiteViewOverride);
-  const head = (
-    <PanelHead section="website" sectioned={sectioned}>
-      Pages from your website folder.
-    </PanelHead>
-  );
   const fixed = override ?? (demo ? DEMO_DOMAIN_VIEW : client === undefined ? UNREADABLE_DOMAIN_VIEW : null);
+  const rows = fixed !== null ? <DomainPanel view={fixed} handle={handle} /> : <LiveDomainPanel workspaceId={workspaceId} handle={handle} />;
   return (
-    <>
-      {head}
-      {/* The demo and the domain-only fixture have no website to show. */}
-      {websiteOverride !== null || fixed === null ? (
-        <>
-          {websiteOverride !== null ? (
-            <WebsiteCard view={websiteOverride} origin={consoleOrigin()} />
-          ) : (
-            <LiveWebsiteCard workspaceId={workspaceId} />
-          )}
-          <DomainIntro />
-        </>
-      ) : null}
-      {fixed !== null ? (
-        <DomainPanel view={fixed} handle={handle} />
-      ) : (
-        <LiveDomainPanel workspaceId={workspaceId} handle={handle} />
-      )}
-    </>
-  );
-}
-
-/** The line between the two cards: a domain serves the website as well as the links. */
-function DomainIntro() {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Text variant="paneSub" style={styles.intro}>
-      Your website and shared links can use your own domain.
-    </Text>
+    <SettingsPage title={settingsSectionLabel("website")}>
+      <SettingsGroup>
+        {/* The demo and the domain-only fixture have no website to show. */}
+        {websiteOverride !== null ? (
+          <WebsiteRows view={websiteOverride} origin={consoleOrigin()} domain={rows} />
+        ) : fixed === null ? (
+          <LiveWebsiteRows workspaceId={workspaceId} domain={rows} />
+        ) : (
+          rows
+        )}
+      </SettingsGroup>
+    </SettingsPage>
   );
 }
 
@@ -163,73 +136,58 @@ export function DomainPanel({
   /** The workspace's own handle, for the "Links … open at context.lc/@…" line. */
   handle: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const { settings, actions } = view;
+  const domain = settings?.domain ?? null;
+  // Being set up is the state with something to do in it, so it opens itself.
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const open = asked ?? domain?.status === "pending";
 
   if (view.failed) {
     return <FormError headline="Couldn't load this workspace's domain." next="Reload the page to try again." />;
   }
-  if (settings === undefined) {
-    return (
-      <View>
-        <Text variant="rowSub">Loading…</Text>
-      </View>
-    );
-  }
+  if (settings === undefined) return <SettingsRow icon="home" title="Custom domain" value="Loading" />;
   if (!settings.available) {
-    return (
-      <View testID="domain-unavailable">
-        <Text variant="rowTitle">Domains aren't available here</Text>
-        <Text variant="rowSub" style={styles.sub}>
-          This deployment isn't set up to serve custom domains.
-        </Text>
-      </View>
-    );
+    return <SettingsRow icon="home" title="Custom domain" value="Not set up on this deployment" testID="domain-unavailable" />;
   }
-
-  const domain = settings.domain;
+  const owner = actions !== undefined;
+  const connectable = domain === null && settings.paying && owner;
+  const value =
+    domain !== null
+      ? `${domain.hostname} · ${domainPill(domain).label}`
+      : !settings.paying && Platform.OS === "web"
+        ? "Comes with Premium"
+        : `None · opens at context.lc/@${handle}`;
   return (
-    <View>
-      {domain !== null ? (
-        <DomainCard domain={domain} actions={actions} view={view} />
-      ) : !settings.paying && Platform.OS !== "web" ? (
-        <View><Text variant="rowTitle">No domain connected</Text>
-          <Text variant="rowSub">{`Links from this workspace open at context.lc/@${handle}/…`}</Text>
-        </View>
-      ) : !settings.paying ? (
-        <View testID="domain-upsell">
-          <Row>
-            <Grow>
-              <Text variant="rowTitle">Use your own domain</Text>
-              <Text variant="rowSub" style={styles.sub}>
-                {actions !== undefined
-                  ? "With Premium, your shared links can open at an address you own, like docs.acme.com/intake."
-                  : "With Premium, shared links can open at an address you own. An owner can turn on Premium."}
-              </Text>
-            </Grow>
-          </Row>
-        </View>
-      ) : actions !== undefined ? (
-        <ConnectForm actions={actions} />
-      ) : (
-        <View>
-          <Text variant="rowTitle">No domain connected</Text>
-          <Text variant="rowSub" style={styles.sub}>
-            {`Links from this workspace open at context.lc/@${handle}/…`}
-          </Text>
-        </View>
-      )}
-      {actions === undefined ? (
-        <Text variant="foot" style={styles.foot}>
-          Only an owner of this workspace can change its domain.
-        </Text>
+    <>
+      <SettingsRow
+        icon="home"
+        title="Custom domain"
+        value={value}
+        valueTestID="domain-pill"
+        control={
+          domain === null && !connectable ? null : (
+            <RowButton
+              label={open ? "Close" : domain === null ? "Add" : owner ? "Change" : "View"}
+              expanded={open}
+              accessibilityLabel={open ? "Close your domain" : domain === null ? "Add a custom domain" : `${owner ? "Change" : "View"} ${domain.hostname}`}
+              onPress={() => setAsked(!open)}
+              testID="domain-open"
+            />
+          )
+        }
+      />
+      {!open ? null : domain !== null ? (
+        <DomainRows domain={domain} actions={actions} view={view} />
+      ) : connectable ? (
+        <RowDetail>
+          <ConnectForm actions={actions} />
+        </RowDetail>
       ) : null}
-    </View>
+    </>
   );
 }
 
 function ConnectForm({ actions }: { actions: DomainActions }) {
-  const styles = useThemedStyles(makeStyles);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [fieldError, setFieldError] = useState<string | undefined>();
@@ -264,7 +222,7 @@ function ConnectForm({ actions }: { actions: DomainActions }) {
   }
 
   return (
-    <View testID="domain-connect">
+    <View testID="domain-connect" style={styles.form}>
       <TextField
         label="Domain"
         placeholder="docs.acme.com"
@@ -299,112 +257,69 @@ function ConnectForm({ actions }: { actions: DomainActions }) {
           chosen={target}
         />
       ) : null}
-      <Button
-        label={busy ? "Connecting…" : target !== "" && target !== cleaned ? `Connect ${target}` : "Connect"}
-        variant="accent"
-        disabled={busy || target === ""}
-        style={styles.connect}
-        onPress={() => void connect()}
-        testID="domain-connect-button"
-      />
-      {formError !== undefined ? <FormError headline={formError} style={styles.formError} /> : null}
+      <RowButtons>
+        <RowButton
+          label={busy ? "Connecting" : target !== "" && target !== cleaned ? `Connect ${target}` : "Connect"}
+          disabled={busy || target === ""}
+          onPress={() => void connect()}
+          testID="domain-connect-button"
+        />
+      </RowButtons>
+      {formError !== undefined ? <FormError headline={formError} /> : null}
     </View>
   );
 }
 
-function DomainCard({
-  domain,
-  actions,
-  view,
-}: {
-  domain: DomainView;
-  actions?: DomainActions;
-  view: DomainPanelView;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const pill = domainPill(domain);
-  const owner = actions !== undefined;
-
+/** Everything about one domain, under its row. */
+function DomainRows({ domain, actions, view }: { domain: DomainView; actions?: DomainActions; view: DomainPanelView }) {
+  const copy = useCopy(domainUrl(domain.hostname));
+  const www = domain.www;
   return (
     <View testID="domain-card">
-      <Row>
-        <Grow>
-          <Text variant="rowTitle" selectable numberOfLines={1} role="status">
-            {domain.hostname}
-          </Text>
-        </Grow>
-        <StatusWords tone={statusToneOf(pill.tone)} testID="domain-pill">
-          {pill.label}
-        </StatusWords>
-      </Row>
-
       {domain.status === "active" ? (
         <>
-          <CopyField value={domainUrl(domain.hostname)} label="Copy your domain's address" style={styles.block} />
-          {owner ? <HomepageRow domain={domain} choices={view.homepageChoices} actions={actions} /> : null}
-          <Row style={styles.block}>
-            <Grow>
-              <Text variant="rowSub" style={styles.sub}>
-                {`Links with a short name also open at ${domain.hostname}.`}
-              </Text>
-            </Grow>
-          </Row>
-          {domain.www !== null && (owner || domain.www.live) ? (
-            <Row divided testID="domain-www">
-              <Grow>
-                <Text variant="rowTitle" selectable numberOfLines={1}>
-                  {domain.www.hostname}
-                </Text>
-                <Text variant="rowSub" style={styles.sub} selectable>
-                  {wwwSentence(domain)}
-                </Text>
-              </Grow>
-              <WwwPill www={domain.www} />
-            </Row>
+          <SettingsRow
+            nested
+            title="Address"
+            value={domain.hostname}
+            control={<RowButton label={copy.label} accessibilityLabel="Copy your domain's address" onPress={copy.copy} testID="domain-copy" />}
+          />
+          {actions !== undefined ? <HomepageRow domain={domain} choices={view.homepageChoices} actions={actions} /> : null}
+          {www !== null && (actions !== undefined || www.live) ? (
+            <SettingsRow nested title={www.hostname} value={`${wwwPill(www).label} · ${wwwSentence(domain)}`} wrap testID="domain-www" />
           ) : null}
-          {owner ? <ForwardingStep domain={domain} /> : null}
           {/* Live is not the end of checking: a `www.` can still be on its
               way, and a live domain can lose its records. */}
-          {owner ? <CheckLine domain={domain} actions={actions} /> : null}
+          {actions !== undefined ? (
+            <RowDetail>
+              <ForwardingStep domain={domain} />
+              <CheckLine domain={domain} actions={actions} />
+            </RowDetail>
+          ) : null}
         </>
       ) : null}
 
       {domain.status === "pending" ? (
-        owner ? (
-          <DomainSetup domain={domain} actions={actions} />
+        actions !== undefined ? (
+          <RowDetail>
+            <DomainSetup domain={domain} actions={actions} />
+          </RowDetail>
         ) : (
-          <Text variant="rowSub" style={styles.block}>
-            Being set up by an owner.
-          </Text>
+          <SettingsRow nested title="Being set up by an owner" />
         )
       ) : null}
 
       {domain.status === "suspended" ? (
-        <Notice tone="neutral" style={styles.block}>
-          <Text variant="rowTitle">Domain paused</Text>
-          <Text variant="rowSub" style={styles.sub}>
+        <RowDetail>
+          <RowNote>
             {`${domain.hostname} isn't serving right now. Your links still work at context.lc, and nothing has been deleted.`}
-          </Text>
-        </Notice>
+          </RowNote>
+        </RowDetail>
       ) : null}
 
-      {domain.status === "removing" ? (
-        <Text variant="rowSub" style={styles.block}>
-          {`Removing ${domain.hostname}. Your notes and links aren't affected.`}
-        </Text>
-      ) : null}
-
-      {owner && domain.status !== "removing" ? <RemoveRow domain={domain} actions={actions} /> : null}
+      {domain.status === "removing" ? <SettingsRow nested title="Removing it now" value="Notes and links aren't affected" /> : null}
+      {actions !== undefined && domain.status !== "removing" ? <RemoveRow domain={domain} actions={actions} /> : null}
     </View>
-  );
-}
-
-function WwwPill({ www }: { www: NonNullable<DomainView["www"]> }) {
-  const pill = wwwPill(www);
-  return (
-    <StatusWords tone={statusToneOf(pill.tone)} testID="domain-www-pill">
-      {pill.label}
-    </StatusWords>
   );
 }
 
@@ -417,7 +332,6 @@ function HomepageRow({
   choices: HomepageChoice[];
   actions: DomainActions;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
   const homepage = useMenuAnchor();
   const [anchor, setAnchor] = useState<Anchor | undefined>(undefined);
@@ -456,26 +370,33 @@ function HomepageRow({
   ];
 
   const summary = saving
-    ? "Saving…"
+    ? "Saving"
     : domain.homeSlug === null
-      ? "None yet. The address shows a “Nothing here yet” page."
+      ? "None yet"
       : `/${domain.homeSlug}${current !== undefined ? ` · ${current.title}` : ""}`;
 
   return (
     <>
-      <Row divided>
-        <Grow>
-          <Text variant="rowTitle">Homepage</Text>
-          <Text variant="rowSub" style={styles.sub} numberOfLines={2}>
-            {summary}
-          </Text>
-        </Grow>
-        {/* Measurement only: the menu opens from this button's own rect. */}
-        <View ref={homepage.ref} collapsable={false}>
-          <Button variant="mini" label="Change" onPress={() => { homepage.measure(setAnchor); setOpen(true); }} testID="domain-homepage" />
-        </View>
-      </Row>
-      {failure !== undefined ? <FormError headline={failure} style={styles.formError} /> : null}
+      <SettingsRow
+        nested
+        title="Homepage"
+        value={summary}
+        control={
+          // Measurement only: the menu opens from this button's own rect.
+          <View ref={homepage.ref} collapsable={false}>
+            <RowButton
+              label="Change"
+              accessibilityLabel="Change the homepage"
+              onPress={() => {
+                homepage.measure(setAnchor);
+                setOpen(true);
+              }}
+              testID="domain-homepage"
+            />
+          </View>
+        }
+      />
+      {failure !== undefined ? <FormError headline={failure} /> : null}
       {open ? (
         <Menu<string>
           title="Homepage"
@@ -493,7 +414,6 @@ function HomepageRow({
 }
 
 function RemoveRow({ domain, actions }: { domain: DomainView; actions: DomainActions }) {
-  const styles = useThemedStyles(makeStyles);
   const [failure, setFailure] = useState<string | undefined>();
   const removal = useArming(async () => {
     try {
@@ -504,39 +424,32 @@ function RemoveRow({ domain, actions }: { domain: DomainView; actions: DomainAct
   });
   const idle = removal.stage === "idle";
   return (
-    <View>
-      <Row divided style={styles.removeRow}>
-        <View style={styles.grow} />
-        <Button
-          variant="danger"
-          label={idle ? "Remove" : "Confirm"}
-          disabled={removal.stage === "working"}
-          accessibilityLabel={idle ? `Remove ${domain.hostname}` : `Confirm removing ${domain.hostname}`}
-          testID="domain-remove"
-          onPress={removal.press}
-        />
-      </Row>
+    <>
+      <SettingsRow
+        nested
+        title="Remove this domain"
+        control={
+          <RowButton
+            tone="danger"
+            confirm={!idle}
+            label={idle ? "Remove" : "Confirm"}
+            disabled={removal.stage === "working"}
+            accessibilityLabel={idle ? `Remove ${domain.hostname}` : `Confirm removing ${domain.hostname}`}
+            testID="domain-remove"
+            onPress={removal.press}
+          />
+        }
+      />
       {removal.stage === "armed" ? (
-        <Hint>
-          <Text variant="hint">
+        <RowDetail>
+          <RowNote>
             {`Removing stops serving ${domain.hostname}. No notes or links are deleted, and every link keeps working at context.lc. Delete the DNS records at your provider too.`}
-          </Text>
-        </Hint>
+          </RowNote>
+        </RowDetail>
       ) : null}
-      {failure !== undefined ? <FormError headline={failure} style={styles.formError} /> : null}
-    </View>
+      {failure !== undefined ? <FormError headline={failure} /> : null}
+    </>
   );
 }
 
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    sub: { marginTop: 2 },
-    block: { marginTop: 13 },
-    foot: { marginTop: 13 },
-    connect: { marginTop: 12 },
-    formError: { marginTop: 8 },
-    checkLine: { marginTop: 13 },
-    removeRow: { marginTop: 13 },
-    grow: { flex: 1 },
-    intro: { marginTop: 26, marginBottom: 12 },
-  });
+const styles = StyleSheet.create({ form: { gap: space.x3 } });

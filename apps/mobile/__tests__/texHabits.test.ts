@@ -83,7 +83,7 @@ describe("Settings › Check-ins, quiet hours and more", () => {
     const view = await render({ ...START, quietHours: "11 pm to 7 am" });
     expect(byTestId("tex-habit-checkins").getAttribute("aria-checked")).toBe("true");
     expect(byTestId("tex-habit-quiet-value").textContent).toBe("11 pm to 7 am");
-    expect(byTestId("tex-habit-pings-value").textContent).toBe("Important");
+    expect(byTestId("tex-habit-pings-value").textContent).toBe("Important only");
     expect(byTestId("tex-habit-overnight").getAttribute("aria-checked")).toBe("true");
     expect(byTestId("tex-habit-tidy").getAttribute("aria-checked")).toBe("false");
     expect(view.textContent).not.toContain("Text Tex");

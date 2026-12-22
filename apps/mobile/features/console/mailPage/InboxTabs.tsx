@@ -7,7 +7,7 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { INBOX_TABS, type InboxTab } from "./commentInbox";
@@ -44,7 +44,7 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
         const on = view === each.id;
         const label = each.id === "all" ? "Everything" : each.label;
         return (
-          <LoopChoice
+          <SwipeChoice
             key={each.id}
             label={label}
             on={on}
@@ -67,7 +67,7 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // One row under the tabs, as the artboard draws it: words with the chosen one circled in pencil.
+    // One row under the tabs, as the artboard draws it: words with the chosen one swiped with the highlighter.
     pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: space.x4, paddingTop: space.x3 },
     waitCount: { color: colors.muted },
   });

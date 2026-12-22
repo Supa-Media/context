@@ -1,7 +1,7 @@
 /**
  * A status group's word as status words (the UI/UX guide, sections 2 and 7, approved Dec 9, 2026: no pills, badges,
  * tinted tags or dots). Not started and No status read as quiet words; In progress is on track, a green pencil
- * underline; Done is plain grey; a word nobody has placed yet waits, an amber underline. Blue never means a status.
+ * underline; Done is plain grey; a word nobody has placed yet waits, an amber swipe. Blue never means a status.
  *
  * Colour is never the only signal: the word is always there, and a board and a list also say the group in words
  * above it. `toneColor` stays for the group headings that are tinted with it.

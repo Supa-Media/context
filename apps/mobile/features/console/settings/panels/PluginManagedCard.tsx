@@ -1,13 +1,9 @@
-import { StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { Text } from "../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { View } from "react-native";
+import { RowButton, RowButtons, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
 import { useArming } from "../../useArming";
 import {
   BUSY_NOTE,
   STUCK_NOTE,
-  UNINSTALL_NOTE,
   isLifecycleBusy,
   uninstallBlocker,
   type BrowseView,
@@ -34,7 +30,6 @@ export function PluginManagedCard({
   plugin: ConsolePlugin;
   view: BrowseView;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const actions = view.actions;
   const fingerprint = plugin.bundleFingerprint;
 
@@ -71,38 +66,40 @@ export function PluginManagedCard({
     view.failedPluginId === plugin.id && isLifecycleBusy(view.failureCode) ? view.failureCode : null;
 
   return (
-    <View testID={`plugin-managed-${plugin.id}`} style={styles.wrap}>
+    <View testID={`plugin-managed-${plugin.id}`}>
       {stuck ? (
-        <View style={styles.stuck} testID={`plugin-stuck-${plugin.id}`}>
-          <Text variant="rowSub">{BUSY_NOTE}</Text>
-          <Text variant="rowSub">{STUCK_NOTE}</Text>
-          <Button
-            label={recoverArm.stage === "armed" ? "Recover — press again" : "It's stuck: recover"}
-            onPress={recoverArm.press}
-          />
-        </View>
+        <RowDetail testID={`plugin-stuck-${plugin.id}`}>
+          <RowNote>{BUSY_NOTE}</RowNote>
+          <RowNote>{STUCK_NOTE}</RowNote>
+          <RowButtons>
+            <RowButton
+              label={recoverArm.stage === "armed" ? "Confirm" : "Recover"}
+              confirm={recoverArm.stage === "armed"}
+              kind="primary"
+              accessibilityLabel={recoverArm.stage === "armed" ? "Confirm recovering it" : "It's stuck: recover"}
+              onPress={recoverArm.press}
+            />
+          </RowButtons>
+        </RowDetail>
       ) : null}
-
-      {blocker ? (
-        <Text variant="rowSub">{blocker}</Text>
-      ) : (
-        <Row style={styles.controls}>
-          <Grow>
-            <Text variant="rowSub">{UNINSTALL_NOTE}</Text>
-          </Grow>
-          <Button
-            label={arming.stage === "armed" ? "Remove — press again" : "Remove from Context"}
-            variant="danger"
-            onPress={arming.press}
-          />
-        </Row>
-      )}
+      <SettingsRow
+        icon="trash"
+        title="Remove from Context"
+        value={blocker ?? "Your vault is untouched"}
+        wrap={blocker !== null}
+        control={
+          blocker ? null : (
+            <RowButton
+              label={arming.stage === "armed" ? "Confirm" : "Remove"}
+              tone="danger"
+              confirm={arming.stage === "armed"}
+              accessibilityLabel={arming.stage === "armed" ? "Confirm removing it" : "Remove it from Context"}
+              onPress={arming.press}
+              testID={`plugin-remove-${plugin.id}`}
+            />
+          )
+        }
+      />
     </View>
   );
 }
-
-const makeStyles = (_colors: Colors) => StyleSheet.create({
-  wrap: { marginTop: 8, gap: 8 },
-  stuck: { gap: 7, alignItems: "flex-start" },
-  controls: { gap: 12, alignItems: "flex-start" },
-});

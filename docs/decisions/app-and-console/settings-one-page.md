@@ -77,3 +77,26 @@ overnight About me rewrite, the daily tidy). It reads them from the Tex page's `
 them with `setting.set`, which calls the same handler a text does, so a value
 the chat would refuse is refused in the app too and the two can't disagree. The person's own chat only, like
 `send setting`. `settingsHomeModel.test.ts` fails when the panel and the registry name different switches.
+
+## Every page is the home's rows, and says only its values (2026-12-22)
+
+**Decided by the owner, Dev, 2026-12-22**, on an artboard of all of Settings: the home had been rows since November while its
+pages kept cards, helper paragraphs, pills and buttons of several sizes.
+
+- **One row, home and pages alike** (`settings/rows/SettingsRow.tsx`): an icon, a name, what it is set to now, one control. A
+  page is a title and groups of rows. Group headings stay bold, "easier to distinguish". Buttons on a page share one width,
+  because uneven ones were the owner's first complaint.
+- **No helper paragraphs.** A row whose value needs explaining has the wrong value. What stays in words: a consent (cloud
+  transcription, a plugin's access), a warning that something will be lost, a failure with its next step, and the promise that
+  everything can be taken away on every plan.
+- **What a row needs opens under it**, in place: a field, a short list, a confirm. An irreversible button is red and asks once more.
+- **Icons are drawn for Settings, in Context blue**, a connected app wears its company's own mark and a person their picture.
+- **Three marks changed with it, app-wide.** The pick in a row of words is a highlighter swipe (yellow on light, blue on dark),
+  not a pencil loop; a waiting status is a soft amber swipe, not an underline; a switch that is on is Context blue, not ink
+  ("why are these black instead of our context blue").
+- **Left out on purpose:** the plugins search box and its filters. The list is short, and the built-in, vault and browse rows
+  are groups already.
+
+What a "simplification" would cost: a page with its own card or paragraph starts the drift again, which is how the pages came to
+look unlike the home. Test: `settingsRows.test.ts` fails when a settings page imports a card, pill, hint or notice, with the two
+exceptions named there and why; `switchInk.test.ts` and `sharedPillInput.test.ts` hold the marks.

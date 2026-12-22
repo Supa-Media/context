@@ -8,7 +8,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
 import { layout, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -19,7 +19,7 @@ export interface Way<T extends string> {
   readonly disabled?: boolean;
 }
 
-/** One of a few words, the pick ringed in pencil (`LoopChoice`, UI guide section 3: no capsule and no fill). */
+/** One of a few words, the pick swiped with the highlighter (`SwipeChoice`, UI guide section 3: no capsule and no fill). */
 export function Ways<T extends string>({ options, value, onPick, label, testID }: { options: readonly Way<T>[]; value: T; onPick: (id: T) => void; label: string; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -36,7 +36,7 @@ export function Ways<T extends string>({ options, value, onPick, label, testID }
             style={off ? styles.off : undefined}
             testID={`${testID}-${option.id}`}
           >
-            <LoopChoice label={option.label} on={value === option.id} onPress={() => onPick(option.id)} style={styles.wayTarget} />
+            <SwipeChoice label={option.label} on={value === option.id} onPress={() => onPick(option.id)} style={styles.wayTarget} />
           </View>
         );
       })}

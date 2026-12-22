@@ -38,9 +38,9 @@ const MAX_WHO = 320;
 const UNAVAILABLE = "managing members is not available on this deployment.";
 const NOT_CLEARED = "that cannot be done from this connection: it needs write access, in a shared workspace this connection reaches.";
 const NOT_FROM_GROUP =
-  "A workspace's members and groups are managed by its owner in their own chat with Tex, not a group chat: ask them to text Tex directly, or use the Context app → Settings → People & sharing → Members.";
+  "A workspace's members and groups are managed by its owner in their own chat with Tex, not a group chat: ask them to text Tex directly, or use the Context app → Settings → People & sharing.";
 const UNTRUSTED_TURN =
-  "This turn read something untrusted, so it can't change who is in a workspace or its groups. Ask again in a new turn that hasn't, or use the Context app → Settings → People & sharing → Members.";
+  "This turn read something untrusted, so it can't change who is in a workspace or its groups. Ask again in a new turn that hasn't, or use the Context app → Settings → People & sharing.";
 
 /** The arguments as `{ op, who?, role?, group? }`, or `{ error }` with a sentence saying what is wrong. */
 function parseArgs(args) {
@@ -64,7 +64,7 @@ function parseArgs(args) {
   }
   if (op !== "set_role") return { op, who };
   if (args.role !== "editor" && args.role !== "member") {
-    return { error: "role is editor or member. Co-owners are made in the Context app → Settings → People & sharing → Members." };
+    return { error: "role is editor or member. Co-owners are made in the Context app → Settings → People & sharing." };
   }
   return { op, who, role: args.role };
 }

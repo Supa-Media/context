@@ -46,6 +46,7 @@ import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
 import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
+import { SettingsFixture } from "./SettingsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
@@ -208,6 +209,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The shared Pill and TextField and their moved callers. See its own header.
   if (first(params.screen) === "faces") return <FacesFixture />;
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
+  // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
+  if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // The shared Banner and its callers. See its own header.
   if (first(params.screen) === "banner") return <BannerFixture />;

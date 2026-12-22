@@ -11,26 +11,15 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { View } from "react-native";
 
-import { Button } from "../../../design/components/Button";
-import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
-import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { PlacePicker } from "../../files/PlacePicker";
 import { toFileError, type FileBrowser } from "../../files/browser";
-import { jobIconMarker } from "../../files/jobIcons/marker";
-import { isRowRole } from "@context/shared/src/folderRoles.cjs";
 import { groupedJobs, inboxPartsLine, pathCrumbs, type FolderJobRow, type FolderJobsAnswer } from "../../files/folderJobsView";
-import { PanelHead } from "./PanelHead";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
+import { settingsSectionLabel } from "../sections";
 
-/** Narrower than this, a row's folder and buttons go under its words. */
-const STACK_BELOW = 720;
-
-export function BuiltInFoldersPanel({ files, sectioned }: { files: FileBrowser; sectioned: boolean }) {
-  const styles = useThemedStyles(makeStyles);
+export function BuiltInFoldersPanel({ files }: { files: FileBrowser }) {
   const [answer, setAnswer] = useState<FolderJobsAnswer | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,19 +55,11 @@ export function BuiltInFoldersPanel({ files, sectioned }: { files: FileBrowser; 
   }
 
   return (
-    <>
-      <PanelHead section="folders" sectioned={sectioned}>
-        Context and your AI tools treat these folders specially: email lands in your Inbox, the Archive button files
-        into Archive. Call them anything and put them anywhere. Each job belongs to one folder.
-      </PanelHead>
-      {read === undefined ? (
-        <View>
-          <Text variant="hint">Built-in folders are shown in a workspace you're signed in to.</Text>
-        </View>
-      ) : answer === null ? (
-        <View>
-          <Text variant="hint">{problem ?? "Reading…"}</Text>
-        </View>
+    <SettingsPage title={settingsSectionLabel("folders")}>
+      {read === undefined || answer === null ? (
+        <SettingsGroup>
+          <SettingsRow icon="folder" title={read === undefined ? "Sign in to see these" : (problem ?? "Loading")} />
+        </SettingsGroup>
       ) : (
         <>
           {answer.guesses.length > 0 && write !== undefined ? (
@@ -87,37 +68,26 @@ export function BuiltInFoldersPanel({ files, sectioned }: { files: FileBrowser; 
             })} />
           ) : null}
           {groupedJobs(answer).map((group) => (
-            <View key={group.group} style={styles.group} testID={`folders-group-${group.group}`}>
-              <View style={styles.groupHead}>
-                <Text variant="eyebrow">{group.label}</Text>
-                <Text variant="meta">{group.hint}</Text>
-              </View>
-              <View style={styles.card}>
-                {group.jobs.map((row, index) => (
-                  <JobLine
-                    key={row.job}
-                    row={row}
-                    first={index === 0}
-                    answer={answer}
-                    busy={busy}
-                    picking={picking === row.job}
-                    onPick={() => setPicking(picking === row.job ? null : row.job)}
-                    onChoose={write === undefined ? undefined : (path) => run(() => write(row.job, path))}
-                    onRemove={write === undefined ? undefined : () => run(() => write(row.job, null))}
-                    onAdd={() => run(() => files.addBuiltInFolder(row.job))}
-                  />
-                ))}
-              </View>
-            </View>
+            <SettingsGroup key={group.group} title={group.label} testID={`folders-group-${group.group}`}>
+              {group.jobs.map((row) => (
+                <JobLine
+                  key={row.job}
+                  row={row}
+                  answer={answer}
+                  busy={busy}
+                  picking={picking === row.job}
+                  onPick={() => setPicking(picking === row.job ? null : row.job)}
+                  onChoose={write === undefined ? undefined : (path) => run(() => write(row.job, path))}
+                  onRemove={write === undefined ? undefined : () => run(() => write(row.job, null))}
+                  onAdd={() => run(() => files.addBuiltInFolder(row.job))}
+                />
+              ))}
+            </SettingsGroup>
           ))}
-          {problem === null ? null : (
-            <Text variant="error" testID="folders-problem">
-              {problem}
-            </Text>
-          )}
+          {problem === null ? null : <RowProblem testID="folders-problem">{problem}</RowProblem>}
         </>
       )}
-    </>
+    </SettingsPage>
   );
 }
 
@@ -131,41 +101,41 @@ function Guesses({
   busy: boolean;
   onUse: (pairs: [string, string][]) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const label = (job: string) => answer.jobs.find((row) => row.job === job)?.label ?? job;
   return (
-    <View style={styles.card} testID="folders-guesses">
-      <Text variant="rowTitle">Which folders do these jobs?</Text>
-      <Text variant="rowSub">Going by your folders' names. Nothing moves; Context just starts filing there.</Text>
+    <SettingsGroup title="Which folders do these jobs?" testID="folders-guesses">
       {answer.guesses.map((guess) => (
-        <View key={guess.job} style={styles.guess}>
-          <View style={styles.flex}>
-            <Text variant="body">
-              {label(guess.job)}: {pathCrumbs(guess.path)}
-            </Text>
-            <Text variant="meta">{guess.why}</Text>
-          </View>
-          <Button label="Use" variant="dialog" disabled={busy} onPress={() => onUse([[guess.job, guess.path]])} testID={`folders-guess-${guess.job}`} />
-        </View>
+        <SettingsRow
+          key={guess.job}
+          icon="folder"
+          title={`${label(guess.job)}: ${pathCrumbs(guess.path)}`}
+          value={guess.why}
+          control={
+            <RowButton label="Use" accessibilityLabel={`Use ${pathCrumbs(guess.path)} as ${label(guess.job)}`} disabled={busy} onPress={() => onUse([[guess.job, guess.path]])} testID={`folders-guess-${guess.job}`} />
+          }
+        />
       ))}
       {answer.guesses.length > 1 ? (
-        <View style={styles.actions}>
-          <Button
-            label={`Use all ${answer.guesses.length}`}
-            variant="dialogPrimary"
-            disabled={busy}
-            onPress={() => onUse(answer.guesses.map((guess): [string, string] => [guess.job, guess.path]))}
-            testID="folders-guesses-all"
-          />
-        </View>
+        <SettingsRow
+          title={`All ${answer.guesses.length} of them`}
+          value="Nothing moves"
+          control={
+            <RowButton
+              label="Use all"
+              accessibilityLabel={`Use all ${answer.guesses.length}`}
+              disabled={busy}
+              onPress={() => onUse(answer.guesses.map((guess): [string, string] => [guess.job, guess.path]))}
+              testID="folders-guesses-all"
+            />
+          }
+        />
       ) : null}
-    </View>
+    </SettingsGroup>
   );
 }
 
 function JobLine({
   row,
-  first,
   answer,
   busy,
   picking,
@@ -175,7 +145,6 @@ function JobLine({
   onAdd,
 }: {
   row: FolderJobRow;
-  first: boolean;
   answer: FolderJobsAnswer;
   busy: boolean;
   picking: boolean;
@@ -184,65 +153,47 @@ function JobLine({
   onRemove: (() => void) | undefined;
   onAdd: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const stacked = width < STACK_BELOW;
-  const [confirming, setConfirming] = useState(false);
   // Archive stays at the top, so only top folders are offered for it.
   const folders = row.job === "archive" ? answer.folders.filter((path) => !path.includes("/")) : answer.folders;
   const makeable = row.path === null && row.canChange && row.job !== "tex";
+  const removable = row.canRemove && row.path !== null && onRemove !== undefined;
+  const change = row.canChange && onChoose !== undefined;
+  const where =
+    row.path !== null
+      ? pathCrumbs(row.path)
+      : row.job === "tex"
+        ? "Made the first time Tex is used"
+        : "No folder";
 
   return (
-    <View style={[styles.line, !first && styles.divided]} testID={`folders-job-${row.job}`}>
-      <View style={[styles.lineTop, stacked && styles.lineStacked]}>
-        <View style={styles.what}>
-          {isRowRole(row.job) ? <EmojiGlyph emoji={jobIconMarker(row.job)} size={20} /> : null}
-          <View style={styles.flex}>
-            <Text variant="rowTitle">{row.label}</Text>
-            <Text variant="rowSub">{row.line}</Text>
-            {row.job === "inbox" && answer.inboxParts.length > 0 ? <Text variant="meta">{inboxPartsLine(answer)}</Text> : null}
-          </View>
-        </View>
-        <View style={[styles.where, stacked && styles.whereStacked]}>
-          {row.path === null ? (
-            <Text variant="meta" style={styles.none}>
-              {row.job === "tex" ? "Made the first time Tex is used" : "No folder"}
-            </Text>
-          ) : (
-            <Text variant="body" style={[styles.path, stacked && styles.pathStacked]} testID={`folders-path-${row.job}`}>
-              {pathCrumbs(row.path)}
-            </Text>
-          )}
-          <View style={styles.actions}>
-            {row.canChange && onChoose !== undefined ? (
-              <Button
-                label={row.path === null ? "Use a folder" : "Change"}
-                variant="dialog"
-                disabled={busy}
-                onPress={onPick}
-                testID={`folders-change-${row.job}`}
-              />
-            ) : null}
-            {makeable ? <Button label="Add" variant="dialog" disabled={busy} onPress={onAdd} testID={`folders-add-${row.job}`} /> : null}
-            {row.canRemove && row.path !== null && onRemove !== undefined && !confirming ? (
-              <TextLink label="Remove" onPress={() => setConfirming(true)} testID={`folders-remove-${row.job}`} />
-            ) : null}
-          </View>
-        </View>
-      </View>
-      {confirming && onRemove !== undefined ? (
-        <View style={styles.confirm}>
-          <Text variant="rowSub">
-            Stop using {row.path === null ? "this folder" : pathCrumbs(row.path)} as {row.label}? It keeps everything in it.
-          </Text>
-          <View style={styles.actions}>
-            <Button label="Remove" variant="dialogDanger" disabled={busy} onPress={() => (setConfirming(false), onRemove())} testID={`folders-remove-yes-${row.job}`} />
-            <Button label="Cancel" variant="dialog" disabled={busy} onPress={() => setConfirming(false)} />
-          </View>
-        </View>
-      ) : null}
+    <View testID={`folders-job-${row.job}`}>
+      <SettingsRow
+        icon="folder"
+        title={row.label}
+        value={where}
+        valueTestID={`folders-path-${row.job}`}
+        control={
+          change || makeable ? (
+            <RowButton
+              label={picking ? "Close" : makeable ? "Add" : "Change"}
+              expanded={picking}
+              accessibilityLabel={picking ? `Close ${row.label}` : `${makeable ? "Add" : "Change"} ${row.label}`}
+              disabled={busy}
+              // With nowhere to pick from, Add makes the folder at once.
+              onPress={change ? onPick : onAdd}
+              testID={makeable && !change ? `folders-add-${row.job}` : `folders-change-${row.job}`}
+            />
+          ) : null
+        }
+      />
       {picking && onChoose !== undefined ? (
-        <View style={styles.picker}>
+        <RowDetail>
+          {row.job === "inbox" && answer.inboxParts.length > 0 ? <RowNote testID="folders-inbox-parts">{inboxPartsLine(answer)}</RowNote> : null}
+          {makeable ? (
+            <RowButtons>
+              <RowButton label="Make a new folder" disabled={busy} onPress={onAdd} testID={`folders-add-${row.job}`} />
+            </RowButtons>
+          ) : null}
           <PlacePicker
             folders={folders}
             rootLabel="This workspace"
@@ -254,31 +205,16 @@ function JobLine({
             confirmLabel={(name) => `Use ${name} as ${row.label}`}
             onPick={(path) => onChoose(path)}
           />
-        </View>
+          {removable && row.path !== null ? (
+            <>
+              <RowNote>{`Or stop using ${pathCrumbs(row.path)} as ${row.label}. It keeps everything in it.`}</RowNote>
+              <RowButtons>
+                <RowButton tone="danger" label="Stop using" accessibilityLabel={`Stop using ${pathCrumbs(row.path)} as ${row.label}`} disabled={busy} onPress={onRemove} testID={`folders-remove-${row.job}`} />
+              </RowButtons>
+            </>
+          ) : null}
+        </RowDetail>
       ) : null}
     </View>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    group: { gap: space.x2, marginBottom: space.x4 },
-    groupHead: { flexDirection: "row", alignItems: "baseline", gap: space.x2, flexWrap: "wrap" },
-    card: { gap: space.x2 },
-    line: { paddingVertical: space.x2, gap: space.x2 },
-    divided: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
-    lineTop: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    lineStacked: { flexDirection: "column", alignItems: "stretch" },
-    what: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: space.x3, minWidth: 240 },
-    // A long nested path wraps inside its half; it never squeezes the job's words.
-    where: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 1, maxWidth: "50%" },
-    path: { flexShrink: 1, textAlign: "right" },
-    pathStacked: { textAlign: "left" },
-    whereStacked: { paddingLeft: 32, justifyContent: "space-between", flexWrap: "wrap", maxWidth: "100%" },
-    none: { fontStyle: "italic" },
-    actions: { flexDirection: "row", alignItems: "center", gap: space.x2, flexWrap: "wrap" },
-    confirm: { gap: space.x2, paddingLeft: 32 },
-    picker: { paddingLeft: 32 },
-    guess: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    flex: { flex: 1, minWidth: 0 },
-  });

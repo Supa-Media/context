@@ -1,7 +1,7 @@
 import { effectivePolicy } from "./decisionDelegation.js";
 import { organizationFiles } from "./organizationFiles.js";
 import { grantsForFiles } from "./authorityBinding.js";
-import { chartView, decisionId } from "./authorityReviews.js";
+import { chartView, decisionId, reviewCandidates } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -202,9 +202,13 @@ export async function authorityAction({ store, session, args }) {
     const { served: _served, ...rest } = answer;
     return rest;
   }
+  // The rules a runner's review pass reads: only those with an open review for it, where the ledger names them.
+  let candidates = null;
   if (action === "runner_reviews") {
     ensure(!principal.human && principal.actors.includes(args.bot));
-    if (typeof client.hasDecisionReview === "function") {
+    candidates = await reviewCandidates(ctx);
+    if (candidates !== null && candidates.length === 0) return { reviews: [] };
+    if (candidates === null && typeof client.hasDecisionReview === "function") {
       // The ledger can rule out work. Visible organization, lifecycle, and
       // policy files still decide which candidate reviews the runner can see.
       const candidate = await client.hasDecisionReview({ actors: principal.actors, grantId: session.grantId, now })
@@ -220,7 +224,7 @@ export async function authorityAction({ store, session, args }) {
   // The organization simulator reads the same chart and files and changes nothing (`orgSim/action.js`).
   if (action === "simulate") return simulateOrganization(ctx, { chart, files });
   if (action === "chart" || action === "configure" || action === "runner_reviews") {
-    const view = await chartView(ctx, chart, present);
+    const view = await chartView(ctx, chart, present, candidates);
     if (action === "runner_reviews") return { reviews: view.reviews };
     if (!files.positions.length) view.chart = null;
     if (action === "chart" && args.position) {

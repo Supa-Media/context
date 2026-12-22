@@ -95,11 +95,9 @@ export function whatGoes(summary: OldCopiesSummary): string {
   return listed(parts);
 }
 
-/** The red line under Delete the copies, before and after the first press. */
-export function deleteLine(summary: OldCopiesSummary, armed: boolean): string {
+/** The red line under Delete the copies. */
+export function deleteLine(summary: OldCopiesSummary): string {
   if (summary.state === "hiding") return "Available once they are all hidden.";
   if (summary.state === "deleting") return "Deleting them now.";
-  return armed
-    ? `Press again to delete ${whatGoes(summary)}. This can't be undone.`
-    : `Deletes ${whatGoes(summary)} from your storage. This can't be undone.`;
+  return `Deletes ${whatGoes(summary)} from your storage. This can't be undone.`;
 }

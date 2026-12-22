@@ -52,7 +52,9 @@ site inside the app. Script cannot be sanitized, only isolated, so:
 - **HTML is rebuilt from tokens** (`packages/shared/src/siteDesign/html.ts`):
   a closed list of elements and attributes, every value decoded, checked and
   re-escaped, links to `http`, `https`, `mailto`, `tel` and relative paths
-  only, pictures only from the workspace's own image store as `data:` URLs,
+  only, pictures only from the workspace's own image store as `data:` URLs
+  (which the router may move to
+  [its own address](./picture-addresses.md)),
   ids prefixed `site-` so nothing can clobber a global the app reads, and the
   output balanced so a layout cannot close the element it is drawn in.
 - **CSS is rebuilt from tokens** (`siteDesign/css.ts`): every selector scoped

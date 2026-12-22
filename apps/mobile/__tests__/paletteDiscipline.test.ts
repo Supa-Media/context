@@ -109,6 +109,9 @@ function sources(dir: string): string[] {
     // place, light in both schemes like `appSurface`; every interface colour on
     // it still comes from the palette (Dec 16, 2026).
     if (full.endsWith(join("design", "tokens", "officeColors.ts"))) return [];
+    // Other companies' logo colours, for the marks on a connected app's settings
+    // row: named there so nothing else writes one, and never a colour of ours.
+    if (full.endsWith(join("design", "tokens", "brandColors.ts"))) return [];
     return /\.tsx?$/.test(entry.name) ? [full] : [];
   });
 }
