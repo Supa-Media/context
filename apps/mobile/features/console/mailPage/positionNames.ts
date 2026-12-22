@@ -16,6 +16,9 @@ import { holderOf } from "../orgPage/orgTree";
 const POSITION = /^(?:role:)?pos-([1-9]\d*)$/i;
 
 let directory: ReadonlyMap<string, string> = new Map();
+/** Each seat's title alone ("Operations lead"), and each holder's name by actor id ("muse" → "Muse"), for signer lines. */
+let titles: ReadonlyMap<string, string> = new Map();
+let actors: ReadonlyMap<string, string> = new Map();
 /** Each seat's title and holder apart, by id: a position conversation's head names both (SUPA-234 mock). */
 let sides: ReadonlyMap<string, PositionSide> = new Map();
 
@@ -111,11 +114,44 @@ export function knownPositionWords(name: string): string | null {
   return id === null ? null : (directory.get(id) ?? null);
 }
 
+/** A seat's title without its holder, or null when the chart has none for it. */
+export function positionTitle(name: string): string | null {
+  const id = positionIdOf(name);
+  return id === null ? null : (titles.get(id) ?? null);
+}
+
+/** The name the chart gives a seat holder's actor id, or null when no seat in it is held by that actor. */
+export function holderName(actor: string): string | null {
+  return actors.get(actor) ?? null;
+}
+
+/** Titles alone, holder names by actor, and each seat's title and holder apart, from the chart's positions. */
+export function seatDetails(positions: readonly Position[], people: ReadonlyMap<string, string>, nameFor: (actor: string) => string): { titles: Map<string, string>; actors: Map<string, string>; sides: Map<string, PositionSide> } {
+  const out = { titles: new Map<string, string>(), actors: new Map<string, string>(), sides: positionSidesOf(positions, people, nameFor) };
+  for (const position of positions) {
+    const id = positionIdOf(position.id);
+    const title = position.title?.trim();
+    if (id !== null && title) out.titles.set(id, title);
+    const actor = position.actor?.trim();
+    const holder = holderOf(position, people);
+    if (actor && holder !== null) out.actors.set(actor, position.kind === "human" ? holder : nameFor(holder));
+  }
+  return out;
+}
+
+const same = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) => a.size === b.size && [...a].every(([key, words]) => b.get(key) === words);
+
 /** Replaces the directory (the open workspace's chart); an empty map clears it on a workspace change. */
-export function setPositionNames(next: ReadonlyMap<string, string>, nextSides: ReadonlyMap<string, PositionSide> = new Map()): void {
+export function setPositionNames(
+  next: ReadonlyMap<string, string>,
+  details: { titles: ReadonlyMap<string, string>; actors: ReadonlyMap<string, string>; sides?: ReadonlyMap<string, PositionSide> } = { titles: new Map(), actors: new Map() },
+): void {
+  const nextSides = details.sides ?? new Map<string, PositionSide>();
   const sameSides = nextSides.size === sides.size && [...nextSides].every(([id, side]) => sides.get(id)?.title === side.title && sides.get(id)?.holder === side.holder && sides.get(id)?.actor === side.actor);
-  if (sameSides && next.size === directory.size && [...next].every(([id, words]) => directory.get(id) === words)) return;
+  if (sameSides && same(next, directory) && same(details.titles, titles) && same(details.actors, actors)) return;
   directory = next;
+  titles = details.titles;
+  actors = details.actors;
   sides = nextSides;
   version += 1;
   for (const listener of listeners) listener();

@@ -101,6 +101,13 @@ jest.mock("../features/meetings/useMeetingSummary", () => ({
 }));
 
 
+jest.mock("../features/flags/useFlag", () => ({
+  // The `?note=` form of the address, which is what an admin's `off` for Clean
+  // URLs still gives; the clean form is `cleanUrls.test.ts`'s.
+  useFlagWhereConnected: () => false,
+  useFlagOrDefaultWhereConnected: () => false,
+}));
+
 const { ConsoleDataProvider } =
   require("../features/console/ConsoleDataContext") as typeof import("../features/console/ConsoleDataContext");
 const { recallPlaces } =

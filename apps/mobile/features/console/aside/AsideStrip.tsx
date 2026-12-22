@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { STEPS_BACK } from "../../design/typingDim";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AccessoryGlyph, type AccessoryGlyphName } from "../files/AccessoryGlyph";
 import { Dot } from "../../design/components/Dot";
@@ -117,7 +118,7 @@ export function AsideStrip({
     mail: mailRoute !== undefined ? <MailButton key="mail" mailRoute={mailRoute} /> : null,
   };
   return (
-    <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" accessibilityRole={open ? "tablist" : undefined}>
+    <View style={[styles.strip, open && styles.stripBeside]} testID="aside-strip" accessibilityRole={open ? "tablist" : undefined} {...STEPS_BACK}>
       <Pressable
         onPress={() => (open ? onFold() : onUnfold(null))}
         accessibilityRole="button"
@@ -232,7 +233,7 @@ const makeStyles = (colors: Colors) =>
     anchor: { width: 36, height: 36, position: "relative" },
     // The tree's selected-row fill: `chrome` is the rail's own ground on paper, so a current tab drew nothing there.
     current: { backgroundColor: colors.rowSelected },
-    hover: { backgroundColor: colors.chrome },
+    hover: { backgroundColor: colors.chipFill },
     dot: { position: "absolute", top: 6, right: 6 },
     // The rule between the full-page apps and the side-panel apps: a full pixel in the stronger line, so the two groups read as two (Dev, 2026-11-26: "make the line a little more pronounced").
     rule: { width: 24, height: 1, backgroundColor: colors.lineStrong, marginVertical: space.x1 },

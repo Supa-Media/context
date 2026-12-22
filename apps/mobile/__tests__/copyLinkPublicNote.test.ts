@@ -37,7 +37,7 @@ describe("which link Copy link copies", () => {
   });
 
   const run = (path: string) => {
-    const copyShareLink = jest.fn(async (_target: unknown) => ({ ok: true, message: "Link copied." }));
+    const copyShareLink = jest.fn(async (_target: unknown) => ({ ok: true, message: null }));
     const data = {
       files: { copyShareLink, openLinkPaths: new Set([PUBLIC]), say: () => undefined, listings: {} },
     } as unknown as Parameters<typeof runNoteAction>[1]["data"];

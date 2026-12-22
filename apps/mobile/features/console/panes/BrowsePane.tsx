@@ -1,5 +1,4 @@
 import { useBotDirectory } from "../faces/useBotDirectory";
-import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isDrawingPath } from "@context/drawings";
 import { View } from "react-native";
@@ -11,7 +10,8 @@ import { useThemedStyles } from "../../design/theme";
 import { ExplorerDialogs } from "../files/Explorer";
 import { useReadMode } from "../files/readMode";
 import { useDeclaredView } from "../files/viewMode";
-import { opensAsDocument } from "../files/paths";
+import { isMarkdown, opensAsDocument } from "../files/paths";
+import { isPagePath } from "@context/shared/src/pages/index.cjs";
 import { entryAt } from "../files/tree";
 import { atName } from "../format";
 import { selectedContext } from "../types";
@@ -20,9 +20,13 @@ import { classifyCommsPath } from "../communications/paths";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
 import { notFoundOnScreen } from "../files/notFound";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
-import { useCopyNoteText } from "../files/useCopyNoteText";
+import { NoteBar } from "./browsePane/NoteBar";
+import { NoteBarExtra } from "./browsePane/NoteBarExtra";
+import { trashedViewOf } from "../files/noteEditor/trashed";
+import { saveChip } from "../files/status";
+import { noteSays, ownerNameOf } from "../layout/noteSays";
+import { useShowInNoteBar } from "../presence/noteBarPresence";
 import { BrowseNotices } from "./browsePane/BrowseNotices";
-import { BrowsePathBar } from "./browsePane/BrowsePathBar";
 import { BrowseShareDialog } from "./browsePane/BrowseShareDialog";
 import { DocumentSurface } from "./browsePane/DocumentSurface";
 import type { BrowsePaneProps } from "./browsePane/props";
@@ -102,13 +106,10 @@ export function BrowsePane({
 }: BrowsePaneProps) {
   const styles = useThemedStyles(makeStyles);
   const files = data.files;
-  const copyNoteText = useCopyNoteText(data);
   // Following a link, and the breadcrumb's `‹ ›`. `null` outside a console
   // layout — the landing page's demo pane — see `ConsoleNavContext`.
   const nav = useConsoleNav();
   const current = selectedContext(data);
-  // Subscribe to comments, the bell beside Read (`files/comments/useNoteSubscription.ts`).
-  const subscription = useNoteSubscription(data.visitor !== undefined ? null : data.selectedContextId, current?.slug, files.editor.path, files.say);
   const contextLabel = atName(current?.slug ?? "your context");
 
   /*
@@ -317,6 +318,7 @@ export function BrowsePane({
     files,
     current,
     compact,
+    onNote: selected?.kind === "file",
     // The not-found page is the one message on screen (Dev, 2026-11-03).
     quiet: notFoundOnScreen(files.notFound, files.selectedPath, pendingNote),
   });
@@ -350,6 +352,7 @@ export function BrowsePane({
       setDismissedMoves={setDismissedMoves}
       storageMigration={storageMigration}
       missingFolders={missingFolders}
+      onNote={selected?.kind === "file"}
     />
     )}
     </Reveal>
@@ -363,10 +366,10 @@ export function BrowsePane({
    * here rather than in each branch is what stops the two placements drifting
    * into two sets of props.
    */
-  /** See `BrowsePathBar`: on a phone, who else is in the note. */
-  const pathBar = compact ? (
-    <BrowsePathBar files={files} selected={selected} presence={presence} you={data.viewer?.name ?? null} />
-  ) : null;
+  // The editor holds the note on screen: the room, the text and the trash state are then this note's.
+  const held = selected?.kind === "file" && files.editor.path === selected.path;
+  // On a phone the bar over the note is the frame's, so who else is here is handed up to it.
+  useShowInNoteBar(compact && held ? (presence ?? null) : null);
 
   /**
    * What a selected path is, for the communications console — or `null` when
@@ -391,6 +394,13 @@ export function BrowsePane({
     isDrawingPath(selected.path) &&
     files.editor.path === selected.path &&
     !files.editor.encrypted &&
+    files.conflict?.path !== selected.path;
+  // Not a chat's history, a sheet, a page or two versions side by side: those draw inside the region's own margin.
+  const writtenNote =
+    selected?.kind === "file" &&
+    commsRoute === null &&
+    isMarkdown(selected.path) &&
+    !isPagePath(selected.path) &&
     files.conflict?.path !== selected.path;
   // Inbox or Folders, when nothing is open on a phone (`home/homeView.ts`).
   const homeView = useHomeView();
@@ -425,7 +435,6 @@ export function BrowsePane({
       takeSelect={takeSelect}
       noteEncryption={noteEncryption}
       notices={notices}
-      pathBar={pathBar}
       layingOut={layingOut}
       onNavigate={onNavigate}
       holding={holding}
@@ -473,29 +482,48 @@ export function BrowsePane({
         **The fourth thing it carried was folder navigation.** On a phone that
         is the ‹ back button at the top left, naming the folder above
         (`home/phoneBack.ts`, owner's review 2026-10-01) — the path row that did
-        it before is gone, and `pathBar` below is only who else is in the note.
+        it before is gone, and who else is here is in the frame's bar over the note.
       */}
       {/* Not over the map: it names the note under it, which is not on screen. */}
-      {selected !== null && settled && !compact && !mapPage && !mailPage ? (
+      {selected === null || !settled || compact || mapPage || mailPage ? null : selected.kind === "file" ? (
+        <NoteBar
+          data={data}
+          files={files}
+          entry={selected}
+          contextLabel={contextLabel}
+          {...(held && presence !== undefined ? { presence } : {})}
+          you={data.viewer?.name ?? null}
+          say={noteSays({
+            sync: files.sync,
+            save: held ? saveChip({ editor: files.editor, now: Date.now() }) : null,
+            canEdit: files.canEdit,
+            readOnly: selected.readOnly === true,
+            owner: ownerNameOf(data.members.members),
+            wide: true,
+          })}
+          {...(held && trashedViewOf(files) !== undefined ? { trashed: trashedViewOf(files) } : {})}
+          onShare={
+            // The homepage's visitor copies a link; see `VisitorActions`.
+            data.visitor !== undefined ? data.visitor.share : files.canShare ? setSharing : undefined
+          }
+          openCrumbMenu={openCrumbMenu}
+          setDialog={setFolderDialog}
+          extra={held ? <NoteBarExtra files={files} path={selected.path} presence={presence} summary={summary} /> : null}
+        />
+      ) : (
         <BrowseNoteHead
           files={files}
           selected={selected}
           nav={nav}
-          reading={reading}
           headWidth={headWidth}
           setHeadWidth={setHeadWidth}
           onShare={
             // The homepage's visitor copies a link; see `VisitorActions`.
             data.visitor !== undefined ? data.visitor.share : files.canShare ? setSharing : undefined
           }
-          onCopyText={data.visitor !== undefined ? undefined : copyNoteText}
           openCrumbMenu={openCrumbMenu}
-          presence={presence}
-          summary={summary}
-          you={data.viewer?.name ?? null}
-          subscription={subscription}
         />
-      ) : null}
+      )}
 
       {/*
         The dialog is pinned to the note it names, and to the capability that
@@ -560,8 +588,8 @@ export function BrowsePane({
         padding={padding}
         openDocument={openDocument}
         notices={notices}
-        pathBar={pathBar}
         fill={mapPage || mailPage || drawingPage}
+        flush={writtenNote}
         noteComing={noteComing}
         topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
         onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}

@@ -162,6 +162,11 @@ export interface AppFrameProps {
    * caller's; see `features/console/files/SyncSheet.tsx`.
    */
   syncSlot?: ReactNode;
+  /**
+   * The phone's top bar over a note (Quiet, 2026-12-22): filled with the note's own paper, so the words pass under a
+   * plain edge rather than under floating keys. Off, the bar has no fill, as over a list or a page's cover.
+   */
+  paperBar?: boolean;
   /** Opens the palette. Renders the search field on web, a button on touch. */
   onSearch?: () => void;
   /**
@@ -199,6 +204,7 @@ export function AppFrame({
   topTrailing,
   accountSlot,
   syncSlot,
+  paperBar = false,
   onSearch,
   explorer,
   aside,
@@ -231,7 +237,7 @@ export function AppFrame({
     bottomBarShowing,
     contentInsets,
     api,
-  } = useFrameController({ explorer, aside, bottomBar: bare ? undefined : bottomBar, bare });
+  } = useFrameController({ explorer, aside, bottomBar: bare ? undefined : bottomBar, bare, paperBar });
   const fillsParent = useContext(FrameFillsParent);
   const asideOutside = !compact && regions.aside === "column";
 
@@ -247,6 +253,7 @@ export function AppFrame({
     lead,
     tabs,
     syncSlot,
+    paperBar,
     topTrailing,
     onSearch,
     asideToggle,

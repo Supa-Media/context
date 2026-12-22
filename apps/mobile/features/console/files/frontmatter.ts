@@ -81,6 +81,20 @@ export function splitNote(source: string): SplitNote {
 }
 
 /**
+ * `splitNote`, for the phone's editor, whose buffer is the body alone: the
+ * blank lines between the block and the first words go with the block, since
+ * they are the space under metadata nobody is looking at and drew an empty
+ * line over every such note's title. The two halves still add up to the file.
+ * A body with no words yet keeps its lines, so there is somewhere to type.
+ */
+export function splitForEditing(source: string): SplitNote {
+  const { frontmatter, body } = splitNote(source);
+  if (frontmatter === "") return { frontmatter, body };
+  const blank = /^(?:[ \t]*\r?\n)+(?=[^\r\n])/.exec(body)?.[0].length ?? 0;
+  return { frontmatter: frontmatter + body.slice(0, blank), body: body.slice(blank) };
+}
+
+/**
  * The `key: value` lines inside a frontmatter block, in file order.
  *
  * Deliberately a shallow scalar reader, and never a writer. Fence lines, blank

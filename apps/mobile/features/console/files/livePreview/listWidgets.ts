@@ -15,25 +15,27 @@ import { isTicked } from "./lists";
 /**
  * A bullet, drawn in place of the `-` that means it.
  *
- * Fixed-width by class rather than by the character's own metrics, so the
- * hanging indent above stays true on a wrapped line: a bullet stands in for
- * exactly one character and has to occupy exactly one character's worth of
- * room.
+ * Fixed-width by class (`LIST_STEP`) rather than by the character's own
+ * metrics, so the hanging indent stays true on a wrapped line.
  */
 export class BulletWidget extends WidgetType {
-  /** `trailingSpace`: the glyph also covers the space after the `-`, drawn as 1ch. */
-  constructor(private readonly trailingSpace: boolean) {
+  /** `trailingSpace`: the glyph also covers the space after the `-`. */
+  constructor(
+    private readonly trailingSpace: boolean,
+    /** Inside another item: a hollow bullet, so a glance says which level a line is on. */
+    private readonly nested = false,
+  ) {
     super();
   }
   eq(other: BulletWidget): boolean {
-    // Every bullet is the same bullet, so the DOM is reused across redraws;
-    // only the trailing space differs, and that is compared too.
-    return other.trailingSpace === this.trailingSpace;
+    // Two kinds of bullet, so the DOM is reused across redraws; the trailing
+    // space differs too, and that is compared as well.
+    return other.trailingSpace === this.trailingSpace && other.nested === this.nested;
   }
   toDOM(): HTMLElement {
     const span = document.createElement("span");
     span.className = this.trailingSpace ? "cm-lp-bullet cm-lp-bullet-spaced" : "cm-lp-bullet";
-    span.textContent = "\u2022";
+    span.textContent = this.nested ? "\u25E6" : "\u2022";
     return span;
   }
   /* A click on a bullet should still place the caret on that line. */
@@ -60,13 +62,10 @@ export class BulletWidget extends WidgetType {
  * is the reason it reads as a control — it does not depend on the reader having
  * a font, and it does not change weight when the surrounding text does.
  *
- * ## The three characters it stands in for
+ * ## The room it takes
  *
- * The outer span is `3ch` wide and holds a box of about one em inside it, so
- * `[ ]` and the drawn box occupy the same room and `hangingIndents` stays true
- * for a wrapped task. The box is centred in that space rather than left in it,
- * because a `-` and a `[ ]` are different widths and a column of mixed items
- * should still have its text in one column.
+ * The outer span is `TASK_STEP` wide: a 16pt box at the text's left edge and
+ * 12 after it, so `hangingIndents` stays true for a wrapped task.
  *
  * ## Accessibility
  *
@@ -76,7 +75,7 @@ export class BulletWidget extends WidgetType {
  * the document would take Tab away from the text.
  */
 export class TaskWidget extends WidgetType {
-  /** `trailingSpace`: the glyph also covers the space after `[ ]`, drawn as 1ch. */
+  /** `trailingSpace`: the glyph also covers the space after `[ ]`. */
   constructor(
     private readonly checked: boolean,
     private readonly trailingSpace: boolean,

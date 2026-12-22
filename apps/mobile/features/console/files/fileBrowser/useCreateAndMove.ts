@@ -22,6 +22,7 @@ import {
   isMarkdown,
   opensAsDocument,
   joinPath,
+  moveTargetFor,
   parentPath,
 } from "../paths";
 import { findEntry, namesIn } from "../tree";
@@ -35,9 +36,11 @@ import {
   subtreeOf,
   undoFolderCreate,
 } from "../optimistic";
+import { moveToFreeName } from "./moveToFreeName";
 import {
   FOLDER_WAITING,
   NOT_ON_DEVICE,
+  asAnotherName,
   claimedMessage,
   collision,
   folderLabel,
@@ -368,19 +371,17 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
   */
   const move = useCallback(
     (path: string, destinationFolder: string): Promise<boolean> => {
-      const problem = describeMoveProblem(
-        path,
-        destinationFolder,
-        namesIn(listings, destinationFolder),
-      );
+      const problem = describeMoveProblem(path, destinationFolder);
       if (problem !== null) {
         setNotice(problem);
         return Promise.resolve(false);
       }
-      const to = joinPath(destinationFolder, path.slice(path.lastIndexOf("/") + 1));
+      const to = moveTargetFor(path, destinationFolder, namesIn(listings, destinationFolder));
       const from = parentPath(path);
+      // Says the name only when the move had to change it.
+      const movedTo = (at: string) => `Moved to ${folderLabel(destinationFolder)}${asAnotherName(path, at)}.`;
       if (viaQueue(path)) {
-        queueMoveOf(path, to, `Moved to ${folderLabel(destinationFolder)}.`);
+        queueMoveOf(path, to, movedTo(to));
         return Promise.resolve(false);
       }
       const result = moveResult(path, to);
@@ -394,35 +395,38 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
       const pageFollows = (from: string) => selectedPathRef.current === from && listings[from] !== undefined;
       const follows = pageFollows(path);
       const undoDraw = follows ? drawListingMove(path, to) : drawMove(path, to);
+      let landed = to;
       return run(async () => {
-        await moveEntry({ workspaceId: workspaceId!, from: path, to });
+        landed = await moveToFreeName(to, (at) => moveEntry({ workspaceId: workspaceId!, from: path, to: at }));
         // Drawn on the live map: a move made here reaches no tool call's record.
-        announceDid(workspaceId ?? null, { kind: "move", from: path, to });
+        announceDid(workspaceId ?? null, { kind: "move", from: path, to: landed });
         return {
           ...result,
-          message: `Moved to ${folderLabel(destinationFolder)}.`,
+          touched: [path, landed],
+          ...(result.cascadeFrom === undefined ? { drawn: true } : { cascadeFrom: landed }),
+          message: movedTo(landed),
           // `moveEntry` is its own inverse — the same action with the ends
           // swapped — so this is the real operation and not a re-derivation of
           // it. It goes through `run` for the same reason the move did: a
           // failure has to reach the notice line, and the tree has to reload.
           undo: () => {
             // Verdict first — see `moveResult`.
-            const back = moveResult(to, path);
-            const followsBack = selectedPathRef.current === to;
-            const undoUndo = followsBack ? drawListingMove(to, path) : drawMove(to, path);
+            const back = moveResult(landed, path);
+            const followsBack = selectedPathRef.current === landed;
+            const undoUndo = followsBack ? drawListingMove(landed, path) : drawMove(landed, path);
             void run(
               async () => {
-                await moveEntry({ workspaceId: workspaceId!, from: to, to: path });
+                await moveEntry({ workspaceId: workspaceId!, from: landed, to: path });
                 return { ...back, message: `Moved back to ${folderLabel(from)}.` };
               },
               undoUndo,
             ).then((ok) => {
-              if (ok && followsBack && selectedPathRef.current === to) select(path);
+              if (ok && followsBack && selectedPathRef.current === landed) select(path);
             });
           },
         };
-      }, undoDraw).then((ok) => {
-        if (ok && follows && selectedPathRef.current === path) select(to);
+      }, undoDraw, undefined, { leaving: path }).then((ok) => {
+        if (ok && follows && selectedPathRef.current === path) select(landed);
         return ok;
       });
     },

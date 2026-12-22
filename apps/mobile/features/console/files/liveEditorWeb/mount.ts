@@ -38,6 +38,7 @@ import { texInNoteExtension } from "../comments/tex/noteRun";
 import { texRelaySend } from "../comments/tex/peerRuns";
 import { commentSheet } from "../comments/sheet";
 import { DIAGRAM_FRAME_PATH } from "../livePreview/diagram";
+import { parseOpening } from "../livePreview/parseOpening";
 import { configuredSandboxOrigin, readMockFile, type MockHost } from "../mockFrame/host";
 import { spelling } from "../spelling/extension";
 import { getSpelling } from "../spelling/store";
@@ -289,6 +290,7 @@ export function mountEditor({
   });
 
   const created = new EditorView({ state, parent: host.current });
+  parseOpening(created);
 
   /*
     Focus, out to React.

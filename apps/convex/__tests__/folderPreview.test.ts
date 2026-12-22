@@ -371,7 +371,7 @@ describe("end to end, from the bucket to the unauthenticated preview", () => {
       }),
     ).toEqual({
       title: "Transition",
-      cardToken: token,
+      ...{ cardToken: token, card: "folder" },
       children: ["interviews/", "overview.md", "salaries.md"],
     });
   });

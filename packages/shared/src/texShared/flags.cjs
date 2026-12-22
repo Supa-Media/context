@@ -153,6 +153,20 @@ const FLAGS = Object.freeze({
     expires: "2026-12-28",
     defaultOn: true,
   },
+  "mcp.review-sheet-once": {
+    label: "Review pass reads each lifecycle sheet once",
+    description: "A bot runner's work check-in reads each project's lifecycle sheet once for the whole review pass, instead of twice per authority rule, each read replaying the note's editing history.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
+  "mcp.orient-narrow-listing": {
+    label: "Orient lists only the folders it reads",
+    description: "Orient's area seats and a bot's check-in list only the areas, bots and policies folders, instead of every note in the workspace.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
   "mcp.waiting-prefetch": {
     label: "Waiting count asked beside a read",
     description: "A bot's read-only call (fetch, search) asks how much mail waits for it while the call runs, instead of after the answer is in.",

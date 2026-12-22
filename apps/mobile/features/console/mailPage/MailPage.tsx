@@ -50,6 +50,8 @@ import { useCommentsAsk } from "../files/comments/useCommentsAsk";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import type { CommentsAsk } from "../files/comments/commentsRoute";
 import { OwedList } from "./OwedList";
+import { ReviewPane } from "./ReviewPane";
+import { isReviewRow } from "./reviewPane";
 import { owedCount, type OwedItem } from "./owedInbox";
 import { useOwed, useOwedAsk, type OwedAsk } from "./useOwed";
 import { usePositionNames } from "./usePositionNames";
@@ -95,6 +97,9 @@ export function MailPage({
   // Seats by title and holder, never `pos-20` (`positionNames.ts`), from the same door's chart.
   usePositionNames(fixture === undefined ? appOwed : (fixture.owed ?? null));
   const [owedPicked, setOwedPicked] = useState<string | null>(null);
+  // A position review picked on the Owed tab (SUPA-236): no note backs it, so it opens in the reading pane.
+  const [review, setReview] = useState<OwedItem | null>(null);
+  const owedAsk = fixture === undefined ? appOwed : (fixture.owed ?? null);
   const [view, setView] = useState<MailView>("all");
   // The bot or area picked on the face row (`facets.ts`), on Bots and Areas only.
   const [facet, setFacet] = useState<string | null>(null);
@@ -135,19 +140,19 @@ export function MailPage({
   useEffect(() => refresh(), [refresh]);
   const faceView = tab === "mail" && (view === "bots" || view === "areas") ? view : null;
   const facets = useMemo(
-    () => (faceView === "bots" ? botFacets(conversations) : faceView === "areas" ? areaFacets(conversations, areasFolderNow()) : []),
-    [faceView, conversations],
+    () => (faceView === "bots" ? botFacets(everyConversation) : faceView === "areas" ? areaFacets(everyConversation, areasFolderNow()) : []),
+    [faceView, everyConversation],
   );
   const picked = faceView === null ? null : facetOf(facets, facet);
   // A pick narrows the list to its conversations, newest first, and opens their combined history before any one of them.
   const groups = useMemo(() => {
-    if (picked !== null && faceView !== null) return fromMailGroups(groupsFor("all", conversations.filter((each) => inFacet(each, faceView, picked.key))));
+    if (picked !== null && faceView !== null) return fromMailGroups(groupsFor("all", everyConversation.filter((each) => inFacet(each, faceView, picked.key))));
     if (tab === "mail") return fromMailGroups(groupsFor(view, conversations));
     if (tab === "all") return allGroups(conversations, askFilter === null ? inbox.items : askFilter === "unread" ? inbox.items.filter((each) => each.unread && !each.resolved) : []);
     if (tab === "owed") return [];
     return commentGroups(tab, inbox.items);
-  }, [picked, faceView, tab, view, conversations, inbox.items, askFilter]);
-  const combined = useMemo(() => (picked !== null && faceView !== null ? combinedConversation(picked, conversations, faceView) : null), [picked, faceView, conversations]);
+  }, [picked, faceView, tab, view, conversations, everyConversation, inbox.items, askFilter]);
+  const combined = useMemo(() => (picked !== null && faceView !== null ? combinedConversation(picked, everyConversation, faceView) : null), [picked, faceView, everyConversation]);
   const showCombined = combined !== null && (selected === COMBINED || (selected === null && !compact));
   const owed = useMemo(() => waitingCount(everyConversation), [everyConversation]);
   const shown = groups.flatMap((group) => group.entries);
@@ -181,6 +186,7 @@ export function MailPage({
     for (const path of open.paths ?? [open.path]) markSeen(path, at);
   }, [open, markSeen]);
   const pick = (key: string | null, at: MailFocus | null = null) => {
+    setReview(null);
     setFocus(at);
     setSelected(key);
   };
@@ -246,7 +252,25 @@ export function MailPage({
         {...leave}
       />
     ) : null;
-  const thread =
+  const reviewPane =
+    review !== null && tab === "owed" ? (
+      <ReviewPane
+        key={review.id}
+        item={review}
+        ask={owedAsk}
+        mine={owedInbox.state.status === "ready" ? owedInbox.state.owed.positions : []}
+        wide={!compact}
+        onDecided={owedInbox.refresh}
+        onOpenNote={(path, at) => {
+          setReview(null);
+          if (everyConversation.some((each) => (each.paths ?? [each.path]).includes(path))) return pick(path);
+          if (at !== null) wantThreadIn(path, at);
+          onOpen(path);
+        }}
+        {...(compact ? { onBack: () => setReview(null) } : { onClose })}
+      />
+    ) : null;
+  const thread = reviewPane ?? (
     open === undefined ? (commentPane ?? combinedThread) : (
       <MailThread
         key={open.path}
@@ -264,7 +288,8 @@ export function MailPage({
         onPrivate={openPrivate}
         {...leave}
       />
-    );
+    )
+  );
   if (compact && thread !== null) return <View style={styles.page}>{thread}</View>;
 
   // Comments the words are in, above the mail lines a search found: comments are not in mail search.
@@ -279,7 +304,7 @@ export function MailPage({
           query={query}
           hits={hits}
           suggested={suggestedMailboxes(query, mailboxes, route.me)}
-          conversations={conversations}
+          conversations={everyConversation}
           me={route.me}
           faceOf={faceOf}
           focus={focus}
@@ -296,10 +321,14 @@ export function MailPage({
   const mailInTab = tab === "all" || tab === "mail";
   const askFilterRow = mailInTab && faceView === null ? <AskFilterRow filter={askFilter} onFilter={(next) => { setAskFilter(next); pick(null); }} testID="mail-inbox-filters" /> : null;
   const empty = askFilter !== null && mailInTab ? emptyFilterWords(askFilter) : tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
-  // A mail ask opens its conversation here; a comment or a review opens its note at the thread.
+  // A mail ask opens its conversation here, a position review its own pane, and a comment its note at the thread.
   const openOwed = (item: OwedItem) => {
     setOwedPicked(item.id);
-    if (item.source === "mail" && conversations.some((each) => (each.paths ?? [each.path]).includes(item.path))) return pick(item.path);
+    if (isReviewRow(item)) {
+      pick(null);
+      return setReview(item);
+    }
+    if (item.source === "mail" && everyConversation.some((each) => (each.paths ?? [each.path]).includes(item.path))) return pick(item.path);
     wantThreadIn(item.path, item.thread);
     onOpen(item.path);
   };

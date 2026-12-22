@@ -3,7 +3,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { insertTurn } from "../functions/lib/agentTurnMark";
-import { activeRange, activeWritersQuery, writersOf } from "../functions/lib/adminFns/activePeople";
+import { ACTIVE_TURN_SCAN, activeRange, activeWritersQuery, writersOf } from "../functions/lib/adminFns/activePeople";
 import { dayKey } from "../functions/lib/usage";
 import { newPhoneAccount } from "../functions/phoneSignIn";
 import { asUser, createUser, createWorkspace, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
@@ -35,7 +35,7 @@ async function texter(t: TestConvex, email: string, handle: string) {
   return { user, own, grant };
 }
 
-const active = (t: TestConvex, at: number, window: number, writers: { userId: string; day: string }[] = []) =>
+const active = (t: TestConvex, at: number, window: number, writers: { userId: string; day: string; at: number }[] = []) =>
   t.query(internal.functions.consolePeopleActivity.activityRows, { at, active: { window, writers } });
 
 describe("active people", () => {
@@ -61,14 +61,14 @@ describe("active people", () => {
       await insertTurn(ctx, turn(bo.own, bo.grant, now - DAY, "group"));
     });
     const writers = [
-      { userId: ada.user, day: dayKey(now - 3 * DAY) },
-      { userId: ada.user, day: dayKey(now - 2 * DAY) },
-      { userId: bo.user, day: dayKey(now - 8 * DAY) },
-      { userId: "not-an-id", day: dayKey(now) },
+      { userId: ada.user, day: dayKey(now - 3 * DAY), at: now - 3 * DAY },
+      { userId: ada.user, day: dayKey(now - 2 * DAY), at: now - 2 * DAY },
+      { userId: bo.user, day: dayKey(now - 8 * DAY), at: now - 8 * DAY },
+      { userId: "not-an-id", day: dayKey(now), at: now },
     ];
     const rows = await active(t, now, 7, writers);
     expect(rows.people).toEqual([]);
-    expect(rows.active?.people).toEqual([{ handle: "ada", lastActive: "2026-12-09", activeDays: 3, staff: false }]);
+    expect(rows.active?.people).toEqual([{ handle: "ada", lastAt: now - 1000, activeDays: 3, staff: false }]);
     expect(rows.active?.truncated).toBe(false);
   });
 
@@ -81,7 +81,7 @@ describe("active people", () => {
     const test = await t.run(async (ctx) => await newPhoneAccount(ctx, "+12125550177"));
     const now = Date.parse("2026-12-09T15:00:00Z");
     const today = dayKey(now);
-    const writers = [staff.user, someone.user, signup.user, test].map((userId) => ({ userId, day: today }));
+    const writers = [staff.user, someone.user, signup.user, test].map((userId) => ({ userId, day: today, at: now }));
     const rows = await active(t, now, 7, writers);
     const people = rows.active?.people ?? [];
     expect(people.map((p) => [p.handle, p.staff])).toEqual([
@@ -97,9 +97,26 @@ describe("active people", () => {
     const sql = activeWritersQuery("context_calls", Date.parse("2026-12-03T00:00:00Z"));
     expect(sql).toContain("blob1 = 'person-note' AND blob3 = 'app'");
     expect(sql).toContain("toDateTime(1796256000)");
-    expect(writersOf([{ user: "u1", day: "2026-12-08 00:00:00", n: 2 }, { user: "u2", day: "bad", n: 1 }, { user: "u3", day: "2026-12-08", n: 0 }])).toEqual([
-      { userId: "u1", day: "2026-12-08" },
+    expect(sql).toContain("max(timestamp) AS last");
+    const last = "2026-12-08 01:10:07";
+    expect(writersOf([{ user: "u1", day: "2026-12-08 00:00:00", last, n: 2 }, { user: "u2", day: "bad", last, n: 1 }, { user: "u3", day: "2026-12-08", last, n: 0 }, { user: "u4", day: "2026-12-08", n: 1 }])).toEqual([
+      { userId: "u1", day: "2026-12-08", at: Date.parse("2026-12-08T01:10:07Z") },
     ]);
+  });
+
+  /** Past the cap it was the newest texts that were dropped, so whoever was on now read as gone. */
+  test("a window with more texts than one read takes keeps the newest", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada@example.invalid", "ada");
+    const bo = await texter(t, "bo@example.invalid", "bo");
+    const now = Date.parse("2026-12-09T15:00:00Z");
+    await t.run(async (ctx) => {
+      for (let n = 0; n < ACTIVE_TURN_SCAN + 5; n += 1) await insertTurn(ctx, turn(ada.own, ada.grant, now - 2 * DAY + n, "one"));
+      await insertTurn(ctx, turn(bo.own, bo.grant, now - 1000, "one"));
+    });
+    const rows = await active(t, now, 7);
+    expect(rows.active?.truncated).toBe(true);
+    expect(rows.active?.people.find((p) => p.handle === "bo")?.lastAt).toBe(now - 1000);
   });
 
   test("staff only", async () => {

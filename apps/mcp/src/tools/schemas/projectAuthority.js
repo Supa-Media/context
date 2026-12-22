@@ -26,6 +26,8 @@ export const authoritySchema = {
     },
     holds: { type: "array", maxItems: 16, items: word },
     reserved: { type: "boolean" },
+    note: word,
+    thread: { type: "string", minLength: 1, maxLength: 128 },
     under: { type: "string", enum: ["routine", "personal"] },
     key: word,
     chart: { type: "object" },

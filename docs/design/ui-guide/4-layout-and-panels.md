@@ -9,12 +9,14 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 ```csv
 Part,Size (layout.ts),Rule
 Explorer (file tree),"260 wide, drag 200 to 460","Folds away; the page takes its room. Not on a phone."
-Page,"Centred column; note text 50em; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
+Page,"Centred column; note text 640 (section 12); folder pages 800; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
 Side panel,"340 wide, drag 300 to 520","Opens beside the page and pushes it; never floats over it on desktop"
 Right rail,56,"Apps above the divider open a full page (Search, Map, Agent Mail); apps below open the side panel (Calendar, Tex, Vault, a bot). One list: railApps.ts"
 Status bar,26,"Saved, synced, who is here; never an action that matters"
 Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (section 5), whatever the device"
 ```
+
+**The frame around the page is beige in light** (Dev, 2026-12-22): the explorer, the tab bar, the side panel, the right rail and the status bar are `chromeSurface` #F4F1EA, and the page is `pageSurface` #FFFDF9. This reverses the one flat near-white window of the Dec 9 chrome mock (#681); keep the beige when drawing from that mock. On the frame, quiet words are `frameMuted`, a hovered row is `rowSelected`, and a hovered rail icon is `chipFill`. Dark is unchanged, and a phone, which has no frame beside its page, stays #FFFDF9.
 
 ## Pages
 

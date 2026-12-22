@@ -1,5 +1,7 @@
 # App and console — property chips
 
+The chips are one details line since 2026-12-22: see [the quiet note page](./quiet-note-page.md). How a pick is written, and which notes have none, still holds.
+
 ## A note's common properties are chips under its name, a new note's included (2026-10-14)
 
 **Decided by the owner, 2026-10-14**, asking for "a dropdown for the

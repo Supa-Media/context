@@ -101,7 +101,7 @@ export function stateFor(doc: string, cursor?: number | [number, number]): Edito
  * `ensureSyntaxTree` finishes the parse; the empty transaction after it is what
  * puts the finished tree where `syntaxTree(state)` reads it.
  */
-function parsed(state: EditorState): EditorState {
+export function parsed(state: EditorState): EditorState {
   if (ensureSyntaxTree(state, state.doc.length, 10_000) === null) {
     throw new Error("the fixture document did not parse within 10 seconds");
   }

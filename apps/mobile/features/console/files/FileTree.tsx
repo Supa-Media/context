@@ -551,7 +551,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radii.sm,
   },
   nodeGrow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  nodeHover: { backgroundColor: colors.surface3 },
+  nodeHover: { backgroundColor: colors.rowSelected },
   /** The open note's name: in `text` and heavier, on the `HereMark` highlighter. */
   nodeSelectedLabel: { color: colors.text, fontWeight: "600" },
   /** Something new under a name: the name is bold, not dotted (UI guide: no dots). */
@@ -560,10 +560,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   glyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   /** Shrinks before the sync mark after it does — a long name ellipsises, the mark stays. */
   label: { flexShrink: 1, minWidth: 0, color: colors.text2 },
-  sheetExt: { color: colors.chromeMuted, marginLeft: "auto", paddingLeft: 6 },
+  sheetExt: { color: colors.frameMuted, marginLeft: "auto", paddingLeft: 6 },
 
   /** The live map's count on a top folder, in the tree's quiet meta type, tabular so it does not jitter. */
-  mapCount: { marginLeft: space.x2, color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+  mapCount: { marginLeft: space.x2, color: colors.frameMuted, fontVariant: ["tabular-nums"] },
 
   /**
    * The trailing metadata's box.

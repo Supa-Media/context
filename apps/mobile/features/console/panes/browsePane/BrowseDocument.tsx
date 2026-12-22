@@ -99,7 +99,6 @@ export function BrowseDocument({
   setFolderDialog,
   noteEncryption,
   notices,
-  pathBar,
   layingOut,
   onNavigate,
   holding = false,
@@ -135,7 +134,6 @@ export function BrowseDocument({
   setFolderDialog: FolderListingState["setFolderDialog"];
   noteEncryption: BrowseEncryption["noteEncryption"];
   notices: ReactNode;
-  pathBar: ReactNode;
   /** The folders after "Start fresh": being written, or just written. */
   layingOut: BrowseNoticeState["layingOut"];
   /** Where the not-found page's Search goes: the search page, for the name's words. */
@@ -432,13 +430,12 @@ export function BrowseDocument({
     ) : unreadable !== null && unreadable === files.selectedPath ? (
       <UnreadableNote
         onRetry={() => files.select(unreadable)}
-        pathBar={pathBar}
         notices={compact ? notices : null}
       />
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}
-        onNavigate={onNavigate} pathBar={compact && selected === null ? undefined : pathBar} notices={compact && selected !== null ? notices : null} />
+        onNavigate={onNavigate} notices={compact && selected !== null ? notices : null} />
     ) : selected === null ? (
       /*
         Nothing, rather than "Choose a note", while something is on its way.
@@ -476,7 +473,7 @@ export function BrowseDocument({
             shared={current?.kind === "shared"}
           />
         ) : !compact ? (
-          <Empty contextLabel={contextLabel} />
+          <Empty />
         ) : landing === null && !onNotes ? null : (
           // Notes draws at once on opening, its header and grey rows standing in
           // for what is still on its way (Dev2, 2026-10-18: "when I open the app,
@@ -486,7 +483,7 @@ export function BrowseDocument({
       ) : opensAsDocument(files.opening ?? pendingNote ?? "") ? (
         // A note on its way with nothing yet to draw it from: say so. The surface
         // draws the band itself with nothing selected, so it is not passed in twice.
-        <NoteLoading pathBar={compact ? undefined : pathBar} />
+        <NoteLoading />
       ) : null
     ) : commsRoute?.kind === "channel-day" ? (
       /*
@@ -548,7 +545,7 @@ export function BrowseDocument({
         Notes home up while a note is read. On a phone the surface draws the
         path and the notices above it (`noteComing`).
       */
-      <NoteLoading pathBar={compact ? undefined : pathBar} />
+      <NoteLoading />
     ) : files.conflict?.path === selected.path ? (
       /*
         A conflict takes the region.
@@ -639,7 +636,6 @@ export function BrowseDocument({
         onStoreImage={files.storeImage}
         onImageProblem={files.say}
         notices={compact ? notices : null}
-        pathBar={pathBar}
         onChange={files.setDraft}
         onSave={files.save}
         onTitleCaret={files.setTitleCaret}

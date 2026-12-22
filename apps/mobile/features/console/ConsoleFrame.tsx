@@ -63,6 +63,10 @@ import { NoteActionsSheet } from "./layout/NoteActionsSheet";
 import { useMenuAnchor } from "../design/components/menuAnchor";
 import type { Anchor } from "../design/components/popoverPlacement";
 import { noteActionItems } from "./layout/noteActions";
+import { newNoteHere } from "./ConsoleBottomBar";
+import { isPagePath } from "@context/shared/src/pages/index.cjs";
+import { usePageAsText } from "./files/pageView/pageText";
+import { PAGE_VIEW_AVAILABLE } from "./files/pageView/PageView";
 import {
   consoleAsidePanel,
   consoleBottomBar,
@@ -346,6 +350,16 @@ export function ConsoleFrame({
     }).length > 0
       ? selectedEntry
       : null;
+  /*
+    The note the phone's bar is over (`PhoneNoteBar`), and `null` where the note is not what is on screen: under the
+    map or the Mail page, or a page, whose bar is nothing but ‹ and ••• over its cover (owner, 2026-10-27).
+  */
+  const phoneNote =
+    phone && browsing && selectedEntry?.kind === "file" && mapRoute?.open !== true && mailRoute?.open !== true
+      ? selectedEntry
+      : null;
+  const asText = usePageAsText(phoneNote?.path);
+  const paperNote = phoneNote !== null && !(PAGE_VIEW_AVAILABLE && isPagePath(phoneNote.path) && !asText) ? phoneNote : null;
   useEffect(() => {
     if (actionsEntry === null) setActionsOpen(false);
   }, [actionsEntry]);
@@ -534,10 +548,12 @@ export function ConsoleFrame({
             setActionsOpen(true);
           },
           actionsRef: actionsButton.ref,
+          note: paperNote === null ? null : { entry: paperNote, contextLabel, setBarDialog },
         })}
         // Search is on the right rail where there is one (Dev2, 2026-11-20).
         onSearch={insideContext && aside === undefined ? () => setPaletteOpen(true) : undefined}
-        syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen })}
+        syncSlot={consoleSyncSlot({ phone, browsing, data, setSyncOpen, note: paperNote })}
+        paperBar={paperNote !== null}
         /*
           The phone's top-left account slot: one component for a member and a
           visitor, opening the switcher's own rows as a bottom sheet — see
@@ -547,7 +563,7 @@ export function ConsoleFrame({
           switching, and neither could say the other's rows). On any page below
           Home it is ‹ back instead, naming where it goes (owner, 2026-10-01).
         */
-        accountSlot={consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage })}
+        accountSlot={consoleAccountSlot({ phone, browsing, data, switcherProps, map: mapRoute, view: homeView, previous: previousPage, onNote: paperNote !== null })}
         /*
           `browsing`, not `insideContext`.
 
@@ -565,7 +581,7 @@ export function ConsoleFrame({
         })}
         bottomBar={consoleBottomBar({
           browsing, data, setPaletteOpen, setSearchScope, canCreate, setBarDialog, mapOpen: mapRoute?.open === true,
-          note: phone && selectedEntry?.kind === "file" ? { entry: selectedEntry, contextLabel } : null,
+          noteOpen: phoneNote !== null,
         })}
       >
         <Shortcuts
@@ -643,6 +659,7 @@ export function ConsoleFrame({
             {...(actionsAt === undefined ? {} : { anchor: actionsAt })}
             contextLabel={contextLabel}
             setBarDialog={setBarDialog}
+            onNewNote={() => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" }))}
             onDismiss={() => setActionsOpen(false)}
           />
         ) : null}

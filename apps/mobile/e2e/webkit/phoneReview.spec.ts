@@ -54,15 +54,16 @@ test("back goes up one level per press, Home from the top, with no path row", as
   await expect(page.getByTestId("phone-folder-head")).toBeVisible();
 });
 
-test("a note's bottom bar is its actions; Home's is search, and neither has a microphone", async ({ page }) => {
-  await expect(page.getByTestId("note-quick-bar")).toBeVisible();
+test("a note has its actions at the top and nothing at the foot; Home's foot is search, and neither has a microphone", async ({ page }) => {
+  await expect(page.getByTestId("note-share")).toBeVisible();
+  await expect(page.getByTestId("note-actions")).toBeVisible();
   await expect(page.getByTestId("notes-bar-search")).toHaveCount(0);
-  await expect(page.getByTestId("note-quick-copyLink")).toBeVisible();
+  await expect(page.getByTestId("notes-bar-compose")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Search by voice" })).toHaveCount(0);
 
   await touch(page, "phone-back");
   await expect(page.getByTestId("notes-bar-search")).toBeVisible();
-  await expect(page.getByTestId("note-quick-bar")).toHaveCount(0);
+  await expect(page.getByTestId("note-share")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Search by voice" })).toHaveCount(0);
 });
 
@@ -85,7 +86,9 @@ test("two quick notes in a row are two notes, and neither is refused", async ({ 
   const before = await rows.count();
   await touch(page, "notes-bar-compose");
   await expect(page.getByTestId("phone-back")).toHaveAccessibleName("Back to Legal");
-  await touch(page, "notes-bar-compose");
+  // Over a note, New note is the first row of •••.
+  await touch(page, "note-actions");
+  await touch(page, "note-action-new");
   await expect(page.getByText(/already exists/)).toHaveCount(0);
   // ‹ is the page before (Dev2, 2026-10-18; phoneHistory.ts): the second note goes back to the first, then Legal.
   await expect(page.getByTestId("phone-back")).toHaveAccessibleName(/^Back to untitled-/);

@@ -5,6 +5,7 @@ import { CollaborationFixture } from "./collaboration/Fixture";
 import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
 import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
+import { NotePageFixture } from "./NotePageFixture";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -192,7 +193,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;
   // The seat settings panel open beside the live office. See its own header.
   if (first(params.screen) === "seat-settings") return <SeatSettingsFixture />;
-  // An area panel's Owner and Delegate menus over many bots and agents, so a long menu's scrolling can be shot.
+  // An area panel's Owner and Delegate lists over many bots and agents.
   if (first(params.screen) === "bot-picker") return <BotPickerFixture />;
   // The Run panel's Box row in each state (SUPA-241). See its own header.
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
@@ -252,6 +253,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   */
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
   if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
+  if (first(params.screen) === "note-page") return <NotePageFixture />;
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {

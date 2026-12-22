@@ -7,7 +7,7 @@ import { densityFor } from "../../../app/frame";
 import { useThemedStyles } from "../../../design/theme";
 import { accessoryUp } from "../accessory";
 import { saveButton } from "../editor";
-import { noteHeadingSource, splitNote } from "../frontmatter";
+import { noteHeadingSource, splitForEditing } from "../frontmatter";
 import { starterItemPlaceholder } from "./starterLine";
 import { isDrawingPath } from "@context/drawings";
 import { isSheetDocument } from "../sheet/sheetFile";
@@ -91,7 +91,7 @@ export const INBOX_TITLE_HINT = "Your agent will file it";
  *
  * A captured note opens with a dozen lines of YAML, and this editor draws the
  * file, so on a phone that block *is* the first screen. The editor is therefore
- * handed the body alone at `compact`, and the exact prefix `splitNote` removed
+ * handed the body alone at `compact`, and the exact prefix `splitForEditing` removed
  * is put back in front of every edit before it reaches `onChange`.
  * `frontmatter + body === draft` holds for every input by construction — which
  * is what makes a save return the file byte for byte — and it holds for a key
@@ -295,7 +295,7 @@ export function NoteEditor({
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
   // The app's editor has a note on screen: the note reader's overlay over it goes (`../noteReaderHandoff.ts`).
-  useEffect(() => void (state.path !== null && noteReaderHandoff().dismiss()), [state.path]);
+  useEffect(() => void (state.path !== null && noteReaderHandoff().handOver()), [state.path]);
   // And ••• → Add property, where a loose note on a phone has no chip for it (`addPropertyAsk.ts`).
   useEffect(() => onAddPropertyAsked(() => setAddAsked((asked) => asked + 1)), []);
   const controls = useRef<EditorControls | null>(null);
@@ -481,7 +481,7 @@ export function NoteEditor({
     every edit before it reaches `onChange`, so what is saved is the file that
     was opened — see the `LiveEditor` call below.
   */
-  const { frontmatter, body } = splitNote(state.draft);
+  const { frontmatter, body } = splitForEditing(state.draft);
   /*
     Whether to draw the inline title at all.
 
@@ -511,7 +511,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 

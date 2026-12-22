@@ -31,6 +31,7 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo, un
 import { startCompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
+import { parseOpening } from "./livePreview/parseOpening";
 import {
   codeHighlighting,
   engageEditor,
@@ -119,6 +120,7 @@ export function replaceDocument(view: EditorView, text: string): void {
     effects: [engageEditor(false)],
     annotations: [externalDoc.of(true), Transaction.addToHistory.of(false)],
   });
+  parseOpening(view);
 }
 
 /**

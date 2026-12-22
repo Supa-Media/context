@@ -30,7 +30,7 @@ label,12,12,"Instrument Sans 600","Field labels; section labels, in sentence cas
 meta,12,12,Instrument Sans,"Counts, times, paths, a row's second line"
 ui,13,16,Instrument Sans,"The default: rows, tabs, buttons, menus, fields"
 lede,15,17,Instrument Sans,"Dialog bodies, settings prose, empty states, large buttons"
-body,16,17,Libron,"Note text (reading measure 50em)"
+body,16,17,Libron,"Note text (column 640)"
 h3,19,20,"Libron for note headings; Instrument Sans 600 for dialog and panel titles",
 h2,23,22,Libron,Page and note section headings
 title,30,28,Libron 600,A note's or a page's title

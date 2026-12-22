@@ -50,4 +50,27 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     : context.resolveRequest(context, moduleName, platform);
 };
 
+/*
+  ── LIBRARY CODE KEEPS ITS FILE ACROSS DEPLOYS (instant pages, SUPA-272, B) ──
+
+  With `EXPO_WEB_VENDOR_CHUNK=1` (set by build-web.yml), the web export puts the
+  entry's library modules in their own `__vendor.js` file (patched into
+  @expo/metro-config's serializer: patches/@expo__metro-config.patch).
+  Its name is a hash of its code, so it only helps if that code is the same
+  from one deploy to the next. Metro's default ids are a counter in the order
+  modules are met, so adding one app file renumbers every library after it.
+
+  Here a library module's id is a hash of its path from the repository root
+  (`stableModuleIds.js`), and app modules keep the counter, so a deploy that
+  changes only app code leaves `__vendor.js` byte for byte the same and the
+  browser keeps its copy. Native and OTA builds do not set the variable and
+  keep Metro's default ids.
+*/
+if (process.env.EXPO_WEB_VENDOR_CHUNK === "1") {
+  const { createLibraryStableModuleIdFactory } = require("./stableModuleIds");
+  const repoRoot = path.resolve(__dirname, "..", "..");
+  config.serializer.createModuleIdFactory = () =>
+    createLibraryStableModuleIdFactory(repoRoot);
+}
+
 module.exports = config;

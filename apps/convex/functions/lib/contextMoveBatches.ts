@@ -8,6 +8,8 @@
 import { internal } from "../../_generated/api";
 import type { ActionCtx } from "../../_generated/server";
 import type { Id } from "../../_generated/dataModel";
+import { ConvexError } from "convex/values";
+import { freeName } from "@context/shared/src/freeName.cjs";
 import { CONTEXT_MOVE_SKIP_CAP } from "./fileOps";
 
 /**
@@ -49,6 +51,16 @@ async function absorbConflict(pass: MoverPass, conflictsLeft: number): Promise<b
 
 const UNEXPECTED = "The move could not be completed. Nothing further was moved.";
 
+/** Names a move tries at its destination before it stops and says the name is taken. */
+const NAME_ATTEMPTS = 20;
+
+function isTaken(error: unknown): boolean {
+  const data = error instanceof ConvexError ? (error.data as { code?: unknown } | null) : null;
+  return data?.code === "DESTINATION_EXISTS";
+}
+
+const NAME_TAKEN = "Something there already has that name.";
+
 type MoveRow = {
   sourceWorkspaceId: Id<"workspaces">;
   destinationWorkspaceId: Id<"workspaces">;
@@ -74,10 +86,18 @@ export async function carryHere(
      * does not ask that it be free, since the home is made before the move and its path is the one thing allowed in.
      */
     intoHome?: boolean;
+    /**
+     * A person moved it by dropping it in a folder, so a name already used there is not theirs to sort out: the move
+     * takes the next free one (`plan-2.md`) and this records it before anything lands. Absent for a caller that
+     * named the exact path it wants, which is refused as before.
+     */
+    onRename?: (to: string) => Promise<void>;
   },
 ): Promise<MoverPass> {
   const { row, source, destination, skipped } = input;
   const pass: MoverPass = { movedObjects: 0, movedBytes: 0, remaining: true };
+  let to = row.to;
+  const taken = new Set<string>();
   for (let batch = 0; batch < input.batches && pass.remaining; batch += 1) {
     const exported = await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId: row.sourceWorkspaceId,
@@ -86,7 +106,7 @@ export async function carryHere(
       operation: {
         kind: "contextMoveExport",
         from: row.from,
-        to: row.to,
+        to,
         skip: skipped.map((entry) => entry.path),
       },
     });
@@ -119,30 +139,44 @@ export async function carryHere(
       if (row.movedObjects + pass.movedObjects === 0 && skipped.length === 0) {
         return {
           ...pass,
-          failed:
-          `There is nothing at ${row.from} to move.`,
+          failed: "It was already gone.",
         };
       }
       break;
     }
 
-    const landed = await ctx.runAction(internal.functions.files.runFileOperation, {
-      workspaceId: row.destinationWorkspaceId,
-      scope: destination.scope,
-      grantedNames: destination.grantedNames,
-      operation: {
-        kind: "contextMoveImport",
-        objects: exported.objects,
-        /*
-          Only while nothing of this move has landed yet. It is the check
-          that refuses a merge onto a folder the destination already has —
-          and by the second batch the folder it would be looking at is this
-          move's own, so asking again would refuse the move halfway through
-          itself.
-        */
-        ...(row.movedObjects + pass.movedObjects === 0 && input.intoHome !== true ? { root: row.to } : {}),
-      },
-    });
+    const first = row.movedObjects + pass.movedObjects === 0 && input.intoHome !== true;
+    let landed;
+    try {
+      landed = await ctx.runAction(internal.functions.files.runFileOperation, {
+        workspaceId: row.destinationWorkspaceId,
+        scope: destination.scope,
+        grantedNames: destination.grantedNames,
+        operation: {
+          kind: "contextMoveImport",
+          objects: exported.objects,
+          /*
+            Only while nothing of this move has landed yet. It is the check
+            that refuses a merge onto a folder the destination already has —
+            and by the second batch the folder it would be looking at is this
+            move's own, so asking again would refuse the move halfway through
+            itself.
+          */
+          ...(first ? { root: to } : {}),
+        },
+      });
+    } catch (error) {
+      // The root check throws before anything is written, so the batch is listed again under the next name.
+      if (!first || !isTaken(error)) throw error;
+      const slash = to.lastIndexOf("/") + 1;
+      taken.add(to.slice(slash));
+      if (input.onRename === undefined || taken.size >= NAME_ATTEMPTS) return { ...pass, failed: NAME_TAKEN };
+      to = `${to.slice(0, slash)}${freeName(row.to.slice(slash), taken)}`;
+      await input.onRename(to);
+      pass.remaining = true;
+      batch -= 1;
+      continue;
+    }
     if (landed.kind !== "contextMoveLanded") return { ...pass, failed: UNEXPECTED };
 
     if (landed.landed.length > 0) {

@@ -157,7 +157,8 @@ describe("a trashed note on screen", () => {
   test("a phone's ordinary note keeps its toolbar and has no Restore", () => {
     const view = mount(390);
     expect(view.querySelector('[data-testid="trashed-restore-wide"]')).toBeNull();
-    expect(view.querySelector('[data-testid="note-durability"]')).not.toBeNull();
+    // All being well is not said at the foot (Quiet, 2026-12-22).
+    expect(view.querySelector('[data-testid="note-durability"]')).toBeNull();
     expect(accessory.every((open) => !open)).toBe(true);
   });
 

@@ -110,6 +110,10 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     borderBottomWidth: 0,
     backgroundColor: "transparent",
   },
+  /** Over a note: the note's own paper, and ‹ nearer the edge so its chevron stands over the first words. */
+  topBarPaper: { backgroundColor: colors.noteSheet, paddingLeft: space.x2, paddingRight: space.x2, gap: space.x1 },
+  /** Here the folder's name is the part that gives way, never the word or the keys after it. */
+  accountLeadPaper: { flexShrink: 1, minWidth: 0 },
   /**
    * The stretch of the bar over the file tree, the column's width exactly.
    *
@@ -256,10 +260,10 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     backgroundColor: colors.chipFill,
   },
   searchHover: { backgroundColor: colors.surface3, borderColor: colors.lineStrong },
-  searchWord: { flex: 1, color: colors.chromeMuted },
+  searchWord: { flex: 1, color: colors.frameMuted },
   /** The shortcut as a keycap: its own hairline box at the trailing end. */
   kbd: {
-    color: colors.chromeMuted,
+    color: colors.frameMuted,
     paddingHorizontal: 5,
     borderRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
@@ -596,7 +600,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     paddingHorizontal: space.x4,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    // On the chrome's ground, the paper itself in light: the mock's status line is a hairline, not a strip.
+    // On the chrome's ground, like the sidebar and rail it runs under.
     backgroundColor: colors.chromeSurface,
   },
 
@@ -664,7 +668,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     height: layout.chromeButton,
     borderRadius: radii.control,
   },
-  iconButtonHover: { backgroundColor: colors.surface3 },
+  iconButtonHover: { backgroundColor: colors.rowSelected },
   iconButtonPressed: { backgroundColor: colors.chromePressed },
   /** A plain button's press: the icon dims a little, nothing is filled. */
   iconButtonDim: { opacity: 0.82 },

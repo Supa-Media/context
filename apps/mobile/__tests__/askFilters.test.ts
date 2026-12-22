@@ -8,14 +8,18 @@ beforeEach(() =>
       ["pos-1", "Company lead"],
       ["pos-2", "Operations lead (Muse)"],
     ]),
-    new Map([
-      ["pos-1", { title: "Company lead", holder: "@ada", actor: "@ada" }],
-      ["pos-2", { title: "Operations lead", holder: "Muse", actor: "muse" }],
-      ["pos-3", { title: "Designer", holder: null }],
-    ]),
+    {
+      titles: new Map(),
+      actors: new Map(),
+      sides: new Map([
+        ["pos-1", { title: "Company lead", holder: "@ada", actor: "@ada" }],
+        ["pos-2", { title: "Operations lead", holder: "Muse", actor: "muse" }],
+        ["pos-3", { title: "Designer", holder: null }],
+      ]),
+    },
   ),
 );
-afterAll(() => setPositionNames(new Map(), new Map()));
+afterAll(() => setPositionNames(new Map()));
 
 const ME = "@ada";
 const ask = (from: string, waitingOn: string | null, state: "waiting" | "answered" = "waiting") => ({ kind: "ask" as const, state, from, waitingOn });

@@ -123,8 +123,8 @@ window. Asked for by the owner on 2026-10-21; the approach (read PostHog rather
 than count in Convex) and the artboard were approved the same day.
 
 - **Where the figures come from.** `functions/usageAnalytics.ts` (staff only)
-  asks PostHog's query API seven HogQL questions
-  (`functions/lib/adminFns/usageAnalytics.ts`) and returns hosts, days, cleaned
+  asks PostHog's query API eight HogQL questions
+  (`functions/lib/adminFns/usageAnalytics.ts`, `usageAudience.ts`) and returns hosts, days, cleaned
   routes, fixed button names and counts. PostHog's own error text never reaches
   the screen, and a route that is not a cleaned route or a button that is not
   in the list is dropped on the server whatever PostHog holds.
@@ -133,6 +133,17 @@ than count in Convex) and the artboard were approved the same day.
   context.lc or tex.lc, and a native one
   when it says `app_env = production`. Visits are sessions; visitors are
   PostHog's merged people.
+- **Who, when and from where** (Dev, 2026-12-22). Every web page load sends
+  `visit_started { source }`, one word from `VISIT_SOURCES` in
+  `@context/shared`, and `visit_touched` the first time somebody scrolls, taps
+  or types. A visit is signed in when it came signed in or opened
+  `/admin` (tex.lc tells PostHog no account); likely a person when
+  it was not and was touched; and unclear otherwise. Crawlers and automated
+  browsers the SDK recognizes arrive as `$bot_pageview` and nothing else, and
+  are in no other figure. The graphs and sources count likely people only, in
+  Eastern Time. Visits from before these events count as people when they
+  pressed something or sent five `app_active` ticks, which an untouched page
+  cannot. If this question fails, only these sections say so.
 - **Buttons are named, never read.** A press is `button_tapped` with
   `{ button }`, from the fixed list `USAGE_BUTTONS` in `@context/shared`, which
   the app's `trackButton` takes as its type and the server filters by. Element
@@ -308,6 +319,9 @@ or switching analytics off discards that queue.
 | `note_opened` | The main editor displays a loaded note or cached copy | cached |
 | `note_save_started` | The editor starts its bucket write | none |
 | `note_save_result` | That write succeeds, fails, times out, or is queued offline | result |
+| `visit_started` | A web page loads | source, from `VISIT_SOURCES` |
+| `visit_touched` | The first tap, key, wheel or touch after a web page loads | none |
+| `$bot_pageview` | The SDK recognizes a crawler or automated browser | the pageview's own |
 | `button_tapped` | A named console action is pressed | button, from `USAGE_BUTTONS` |
 | `landing_cta_clicked` | Tex header navigation is pressed | action, placement |
 | `tex_messages_opened` | Open Messages is pressed | first_text |

@@ -188,6 +188,12 @@ export type ResolvedWebsitePage =
        */
       images?: Record<string, string>;
       /**
+       * The stored picture the page's `image:` line names for its link
+       * preview (`websitePreviewImage.ts`): a leaf, not its bytes. A page
+       * draws nothing with it.
+       */
+      previewImage?: string;
+      /**
        * The site's own design, when it has code notes and its plan draws
        * them: already sanitized, and composed and sanitized again where it
        * is drawn. Absent, the page has the default look.

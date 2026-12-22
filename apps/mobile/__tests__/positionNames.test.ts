@@ -16,7 +16,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { conversationsOf, nameOf, waitingOnOf } from "../features/console/mailPage/model";
 import { stateWords } from "../features/console/mailPage/threads";
 import { owedStatus, owedTitle, owedWhere, type OwedItem } from "../features/console/mailPage/owedInbox";
-import { positionIdOf, positionLabels, positionPairOf, positionSidesOf, positionWords, setPositionNames } from "../features/console/mailPage/positionNames";
+import { positionIdOf, positionLabels, positionPairOf, positionSidesOf, seatDetails, positionWords, setPositionNames } from "../features/console/mailPage/positionNames";
 import type { Position } from "../features/console/settings/organization/projectAuthority";
 
 const CHART: Position[] = [
@@ -89,6 +89,7 @@ describe("the Owed tab", () => {
     source: "mail",
     path: "inbox/mail/direct/pos-1--pos-20.md",
     thread: "t",
+    topic: null,
     position: { id: "pos-20", title: "Product lead" },
     owedBy: "pipeline",
     handledBy: null,
@@ -119,7 +120,7 @@ describe("the Owed tab", () => {
 // at 390. It names both seats, each with its holder now, from the same chart. Sabotage: drop `sides = nextSides` in
 // `setPositionNames` and "both seats with both holders" fails.
 describe("a position conversation's two seats", () => {
-  const loadBoth = () => setPositionNames(positionLabels(CHART, PEOPLE, nameOf), positionSidesOf(CHART, PEOPLE, nameOf));
+  const loadBoth = () => setPositionNames(positionLabels(CHART, PEOPLE, nameOf), seatDetails(CHART, PEOPLE, nameOf));
 
   test("both seats with both holders, a vacant one said so by its holder being null", () => {
     loadBoth();

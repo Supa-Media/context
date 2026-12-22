@@ -461,7 +461,7 @@ function TabItem({
         style={[styles.hit, closeGone && styles.hitTight]}
         testID={`tab-open-${tab.path}`}
       >
-        {tight ? null : <Icon name={isSheetPath(tab.path) ? "table" : "file"} size={13} color={active ? colors.text : colors.chromeMuted} style={styles.fileIcon} />}
+        {tight ? null : <Icon name={isSheetPath(tab.path) ? "table" : "file"} size={13} color={active ? colors.text : colors.frameMuted} style={styles.fileIcon} />}
         <Text
           // Squeezed, a title fades out rather than ending in "…", which at
           // 44pt would be a third of the tab (Chrome does the same).
@@ -662,10 +662,10 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The one in front is the one you are reading, so it carries the weight. */
   labelActive: { color: colors.text, fontWeight: "500" },
   /** Chrome's grey. A tab you are not reading is furniture, not a label. */
-  labelIdle: { color: colors.chromeMuted },
+  labelIdle: { color: colors.frameMuted },
 
-  /** The one cue that says "the next single click replaces this". */
-  labelPreview: { fontStyle: "italic" },
+  /** The slant leans past the last letter's own box, and an `f` was cut off there: hence the padding. The one cue that says "the next single click replaces this". */
+  labelPreview: { fontStyle: "italic", paddingRight: 3 },
 
   close: {
     width: CLOSE_WIDTH,

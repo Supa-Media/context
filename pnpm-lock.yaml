@@ -30,6 +30,9 @@ patchedDependencies:
   '@convex-dev/auth':
     hash: rd3sknrf6fomc6yqew77kogqmq
     path: patches/@convex-dev__auth.patch
+  '@expo/metro-config':
+    hash: yxqib6k77k3mvjy3gk4calyi2q
+    path: patches/@expo__metro-config.patch
   decode-uri-component@0.2.2:
     hash: 3oaarrrxssiishdhnnigcj2qs4
     path: patches/decode-uri-component@0.2.2.patch
@@ -449,7 +452,7 @@ importers:
         version: 1.0.1(eslint@8.57.1)
       '@supa-media/metro':
         specifier: ^1.0.1
-        version: 1.0.1(@expo/metro-config@54.0.17(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))
+        version: 1.0.1(@expo/metro-config@54.0.17(patch_hash=yxqib6k77k3mvjy3gk4calyi2q)(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))
       '@supa-media/testing':
         specifier: ^1.0.1
         version: 1.0.1
@@ -10617,7 +10620,7 @@ snapshots:
       '@expo/image-utils': 0.8.17(typescript@5.9.3)
       '@expo/json-file': 10.2.0
       '@expo/metro': 54.2.0
-      '@expo/metro-config': 54.0.17(expo@54.0.37)
+      '@expo/metro-config': 54.0.17(patch_hash=yxqib6k77k3mvjy3gk4calyi2q)(expo@54.0.37)
       '@expo/osascript': 2.7.1
       '@expo/package-manager': 1.13.1
       '@expo/plist': 0.4.9
@@ -10794,7 +10797,7 @@ snapshots:
       '@babel/code-frame': 7.29.7
       json5: 2.2.3
 
-  '@expo/metro-config@54.0.17(expo@54.0.37)':
+  '@expo/metro-config@54.0.17(patch_hash=yxqib6k77k3mvjy3gk4calyi2q)(expo@54.0.37)':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@babel/core': 7.29.7
@@ -12512,9 +12515,9 @@ snapshots:
     dependencies:
       eslint: 8.57.1
 
-  '@supa-media/metro@1.0.1(@expo/metro-config@54.0.17(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))':
+  '@supa-media/metro@1.0.1(@expo/metro-config@54.0.17(patch_hash=yxqib6k77k3mvjy3gk4calyi2q)(expo@54.0.37))(@sentry/react-native@8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0))':
     dependencies:
-      '@expo/metro-config': 54.0.17(expo@54.0.37)
+      '@expo/metro-config': 54.0.17(patch_hash=yxqib6k77k3mvjy3gk4calyi2q)(expo@54.0.37)
     optionalDependencies:
       '@sentry/react-native': 8.26.0(@expo/env@2.0.12)(dotenv@17.4.2)(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(rollup@4.63.0)
 
@@ -14934,7 +14937,7 @@ snapshots:
       '@expo/devtools': 0.1.8(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       '@expo/fingerprint': 0.15.5
       '@expo/metro': 54.2.0
-      '@expo/metro-config': 54.0.17(expo@54.0.37)
+      '@expo/metro-config': 54.0.17(patch_hash=yxqib6k77k3mvjy3gk4calyi2q)(expo@54.0.37)
       '@expo/vector-icons': 15.1.1(expo-font@14.0.12(expo@54.0.37)(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       '@ungap/structured-clone': 1.3.3
       babel-preset-expo: 54.0.12(@babel/core@7.29.7)(@babel/runtime@7.29.7)(expo@54.0.37)(react-refresh@0.14.2)

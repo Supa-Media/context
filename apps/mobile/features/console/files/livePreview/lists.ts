@@ -12,62 +12,65 @@ import { swallowTrailingSpace, type TextRange } from "./reveal";
 
 /* ---------------------------- lists and tables ---------------------------- */
 
+/** How far one level of a list steps in, in points: the marker sits in it. */
+export const LIST_STEP = 24;
+/** A drawn checkbox and the air after it: a 16pt box, then 12. */
+export const TASK_STEP = 28;
+
 /**
- * A line inside a list item, and how far its text sits from the margin.
+ * A line inside a list item, and where its text sits.
  *
  * ## Why a list needed anything at all
  *
  * `- item` was drawn as the literal hyphen it is, in the body font, with no
- * indent — so a nested list read as three hyphens in a column and a wrapped
+ * indent, so a nested list read as three hyphens in a column and a wrapped
  * item's second line started back at the margin, underneath its own bullet.
- * On a phone, where almost every list item wraps, that is the whole of "bullet
- * points don't render properly": nothing about the text says which lines belong
- * to which item.
  *
  * ## Why an indent per *line* rather than per item
  *
- * A nested item's lines are also its parent's lines — the parent `ListItem`
- * spans the whole subtree — so the two would both want to indent them, by
- * different amounts. Resolving that in the range set would mean relying on
- * which of two line decorations at one position CodeMirror applies last.
- * Deciding it here instead is one map keyed by line, written in tree order, so
- * the deepest item is simply the last writer and the answer is a fact rather
- * than an ordering.
+ * A nested item's lines are also its parent's lines (the parent `ListItem`
+ * spans the whole subtree), so the two would both want to indent them, by
+ * different amounts. Deciding it here is one map keyed by line, written in
+ * tree order, so the deepest item is simply the last writer.
  *
- * ## Why `ch`
+ * ## Why points and not `ch`
  *
- * The marker is `-`, `*`, `+` or `12.`, and what the wrapped text has to clear
- * is the marker plus the space after it, measured in characters. `ch` is the
- * width of a `0` in the current font, which in a proportional face is a little
- * wider than a hyphen and a space — so a wrapped line clears its bullet with a
- * small margin rather than landing exactly on the first letter. Exact alignment
- * would need the rendered width of that specific prefix, which is a measurement
- * and not a decoration, and being a few pixels generous is the failure that
- * still reads as a list.
+ * It was a count of characters, and `ch` is the width of a zero: wider than a
+ * hyphen, wider still than the spaces a nested item starts with, so a wrapped
+ * line never landed under its own first letter and a nested list drifted with
+ * the face. The markers are drawn at fixed widths now (`LIST_STEP`,
+ * `TASK_STEP`, `orderedStep`), so every line of an item starts at one number
+ * (UI guide 12, Quiet, 2026-12-22).
  */
 export interface HangingIndent {
   /** The start of one line. */
   readonly from: number;
-  /** Characters of indent and marker that line's text should clear. */
-  readonly columns: number;
+  /** Where the line's text starts, from the note's left edge. */
+  readonly indent: number;
+  /** How much of that the line's own marker takes: 0 on a line with no marker. */
+  readonly marker: number;
+  /** The spaces the line opens with, which the indent already stands for. */
+  readonly lead: number;
+}
+
+/** The room a number takes: 24 for `1.`, wider by a digit's width for each more. */
+export function orderedStep(mark: string): number {
+  return LIST_STEP + Math.max(0, mark.length - 2) * 8;
 }
 
 /**
  * The hanging indent for every line that is inside a list item.
  *
- * Pure over the state, and exported for its own test: the interesting cases are
- * nesting, a wrapped item and a marker wider than one character, and all three
- * are properties of a tree rather than of a rendered editor.
+ * Pure over the state, and exported for its own test.
  *
  * `frontEnd` is where the YAML frontmatter ends, and nothing before it is
- * touched — for the reason `hiddenMarkRanges` states at length. A `tags:` block
- * is a YAML sequence, the grammar reads it as a Markdown list, and indenting
- * somebody's metadata by two columns is the same class of mistake as drawing
- * it as a heading. Defaults to zero so a caller with no frontmatter — every
- * test that is not about this — says nothing.
+ * touched, for the reason `hiddenMarkRanges` states at length: a `tags:` block
+ * is a YAML sequence and the grammar reads it as a list. Defaults to zero so a
+ * caller with no frontmatter says nothing.
  */
 export function hangingIndents(state: EditorState, frontEnd = 0): HangingIndent[] {
-  const byLine = new Map<number, number>();
+  const byLine = new Map<number, HangingIndent>();
+  const open: { to: number; indent: number }[] = [];
   syntaxTree(state).iterate({
     from: 0,
     to: state.doc.length,
@@ -76,42 +79,48 @@ export function hangingIndents(state: EditorState, frontEnd = 0): HangingIndent[
       if (node.name !== "ListItem") return;
       const mark = node.node.getChild("ListMark");
       if (mark === null) return;
-      const first = state.doc.lineAt(mark.from);
-      /*
-        The marker's own columns, counted from the margin, plus the one space
-        that separates it from the text. `12.` indents further than `-`, which
-        is the whole reason this is measured rather than a constant.
-
-        **A task's marker is `- [ ]`, not `-`.** `TaskMarker` is a child of the
-        item beside `ListMark`, and measuring only the `ListMark` under-indented
-        every wrapped line of a task by the width of its own checkbox — so the
-        second line of a wrapped task ran back under the box, which is the exact
-        thing this function exists to prevent, on the one list item that draws
-        the widest marker. Seen in a browser at 390pt; no test covered it
-        because every task fixture fitted on one line.
-      */
-      // `ListItem > Task > TaskMarker`, never a direct child — checked against
-      // the real tree rather than assumed, because `getChild("TaskMarker")`
+      while (open.length > 0 && open[open.length - 1]!.to < node.to) open.pop();
+      const outer = open.length === 0 ? 0 : open[open.length - 1]!.indent;
+      // `ListItem > Task > TaskMarker`, never a direct child: `getChild("TaskMarker")`
       // answers `null` here and reads exactly like a line that works.
       const task = node.node.getChild("Task")?.getChild("TaskMarker") ?? null;
-      // A bullet task hides its `- `, so only the indent, the box and a space count.
       const bulleted = node.node.parent?.name === "BulletList";
-      const columns =
-        task !== null && bulleted
-          ? mark.from - first.from + (task.to - task.from) + 1
-          : (task ?? mark).to - first.from + 1;
+      const own = bulleted ? (task === null ? LIST_STEP : 0) : orderedStep(state.doc.sliceString(mark.from, mark.to));
+      const marker = own + (task === null ? 0 : TASK_STEP);
+      const indent = outer + marker;
+      open.push({ to: node.to, indent });
+      const first = state.doc.lineAt(mark.from);
       for (let line = first; ; ) {
         // Written unconditionally: a deeper item is entered after its parent,
         // so the last write for a line is the innermost item that owns it.
-        byLine.set(line.from, columns);
+        const lead = line.text.length - line.text.trimStart().length;
+        byLine.set(line.from, { from: line.from, indent, marker: line === first ? marker : 0, lead });
         if (line.to >= node.to || line.to >= state.doc.length) break;
         line = state.doc.lineAt(line.to + 1);
       }
     },
   });
-  return [...byLine.entries()]
-    .map(([from, columns]) => ({ from, columns }))
-    .sort((a, b) => a.from - b.from);
+  return [...byLine.values()].sort((a, b) => a.from - b.from);
+}
+
+/**
+ * An ordered item's `1. `, space and all, and the room it is drawn in, so the
+ * item's words start where `hangingIndents` puts its wrapped lines. The number
+ * is the author's own characters: this only gives it a fixed width.
+ */
+export function orderedMarks(state: EditorState, frontEnd = 0): (TextRange & { readonly width: number })[] {
+  const out: (TextRange & { readonly width: number })[] = [];
+  syntaxTree(state).iterate({
+    from: 0,
+    to: state.doc.length,
+    enter(node) {
+      if (node.from < frontEnd || node.name !== "ListMark") return;
+      if (node.node.parent?.parent?.name !== "OrderedList") return;
+      const width = orderedStep(state.doc.sliceString(node.from, node.to));
+      out.push({ from: node.from, to: swallowTrailingSpace(state.doc, node.to), width });
+    },
+  });
+  return out;
 }
 
 /**
@@ -251,7 +260,7 @@ export function listGlyphs(state: EditorState, frontEnd = 0): ListGlyph[] {
           glyphs.push({ kind: "gone", from: node.from, to: task.from });
           return;
         }
-        // The glyph takes the space after the marker too, so the drawn bullet is exactly 2ch.
+        // The glyph takes the space after the marker too, so the drawn bullet is exactly `LIST_STEP`.
         glyphs.push({
           kind: "bullet",
           from: node.from,
@@ -263,7 +272,7 @@ export function listGlyphs(state: EditorState, frontEnd = 0): ListGlyph[] {
       glyphs.push({
         kind: "task",
         from: node.from,
-        // Takes the space after `[ ]` as well, so the drawn box is 4ch with its space.
+        // Takes the space after `[ ]` as well, so the drawn box is `TASK_STEP` with its space.
         to: swallowTrailingSpace(state.doc, node.to),
         checked: isTicked(state.doc, node.from, node.to),
       });

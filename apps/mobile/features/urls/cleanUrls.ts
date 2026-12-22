@@ -11,7 +11,7 @@ import {
   normalizeNotePath,
   normalizeWorkspaceSlug,
 } from "@context/shared/src/cleanUrls.cjs";
-import { useFlagOrDefaultWhereConnected, useFlagWhereConnected } from "../flags/useFlag";
+import { useFlagOrDefaultWhereConnected } from "../flags/useFlag";
 
 type Listings = Readonly<
   Record<string, { entries: readonly { kind: string; path: string }[] } | undefined>
@@ -49,24 +49,18 @@ export function isCleanUrlsEnvOn(): boolean {
 }
 
 /**
- * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer.
- * Respects `urls.clean-urls` (including its `defaultOn: true` on initial render
- * and for signed-out public-website visitors, while honoring admin `off`
- * rollback for signed-in users) and `EXPO_PUBLIC_CLEAN_URLS="on"`.
+ * Whether Clean URLs (SUPA-233 Option A) are active for the current viewer:
+ * `urls.clean-urls`, or `EXPO_PUBLIC_CLEAN_URLS="on"`.
+ *
+ * The flag's `defaultOn: true` answers until the viewer's own flags have, and
+ * for a signed-out visitor, who has none. A signed-in viewer's answer wins
+ * once it is here, so an admin's `off` still rolls it back. It has to be on
+ * from the first render: read as off, `/console/<workspace>/<note>` is no
+ * workspace's page, and a phone draws the note with no way back, no tab bar
+ * and no tree for as long as the flags take, which offline is for good (Sayo,
+ * 2026-12-18). On the public site, `/<handle>` was redirected away.
  */
 export function useCleanUrls(): boolean {
-  const flag = useFlagWhereConnected(CLEAN_URLS_FLAG);
-  return flag || isCleanUrlsEnvOn();
-}
-
-/**
- * Clean URLs state for public website routes (`/<handle>` and `/<handle>/...`).
- * Honors `urls.clean-urls`'s `defaultOn: true` on initial render and for
- * signed-out visitors (where `myFlags` returns `[]`) so bare `/<handle>`
- * URLs never redirect away to `/?page=<handle>`, while still honoring an admin
- * `off` rollback for signed-in users.
- */
-export function usePublicCleanUrls(): boolean {
   const flag = useFlagOrDefaultWhereConnected(CLEAN_URLS_FLAG);
   return flag || isCleanUrlsEnvOn();
 }

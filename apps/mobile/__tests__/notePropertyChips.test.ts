@@ -58,6 +58,9 @@ afterEach(() => {
   lastEditorProps = {};
 });
 
+const { askAddProperty } =
+  require("../features/console/files/noteEditor/chips/addPropertyAsk") as typeof import("../features/console/files/noteEditor/chips/addPropertyAsk");
+
 function mount({
   width = 1440,
   canEdit = true,
@@ -120,34 +123,43 @@ const flush = () => act(async () => {
 
 const hidden = (node: HTMLElement | null) => node !== null && getComputedStyle(node).opacity === "0";
 
+/** "Add a property" and one of the rows under it, as the pointer goes there. */
+const add = async (app: ReturnType<typeof mount>, row: string) => {
+  await app.press(app.chip("note-chip-more"));
+  await app.press(app.anywhere(`menu-item-open:${row}`));
+};
+
 describe("a new note", () => {
-  test("offers its common properties as chips, with nothing written", async () => {
+  test("offers one quiet Add a property, with every property under it and nothing written", async () => {
+    // A row of empty chips for each until 2026-12-22 (Quiet): four offers above the first word.
     const app = mount();
     expect(app.host()).not.toBeNull();
-    for (const key of ["status", "owner", "priority", "due"]) {
-      expect(app.chip(`note-chip-add-${key}`)).not.toBeNull();
-      expect(hidden(app.chip(`note-chip-add-${key}`))).toBe(false);
+    const more = app.chip("note-chip-more")!;
+    expect(more.textContent).toBe("Add a property");
+    expect(hidden(more)).toBe(false);
+    await app.press(more);
+    for (const key of ["status", "owner", "priority", "due", "tags"]) {
+      expect(app.anywhere(`menu-item-open:${key}`)).not.toBeNull();
     }
-    expect(app.chip("note-chip-more")).not.toBeNull();
     expect(app.changes).toEqual([]);
   });
 
   test("picking a status gives a note with no front matter its first line", async () => {
     const app = mount();
-    await app.press(app.chip("note-chip-add-status"));
+    await add(app, "status");
     // The default list, in its groups.
     expect(app.anywhere("menu-item-set:status:to do")).not.toBeNull();
     expect(app.anywhere("menu-item-set:status:finished")).not.toBeNull();
     await app.press(app.anywhere("menu-item-set:status:in progress"));
     expect(app.latest()).toBe("---\nstatus: in progress\n---\n");
-    expect(app.chip("note-chip-status")!.textContent).toContain("in progress");
-    expect(app.chip("note-chip-add-status")).toBeNull();
+    // Said in the lists' words: never a bare "In progress" (UI guide 7).
+    expect(app.chip("note-chip-status")!.textContent).toBe("On track");
   });
 
   test("keeps the body exactly as it was", async () => {
     const draft = "# Order the espresso machine\n";
     const app = mount({ draft });
-    await app.press(app.chip("note-chip-add-priority"));
+    await add(app, "priority");
     await app.press(app.anywhere("menu-item-set:priority:p1"));
     expect(app.latest()).toBe(`---\npriority: p1\n---\n\n${draft}`);
     expect(app.chip("note-chip-priority")!.textContent).toContain("P1");
@@ -157,22 +169,35 @@ describe("a new note", () => {
     const app = mount();
     await app.press(app.chip("note-chip-more"));
     await app.press(app.anywhere("menu-item-other"));
-    expect(app.container.querySelector('[data-testid="note-properties-adding"]')).not.toBeNull();
+    expect(app.anywhere("note-properties-adding")).not.toBeNull();
   });
 });
 
 describe("a note with properties", () => {
   const TASK = "---\nupdated: 2026-10-01\nstatus: to do\npriority: p0\n---\n\n# Order the machine\n\nTwo quotes.\n";
 
-  test("shows each as a solid chip, in words", async () => {
+  test("shows each in plain words", async () => {
     const app = mount({ draft: TASK });
-    expect(app.chip("note-chip-status")!.textContent).toContain("to do");
+    expect(app.chip("note-chip-status")!.textContent).toContain("To do");
     expect(app.chip("note-chip-priority")!.textContent).toContain("P0");
   });
 
-  test("a written-in note keeps its faint chips out of sight until pointed at", async () => {
+  test("the line holds three values, and the rest are counted", async () => {
+    const draft = "---\nstatus: to do\nowner: Alpha Morgan\ndue: 2026-10-15\npriority: p1\ntags: [launch]\n---\n\n# Plan\n";
+    const app = mount({ draft });
+    const shown = [...app.host()!.querySelectorAll('[data-testid^="note-chip-"]')].map((node) => node.getAttribute("data-testid"));
+    expect(shown.filter((id) => ["note-chip-owner", "note-chip-due", "note-chip-status"].includes(id ?? ""))).toHaveLength(3);
+    expect(app.chip("note-chip-priority")).toBeNull();
+    expect(app.chip("note-properties")!.textContent).toBe("2 more");
+    await app.press(app.chip("note-properties"));
+    expect(app.anywhere("note-properties-open")!.textContent).toContain("Priority");
+    // A list reads as its words.
+    expect(app.anywhere("note-properties-open")!.textContent).not.toContain("[launch]");
+  });
+
+  test("a written-in note keeps Add a property out of sight until pointed at", async () => {
     const app = mount({ draft: TASK });
-    expect(hidden(app.chip("note-chip-add-owner"))).toBe(true);
+    expect(hidden(app.chip("note-chip-more"))).toBe(true);
     act(() => {
       app.host()!.dispatchEvent(new Event("pointerover", { bubbles: true }));
     });
@@ -183,7 +208,7 @@ describe("a note with properties", () => {
       box.appendChild(app.host()!);
       app.host()!.dispatchEvent(new Event("pointerover", { bubbles: true }));
     });
-    expect(hidden(app.chip("note-chip-add-owner"))).toBe(false);
+    expect(hidden(app.chip("note-chip-more"))).toBe(false);
   });
 
   test("changing one changes its line and nothing else", async () => {
@@ -203,9 +228,8 @@ describe("a note with properties", () => {
 
   test("somebody who can only read sees the values and nothing to press", async () => {
     const app = mount({ draft: TASK, canEdit: false });
-    expect(app.chip("note-chip-status")!.textContent).toContain("to do");
+    expect(app.chip("note-chip-status")!.textContent).toContain("To do");
     expect(app.chip("note-chip-status")!.getAttribute("role")).not.toBe("button");
-    expect(app.chip("note-chip-add-owner")).toBeNull();
     expect(app.chip("note-chip-more")).toBeNull();
   });
 });
@@ -225,7 +249,7 @@ test("the folder's own words, in their groups", async () => {
   };
   const app = mount({ folderLists });
   await flush();
-  await app.press(app.chip("note-chip-add-status"));
+  await add(app, "status");
   expect(app.anywhere("menu-item-set:status:waiting on supplier")).not.toBeNull();
   expect(app.anywhere("menu-item-set:status:to do")).toBeNull();
 });
@@ -235,80 +259,47 @@ test("a website page gets no chips", async () => {
   expect(lastEditorProps.propertyHost ?? null).toBeNull();
 });
 
-test("on a phone a written-in note folds the faint chips into one", async () => {
+test("on a phone a written-in note draws no Add a property: ••• has it", async () => {
   const app = mount({ width: 390, draft: "# Notes\n\nSome words.\n" });
-  expect(app.chip("note-chip-add-status")).toBeNull();
-  const more = app.chip("note-chip-more")!;
-  expect(more.textContent).toContain("Add property");
-  expect(hidden(more)).toBe(false);
-  await app.press(more);
-  expect(app.anywhere("menu-item-open:status")).not.toBeNull();
-  expect(app.anywhere("menu-item-open:owner")).not.toBeNull();
+  expect(app.chip("note-chip-more")).toBeNull();
+  act(() => askAddProperty());
+  expect(app.anywhere("note-properties-adding")).not.toBeNull();
 });
 
 /*
  * Outside the Projects folder a note is just a page (owner, 2026-10-18,
  * picking board A of `loose-note-chips`): "this note is not in the project
- * folder, so I don't know why it's showing up". Status, Owner, Priority and
- * Due date are offered only under the folder doing the Projects job; a value
- * a loose note already has still shows, and ••• → Add property is the way in.
- *
- * Sabotage record (temporary local edits, reverted):
- * 1. `tracks` always true in `document.tsx` — "a new loose note offers no
- *    task chips" and "on a phone a loose note draws nothing" fail.
- * 2. `inProjectsNow` back to "project" in the name — "a renamed Projects
- *    folder keeps its chips" fails.
- * 3. NoteEditor not listening to `askAddProperty` — "••• Add property opens
- *    the Properties card" fails.
+ * folder, so I don't know why it's showing up". No task property is offered by
+ * name over any note now (Quiet, 2026-12-22); a value a loose note already has
+ * still shows, and ••• → Add property is a phone's way in.
  */
 describe("a loose note", () => {
-  const { setJobFoldersNow } =
-    require("../features/console/files/jobIcons/jobFoldersNow") as typeof import("../features/console/files/jobIcons/jobFoldersNow");
-  const { askAddProperty } =
-    require("../features/console/files/noteEditor/chips/addPropertyAsk") as typeof import("../features/console/files/noteEditor/chips/addPropertyAsk");
-  afterEach(() => setJobFoldersNow({ inbox: "inbox", projects: "projects", archive: "9-archive" }));
-
-  test("a new loose note offers no task chips, only Add property under the pointer", async () => {
+  test("a new loose note gets the same one line as any other", async () => {
+    // It named no task properties here while each was a chip of its own; one quiet line names none.
     const app = mount({ path: "inbox/untitled-2026-10-18.md" });
-    for (const key of ["status", "owner", "priority", "due"]) expect(app.chip(`note-chip-add-${key}`)).toBeNull();
-    const more = app.chip("note-chip-more")!;
-    expect(more.textContent).toContain("Add property");
-    expect(hidden(more)).toBe(true);
+    expect(app.host()!.textContent).toBe("Add a property");
   });
 
   test("on a phone a loose note draws nothing over its name", async () => {
     const app = mount({ width: 390, path: "inbox/untitled-2026-10-18.md" });
     expect(app.chip("note-chip-more")).toBeNull();
-    expect(app.host()?.querySelector('[data-testid="note-chips"]') ?? null).toBeNull();
+    expect(app.host()?.textContent ?? "").toBe("");
   });
 
   test("a value it already has still shows, and can be changed", async () => {
     const draft = "---\nstatus: in progress\n---\n\n# Call the landlord\n";
     const app = mount({ width: 390, path: "2-areas/home/landlord.md", draft });
-    expect(app.chip("note-chip-status")!.textContent).toContain("in progress");
+    expect(app.chip("note-chip-status")!.textContent).toBe("On track");
     expect(app.chip("note-chip-more")).toBeNull();
     await app.press(app.chip("note-chip-status"));
     await app.press(app.anywhere("menu-item-set:status:finished"));
     expect(app.latest()).toBe(draft.replace("in progress", "finished"));
   });
 
-  test("a note at the top level is loose", async () => {
-    const app = mount({ path: "todo.md" });
-    expect(app.chip("note-chip-add-status")).toBeNull();
-  });
-
-  test("a renamed Projects folder keeps its chips, and a folder named for projects elsewhere does not get them", async () => {
-    setJobFoldersNow({ inbox: "inbox", projects: "Work", archive: "9-archive" });
-    const work = mount({ path: "Work/cafe/untitled.md" });
-    expect(work.chip("note-chip-add-status")).not.toBeNull();
-    const side = mount({ path: "2-areas/side-projects/untitled.md" });
-    expect(side.chip("note-chip-add-status")).toBeNull();
-  });
-
   test("••• Add property opens the Properties card on its Add row", async () => {
     const app = mount({ width: 390, path: "inbox/untitled-2026-10-18.md" });
-    expect(app.container.querySelector('[data-testid="note-properties-adding"]')).toBeNull();
+    expect(app.anywhere("note-properties-adding")).toBeNull();
     act(() => askAddProperty());
-    expect(app.container.querySelector('[data-testid="note-properties-adding"]')).not.toBeNull();
+    expect(app.anywhere("note-properties-adding")).not.toBeNull();
   });
 });

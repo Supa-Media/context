@@ -3,7 +3,9 @@ import { Platform } from "react-native";
 import { usePathname } from "expo-router";
 import { whenIdle } from "../app/whenIdle";
 import { startActiveTime } from "./activeTime";
-import { initObservability, trackActive, trackScreen } from "./client";
+import { TOUCH_EVENT, VISIT_EVENT } from "@context/shared";
+import { initObservability, trackActive, trackEvent, trackScreen } from "./client";
+import { onFirstTouch, visitSource } from "./visit";
 import { launchMs, noteLaunch } from "./vitals";
 
 /** The longest the SDKs wait for an idle moment before starting anyway. */
@@ -29,7 +31,7 @@ export function scheduleObservabilityStart(
   return whenIdle(start, OBSERVABILITY_IDLE_TIMEOUT_MS);
 }
 
-/** Starts both pipelines, records sanitized Expo Router screen names, and counts time in use. */
+/** Starts both pipelines, records sanitized Expo Router screen names, counts time in use, and says where a web visit came from. */
 export function Observability({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
@@ -38,10 +40,14 @@ export function Observability({ children }: { children: ReactNode }) {
     // After the first frame, so the time is the time to something on screen.
     const frame = requestAnimationFrame(() => noteLaunch(launchMs()));
     const stop = startActiveTime(trackActive);
+    const source = visitSource();
+    if (source !== null) trackEvent(VISIT_EVENT, { source });
+    const stopTouch = onFirstTouch(() => trackEvent(TOUCH_EVENT));
     return () => {
       cancelStart();
       cancelAnimationFrame(frame);
       stop();
+      stopTouch();
     };
   }, []);
 

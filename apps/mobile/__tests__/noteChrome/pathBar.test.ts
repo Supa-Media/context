@@ -66,8 +66,8 @@ describe("the phone's way up", () => {
     const back = app.find("phone-back");
     expect(back).not.toBeNull();
     expect(back!.getAttribute("aria-label")).toBe("Back to books");
-    // No folder name on the button: it is a round ‹.
-    expect(back!.textContent).toBe("");
+    // Over a note it is a plain ‹ and the folder's name (Quiet, 2026-12-22).
+    expect(back!.textContent).toBe("books");
     app.press(back);
     expect(chosen).toEqual(["3-resources/books"]);
     expect(document.body.querySelector('[role="menu"]')).toBeNull();

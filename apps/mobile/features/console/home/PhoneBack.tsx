@@ -32,6 +32,7 @@ export function PhoneBack({
   onGo,
   after,
   bare = false,
+  plain = false,
 }: {
   /** From `phoneBackLevels`: Home first, the page's own folder last. Never empty. */
   levels: PhoneBackTarget[];
@@ -39,6 +40,11 @@ export function PhoneBack({
   after?: ReactNode;
   /** Over a page: the round ‹ alone, never a name beside it on the page's cover (owner, 2026-10-28). */
   bare?: boolean;
+  /**
+   * Over a note (Quiet, 2026-12-22): a plain chevron and the name of where it goes, on the note's own paper. Nothing
+   * scrolls under this bar, so there is nothing for a floating key to stand clear of.
+   */
+  plain?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -54,14 +60,14 @@ export function PhoneBack({
         accessibilityRole="button"
         accessibilityLabel={`Back to ${nearest.label}`}
         accessibilityHint={home === nearest ? undefined : `Hold to go to ${home.label}`}
-        style={({ pressed }) => [styles.press, pressed ? styles.pressed : null]}
+        style={({ pressed }) => [styles.press, plain && styles.pressPlain, pressed ? styles.pressed : null]}
         testID="phone-back"
       >
-        <View style={styles.key}>
-          <Icon name="chevronLeft" size={20} color={colors.accent} />
+        <View style={plain ? styles.chevron : styles.key}>
+          <Icon name="chevronLeft" size={20} color={plain ? colors.text2 : colors.accent} />
         </View>
-        {nearest.view === undefined || bare ? null : (
-          <Text style={styles.label} numberOfLines={1}>
+        {(nearest.view === undefined || bare) && !plain ? null : (
+          <Text style={plain ? styles.where : styles.label} numberOfLines={1}>
             {nearest.label}
           </Text>
         )}
@@ -85,6 +91,10 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       backgroundColor: colors.chrome,
       boxShadow: shadows.floating,
     },
+    pressPlain: { gap: 0, flexShrink: 1, minWidth: 0 },
+    // The chevron's ink starts near the note's own left edge; the target still reaches the glass.
+    chevron: { width: 28, height: layout.minTouchTarget, alignItems: "center", justifyContent: "center" },
+    where: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text2 },
     label: { fontFamily: fonts.body, fontSize: touchType.lede, color: colors.accentText },
     pressed: { opacity: 0.7 },
   });

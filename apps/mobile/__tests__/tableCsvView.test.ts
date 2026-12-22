@@ -63,7 +63,8 @@ describe("an old Markdown table in the CSV view", () => {
       const state = EditorState.create({ doc: PRICES, extensions: [markdownLanguage()] });
       const view = new EditorView({ state });
       const dom = new TableGridWidget(tableGrids(state)[0]!, canEdit).toDOM(view);
-      expect(dom.classList.contains("cm-lp-grid-csv")).toBe(true);
+      // The page's own table, not a boxed spreadsheet (Quiet, 2026-12-22).
+      expect(dom.classList.contains("cm-lp-grid-plain")).toBe(true);
       const price = dom.querySelector('td[data-lp-row="0"][data-lp-column="1"]');
       expect(price?.classList.contains("cm-lp-grid-right")).toBe(true);
       expect(dom.querySelector('td[data-lp-row="0"][data-lp-column="0"]')?.classList.contains("cm-lp-grid-right")).toBe(false);

@@ -26,6 +26,7 @@
 import { isWorking, obligations } from "./obligations.js";
 import { blockerOf } from "./askBlockers.js";
 import { chart as publishedChart, seatOf } from "./positionMail.js";
+import { positionReviews, REVIEW_ID } from "./positionReviews.js";
 
 /** The object's op; gateway only (`door.js`, with the other `DECISION_OPS`). */
 export const OWED_OP = "ws.decisions.owed";
@@ -85,6 +86,31 @@ const REF = /^ob-([1-9][0-9]{0,15})$/;
 const empty = () => ({ open: 0, working: 0, waiting: 0, blocked: 0, overdue: 0 });
 
 /**
+ * Where a row lives, if the reader may see it. A position review (SUPA-236) is no note: its obligation's note id is the
+ * review's own `rv-` id, which is the row's path, and who sees it is decided by position below, like every row.
+ * Anything else is its note's path, at the reader's clearance.
+ */
+function placeOf(row, pathOf, sees) {
+  if (row.source === "review" && REVIEW_ID.test(row.note_id)) return row.note_id;
+  const path = pathOf(row.note_id);
+  return typeof path === "string" && sees(path) ? path : null;
+}
+
+/**
+ * A review's topic, the row's title, only for a reader the review itself lets in (its requester, whoever works a
+ * requirement now, or where it escalated: `positionReviews.js` `view`). A manager who only oversees the seat sees that
+ * a review is owed, not what it is about.
+ */
+function topicOf(reviews, id, actors, at) {
+  try {
+    const seen = reviews().view({ actors, id, at });
+    return seen?.ok === true && typeof seen.topic === "string" && seen.topic !== "" ? seen.topic : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @param {any} sql the workspace object's SQL
  * @param {{ actors: string[], sees: (path: string) => boolean, pathOf: (noteId: string) => string | null, now: number }} deps
  */
@@ -105,11 +131,13 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
     if (held) return mine.has(held.id) ? "you" : null;
     return !named(who) || personOf(row)(who) ? null : who;
   };
+  let store = null;
+  const reviews = () => (store ??= positionReviews(sql));
   const sections = { yours: [], team: [] };
   const counts = { yours: empty(), team: empty() };
   for (const row of all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE receipt IS NULL ORDER BY opened_at, id"))) {
-    const path = pathOf(row.note_id);
-    if (typeof path !== "string" || !sees(path)) continue;
+    const path = placeOf(row, pathOf, sees);
+    if (path === null) continue;
     const seat = positionOf(row);
     const yours = actors.includes(row.owed_by) || actors.includes(row.handled_by) || (seat !== null && mine.has(seat.id));
     const section = yours ? "yours" : seat !== null && team.has(seat.id) ? "team" : null;
@@ -129,6 +157,7 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
       source: row.source,
       path,
       thread: row.thread,
+      ...(row.source === "review" && path === row.note_id ? { topic: topicOf(reviews, path, actors, now) } : {}),
       position: seat === null ? null : { id: seat.id, title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null },
       owedBy: nameOf(row, row.owed_by),
       handledBy: row.handled_by === row.owed_by ? null : nameOf(row, row.handled_by),
@@ -167,9 +196,8 @@ export function claimOwed(sql, { id, actors, sees, pathOf, now }) {
   if (ref === null) return { ok: false, error: "bad-call" };
   const store = obligations(sql);
   const row = all(sql.exec("SELECT * FROM ws_obligations WHERE rowid = ?", Number(ref[1])))[0];
-  const path = row ? pathOf(row.note_id) : null;
   // Missing, cleared and unreadable all answer the same, so a claim never says a hidden obligation exists.
-  if (!row || row.receipt !== null || typeof path !== "string" || !sees(path)) return { ok: false, error: "not-found" };
+  if (!row || row.receipt !== null || placeOf(row, pathOf, sees) === null) return { ok: false, error: "not-found" };
   const seats = seatsOf(sql);
   const { mine } = reach(seats, actors);
   const seat = seatOfRow(seats, row);

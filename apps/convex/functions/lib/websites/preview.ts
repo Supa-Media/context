@@ -20,6 +20,7 @@ import type { ResolvedWebsitePage } from "@context/shared";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashTitle } from "../cardKey";
 import { MAX_SITE_CARD_TITLE } from "../siteCardArt";
+import { readPreviewPicture, type PreviewPicture } from "./previewPicture";
 import { resolveWebsitePageAs } from "./resolver";
 
 export interface WebsitePreview {
@@ -123,13 +124,19 @@ export function websitePreviewFromPage(page: ResolvedWebsitePage): WebsitePrevie
   return { siteName, title, description };
 }
 
-/** What a crawler of this address is told, resolved as an anonymous visitor. */
+/**
+ * What a crawler of this address is told, resolved as an anonymous visitor,
+ * and the picture the site chose for it, when it chose one.
+ */
 export async function websitePreview(
   ctx: ActionCtx,
   args: { handle: string; routePath: string },
-): Promise<WebsitePreview | null> {
+): Promise<{ preview: WebsitePreview; picture: PreviewPicture | null } | null> {
   try {
-    return websitePreviewFromPage(await resolveWebsitePageAs(ctx, args, null));
+    const page = await resolveWebsitePageAs(ctx, args, null);
+    const preview = websitePreviewFromPage(page);
+    if (preview === null) return null;
+    return { preview, picture: await readPreviewPicture(ctx, args.handle, page) };
   } catch {
     return null;
   }

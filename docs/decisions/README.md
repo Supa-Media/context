@@ -22,6 +22,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Anything needed before this table can be read cannot live in it
 - Usage is counted, never logged
 - [Product analytics records outcomes and named interactions](./observability/product-analytics.md) (2026-10-21)
+- [Visits are sorted into people, signed in, unclear and known bots](./observability/product-analytics.md#visits-are-sorted-into-people-signed-in-unclear-and-known-bots-2026-12-22) (2026-12-22)
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
@@ -45,6 +46,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
+- [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
@@ -373,6 +375,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
+- [A site can choose its link preview picture with `image:`](./websites/preview-image.md)
 - [Every website is also at `<handle>.ctxlc.site`](./websites/sites-domain.md)
 - A page's pasted pictures travel with the page
 - A website page can name a folder, and the folder narrows
@@ -561,6 +564,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The picker opens on Context's own hundred icons](./app-and-console/custom-emoji.md#the-picker-opens-on-contexts-own-hundred-icons) (2026-10-21)
 - [Every top-level folder gets an icon from its name](./app-and-console/custom-emoji.md#every-top-level-folder-gets-an-icon-from-its-name-dev2-2026-12-16) (2026-12-16)
 - [One folder per built-in role is locked, and a name may not twin its sibling](./app-and-console/folder-name-twins.md) (2026-10-14)
+- [The note page is one column, one line of details and one bar](./app-and-console/quiet-note-page.md) (2026-12-22)
+- [Archive, delete and move happen on the press, and say only what went wrong](./app-and-console/files-leave-on-the-press.md) (2026-12-22)
 - [A note's common properties are chips under its name, a new note's included](./app-and-console/property-chips.md) (2026-10-14)
 - [Only a note in the Projects folder is offered the task chips](./app-and-console/property-chips.md) (2026-10-18)
 - [A scene's sounds are chosen in the note, and an uploaded one is stored like a pasted image](./app-and-console/scene-sounds.md)
@@ -673,6 +678,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - iMessage reads `chat.db` in place, through the one binary every Mac already has
 - The destination rule is shared, so the field can say something before Save
 - No email leaves without the person's yes to that exact copy (owner, 2026-10-17)
+- A check-in may line up an email; only the person's yes sends it (Seyi, 2026-12-22)
 - Rate limits live in the control plane, and are all-or-none
 - Mail goes out through the person's own Gmail, and waits for Google (owner, 2026-10-17)
 - A hold is armed for a texted yes only once its ask goes out whole

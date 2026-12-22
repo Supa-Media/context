@@ -183,8 +183,8 @@ export class TableGridWidget extends WidgetType {
       paddingOf(drawn.grid) !== paddingOf(this.grid);
     drawnGrids.set(dom, { grid: this.grid, canEdit: this.canEdit, dialect: this.dialect, focused: drawn.focused });
 
+    dom.className = this.wrapClass();
     if (reshaped) {
-      dom.className = this.wrapClass();
       const frame = table.parentElement ?? dom;
       /*
         A menu open over a table whose shape has just changed is a menu
@@ -202,15 +202,17 @@ export class TableGridWidget extends WidgetType {
       const cell = cellElement(dom, row, column);
       if (cell === null || cell === active) return;
       paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
+      this.labelCell(cell, row, column);
     });
     this.refreshCount(dom);
     return true;
   }
 
-  /** The wrapper's classes: live while editable, and `fence` for a csv block, which draws its frame on the cells. */
+  /** The wrapper's classes: live while editable; a pipe table is `plain`, a csv block a framed `fence`. */
   private wrapClass(): string {
-    const fence = this.dialect === PIPE_DIALECT ? "" : " cm-lp-grid-fence";
-    return `cm-lp-grid cm-lp-grid-csv${this.canEdit ? " cm-lp-grid-live" : ""}${fence}`;
+    const live = this.canEdit ? " cm-lp-grid-live" : "";
+    if (this.dialect !== PIPE_DIALECT) return `cm-lp-grid cm-lp-grid-csv${live} cm-lp-grid-fence`;
+    return `cm-lp-grid cm-lp-grid-plain${live}${hasShortValues(this.grid) ? " cm-lp-grid-short" : ""}`;
   }
 
   /** Every cell of the grid, header first, in the order they are drawn. */
@@ -345,6 +347,7 @@ export class TableGridWidget extends WidgetType {
     cell.dataset.lpColumn = String(column);
     if (column === this.grid.header.length - 1) cell.classList.add("cm-lp-grid-last");
     paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
+    this.labelCell(cell, row, column);
 
     /*
       A column GFM padded into a short row has no characters in the file, so
@@ -358,6 +361,10 @@ export class TableGridWidget extends WidgetType {
     return cell;
   }
 
+  /** A body cell carries its column's name, which a phone draws beside it (`styles/plainTable.ts`). */
+  private labelCell(cell: HTMLElement, row: number, column: number): void {
+    if (row !== HEADER_ROW) cell.dataset.lpLabel = textOf(this.grid.header[column] ?? []);
+  }
 
   /**
    * The four things a person can do to a table's shape.
@@ -534,6 +541,13 @@ export class TableGridWidget extends WidgetType {
   ignoreMutation(): boolean {
     return true;
   }
+}
+
+const textOf = (runs: readonly CellRun[]): string => runs.map((run) => run.text).join("").trim();
+
+/** Whether every column after the first holds only short values, so each can be narrow. */
+function hasShortValues(grid: TableGrid): boolean {
+  return [grid.header, ...grid.rows].every((row) => row.slice(1).every((cell) => textOf(cell).length <= 14));
 }
 
 /** A cell of the handle gutter: chrome, never content, never editable. */

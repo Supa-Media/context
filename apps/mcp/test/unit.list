@@ -2,6 +2,7 @@ test/agentCallBudgets.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
+test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
 test/chatHomeWrite.test.mjs
 test/chatSkills.test.mjs
@@ -412,6 +413,7 @@ test/sheetCacheBudget.test.mjs
 test/sheets.test.mjs
 test/fileKinds.test.mjs
 test/orientSheets.test.mjs
+test/orientTreeOnce.test.mjs
 test/readSheet.test.mjs
 test/dataSheetLinks.test.mjs
 test/dataFormula.test.mjs
@@ -654,6 +656,7 @@ test/positionMessaging.test.mjs
 test/positionGroupMail.test.mjs
 test/positionReviewTimeouts.test.mjs
 test/positionReviews.test.mjs
+test/reviewActionNote.test.mjs
 test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
 test/positionMemoryLive.test.mjs
