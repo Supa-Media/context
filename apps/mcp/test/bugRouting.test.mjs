@@ -247,3 +247,15 @@ test("a routing failure never fails the sync", async () => {
   assert.equal(result.outcome, "not_served");
   assert.equal(client.calls.failed.length, 0);
 });
+
+test("a channel word leaves the sheet only when the owner listed it", async () => {
+  const rows = ROWS.map((row, at) => ({ ...row, channel: at === 0 ? "tex" : SENTINEL }));
+  const store = fakeStore({ [SHEET_KEY]: sheetOf(rows) });
+  const client = fakeClient({ store, plan: { served: true, lines: [], answered: [] } });
+  await routeBugReports({ client, store, ...routing(), channels: { tex: "Tex Worker" }, readers: ["Steve Jobs"] });
+  const sent = client.calls.route[0];
+  assert.equal(sent.reports[0].channel, "tex");
+  assert.equal("channel" in sent.reports[1], false);
+  assert.deepEqual(sent.channels, { tex: "Tex Worker" });
+  assert.equal(JSON.stringify(sent).includes(SENTINEL), false);
+});
