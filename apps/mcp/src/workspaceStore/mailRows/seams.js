@@ -5,7 +5,7 @@
  *   visibleNotes(sees, rowOf) → { sees(noteId) }           whether one reader may see a mail note, for reads and sockets
  *   askCounts(store, judge) → { you, directs, team }       the asks waiting, counted one way (`reads.js`)
  *
- * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed) or "seen".
+ * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed) or "seen" (with `person`).
  */
 
 export const CHANGES = Object.freeze(["message", "state", "seen"]);
@@ -17,7 +17,10 @@ export function changeOf(event) {
   if (event === null || typeof event !== "object") return null;
   if (!text(event.note_id) || !text(event.chat) || !CHANGES.includes(event.what) || !Number.isFinite(event.at)) return null;
   const threads = Array.isArray(event.threads) ? [...new Set(event.threads.filter((id) => text(id)))] : [];
-  return threads.length === 0 ? null : { note_id: event.note_id, chat: event.chat, threads, at: event.at, what: event.what };
+  if (threads.length === 0) return null;
+  // A read mark names whose it is (the account's id), so its frame goes to that person's own devices and nobody else's.
+  const person = event.what === "seen" && text(event.person) ? { person: event.person } : {};
+  return { note_id: event.note_id, chat: event.chat, threads, at: event.at, what: event.what, ...person };
 }
 
 /** One object's hub. A listener that throws never stops a save or another listener. */

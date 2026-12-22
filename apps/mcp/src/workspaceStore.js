@@ -55,6 +55,7 @@ import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
 import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
+import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
 import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
@@ -196,19 +197,8 @@ export class WorkspaceStore {
         // A save may open or answer an obligation, or land an ask a bot has not read: ask both again at the next arm.
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
-        if (change?.changed === true) {
-          const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
-          const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
-          if (path?.endsWith("/about.md")) {
-            this.store.lifecycleAsks.treeChanged({ paths: [path] });
-            // A project's `assignee:` handed on, or its status done, is an obligation fulfilled (SUPA-255).
-            try {
-              this.store.projectHolders?.saved(path, noteId);
-            } catch {
-              console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
-            }
-          }
-        }
+        // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
+        if (change?.changed === true && this.store) aboutSaved(this.store, key);
       },
     });
     const rows = workspaceRows(sql);
@@ -508,7 +498,6 @@ export class WorkspaceStore {
     store.mailRows = mailRows;
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
-    // Agent Mail's live update: told of each change the rows' writer reports, and never a message's words.
     this.mailLive = mailSockets(this.state, sql, this.store);
     mailRows?.changes.listen((change) => this.mailLive.changed(change));
     this.store.onTreeChange = (change) => {
@@ -528,16 +517,7 @@ export class WorkspaceStore {
       assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
       // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
-      for (const path of Array.isArray(change?.paths) ? change.paths : []) {
-        if (typeof path !== "string" || !path.endsWith("/about.md")) continue;
-        const noteId = rows.byPath?.(path)?.noteId;
-        if (!noteId) continue;
-        try {
-          store.projectHolders?.saved(path, noteId);
-        } catch {
-          console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
-        }
-      }
+      aboutRowsChanged(store, change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
@@ -585,10 +565,7 @@ export class WorkspaceStore {
     const served = await serveWorkspaceStore(store, request, { arrived, cold, alarm: this.alarmRunning === true, alarmsBefore, alarmsNow: () => this.alarmStarts ?? 0 });
     const response = opOf(request) === "ws.open" && served.ok ? Response.json({ ...(await served.json()), cold }) : served;
     // Where the tree is read from changed: watchers of a workspace switched back are told to read Convex.
-    if (opOf(request) === "ws.home" && response.ok) {
-      this.tree.notice({ all: true });
-      this.mailLive.recheck();
-    }
+    if (opOf(request) === "ws.home" && response.ok) (this.tree.notice({ all: true }), this.mailLive.recheck());
     // A build behind a search that left changes waiting: the alarm builds on (`workspaceStore/indexBuild.js`).
     if (INDEX_BUILDS.has(opOf(request)) && response.ok) {
       try {

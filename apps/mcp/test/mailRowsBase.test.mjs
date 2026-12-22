@@ -118,9 +118,14 @@ test("a change that names no thread is not one, and a listener that throws stops
   assert.equal(changes.changed(good), true);
   assert.deepEqual(heard, [{ note_id: "n1", chat: "ada--bao", threads: ["n1:t_1"], at: 5, what: "message" }]);
   for (const bad of [null, {}, { ...good, threads: [] }, { ...good, what: "words" }, { ...good, at: "now" }, { ...good, chat: "" }]) assert.equal(changes.changed(bad), false);
+  // A read mark carries whose it is; nothing else does.
+  changes.changed({ ...good, what: "seen", person: "user-1" });
+  changes.changed({ ...good, person: "user-1" });
+  assert.equal(heard[1].person, "user-1");
+  assert.equal("person" in heard[2], false);
   stop();
   changes.changed(good);
-  assert.equal(heard.length, 1);
+  assert.equal(heard.length, 3);
 });
 
 test("a save tells its listener the bytes and the version in the write's own step, and a delete tells it the key", async () => {
