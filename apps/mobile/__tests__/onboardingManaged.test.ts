@@ -156,10 +156,10 @@ describe("offering storage we keep", () => {
 
     const card = container.querySelector('[data-testid="choose-ours"]') as HTMLElement;
     expect(card).not.toBeNull();
-    expect(card.textContent ?? "").toContain("Storage we run");
-    expect(card.textContent ?? "").toContain("Download every note any time");
+    const row = container.querySelector('[data-testid="storage-ours"]')?.textContent ?? "";
+    expect(row).toContain("With ContextRun for you");
     // One offer: no price, no cap, no tier (Context is free, 2026-10-20).
-    expect(card.textContent ?? "").not.toMatch(/\$\d|Free storage|1,000 notes|No card|Premium/);
+    expect(row).not.toMatch(/\$\d|Free storage|1,000 notes|No card|Premium/);
     act(() => card.click());
     expect(started).toBe(1);
   });
@@ -179,18 +179,18 @@ describe("offering storage we keep", () => {
     for (const managed of [null, offer({ available: false })]) {
       const container = mount(managed);
       expect(container.querySelector('[data-testid="choose-managed"]')).toBeNull();
-      // The self-managed path remains available. Its provider choices stay
-      // behind the click whether or not this deployment sells Premium.
+      // The self-managed path remains available. Its form stays behind the
+      // click whether or not this deployment sells Premium.
       const own = container.querySelector('[data-testid="choose-own-storage"]') as HTMLElement;
       expect(own).not.toBeNull();
       act(() => own.click());
-      expect(container.querySelector('[data-testid="choose-bucket"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="connect-endpoint"]')).not.toBeNull();
     }
   });
 
   test("where it can, the card says what it costs on its own face", () => {
     const container = mount(offer());
-    const card = container.querySelector('[data-testid="choose-managed"]');
+    const card = container.querySelector('[data-testid="storage-managed"]');
     expect(card).not.toBeNull();
     expect(card?.textContent ?? "").toContain("$5 a month");
     expect(card?.textContent ?? "").toContain("50 GB");
@@ -201,7 +201,7 @@ describe("offering storage we keep", () => {
     const order = [...container.querySelectorAll("[data-testid]")]
       .map((node) => node.getAttribute("data-testid"))
       .filter((id) => id !== null && id.startsWith("choose-"));
-    expect(order).toEqual(["choose-own-storage", "choose-managed"]);
+    expect(order).toEqual(["choose-managed", "choose-own-storage"]);
   });
 });
 
@@ -255,7 +255,7 @@ describe("the screen before Stripe", () => {
 describe("back from Stripe, mid-flow", () => {
   test("nothing has failed, and it does not say so", () => {
     const words = mount(offer({ mode: "settling" })).textContent ?? "";
-    expect(words).toContain("Payment received");
+    expect(words).toContain("Confirming your paymentWorking");
     expect(words.toLowerCase()).not.toContain("failed");
     expect(words.toLowerCase()).not.toContain("error");
   });
@@ -325,7 +325,7 @@ describe("back from Stripe, mid-flow", () => {
     const words = container.textContent ?? "";
     expect(words).toContain("Still working");
     expect(words).toContain("up to 2 minutes");
-    expect(words).toContain("Keep this page open");
+    expect(words).toContain("keep this page open");
     expect(container.querySelector('[data-testid="managed-settling-own"]')).toBeNull();
     expect(container.querySelector('[data-testid="managed-settling-carry-on"]')).toBeNull();
   });
@@ -339,6 +339,6 @@ test("staging offers and creates storage without payment copy", () => {
   expect(confirm.textContent).toContain("Do not store vital information or your only copy here.");
   expect(confirm.textContent).not.toMatch(/Stripe|Billed monthly|after you pay|You are subscribing/);
   const settling = mount(offer({ status: free, mode: "settling", paid: true }));
-  expect(settling.textContent).toContain("Creating staging storage");
+  expect(settling.textContent).toContain("Free staging storageDone");
   expect(settling.textContent).not.toMatch(/Payment received|Payment confirmed/);
 });

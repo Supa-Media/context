@@ -244,7 +244,7 @@ describe("the storage cards a founder chooses from", () => {
         managed: { price: "$5 a month", founding: true, onChoose: () => {} },
       }),
     );
-    const card = screen.querySelector('[data-testid="choose-managed"]')?.textContent ?? "";
+    const card = screen.querySelector('[data-testid="storage-managed"]')?.textContent ?? "";
     expect(card).toContain(FOUNDING_NOTES_LINE);
     expect(card).toContain("Included");
     expect(card).not.toContain("$5");
@@ -308,7 +308,7 @@ describe("the founders' deal keeps the 1,000-note cap", () => {
         managed: { price: "$5 a month", founding: true, onChoose: () => {} },
       }),
     );
-    const card = screen.querySelector('[data-testid="choose-managed"]')?.textContent ?? "";
+    const card = screen.querySelector('[data-testid="storage-managed"]')?.textContent ?? "";
     expect(card).toContain(FOUNDING_NOTES_LINE);
     expect(card).not.toContain("50 GB");
   });

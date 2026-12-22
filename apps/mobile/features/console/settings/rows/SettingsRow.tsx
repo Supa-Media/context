@@ -4,6 +4,7 @@ import { densityFor } from "../../../app/frame";
 import { Button, type ButtonProps } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { PageTitle } from "../../../design/components/PageTitle";
+import { SketchBox } from "../../../design/components/sketch/SketchBox";
 import { Text } from "../../../design/components/Text";
 import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -83,6 +84,8 @@ export interface SettingsRowProps {
   onPress?: () => void;
   /** What pressing the row's name opens under it, when its one control is for something else. */
   disclosure?: { open: boolean; label: string; onToggle: () => void; testID?: string };
+  /** One of a few and the one picked: its name wears the highlighter. Pair it with a `RowPick`. */
+  chosen?: boolean;
   /** Wraps the value instead of cutting it, for a refusal or an error that must be read. */
   wrap?: boolean;
   /** Indents a row under the one it belongs to. */
@@ -100,6 +103,7 @@ export function SettingsRow({
   control,
   onPress,
   disclosure,
+  chosen = false,
   wrap = false,
   nested = false,
   testID,
@@ -110,11 +114,20 @@ export function SettingsRow({
   const styles = useThemedStyles(makeStyles);
   const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} /> : null);
   const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />;
+  const name = (
+    <Text style={[styles.name, compact ? styles.nameTouch : null, chosen ? styles.nameChosen : null]} numberOfLines={wrap ? undefined : 2}>
+      {title}
+    </Text>
+  );
   const words = (
     <>
-      <Text style={[styles.name, compact ? styles.nameTouch : null]} numberOfLines={wrap ? undefined : 2}>
-        {title}
-      </Text>
+      {chosen ? (
+        <SketchBox look="pick" color={colors.pickWash} seed={`row:${title}`} style={styles.pick}>
+          {name}
+        </SketchBox>
+      ) : (
+        name
+      )}
       {value === undefined || value === null || value === "" ? null : (
         <Text style={[styles.value, compact ? styles.valueTouch : null]} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
           {value}
@@ -256,6 +269,25 @@ export function RowButton({
   );
 }
 
+/**
+ * The control of one row in a list where exactly one is picked: Choose on the
+ * others, and a plain "Chosen" on the picked one, whose name is highlighted.
+ * It stays a button either way, so a keyboard keeps its place after choosing.
+ */
+export function RowPick({ chosen, name, label = "Choose", onPress, disabled = false, testID }: { chosen: boolean; name: string; label?: string; onPress: () => void; disabled?: boolean; testID?: string }) {
+  return (
+    <RowButton
+      label={chosen ? "Chosen" : label}
+      labelMuted={chosen}
+      accessibilityLabel={chosen ? `${name}, chosen` : `${label} ${name}`}
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={chosen ? { borderColor: "transparent" } : undefined}
+    />
+  );
+}
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // Its own box, so a switch sits on the row's middle line however it aligns itself.
@@ -285,6 +317,9 @@ const makeStyles = (colors: Colors) =>
     opensWords: { flexShrink: 1, minWidth: 0 },
     name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
     nameTouch: { fontSize: pointerType.body, lineHeight: 22 },
+    nameChosen: { color: colors.pickInk, fontWeight: "600" },
+    /* The swipe reaches a little past the word on each side, and the word stays in the column. */
+    pick: { alignSelf: "flex-start", marginLeft: -5, paddingHorizontal: 5 },
     value: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
     valueTouch: { fontSize: settingsRowType.touchValue, lineHeight: 20 },
     /* Under the row's words, past its icon. */

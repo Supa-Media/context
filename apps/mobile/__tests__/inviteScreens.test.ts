@@ -5,6 +5,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 /**
  * `InviteBody` and `InviteListBody` use no router. Their modules do — and
@@ -59,6 +60,8 @@ import {
  */
 
 const NOW = 1_800_000_000_000;
+/** The page scrolls inside the safe area, as every route does. */
+const FRAME = { frame: { x: 0, y: 0, width: 1200, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
 const DAY = 24 * 60 * 60 * 1000;
 
 const AUTHED = { isLoading: false, isAuthenticated: true };
@@ -90,7 +93,7 @@ function mount(node: ReturnType<typeof createElement>): Screen {
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   act(() => {
-    root.render(node);
+    root.render(createElement(SafeAreaProvider, { initialMetrics: FRAME }, node));
   });
   const q = (testID: string) =>
     container.querySelector(`[data-testid="${testID}"]`) as HTMLElement | null;
@@ -244,18 +247,20 @@ describe("the invitation itself", () => {
 
   test("names the context, the role, and when the link runs out", () => {
     const screen = mountInvite(view);
-    // B2-01: the eyebrow, then the one thing being asked.
-    expect(screen.text).toContain("You've been invited");
-    expect(screen.q("invite-context")?.textContent).toContain("Ignite Media (@ignite)");
-    expect(screen.q("invite-context")?.textContent).toContain("IM");
-    expect(screen.q("invite-accept")?.textContent).toContain("Accept and open @ignite");
-    expect(screen.text).toContain("Member · Expires in 6 days · Declining uses up the link");
+    expect(screen.text).toContain("Join Ignite Media");
+    // Nobody's handle to name, so the row says whose it is without one.
+    expect(screen.q("invite-context")?.textContent).toContain("From one of its owners@ignite");
+    expect(screen.q("invite-context")?.textContent).toContain("You can readMember");
+    expect(screen.q("invite-context")?.textContent).toContain("6 days leftDeclining uses up the link");
     screen.unmount();
   });
 
-  test("says a workspace of their own can come later", () => {
-    const screen = mountInvite(view);
-    expect(screen.q("invite-foot")?.textContent).toBe("You can start your own workspace later");
+  test("names who sent it, and what they own, when they have a handle", () => {
+    const screen = mountInvite(
+      resolveInviteView({ token: "tok_live", auth: AUTHED, invitations: [invitation({ invitedByHandle: "mara" })], decision: IDLE, now: NOW }),
+    );
+    expect(screen.q("invite-context")?.textContent).toContain("From @maraOwner of @ignite");
+    expect(screen.q("invite-report")?.textContent).toBe("Report or block");
     screen.unmount();
   });
 
@@ -296,7 +301,7 @@ describe("the invitation itself", () => {
     screen.click("invite-accept");
     screen.click("invite-decline");
     expect(chose).toEqual([]);
-    expect(screen.text).toContain("Accepting…");
+    expect(screen.text).toContain("Joining…");
     screen.unmount();
   });
 

@@ -10,8 +10,8 @@
  * It is not a security test. Nothing a person does on this screen is trusted:
  * `applyApproval` narrows whatever is submitted against the request and clamps
  * it against the approver's role, and `apps/convex/__tests__/authorizations.test.ts`
- * proves that with the argument shapes a hostile client would send. Unticking a
- * box in a browser is a convenience.
+ * proves that with the argument shapes a hostile client would send. Turning a
+ * switch off in a browser is a convenience.
  *
  * ## What it is
  *
@@ -19,14 +19,14 @@
  * submitted. Three gaps got this feature filed, and all three were failures of
  * this layer rather than of the backend:
  *
- *  1. the requested scopes were rendered with Approve and Deny and no way to
+ *  1. the requested scopes were rendered with Allow and Don't allow and no way to
  *     grant a subset;
  *  2. there was no read-only, because there was no way to say so;
  *  3. the privacy tier was never on screen at all — it came from the approver's
  *     membership role, so an owner always handed over every private note.
  *
  * So this presses the controls and asserts what `onDecide` receives. A screen
- * that draws tick boxes and submits the request anyway would pass every test in
+ * that draws switches and submits the request anyway would pass every test in
  * `consentState.test.ts` and would be the same bug with a nicer picture.
  *
  * `react-native-web` renders these components to real DOM (see
@@ -36,6 +36,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 /**
  * `ConsentBody` uses no router. `ConsentScreen`, in the same module, does — and
@@ -63,6 +64,9 @@ import type { GrantableTier } from "../features/consent/scopes";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = 1_800_000_000_000;
+
+/** The page scrolls inside the safe area, as every route does. */
+const FRAME = { frame: { x: 0, y: 0, width: 1200, height: 800 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
 
 const OWNED: ConsentContext = { id: "w1", slug: "nora", role: "owner" };
 const EDITED: ConsentContext = { id: "w2", slug: "ignite", role: "editor" };
@@ -155,13 +159,17 @@ function mount(contexts: ConsentContext[], request = REQUEST): Screen {
 
   act(() => {
     root.render(
-      createElement(Harness, {
-        contexts,
-        request,
-        onDecide: (decision) => {
-          last = decision;
-        },
-      }),
+      createElement(
+        SafeAreaProvider,
+        { initialMetrics: FRAME },
+        createElement(Harness, {
+          contexts,
+          request,
+          onDecide: (decision) => {
+            last = decision;
+          },
+        }),
+      ),
     );
   });
 
@@ -192,7 +200,7 @@ function mount(contexts: ConsentContext[], request = REQUEST): Screen {
 }
 
 describe("the requested scopes are controls, not a display", () => {
-  test("every requested operation is a tick box, ticked", () => {
+  test("every requested operation is a switch, on", () => {
     const screen = mount([OWNED]);
     for (const scope of ["context:read", "context:write"]) {
       const box = screen.q(`consent-scope-${scope}`);
@@ -227,15 +235,14 @@ describe("the requested scopes are controls, not a display", () => {
     screen.click("consent-scope-context:read");
     screen.click("consent-scope-context:write");
     expect(screen.q("consent-approve")!.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.text()).toContain("Nothing is ticked");
+    expect(screen.text()).toContain("Turn on at least one thing");
     screen.unmount();
   });
 });
 
 describe("the privacy tier is on the screen, and defaults to the narrow one", () => {
-  test("an owner is offered both tiers with team preselected", () => {
+  test("an owner is offered their private notes, off", () => {
     const screen = mount([OWNED]);
-    expect(screen.q("consent-tier-team")!.getAttribute("aria-checked")).toBe("true");
     expect(screen.q("consent-tier-private")!.getAttribute("aria-checked")).toBe("false");
     screen.unmount();
   });
@@ -259,24 +266,22 @@ describe("the privacy tier is on the screen, and defaults to the narrow one", ()
     screen.unmount();
   });
 
-  test("choosing private rewrites the read line rather than leaving a stale one", () => {
+  test("turning private notes on rewrites the line rather than leaving a stale one", () => {
     const screen = mount([OWNED]);
-    expect(screen.text()).toContain("except notes marked private");
+    expect(screen.q("consent-tier-line")!.textContent).toBe("Stay hidden while this is off");
     screen.click("consent-tier-private");
-    expect(screen.text()).not.toContain("except notes marked private");
-    expect(screen.text()).toContain("including the ones you marked private");
+    expect(screen.q("consent-tier-line")!.textContent).toBe("It reads every note as you do");
     screen.unmount();
   });
 
-  test("an editor gets no tier control, and is told why rather than shown a dead radio", () => {
+  test("an editor gets no tier control, and is told why rather than shown a dead switch", () => {
     const screen = mount([EDITED], {
       ...REQUEST,
       requestedWorkspaceSlug: "ignite",
       workspaceSlug: "ignite",
     });
     expect(screen.q("consent-tier-private")).toBeNull();
-    expect(screen.q("consent-tier-single")).not.toBeNull();
-    expect(screen.text()).toContain("Only a context's owner can hand over private notes");
+    expect(screen.q("consent-tier-line")!.textContent).toBe("Stay hidden. Only an owner can share them");
     expect(screen.approve()?.grantedScopes).not.toContain("context:private");
     screen.unmount();
   });
@@ -291,9 +296,35 @@ describe("what an approver cannot grant is shown, never granted", () => {
     });
     // Shown — hiding it would conceal why their client half-works afterwards.
     expect(screen.text()).toContain("Create and edit notes");
-    // Not a control: it is not in the tick list at all.
+    expect(screen.text()).toContain("It asked, but you can't give this here");
+    // Not a control: there is no switch to turn on.
     expect(screen.q("consent-scope-context:write")).toBeNull();
     expect(screen.approve()?.grantedScopes).toEqual(["context:read"]);
+    screen.unmount();
+  });
+});
+
+describe("the two answers", () => {
+  test("Allow and Don't allow are drawn alike, so neither is the suggested one", () => {
+    const screen = mount([OWNED]);
+    const [deny, allow] = ["consent-deny", "consent-approve"].map((id) => window.getComputedStyle(screen.q(id)!));
+    for (const part of ["backgroundColor", "borderTopColor", "height", "minWidth", "flexGrow"] as const) {
+      expect([part, allow![part]]).toEqual([part, deny![part]]);
+    }
+    screen.unmount();
+  });
+
+  test("with several workspaces and no hint, nothing is picked for them", () => {
+    const screen = mount([OWNED, EDITED], { ...REQUEST, requestedWorkspaceSlug: null, workspaceSlug: null });
+    expect(screen.text()).toContain("Pick a workspace first");
+    expect(screen.text()).not.toContain("Chosen");
+    expect(screen.q("consent-approve")!.getAttribute("aria-disabled")).toBe("true");
+    screen.unmount();
+  });
+
+  test("it says the reach: every workspace, now and later", () => {
+    const screen = mount([OWNED]);
+    expect(screen.q("consent-reach")!.textContent).toBe("Every workspace you're inNow and later");
     screen.unmount();
   });
 });
@@ -333,8 +364,7 @@ describe("switching context re-derives the controls instead of carrying a stale 
 describe("where the code is going is on the screen", () => {
   test("the destination host is rendered, not just computed", () => {
     const screen = mount([OWNED]);
-    expect(screen.text()).toContain("Approving sends it back to");
-    expect(screen.text()).toContain("claude.ai");
+    expect(screen.text()).toContain("Sends you back to claude.ai");
     screen.unmount();
   });
 

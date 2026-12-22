@@ -53,20 +53,20 @@ describe("the shape of the run", () => {
 });
 
 describe("the line in the corner", () => {
-  test("says what the canvas says, board by board", () => {
-    expect(headerLabel("name", null)).toBe("Step 1 of 1");
-    expect(headerLabel("fork", "nora")).toBe("@nora · claimed");
-    expect(headerLabel("storage", "nora")).toBe("@nora · claimed");
+  test("says what the board says, screen by screen", () => {
+    expect(headerLabel("name")).toBe("2 of 3");
+    expect(headerLabel("fork")).toBe("3 of 3");
+    expect(headerLabel("storage")).toBe("3 of 3");
   });
 
   test("never calls the report read-only, because the probe writes one object and removes it", () => {
-    expect(headerLabel("dryrun", "nora")).not.toMatch(/read-only/i);
+    expect(headerLabel("dryrun")).not.toMatch(/read-only/i);
   });
 
   test("the bucket track has its own title", () => {
-    expect(stepTitle("fork")).toBe("Where should we start you?");
-    expect(stepTitle("storage", { route: "byo" })).toBe("Show us what's already there");
-    expect(stepTitle("name")).toBe("Pick your handle");
+    expect(stepTitle("fork")).toBe("Where should notes live?");
+    expect(stepTitle("storage", { route: "byo" })).toBe("Your own bucket");
+    expect(stepTitle("name")).toBe("Pick a username");
   });
 });
 

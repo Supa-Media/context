@@ -122,40 +122,43 @@ export function peopleCaveat(shape: WorkspaceFlowShape): string | null {
     case "connected":
       return null;
     case "skipped":
-      return "This workspace has no bucket yet, so anybody who accepts will find it empty until one is connected. The invitation itself is fine — it keeps until they answer it.";
+      return "It has nowhere to keep notes yet, so whoever joins finds it empty until it does.";
     case "unverified":
-      return "We could not confirm this workspace's bucket, so anybody who accepts may find it empty. The invitation itself is fine — it keeps until they answer it.";
+      return "We couldn't confirm its bucket, so whoever joins may find it empty.";
   }
 }
 
-export const WORKSPACE_STEP_LABELS: Record<WorkspaceStepKey, string> = {
-  name: "Its name",
-  storage: "Its bucket",
-  layout: "Its kind",
-  image: "Its image",
-  people: "Its people",
-  done: "Ready",
-};
-
-export function workspaceStepTitle(key: WorkspaceStepKey): string {
+export function workspaceStepTitle(key: WorkspaceStepKey, displayName = "Your workspace"): string {
   switch (key) {
     case "name":
-      return "Name the workspace";
+      return "New shared workspace";
     case "storage":
-      return "Connect its bucket";
+      return "Where should its notes live?";
     case "layout":
-      return "What kind of workspace is it?";
+      return "What is it for?";
     case "image":
-      return "Give it an image";
+      return "Pick a picture";
     case "people":
-      return "Invite the people it is for";
+      return "Who is it for?";
     case "done":
-      return "The workspace is live";
+      return `${displayName} is ready`;
   }
 }
 
 /**
- * "Step 2 of 5", or `null` for a step this run does not contain. The total
+ * The step Back goes to, or `null` where the last step did something that
+ * cannot be undone from here: a claimed name, a connected bucket, folders that
+ * were written.
+ */
+export function workspaceStepBefore(key: WorkspaceStepKey, shape: WorkspaceFlowShape, foldersMade: boolean): WorkspaceStepKey | null {
+  if (key === "people") return "image";
+  if (key !== "image") return null;
+  if (shape.storage === "skipped") return "storage";
+  return shape.storage === "connected" && !foldersMade ? "layout" : null;
+}
+
+/**
+ * "Step 2 of 6", or `null` for a step this run does not contain. The total
  * moves when somebody skips storage — honest rather than sloppy, exactly as in
  * `../onboarding/flow`.
  */
@@ -197,26 +200,6 @@ export function slugSuggestion(displayName: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 32)
     .replace(/-+$/g, "");
-}
-
-/**
- * The two things a workspace name becomes.
- *
- * **Two, not three.** `../onboarding/name`'s `nameConsequences` returns a
- * mailbox as well, because a personal context has an ingestion alias. A shared
- * context has no capture address at all — mail lands in a personal context and
- * nowhere else — so showing one here would promise an address that will never
- * receive anything.
- */
-export function workspaceNameConsequences(name: string): {
-  context: string;
-  path: string;
-} {
-  const shown = name.length > 0 ? name : "workspace";
-  return {
-    context: `@${shown}`,
-    path: `@${shown}/projects/kickoff.md`,
-  };
 }
 
 export const WORKSPACE_DISPLAY_NAME_MAX = 80;
@@ -364,19 +347,13 @@ export interface InviteSendResult {
 }
 
 /**
- * How the last screen summarises the sending.
- *
- * Never "invited" and never a count of people who now have access: an
- * invitation is an offer, and until it is answered the workspace has exactly
- * one member. Saying "4 people invited" on a screen somebody screenshots is how
- * a workspace gets treated as shared before anybody has accepted.
+ * How the last screen summarises the sending: invitations, never a count of
+ * people who now have access. An invitation is an offer until it is answered,
+ * and the row under this says how long they have.
  */
 export function describeInvitesSent(count: number): string | null {
   if (count === 0) return null;
-  if (count === 1) {
-    return "One invitation is outstanding. It appears in the workspace's members list until it is answered, and expires in a week.";
-  }
-  return `${count} invitations are outstanding. They appear in the workspace's members list until they are answered, and expire in a week.`;
+  return `${count} ${count === 1 ? "person" : "people"} invited`;
 }
 
 /* -------------------------------------------------------------------------- */

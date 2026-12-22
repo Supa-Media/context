@@ -1,15 +1,11 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { TextLink } from "../../design/components/TextLink";
-import { FormError, Notice } from "../../design/components/Input";
-import { Text } from "../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { FormError } from "../../design/components/Input";
 import { StorageChoice } from "../../console/storage/StorageChoice";
 import type { ConnectFormValues } from "../../console/storage/connect";
-import { connectProgressLabel } from "../verify";
+import { FlowButton, FlowFoot } from "../../flow/Flow";
 import type { ConnectState } from "../verify";
 import type { ManagedOffer } from "../useManagedOffer";
 import type { OnboardingController } from "../useOnboarding";
+import { ConnectProgress } from "./ConnectProgress";
 import { ManagedConfirm } from "./ManagedConfirm";
 import { ManagedSettling } from "./ManagedSettling";
 import { PointAtBucket } from "./PointAtBucket";
@@ -85,9 +81,6 @@ export function StorageStepBody({
   onSkip: () => void;
   onContinuePast: () => void;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const progress = connectProgressLabel(connectState);
   const busy = connectState.kind === "binding" || connectState.kind === "verifying";
 
   if (managed !== null && managed.mode === "settling") {
@@ -124,14 +117,8 @@ export function StorageStepBody({
   }
 
   return (
-    <View>
-      {connectState.kind === "connected" ? (
-        <Notice tone="ok">
-          <Text variant="check" role="status" style={styles.okText}>
-            Your storage is connected — we can list it and write to it.
-          </Text>
-        </Notice>
-      ) : route === "byo" ? (
+    <>
+      {connectState.kind === "connected" ? null : route === "byo" ? (
         <PointAtBucket connect={connect} onPickFree={onPickFree} />
       ) : (
         <StorageChoice
@@ -144,63 +131,17 @@ export function StorageStepBody({
           }
         />
       )}
+      <ConnectProgress state={connectState} />
+      {managed?.failure ? <FormError headline="Storage setup did not finish" next={managed.failure} /> : null}
 
-      {progress ? (
-        <Notice style={styles.progress}>
-          <View style={styles.progressRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
-            <Text variant="check" role="status" style={styles.progressBody}>
-              {progress}
-            </Text>
-          </View>
-        </Notice>
-      ) : null}
-
-      {connectState.kind === "failed" ? (
-        <FormError
-          headline={connectState.failure.headline}
-          next={[connectState.failure.next, connectState.failure.detail]
-            .filter(Boolean)
-            .join(" ")}
-          style={styles.progress}
-        />
-      ) : null}
-
-      {connectState.kind === "timeout" ? (
-        <Notice tone="warn" style={styles.progress}>
-          <Text variant="check" role="status" style={styles.warnText}>
-            {connectState.message}
-          </Text>
-        </Notice>
-      ) : null}
-
-      <View style={styles.actions}>
+      <FlowFoot>
         {connectState.kind === "failed" || connectState.kind === "timeout" ? (
-          <Button
-            label="Carry on anyway"
-            accessibilityLabel="Continue without a verified bucket"
-            onPress={onContinuePast}
-            testID="welcome-storage-continue"
-          />
+          <FlowButton label="Carry on" accessibilityLabel="Continue without a verified bucket" onPress={onContinuePast} testID="welcome-storage-continue" />
         ) : null}
         {connectState.kind === "connected" ? null : (
-          <TextLink
-            label="I'll do this later"
-            disabled={busy}
-            onPress={onSkip}
-            testID="welcome-storage-skip"
-          />
+          <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="welcome-storage-skip" />
         )}
-      </View>
-    </View>
+      </FlowFoot>
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) => StyleSheet.create({
-  progress: { marginTop: 14 },
-  progressRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  progressBody: { flex: 1, minWidth: 0 },
-  okText: { color: colors.okText },
-  warnText: { color: colors.warnText },
-  actions: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-});

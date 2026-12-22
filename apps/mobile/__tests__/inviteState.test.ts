@@ -6,10 +6,9 @@ import {
   findInvitation,
   firstParam,
   INVITATION_FROM,
-  invitationTerms,
+  canLine,
   invitationTitle,
   joinTitle,
-  workspaceInitials,
   resolveInviteListView,
   resolveInviteView,
   signInHref,
@@ -369,16 +368,11 @@ describe("reading the token out of the URL", () => {
 });
 
 describe("what the screen says an invitation is", () => {
-  test("the title names the context by its handle", () => {
+  test("the title names the workspace, and the handle where the name says nothing more", () => {
     expect(invitationTitle(invitation())).toBe("You've been invited to @ignite");
-    expect(joinTitle(invitation())).toBe("Join @ignite");
-  });
-
-  test("the card's initials come from the display name, else the slug", () => {
-    expect(workspaceInitials(invitation({ displayName: "Ignite Media" }))).toBe("IM");
-    expect(workspaceInitials(invitation({ slug: "dc-chapter", displayName: "" }))).toBe("DC");
-    expect(workspaceInitials(invitation({ slug: "ignite", displayName: "ignite" }))).toBe("I");
-    expect(workspaceInitials(invitation({ slug: "x", displayName: "  —  " }))).toBe("X");
+    expect(joinTitle(invitation({ displayName: "Ignite Media" }))).toBe("Join Ignite Media");
+    expect(joinTitle(invitation({ slug: "ignite", displayName: "Ignite" }))).toBe("Join @ignite");
+    expect(joinTitle(invitation({ slug: "dc-chapter", displayName: "" }))).toBe("Join @dc-chapter");
   });
 
   test("a display name that only repeats the slug is not said twice", () => {
@@ -395,13 +389,10 @@ describe("what the screen says an invitation is", () => {
     expect(roleWord("auditor")).toBe("auditor");
   });
 
-  test("the terms say the link runs out, in the same words the owner sees", () => {
-    expect(invitationTerms(invitation({ expiresAt: NOW + 6 * DAY }), NOW)).toBe(
-      "Member · Expires in 6 days · Declining uses up the link",
-    );
-    expect(invitationTerms(invitation({ expiresAt: NOW + 2 * 60 * 60 * 1000 }), NOW)).toBe(
-      "Member · Expires today · Declining uses up the link",
-    );
+  test("what they could do is said for the two roles, and never guessed for another", () => {
+    expect(canLine("editor")).toBe("You can read and write");
+    expect(canLine("member")).toBe("You can read");
+    expect(canLine("auditor")).not.toMatch(/read|write/);
   });
 
   test("nothing rendered contains the raw user id of whoever invited them", () => {
@@ -412,9 +403,10 @@ describe("what the screen says an invitation is", () => {
     const said = [
       invitationTitle(row),
       INVITATION_FROM,
+  canLine,
       contextLabel(row),
       roleWord(row.role),
-      invitationTerms(row, NOW),
+      joinTitle(row),
     ].join(" ");
     expect(said).not.toContain(row.invitedBy);
     expect(said).not.toContain(row.workspaceId);

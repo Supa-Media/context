@@ -286,22 +286,11 @@ export function invitationTitle(invitation: PendingInvitation): string {
   return `You've been invited to ${atName(invitation.slug)}`;
 }
 
-/** B2-01's heading: "Join @ignite", under a "You've been invited" eyebrow. */
+/** "Join Harbor Studio", or "Join @harbor-studio" where the name says nothing more. */
 export function joinTitle(invitation: PendingInvitation): string {
-  return `Join ${atName(invitation.slug)}`;
-}
-
-/**
- * Two letters for the card's avatar: the first letters of the first two words
- * of the display name ("Ignite Media" → "IM"), else of the slug's first two
- * hyphenated parts ("dc-chapter" → "DC"), else its first letter.
- */
-export function workspaceInitials(invitation: PendingInvitation): string {
-  const words = (source: string) => source.split(/[\s\-_.]+/).filter((word) => /\w/.test(word));
-  const display = words(invitation.displayName.trim());
-  const parts = display.length > 0 ? display : words(invitation.slug);
-  const letters = parts.slice(0, 2).map((word) => word.replace(/\W/g, "").charAt(0));
-  return letters.join("").toUpperCase() || "@";
+  const display = invitation.displayName.trim();
+  const same = display.length === 0 || display.toLowerCase() === invitation.slug.toLowerCase();
+  return `Join ${same ? atName(invitation.slug) : display}`;
 }
 
 /**
@@ -319,10 +308,7 @@ export function contextLabel(invitation: PendingInvitation): string {
   return `${display} (${handle})`;
 }
 
-/**
- * Who it is from, without a name: `listMyInvitations` returns the inviter as an
- * opaque id, and printing one looks like a bug (the rule `memberLabel` follows).
- */
+/** Who it is from when the inviter has no handle: their id would look like a bug (the rule `memberLabel` follows). */
 export const INVITATION_FROM = "From one of its owners";
 
 /** The role in a word: "Editor", or the raw role for a vocabulary we do not know. */
@@ -337,15 +323,16 @@ export function roleWord(role: string): string {
   }
 }
 
-/**
- * What is on offer and how long it stands, in one line (the text cut, Dev,
- * 2026-12-22). Declining is the one thing here nobody can take back, so it is
- * the one consequence said. `expiryLabel` is the phrasing an owner sees against
- * the same invitation in their members list.
- */
-export function invitationTerms(invitation: PendingInvitation, now: number): string {
-  const expiry = expiryLabel(invitation.expiresAt, now);
-  return `${roleWord(invitation.role)} · ${expiry.charAt(0).toUpperCase()}${expiry.slice(1)} · Declining uses up the link`;
+/** What the role lets them do there, in the words People uses; nothing claimed for a role we do not know. */
+export function canLine(role: string): string {
+  switch (role) {
+    case "editor":
+      return "You can read and write";
+    case "member":
+      return "You can read";
+    default:
+      return "Your role there";
+  }
 }
 
 /**

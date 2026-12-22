@@ -9,7 +9,8 @@ import { Text } from "../design/components/Text";
 import { writeClipboard } from "../design/clipboard";
 import { clamp, fonts, leading, pointerType as t, radii } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { InvitePage, Title } from "../invite/InviteScreen";
+import { InvitePage } from "../invite/LinkPage";
+import { Title } from "../invite/Title";
 import { firstParam } from "../invite/invite";
 import { resolveTextsLinkView, type Claim, type TextsLinkView } from "./textsLink";
 

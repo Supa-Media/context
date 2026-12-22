@@ -203,41 +203,4 @@ export function rejectionFeedback(reason: NameRejection, normalized: string): Na
   return nameFeedback(statusFromRejection(reason, normalized)) as NameFeedback;
 }
 
-/**
- * Whether to show the name back to somebody as the thing it is about to become.
- *
- * Only for a name that could actually be theirs. The panel under the field
- * renders a live note path, and doing that for a malformed name produced a
- * path that cannot exist sitting directly beside an error saying that is not a
- * valid name, displayed as though it were one keystroke away. A taken or
- * reserved name is the same problem in a suit: that path is somebody else's,
- * or ours.
- *
- * `checking` counts as previewable. It is well formed and, as far as anyone
- * here knows, free — and the panel filling in as you type is the whole point of
- * the panel.
- */
-export function isPreviewable(
-  status: NameStatus,
-): status is Extract<NameStatus, { kind: "available" | "checking" }> {
-  return status.kind === "available" || status.kind === "checking";
-}
 
-/**
- * The things the name becomes, ready to render.
- *
- * Kept here rather than inline in the component so the examples cannot drift
- * from the format the gateway actually uses, and so a test can assert them.
- * No email address: a personal workspace has none to advertise (Dev,
- * 2026-12-01).
- */
-export function nameConsequences(name: string): {
-  context: string;
-  path: string;
-} {
-  const shown = name.length > 0 ? name : "yourname";
-  return {
-    context: `@${shown}`,
-    path: `@${shown}/1-projects/note.md`,
-  };
-}

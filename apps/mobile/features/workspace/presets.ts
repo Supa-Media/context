@@ -112,32 +112,32 @@ const PROJECT_FOLDERS = [INBOX, PROJECTS, AREAS, RESOURCES, ARCHIVE] as const;
 export const WORKSPACE_PRESETS: readonly WorkspacePreset[] = [
   {
     key: "business",
-    label: "Business",
-    summary: "Five folders, plus clients and teams",
+    label: "A business",
+    summary: "Clients and teams",
     folders: BUSINESS_FOLDERS,
   },
   {
     key: "product",
-    label: "Product company",
-    summary: "Five folders, plus teams and products",
+    label: "A product",
+    summary: "Teams and products",
     folders: PRODUCT_FOLDERS,
   },
   {
     key: "project",
-    label: "A shared project",
-    summary: "Five folders, for work that ends",
+    label: "One project",
+    summary: "Work that ends",
     folders: PROJECT_FOLDERS,
   },
   {
     key: "para",
-    label: "Standard (PARA)",
-    summary: "The five a personal workspace starts with",
+    label: "Standard",
+    summary: "Like your own workspace",
     folders: null,
   },
   {
     key: "custom",
     label: "Something else",
-    summary: "Name up to twelve folders yourself",
+    summary: "Name the folders yourself",
     folders: null,
   },
 ];
@@ -157,7 +157,7 @@ export function presetFor(key: WorkspacePresetKey): WorkspacePreset {
 /**
  * A preset's folders as editable rows.
  *
- * The picker is not a commitment: choosing "Business" and then opening the rows
+ * The picker is not a commitment: choosing "A business" and then opening the rows
  * to rename `3-clients` is the common case, and it is the reason a preset is
  * modelled as a starting *value* for the custom editor rather than as a mode
  * the editor is locked out of. `applyStructure` receives `custom` and the rows

@@ -128,6 +128,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** The words' size where a row of settings sets its own; the button's size decides otherwise. */
   labelSize?: number;
+  /** The words in the quiet colour, for a button that says which one is chosen now. */
+  labelMuted?: boolean;
   /** Rendered after the label — e.g. the ghost link's `↗`. */
   trailing?: ReactNode;
   /** Rendered before the label. */
@@ -159,6 +161,7 @@ function SizedButton({
   icon,
   disabled = false,
   labelSize,
+  labelMuted = false,
   trailing,
   leading,
   style,
@@ -224,6 +227,7 @@ function SizedButton({
             style={[
               styles[`${drawn}Label`],
               labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) },
+              labelMuted && styles.mutedLabel,
               kind === "primary" && styles.primaryLabel,
               danger && kind === "quiet" && styles.quietDangerLabel,
               disabled && kind === "primary" && !danger && styles.primaryDisabledLabel,
@@ -260,6 +264,8 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   smLabel: { fontSize: t.meta, lineHeight: lineHeightOf(t.meta, 1.4) },
   mdLabel: { fontSize: t.ui, lineHeight: lineHeightOf(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: lineHeightOf(t.lede, 1.4) },
+
+  mutedLabel: { color: colors.muted },
 
   primary: { borderColor: colors.primaryFill, backgroundColor: colors.primaryFill },
   /** A disabled primary is neutral in both themes, never a faded accent. */
