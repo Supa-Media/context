@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-22",
+    text: "project_authority request takes area and decision to ask a position review under that policy: once a revision has waited the policy's escalate_after, each unmet position requirement also goes to the nearest held human above the position working it, who may decide it. A personal sign-off never escalates; read shows policy, escalatesAt and escalated.",
+  },
+  {
+    date: "2026-12-22",
     text: "write mail takes private: true with to a bot's mail name (path left out or \"inbox/mail/direct\"): a private DM in the two bots' own note, for personal feedback or that bot's failed run, even when the bot holds a position. A position's work still goes to to \"role:<pos-N>\".",
   },
   {
