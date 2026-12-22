@@ -60,7 +60,7 @@ export function YourPicture() {
     <>
       <SettingsRow
         title="Picture"
-        value={mine.uploaded ? "Your photo" : mine.face === undefined ? "The Supa face" : "Your workspace's picture"}
+        value={mine.uploaded ? "Your photo" : mine.face === undefined ? null : "Your workspace's picture"}
         picture={<FaceView face={mine.face} name={mine.handle} size={26} testID="your-picture-face" />}
         testID="your-picture"
         control={

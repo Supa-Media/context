@@ -49,6 +49,19 @@ describe("sketch geometry", () => {
     expect(Math.max(...ys)).toBeLessThan(31);
   });
 
+  test("a pick's swipe stays inside its own box and slim, so the last choice never passes the row's edge", () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const [stroke] = sketchStrokes("pick", 90, 30, seed);
+      const points = [...stroke!.d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      for (const [x, y] of points) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(90);
+        expect(y).toBeGreaterThanOrEqual(4);
+        expect(y).toBeLessThanOrEqual(26);
+      }
+    }
+  });
+
   test("the marker is two broad passes, the pencil looks thin lines", () => {
     const marker = sketchStrokes("marker", 90, 26, 3);
     expect(marker.map((s) => s.pen)).toEqual(["marker", "marker"]);

@@ -4,7 +4,7 @@ import { useConvex } from "convex/react";
 import { Overlay } from "../../design/components/Overlay";
 
 import { space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { OrganizationSettings } from "./organization/OrganizationSettings";
 import { organizationVisible } from "./organization/visibility";
 import { SettingsPane } from "../panes/SettingsPane";
@@ -194,7 +194,6 @@ export function SettingsOverlay({
       section={active}
       data={data}
       changeUsername={changeUsername}
-      onSignOut={onSignOut}
       onSignOutEverywhere={onSignOutEverywhere}
       onOpenInvitation={onOpenInvitation}
       onSwitchContext={onSwitchContext}
@@ -252,7 +251,7 @@ export function SettingsOverlay({
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     // One centred column on every settings path, as the board draws it: the 600 page plus its padding, the home's own.
     body: { paddingHorizontal: 20, paddingTop: space.x4, paddingBottom: space.x8, width: "100%", maxWidth: 640, alignSelf: "center" },

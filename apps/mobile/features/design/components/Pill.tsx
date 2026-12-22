@@ -121,7 +121,7 @@ export function Pill({
       testID={testID}
     >
       {selected ? (
-        <SketchBox look="swipe" color={colors.pickWash} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.picked}>
+        <SketchBox look="pick" color={colors.pickWash} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.picked}>
           {leading}
           <Text variant="pill" style={styles.selectedText} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
             {children}

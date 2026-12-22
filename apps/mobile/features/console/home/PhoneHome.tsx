@@ -183,7 +183,7 @@ export function PhoneHome({
 
       {home.tagged === null ? null : (
         <View style={styles.tagged} testID="phone-home-tagged">
-          <SketchBox look="swipe" color={colors.pickWash} seed={`home-tagged:${home.tagged.tag}`} style={styles.taggedOn}>
+          <SketchBox look="pick" color={colors.pickWash} seed={`home-tagged:${home.tagged.tag}`} style={styles.taggedOn}>
             <Icon name="tag" size={18} color={colors.pickInk} />
             <Text style={styles.taggedText} numberOfLines={1}>
               {`Tagged ${home.tagged.tag} · ${countLabel(home.tagged.count, 0)}`}

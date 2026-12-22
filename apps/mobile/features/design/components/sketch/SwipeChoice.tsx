@@ -48,7 +48,7 @@ export function SwipeChoice({
       style={({ pressed }) => (pressed ? styles.pressed : null)}
       {...(testID === undefined ? {} : { testID })}
     >
-      <SketchBox look={on ? "swipe" : null} color={colors.pickWash} seed={`choice:${label}`} style={[styles.choice, style]}>
+      <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`choice:${label}`} style={[styles.choice, style]}>
         <Text style={[styles.label, on ? styles.labelOn : null]} numberOfLines={1}>
           {label}
         </Text>

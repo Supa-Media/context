@@ -41,7 +41,6 @@ import { FeedbackSettings } from "../../feedback/FeedbackSettings";
 export function AccountSection({
   section,
   data,
-  onSignOut,
   onSignOutEverywhere,
   onOpenInvitation,
   onSelect,
@@ -59,10 +58,9 @@ export function AccountSection({
   /**
    * Absent on a surface with no session to end — the landing page's copy of
    * the console, and the fixture. A sign-out button that cannot sign anybody
-   * out is the button `ClientRow`'s Revoke comment refuses to draw.
+   * out is the button `ClientRow`'s Revoke comment refuses to draw. This signs
+   * every device out, this one included; signing out here only is the home's.
    */
-  onSignOut?: () => void;
-  /** Signs every device out, this one included; absent where `onSignOut` is. */
   onSignOutEverywhere?: (signOutEveryDevice: () => Promise<unknown>) => Promise<void>;
   /** Answering an invitation is a navigation to `inviteHref(token)`. */
   onOpenInvitation?: (token: string) => void;

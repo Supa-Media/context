@@ -27,7 +27,6 @@ import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow
 import { settingsSectionLabel } from "../sections";
 import {
   CALL_AUDIO_PICKER_SENTENCE,
-  CALL_AUDIO_SENTENCE,
   MIC_ONLY_LINE,
 } from "../../../meetings/disclosure";
 
@@ -107,6 +106,8 @@ function AudioRow() {
   const capture = useMeetingsSnapshot().capture;
   const [reading, setReading] = useState(false);
   const both = capture.systemAudio;
+  // A browser records both sides only when the share prompt is answered a certain way, so it has words to read too.
+  const words = !both ? MIC_ONLY_LINE : capture.systemAudioNeedsPicker ? CALL_AUDIO_PICKER_SENTENCE : null;
   return (
     <>
       <SettingsRow
@@ -114,15 +115,14 @@ function AudioRow() {
         title="Call audio"
         value={both ? "Both sides · never kept" : "Your side only · never kept"}
         control={
-          // Both sides is the whole answer. One side is a limit, with a way round it to read.
-          both ? null : (
+          words === null ? null : (
             <RowButton label={reading ? "Close" : "How"} expanded={reading} accessibilityLabel={reading ? "Close how to record both sides" : "How to record both sides"} onPress={() => setReading(!reading)} testID="meetings-audio-how" />
           )
         }
       />
-      {reading && !both ? (
+      {reading && words !== null ? (
         <RowDetail>
-          <RowNote testID="meetings-mic-only">{MIC_ONLY_LINE}</RowNote>
+          <RowNote testID={both ? "meetings-call-audio" : "meetings-mic-only"}>{words}</RowNote>
         </RowDetail>
       ) : null}
       {both && capture.systemAudioNeedsPicker ? <BrowserCallAudio /> : null}

@@ -161,10 +161,6 @@ describe("the sentences that are promises", () => {
     expect(INSTALL_NOTE).toContain(".context/plugins/");
   });
 
-  /*
-    The release bytes stay, because they are what fences a later operation and
-    what a rollback needs. "Deleted" would be a promise the storage layer
-    deliberately does not keep.
   test("busy and stuck are different sentences, because they want opposite things", () => {
     expect(BUSY_NOTE).toContain("try again");
     expect(STUCK_NOTE).toContain("stopped part-way");

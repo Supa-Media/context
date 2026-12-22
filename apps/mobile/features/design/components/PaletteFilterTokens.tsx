@@ -44,7 +44,7 @@ export function FilterTokens({ filters }: { filters: PaletteFilters | undefined 
           style={({ pressed }) => (pressed ? styles.pressed : null)}
           testID={`palette-filter-${token.key}`}
         >
-          <SketchBox look="swipe" color={colors.pickWash} seed={`palette-filter:${token.key}`} style={styles.token}>
+          <SketchBox look="pick" color={colors.pickWash} seed={`palette-filter:${token.key}`} style={styles.token}>
             <Text style={styles.tokenText} numberOfLines={1}>{token.label}</Text>
             <Icon name="close" size={12} color={colors.pickInk} />
           </SketchBox>

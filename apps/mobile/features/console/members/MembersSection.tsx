@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { ChoiceGroup, FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import {
   ASSIGNABLE_ROLES,
   describeMembersFailure,
@@ -24,7 +24,6 @@ import { FaceView } from "../faces/PersonFace";
 import { useFace } from "../faces/useFace";
 import { RowButton, RowButtons, RowDetail, RowNote, SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
 import { PickMenu } from "../settings/panels/PickMenu";
-import { radii } from "../../design/tokens/radii";
 
 /**
  * Who can reach this context, and the controls to change it.
@@ -226,8 +225,7 @@ function InvitationRow({ invitation, now, actions }: { invitation: ConsoleInvita
   return (
     <>
       <SettingsRow
-        // A dashed ring where a face will be: somebody who has not joined yet.
-        picture={<View style={styles.pending} />}
+        picture={<FaceView face={undefined} name={invitation.invitee} size={26} />}
         title={invitation.invitee}
         value={`${invitedLine(invitation.role)} · ${expiryLine(invitation.expiresAt, now)}`}
         control={
@@ -416,16 +414,8 @@ function InviteForm({ invite, shareBackWith }: { invite: (invitee: string, role:
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
-    pending: {
-      width: 26,
-      height: 26,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      borderStyle: "dashed",
-      borderColor: colors.muted,
-    },
     rowError: { marginBottom: 12 },
     shareBack: { gap: 8 },
     shareBackRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

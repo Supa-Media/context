@@ -20,7 +20,7 @@ import type { SettingsIconName } from "../rows/settingsDrawings";
 
 export const PING_OPTIONS: ReadonlyArray<{ value: PingLevel; label: string; detail: string }> = [
   { value: "emergencies", label: "Emergencies only", detail: "Only what can't wait" },
-  { value: "strict", label: "Important", detail: "Emergencies and what you asked to hear" },
+  { value: "strict", label: "Important only", detail: "Emergencies and what you asked to hear" },
   { value: "relaxed", label: "Anything useful", detail: "Whatever they think you'd want" },
   { value: "off", label: "Off", detail: "None" },
 ];

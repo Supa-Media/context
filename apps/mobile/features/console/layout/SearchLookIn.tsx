@@ -117,7 +117,7 @@ function LookInChips({
               onPress={() => onChange(chip.look)}
               testID={`look-in-${chip.look}`}
             >
-              <SketchBox look={on ? "swipe" : null} color={colors.pickWash} seed={`look-in:${chip.look}`} style={styles.chip}>
+              <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`look-in:${chip.look}`} style={styles.chip}>
                 {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.pickInk : colors.text2} />}
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
                 {chip.count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(chip.count)}</Text>}
