@@ -65,8 +65,9 @@ export async function mintPhoneSignInCode(ctx: MutationCtx, userId: Id<"users">,
  *    link: the texting Worker asks for it and sends it (Tex's Worker).
  *  - Where it goes once signed in is built here, never taken from the link.
  *
- * Opening is a button-free page action, not the link itself, so a preview
- * that fetches the address without running the page spends nothing.
+ * "Opening" here is `open`, which the page calls when its button is pressed,
+ * never when it loads (Dev, 2026-12-21), so a preview of the address, or a
+ * page loaded twice, texts nobody.
  */
 
 export const SIGN_IN_LINK_ROUTE = "/signin";
@@ -143,7 +144,7 @@ const openAnswer = v.union(
 );
 
 /**
- * The page's one call: open the link in `token`. `open` texts the phone a code,
+ * The page's button: open the link in `token`. `open` texts the phone a code,
  * unless one is live already, and hands back the phone's last four digits and
  * where to go once the code is typed; `spent` (expired, or never issued) carries where it would have gone,
  * when known, so the page can send them to the ordinary sign-in on the way there.

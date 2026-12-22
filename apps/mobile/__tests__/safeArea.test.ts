@@ -284,8 +284,8 @@ const ROUTES: Record<string, Coverage> = {
   "invite/index.tsx": { kind: "screen", mount: () => createElement(InviteListScreen) },
   "invite/[token].tsx": { kind: "screen", mount: () => createElement(InviteScreen) },
   "s/[token].tsx": { kind: "screen", mount: () => createElement(ShareScreen) },
-  // No token is mocked, so the texted sign-in link is spent and paints a bare `Redirect`.
-  "signin/[token].tsx": { kind: "gate", mount: () => createElement(requireRoute("signin/[token].tsx")) },
+  // No token is mocked, so this is the expired step, in the one sign-in's frame like the others.
+  "signin/[token].tsx": { kind: "screen", mount: () => createElement(requireRoute("signin/[token].tsx")) },
   // No pass was handed, so the page sends its visitor home with a bare `Redirect`.
   "render.tsx": { kind: "gate", mount: () => createElement(requireRoute("render.tsx")) },
   "texts/[token].tsx": { kind: "screen", mount: () => createElement(requireRoute("texts/[token].tsx")) },

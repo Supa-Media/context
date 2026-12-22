@@ -25,6 +25,7 @@ import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
 import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
 import { GmailDoneFixture } from "./GmailDoneFixture";
+import { SignInLinkFixture } from "../signInLink/SignInLinkFixture";
 import { OneSignInFixture } from "../auth/oneSignIn/OneSignInFixture";
 import { ForkFixture } from "../onboarding/ForkFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
@@ -292,6 +293,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
 
   // The page Google returns to after a Gmail connects; `GmailDoneFixture` lists its states.
   if (first(params.screen) === "gmail-done") return <GmailDoneFixture state={first(params.state)} />;
+
+  // The page a link Tex texted opens; `SignInLinkFixture` lists its states.
+  if (first(params.screen) === "signin-link") return <SignInLinkFixture state={first(params.state)} />;
 
   // The screen after the handle: the free start taken for them; `fork=asked` draws the old question.
   if (first(params.screen) === "first-run-fork") return <ForkFixture asked={first(params.fork) === "asked"} />;
