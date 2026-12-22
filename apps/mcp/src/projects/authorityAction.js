@@ -197,7 +197,7 @@ export async function authorityAction({ store, session, args }) {
   // The app's Owed tab calls this same action through `/files/project-authority`, so a person and an agent share it.
   if (action === "owed" || action === "claim") {
     ensure(principal.actors.length > 0 && (action === "owed" || typeof id === "string"));
-    const answer = await client.owed({ ...reader, actors: principal.actors, ...(action === "claim" ? { claim: id } : {}) });
+    const answer = await client.owed({ ...reader, actors: principal.actors, ...(action === "claim" ? { claim: id } : args.next === undefined ? {} : { next: args.next }) });
     ensure(answer?.served === true);
     const { served: _served, ...rest } = answer;
     return rest;

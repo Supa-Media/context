@@ -58,7 +58,7 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waiting ON ws_mail_threads (waiting_on, note_id, since) WHERE state = 'waiting'",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
   // Which archive copies a note's threads moved to, so those a reader may not see are never in their counts.
-  "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_copies ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
   // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (

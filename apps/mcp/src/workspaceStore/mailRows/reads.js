@@ -5,12 +5,13 @@
  *
  *   ws.mailrows.ask { ask, …, next? } → { served, …, people, notes, next }
  *     chats   { view: "inbox" | "team" }  → { chats }                 one row a chat, newest first
- *     threads { chat, closed? }           → { threads, closed_count } open ones, or closed ones
- *     thread  { thread }                  → { thread, messages }      messages newest first
+ *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
+ *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
+ *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
  *     asks    {}                          → { you, directs, team, counts }   (`asks.js`)
- *     search  { q }                       → { matches, hits }      `matches` are people, on the first page (`search.js`)
+ *     search  { q }                       → { found, hits }        `found` are people, on the first page (`search.js`)
  *
- * `people` names every id the answer uses; `notes` is each note it draws on with its path, which the gateway judges
+ * `people` names every id the answer uses, and `me` lists the reader's own; `notes` is each note it draws on with its path, which the gateway judges
  * again and takes off (`live/mailRowsRead.js`). A chat, thread or note the reader may not see answers `found: false`,
  * as one that is not there does. `{ served: false }` while the rows are off or for an ask this build does not know.
  *
@@ -25,10 +26,12 @@ import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js"
 import { mailReader, peopleOf } from "./reader.js";
 import { countAsks, overdueIn, readAsks } from "./asks.js";
 import { readSearch } from "./search.js";
+import { noteAt, readNew } from "./fresh.js";
+import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
 
-export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search"]);
+export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "new"]);
 /** How many of a chat's newest threads are looked at for one this person has not read. */
 const UNREAD_LOOK = 5;
 
@@ -49,6 +52,8 @@ function contextOf(store, fields, judge, now) {
     store,
     judge,
     now,
+    /** The one note a read by path is about (`noteAt`). */
+    note: null,
     reader,
     people: named.people,
     id: named.id,
@@ -65,6 +70,7 @@ function contextOf(store, fields, judge, now) {
       this.uses(row.note_id);
       if (typeof row.archived === "string") this.uses(row.archived);
     },
+    stands: (row) => standing(row, now),
     seen: seenBy(sql, reader.person),
   };
 }
@@ -159,11 +165,18 @@ function chatOf(ctx, chat, notes) {
   const ids = list(notes.map((note) => note.note_id));
   const mine = all(
     sql.exec(
-      `SELECT COUNT(*) AS n FROM ${T.threads} WHERE state = 'waiting' AND waiting_on IN (SELECT value FROM json_each(?)) AND note_id IN (SELECT value FROM json_each(?)) AND (closes_at IS NULL OR closes_at > ?)`,
+      `SELECT COUNT(*) AS n, MIN(waiting_on) AS who FROM ${T.threads} WHERE state = 'waiting' AND waiting_on IN (SELECT value FROM json_each(?)) AND note_id IN (SELECT value FROM json_each(?)) AND (closes_at IS NULL OR closes_at > ?)`,
       list(reader.forms), ids, now,
     ),
-  )[0].n;
-  const anybody = mine > 0 || notes.some((note) => all(sql.exec(`SELECT id FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) LIMIT 1`, note.note_id, now)).length > 0);
+  )[0];
+  // Whom it waits on when it isn't the reader: the newest waiting thread's.
+  let other = null;
+  if (mine.n === 0) {
+    for (const note of notes) {
+      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now))[0]?.waiting_on ?? null;
+      if (other !== null) break;
+    }
+  }
   let unread = false;
   if (reader.person !== null) {
     const newest = all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? ORDER BY last_at DESC, id DESC LIMIT ?`, chat, UNREAD_LOOK));
@@ -176,8 +189,9 @@ function chatOf(ctx, chat, notes) {
     with: sides.map((id) => reader.describe(ctx.id(id))),
     section: direct ? "directs" : "others",
     last_at: notes[0].last_at,
-    waiting_on_you: mine,
-    waiting: mine > 0 ? "you" : anybody ? "other" : null,
+    waiting_on_you: mine.n,
+    waiting: mine.n > 0 ? "you" : other === null ? null : "other",
+    waiting_on: ctx.id(mine.n > 0 ? mine.who : other),
     overdue: overdueIn(sql, ids, now),
     unread,
   };
@@ -240,6 +254,7 @@ function threadOf(ctx, row) {
     closed_by: ctx.id(stands.closed_by),
     last_at: row.last_at,
     last_from: ctx.id(row.last_from),
+    last_app: all(ctx.sql.exec(`SELECT app FROM ${T.messages} WHERE thread = ? ORDER BY seq DESC LIMIT 1`, row.id))[0]?.app ?? null,
     excerpt: row.excerpt,
     count: row.count,
     unread: unreadOf(ctx, row),
@@ -249,8 +264,8 @@ function threadOf(ctx, row) {
 
 function readThreads(ctx, { chat, closed, next }) {
   const from = cursorOf(next);
-  if (!text(chat) || from === null || (closed !== undefined && typeof closed !== "boolean")) return BAD_ASK;
-  const notes = chatNotes(ctx, chat);
+  if ((ctx.note === null && !text(chat)) || from === null || (closed !== undefined && typeof closed !== "boolean")) return BAD_ASK;
+  const notes = ctx.note === null ? chatNotes(ctx, chat) : [ctx.note];
   if (notes.length === 0) return NOT_FOUND;
   const batch = shareOf(notes.length * (closed ? 4 : 3));
   const rows = merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
@@ -266,10 +281,12 @@ function readThreads(ctx, { chat, closed, next }) {
 function readThread(ctx, { thread, next }) {
   const from = cursorOf(next);
   if (!text(thread) || from === null) return BAD_ASK;
-  const row = all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id = ?`, thread))[0];
+  // Named inside its note (`{ path, thread: "t_…" }`, a bot's way), or by its own id.
+  const id = ctx.note === null ? thread : `${ctx.note.note_id}:${thread}`;
+  const row = all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id = ?`, id))[0];
   if (row === undefined || !ctx.sees(row)) return NOT_FOUND;
   const rows = walk(
-    (cursor, limit) => all(ctx.sql.exec(`SELECT seq AS at, id, note_id, archived, at AS sent, sender, recipient, kind, reply_to, text, app FROM ${T.messages} WHERE thread = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, thread, cursor.at, limit)),
+    (cursor, limit) => all(ctx.sql.exec(`SELECT seq AS at, id, note_id, archived, at AS sent, sender, recipient, kind, reply_to, text, app, used FROM ${T.messages} WHERE thread = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, id, cursor.at, limit)),
     from,
   );
   const { items, last, more } = pageOf(rows, (message) => (ctx.sees(message) ? message : null));
@@ -277,21 +294,28 @@ function readThread(ctx, { thread, next }) {
     thread: { ...threadOf(ctx, row), chat: row.chat, note: ctx.uses(row.note_id) },
     messages: items.map((message) => {
       ctx.draws(message);
-      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: message.text, reply_to: message.reply_to, app: message.app };
+      return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };
     }),
     next: more ? nextOf(last.at, "") : null,
   };
 }
 
-const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsks, search: readSearch };
+const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsks, search: readSearch, new: readNew };
 
 /** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
 export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {}) {
-  if (!store?.mailRows || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
+  if (!store?.mailRows || !store.sql || !judge || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
   const ctx = contextOf(store, fields, judge, now);
+  // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
+  // made from the note as it is now. A note that is not there and one held back both fall back, and are refused there.
+  if (fields.path !== undefined) {
+    if (typeof fields.path !== "string") return BAD_ASK;
+    ctx.note = noteAt(ctx, fields.path);
+    if (ctx.note === null) return { served: false };
+  }
   const answer = READS[fields.ask](ctx, fields);
-  if (answer === BAD_ASK || answer === NOT_FOUND) return answer;
-  return { served: true, found: true, ...answer, people: ctx.people, notes: ctx.notes };
+  if (answer === BAD_ASK || answer === NOT_FOUND || answer.error !== undefined) return answer;
+  return { served: true, found: true, ...answer, people: ctx.people, me: ctx.reader.me, notes: { ...ctx.notes, ...Object.fromEntries([...ctx.reader.titled].map((path) => [path, path])) } };
 }
 
 /**

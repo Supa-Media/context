@@ -9,6 +9,7 @@
 
 import { mailQueryOf } from "../mailIndex.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
+import { spoken } from "./words.js";
 import { all, cursorOf, merged, nextOf, pageOf, START, walk } from "./walk.js";
 
 const MAX_QUERY = 200;
@@ -25,7 +26,7 @@ export function wordsMatch(words) {
 
 /** The message's words around the first one asked for, on one line. */
 export function snippetOf(text, words) {
-  const line = text.replace(/^\[topic: [^\]\n]*\] ?/, "").replace(/\s+/g, " ").trim();
+  const line = spoken(text).replace(/\s+/g, " ").trim();
   if (line.length <= SNIPPET) return line;
   const first = (words.match(/[\p{L}\p{N}]+/gu) ?? []).map((term) => line.toLowerCase().indexOf(term)).filter((at) => at >= 0).sort((a, b) => a - b)[0] ?? 0;
   const start = Math.min(Math.max(0, first - 60), line.length - SNIPPET);
@@ -89,7 +90,7 @@ export function readSearch(ctx, { q, next }) {
   const asked = mailQueryOf(q);
   const first = cursor === START;
   const who = first && asked.from === null && asked.to === null ? whoMatches(ctx, asked.words) : [];
-  if (asked.words === "" && asked.from === null && asked.to === null) return { matches: who, hits: [], next: null };
+  if (asked.words === "" && asked.from === null && asked.to === null) return { found: who, hits: [], next: null };
   const query = { words: asked.words, from: asked.from === null ? null : formsOf(ctx, asked.from), to: asked.to === null ? null : formsOf(ctx, asked.to) };
   const { items, last, more } = pageOf(matches(ctx, query, cursor), (row) => {
     if (query.from !== null && !query.from.includes(row.sender)) return null;
@@ -97,11 +98,11 @@ export function readSearch(ctx, { q, next }) {
     return ctx.sees(row) ? row : null;
   });
   return {
-    matches: who,
+    found: who,
     hits: items.map((row) => {
       ctx.draws(row);
       const topic = all(ctx.sql.exec(`SELECT topic FROM ${T.threads} WHERE id = ?`, row.thread))[0]?.topic ?? null;
-      return { thread: row.thread, chat: row.chat, message: row.id, at: row.sent, from: ctx.id(row.sender), topic, snippet: snippetOf(row.text, asked.words) };
+      return { thread: row.thread, chat: row.chat, note: ctx.uses(row.note_id), message: row.id, at: row.sent, from: ctx.id(row.sender), topic, snippet: snippetOf(row.text, asked.words) };
     }),
     next: more ? nextOf(last.at, "") : null,
   };

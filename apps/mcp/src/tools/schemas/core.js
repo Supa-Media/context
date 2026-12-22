@@ -212,10 +212,11 @@ export function coreToolDefinitions() {
             type: ["boolean", "string"],
             // "true" too: an app whose copy of this tool predates mail sends
             // the footer's `mail: true` as text.
-            enum: [true, "true", "new", "all"],
             description:
-              "Read the note's mail instead of its text. true: what is new for your mailbox (all of it without one); \"all\": every message.",
+              "Read the note's mail instead of its text. true: what is new for your mailbox (all of it without one); \"all\": every message; \"threads\": its open threads (closed: true for closed ones); a thread's id (\"t_8f2\"): that thread's messages.",
           },
+          closed: { type: "boolean", description: "Only with mail: \"threads\". true: the closed threads instead of the open ones." },
+          next: { type: "string", description: "Only with mail: \"threads\" or a thread's id: where to go on from, as the last answer said." },
           before: {
             type: "integer",
             minimum: 1,

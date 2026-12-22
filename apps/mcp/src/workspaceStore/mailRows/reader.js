@@ -54,6 +54,8 @@ export function mailReader(store, fields, judge) {
     const role = name.startsWith("role:") ? name.slice(5) : name;
     return seatOf(seats, role)?.id ?? role;
   };
+  /** The position notes whose titles were read for this answer: judged again by the gateway with the mail notes. */
+  const titled = new Set();
   const names = new Set([...(person === null ? bots : handles), ...held.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])])]);
   /** Every way a mail line writes this reader, for a lookup by index. */
   const forms = [...names].flatMap((name) => (name.startsWith("@") ? [name] : [name, `role:${name}`]));
@@ -67,31 +69,35 @@ export function mailReader(store, fields, judge) {
     const holding = seats.filter((each) => each.actor && each.actor === id);
     return holding.length === 1 ? holding[0] : null;
   };
-  /** `{id, name, seat, kind}` for an id: a position by its holder and title, never by an account id. */
+  /**
+   * `{id, name, seat, kind}` for an id: a position by its holder and title, never by an account id. `seat` is "" for a
+   * side that holds none and for a position nobody holds, which is named by its title.
+   */
   const describe = (id) => {
     const seat = seatFor(id);
     const title = seat !== null && text(seat.title) && judge.sees({ path: seat.path }) ? seat.title : null;
+    if (title !== null) titled.add(seat.path);
     const isSeat = seat !== null && (seat.id === id || seat.aliases?.includes(id));
     const human = id.startsWith("@") || (isSeat && seat.kind === "human");
     const holder = !isSeat ? id : human ? personOf(seat.actor) : text(seat.actor) ? seat.actor : null;
-    return { id, name: holder ?? title ?? id, seat: title, kind: human ? "person" : "bot" };
+    const vacant = isSeat && !text(seat.actor);
+    return { id, name: holder ?? title ?? id, seat: vacant ? "" : (title ?? ""), kind: human ? "person" : "bot" };
   };
-  return { person, actors, seats, mine, team, directs, forms, isMe, idOf, seatFor, describe };
+  /** The reader's own ids as an answer writes them: their names and each position they hold. */
+  const me = [...new Set([...(person === null ? bots : handles), ...mine])];
+  return { person, actors, seats, mine, team, directs, forms, me, titled, isMe, idOf, seatFor, describe };
 }
 
-/** The people an answer names, gathered as it is made: `{ id: { name, seat, kind } }`. */
+/** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */
 export function peopleOf(reader) {
-  const people = {};
+  const people = Object.create(null);
   return {
     people,
     /** The id for a name, remembered for the map; null for nobody or everybody. */
     id(name) {
       const id = reader.idOf(name);
       if (id === null || id === "everyone") return id;
-      if (!Object.hasOwn(people, id)) {
-        const { id: _id, ...rest } = reader.describe(id);
-        people[id] = rest;
-      }
+      if (!Object.hasOwn(people, id)) people[id] = reader.describe(id);
       return id;
     },
   };
