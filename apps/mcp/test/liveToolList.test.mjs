@@ -147,7 +147,9 @@ test("the full list stays compact", () => {
   // by Dev2).
   // Raised to 660 on 2026-12-22 for `withdraw` (SUPA-236: the requester withdraws a position review over MCP): the
   // addition stood at 650.
-  assert.ok(liveToolListSection(definitions).length - baseline <= 660);
+  // Raised to 690 the same day for request's `note` and `thread` (SUPA-236: what a review is about, shown in the review
+  // pane): the addition stood at 682.
+  assert.ok(liveToolListSection(definitions).length - baseline <= 690);
 });
 
 /* -------------------------------------------------------------------------- */

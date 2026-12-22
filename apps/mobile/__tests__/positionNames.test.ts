@@ -89,6 +89,7 @@ describe("the Owed tab", () => {
     source: "mail",
     path: "inbox/mail/direct/pos-1--pos-20.md",
     thread: "t",
+    topic: null,
     position: { id: "pos-20", title: "Product lead" },
     owedBy: "pipeline",
     handledBy: null,
