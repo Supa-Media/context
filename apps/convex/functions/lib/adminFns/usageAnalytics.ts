@@ -19,14 +19,15 @@
  */
 
 import { isCleanRoute, isUsageButton, isUsageAction, isUsageOutcome, USAGE_FUNNELS, ACTIVE_EVENT, BUTTON_EVENT, type UsageStepId } from "@context/shared";
+import { ACTION_LIST, at, count, COUNTED, DAY_MS, SESSION, SITE_LIST, USAGE_SITES, windowDays, type Row } from "./usageQueryParts";
+import { audienceQuery, audienceWindow, shapeAudience } from "./usageAudience";
 import type { UsageAnalytics, UsageButtonRow, UsagePageRow, UsageSite, UsageTime } from "./usageAnalyticsShape";
 
+export { USAGE_SITES, windowDays };
+
 export const POSTHOG_API_HOST = "https://us.posthog.com";
-/** The sites the tab draws a card for, in order. */
-export const USAGE_SITES = ["context.lc", "tex.lc"] as const;
 export const USAGE_TOP_ROWS = 10;
 
-const DAY_MS = 86_400_000;
 const TIMEOUT_MS = 15_000;
 const MAX_BODY_BYTES = 512_000;
 /** Seconds counted for every thirty-second stretch a session sent anything in. */
@@ -38,22 +39,7 @@ export interface PostHogEnv {
   POSTHOG_PROJECT_ID?: string;
 }
 
-/** The days the window covers, oldest first, ending today (UTC). */
-export function windowDays(days: number, now: number): string[] {
-  const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
-  return Array.from({ length: days }, (_, index) => new Date(today - (days - 1 - index) * DAY_MS).toISOString().slice(0, 10));
-}
-
-/** `toDateTime('2026-10-21 00:00:00')`: built from a number, never from a request. */
-function at(ms: number): string {
-  return `toDateTime('${new Date(ms).toISOString().slice(0, 19).replace("T", " ")}', 'UTC')`;
-}
-
-const SITE_LIST = USAGE_SITES.map((host) => `'${host}'`).join(", ");
 const PRODUCTION = `(properties.$host IN (${SITE_LIST}) OR (properties.app_env = 'production' AND properties.$lib != 'web'))`;
-const COUNTED = `event IN ('$screen', '${ACTIVE_EVENT}', '${BUTTON_EVENT}')`;
-const SESSION = "toString(properties.$session_id)";
-const ACTION_LIST = "'landing_cta_clicked', 'tex_messages_opened', 'tex_contact_downloaded', 'tex_console_opened'";
 const PRODUCT = `if(properties.$host = 'tex.lc' OR properties.app_product = 'tex', 'tex', 'context')`;
 
 const FUNNEL_STEPS: Record<UsageStepId, string> = {
@@ -76,7 +62,7 @@ type QueryName = "daily" | "sites" | "time" | "pages" | "buttons" | "funnels" | 
 export type UsageRows = Record<"daily" | "sites" | "time" | "pages" | "buttons", readonly Row[]> &
   Partial<Record<"funnels" | "outcomes", readonly Row[]>>;
 
-/** The seven questions, as HogQL. Exported so a test can read what is asked. */
+/** The page's first seven questions, as HogQL. Exported so a test can read what is asked. */
 export function usageQueries(days: number, now: number): Record<QueryName, string> {
   const [first] = windowDays(days, now);
   const start = Date.parse(`${first}T00:00:00Z`);
@@ -131,19 +117,12 @@ export function usageQueries(days: number, now: number): Record<QueryName, strin
   };
 }
 
-type Row = readonly unknown[];
-
-function count(value: unknown): number {
-  const n = typeof value === "string" ? Number(value) : value;
-  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
-}
-
 /** Turn PostHog's rows into the tab's figures. Everything unexpected is dropped. */
 export function shapeUsage(
   days: number,
   now: number,
   rows: UsageRows,
-): UsageAnalytics {
+): Extract<UsageAnalytics, { error: null }> {
   const dayList = windowDays(days, now);
   const sites: UsageSite[] = USAGE_SITES.map((host) => {
     const perDay = new Map<string, number>();
@@ -246,9 +225,16 @@ export async function usageAnalytics(
 
   const queries = usageQueries(days, now);
   const names = Object.keys(queries) as (keyof typeof queries)[];
-  const answers = await Promise.all(names.map((name) => ask(url, key, queries[name], fetchImpl)));
+  const window = audienceWindow(days, now);
+  const [answers, audience] = await Promise.all([
+    Promise.all(names.map((name) => ask(url, key, queries[name], fetchImpl))),
+    ask(url, key, audienceQuery(window), fetchImpl),
+  ]);
   const failed = answers.find((answer): answer is { error: string } => "error" in answer);
   if (failed !== undefined) return { connected: true, error: failed.error };
   const rows = Object.fromEntries(names.map((name, index) => [name, (answers[index] as { rows: Row[] }).rows]));
-  return shapeUsage(days, now, rows as Record<keyof typeof queries, Row[]>);
+  return {
+    ...shapeUsage(days, now, rows as Record<keyof typeof queries, Row[]>),
+    audience: "error" in audience ? null : shapeAudience(audience.rows, window),
+  };
 }
