@@ -164,7 +164,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface2,
     },
     seatItem: { paddingVertical: space.x2, paddingHorizontal: space.x3 },
-    seatHover: { backgroundColor: colors.chrome },
+    seatHover: { backgroundColor: colors.surface3 },
     seatSelected: { backgroundColor: colors.rowSelected, borderColor: colors.accent, borderWidth: 1 },
     title: { color: colors.muted },
   });
