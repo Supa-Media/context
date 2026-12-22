@@ -1,3 +1,4 @@
+import { BOT_EVENT } from "@context/shared";
 import type { CaptureResult, CapturedNetworkRequest, PostHog } from "posthog-js";
 import { redactTelemetryValue, telemetryRoute } from "./privacy";
 import type { AnalyticsClient } from "./types";
@@ -159,6 +160,7 @@ export function postHogWebOptions({
   replaySampleRate,
   pageOrigin,
   pagePath,
+  isBot = () => false,
 }: {
   apiKey: string;
   host: string;
@@ -166,6 +168,8 @@ export function postHogWebOptions({
   /** Where the app is served from; `location.origin` in the browser. */
   pageOrigin?: string;
   pagePath?: string;
+  /** Whether the SDK takes this browser for a bot. */
+  isBot?: () => boolean;
 }) {
   // Only the public homepage. The signed-in editor never gets DOM autocapture.
   const marketing = pagePath === "/";
@@ -187,12 +191,13 @@ export function postHogWebOptions({
     enable_recording_console_log: false,
     disable_session_recording: false,
     // A page opened by a crawler or an automated browser is sent as `$bot_pageview`, which only the Usage page's
-    // "Known bots" row reads. Everything else such a browser does is still dropped by the SDK, as before.
+    // "Known bots" row reads. The setting also stops the SDK dropping a bot's other events, so `before_send` does.
     __preview_capture_bot_pageviews: true,
     person_profiles: "identified_only" as const,
     get_current_url: sanitizedCurrentUrl,
     before_send: (event: CaptureResult | null): CaptureResult | null => {
       if (event === null) return null;
+      if (event.event !== BOT_EVENT && isBot()) return null;
       return {
         ...event,
         properties: cleanPostHogProperties(event.properties, apiKey, event.event) as typeof event.properties,
@@ -237,6 +242,11 @@ export function setWebCapturing(
   else client.opt_out_capturing();
 }
 
+/** Starts the SDK it is given, so a test can start the real one. */
+export function startPostHog(posthog: PostHog, options: Omit<Parameters<typeof postHogWebOptions>[0], "isBot">): PostHog {
+  return posthog.init(options.apiKey, postHogWebOptions({ ...options, isBot: () => posthog._is_bot() === true })) as PostHog;
+}
+
 export async function createAnalyticsClient({
   apiKey,
   host,
@@ -247,10 +257,7 @@ export async function createAnalyticsClient({
   replaySampleRate: number;
 }): Promise<AnalyticsClient> {
   const { default: posthog } = await import("posthog-js");
-  const client = posthog.init(
-    apiKey,
-    postHogWebOptions({ apiKey, host, replaySampleRate, pageOrigin: location.origin, pagePath: location.pathname }),
-  );
+  const client = startPostHog(posthog, { apiKey, host, replaySampleRate, pageOrigin: location.origin, pagePath: location.pathname });
 
   return {
     ready: async () => {},

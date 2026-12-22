@@ -54,8 +54,9 @@ export function audienceQuery({ from, until }: AudienceWindow): string {
     `argMinIf(coalesce(toString(properties.source), ''), timestamp, event = '${VISIT_EVENT}') AS source, ` +
     `multiIf(countIf(${STAFF_PAGE}) > 0 OR (countIf(coalesce(toString(properties.$user_id), '') != '') > 0 AND countIf(event = 'signin_code_submitted') = 0), 'signed_in', ` +
     `countIf(event IN (${PRESSED}, 'signin_code_submitted')) > 0 OR countIf(event = '${ACTIVE_EVENT}') >= ${TICKS_OF_A_PERSON}, 'people', 'unclear') AS kind ` +
-    `FROM events WHERE ${inWindow} AND event IN ('$screen', '${ACTIVE_EVENT}', '${VISIT_EVENT}', ${PRESSED}, 'signin_code_submitted') ` +
-    `GROUP BY host, session HAVING countIf(${COUNTED}) > 0)`;
+    `FROM events WHERE ${inWindow} AND event IN ('$screen', '${ACTIVE_EVENT}', '${VISIT_EVENT}', ${PRESSED}, 'signin_code_submitted', '${BOT_EVENT}') ` +
+    // For an hour on 2026-12-22 bots sent their other events too; their sessions are still not visits.
+    `GROUP BY host, session HAVING countIf(${COUNTED}) > 0 AND countIf(event = '${BOT_EVENT}') = 0)`;
   return [
     `SELECT 'who' AS part, site, kind AS key, count() AS visits, count(DISTINCT person) AS people FROM (${visits}) GROUP BY site, kind LIMIT 50`,
     `SELECT 'hour' AS part, site, concat(toString(toDayOfWeek(started)), ' ', toString(toHour(started))) AS key, count() AS visits, count(DISTINCT person) AS people ` +
