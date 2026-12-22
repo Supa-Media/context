@@ -39,3 +39,20 @@ signup events would falsely imply abandonment. New instrumentation gets a new
 version when a change would invalidate a funnel's denominator. Empty funnels
 say unmeasured, and recent visitors may still complete. The timestamp must be
 converted from PostHog's DateTime64 to DateTime for `windowFunnel`.
+
+## Visits are sorted into people, signed in, unclear and known bots (2026-12-22)
+
+Dev asked where visits come from, when people come, and how we know they are
+people. Bots cannot be ruled out, so the page says what it saw instead of
+claiming a clean count: somebody scrolled, tapped or typed (likely a person),
+nothing happened (unclear), or the SDK recognized a bot. Only likely people are
+in the graphs and sources. Somebody who signs in during a visit still counts as
+the visitor they arrived as, or sign-ups would vanish from the sources.
+
+The source is worked out in the browser and sent as one word from a fixed list
+(`VISIT_SOURCES`); a site the list does not name is `other`. Sending the
+referrer itself would tell PostHog which private page linked here. The server
+checks the word against the same list.
+
+`visitSource.test.ts`, `visitEvents.test.ts` and `usageAudience.test.ts` hold
+these.

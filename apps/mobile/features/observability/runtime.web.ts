@@ -186,6 +186,9 @@ export function postHogWebOptions({
     save_referrer: false,
     enable_recording_console_log: false,
     disable_session_recording: false,
+    // A page opened by a crawler or an automated browser is sent as `$bot_pageview`, which only the Usage page's
+    // "Known bots" row reads. Everything else such a browser does is still dropped by the SDK, as before.
+    __preview_capture_bot_pageviews: true,
     person_profiles: "identified_only" as const,
     get_current_url: sanitizedCurrentUrl,
     before_send: (event: CaptureResult | null): CaptureResult | null => {

@@ -327,6 +327,7 @@ export {
   type UsageButton,
 } from "./usageButtons";
 export * from "./usageJourneys";
+export * from "./visitSource";
 export {
   CLOUD_TRANSCRIPTION_CONSENT_VERSION,
   CLOUD_TRANSCRIPTION_DISCLOSURE,
