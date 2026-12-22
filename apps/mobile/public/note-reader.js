@@ -296,9 +296,9 @@
     if (ground && ground.nonce) style.nonce = ground.nonce;
     style.textContent =
       "#note-reader{position:fixed;inset:0;z-index:2147483000;overflow:auto;-webkit-overflow-scrolling:touch;" +
-      "background:#FFFDF9;color:#1A1714;font-family:Libron,ui-serif,Georgia,serif;font-size:16px;line-height:24px}" +
-      "html[data-appearance=dark] #note-reader{background:#100F0E;color:#EDE8E0}" +
-      "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) #note-reader{background:#100F0E;color:#EDE8E0}}" +
+      "background:#FBF8F1;color:#1A1714;font-family:Libron,ui-serif,Georgia,serif;font-size:16px;line-height:24px}" +
+      "html[data-appearance=dark] #note-reader{background:#1C1A17;color:#EDE8E0}" +
+      "@media (prefers-color-scheme:dark){html:not([data-appearance=light]) #note-reader{background:#1C1A17;color:#EDE8E0}}" +
       "#note-reader .nr-page{max-width:40em;margin:0 auto;padding:14px 16px 32px}" +
       "@media (max-width:879.98px) and (pointer:coarse){#note-reader .nr-page{padding:8px 24px 32px;line-height:1.5}#note-reader .nr-title{font-size:28px}}" +
       "#note-reader .nr-title{font-size:32px;line-height:1.2;letter-spacing:-0.015em;font-weight:600;margin:16px 0 12px}" +

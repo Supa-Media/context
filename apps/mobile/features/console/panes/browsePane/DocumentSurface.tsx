@@ -29,6 +29,7 @@ export function DocumentSurface({
   fill = false,
   onSwipeHome,
   topPage = "",
+  noteComing = false,
 }: {
   selected: ReturnType<typeof entryAt>;
   compact: boolean;
@@ -48,6 +49,8 @@ export function DocumentSurface({
   onSwipeHome?: () => void;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
   topPage?: string;
+  /** A note is on its way and has no row yet: the page wears the note's colour, so nothing changes when it lands. */
+  noteComing?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   /**
@@ -157,7 +160,7 @@ export function DocumentSurface({
               together on the content, the whole inset scrolled away with the
               listing and the folder's rows rode up under the clock.
             */
-              <ScreenViewport padding={padding} style={styles.statusBand}>
+              <ScreenViewport padding={padding} style={noteComing ? styles.noteRegion : styles.statusBand}>
                 <ScrollView
                   /*
                     One scroller per page. It was one for every page, so a
@@ -169,7 +172,7 @@ export function DocumentSurface({
                   contentOffset={startAt}
                   onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={64}
-                  style={styles.scroll}
+                  style={noteComing ? [styles.scroll, styles.noteRegion] : styles.scroll}
                   contentContainerStyle={{
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,

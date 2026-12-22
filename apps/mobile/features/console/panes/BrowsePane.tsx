@@ -11,6 +11,7 @@ import { useThemedStyles } from "../../design/theme";
 import { ExplorerDialogs } from "../files/Explorer";
 import { useReadMode } from "../files/readMode";
 import { useDeclaredView } from "../files/viewMode";
+import { opensAsDocument } from "../files/paths";
 import { entryAt } from "../files/tree";
 import { atName } from "../format";
 import { selectedContext } from "../types";
@@ -248,8 +249,8 @@ export function BrowsePane({
     if (pendingFolder === null) return;
     preloadFolderPage(folderLists, pendingFolder);
   }, [pendingFolder, folderLists]);
-  // The page already on screen, until the one being opened is ready to swap
-  // in. See `useShownEntry`.
+  // A note takes the region at once; a folder page waits until it is ready to
+  // swap in. See `useShownEntry`.
   const { entry: selected, holding } = useShownEntry({
     target,
     contextId: files.contextId,
@@ -431,10 +432,15 @@ export function BrowsePane({
     />
   );
 
+  // The loading state sits on the note's own colour, with a row or without one yet
+  // (Dev, 2026-12-21: "the background colors for loading and the note itself are different").
+  const noteComing = selected === null && !holding && opensAsDocument(files.opening ?? pendingNote ?? "");
+  const onNoteSheet = selected?.kind === "file" || noteComing;
+
   return (
     <NoteIntentContext.Provider value={files.prefetch}>
     <ShownNotesContext.Provider value={files.prefetchShown}>
-    <View style={selected?.kind === "file" ? [styles.region, styles.noteRegion] : styles.region}>
+    <View style={onNoteSheet ? [styles.region, styles.noteRegion] : styles.region}>
       {/*
         The breadcrumb is drawn for a selected *folder* too, not only a note —
         **and only on a pointer layout.**
@@ -552,6 +558,7 @@ export function BrowsePane({
         notices={notices}
         pathBar={pathBar}
         fill={mapPage || mailPage || drawingPage}
+        noteComing={noteComing}
         topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
         onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
