@@ -24,7 +24,8 @@
   var DEADLINE_MS = 8000;
   // Bars with no words to come wait this long for the app's own.
   var FRAME_WAIT_MS = 10000;
-  // A shown note never outstays the app: if the app has not taken over by then, it goes anyway.
+  // A shown note never outstays the app: once the app's bars are there and it has not taken over by then, it goes
+  // anyway. On a load so slow that they are not, it waits as long again rather than leaving a blank page.
   var SHOWN_MAX_MS = 20000;
   var JWT_KEY = "__convexAuthJWT";
   // `@convex-dev/auth` keeps the refresh token beside the JWT, and takes a browser lock of this same name around
@@ -269,9 +270,7 @@
     clearTimeout(deadline);
     window.__noteReader = { slug: address.slug, path: address.path, workspaceId: workspace.workspaceId, read: read, grant: grant, consoleInstanceId: instanceId };
     window.dispatchEvent(new Event("note-reader:ready"));
-    setTimeout(function () {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    }, SHOWN_MAX_MS);
+    setTimeout(function () { leave(SHOWN_MAX_MS); }, SHOWN_MAX_MS);
   }
 
   // The reason is dropped: an error here can carry an address or a token.

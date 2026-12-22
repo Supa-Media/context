@@ -46,6 +46,8 @@ async function runReader(options: {
   looksBeforeApp?: number;
   /** The app sends the person to another page after the first look. */
   appLeaves?: boolean;
+  /** Wait for the overlay to go, with the reader's long waits cut short, not only for the note to show. */
+  untilGone?: boolean;
 }) {
   const storage = new Map(Object.entries(options.stored));
   const calls: Call[] = [];
@@ -115,7 +117,7 @@ async function runReader(options: {
   const window: Record<string, unknown> = {
     location,
     dispatchEvent: (event: FakeEvent) => {
-      if (event.type === "note-reader:ready") resolveDone();
+      if (event.type === "note-reader:ready" && !options.untilGone) resolveDone();
       return true;
     },
     __noteReaderText: {},
@@ -132,7 +134,7 @@ async function runReader(options: {
   new Function(
     "module", "window", "document", "localStorage", "navigator", "fetch", "setTimeout", "clearTimeout", "Event", "AbortController", "URL", "atob",
     SOURCE,
-  )(undefined, window, document, localStorage, navigator, fetch, (fn: () => void, ms: number) => (ms > 7000 ? 0 : setTimeout(fn, ms)), () => {}, FakeEvent, AbortController, URL, atob);
+  )(undefined, window, document, localStorage, navigator, fetch, (fn: () => void, ms: number) => (ms === 20000 && options.untilGone ? setTimeout(fn, 0) : ms > 7000 ? 0 : setTimeout(fn, ms)), () => {}, FakeEvent, AbortController, URL, atob);
   await finished;
   return { storage, calls, drawn, writesBeforeRelease, handed: window.__noteReader as { consoleInstanceId?: string } | undefined, outcome: window.__noteReaderOutcome as { outcome: string; renewed: boolean } };
 }
@@ -218,6 +220,12 @@ describe("the reader beside the app", () => {
     const run = await runReader({ stored, looksBeforeApp: 2 });
     expect(run.outcome.outcome).toBe("failed");
     expect(run.drawn).toEqual(["bars", "look", "look", "look", "gone"]);
+  });
+
+  it("a shown note on a very slow load stays until the app's bars are there", async () => {
+    const run = await runReader({ stored, answers: true, looksBeforeApp: 2, untilGone: true });
+    expect(run.outcome.outcome).toBe("shown");
+    expect(run.drawn).toEqual(["bars", "role", "note", "look", "look", "look", "gone"]);
   });
 
   it("the app going to another page ends the wait", async () => {
