@@ -126,6 +126,30 @@ describe("the bars", () => {
     expect(draw({ readOnly: true }).el.dataset.role).toBe("member");
   });
 
+  test("a control waits for a role that has it, and is never shown to somebody it is refused to", () => {
+    for (const on of [PHONE, DESK]) {
+      const { el } = draw({}, { on });
+      const shown = (role: string | null) => {
+        if (role === null) el.removeAttribute("data-role");
+        else page.setRole(el, role);
+        const seen = (selector: string) => [...el.querySelectorAll(selector)].map((each) => {
+          for (let at: Element | null = each; at !== null && at !== el; at = at.parentElement) {
+            if (getComputedStyle(at).visibility === "hidden") return false;
+          }
+          return true;
+        });
+        return { own: seen(".nr-own"), edit: seen(".nr-edit"), known: seen(".nr-known") };
+      };
+      const all = shown("owner");
+      const counts = Object.fromEntries(Object.entries(all).map(([key, each]) => [key, each.length]));
+      expect(counts).toEqual(on === PHONE ? { own: 1, edit: 3, known: 0 } : { own: 1, edit: 3, known: 1 });
+      expect(Object.values(all).flat().every(Boolean)).toBe(true);
+      expect(Object.values(shown(null)).flat().some(Boolean)).toBe(false);
+      expect(shown("editor")).toEqual({ ...all, own: [false] });
+      expect(shown("member")).toEqual({ ...all, own: [false], edit: [false, false, false] });
+    }
+  });
+
   test("a name in the address cannot add markup", () => {
     const { el } = draw({ path: 'projects/<img src=x onerror="alert(1)">/<b>x.md' }, { on: DESK });
     expect(el.querySelector("img, .nr-main b b")).toBeNull();
