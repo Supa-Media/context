@@ -44,6 +44,7 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_messages_note ON ws_mail_messages (note_id, seq)",
   "CREATE INDEX IF NOT EXISTS ws_mail_messages_sender ON ws_mail_messages (sender, seq)",
   "CREATE INDEX IF NOT EXISTS ws_mail_messages_archived ON ws_mail_messages (archived) WHERE archived IS NOT NULL",
+  "CREATE INDEX IF NOT EXISTS ws_mail_messages_recipient ON ws_mail_messages (recipient, seq)",
   // One row per thread. `archived` is the id of the archive note its messages moved to, or null while it is live
   // (the same on a message); `note_id` stays the live note's, and a reader must be allowed to see both.
   `CREATE TABLE IF NOT EXISTS ws_mail_threads (
@@ -56,6 +57,8 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_note ON ws_mail_threads (note_id, state, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waiting ON ws_mail_threads (waiting_on, note_id, since) WHERE state = 'waiting'",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
+  // Which archive copies a note's threads moved to, so those a reader may not see are never in their counts.
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_copies ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
   // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (

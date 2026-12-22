@@ -43,7 +43,7 @@ test("on: the tables are made once, and the parts are joined", () => {
   assert.equal(side.current("x"), null);
   assert.equal(isMailRowOp("ws.mailrows.ask"), true);
   assert.equal(isMailRowOp("ws.mail.threads"), false);
-  // Until the reads land, the caller falls back.
+  // With nobody to judge for, the caller falls back.
   assert.deepEqual(serveMailRows({ mailRows: side }, MAIL_ROW_OPS.ASK, { ask: "chats" }, null), { served: false });
   assert.deepEqual(askCounts({}, null), { you: 0, directs: 0, team: 0 });
 });
