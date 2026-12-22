@@ -27,6 +27,8 @@ single-use, and attempts are rate-limited.
   it once added nothing the code does not already hold: a link signs nobody in. A later opening asks for the code
   already texted, and texts another only when none is live (used, expired, or out of tries), because a new code ends
   the one before it. Two openings at once text one code. The same hourly limits hold however often it is opened.
+  The page also tries the opening again, for about eight seconds, when its connection drops under it: it used to take
+  that for a dead link, so a first tap could land on the email sign-in (`apps/mobile/__tests__/signInLink.test.ts`).
 - **Where `TEX_AGENT_ORIGIN` comes from.** Production and staging read Tex's Worker's workers.dev host from
   Cloudflare at deploy time (`deploy-convex.yml`, `deploy-staging.yml`); a preview uses its own Tex Worker
   (`packages/sandbox/src/convex-env.mjs`), where a code for a simulator number lands in its simulator thread.

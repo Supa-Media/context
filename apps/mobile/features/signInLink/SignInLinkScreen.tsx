@@ -11,7 +11,7 @@ import { PhoneSignInForm } from "../auth/PhoneSignInForm";
 import { usePhoneSignIn } from "../auth/usePhoneSignIn";
 import { landAfterSignIn } from "../auth/landing";
 import { rememberFromTex } from "../auth/gmailFirst/fromTex";
-import { afterSignIn, codeSentTo, toOrdinarySignIn, type OpenAnswer } from "./signInLink";
+import { afterSignIn, codeSentTo, openLink, toOrdinarySignIn, type OpenAnswer } from "./signInLink";
 
 /**
  * `/signin/<token>`: the link Tex texts once the notes of somebody set up by
@@ -28,7 +28,7 @@ import { afterSignIn, codeSentTo, toOrdinarySignIn, type OpenAnswer } from "./si
  * Opening happens here, in the page, never on the request for it, so a link
  * preview that fetches the address without running the page spends nothing.
  * It opens as often as it is tapped for a day, asking for the code already
- * texted while that one is live. An expired link, or one no code could be texted for, falls back to the
+ * texted while that one is live, and tries again when its connection drops. An expired link, or one no code could be texted for, falls back to the
  * ordinary sign-in on the way to the same place.
  */
 export function SignInLinkScreen() {
@@ -45,13 +45,7 @@ export function SignInLinkScreen() {
     // Every one of these links leads to connecting a Gmail, which then goes back to Messages.
     rememberFromTex();
     void (async () => {
-      let opened: OpenAnswer = { status: "spent" };
-      try {
-        opened = token === null ? opened : ((await open({ token })) as OpenAnswer);
-      } catch {
-        // Unreachable: the ordinary sign-in still works.
-      }
-      setAnswer(opened);
+      setAnswer(token === null ? { status: "spent" } : await openLink(async () => (await open({ token })) as OpenAnswer));
     })();
   }, [open, token]);
 
