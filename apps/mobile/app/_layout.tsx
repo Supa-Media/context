@@ -6,7 +6,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SupaConvexProvider } from "@supa-media/core/providers";
 import { ErrorBoundary } from "../features/app/ErrorBoundary";
 import { Observability } from "../features/observability/Observability";
-import { resetObservabilityUser } from "../features/observability/client";
+import { noteNobodySignedIn } from "../features/observability/client";
 import { RootShellTitleBand } from "../features/app/ShellTitleBandView";
 import { holdSplash, releaseSplash } from "../features/app/splash";
 import { shouldHandleCodeHere } from "../features/auth/handleCode";
@@ -159,7 +159,7 @@ function AppGround() {
   // cleanup. Clear vendor identity as soon as Convex resolves that state, so a
   // later account on the same device cannot inherit the previous user's ID.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) resetObservabilityUser();
+    if (!isLoading && !isAuthenticated) noteNobodySignedIn();
   }, [isAuthenticated, isLoading]);
 
   return (
