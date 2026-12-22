@@ -133,14 +133,16 @@ export const renderCard = internalAction({
         height: CARD_HEIGHT,
         fonts: [
           {
-            // The face `cardArt.ts` names in `fontFamily`, and the only one
-            // registered: a name that disagrees with the tree is a card drawn
+            // The face `cardArt.ts` names in `fontFamily`, for everything but a
+            // folder's name: a face that disagrees with the tree is a card drawn
             // in satori's own fallback, silently.
             name: "Instrument Sans",
             data: cardFont() as unknown as ArrayBuffer,
             weight: 600,
             style: "normal",
           },
+          // A folder's name (`lib/folderCardArt.ts`).
+          { name: "Libron", data: libronFont() as unknown as ArrayBuffer, weight: 400, style: "normal" },
         ],
         /**
        * THE LINE. Without it satori goes to the network on a glyph miss —
