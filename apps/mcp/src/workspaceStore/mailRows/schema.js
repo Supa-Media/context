@@ -12,11 +12,11 @@
  *
  * `state` is stored as if no time passes. `closes_at` is when a quiet thread closes by itself (`mailThreads.cjs`
  * `AUTO_CLOSE_MS`), so a reader treats `closes_at <= now` as closed (closed by nobody, since `closes_at`), a waiting
- * row included. `ws_mail_notes.etag` is the note version a note's rows were made from: where it is not the note's,
+ * row included. A thread in an archive copy is always closed. `ws_mail_notes.etag` is the note version a note's rows were made from: where it is not the note's,
  * the rows are behind.
  */
 
-export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", words: "ws_mail_words" });
+export const MAIL_ROW_TABLES = Object.freeze({ messages: "ws_mail_messages", threads: "ws_mail_threads", notes: "ws_mail_notes", sides: "ws_mail_sides", seen: "ws_mail_seen", words: "ws_mail_words", sources: "ws_mail_sources", fill: "ws_mail_fill" });
 
 /** The `thread` of the seen row that means "everything up to here is read". */
 export const SEEN_ALL = "";
@@ -43,6 +43,7 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_messages_thread ON ws_mail_messages (thread, seq)",
   "CREATE INDEX IF NOT EXISTS ws_mail_messages_note ON ws_mail_messages (note_id, seq)",
   "CREATE INDEX IF NOT EXISTS ws_mail_messages_sender ON ws_mail_messages (sender, seq)",
+  "CREATE INDEX IF NOT EXISTS ws_mail_messages_archived ON ws_mail_messages (archived) WHERE archived IS NOT NULL",
   // One row per thread. `archived` is the id of the archive note its messages moved to, or null while it is live
   // (the same on a message); `note_id` stays the live note's, and a reader must be allowed to see both.
   `CREATE TABLE IF NOT EXISTS ws_mail_threads (
@@ -54,16 +55,17 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_chat ON ws_mail_threads (chat, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_note ON ws_mail_threads (note_id, state, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waiting ON ws_mail_threads (waiting_on, note_id, since) WHERE state = 'waiting'",
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
-  // `threads` is the note's total and `open` those not closed; `joined` is its names as JSON.
+  // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (
      note_id TEXT PRIMARY KEY, chat TEXT NOT NULL, last_at INTEGER NOT NULL, threads INTEGER NOT NULL DEFAULT 0,
      open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_last ON ws_mail_notes (last_at DESC, note_id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_chat ON ws_mail_notes (chat)",
-  // One row per side of a note's mail (a name or `pos-N`, as the mail lines write it): Inbox is the chats where a
-  // side is the reader or a seat they hold.
+  // One row per side of a note's mail (a name, `@handle` or `pos-N`; `shapes.js` `sidesOf`): Inbox is the chats where
+  // a side is the reader or a seat they hold. `last_at` is the note's.
   `CREATE TABLE IF NOT EXISTS ws_mail_sides (
      side TEXT NOT NULL, last_at INTEGER NOT NULL, note_id TEXT NOT NULL, PRIMARY KEY (side, last_at, note_id)
    ) WITHOUT ROWID`,
@@ -75,6 +77,16 @@ const STATEMENTS = [
    ) WITHOUT ROWID`,
   // The words of every message and its thread's topic, for search; its rowid is the message's `seq`.
   "CREATE VIRTUAL TABLE IF NOT EXISTS ws_mail_words USING fts5(topic, text, tokenize='unicode61 remove_diacritics 2')",
+  // The writer's own (`writer.js`), read by nothing else: what each stored note's rows were made from. An archive copy
+  // is a note of its own here: `home` is the live note its lines belong to (else its own id), and `rank` orders copies,
+  // newest highest, 0 for a live note.
+  `CREATE TABLE IF NOT EXISTS ws_mail_sources (
+     note_id TEXT PRIMARY KEY, path TEXT, etag TEXT NOT NULL, home TEXT NOT NULL, chat TEXT NOT NULL, rank INTEGER NOT NULL,
+     body_length INTEGER NOT NULL, body_hash INTEGER NOT NULL, lines INTEGER NOT NULL
+   ) WITHOUT ROWID`,
+  "CREATE INDEX IF NOT EXISTS ws_mail_sources_home ON ws_mail_sources (home)",
+  // How far the fill is, and the notes whose rows failed.
+  "CREATE TABLE IF NOT EXISTS ws_mail_fill (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
 ];
 
 const made = new WeakSet();
@@ -84,4 +96,21 @@ export function ensureMailRows(sql) {
   if (made.has(sql)) return;
   for (const statement of STATEMENTS) sql.exec(statement);
   made.add(sql);
+}
+
+/**
+ * With the switch off, everything the rows hold goes: no save or delete would reach them, and a note erased while they
+ * are off must not leave its words here. All of it is made again from the notes. What people have seen is not, so it
+ * stays. Never throws: this runs as the object starts.
+ */
+export function dropMailRows(sql) {
+  made.delete(sql);
+  for (const [name, table] of Object.entries(MAIL_ROW_TABLES)) {
+    if (name === "seen") continue;
+    try {
+      sql.exec(`DROP TABLE IF EXISTS ${table}`);
+    } catch (error) {
+      console.log(JSON.stringify({ event: "mail_rows_drop_failed", table, reason: String(error?.name ?? "Error") }));
+    }
+  }
 }
