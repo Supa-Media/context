@@ -15,6 +15,7 @@ import type { Clipboard } from "../clipboard";
 import { editorReducer, emptyEditor } from "../editor";
 import { type AutosaveController, createAutosaveController } from "../autosave";
 import type { NoteRename } from "../browser/supportingTypes";
+import { applyRemove } from "../optimistic";
 import { useOnlineMoves } from "./useOnlineMoves";
 import { createSaveLedger, type SaveLedger } from "./saveLedger";
 import type { UnsentCreates } from "./unsentNotes";
@@ -58,6 +59,17 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
       return next;
     });
   }, [nextListingStamp]);
+  /**
+   * A row taken off the tree the moment it is archived or trashed, before the
+   * bucket answers. `landed` when it has, `refused` to draw the row again.
+   */
+  const drawRemoval = useCallback((path: string): { landed: () => void; refused: () => void } => {
+    const removal = onlineMoves.beginOnlineRemoval(path);
+    return {
+      landed: () => { if (removal.commit()) drawLocally((current) => applyRemove(current, path)); },
+      refused: () => { removal.reject(); },
+    };
+  }, [drawLocally, onlineMoves.beginOnlineRemoval]);
   /**
    * Every note path the search index's docmap knows about for this context,
    * or `null` while there is nothing to answer from — no index yet, offline,
@@ -265,7 +277,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   );
 
   return {
-    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, indexedPaths, setIndexedPaths, expanded,
+    ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, expanded,
     setExpanded, selectedPath, setSelectedPath, navigations, setNavigations, renamed, noteRenamed,
     opening, setOpening,
     settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, notFound, setNotFound, toasts,

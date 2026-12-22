@@ -271,3 +271,21 @@ export function undoNoteCreate(listings: Listings, path: string): MutableListing
   }
   return next;
 }
+
+/**
+ * A row archived or trashed, taken off the tree with everything beneath it.
+ *
+ * It has no inverse: a removal that is refused is undone by no longer drawing
+ * it (`beginOnlineRemoval`), so the row comes back as the bucket last listed
+ * it, not as this console remembers it.
+ */
+export function applyRemove(listings: Listings, path: string): MutableListings {
+  const next: MutableListings = { ...listings };
+  const parentKey = parentOf(path);
+  const parent = next[parentKey];
+  if (parent !== undefined && parent.entries.some((one) => one.path === path)) {
+    next[parentKey] = { ...parent, entries: parent.entries.filter((one) => one.path !== path) };
+  }
+  for (const key of subtreeOf(listings, path)) delete next[key];
+  return next;
+}

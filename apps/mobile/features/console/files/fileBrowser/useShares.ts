@@ -241,23 +241,13 @@ export function useShares(deps: SharesDeps) {
       */
       if (text === null) return { ok: false, message: null };
 
-      const message = ok
-        ? "Link copied."
-        : /*
-            Not "copy failed". The clipboard is the only part that did not
-            work, and the person still wants the link, so printing it is the
-            one useful thing left.
-          */
-          `Couldn't reach the clipboard. The link is ${text}`;
-
       /*
-        **Only a success is raised here.** The pane's notice sits *behind* the
-        share dialog, and the dialog stays open when a copy fails — so putting
-        the failure here made it unreadable, and on a platform where every copy
-        failed the button appeared to do nothing at all. The caller shows that
-        one where the press happened; see `copyShareLink` in `browser.ts`.
+        A copy that worked says nothing (Sayo, 2026-12-15): the line stayed
+        above the note until it was dismissed. Not "copy failed" either: the
+        clipboard is the only part that did not work, and the person still
+        wants the link, so it is printed where the press happened.
       */
-      if (ok) setNotice(message);
+      const message = ok ? null : `Couldn't reach the clipboard. The link is ${text}`;
       return { ok, message };
     },
     [cleanUrls, createLinkShareAction, createTeamShareMutation, linkPaths, listings, mayShare, slug, workspaceId],
