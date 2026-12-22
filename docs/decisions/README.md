@@ -350,6 +350,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Position conversations, and an ask answered by its reference](./note-mail-positions.md) (2026-12-16)
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
+- [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
 
 ## [Bucket-backed websites](./websites.md)
 

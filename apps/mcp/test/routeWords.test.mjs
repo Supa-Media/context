@@ -126,6 +126,6 @@ test("every route constant the front door dispatches on is in ROUTE_SETS", () =>
   // `http/route.js` must name a set here (or one built from it).
   const route = readFileSync(new URL("../src/http/route.js", import.meta.url), "utf8");
   const named = new Set([...route.matchAll(/path === ([A-Z][A-Z0-9_]+)|([A-Z][A-Z0-9_]+)\.has\(path\)/g)].map((m) => m[1] ?? m[2]));
-  const covered = new Set([...Object.keys(ROUTE_SETS), "TREE_SOCKET_PATH", "ACCESS_SOCKET_PATH", "LIVE_TICKET_PATH"]);
+  const covered = new Set([...Object.keys(ROUTE_SETS), "TREE_SOCKET_PATH", "ACCESS_SOCKET_PATH", "MAIL_SOCKET_PATH", "LIVE_TICKET_PATH"]);
   assert.deepEqual([...named].filter((n) => !covered.has(n)), [], "route constants with no route set here");
 });

@@ -48,11 +48,13 @@ import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
 import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../mail/botPairs.js";
 import { adoptMail } from "./mailAdopt.js";
+import { MAIL_ROW_OPS, isMailRowOp, serveMailRows } from "./mailRows/index.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
 export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", UNBIND: "ws.mail.unbind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", URGENT: "ws.mail.urgent", PERSON: "ws.mail.person", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting", KEY: "ws.mail.key", ADOPT: "ws.mail.adopt" });
-const OPS = new Set(Object.values(MAIL_OPS));
+// Agent Mail's reads and marks from its rows are mail ops too, judged as a read is (`mailRows/index.js`, SUPA-292).
+const OPS = new Set([...Object.values(MAIL_OPS), ...Object.values(MAIL_ROW_OPS)]);
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
 export const MAX_WAIT_MS = 120_000;
@@ -154,6 +156,7 @@ function answersIn(textNow, { from, to, since }) {
  */
 export async function serveMail(store, op, fields, judge, { now = Date.now, wait = sleep } = {}) {
   if (store.rows.home() !== HOMES.OBJECT || !store.sql) return { served: false };
+  if (isMailRowOp(op)) return await serveMailRows(store, op, fields, judge);
   if (op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND) {
     const bots = (store.mailBots ??= mailBots(store.sql));
     // Each with the one area it holds, if it holds one: its mail with another seat is kept under that seat's name.

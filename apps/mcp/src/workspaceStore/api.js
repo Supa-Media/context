@@ -286,6 +286,15 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // One routine sent to its bot now, at that same clearance.
     botsRunNow: async ({ path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.run_now", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // Agent Mail from its rows (`workspaceStore/mailRows/`, SUPA-292): the five reads, and what a person last saw.
+    // `{served: false}` where the rows are off, and the caller does what it did before.
+    mailRows: {
+      ask: async (fields) => await ask("ws.mailrows.ask", fields),
+      seen: async (fields) => await ask("ws.mailrows.seen", fields),
+      // For an owner: how far the rows' fill is, and the rows compared with the notes.
+      status: async (fields) => await ask("ws.mailrows.status", fields),
+      check: async (fields) => await ask("ws.mailrows.check", fields),
+    },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {
       since: async (fields) => await ask("ws.mail.since", fields),
