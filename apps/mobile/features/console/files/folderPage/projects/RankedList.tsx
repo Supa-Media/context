@@ -522,7 +522,7 @@ function RankedRow({
       </View>
     ) : undefined;
   return (
-    <View ref={card as never} style={[styles.rowLine, open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
+    <View ref={card as never} style={[open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
       <View ref={rowDrop as never}>
         <FolderRow
           row={row}
@@ -555,7 +555,6 @@ const makeStyles = (colors: Colors) =>
     group: { marginBottom: space.x4 },
     /** An empty priority: its head alone, closer to the next. */
     groupQuiet: { marginBottom: space.x2 },
-    rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     // Under the name: the priority's 28 and the row's gaps before it (the words carry no side padding).
     healthLine: { paddingLeft: 60, marginTop: -space.x2, paddingBottom: space.x2 },
     rowOpen: { backgroundColor: colors.surface3 },

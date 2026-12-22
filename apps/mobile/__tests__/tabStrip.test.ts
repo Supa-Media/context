@@ -224,7 +224,7 @@ describe("the tab strip draws what tabs.ts says", () => {
       Distinguished two ways, and both matter: the surface is what a person
       sees, `aria-selected` is what everybody else gets.
 
-      **The surface is `pageSurface`, and that is the assertion rather than an
+      **The surface is `noteSheet`, and that is the assertion rather than an
       incidental colour.** This read `surface` under an accent top border —
       a VS Code strip, where every tab is a cell in a table and the active one
       is picked out by a rule above it. The design draws what a browser draws:
@@ -235,8 +235,8 @@ describe("the tab strip draws what tabs.ts says", () => {
     */
     const active = strip.need(`tab-${PLAN}`);
     const idle = strip.need(`tab-${NOTES}`);
-    expect(colorOf(active, "background-color")).toBe(channels(darkColors.pageSurface));
-    expect(colorOf(idle, "background-color")).not.toBe(channels(darkColors.pageSurface));
+    expect(colorOf(active, "background-color")).toBe(channels(darkColors.noteSheet));
+    expect(colorOf(idle, "background-color")).not.toBe(channels(darkColors.noteSheet));
     // Transparent: react-native-web spells it `rgba(0, 0, 0, 0)`, so the
     // channels are black and what says "nothing" is the alpha.
     expect(window.getComputedStyle(idle).backgroundColor).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/);

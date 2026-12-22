@@ -164,7 +164,7 @@ export function DocumentSurface({
               together on the content, the whole inset scrolled away with the
               listing and the folder's rows rode up under the clock.
             */
-              <ScreenViewport padding={padding} style={noteComing !== null ? styles.noteRegion : styles.statusBand}>
+              <ScreenViewport padding={padding} style={styles.statusBand}>
                 <ScrollView
                   /*
                     One scroller per page. It was one for every page, so a
@@ -176,7 +176,7 @@ export function DocumentSurface({
                   contentOffset={startAt}
                   onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={64}
-                  style={noteComing !== null ? [styles.scroll, styles.noteRegion] : styles.scroll}
+                  style={styles.scroll}
                   contentContainerStyle={{
                     paddingTop: padding.content.top,
                     paddingBottom: padding.content.bottom,

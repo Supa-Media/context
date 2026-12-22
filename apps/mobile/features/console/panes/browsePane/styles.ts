@@ -6,9 +6,11 @@ import type { Colors } from "../../../design/theme";
 /** Shared by every part of the Browse pane, so they all draw from one sheet of styles. */
 export const makeStyles = (colors: Colors) => StyleSheet.create({
   /** The editor region: chrome on its top edge, the document filling the rest. */
-  region: { flex: 1, minHeight: 0 },
-  /** A note's sheet: the region paints it when a note is the selection or on its way (`BrowsePane`). */
-  noteRegion: { backgroundColor: colors.noteSheet },
+  /**
+   * One colour for every page here, a note, a folder or neither, so going from one to the other never changes the
+   * ground (Dev, 2026-12-22: "lets make them the same"). The map and mail pages paint their own over it.
+   */
+  region: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
   /**
    * The breadcrumb takes the room it needs; Share sits at the end of the line.
    *
@@ -84,11 +86,9 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   /**
    * The listing's scroller, and its ground.
    *
-   * `chromeSurface`, because this branch is the phone's **folder** screen and a
-   * listing is not a document — it is the furniture you pick a document from.
-   * `Phone-Browse.dc.html` grounds it a step down from the cards on it, which
-   * is the whole reason those cards read as cards; `Phone-Note.dc.html` leaves
-   * the note on the page surface, because a note IS the page.
+   * `noteSheet`, the note's own colour, so a folder and the note opened from it
+   * are one page (Dev, 2026-12-22). It was `chromeSurface` while the rows sat
+   * on a card; they have been flat since Dec 9 (ui-guide 4).
    *
    * On the scroller rather than on `FolderView`'s own container, which was
    * where it went first: that view sits inside this scroller's content, which
@@ -97,13 +97,13 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * below it. Measured in a browser — nothing in the suite can see a band that
    * ends early.
    */
-  scroll: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
+  scroll: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
   /**
    * The phone's status-bar band above that scroller, in the scroller's own
    * colour. Unpainted, it showed the frame's ground: a white forehead over a
    * cream page on every iPhone (owner, 2026-10-15).
    */
-  statusBand: { backgroundColor: colors.chromeSurface },
+  statusBand: { backgroundColor: colors.noteSheet },
   /**
    * No padding, and no `flex: 1`.
    *

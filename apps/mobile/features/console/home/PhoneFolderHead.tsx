@@ -191,7 +191,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       alignItems: "center",
       justifyContent: "center",
       borderWidth: 2,
-      borderColor: colors.pageSurface,
+      borderColor: colors.noteSheet,
     },
     faceOverlap: { marginLeft: -6 },
     tags: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },

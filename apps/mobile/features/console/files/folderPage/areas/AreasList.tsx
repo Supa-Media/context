@@ -134,9 +134,9 @@ export function AreasList({
         </Text>
       ) : null}
       {compact ? (
-        tree.areas.map((sub, at) => <PhoneBranch key={sub.seat.folder} node={sub} depth={1} first={at === 0} shared={shared} />)
+        tree.areas.map((sub) => <PhoneBranch key={sub.seat.folder} node={sub} depth={1} shared={shared} />)
       ) : (
-        <AreaBranch node={tree} depth={0} rootTitle={rootTitle} firstTop shared={shared} />
+        <AreaBranch node={tree} depth={0} rootTitle={rootTitle} shared={shared} />
       )}
     </View>
   );
@@ -145,12 +145,12 @@ export function AreasList({
 /* ------------------------------ pointer: rows ------------------------------ */
 
 /** An area row, then its sub-areas unless folded. Depth 0 is the open folder. */
-function AreaBranch({ node, depth, rootTitle, firstTop, shared }: { node: AreaNode; depth: number; rootTitle?: string; firstTop: boolean; shared: Shared }) {
+function AreaBranch({ node, depth, rootTitle, shared }: { node: AreaNode; depth: number; rootTitle?: string; shared: Shared }) {
   const open = shared.isOpen(node.seat.folder);
   return (
     <>
-      <AreaRow node={node} depth={depth} title={rootTitle} open={open} divided={depth === 1 && !firstTop} shared={shared} />
-      {open ? node.areas.map((sub, at) => <AreaBranch key={sub.seat.folder} node={sub} depth={depth + 1} firstTop={at === 0} shared={shared} />) : null}
+      <AreaRow node={node} depth={depth} title={rootTitle} open={open} shared={shared} />
+      {open ? node.areas.map((sub) => <AreaBranch key={sub.seat.folder} node={sub} depth={depth + 1} shared={shared} />) : null}
     </>
   );
 }
@@ -160,14 +160,12 @@ function AreaRow({
   depth,
   title,
   open,
-  divided,
   shared,
 }: {
   node: AreaNode;
   depth: number;
   title?: string;
   open: boolean;
-  divided: boolean;
   shared: Shared;
 }) {
   const colors = useColors();
@@ -194,7 +192,6 @@ function AreaRow({
         style={({ hovered }: HoverState) => [
           styles.areaRow,
           { paddingLeft: depth * INDENT + 4 },
-          divided && styles.divided,
           hovered && styles.hover,
           shared.selected === seat.folder && styles.selected,
         ]}
@@ -258,7 +255,7 @@ function PhoneHead({ seat, title, shared }: { seat: Seat; title: string; shared:
   );
 }
 
-function PhoneBranch({ node, depth, first, shared }: { node: AreaNode; depth: number; first: boolean; shared: Shared }) {
+function PhoneBranch({ node, depth, shared }: { node: AreaNode; depth: number; shared: Shared }) {
   const styles = useThemedStyles(makeStyles);
   const { seat } = node;
   const open = shared.isOpen(seat.folder);
@@ -275,7 +272,7 @@ function PhoneBranch({ node, depth, first, shared }: { node: AreaNode; depth: nu
         accessibilityLabel={`${folderLabel(seat.name)}, area`}
         testID={`area-row-${seat.folder}`}
         {...depthProps(depth)}
-        style={[styles.block, { paddingLeft: (depth - 1) * INDENT_PHONE }, depth === 1 && !first && styles.divided]}
+        style={[styles.block, { paddingLeft: (depth - 1) * INDENT_PHONE }]}
       >
         <View style={styles.blockName}>
           <Chevron node={node} open={open} size={28} shared={shared} phone />
@@ -293,7 +290,7 @@ function PhoneBranch({ node, depth, first, shared }: { node: AreaNode; depth: nu
           </View>
         )}
       </Pressable>
-      {open ? node.areas.map((sub) => <PhoneBranch key={sub.seat.folder} node={sub} depth={depth + 1} first={false} shared={shared} />) : null}
+      {open ? node.areas.map((sub) => <PhoneBranch key={sub.seat.folder} node={sub} depth={depth + 1} shared={shared} />) : null}
     </>
   );
 }
@@ -361,7 +358,6 @@ const makeStyles = (colors: Colors) =>
       paddingRight: 12,
       borderRadius: radii.sm,
     },
-    divided: { borderTopWidth: 1, borderTopColor: colors.line, borderRadius: 0 },
     nameCell: { flexDirection: "row", alignItems: "center", gap: 8, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     lines: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     chevron: { alignItems: "center", justifyContent: "center", borderRadius: radii.sm, flexShrink: 0 },

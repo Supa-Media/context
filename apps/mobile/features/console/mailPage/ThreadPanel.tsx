@@ -129,7 +129,7 @@ export function ThreadPanel({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    panel: { minHeight: 0, backgroundColor: colors.pageSurface },
+    panel: { minHeight: 0, backgroundColor: colors.noteSheet },
     panelWide: {
       width: THREAD_PANEL,
       flexShrink: 0,
