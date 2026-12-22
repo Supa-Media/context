@@ -684,3 +684,5 @@ test/obligationLogNewProject.test.mjs
 test/humanMailUrgent.test.mjs
 test/chatTicketFirstNote.test.mjs
 test/mailRowsBase.test.mjs
+test/mailRowsObject.test.mjs
+test/mailRowsWriter.test.mjs

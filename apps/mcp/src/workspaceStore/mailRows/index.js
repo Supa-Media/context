@@ -8,7 +8,7 @@
  *   sockets  the live update, made by the object   (`live.js`)
  */
 
-import { ensureMailRows } from "./schema.js";
+import { dropMailRows, ensureMailRows } from "./schema.js";
 import { mailRowsOn, setMailRows } from "./switch.js";
 import { mailChanges, visibleNotes } from "./seams.js";
 import { mailRowWriter } from "./writer.js";
@@ -22,7 +22,10 @@ export const isMailRowOp = (op) => OPS.has(op);
 export function workspaceMailRows(sql, env, deps = {}) {
   const enabled = mailRowsOn(env);
   setMailRows(sql, enabled);
-  if (!enabled) return null;
+  if (!enabled) {
+    dropMailRows(sql);
+    return null;
+  }
   ensureMailRows(sql);
   const changes = mailChanges();
   const writer = mailRowWriter(sql, { now: Date.now, ...deps, changes });

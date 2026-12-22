@@ -40,7 +40,7 @@ test("on: the tables are made once, and the parts are joined", () => {
   side.noted("notes/x.md", { created: true, changed: true, etag: "e", bytes: new Uint8Array() });
   side.removed("notes/x.md");
   side.treeChanged({ paths: [] });
-  assert.equal(side.wake(), null);
+  assert.notEqual(side.wake(), null, "notes saved before are still to be read");
   assert.equal(side.current("x"), null);
   assert.equal(isMailRowOp("ws.mailrows.ask"), true);
   assert.equal(isMailRowOp("ws.mail.threads"), false);

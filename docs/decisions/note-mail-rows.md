@@ -31,6 +31,29 @@ other only through `seams.js` (`changed`, `visibleNotes`) and `reads.js` `askCou
 made-up mail at ten times today's size, which every part tests and times against. This repository is public: no real
 mail is ever a fixture.
 
+## How the rows are written (`writer.js`)
+
+- **In the save's own step.** `texObjects` `onPut` calls the writer with no `await` between the note's bytes and its
+  rows, so both land or neither does. A send is nearly always lines added at the end of the mail block: a hash of the
+  block as it was says so, and only the new lines are written. Any other change compares the note's rows with its text.
+- **A failed row never fails a save.** The note is kept in `ws_mail_fill` and read again on the object's alarm, waiting
+  four times longer after each of six tries; until then its `etag` in `ws_mail_notes` is empty, so a reader knows.
+- **Mail already in the notes is filled in small shares** on the alarm: at most 512 KB or 25 notes a run, one note held
+  at a time, a second apart. The archive ran out of memory on 2026-12-05 by holding many notes at once
+  ([note-mail](./note-mail.md)). A note over 8 MB keeps no rows, and the check names it.
+- **Archived mail stays in its chat.** Lines in `archive/mail-<yyyy>-<mm>/<path>` keep the live note's id, with
+  `archived` the copy's id, and their threads are closed. A line in several places is one row: the live note's if it is
+  there, else the newest copy's. A live thread keeps its short id when an archived one has the same, and the archived one
+  takes its opener's time after a `~`.
+- **The check** (`check.js`, `ws.mailrows.check`, an owner's) works every row out again from the notes with
+  `threadsOf`, the function bots read threads by, and names each difference by id and field, never by a word of mail.
+  Any difference stops the launch. It reads and never repairs.
+- **Turned off, the rows are dropped** (what people have seen is kept). Nothing would reach them while off, so a note
+  erased then would leave its words behind, and turning them on again would trust rows that had missed saves.
+
+Timed in the Workers runtime on 840 made-up notes with 28,600 messages: the fill took 35 runs, a send wrote its rows and
+its note in about 3 ms (23 ms in a note of 1,200 messages), and the check found no difference.
+
 ## Two switches, both off to begin with
 
 - `CONTEXT_MAIL_ROWS = "on"` on the gateway keeps the rows and serves from them (`switch.js`). Off, no table is made
@@ -44,4 +67,8 @@ mail is ever a fixture.
 - Counting before filtering by access leaks that a hidden conversation exists.
 - Putting words in a live frame moves the access check from one read to every socket.
 
-Held by `apps/mcp/test/mailRowsBase.test.mjs` and each part's own tests.
+- Writing rows after the save, or on the alarm alone, leaves a moment when a read answers with yesterday's thread.
+- Keeping the rows when the switch goes off keeps the words of notes erased since.
+
+Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the writer, the fill and the check),
+`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy) and each part's own tests.
