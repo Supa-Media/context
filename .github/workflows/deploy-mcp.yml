@@ -242,7 +242,7 @@ jobs:
       - name: Deploy the gateway's screenshot Worker
         if: steps.config.outputs.found == 'true'
         working-directory: infra/site-shots
-        run: pnpm exec wrangler deploy --env=""
+        run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --env=""
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -252,7 +252,7 @@ jobs:
       - name: Deploy the gateway's bot runner Worker
         if: steps.config.outputs.found == 'true'
         working-directory: infra/bot-runner
-        run: pnpm exec wrangler deploy --env=""
+        run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --env=""
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -271,7 +271,7 @@ jobs:
           set -euo pipefail
           # Optional. Without it Tex drives Cloudflare's browser.
           if [ -n "${BROWSER_USE_API_KEY:-}" ]; then
-            node ../../scripts/worker-secrets.mjs BROWSER_USE_API_KEY | pnpm exec wrangler secret bulk --env=""
+            node ../../scripts/worker-secrets.mjs BROWSER_USE_API_KEY | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret bulk --env=""
           else
             echo "OK — no Browser Use key; a site-block fallback stays unavailable."
           fi
@@ -342,7 +342,7 @@ jobs:
           else
             echo "::warning::GMAIL_PUSH_TOPIC or GMAIL_PUSH_SERVICE_ACCOUNT is not set; Gmail push stays off."
           fi
-          pnpm exec wrangler deploy --config "$MCP_WRANGLER_CONFIG" "${args[@]}"
+          node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --config "$MCP_WRANGLER_CONFIG" "${args[@]}"
         env:
           GMAIL_PUSH_TOPIC: ${{ vars.GMAIL_PUSH_TOPIC }}
           GMAIL_PUSH_SERVICE_ACCOUNT: ${{ vars.GMAIL_PUSH_SERVICE_ACCOUNT }}
@@ -449,7 +449,7 @@ jobs:
           #   as GH_DATA_*.
           export AI_KEY_USE=prod
           node ../../scripts/worker-secrets.mjs GATEWAY_SECRET CONTROL_PLANE_URL '?TRANSCRIBE_WORKER_URL' '?TRANSCRIBE_WORKER_SECRET' '?BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' '?GH_DATA_APP_ID' '?GH_DATA_APP_SLUG' '?GH_DATA_CLIENT_ID' '?GH_DATA_CLIENT_SECRET' '?GH_DATA_PRIVATE_KEY' '?META_DATA_APP_ID' '?META_DATA_APP_SECRET' '?META_DATA_CONFIG_ID' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?SHOPIFY_DATA_CLIENT_ID' '?SHOPIFY_DATA_CLIENT_SECRET' '?BOT_GITHUB_APP_ID' '?BOT_GITHUB_INSTALLATION_ID' '?BOT_GITHUB_APP_KEY' '?BOT_GITHUB_APP_SLUG' '?BOT_GITHUB_BOT_USER_ID' \
-            | pnpm exec wrangler secret bulk --config "$MCP_WRANGLER_CONFIG"
+            | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret bulk --config "$MCP_WRANGLER_CONFIG"
           echo "OK — the Worker's secrets match this repository's."
 
       # The deploy order's wait (docs/deploy-order.md): nothing after the gateway
