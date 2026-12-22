@@ -244,10 +244,8 @@ describe("share links: the one card that may say something", () => {
     expect(meta(html, "property", "og:url")).toEqual(["https://context.lc/"]);
     // Still out of search results.
     expect(meta(html, "name", "robots")).toEqual(["noindex, nofollow"]);
-    // Still the product's own card image.
-    expect(meta(html, "property", "og:image")).toEqual([
-      "https://context.lc/og/card.png",
-    ]);
+    // No picture of its own means none at all.
+    expect(meta(html, "property", "og:image")).toEqual([]);
     // And nothing beyond the title: no owner, no path, no context name.
     expect(html).not.toContain("1-projects");
     expect(html).not.toContain("@");
