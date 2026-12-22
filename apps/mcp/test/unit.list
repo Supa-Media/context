@@ -653,6 +653,7 @@ test/positionGroupMail.test.mjs
 test/positionReviews.test.mjs
 test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
+test/positionMemoryLive.test.mjs
 test/orgSim.test.mjs
 test/orgCoreHold.test.mjs
 test/assistantAdmin.test.mjs

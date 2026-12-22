@@ -32,6 +32,7 @@ import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
+import { POSITION_READ_ONLY, positionMemoryEdit, signLiveEdit } from "../tools/notes/positionMemorySave.js";
 
 export async function handleCollaboration(request, store, session, origin) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -203,13 +204,19 @@ export async function handleCollaboration(request, store, session, origin) {
     return json(current);
   }
 
+  // A position's records are written by whoever acts for it in the chart now, and signed, as an agent's save is
+  // (`positionMemorySave.js`, SUPA-235). A replacement carries its text and is signed in it; an update is judged by the
+  // note as it stands and signed after it lands (`signLiveEdit`).
+  const memory = await positionMemoryEdit(store, effectivePath, isReplacement ? body.replacement.text : storedText);
+  if (memory?.refusal) return json({ error: "forbidden", code: POSITION_READ_ONLY, message: memory.refusal }, 403);
+
   let result;
   try {
     // Run by the engine in the note's workspace object, one call, where it holds the note (`collaborationInObject.js`).
     result = isReplacement
       ? await replaceLiveText(store, effectivePath, {
           expectedEtag: body.replacement.expectedEtag,
-          text: body.replacement.text,
+          text: memory ? memory.sign(body.replacement.text) : body.replacement.text,
         })
       : await commitLiveUpdate(store, effectivePath, {
           documentId: body.documentId,
@@ -248,7 +255,9 @@ export async function handleCollaboration(request, store, session, origin) {
     });
   }
   await announceCommittedToPresence(store, effectivePath, result);
+  // The editor's own answer stays the update it sent; the signature reaches it from presence, as stamped dates do.
+  const signed = memory && !isReplacement ? await signLiveEdit(store, effectivePath, result, memory.sign) : null;
   // Date properties the note asked for are set once the typing pauses, never per keystroke (`notes/dateStamp.js`).
-  if (result.text !== storedText) stampAfterQuiet(store, effectivePath, result, storedText, Date.now());
+  if (result.text !== storedText) stampAfterQuiet(store, effectivePath, signed ?? result, storedText, Date.now());
   return json(result);
 }
