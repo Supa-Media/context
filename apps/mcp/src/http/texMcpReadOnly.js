@@ -46,7 +46,8 @@ export function testChatTurn(meta, session = null) {
  * Tex's actions a test chat's turn may still make, each with the ops it may ask (`null`: every op), all of them reads
  * of the person's records or the turn's own bookkeeping: the session its token stands for (`tex_session`), the turn's
  * name and the words its sharing judge reads (`tex_turn` `open`, kept by Context for the turn alone), a web search
- * (`tex_web`), whether the team sees a path and the tree's jobs (`tex_notes`), and the desk read (`tex_desk` `read`).
+ * (`tex_web`), whether the team sees a path, the tree's jobs and the tree itself, which a check-in run in a test chat
+ * tells what changed from (`tex_notes`), and the desk read (`tex_desk` `read`).
  * The op is read from the field each action names it by.
  */
 const TEST_CHAT_ACTIONS = Object.freeze(
@@ -54,7 +55,7 @@ const TEST_CHAT_ACTIONS = Object.freeze(
     ["tex_web", null],
     ["tex_session", null],
     ["tex_turn", { field: "op", ops: new Set(["open"]) }],
-    ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_jobs"]) }],
+    ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_changed", "tree_entries", "tree_jobs"]) }],
     ["tex_desk", { field: "op", ops: new Set(["read"]) }],
   ]),
 );

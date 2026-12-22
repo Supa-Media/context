@@ -153,6 +153,11 @@ test("only a literal true marks a test chat, and only the listed actions pass it
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_session", arguments: {} }, MARK), null);
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_turn", arguments: { op: "open" } }, MARK), null);
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_notes", arguments: { do: "team_can_see", path: "a.md" } }, MARK), null);
+  // A check-in run in a test chat lists the tree to tell what changed: refused, every one of them failed (2026-12-22).
+  for (const op of ["tree_changed", "tree_entries", "tree_jobs"]) {
+    assert.equal(texMcpTestChatActionRefusal({ name: "tex_notes", arguments: { do: op } }, MARK), null, op);
+  }
+  assert.equal(texMcpTestChatActionRefusal({ name: "tex_notes", arguments: { do: "file_bytes", path: "a.pdf" } }, MARK)?.isError, true, "a file's bytes are not a read a test turn needs");
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_desk", arguments: { op: "read" } }, MARK), null);
   // The same actions' other ops write, and are refused.
   for (const [name, args] of [["tex_turn", { op: "close" }], ["tex_turn", {}], ["tex_notes", { do: "write" }], ["tex_desk", { op: "learn" }], ["tex_desk", { op: ["read"] }]]) {

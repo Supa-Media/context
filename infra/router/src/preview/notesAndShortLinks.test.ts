@@ -163,21 +163,10 @@ describe("previewForNote: a folder link names what is inside it", () => {
     expect(html).not.toContain("1-projects");
   });
 
-  /**
-   * The card image's URL carries a hash of everything drawn on it, because the
-   * Workers cache is per-datacenter with no global purge — a changed URL is the
-   * only invalidation there is. A folder whose contents changed must ask for a
-   * different one.
-   */
-  it("changing the contents changes the card URL", () => {
-    const before = previewForNote("Transition", TOKEN, ["overview.md"]).imageUrl;
-    expect(previewForNote("Transition", TOKEN, ["timeline.md"]).imageUrl).not.toBe(
-      before,
-    );
-    expect(previewForNote("Transition", TOKEN, ["overview.md"]).imageUrl).toBe(before);
-    // …and a note's URL is exactly what it was before folders had contents.
-    expect(previewForNote("Transition", TOKEN, []).imageUrl).toBe(
-      previewForNote("Transition", TOKEN).imageUrl,
+  /** The picture is one of a fixed set, so its address names nothing inside the folder. */
+  it("shows the folder picture, whose address says nothing else", () => {
+    expect(previewForNote("Transition", TOKEN, ["overview.md"], null, "folder").imageUrl).toBe(
+      "https://context.lc/og/share-folder.png",
     );
   });
 });
@@ -217,7 +206,7 @@ describe("a title from upstream is stripped, not only shortened", () => {
   });
 
   it("an ordinary title is untouched", () => {
-    expect(previewForShare("Chapter transition").title).toBe("Chapter transition — Context");
+    expect(previewForShare("Chapter transition").title).toBe("Chapter transition");
   });
 
   /**
@@ -229,7 +218,7 @@ describe("a title from upstream is stripped, not only shortened", () => {
    */
   it("cleans before it bounds, so padding cannot push the title past the cut", () => {
     const padded = `${ZWSP.repeat(60)}Chapter transition`;
-    expect(previewForShare(padded).title).toBe("Chapter transition — Context");
+    expect(previewForShare(padded).title).toBe("Chapter transition");
   });
 });
 
@@ -290,10 +279,10 @@ describe("a short link's address", () => {
 describe("what a short link unfurls with", () => {
   it("the note's name", () => {
     const meta = previewForShortLink("New project intake");
-    expect(meta.title).toBe("New project intake — Context");
+    expect(meta.title).toBe("New project intake");
   });
 
-  it("and its own card image, addressed by the name rather than by a token", () => {
+  it("a linked page shows its cover, addressed by the name rather than by a token", () => {
     /*
       This asserted the opposite until short links learned to unfurl, and the
       reason it did is still true: a short link may sit over an `anyone` share
@@ -305,19 +294,25 @@ describe("what a short link unfurls with", () => {
       which is what this now checks, including that no 64-hex token appears
       anywhere in the URL.
     */
-    const url = previewForShortLink("New project intake", "nora", "intake", "abcd1234")
+    const url = previewForShortLink("New project intake", "nora", "intake", "abcd1234", true)
       .imageUrl;
     expect(url).toBe("https://context.lc/og/n/@nora/intake.png?v=abcd1234");
     expect(url).not.toMatch(/[0-9a-f]{64}/);
   });
 
-  it("falls back to the product card when there is no card to point at", () => {
+  it("shows the picture the control plane named", () => {
+    expect(previewForShortLink("New project intake", "nora", "intake", null, false, "form").imageUrl).toBe(
+      "https://context.lc/og/share-form.png",
+    );
+  });
+
+  it("is only its title when there is no picture to point at", () => {
     // No version is every reason a card can be missing: never rendered, render
     // failed, bucket refused, title changed since the last successful render.
     // All of them are the same absence a revoked link gives.
     for (const version of [null, undefined, "", "nothex!!", "abcd123"]) {
       expect(
-        previewForShortLink("New project intake", "nora", "intake", version).imageUrl,
+        previewForShortLink("New project intake", "nora", "intake", version, true).imageUrl,
       ).toBe(GENERIC_PREVIEW.imageUrl);
     }
   });
@@ -335,7 +330,7 @@ describe("what a short link unfurls with", () => {
       ["nora", ""],
     ] as const) {
       expect(
-        previewForShortLink("New project intake", handle, slug, "abcd1234").imageUrl,
+        previewForShortLink("New project intake", handle, slug, "abcd1234", true).imageUrl,
       ).toBe(GENERIC_PREVIEW.imageUrl);
     }
   });

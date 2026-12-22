@@ -129,6 +129,8 @@ jobs:
         env:
           CLEAN_URLS_MODE: ${{ steps.pr.outputs.clean_urls }}
           CODE_SPLIT_MODE: ${{ steps.pr.outputs.code_split }}
+          # Library code in its own __vendor.js (instant pages, SUPA-272, B).
+          EXPO_WEB_VENDOR_CHUNK: ${{ vars.WEB_VENDOR_CHUNK || '1' }}
         if: ${{ steps.pr.outputs.has_pr == 'true' && (steps.plan.outputs.app == 'true' || steps.plan.outputs.router == 'true') }}
         run: |
           set -euo pipefail

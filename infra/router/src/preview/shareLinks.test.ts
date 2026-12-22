@@ -169,7 +169,7 @@ describe("share links: the one card that may say something", () => {
 
   it("a title reaches the card", () => {
     const meta = previewForShare("Chapter transition");
-    expect(meta.title).toBe("Chapter transition — Context");
+    expect(meta.title).toBe("Chapter transition");
   });
 
   /**
@@ -265,7 +265,7 @@ describe("share links: the one card that may say something", () => {
    */
   it("a very long title is truncated here too", () => {
     const meta = previewForShare("x".repeat(500));
-    expect(meta.title.length).toBeLessThanOrEqual(60 + " — Context".length);
+    expect(meta.title.length).toBeLessThanOrEqual(60);
   });
 });
 
@@ -433,9 +433,9 @@ describe("a readable team link", () => {
   });
 
   it("a linked note gets its title, and its card", () => {
-    const meta = previewForNote("Chapter transition", "a".repeat(64));
-    expect(meta.title).toBe("Chapter transition — Context");
-    expect(meta.imageUrl).toContain(`/og/s/${"a".repeat(64)}.png`);
+    const meta = previewForNote("Chapter transition", "a".repeat(64), [], null, "note-trip");
+    expect(meta.title).toBe("Chapter transition");
+    expect(meta.imageUrl).toBe("https://context.lc/og/share-note-trip.png");
   });
 
   /**

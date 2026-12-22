@@ -19,8 +19,6 @@
  * Every step is allowed to fail without failing the share:
  *
  *  - The renderer is unavailable → no `cardImageLeaf`, static product card.
- *  - The title has a glyph the font cannot draw → no leaf, static card. Drawing
- *    it anyway would ship `□□□` onto a card unfurlers cache forever.
  *  - The bucket refuses the write → no leaf, static card.
  *
  * A share with no card is a share that works. A share that failed to be created
@@ -38,7 +36,7 @@ import { cardImageLeaf, hashTitle } from "./lib/cardKey";
 import { pageCoverLeaf } from "./lib/shares/pageCover";
 import { findName } from "./lib/nameClaims";
 import { shortLinkSlugFrom } from "./lib/shareSlug";
-import { isRenderableTitle } from "./lib/cardCoverage";
+import { cardKindOf, drawnKind } from "./lib/cardArt";
 import {
   boundPreviewChildren,
   normalizePreviewTitle,
@@ -64,31 +62,15 @@ export const renderShareCard = internalAction({
     // Revoked, deleted, or the title switched off between scheduling and now.
     if (share === null) return null;
 
-    // **The listing happens here, before the renderability check, and that
-    // order is deliberate.** These names go into the link's *description* as
-    // well as into the picture, so a title the bundled font cannot draw must
-    // not silently cost the folder its listing as well as its card.
+    // These names go into the link's description, and decide whether a folder is
+    // drawn as one; none is drawn on the card.
     const children = await snapshotChildren(ctx, args.shareId, share);
-
-    // Checked before spending a render, and before writing bytes nobody should
-    // see: satori draws an uncovered glyph as tofu rather than failing, so a
-    // card for a title the bundled font cannot draw is a broken image that
-    // every unfurler then caches permanently.
-    if (!isRenderableTitle(share.title)) return null;
 
     let bytes: ArrayBuffer;
     try {
       bytes = await ctx.runAction(internal.functions.cardRender.renderCard, {
         title: share.title,
-        handle: share.handle,
-        kind: share.kind,
-        // **Filtered for the picture only, never for the stored list.** A child
-        // the font cannot draw is dropped from the image — the same refusal the
-        // title gets, for the same tofu — while the description keeps naming
-        // it, because text has no coverage problem. The two are allowed to
-        // differ here and nowhere else: the object's name is computed from the
-        // stored list on both sides, so the cache key cannot drift.
-        children: children.filter((name) => isRenderableTitle(name)),
+        kind: drawnKind(share.kind, children),
       });
     } catch {
       // A missing wasm install, or a renderer that threw. The share keeps
@@ -149,23 +131,7 @@ export const cardSubject = internalQuery({
       teamLink: v.boolean(),
       /** What is stored now, so a listing that fails leaves it standing. */
       children: v.array(v.string()),
-      /**
-       * The workspace as `@name`, or `null` — and `null` is a decision.
-       *
-       * **The handle is drawn only where the link's own address already
-       * carries it**, which is a short link: `context.lc/@seyi/intake` has told
-       * the crawler the handle before it asked for anything. A token link is
-       * `/s/<64 hex>` and says nothing about whose context it is, so a handle
-       * on that card would be a *new* fact for everybody the link is ever
-       * forwarded to — and `docs/decisions/privacy-and-sharing.md` has a
-       * standing rule that link previews reveal nothing about a context.
-       *
-       * A card cannot be taken back once a platform has copied it, so this is
-       * decided in the direction that can be widened later rather than the one
-       * that cannot be narrowed.
-       */
-      handle: v.union(v.string(), v.null()),
-      /** What the link opens, for the card's chip. Never read from the note. */
+      /** What the link opens, which picks the card's paper. Never read from the note. */
       kind: v.union(v.literal("note"), v.literal("folder"), v.literal("form")),
     }),
   ),
@@ -192,14 +158,6 @@ export const cardSubject = internalQuery({
       entryPath: share.entryPath,
       teamLink: share.recipientKind === "members",
       children: boundPreviewChildren(share.previewChildren ?? []),
-      /*
-        The workspace's slug, and only where this row has a slug of its own.
-        Two different slugs live near each other here: `share.slug` is the
-        short link's name (`intake`) and `workspace.slug` is the handle
-        (`seyi`). It is the *presence of the first* that decides whether the
-        second may be drawn — see the field's own note.
-      */
-      handle: await handleForCard(ctx, share),
       kind: cardKindOf(share),
     };
   },
@@ -356,47 +314,6 @@ export const cardBytesForToken = internalAction({
     }
   },
 });
-
-/**
- * The workspace's handle for this card, or `null`.
- *
- * Two different slugs live near each other here and they are not
- * interchangeable: `share.slug` is the short link's name (`intake`) and
- * `workspace.slug` is the handle (`seyi`). **It is the presence of the first
- * that decides whether the second may be drawn** — see the field's own note on
- * `cardSubject`.
- *
- * Returned in the `@name` form the card draws, rather than the bare slug the
- * row stores. `CardFacts.handle` is documented as `@name` and `cardArt.ts`
- * interpolates it without decoration, so a bare slug here is a card reading
- * `seyi` — which is not what anybody calls that context, and is the kind of
- * thing that looks correct in a database and wrong in a picture.
- */
-async function handleForCard(
-  ctx: { db: { get: (id: Id<"workspaces">) => Promise<Doc<"workspaces"> | null> } },
-  share: Doc<"noteShares">,
-): Promise<string | null> {
-  if (share.slug === undefined) return null;
-  const slug = (await ctx.db.get(share.workspaceId))?.slug;
-  return slug === undefined ? null : `@${slug}`;
-}
-
-/**
- * What kind of thing a link opens, from the row and only from the row.
- *
- * `collect` first, because a collect link is always over a note and would
- * otherwise read as one — and "FORM" is the only chip whose subtitle differs,
- * so getting this wrong tells a stranger to sign in to a page built for people
- * with no account.
- *
- * `entryKind` is optional on the table (rows predate it), and an absent one is
- * a note: that is the same default `collectTarget` applies, rather than a
- * second answer about what an old row means.
- */
-function cardKindOf(share: Doc<"noteShares">): "note" | "folder" | "form" {
-  if (share.mode === "collect") return "form";
-  return share.entryKind === "folder" ? "folder" : "note";
-}
 
 /** Where a live share's card lives, or `null`. Never says which reason. */
 export const cardLocation = internalQuery({

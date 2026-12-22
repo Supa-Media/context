@@ -102,6 +102,8 @@ import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
+import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
+import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { firstPersonQuery } from "../search/fuse.js";
@@ -152,7 +154,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (refusal !== undefined) return toolError(refusal);
   }
   try {
-    const result = await runTool(name, args, TREE_LISTING_TOOLS.has(name) ? servedListingStore(store) : store, scope, options);
+    const result = await runTool(name, args, TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).

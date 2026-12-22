@@ -45,6 +45,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every row write reaches the workspace object](./storage-and-credentials/workspace-object-rows.md) (2026-11-01)
 - [Tree writes go to the workspace object first](./storage-and-credentials/object-row-writes.md) (2026-11-02)
 - [Notes' facts live in the workspace object](./storage-and-credentials/facts-in-objects.md) (2026-11-02)
+- [An object-home workspace's access rules are judged from its object](./storage-and-credentials/privacy-from-the-object.md) (2026-12-22)
 - [Background tree writers, once the object writes the tree](./storage-and-credentials/background-tree-writers.md) (2026-11-03)
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
@@ -673,6 +674,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - iMessage reads `chat.db` in place, through the one binary every Mac already has
 - The destination rule is shared, so the field can say something before Save
 - No email leaves without the person's yes to that exact copy (owner, 2026-10-17)
+- A check-in may line up an email; only the person's yes sends it (Seyi, 2026-12-22)
 - Rate limits live in the control plane, and are all-or-none
 - Mail goes out through the person's own Gmail, and waits for Google (owner, 2026-10-17)
 - A hold is armed for a texted yes only once its ask goes out whole

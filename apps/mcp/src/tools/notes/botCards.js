@@ -43,7 +43,9 @@ export async function botCards(store, { root, visible = () => true, name, owners
   let paths = null;
   if (listed && typeof store?.treeEntries === "function") {
     try {
-      const entries = await store.treeEntries();
+      // Cards live under the bots folder and, older ones, under the areas folder: a narrow listing reads those alone
+      // (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`), never the whole tree.
+      const entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([areas, botsHome(areas)]) : await store.treeEntries();
       const people = `${areas}/${PEOPLE_FOLDER}/`;
       paths = entries
         .map(({ key }) => key)

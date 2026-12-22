@@ -32,7 +32,26 @@ function requireScope(store, session, scope) {
   }
 }
 
-async function readDecisionSheet({ store, session, project }) {
+/**
+ * The project's one visible lifecycle sheet, `{path, revision, csv}`. `sheets`, a Map one review pass makes
+ * (`authorityReviews.js` `chartView`), holds each project's read for that pass, so every rule of a project and both
+ * of a rule's checks (access, then the step) share one read. Each is a `read_note`, which replays the note's editing
+ * history in its workspace object (`ws.collab.read`), and a runner's work check-in read every sheet twice per rule,
+ * per project root, all at once (MCP step trace, production, 2026-12-21: `obj:ws.collab.read` in 14% of orients,
+ * p50 9.8 s summed per request). Only a pass that writes nothing shares one; a write reads afresh.
+ */
+function readDecisionSheet({ store, session, project, sheets = null }) {
+  if (!(sheets instanceof Map)) return readDecisionSheetOnce({ store, session, project });
+  requireScope(store, session, SCOPE_READ);
+  if (!sheets.has(project)) {
+    const pending = readDecisionSheetOnce({ store, session, project });
+    pending.catch(() => {});
+    sheets.set(project, pending);
+  }
+  return sheets.get(project);
+}
+
+async function readDecisionSheetOnce({ store, session, project }) {
   requireScope(store, session, SCOPE_READ);
   if (typeof project !== "string" || !SLUG.test(project)) throw new Error("Invalid lifecycle project");
   const roots = await projectRootsOf(store);
@@ -70,8 +89,8 @@ function activeGate(csv, step, decision) {
   return active;
 }
 
-export async function readDecisionStep({ store, session, project, step, decision }) {
-  const { csv, revision } = await readDecisionSheet({ store, session, project });
+export async function readDecisionStep({ store, session, project, step, decision, sheets = null }) {
+  const { csv, revision } = await readDecisionSheet({ store, session, project, sheets });
   const { link } = decisionCells(csv, step);
   const active = activeGate(csv, step, decision);
   return {
