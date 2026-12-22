@@ -16,6 +16,10 @@
  * no project here (Bug Basher's review of context#474). The labels are kept beside the counter, so a renamed workspace's
  * older ids still count.
  *
+ * A fifth, `positionNext`, hands out permanent position numbers (`pos-N`, SUPA-281) from its own counter row in the same table;
+ * a sixth, `{ask: "positionHeld", id, path}` → `{held}`, says whether a position note other than `path` (live or archived)
+ * holds `id`, so a copied seat note is renumbered rather than kept as a duplicate.
+ *
  * Four asks, through `ws.facts` like every facts ask (`serve.js` `answerFacts`):
  *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
  *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
@@ -28,6 +32,8 @@
  *    matter holds an own id, wherever it sits: the Projects List's rows from outside its folder (`live/projectListRoute.js`).
  */
 
+import { positionNumber } from "../projects/positionIds.js";
+import { positionSlugOf } from "../projects/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
 /** Notes one id scan reads again before it answers from the facts it has (`workspaceStore/facts.js` `READ_BUDGET`). */
@@ -141,7 +147,52 @@ export function projectIdAsks({ sql, notes, parsed, stale, read }) {
 
   const last = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'last'"))[0]?.v) ?? 0;
 
+  /** Every position note, live or archived (a retired position keeps its number), with the `pos-N` it holds. */
+  function* positionNumbers() {
+    for (const [path, note] of notes()) {
+      if (!positionSlugOf(path.replace(/^archive\//i, ""))) continue;
+      const id = positionNumber(propertiesOf(note)?.pos);
+      if (id !== null) yield [path, id];
+    }
+  }
+
+  /** The highest `pos-N` any position note holds. */
+  function topPosition() {
+    let top = 0;
+    for (const [, id] of positionNumbers()) top = Math.max(top, Number(id.slice(4)));
+    return top;
+  }
+
   return {
+    /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
+    positionNext() {
+      const floor = topPosition();
+      // Two statements, no await between them: atomic in the object (see the module note).
+      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('pos', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?) + 1", floor + 1, floor);
+      return { served: true, n: finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'pos'"))[0]?.v) ?? floor + 1 };
+    },
+
+    /** `{ask: "positionHeld", id, path}` → `{held}`: whether a position note other than `path` holds `id`. */
+    positionHeld({ id, path } = {}) {
+      const asked = positionNumber(id);
+      if (asked === null) return { served: true, held: false };
+      const n = Number(asked.slice(4));
+      let own = false;
+      for (const [other, held] of positionNumbers()) {
+        if (held !== asked) continue;
+        if (other !== path) return { served: true, held: true };
+        own = true;
+      }
+      if (own) return { served: true, held: false };
+      // Taken when the counter already handed it out (a stamp in flight); otherwise reserved on the spot (the counter
+      // moves up to it), so a hand-typed number and a counter ask racing for one number never both get it. No await
+      // between the statements: atomic in the object.
+      const handed = finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'pos'"))[0]?.v) ?? 0;
+      if (handed >= n) return { served: true, held: true };
+      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('pos', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?)", n, n);
+      return { served: true, held: false };
+    },
+
     projectIdNext({ floor = 0, label }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
       const own = labelOf(label);
