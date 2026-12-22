@@ -140,6 +140,8 @@ describe("palette key parity", () => {
     // silhouette in both worlds, like a person's photo would be.
     "anonymousGround",
     "anonymousFigure",
+    // Paper on a blue track: the track changes with the theme, the knob does not need to.
+    "switchKnob",
   ];
 
   test("no token was left as its dark value", () => {

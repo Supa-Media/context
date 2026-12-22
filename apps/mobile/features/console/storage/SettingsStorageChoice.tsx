@@ -6,10 +6,13 @@
  * when there is no Convex client and the managed-storage offer when there is.
  */
 
+import { useState } from "react";
 import { View } from "react-native";
-import { useConvex } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { StorageActions } from "../types";
+import { RowButton, RowDetail, SettingsRow } from "../settings/rows/SettingsRow";
 import { StorageChoice } from "./StorageChoice";
 import { VaultImport } from "./VaultImport";
 import { useManagedOffer } from "../../onboarding/useManagedOffer";
@@ -105,14 +108,39 @@ function SettingsStorageChoiceLive({
 /** Existing owners get the same create-only importer after storage is live. */
 export function SettingsVaultImport({ workspaceId }: { workspaceId: string }) {
   const client = useConvex();
-  if (client === undefined) return null;
+  return client === undefined ? null : <VaultImportRow workspaceId={workspaceId as Id<"workspaces">} />;
+}
+
+function VaultImportRow({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
+  const job = useQuery(api.functions.files.latestVaultImportJob, { workspaceId });
+  // An import that stopped partway has something to finish, so it opens itself.
+  const unfinished = job !== undefined && job !== null && job.status !== "complete";
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const open = asked ?? unfinished;
   return (
-    <View style={{ marginTop: 24 }}>
-      <VaultImport
-        workspaceId={workspaceId as Id<"workspaces">}
-        existingData
-        testIDPrefix="settings-vault"
+    <>
+      <SettingsRow
+        icon="folder"
+        title="Obsidian vault"
+        value="Bring your notes in"
+        control={
+          <RowButton
+            label={open ? "Close" : "Import"}
+            expanded={open}
+            accessibilityLabel={open ? "Close the vault import" : "Import an Obsidian vault"}
+            onPress={() => setAsked(!open)}
+            testID="settings-vault-open"
+          />
+        }
       />
-    </View>
+      {/* Closing hides it and never unmounts it: an import in progress carries on. */}
+      {open || asked !== null ? (
+        <View style={open ? null : { display: "none" }}>
+          <RowDetail>
+            <VaultImport workspaceId={workspaceId} existingData testIDPrefix="settings-vault" />
+          </RowDetail>
+        </View>
+      ) : null}
+    </>
   );
 }

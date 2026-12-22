@@ -473,6 +473,9 @@ const RENAMED_SETTINGS_SECTIONS: Record<string, SettingsSectionKey> = {
     must never appear in `SETTINGS_SECTIONS`, the list, or search results.
   */
   devices: "profile",
+  // Tex's three pages are one since 2026-12-22; links to the old two open it.
+  texHabits: "tex",
+  texApps: "tex",
   /*
     `appearance` the same way: the picker is gone, the app follows the device,
     and Profile is where the sentence saying so lives.

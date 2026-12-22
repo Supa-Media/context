@@ -51,7 +51,7 @@ import { CutButton } from "./VaultPeople";
 import { VaultInline } from "./VaultInline";
 import { VaultBackRow, VaultFact, VaultSectionLabel } from "./VaultBackRow";
 import { VaultPeople } from "./VaultPeople";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
 
 export type VaultActions = {
   list: () => Promise<VaultEntry[]>;
@@ -330,7 +330,7 @@ export function VaultList({
             <View style={wide ? styles.listSide : styles.list}>
               <View style={styles.filters}>
                 {VAULT_FILTERS.filter((option) => option.key !== "stale").map((option) => (
-                  <LoopChoice
+                  <SwipeChoice
                     key={option.key}
                     label={option.label}
                     on={filter === option.key}
@@ -576,7 +576,7 @@ const makeStyles = (colors: Colors) =>
     listSide: { flex: 1, paddingTop: 10, paddingRight: 14 },
     detailSide: { flex: 1.15, paddingTop: 10, paddingLeft: 18, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     list: { marginHorizontal: -8 },
-    // The filter in force is circled in pencil (`LoopChoice`, UI guide: filters).
+    // The filter in force is swiped with the highlighter (`SwipeChoice`, UI guide: filters).
     filters: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 2, paddingHorizontal: 2 },
     // A flat row: no box, no fill, a hairline under it. Its status words sit at the right.
     row: {

@@ -24,10 +24,10 @@ export type PillTone = "ok" | "warn" | "crit" | "neutral" | "accent";
  * Retired as a capsule (the owner, 2026-12-08: "NO STATUS PILLS ... HARD RULE FOR
  * ALL EVERYTHING"). Kept as a name so its 118 callers move in one change:
  * a Pill now draws as `StatusWords`, plain words with a coloured pencil mark
- * (green underline on track, amber underline waiting, red highlighter blocked,
+ * (green underline on track, amber highlighter waiting, red highlighter blocked,
  * plain grey otherwise). A pressable one is words you press, and a picked one
- * is circled in pencil like `LoopChoice`. New code uses `StatusWords` or
- * `LoopChoice` directly (the Context UI/UX guide, section 3).
+ * is swiped with the highlighter like `SwipeChoice`. New code uses `StatusWords` or
+ * `SwipeChoice` directly (the Context UI/UX guide, section 3).
  */
 export function Pill({
   tone = "neutral",
@@ -89,7 +89,7 @@ export function Pill({
   /*
     No pills (the owner, 2026-12-08): every Pill now draws as status words. The
     tone picks the pencil mark, the capsule, wash, hairline and dot are gone.
-    A picked filter is circled in pencil like LoopChoice. `dot`, `flat` and
+    A picked filter is swiped with the highlighter like SwipeChoice. `dot`, `flat` and
     `dashed` stay in the props so callers compile; `dashed` (not measured)
     reads as quiet grey words.
   */
@@ -121,7 +121,7 @@ export function Pill({
       testID={testID}
     >
       {selected ? (
-        <SketchBox look="loop" color={colors.text} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.loop}>
+        <SketchBox look="swipe" color={colors.pickWash} seed={`choice:${typeof children === "string" ? children : tone}`} style={styles.picked}>
           {leading}
           <Text variant="pill" style={styles.selectedText} {...(numberOfLines === undefined ? {} : { numberOfLines })}>
             {children}
@@ -149,6 +149,6 @@ const STATUS_FOR: Record<PillTone, StatusTone> = {
 const makeStyles = (colors: Colors) => StyleSheet.create({
   press: { alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%" },
   pressed: { opacity: 0.82 },
-  loop: { gap: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  selectedText: { color: colors.text, fontWeight: "600" },
+  picked: { gap: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  selectedText: { color: colors.pickInk, fontWeight: "600" },
 });

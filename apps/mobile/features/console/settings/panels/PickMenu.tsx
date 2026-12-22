@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Icon } from "../../../design/components/Icon";
+import { StyleSheet, View } from "react-native";
 import { Menu } from "../../../design/components/Menu";
 import { useMenuAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
-import { Text } from "../../../design/components/Text";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { radii } from "../../../design/tokens/radii";
+import { RowButton } from "../rows/SettingsRow";
 import type { MenuItem } from "../../files/menuItem";
 
 export interface PickOption<K extends string> {
@@ -43,8 +40,6 @@ export function PickMenu<K extends string>({
   disabled?: boolean;
   testID: string;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const trigger = useMenuAnchor();
   const [at, setAt] = useState<Anchor | null>(null);
   const open = at !== null;
@@ -59,22 +54,16 @@ export function PickMenu<K extends string>({
   }));
   return (
     <View style={styles.wrap}>
-      <Pressable
-        ref={trigger.ref}
-        role="button"
-        accessibilityLabel={accessibilityLabel}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={disabled}
-        onPress={() => (open ? setAt(null) : trigger.measure(setAt))}
-        style={[styles.trigger, open ? styles.triggerOpen : null, disabled ? styles.disabled : null]}
-        testID={testID}
-      >
-        <Text variant="rowSub" style={styles.label}>
-          {label}
-        </Text>
-        <Icon name={open ? "chevronUp" : "chevronDown"} size={12} color={colors.muted} />
-      </Pressable>
+      <View ref={trigger.ref}>
+        <RowButton
+          label={label}
+          accessibilityLabel={accessibilityLabel}
+          expanded={open}
+          disabled={disabled}
+          onPress={() => (open ? setAt(null) : trigger.measure(setAt))}
+          testID={testID}
+        />
+      </View>
       {at === null ? null : (
         <Menu items={items} anchor={at} onSelect={onPick} onDismiss={() => setAt(null)} />
       )}
@@ -82,21 +71,4 @@ export function PickMenu<K extends string>({
   );
 }
 
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    wrap: { alignSelf: "flex-start" },
-    trigger: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      paddingHorizontal: 10,
-      minHeight: 28,
-      // The shared Button's outline look (UI guide 3): 10 corners, 1px line, no fill.
-      borderRadius: radii.control,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-    },
-    triggerOpen: { borderColor: colors.text },
-    disabled: { opacity: 0.5 },
-    label: { color: colors.text },
-  });
+const styles = StyleSheet.create({ wrap: { alignSelf: "center", flexShrink: 0 } });

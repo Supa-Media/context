@@ -334,15 +334,15 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
 
 /*
   A status under the title reads as the guide's status words: a green underline
-  while it moves, an amber one when it waits, plain grey before it starts and when
+  while it moves, an amber swipe when it waits, plain grey before it starts and when
   it is done. Never blue: blue means where you are.
 */
 function statusWordsMark(tone: StatusTone): SketchLook | null {
-  return tone === "in-progress" || tone === "unplaced" ? "statusLine" : null;
+  return tone === "in-progress" ? "statusLine" : tone === "unplaced" ? "swipe" : null;
 }
 
 function statusWordsColor(colors: Colors, tone: StatusTone): string {
-  return tone === "in-progress" ? colors.ok : tone === "unplaced" ? colors.statusWarn : colors.chromeMuted;
+  return tone === "in-progress" ? colors.ok : tone === "unplaced" ? colors.warnSwipe : colors.chromeMuted;
 }
 
 function statusTone(chip: SetChip, statuses: StatusList): StatusTone {

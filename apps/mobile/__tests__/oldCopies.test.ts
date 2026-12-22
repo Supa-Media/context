@@ -83,7 +83,7 @@ describe("what the row and page say", () => {
 
   test("the count Delete names is what goes, with thousands written out", () => {
     expect(whatGoes(SUMMARY)).toBe("696 days and 1,306 contact pages");
-    expect(deleteLine(SUMMARY, true)).toBe("Press again to delete 696 days and 1,306 contact pages. This can't be undone.");
+    expect(deleteLine(SUMMARY)).toBe("Deletes 696 days and 1,306 contact pages from your storage. This can't be undone.");
     expect(whatGoes({ ...SUMMARY, days: 1, contacts: 0, files: 3 })).toBe("1 day and 3 attachments");
   });
 
@@ -126,13 +126,13 @@ describe("the page", () => {
 
     await press(container, "old-copies-delete");
     expect(calls).toEqual([]);
-    expect(container.textContent).toContain("Press again to delete 696 days and 1,306 contact pages. This can't be undone.");
+    expect(container.textContent).toContain("Deletes 696 days and 1,306 contact pages from your storage. This can't be undone.");
 
     await press(container, "old-copies-delete-confirm");
     expect(calls).toEqual(["delete"]);
   });
 
-  test("Keep them hidden is the owner's answer, and pressing it while Delete is armed disarms instead", async () => {
+  test("Delete only opens what it does; Cancel puts it away, and Keep is the owner's answer", async () => {
     const calls: string[] = [];
     const container = mount(
       createElement(OldCopiesPage, {
@@ -143,9 +143,11 @@ describe("the page", () => {
       }),
     );
     await press(container, "old-copies-delete");
-    await press(container, "old-copies-keep");
     expect(calls).toEqual([]);
+    expect(container.textContent).toContain("This can't be undone.");
+    await press(container, "old-copies-delete-cancel");
     expect(container.querySelector('[data-testid="old-copies-delete"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="old-copies-delete-confirm"]')).toBeNull();
     await press(container, "old-copies-keep");
     expect(calls).toEqual(["keep"]);
   });
@@ -161,7 +163,7 @@ describe("the page", () => {
       }),
     );
     await press(container, "old-copies-delete");
-    await press(container, "old-copies-delete");
+    expect(container.querySelector('[data-testid="old-copies-delete-confirm"]')).toBeNull();
     expect(calls).toEqual([]);
     expect(container.textContent).toContain("Available once they are all hidden.");
   });

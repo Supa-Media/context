@@ -30,7 +30,7 @@ import {
   shortWhen,
   type SharedItem,
 } from "./sharedInbox";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
 
 /** The list's column, the width of a note's own: board A2 centres it in the page. */
 export const SHARED_MEASURE = 760;
@@ -193,7 +193,7 @@ export function SharedList({
             {phone ? null : (
               <View style={styles.filters}>
                 {(["all", "edit"] as const).map((key) => (
-                  <LoopChoice
+                  <SwipeChoice
                     key={key}
                     label={key === "all" ? "All" : "Can edit"}
                     on={filter === key}

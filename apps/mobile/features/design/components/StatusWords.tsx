@@ -12,7 +12,8 @@ import { Text, type TextVariant } from "./Text";
  * Drawn to the approved pages mock (Sayo, 2026-12-09):
  *
  * - `ok` (on track): a thin green pencil line under the words (`statusLine`).
- * - `waiting`: the same line in amber (`statusWarn`); the words say on whom ("Waiting on Lin").
+ * - `waiting`: a soft amber swipe behind the words (`swipe` in `warnSwipe`; the owner, 2026-12-22, replacing the
+ *   amber underline); the words say on whom ("Waiting on Lin").
  * - `blocked` (or failed): a soft red swipe behind the words (`swipe` in `critSwipe`), kept rare.
  * - `done`: plain grey words, no mark.
  * - `quiet`: a fact that is not a state (a count, a kind): secondary words, no mark.
@@ -26,7 +27,7 @@ export type StatusTone = "ok" | "waiting" | "blocked" | "done" | "quiet" | "your
 
 const LOOK: Record<StatusTone, SketchLook | null> = {
   ok: "statusLine",
-  waiting: "statusLine",
+  waiting: "swipe",
   blocked: "swipe",
   done: null,
   quiet: null,
@@ -37,7 +38,7 @@ const LOOK: Record<StatusTone, SketchLook | null> = {
 export const statusMark = (tone: StatusTone): SketchLook | null => LOOK[tone];
 
 export function statusMarkColor(tone: StatusTone, colors: Colors): string {
-  return tone === "ok" ? colors.ok : tone === "waiting" ? colors.statusWarn : tone === "blocked" ? colors.critSwipe : colors.chromeMuted;
+  return tone === "ok" ? colors.ok : tone === "waiting" ? colors.warnSwipe : tone === "blocked" ? colors.critSwipe : colors.chromeMuted;
 }
 
 export function StatusWords({

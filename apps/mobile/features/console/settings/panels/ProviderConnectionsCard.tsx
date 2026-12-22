@@ -1,18 +1,15 @@
 import { useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { Linking } from "react-native";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button } from "../../../design/components/Button";
-import { StatusWords } from "../../../design/components/StatusWords";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
 import { browserCompletionStore, connectHref, failureMessage, rememberCompletionSecret } from "../../../connect/connectFlow";
 import { leaveForConsent } from "../../../connect/leaveForConsent";
 import { consoleOrigin } from "../../files/shareOrigin";
 import { useArming } from "../../useArming";
+import { RowButton, RowControls, RowProblem, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
+import { logoFor } from "../rows/appLogos";
 
 type AppRow = FunctionReturnType<typeof api.functions.connectionSettings.myApps>[number];
 
@@ -25,8 +22,7 @@ type AppRow = FunctionReturnType<typeof api.functions.connectionSettings.myApps>
  * Draws nothing while loading, or for a workspace that connects nothing (a
  * shared one, or one they don't own). The token never reaches this list.
  */
-export function ProviderConnectionsCard({ workspaceId, bare = false }: { workspaceId: string; bare?: boolean }) {
-  const styles = useThemedStyles(makeStyles);
+export function ProviderConnectionsCard({ workspaceId }: { workspaceId: string }) {
   const { isAuthenticated } = useConvexAuth();
   const rows = useQuery(
     api.functions.connectionSettings.myApps,
@@ -34,29 +30,15 @@ export function ProviderConnectionsCard({ workspaceId, bare = false }: { workspa
   );
   if (rows === undefined || rows.length === 0) return null;
   return (
-    <View testID="provider-connections" style={bare ? undefined : styles.wrap}>
-      {/* `bare` on the settings page of its own, whose title and line already say this. */}
-      {bare ? null : (
-        <>
-          <Text variant="rowTitle" style={styles.head}>
-            Apps Tex uses
-          </Text>
-          <Text variant="rowSub" style={styles.sub}>
-            Tex reads and acts in these as you. Anything it posts or changes waits for your yes.
-          </Text>
-        </>
-      )}
-      <View>
-        {rows.map((row, index) => (
-          <AppLine key={row.app} row={row} workspaceId={workspaceId} divided={index > 0} />
-        ))}
-      </View>
-    </View>
+    <SettingsGroup title="Apps Tex uses" aside="Asks before posting" testID="provider-connections">
+      {rows.map((row) => (
+        <AppLine key={row.app} row={row} workspaceId={workspaceId} />
+      ))}
+    </SettingsGroup>
   );
 }
 
-function AppLine({ row, workspaceId, divided }: { row: AppRow; workspaceId: string; divided: boolean }) {
-  const styles = useThemedStyles(makeStyles);
+function AppLine({ row, workspaceId }: { row: AppRow; workspaceId: string }) {
   const mint = useAction(api.functions.connectionSettings.startAppConnect);
   const start = useAction(api.functions.connections.startProviderConnect);
   const disconnect = useMutation(api.functions.connections.disconnectConnection);
@@ -96,52 +78,41 @@ function AppLine({ row, workspaceId, divided }: { row: AppRow; workspaceId: stri
     }
   };
   const connected = row.state === "connected" || row.state === "reconnect";
+  const state = row.state === "reconnect" ? "Reconnect needed" : connected ? "Connected" : "Not connected";
+  const logo = logoFor(row.app);
 
   return (
-    // Words above, pill and buttons below: side by side, a phone squeezed the name into a one-letter column.
-    <View style={divided ? styles.divided : undefined} testID={`provider-connection-${row.app}`}>
-      <View>
-        <Text variant="rowTitle">{row.name}</Text>
-        <Text variant="rowSub">{connected && row.account ? row.account : row.about}</Text>
-        {failure === null ? null : (
-          <Text variant="rowSub" role="status" style={styles.failure}>
-            {failure}
-          </Text>
-        )}
-      </View>
-      <View style={styles.actions}>
-        {row.state === "reconnect" ? <StatusWords tone="waiting">Reconnect needed</StatusWords> : null}
-        {row.state === "connected" ? <StatusWords tone="ok">Connected</StatusWords> : null}
-        {row.state === "not_connected" || row.state === "reconnect" ? (
-          <Button
-            label={opening ? "Opening…" : row.state === "reconnect" ? "Reconnect" : "Connect"}
-            disabled={opening}
-            accessibilityLabel={`${row.state === "reconnect" ? "Reconnect" : "Connect"} ${row.name}`}
-            onPress={() => void connect()}
-            testID={`provider-connection-connect-${row.app}`}
-          />
-        ) : null}
-        {connected && row.connectionId !== undefined ? (
-          <Button
-            label={arming.stage === "armed" ? "Confirm" : arming.stage === "working" ? "Disconnecting…" : "Disconnect"}
-            variant="danger"
-            disabled={arming.stage === "working"}
-            accessibilityLabel={`Disconnect ${row.name}`}
-            onPress={arming.press}
-            testID={`provider-connection-disconnect-${row.app}`}
-          />
-        ) : null}
-      </View>
-    </View>
+    <>
+      <SettingsRow
+        {...(logo === undefined ? { icon: "link" as const } : { logo })}
+        title={row.name}
+        value={connected && row.account ? `${state} · ${row.account}` : state}
+        testID={`provider-connection-${row.app}`}
+        control={
+          <RowControls>
+            {row.state === "not_connected" || row.state === "reconnect" ? (
+              <RowButton
+                label={opening ? "Opening" : row.state === "reconnect" ? "Reconnect" : "Connect"}
+                disabled={opening}
+                accessibilityLabel={`${row.state === "reconnect" ? "Reconnect" : "Connect"} ${row.name}`}
+                onPress={() => void connect()}
+                testID={`provider-connection-connect-${row.app}`}
+              />
+            ) : null}
+            {connected && row.connectionId !== undefined ? (
+              <RowButton
+                label={arming.stage === "armed" ? "Confirm" : arming.stage === "working" ? "Removing" : "Remove"}
+                confirm={arming.stage !== "idle"}
+                disabled={arming.stage === "working"}
+                accessibilityLabel={`${arming.stage === "armed" ? "Confirm: disconnect" : "Disconnect"} ${row.name}`}
+                onPress={arming.press}
+                testID={`provider-connection-disconnect-${row.app}`}
+              />
+            ) : null}
+          </RowControls>
+        }
+      />
+      {failure === null ? null : <RowProblem>{failure}</RowProblem>}
+    </>
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    wrap: { marginTop: space.x3 },
-    head: { marginBottom: space.x2 },
-    sub: { marginBottom: space.x2 },
-    failure: { marginTop: space.x1 },
-    divided: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
-    actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, marginTop: space.x2 },
-  });

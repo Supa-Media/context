@@ -1,18 +1,11 @@
 import { NativePlan } from "./NativePlan";
 import { STAGING_DATA_WARNING } from "../../../app/StagingNotice";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useConvex } from "convex/react";
 import type { CheckoutOutcome } from "@context/shared";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button } from "../../../design/components/Button";
-import { StatusWords, statusToneOf } from "../../../design/components/StatusWords";
-import { Row } from "../../../design/components/Card";
-import { Hint } from "../../../design/components/Field";
-import { FormError, Notice } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { FormError } from "../../../design/components/Input";
 import { leaveTo } from "../../../consent/leave";
 import { selectedContext, type ConsoleData } from "../../types";
 import {
@@ -30,18 +23,17 @@ import {
   premiumPill,
   premiumStateOf,
   renewalLine,
-  type PremiumState,
   unreadablePremiumView,
   usageLine,
   type PremiumView,
 } from "./premium";
 import { PremiumIncludes } from "./PremiumIncludes";
 import { FOUNDING_BLURB, FOUNDING_PRICE_LINE, foundingAtNoCharge } from "./founding";
-import { PanelHead } from "./PanelHead";
 import { usePremium } from "./usePremium";
 import { useArming } from "../../useArming";
 import { FreeTierNudge, freeTierUsage } from "./FreeTierNudge";
-import type { SettingsSectionKey } from "../sections";
+import { settingsSectionLabel, type SettingsSectionKey } from "../sections";
+import { RowButton, RowControls, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import { downloadEverything } from "../downloadEverything";
 
 
@@ -79,8 +71,6 @@ import { downloadEverything } from "../downloadEverything";
  */
 export function PremiumPanel({
   data,
-  /** Absent is the old one-scroll settings pane; present is the overlay. */
-  section,
   /**
    * What the return from Stripe said, handed down from the route.
    *
@@ -93,8 +83,6 @@ export function PremiumPanel({
   onSelect,
 }: {
   data: ConsoleData;
-  /** Present when the overlay is showing this one section; it sets the heading's size. */
-  section?: SettingsSectionKey;
   returned?: CheckoutOutcome | null;
   /** The overlay's section switch: the free tier's "bring your own" opens Storage. */
   onSelect?: (key: SettingsSectionKey) => void;
@@ -123,7 +111,6 @@ export function PremiumPanel({
     return (
       <PremiumBody
         view={data.demo ? demoPremiumView() : unreadablePremiumView()}
-        section={section}
         returned={returned}
         onOpenStorage={onOpenStorage}
         onDownload={onDownload}
@@ -133,7 +120,6 @@ export function PremiumPanel({
   return (
     <PremiumLive
       workspaceId={workspaceId}
-      section={section}
       returned={returned}
       onOpenStorage={onOpenStorage}
       onDownload={onDownload}
@@ -144,13 +130,11 @@ export function PremiumPanel({
 /** The half that subscribes. Rendered only where there is a client to do it. */
 function PremiumLive({
   workspaceId,
-  section,
   returned,
   onOpenStorage,
   onDownload,
 }: {
   workspaceId: string;
-  section?: SettingsSectionKey;
   returned: CheckoutOutcome | null;
   onOpenStorage?: () => void;
   onDownload?: () => void;
@@ -159,7 +143,6 @@ function PremiumLive({
   return (
     <PremiumBody
       view={view}
-      section={section}
       returned={returned}
       onOpenStorage={onOpenStorage}
       onDownload={onDownload}
@@ -176,7 +159,6 @@ function PremiumLive({
  */
 export function PremiumBody({
   view,
-  section,
   returned = null,
   /** Test seam: the settling copy's later wording, without waiting for it. */
   slowAfter = CHECKOUT_SETTLING_SLOW_MS,
@@ -188,12 +170,10 @@ export function PremiumBody({
   onOpenStorage?: () => void;
   /** Downloads every note as a .zip. Absent in the demo. */
   onDownload?: () => void;
-  section?: SettingsSectionKey;
   /** What the return from Stripe said, or `null` for an ordinary visit. */
   returned?: CheckoutOutcome | null;
   slowAfter?: number;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const testCleanup = useArming(async () => {
@@ -239,7 +219,7 @@ export function PremiumBody({
   const session = view.session;
   const returning = checkoutReturnCopy(returned, state, { slow });
   const migration = status === null ? null : managedMigrationCopy(status);
-  const settling = returning?.working === true;
+  const settling = returning !== null && returning.working;
   // The free plan's card names its price in the heading, so the price row
   // below only repeats it for a plan that has one to hold.
   const headline =
@@ -255,11 +235,8 @@ export function PremiumBody({
   const blurb = founding ? FOUNDING_BLURB : copy.blurb;
 
   return (
-    <View>
-      <PanelHead section="premium" sectioned={section !== undefined}>
-        {planLede(status, state, settling)}
-      </PanelHead>
-
+    <SettingsPage title={settingsSectionLabel("premium")}>
+      <SettingsGroup>
       <FreeTierNudge
         status={status}
         onLevelUp={view.upgrade === undefined ? undefined : () => run(view.upgrade)}
@@ -280,162 +257,65 @@ export function PremiumBody({
         A *cancelled* return is a notice, because "no payment was taken" and
         "you are on the free plan" agree with each other.
       */}
-      {returning === null || returning.working ? (
-        <></>
-      ) : (
-        <Notice
-          tone={returning.tone}
-          style={styles.notice}
-          testID="premium-checkout-return"
-        >
-          <View style={styles.returnText}>
-            <Text variant="rowTitle" role="status">
-              {returning.title}
-            </Text>
-            <Text variant="rowSub" style={styles.blurb}>
-              {returning.body}
-            </Text>
-          </View>
-        </Notice>
+      {returning === null || returning.working ? null : (
+        <SettingsRow icon="card" title={returning.title} value={returning.body} wrap testID="premium-checkout-return" />
       )}
 
       {status === null ? (
-        <View>
-          <View style={styles.loadingRow}>
-            {view.loading ? <ActivityIndicator size="small" /> : null}
-            <Text variant="rowSub">
-              {view.loading
-                ? "Loading…"
-                : "What this context pays for could not be read just now."}
-            </Text>
-          </View>
-        </View>
+        <SettingsRow icon="card" title="Plan" value={view.loading ? "Loading" : "Couldn't be read just now"} />
       ) : (
-        <View
-          testID={
-            returning?.working === true ? "premium-checkout-return" : undefined
-          }
-        >
-          <View style={styles.head}>
-            <View style={styles.headText}>
-              <Text variant="rowTitle" testID="premium-title" role="status">
-                {returning?.working === true ? returning.title : headline}
-              </Text>
-              <Text variant="rowSub" style={styles.blurb}>
-                {returning?.working === true ? returning.body : blurb}
-              </Text>
-            </View>
-            {returning?.working === true ? (
-              <View style={styles.settlingPill}>
-                <ActivityIndicator size="small" />
-                <StatusWords tone="quiet">Setting up</StatusWords>
-              </View>
-            ) : pill === null ? null : (
-              <StatusWords tone={statusToneOf(pill.tone)}>{pill.label}</StatusWords>
-            )}
-          </View>
-
-          {status.stagingFreeStorage ? <Notice tone="warn"><Text variant="rowSub">{STAGING_DATA_WARNING}</Text></Notice> : null}
+        <View testID={settling ? "premium-checkout-return" : undefined} role="status">
+          <SettingsRow
+            icon="card"
+            title={settling ? returning.title : headline}
+            value={settling ? "Setting up" : pill?.label}
+            testID="premium-title"
+          />
+          <RowDetail>
+            <RowNote>{settling ? returning.body : blurb}</RowNote>
+            {status.stagingFreeStorage ? <RowNote>{STAGING_DATA_WARNING}</RowNote> : null}
+            {/* Beside the price, the only place it reads as a fact about this price. */}
+            {status.stagingFreeStorage || earlyNote === null ? null : <RowNote>{earlyNote}</RowNote>}
+            {renewalLine(status) === null ? null : <RowNote>{renewalLine(status)}</RowNote>}
+          </RowDetail>
           {founding ? (
-            <Row divided style={styles.priceRow}>
-              <Text variant="rowSub" testID="premium-founding">
-                {FOUNDING_PRICE_LINE}
-              </Text>
-            </Row>
+            <SettingsRow nested title="Price" value={FOUNDING_PRICE_LINE} valueTestID="premium-founding" />
           ) : state === "free" ? null : (
-            <Row divided style={styles.priceRow}>
-              <Text variant="rowSub">Price</Text>
-              <Text variant="rowTitle" testID="premium-price">
-                {formatPrice(status)}
-              </Text>
-            </Row>
+            <SettingsRow nested title="Price" value={formatPrice(status)} valueTestID="premium-price" />
           )}
-
-          {/*
-            Directly under the number, because that is the only place it can be
-            read as a fact about this price rather than marketing further down
-            the page — and absent on `canceled`, where the held-price half of
-            it would be a promise about a subscription this context no longer
-            has. `earlyTesterPriceNote` is the one place that decides.
-          */}
-          {status.stagingFreeStorage || earlyNote === null ? null : (
-            <Hint style={styles.hint}>
-              <Text variant="rowSub">{earlyNote}</Text>
-            </Hint>
-          )}
-
-          {renewalLine(status) === null ? null : (
-            <Hint style={styles.hint}>
-              <Text variant="rowSub">{renewalLine(status)}</Text>
-            </Hint>
-          )}
-          {/* A capped plan already reads "412 of 1,000 notes" above the card. */}
+          {/* A capped plan already reads "412 of 1,000 notes" above. */}
           {usageLine(status) === null || freeTierUsage(status) !== null ? null : (
-            <Notice style={styles.notice} testID="premium-usage">
-              <Text variant="rowSub">{usageLine(status)}</Text>
-            </Notice>
+            <SettingsRow nested title="Used" value={usageLine(status)} valueTestID="premium-usage" />
           )}
           {migration === null ? null : (
-            <Notice
-              tone={migration.failed ? "warn" : "neutral"}
-              style={styles.notice}
+            <SettingsRow
+              icon="drive"
+              title={migration.title}
+              value={migration.percent === undefined ? migration.body : `${migration.percent}% through this step · ${migration.body}`}
+              wrap
               testID="managed-storage-migration"
-            >
-              <View style={styles.returnText}>
-                <Text variant="rowTitle" role="status">
-                  {migration.title}
-                </Text>
-                <Text variant="rowSub" style={styles.blurb}>
-                  {migration.body}
-                </Text>
-                {migration.percent === undefined ? null : (
-                  <Text
-                    variant="check"
-                    role="status"
-                    style={styles.migrationProgress}
-                  >
-                    {migration.percent}% through this step
-                  </Text>
-                )}
-                {migration.failed &&
-                migration.canRetry !== false &&
-                view.retryManagedStorage !== undefined ? (
-                  <Button
-                    label={working ? "Trying again…" : "Try copy again"}
-                    variant="mini"
+              control={
+                migration.failed && migration.canRetry !== false && view.retryManagedStorage !== undefined ? (
+                  <RowButton
+                    label={working ? "Trying again" : "Try again"}
+                    accessibilityLabel="Try the copy again"
                     disabled={working}
                     onPress={() => run(view.retryManagedStorage)}
                     testID="managed-storage-retry"
                   />
-                ) : null}
-              </View>
-            </Notice>
+                ) : null
+              }
+            />
           )}
         </View>
       )}
+      {status === null ? null : <PremiumIncludes status={status} />}
 
-      {status === null ? null : (
-        <PremiumIncludes status={status} />
-      )}
+      {failure === null ? null : <FormError headline={failure} />}
+      {session?.status === "failed" ? <FormError headline={describeSessionFailure(session.errorCode)} /> : null}
 
-      {failure === null ? (
-        <></>
-      ) : (
-        <FormError headline={failure} style={styles.notice} />
-      )}
-      {session?.status === "failed" ? (
-        <FormError
-          headline={describeSessionFailure(session.errorCode)}
-          style={styles.notice}
-        />
-      ) : (
-        <></>
-      )}
-
-      {control === "none" ? (
-        <></>
-      ) : session?.status === "ready" && session.url !== undefined ? (
-        <Row style={styles.actions}>
+      {control === "none" ? null : session?.status === "ready" && session.url !== undefined ? (
+        <RowDetail>
           {/*
             Two presses, and the second one is the one that leaves. Minting the
             page needs the payment key, which only a scheduled action may open,
@@ -443,25 +323,24 @@ export function PremiumBody({
             that happens on its own, seconds after somebody pressed something
             else, is the kind a browser blocks and a person does not trust.
           */}
-          <Button
+          <RowButton
             label={
               session.kind === "portal"
                 ? "Continue to billing"
                 : "Continue to Stripe"
             }
             accessibilityLabel="Open the payment page, which is hosted by Stripe"
-            variant="decision"
-            trailing={<Text variant="rowSub">↗</Text>}
+            kind="primary"
             onPress={() => leaveTo(session.url!)}
             testID="premium-continue"
           />
-        </Row>
+        </RowDetail>
       ) : (
-        <Row style={styles.actions}>
-          <Button
+        <RowDetail>
+          <RowButton
             label={
               working || session?.status === "pending"
-                ? "Opening…"
+                ? "Opening"
                 : control === "manage"
                   ? "Manage billing"
                   : status?.stagingFreeStorage === true
@@ -479,14 +358,14 @@ export function PremiumBody({
                   ? "Activate Premium for this test context without a charge"
                   : "Start a subscription for this context"
             }
-            variant={control === "manage" ? "mini" : "decision"}
+            kind={control === "manage" ? undefined : "primary"}
             disabled={working || session?.status === "pending"}
             onPress={() =>
               run(control === "manage" ? view.manageBilling : view.upgrade)
             }
             testID={control === "manage" ? "premium-manage" : "premium-upgrade"}
           />
-        </Row>
+        </RowDetail>
       )}
 
       {/*
@@ -501,133 +380,67 @@ export function PremiumBody({
       <TakeEverything onDownload={onDownload} />
 
       {view.deleteTestWorkspace !== undefined ? (
-        <View testID="premium-test-cleanup">
-          <Row style={styles.actions}>
-            <View style={styles.testCleanupCopy}>
-              <Text variant="rowTitle">Delete this test context</Text>
-              <Text variant="rowSub">
-                Removes only this unshared test context and its managed bucket
-                and search index. Existing contexts and buckets are untouched.
-              </Text>
-            </View>
-            <Button
-              label={
-                testCleanup.stage === "working"
-                  ? "Deleting…"
-                  : testCleanup.stage === "armed"
-                    ? "Press again to delete"
-                    : "Delete test context"
-              }
+        <SettingsRow
+          icon="trash"
+          title="Delete this test workspace"
+          value="Its own bucket and search index only"
+          testID="premium-test-cleanup"
+          control={
+            <RowButton
+              label={testCleanup.stage === "working" ? "Deleting" : testCleanup.stage === "armed" ? "Confirm" : "Delete"}
               accessibilityLabel="Delete this unshared production test context and its managed resources"
-              variant="danger"
+              tone="danger"
+              confirm={testCleanup.stage === "armed"}
               disabled={testCleanup.stage === "working"}
               onPress={testCleanup.press}
               testID="premium-delete-test-workspace"
             />
-          </Row>
-        </View>
+          }
+        />
+      ) : null}
+      </SettingsGroup>
+    </SettingsPage>
+  );
+}
+
+/**
+ * Taking everything, on the plan page: never gated, and never softer on the
+ * free plan. The whole promise is what a person deciding about money needs to
+ * be able to read, so it is one press away rather than dropped.
+ */
+function TakeEverything({ onDownload }: { onDownload?: () => void }) {
+  const [showHow, setShowHow] = useState(false);
+  return (
+    <View testID="premium-export-promise">
+      <SettingsRow
+        icon="archive"
+        title="Download everything"
+        value="Free on every plan, even after you cancel"
+        control={
+          <RowControls>
+            <RowButton
+              label={showHow ? "Close" : "How"}
+              expanded={showHow}
+              accessibilityLabel={showHow ? "Close how this works" : "How taking your notes works"}
+              onPress={() => setShowHow((open) => !open)}
+              testID="premium-exit-how"
+            />
+            {onDownload === undefined ? null : (
+              <RowButton
+                label="Download"
+                accessibilityLabel="Download every note you can open here, as a .zip"
+                onPress={onDownload}
+                testID="premium-download-all"
+              />
+            )}
+          </RowControls>
+        }
+      />
+      {showHow ? (
+        <RowDetail>
+          <RowNote>{EXPORT_PROMISE}</RowNote>
+        </RowDetail>
       ) : null}
     </View>
   );
 }
-
-/**
- * The one line under the plan's name. It says whose plan this is, and it
- * never says "free" while a payment is settling: that is the contradiction
- * the settling copy above was written to avoid.
- */
-function planLede(
-  status: PremiumView["status"],
-  state: PremiumState,
-  settling: boolean,
-): string | null {
-  if (settling) return "Setting up Premium for this workspace.";
-  if (status === null) return "What this workspace pays for.";
-  switch (state) {
-    case "premium":
-      // The card's title and pill already say it; a third time read as noise.
-      return null;
-    case "past_due":
-      return "Premium for this workspace is paused.";
-    case "canceled":
-      return "This workspace is back on the free plan.";
-    case "unavailable":
-      return "Premium is not available here.";
-    default:
-      return "This workspace is on the free plan.";
-  }
-}
-
-/**
- * Taking everything, as a card on the plan page.
- *
- * The short line is the offer. The full promise, including that cancelling
- * never deletes anything, sits behind "How this works" rather than being
- * dropped: it is the part of the exit that a person deciding about money
- * needs to be able to read. Never gated, and not dimmed on the free plan.
- */
-function TakeEverything({ onDownload }: { onDownload?: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  const [showHow, setShowHow] = useState(false);
-  return (
-    <View style={styles.notice} testID="premium-export-promise">
-      <Row style={styles.takeEverythingRow}>
-        <View style={styles.testCleanupCopy}>
-          <Text variant="rowTitle">Download everything</Text>
-          <Text variant="rowSub">Free on every plan, even after you cancel</Text>
-        </View>
-        {onDownload === undefined ? null : (
-          <Button
-            label="Download"
-            accessibilityLabel="Download every note you can open here, as a .zip"
-            onPress={onDownload}
-            testID="premium-download-all"
-          />
-        )}
-      </Row>
-      <View style={styles.hint}>
-        <TextLink
-          label={showHow ? "Hide details" : "How this works"}
-          onPress={() => setShowHow((open) => !open)}
-          testID="premium-exit-how"
-        />
-        {showHow ? (
-          <Text variant="rowSub" style={styles.blurb}>
-            {EXPORT_PROMISE}
-          </Text>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    sectionHead: { marginBottom: 6 },
-    head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-    headText: { flex: 1 },
-    blurb: { marginTop: 4 },
-    priceRow: {
-      marginTop: 12,
-      justifyContent: "space-between",
-      alignItems: "center",
-    },
-    hint: { marginTop: 12 },
-    notice: { marginTop: 12 },
-    migrationProgress: { marginTop: 8 },
-    settlingPill: { flexDirection: "row", alignItems: "center", gap: 8 },
-    returnText: { flex: 1, minWidth: 0 },
-    actions: { marginTop: 12, gap: 8 },
-    testCleanupCopy: { flex: 1, minWidth: 0, gap: 4 },
-    // No top margin: this is the card's first child, so the margin read as
-    // extra padding above "Download everything" and no other card has it.
-    takeEverythingRow: { gap: 8 },
-    loadingRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      // Referenced so a themed palette change is visible here rather than this
-      // being a themed stylesheet that uses nothing themed.
-      borderColor: colors.line,
-    },
-  });

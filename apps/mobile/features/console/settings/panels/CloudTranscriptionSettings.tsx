@@ -1,14 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { TRANSCRIPTION_SETTINGS_COPY } from "@context/shared";
 
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles } from "../../../design/theme";
+import { Switch } from "../../../design/components/Switch";
+import { RowProblem, SettingsRow } from "../rows/SettingsRow";
 import { forgetSpooledAudio } from "../../../meetings/capture";
 import {
   useTranscriptionConsentAnswer,
@@ -91,53 +87,30 @@ export function CloudTranscriptionView({
   onTurnOff: () => void;
   onAllow: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const copy = TRANSCRIPTION_SETTINGS_COPY;
+  const on = state === "on";
   return (
-    <View testID="cloud-transcription">
-      <Text variant="eyebrow" style={styles.head} accessibilityRole="header">
-        {copy.title}
-      </Text>
-      <View>
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">{state === "on" ? "On" : "Off"}</Text>
-            <Text variant="rowSub" style={styles.rowSub} testID="cloud-transcription-state">
-              {copy[state]}
-            </Text>
-          </Grow>
-          {state === "on" ? (
-            <Button
-              label={copy.turnOff}
-              variant="danger"
-              disabled={busy}
-              onPress={onTurnOff}
-              accessibilityLabel="Turn off AI transcripts and summaries"
-              testID="cloud-transcription-turn-off"
-            />
-          ) : (
-            <Button
-              label={copy.turnOn}
-              disabled={busy}
-              onPress={onAllow}
-              accessibilityLabel="Allow AI transcripts and summaries"
-              testID="cloud-transcription-allow"
-            />
-          )}
-        </Row>
-      </View>
+    <>
+      <SettingsRow
+        icon="mic"
+        title={copy.title}
+        value={copy[state]}
+        testID="cloud-transcription"
+        valueTestID="cloud-transcription-state"
+        control={
+          /* On opens the question that asks for a yes; off is at once. */
+          <Switch
+            value={on}
+            disabled={busy}
+            onValueChange={(next) => (next ? onAllow() : onTurnOff())}
+            label={copy.title}
+            testID={on ? "cloud-transcription-turn-off" : "cloud-transcription-allow"}
+          />
+        }
+      />
       {problem ? (
-        <Text variant="hint" style={styles.problem} testID="cloud-transcription-unsaved">
-          Off on this device, but not saved to your account. Try again.
-        </Text>
+        <RowProblem testID="cloud-transcription-unsaved">Off on this device, but not saved to your account. Try again.</RowProblem>
       ) : null}
-    </View>
+    </>
   );
 }
-
-const makeStyles = () =>
-  StyleSheet.create({
-    head: { marginTop: space.x6, marginBottom: space.x3 },
-    rowSub: { marginTop: 2 },
-    problem: { marginTop: space.x2 },
-  });

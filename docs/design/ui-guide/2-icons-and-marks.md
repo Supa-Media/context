@@ -21,6 +21,7 @@ Size,Where
 - **An icon-only button always has a name** (`accessibilityLabel`) and shows it on hover (`useHoverTitle`). If people need the name to understand the button, use words instead.
 - **Add an icon only in the same change as the control that needs it**, drawn in the set's own primitives (rectangles first, a path only for a curve). The set holds what is drawn today and nothing speculative.
 - **Emoji are content, not interface.** A page's own emoji (a note or folder's head emoji) is fine; an emoji as a button, status or bullet is not.
+- **Settings rows have their own icons** (`features/console/settings/rows/SettingsIcon.tsx`; Dev, 2026-12-22: "we should have custom drawn icons"): brush-drawn in Context blue at 20, one per row, and only at the head of a settings row. A connected app shows its company's own mark there (`appLogos.ts`) and a person their picture. Toolbars and menus keep the set above.
 - Finding: icons are drawn at 10, 11, 12, 13, 14, 15, 16, 17, 18 and 20 today (about 260 uses). They map onto the four sizes in one codemod, after approval.
 
 ## Pencil marks (SketchMark)
@@ -29,16 +30,18 @@ The hand-drawn marks are what make Context look like paper rather than a templat
 
 ```csv
 Mark,Job,Where today
-Pencil loop,"The pick: the chosen choice in a row of words",LoopChoice: ⌘K workspace chips; the note toolbar
+Highlighter behind the pick,"The pick: the chosen choice in a row of words (Dev, 2026-12-22, replacing the pencil loop)","SwipeChoice: ⌘K workspace chips, the note toolbar; `pickWash`, yellow on light and blue on dark"
+Pencil loop,None now,"Not used: the pick is a highlighter since 2026-12-22"
 Masking tape,A tag,"Tags on board cards, the side panel, the tags sheet, the phone folder head"
 Pencil underline,"A word the app recognised in what you typed",Quick-add (an owner)
 Highlighter,Highlighted words inside a note,"The editor's ==mark=="
-Coloured underline,"A status that is fine or waiting (Sayo, Dec 8): green on track, amber waiting, on plain words","Replaces every status pill and dot"
+Coloured underline,"A status that is on track (Sayo, Dec 8): green, on plain words","Replaces every status pill and dot"
+Amber highlighter,"A status that is waiting (Dev, 2026-12-22, replacing the amber underline), a soft swipe behind the words","`warnSwipe`"
 Red highlighter,"A status that is blocked or failed (Sayo, Dec 8), a swipe behind the words","Replaces the red pill; kept for blocked and failed only, so it stays rare"
 Dashed loop,None yet,Not used: keep it until a job needs it
 ```
 
-- **Status is plain words with a mark (Sayo, Dec 8, a hard rule for everything):** no pill, capsule, badge, tinted tag or coloured dot, anywhere. On track: a green pencil underline. Waiting: an amber pencil underline, and the words say on whom ("Waiting on Lin"). Blocked or failed: a red highlighter swipe behind the words. Done: plain grey words, no mark.
+- **Status is plain words with a mark (Sayo, Dec 8, a hard rule for everything):** no pill, capsule, badge, tinted tag or coloured dot, anywhere. On track: a green pencil underline. Waiting: a soft amber highlighter swipe, and the words say on whom ("Waiting on Lin"). Blocked or failed: a red highlighter swipe behind the words. Done: plain grey words, no mark.
 - Status marks are the only marks drawn in a tone colour. Every other mark is drawn in `text` (pencil) or its own wash (tape, highlighter).
 - **A mark draws itself when it appears** (Sayo asked, Dec 8): a highlight or underline swipes on left to right in 200 ms on the motion curve when you make it or when a status changes; a mark that was already there is simply there. Reduced motion shows it at once.
 - Never put a mark on a button or a heading. Never make a new mark: a new job reuses one above, or is a look call for Sayo.

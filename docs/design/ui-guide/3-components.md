@@ -13,10 +13,10 @@ You need,Use,Look (Sayo's picks marked),Never
 "The last step of a delete that cannot be undone",Button danger,"Sayo: the solid button in red, only on that final confirmation","Red anywhere before that step"
 "A way out or a lighter action",TextLink,"Link-blue words beside the main action (#3B5BDB, dark #657CE6), no underline until hover or focus (Sayo, Dec 8)",A box for Skip or Not now
 "Text input","TextField","Sayo (11:33 PM ET Dec 8): a box, 48 tall, 1px line, 10 corners, on sign-in and in every form. The label above, help below. An error turns the edge red and says the fix below. The writing line stays only where people write, like a note title","A box with a glow or a fill; a placeholder as the only label; a bare line in a form (it reads as a divider)"
-"On or off, changed in place",Switch,"Sayo: a small ink switch (30 × 18, 44 touch area), not the blue one","A checkbox for a setting; a green or blue 'on'"
+"On or off, changed in place",Switch,"36 × 22 with a 44 touch area: a quiet outline when off, Context blue when on (Dev, 2026-12-22, replacing the ink switch: ""why are these black instead of our context blue"")","A checkbox for a setting; a green or black 'on'"
 "One of a few views (List / Board / Lanes)",View switch,"Sayo: the words, the current one underlined in pencil, plain ink","The grey slider; pills as tabs"
-"Pick one filter or scope from words",LoopChoice,"Words, the pick circled in pencil",Capsule chips; filled chips
-"A status",Status words,"Sayo: plain words with a coloured pencil mark: green underline on track, amber underline waiting (say on whom) or parked (say why), red highlighter blocked or failed, plain grey done (section 2)","Any pill, badge, tinted tag or coloured dot"
+"Pick one filter or scope from words",SwipeChoice,"Words, a highlighter swipe behind the pick: yellow on light, blue on dark (Dev, 2026-12-22)",Capsule chips; filled chips; the pencil loop
+"A status",Status words,"Sayo: plain words with a coloured pencil mark: green underline on track, a soft amber highlighter waiting (say on whom) or parked (say why), red highlighter blocked or failed, plain grey done (section 2)","Any pill, badge, tinted tag or coloured dot"
 "A tag",SketchBox look tape,,A pill for a tag
 "Actions on a thing",Menu (MenuRow),"Sayo: opens from the button you pressed, on desktop and on a phone",A sheet from the bottom for a menu; a custom dropdown
 "A question or a form over the page",Dialog,"Desktop: a 460 card, corner 16. Phone: open call 9","A raw Modal; a full screen for a short question on desktop"
@@ -37,7 +37,7 @@ Every row here is a finding, built in the order Steve sets once Sayo approves th
 Component,Today,To match the picks
 Button,"Flat rounded boxes; primary drawn in ink","Regular, 10 corners: solid primary, 1px outline for the rest, solid red final delete, in one shared Button"
 TextField,"A box with a well fill (#397, #403)","A plain box, 48, 1px, 10 corners, no well fill; red edge on error"
-Switch,40 × 24 Tex blue track,Small ink switch
+Switch,40 × 24 Tex blue track,"36 × 22, Context blue when on"
 Pill and Dot,"Shared since #397 for status; the pill fixes in defects.csv","Retired for status (Sayo, Dec 8: no pills, badges, tags or dots). Status words with the pencil mark instead; the pill fixes in defects.csv are dropped (Steve, Dec 8)"
 View switch,The grey segmented slider,Words with a pencil underline
 Toast,A floating card,The quiet Undo line

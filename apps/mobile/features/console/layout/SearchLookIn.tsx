@@ -117,10 +117,10 @@ function LookInChips({
               onPress={() => onChange(chip.look)}
               testID={`look-in-${chip.look}`}
             >
-              <SketchBox look={on ? "loop" : null} color={colors.text} seed={`look-in:${chip.look}`} style={styles.chip}>
-                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.text : colors.text2} />}
+              <SketchBox look={on ? "swipe" : null} color={colors.pickWash} seed={`look-in:${chip.look}`} style={styles.chip}>
+                {chip.icon === null ? null : <Icon name={chip.icon} size={15} color={on ? colors.pickInk : colors.text2} />}
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
-                {chip.count === null ? null : <Text style={styles.chipCount}>{String(chip.count)}</Text>}
+                {chip.count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(chip.count)}</Text>}
               </SketchBox>
             </Pressable>
           );
@@ -259,7 +259,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     lookIn: { gap: space.x2, paddingBottom: space.x2 },
     eyebrow: { paddingHorizontal: layout.readingMargin + space.x1 },
-    // Room above and below for the pencil loop, which a scroll view would clip.
+    // Room above and below for the highlighter, which a scroll view would clip.
     chips: { gap: space.x1, paddingHorizontal: layout.readingMargin, paddingVertical: 4 },
     chip: {
       flexDirection: "row",
@@ -268,10 +268,11 @@ const makeStyles = (colors: Colors) =>
       minHeight: 36,
       paddingHorizontal: space.x3 + 1,
     },
-    // The place in force is circled in pencil (owner, 2026-11-04, `sketch/`).
+    // The place in force is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     chipText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text2, fontWeight: "500" },
     chipCount: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
-    chipTextOn: { color: colors.text, fontWeight: "600" },
+    chipTextOn: { color: colors.pickInk, fontWeight: "600" },
+    chipCountOn: { color: colors.pickInk },
     places: { gap: space.x2, paddingBottom: space.x3 },
     none: { paddingHorizontal: layout.readingMargin + space.x1, paddingVertical: space.x3 },
     card: {

@@ -42,7 +42,7 @@ test("an installed plugin is named on arrival, with nothing pressed", async ({ p
   await expect(page.getByTestId("plugins-idle")).toBeVisible();
   const installed = page.getByTestId("plugins-installed");
   await expect(installed).toBeVisible();
-  await expect(installed).toContainText("obsidian-bible-reference 26.08.07");
+  await expect(installed).toContainText("obsidian-bible-reference26.08.07");
 
   /*
     And no verdict is claimed for it. A pointer read cannot know whether a
@@ -53,14 +53,9 @@ test("an installed plugin is named on arrival, with nothing pressed", async ({ p
   await expect(installed).not.toContainText("Won't run");
 });
 
-test("the panel no longer says it only reads Obsidian's folder", async ({ page }) => {
+test("the check is offered beside what is installed, and nothing else explains itself", async ({ page }) => {
   await openPlugins(page);
-  /*
-    The copy was every sentence on this screen, and it is why the bug was read
-    as "Context ignores its own plugins folder". Both directories are named
-    where the scan is offered.
-  */
-  const idle = page.getByTestId("plugins-idle");
-  await expect(idle).toContainText(".context/plugins/");
-  await expect(idle).toContainText(".obsidian/plugins/");
+  // One row with one button: a scan nobody has run is a press away, never a paragraph about folders.
+  await expect(page.getByTestId("plugins-idle").getByTestId("plugins-check")).toBeVisible();
+  await expect(page.getByTestId("plugins-panel")).not.toContainText(".obsidian/plugins/");
 });

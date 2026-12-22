@@ -29,7 +29,7 @@ import { Button } from "../../../../design/components/Button";
 import { SideScroll } from "../../../../design/components/SideScroll";
 import { Menu } from "../../../../design/components/Menu";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -213,9 +213,9 @@ export function RankedList(props: RankedListProps) {
     if (kind === "owner" || kind === "status" || kind === "area") toggle(kind, value);
   };
 
-  // The quick filters as words, the pick circled in pencil (the UI/UX guide, section 3: LoopChoice; no capsule chips).
+  // The quick filters as words, the pick swiped with the highlighter (the UI/UX guide, section 3: SwipeChoice; no capsule chips).
   const chips = counts.map((each) => (
-    <LoopChoice
+    <SwipeChoice
       key={each.quick}
       label={each.label}
       on={each.quick === quick}

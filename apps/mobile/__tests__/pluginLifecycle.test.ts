@@ -4,9 +4,7 @@ import {
   BUSY_NOTE,
   INSTALL_NOTE,
   RECOVER_CONFIRMATION,
-  REGISTRY_NOTE,
   STUCK_NOTE,
-  UNINSTALL_NOTE,
   annotateResults,
   installVerb,
   keepInVaultNote,
@@ -167,17 +165,6 @@ describe("the sentences that are promises", () => {
     The release bytes stay, because they are what fences a later operation and
     what a rollback needs. "Deleted" would be a promise the storage layer
     deliberately does not keep.
-  */
-  test("removing does not claim to delete what it keeps", () => {
-    expect(UNINSTALL_NOTE).toContain("stays in your");
-    expect(UNINSTALL_NOTE).toContain("vault is untouched");
-    expect(UNINSTALL_NOTE).not.toMatch(/permanently|deleted for good/i);
-  });
-
-  test("the registry is named as Obsidian's own", () => {
-    expect(REGISTRY_NOTE).toContain("Obsidian");
-  });
-
   test("busy and stuck are different sentences, because they want opposite things", () => {
     expect(BUSY_NOTE).toContain("try again");
     expect(STUCK_NOTE).toContain("stopped part-way");

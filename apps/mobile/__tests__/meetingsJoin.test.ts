@@ -440,7 +440,7 @@ describe("a calendar Google did not answer for", () => {
     });
     const unmount = mount(aside());
     expect(document.body.querySelector('[data-testid="aside-today-reconnect"]')?.textContent).toBe(
-      "Reconnect lost@example.test in Settings › Mail and calendar.",
+      "Reconnect lost@example.test in Settings › Connected apps.",
     );
     expect(document.body.textContent).toContain("Design review");
     unmount();

@@ -119,7 +119,7 @@ function SwitchWord<T extends string>({
       ]}
       testID={testID}
     >
-      {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `LoopChoice` does). */}
+      {/* The word is measured by its box, and the pencil underline is drawn under the chosen one only (as `SwipeChoice` does). */}
       <SketchBox look={on ? "underline" : null} color={colors.text} seed={option.label} style={styles.wordBox} testID={testID === undefined ? undefined : `${testID}-word`}>
         {option.leading}
         {option.label === "" ? null : (
