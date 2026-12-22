@@ -139,7 +139,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
       borderRadius: radii.md,
     },
-    rowHover: { backgroundColor: colors.surface3 },
+    rowHover: { backgroundColor: colors.rowSelected },
     when: { width: 64, color: colors.muted, fontVariant: ["tabular-nums"] },
     // In ink, heavier: blue is only for where you are, never for status (the guide).
     whenNow: { color: colors.text, fontWeight: "600" },

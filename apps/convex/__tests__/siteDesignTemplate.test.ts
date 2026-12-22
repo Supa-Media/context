@@ -6,6 +6,7 @@
 import { describe, expect, test } from "vitest";
 import {
   composeSitePage,
+  sanitizeSiteHtml,
   siteTemplateProblems,
   websiteCodeBlock,
   websiteCodeLanguage,
@@ -104,6 +105,62 @@ describe("layout templates", () => {
     ]);
     expect(siteTemplateProblems("{ x.heading }", "layout")).toEqual(["{ x.heading } is not a field a layout can use."]);
     expect(siteTemplateProblems("<p>{ color: red }</p>{ content }", "frame")).toEqual([]);
+  });
+});
+
+/*
+  PICTURES ARE NOT SITE CODE.
+
+  A picture reaches the sanitizer as a `data:` URL, and a layout that draws one
+  inside `{ each s in page.sections }` carries it once per section. Counted as
+  code, a 230 KB photo drawn twice passed the 300,000 character limit and the
+  whole page came back empty: a live site went blank on Publish (2026-12-22).
+*/
+describe("a page's pictures never blank it", () => {
+  const photo = (length: number) => `data:image/webp;base64,${"A".repeat(length)}`;
+  const layout = (src: string) => `<div>{ each s in page.sections }<a href="{ s.link }"><img src="${src}" alt=""></a>{ end }{ content }</div>`;
+
+  test("a large photo repeated per section is drawn, with the words", () => {
+    const html = composeSitePage({ frame: "<main>{ content }</main>", template: layout(photo(308_000)) }, page());
+    expect(html).toContain("<h1>Super smart people</h1>");
+    expect(html.split(photo(308_000))).toHaveLength(3);
+  });
+
+  test("large photos in the page's own words are drawn", () => {
+    const contentHtml = `<h1>Album</h1><img src="${photo(400_000)}" alt="one">`;
+    const html = composeSitePage({ frame: "<main>{ content }</main>", template: null }, page({ contentHtml }));
+    expect(html).toContain("<h1>Album</h1>");
+    expect(html).toContain(photo(400_000));
+  });
+
+  test("past the ceiling the pictures go and the words stay", () => {
+    const html = composeSitePage({ frame: "<main>{ content }</main>", template: layout(photo(13_000_000)) }, page());
+    expect(html).toContain("<h1>Super smart people</h1>");
+    expect(html).not.toContain("data:image");
+  });
+
+  test("code is still limited, and only a real picture URL is left out of the count", () => {
+    for (const filler of ["x".repeat(300_001), `data:image/svg+xml;base64,${"A".repeat(300_001)}`, `data:text/html;base64,${"A".repeat(300_001)}`]) {
+      expect(sanitizeSiteHtml(`<p>${filler}</p>`).html).toBe("");
+    }
+  });
+});
+
+describe("a picture at its own address", () => {
+  const served = `/_site/picture/acme/${"a1".repeat(32)}.webp?path=%2F`;
+
+  test("is drawn where a served page is composed, and nowhere a site's code is cleaned", () => {
+    const template = `<img src="${served}" alt="">`;
+    const design = { frame: "{ content }", template };
+    expect(composeSitePage(design, page(), { servedPictures: true })).toContain(`src="${served}"`);
+    expect(composeSitePage(design, page())).not.toContain("_site");
+    expect(sanitizeSiteHtml(template, { image: () => null }).html).not.toContain("_site");
+  });
+
+  test("no other address gets through with it", () => {
+    for (const src of [`https://x.test${served}`, `//x.test${served}`, "/_site/page?handle=a", "https://x.test/a.png", served.replace("webp", "svg")]) {
+      expect(sanitizeSiteHtml(`<img src="${src}">`, { servedPictures: true }).html).toBe("<img>");
+    }
   });
 });
 

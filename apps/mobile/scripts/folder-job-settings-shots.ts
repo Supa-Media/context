@@ -178,7 +178,7 @@ const pad = (viewport: Viewport, child: ReactElement) =>
     ),
   );
 
-const settings = (viewport: Viewport) => () => pad(viewport, createElement(BuiltInFoldersPanel, { files, sectioned: true }));
+const settings = (viewport: Viewport) => () => pad(viewport, createElement(BuiltInFoldersPanel, { files, }));
 const band = (viewport: Viewport) => () => pad(viewport, createElement(MainFoldersNotice, { files, dismiss: () => {}, onChoose: () => {} }));
 const dialog = (viewport: Viewport) => () =>
   pad(viewport, createElement(FolderJobDialog, { files, path: "Work/Retainers and ongoing client work", sheet: viewport.name === "phone", onClose: () => {} }));

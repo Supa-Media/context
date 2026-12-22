@@ -1,13 +1,7 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 import type { MessagesBackupFiles } from "@context/desktop-bridge";
-import { Button } from "../../../design/components/Button";
-import { Grow, Row } from "../../../design/components/Card";
-import { PageTitle } from "../../../design/components/PageTitle";
 import { Switch } from "../../../design/components/Switch";
-import { Text } from "../../../design/components/Text";
-import { space } from "../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../design/theme";
+import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 // The component's own path, not the meetings barrel, which imports a router.
 import { ThisMachineCard } from "../../../meetings/components/ThisMachineCard";
 import { DeleteBackup } from "../../../messagesBackup/DeleteBackup";
@@ -27,95 +21,49 @@ import { settingsSectionLabel } from "../sections";
  * them.
  */
 export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; workspaceId?: string | null }) {
-  const styles = useThemedStyles(makeStyles);
   const backup = useBackupStatus();
 
   return (
-    <View>
-      <PageTitle level={2} style={styles.head}>
-        {settingsSectionLabel("messages")}
-      </PageTitle>
-      <Text variant="paneSub" style={styles.sub}>
-        Texts from this Mac, copied into your own storage. Tex and your AIs read them when you ask. They never
-        show up in your notes.
-      </Text>
-
-      <Text variant="eyebrow" style={styles.eyebrow}>
-        This Mac
-      </Text>
-      {!owned ? (
-        <Text variant="paneSub" style={styles.sub} testID="messages-no-workspace">
-          Texts are kept in a workspace of your own, which this account does not have.
-        </Text>
-      ) : (
-        <ThisMac backup={backup} />
-      )}
-      {owned ? <YourCopy backup={backup} /> : null}
-
-      <Text variant="eyebrow" style={[styles.eyebrow, styles.spaced]}>
-        Who reads them
-      </Text>
-      <View>
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">Only you, and AIs you connected with private access</Text>
-            <Text variant="rowSub" style={styles.rowSub}>
-              Never members of a shared workspace. Never Tex in a group chat.
-            </Text>
-          </Grow>
-        </Row>
-        {owned && workspaceId !== null ? <ReadHistory workspaceId={workspaceId} /> : null}
-      </View>
-
-      <Text variant="hint" style={styles.foot}>
-        Turning the backup off stops copying and keeps what's already there.
-      </Text>
-      {owned && workspaceId !== null ? (
-        <View style={styles.spaced}>
-          <DeleteBackup workspaceId={workspaceId} backup={backup} />
-        </View>
+    <SettingsPage title={settingsSectionLabel("messages")}>
+      <SettingsGroup title="This Mac">
+        {owned ? (
+          <ThisMac backup={backup} />
+        ) : (
+          <SettingsRow icon="phone" title="Back up Messages" value="Needs a workspace of your own" valueTestID="messages-no-workspace" />
+        )}
+      </SettingsGroup>
+      {owned ? (
+        <SettingsGroup title="Your copy">
+          <DownloadRow backup={backup} />
+          {workspaceId === null ? null : <WhoReadsRow workspaceId={workspaceId} />}
+          {workspaceId === null ? null : <DeleteBackup workspaceId={workspaceId} backup={backup} />}
+        </SettingsGroup>
       ) : null}
-    </View>
+    </SettingsPage>
   );
 }
 
 function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
-  const styles = useThemedStyles(makeStyles);
-
   if (backup.bridge === null || backup.bridge.imessage === undefined) {
-    return (
-      <Text variant="paneSub" style={styles.sub} testID="messages-not-on-mac">
-        Open Context on your Mac to back up the Messages there.
-      </Text>
-    );
+    return <SettingsRow icon="phone" title="Back up Messages" value="Turn it on in the Mac app" valueTestID="messages-not-on-mac" />;
   }
   if (backup.status === null) {
-    return (
-      <Text variant="paneSub" style={styles.sub} testID="messages-loading">
-        Asking this Mac…
-      </Text>
-    );
+    return <SettingsRow icon="phone" title="Back up Messages" value="Asking this Mac" valueTestID="messages-loading" />;
   }
   const here = backupOnThisMac(backup.status);
   if (here.kind === "outdated") {
-    return (
-      <Text variant="paneSub" style={styles.sub} testID="messages-outdated">
-        Update the Mac app to back up Messages from this Mac. It updates when you quit and reopen it.
-      </Text>
-    );
+    return <SettingsRow icon="phone" title="Back up Messages" value="Quit and reopen the Mac app to update it" wrap valueTestID="messages-outdated" />;
   }
 
   const progress = progressLines(here.enabled, here.view, { now: Date.now(), lastCopiedAt: backup.status.lastSyncedAt });
   return (
-    <View style={styles.stack}>
-      <View>
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">Back up Messages from this Mac</Text>
-            <Text variant="rowSub" style={styles.rowSub} testID="messages-whose">
-              {whoseTexts(here.view)}
-            </Text>
-          </Grow>
+    <>
+      <SettingsRow
+        icon="phone"
+        title="Back up Messages"
+        value={whoseTexts(here.view)}
+        valueTestID="messages-whose"
+        control={
           <Switch
             value={here.enabled}
             label="Back up Messages from this Mac"
@@ -123,82 +71,85 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
             onValueChange={(next) => backup.setEnabled(next)}
             testID="messages-switch"
           />
-        </Row>
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle" testID="messages-progress">
-              {progress.title}
-            </Text>
-            {progress.detail === null ? null : (
-              <Text variant="rowSub" style={styles.rowSub} testID="messages-progress-detail">
-                {progress.detail}
-              </Text>
-            )}
-          </Grow>
-          {here.enabled && here.view.phase === "needs_permission" ? (
-            <Button
-              label="Open System Settings"
-              onPress={backup.openFullDiskAccess}
-              testID="messages-open-settings"
-            />
-          ) : null}
-        </Row>
-      </View>
+        }
+      />
+      <SettingsRow
+        icon="clock"
+        title={progress.title}
+        value={progress.detail}
+        wrap
+        testID="messages-progress"
+        valueTestID="messages-progress-detail"
+        control={
+          here.enabled && here.view.phase === "needs_permission" ? (
+            <RowButton label="Settings" accessibilityLabel="Open System Settings" onPress={backup.openFullDiskAccess} testID="messages-open-settings" />
+          ) : null
+        }
+      />
       {/* The backup sends with this Mac's own grant: unconnected is why nothing is copied. */}
       {here.enabled && here.view.phase === "not_connected" ? <ThisMachineCard focus="chats" /> : null}
       <WhatsCopied backup={backup} files={here.view.files} />
-    </View>
+    </>
   );
 }
 
 /**
- * Your copy (board 2): the backup downloaded into a folder in Downloads as it
- * is kept, the texts as JSON lines with the pictures (owner, 2026-10-27). Only
- * the Mac app can write that folder; anywhere else, Download as folders
- * carries the texts.
+ * The backup downloaded into a folder in Downloads as it is kept, the texts as
+ * JSON lines with the pictures (owner, 2026-10-27). Only the Mac app can write
+ * that folder; anywhere else, Download a copy carries the texts.
  */
-function YourCopy({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
-  const styles = useThemedStyles(makeStyles);
+function DownloadRow({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const download = backup.download;
   return (
-    <View>
-      <Text variant="eyebrow" style={[styles.eyebrow, styles.spaced]}>
-        Your copy
-      </Text>
-      <View>
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">Download messages</Text>
-            <Text variant="rowSub" style={styles.rowSub} testID="messages-download-detail">
-              {download === null
-                ? "Your texts as they're kept, in JSON lines, with the pictures. Download them from the Mac app; Download as folders on your workspace has the texts."
-                : "Your texts as they're kept, in JSON lines, with the pictures, in a new folder in Downloads."}
-            </Text>
-            {said === null ? null : (
-              <Text variant="rowSub" style={styles.rowSub} testID="messages-download-result">
-                {said}
-              </Text>
-            )}
-          </Grow>
-          {download === null ? null : (
-            <Button
-              label={busy ? "Downloading…" : "Download"}
-              disabled={busy}
-              onPress={() => {
-                setBusy(true);
-                setSaid(null);
-                void download()
-                  .then((result) => setSaid(downloadLine(result)))
-                  .finally(() => setBusy(false));
-              }}
-              testID="messages-download"
-            />
-          )}
-        </Row>
-      </View>
-    </View>
+    <SettingsRow
+      icon="archive"
+      title="Download messages"
+      value={said ?? (download === null ? "In the Mac app" : "To your Downloads folder")}
+      wrap={said !== null}
+      valueTestID={said === null ? "messages-download-detail" : "messages-download-result"}
+      control={
+        download === null ? null : (
+          <RowButton
+            label={busy ? "Working" : "Download"}
+            accessibilityLabel="Download messages"
+            disabled={busy}
+            onPress={() => {
+              setBusy(true);
+              setSaid(null);
+              void download()
+                .then((result) => setSaid(downloadLine(result)))
+                .finally(() => setBusy(false));
+            }}
+            testID="messages-download"
+          />
+        )
+      }
+    />
+  );
+}
+
+/** Who can read them: the rule as the row's value, the latest reads behind View. */
+function WhoReadsRow({ workspaceId }: { workspaceId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <SettingsRow
+        icon="people"
+        title="Who can read them"
+        value="You, and AIs with private access"
+        control={
+          <RowButton label={open ? "Close" : "View"} expanded={open} accessibilityLabel={open ? "Close who read them" : "View who read them"} onPress={() => setOpen(!open)} testID="messages-readers" />
+        }
+      />
+      {open ? (
+        <RowDetail>
+          <RowNote>Never members of a shared workspace. Never Tex in a group chat.</RowNote>
+          <ReadHistory workspaceId={workspaceId} />
+        </RowDetail>
+      ) : null}
+    </>
   );
 }
 
@@ -210,64 +161,29 @@ function WhatsCopied({
   backup: ReturnType<typeof useBackupStatus>;
   files: MessagesBackupFiles | undefined;
 }) {
-  const styles = useThemedStyles(makeStyles);
   if (files === undefined || backup.setFiles === null) {
-    return (
-      <Text variant="paneSub" style={styles.sub} testID="messages-files-outdated">
-        Update the Mac app to copy pictures and documents too.
-      </Text>
-    );
+    return <SettingsRow icon="video" title="Pictures and documents" value="Update the Mac app to copy these too" valueTestID="messages-files-outdated" />;
   }
   const setFiles = backup.setFiles;
   const lines = whatsCopiedLines(files);
   return (
-    <View>
-      <Text variant="eyebrow" style={[styles.eyebrow, styles.spaced]}>
-        What's copied
-      </Text>
-      <View>
-        <Row>
-          <Grow>
-            <Text variant="rowTitle">Pictures and documents</Text>
-            <Text variant="rowSub" style={styles.rowSub} testID="messages-pictures-detail">
-              {lines.pictures}
-            </Text>
-          </Grow>
-          <Switch
-            value={files.pictures}
-            label="Copy pictures and documents"
-            disabled={backup.changing}
-            onValueChange={(next) => setFiles({ pictures: next })}
-            testID="messages-pictures-switch"
-          />
-        </Row>
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Videos</Text>
-            <Text variant="rowSub" style={styles.rowSub} testID="messages-videos-detail">
-              {lines.videos}
-            </Text>
-          </Grow>
-          <Switch
-            value={files.videos}
-            label="Copy videos"
-            disabled={backup.changing}
-            onValueChange={(next) => setFiles({ videos: next })}
-            testID="messages-videos-switch"
-          />
-        </Row>
-      </View>
-    </View>
+    <>
+      <SettingsRow
+        icon="grid"
+        title="Pictures and documents"
+        value={lines.pictures}
+        valueTestID="messages-pictures-detail"
+        control={
+          <Switch value={files.pictures} label="Copy pictures and documents" disabled={backup.changing} onValueChange={(next) => setFiles({ pictures: next })} testID="messages-pictures-switch" />
+        }
+      />
+      <SettingsRow
+        icon="video"
+        title="Videos"
+        value={lines.videos}
+        valueTestID="messages-videos-detail"
+        control={<Switch value={files.videos} label="Copy videos" disabled={backup.changing} onValueChange={(next) => setFiles({ videos: next })} testID="messages-videos-switch" />}
+      />
+    </>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginBottom: 4 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    eyebrow: { marginBottom: space.x2 },
-    spaced: { marginTop: space.x4 },
-    stack: { gap: space.x3 },
-    rowSub: { marginTop: 2, maxWidth: 520 },
-    foot: { marginTop: space.x3 },
-  });

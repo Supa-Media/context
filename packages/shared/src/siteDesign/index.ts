@@ -1,5 +1,5 @@
 /** Website designs: code notes, their sanitizers and the layout templates. */
-export { SITE_FORM_ATTRIBUTE, SITE_FORM_DONE_ATTRIBUTE, sanitizeSiteHtml, safeSiteHref, type SanitizedHtml, type SiteHtmlOptions } from "./html";
+export { SITE_FORM_ATTRIBUTE, SITE_FORM_DONE_ATTRIBUTE, SITE_PICTURE_ADDRESS, sanitizeSiteHtml, safeSiteHref, type SanitizedHtml, type SiteHtmlOptions } from "./html";
 export {
   SITE_ID_PREFIX,
   googleFontsUrl,

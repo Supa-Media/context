@@ -146,18 +146,18 @@ describe("an account is one row", () => {
     screen.unmount();
   });
 
-  test("a mark per granted service, and none for the rest", () => {
+  test("Manage names each granted service, and none of the rest", async () => {
     const screen = render(createElement(GoogleConnectionsCard, {
       connections: [connection({ syncServices: { gmail: true, calendar: true, chat: false } })],
       actions,
     }));
-    expect(
-      screen.container.querySelectorAll('[data-icon="mail"], [data-icon="calendar"], [data-icon="chat"]'),
-    ).toHaveLength(2);
+    await screen.click("google-account-google_1");
+    expect(screen.text()).toContain("Email connected, Calendar connected");
+    expect(screen.text()).not.toContain("Chat connected");
     screen.unmount();
   });
 
-  test("each mark says it is connected in words, for anybody who cannot see the dot", () => {
+  test("Manage says each service is connected in words", async () => {
     const screen = render(createElement(GoogleConnectionsCard, {
       connections: [connection({
         gmail: {
@@ -168,9 +168,8 @@ describe("an account is one row", () => {
       })],
       actions,
     }));
-    expect(screen.container.innerHTML).toContain(
-      "Email connected, Calendar connected, Chat connected",
-    );
+    await screen.click("google-account-google_1");
+    expect(screen.text()).toContain("Email connected, Calendar connected, Chat connected");
     screen.unmount();
   });
 });
@@ -203,8 +202,10 @@ describe("nothing is copied, so nothing is behind", () => {
   // The card's promise matches the privacy policy: Google content is
   // read live and never copied in automatically, but what Tex says back, the
   // quotes it uses and notes the person keeps do stay.
-  test("the card says nothing is copied in automatically, and what is kept", () => {
+  test("Read says nothing is copied in automatically, and what is kept", async () => {
     const screen = render(createElement(GoogleConnectionsCard, { connections: [connection()], actions }));
+    expect(screen.text()).not.toContain("Your AI reads mail");
+    await screen.click("google-data-use");
     expect(screen.text()).toContain("Your AI reads mail, calendar and chat from Google when you ask, and during check-ins and routines you allow. Nothing is copied into your notes in bulk; Tex's replies, the quotes and sources they use, check-in records and any note you save stay until you delete them.");
     expect(screen.text()).not.toContain("Nothing is copied into your notes.");
     expect(screen.text()).not.toContain("land in your inbox folder");
@@ -492,10 +493,10 @@ describe("a disconnected account says so", () => {
     screen.unmount();
   });
 
-  test("its marks are neutral and say disconnected in words", () => {
+  test("its services say disconnected in words", async () => {
     const screen = render(createElement(GoogleConnectionsCard, { connections: [gone()], actions }));
-    const marks = screen.container.querySelector('[aria-label^="Email "]');
-    expect(marks?.getAttribute("aria-label")).toBe("Email disconnected, Calendar disconnected, Chat disconnected");
+    await screen.click("google-account-google_1");
+    expect(screen.text()).toContain("Email disconnected, Calendar disconnected, Chat disconnected");
     expect(screen.container.innerHTML).not.toContain("Email connected");
     screen.unmount();
     // Each dot's tone: muted for a disconnected account, whatever else the row once said.
@@ -550,15 +551,16 @@ describe("the owner gate", () => {
     expect(document.querySelector('[data-testid*="reconnect-google_1"], [data-testid^="reconnect-google-"]')).toBeNull();
     // Nothing left in the menu for them, so no menu.
     expect(document.querySelector('[data-testid="google-account-google_1"]')).toBeNull();
+    await screen.click("google-data-use");
     expect(screen.text()).toContain("Only an owner can connect or remove Google accounts");
     screen.unmount();
   });
 
-  test("an empty list offers Connect Google rather than a sentence about having none", () => {
+  test("an empty list offers Connect rather than a sentence about having none", () => {
     const screen = render(createElement(GoogleConnectionsCard, { connections: [], actions }));
-    expect(screen.container.querySelector('[data-testid="connect-google"]')?.textContent).toContain(
-      "Connect Google",
-    );
+    const connect = screen.container.querySelector('[data-testid="connect-google"]');
+    expect(connect?.textContent).toBe("Connect");
+    expect(connect?.getAttribute("aria-label")).toBe("Connect Google");
     expect(screen.text()).not.toContain("No Google account connected yet");
     screen.unmount();
   });
@@ -567,7 +569,9 @@ describe("the owner gate", () => {
     const screen = render(
       createElement(GoogleConnectionsCard, { connections: [], actions, loading: true }),
     );
-    expect(screen.text()).toContain("Loading Google accounts");
+    expect(screen.text()).toContain("GoogleLoading");
+    expect(screen.text()).not.toContain("Not connected");
+    expect(screen.container.querySelector('[data-testid="connect-google"]')).toBeNull();
     expect(screen.text()).not.toContain("No Google account connected yet");
     screen.unmount();
   });

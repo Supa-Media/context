@@ -38,7 +38,7 @@ import { requireWorkspaceRole } from "./lib/workspaceAuth";
 import { changeGroupAsOwner, listGroupsForOwner, type GroupOp } from "./lib/workspaces/groupOps";
 
 /** The app path for what stays a person's own step, named in each refusal that sends them there. */
-export const MEMBERS_APP_PATH = "Context app → Settings → People & sharing → Members";
+export const MEMBERS_APP_PATH = "Context app → Settings → People & sharing";
 
 const OWNERS_STAY_IN_APP =
   `is an owner of this workspace. Making or stepping down a co-owner, and handing the workspace over, ask the owner's ` +

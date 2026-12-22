@@ -151,7 +151,7 @@ function Lists({
           })}
           {scheduled.reconnect.length === 0 ? null : (
             <Text variant="foot" style={styles.quiet} testID="aside-today-reconnect">
-              {`Reconnect ${scheduled.reconnect.join(", ")} in Settings › Mail and calendar.`}
+              {`Reconnect ${scheduled.reconnect.join(", ")} in Settings › Connected apps.`}
             </Text>
           )}
           {unanswered.length === 0 ? null : (

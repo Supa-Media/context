@@ -18,7 +18,7 @@
 
   /** The app's palette, by its token names (`design/tokens/colors.ts`). */
   var LIGHT = {
-    ground: "#FFFDF9", noteSheet: "#FBF8F1", surface2: "#F7F4ED", chipFill: "rgba(26,23,20,0.05)", chrome: "#F4F1EA", chromeSurface: "#FFFDF9", well: "#EDE9E1",
+    ground: "#FFFDF9", noteSheet: "#FBF8F1", surface2: "#F7F4ED", chipFill: "rgba(26,23,20,0.05)", chrome: "#F4F1EA", chromeSurface: "#F4F1EA", well: "#EDE9E1",
     text: "#1A1714", text2: "#4A443C", muted: "#635C52", chromeMuted: "#7A7264", heroDim: "#7A7264",
     accent: "#2A45CF", noteLink: "#3B5BDB", line: "rgba(26,23,20,0.09)", lineStrong: "rgba(26,23,20,0.18)",
     markWash: "rgba(255,229,0,0.42)", tapeWash: "rgba(122,114,100,0.13)",

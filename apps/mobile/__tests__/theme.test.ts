@@ -140,6 +140,8 @@ describe("palette key parity", () => {
     // silhouette in both worlds, like a person's photo would be.
     "anonymousGround",
     "anonymousFigure",
+    // Paper on a blue track: the track changes with the theme, the knob does not need to.
+    "switchKnob",
   ];
 
   test("no token was left as its dark value", () => {
@@ -529,10 +531,16 @@ describe("the frame's surfaces", () => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
-  // The approved mock (Dec 9): on paper the window is one sheet split by hairlines; at night the page is the
-  // darkest ground and the chrome a step lighter (Dev2, Dec 10: "change darkmode colors to match the mock").
-  test("in light, the chrome is the page's own paper", () => {
-    expect(lightColors.chromeSurface).toBe(lightColors.pageSurface);
+  // On paper the chrome is beige, darker than the page (Dev, 2026-12-22, reversing the Dec 9 mock's one flat
+  // sheet); at night the page is the darkest ground and the chrome a step lighter (Dev2, Dec 10).
+  test("in light, the chrome is beige, darker than the page", () => {
+    expect(lightColors.chromeSurface).toBe("#F4F1EA");
+    expect(relLum(lightColors.chromeSurface)).toBeLessThan(relLum(lightColors.pageSurface));
+  });
+
+  test("in light, the chrome's quiet words clear the text floor on the beige", () => {
+    expect(contrast(lightColors.frameMuted, lightColors.chromeSurface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lightColors.muted, lightColors.chromeSurface)).toBeGreaterThanOrEqual(4.5);
   });
 
   test("in dark, the page is the window's ground, darker than its chrome", () => {
@@ -540,7 +548,10 @@ describe("the frame's surfaces", () => {
     expect(relLum(darkColors.pageSurface)).toBeLessThan(relLum(darkColors.chromeSurface));
   });
 
-  test.each([["dark", darkColors]])("in %s, they are far enough apart to read as two planes", (_name, palette) => {
+  test.each([
+    ["light", lightColors],
+    ["dark", darkColors],
+  ])("in %s, they are far enough apart to read as two planes", (_name, palette) => {
     // Not a WCAG threshold — this is two greys next to each other, where the
     // eye needs far less than text does. 1.04 is roughly the point at which a
     // large flat area stops looking like a rendering artefact.
@@ -550,14 +561,15 @@ describe("the frame's surfaces", () => {
 
 /**
  * A card sits a step off the page, as the mock draws it (the approved mock, Dec 9): on paper that step is a
- * hairline on the same paper, at night a lighter ground, the chrome's. The phone draws the desktop palette.
+ * hairline on the page's own paper, at night a lighter ground, the chrome's. The phone draws the desktop palette.
  */
 describe("one card per pointer layout", () => {
-  test.each([
-    ["light", lightColors],
-    ["dark", darkColors],
-  ])("in %s (pointer), a card is the chrome's ground", (_name, palette) => {
-    expect(palette.cardSurface).toBe(palette.chromeSurface);
+  test("in light (pointer), a card is the page's paper", () => {
+    expect(lightColors.cardSurface).toBe(lightColors.pageSurface);
+  });
+
+  test("in dark (pointer), a card is the chrome's ground", () => {
+    expect(darkColors.cardSurface).toBe(darkColors.chromeSurface);
   });
 });
 
@@ -578,7 +590,8 @@ describe("the phone's palette", () => {
   });
 
   test.each([
-    ["light", lightPhoneColors, lightColors],
+    // The one difference: no beige chrome on a phone, which has no sidebar or rail beside its page.
+    ["light", lightPhoneColors, { ...lightColors, chromeSurface: lightColors.pageSurface }],
     ["dark", darkPhoneColors, darkColors],
   ])("the %s phone palette is the desktop palette, token for token", (_name, phone, desktop) => {
     expect({ ...phone }).toEqual({ ...desktop });

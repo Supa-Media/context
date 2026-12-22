@@ -21,9 +21,7 @@ export const STILL_LIVE_OWN = "Your workspace keeps running from the storage it 
 /** The offer, on a workspace whose storage the owner holds. */
 export const OWN_MOVE = {
   title: "Move to another bucket",
-  body:
-    "Copies every file to a bucket you choose, checks each one, then switches this workspace to it. " +
-    "Your current storage is left exactly as it is; delete it yourself whenever you like.",
+  line: "Copied and checked first",
   move: "Move to another bucket",
 };
 
@@ -38,13 +36,9 @@ export const OWN_MOVE_FORM_LEDE =
   STILL_LIVE_OWN;
 
 export const TAKE_IT_WITH_YOU = {
-  title: "Take your workspace with you",
-  body:
-    "Move everything to a bucket you own, as plain files any app can open. " +
-    "Free, always.",
+  title: "Move to your own bucket",
+  line: "Plain files · free",
   move: "Move to my own bucket",
-  download: "Download everything (.zip)",
-  notOwner: "Only an owner of this workspace can move its storage. Anyone can download what they can read.",
 };
 
 /** The line above the destination form. */
@@ -137,13 +131,10 @@ export function describeHandoffFailure(code: string | undefined, stillLive: stri
 
 export function retainedLine(until: number): string {
   const date = new Date(until).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-  return `Context's copy is kept until ${date} in case you want to switch back, then deleted.`;
+  return `Context's copy is kept until ${date}, then deleted`;
 }
 
 export const MOVED = {
-  title: "Your workspace now lives in your bucket",
-  plain:
-    "Context adds no encryption in your bucket; protect it with your provider's settings. " +
-    "Notes you locked with a password stay locked.",
+  title: "Moved to your bucket",
   switchBack: "Switch back to Context's storage",
 };

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -7,11 +7,12 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
 import { useReducedMotion } from "../useReducedMotion";
-import { Button } from "./Button";
+import { FocusRing } from "./FocusRing";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { fonts, layout, radii, space, touchType } from "../tokens";
@@ -63,7 +64,6 @@ export function Overlay({
   badge,
   closeLabel = "Close",
   trailing,
-  breadcrumb,
   sidebar,
   sidebarWidth = layout.railWidth,
   children,
@@ -91,15 +91,6 @@ export function Overlay({
   closeLabel?: string;
   /** Anything before the close button. */
   trailing?: ReactNode;
-  /**
-   * The address, stated in the bar — `settings / plugins`.
-   *
-   * A full page has to say which page it is, and this one has an address
-   * already: every section is `?settings=<key>`. Drawn in the mono face
-   * because it is a path rather than a sentence, and because that is what
-   * makes a screenshot in a support thread name its own screen.
-   */
-  breadcrumb?: string;
   /**
    * The section list, drawn beside the content at pointer widths.
    *
@@ -174,7 +165,7 @@ export function Overlay({
    */
   /*
     A phone's top page — no Back, a title — draws that title large under the
-    bar, on the same black as everything below it, with a round close at the
+    bar, on the same black as everything below it, with a close at the
     top right: the iPhone's own Settings (Dev2, 2026-11-06, board 2, replacing
     a grey bar with a small title over a black page). A pushed page keeps the
     bar's Back and names itself in its own content.
@@ -193,20 +184,8 @@ export function Overlay({
           <Icon name="chevronLeft" size={16} color={colors.noteLink} />
         </Pressable>
       ) : (
-        /*
-          The way back is an outline button labelled with the parent ("‹ Settings"), the
-          shared Button, which rings only for keyboard focus: the focus a sheet moves
-          to its first control at load draws no box (UI guide, 3-components).
-        */
-        <Button
-          kind="quiet"
-          size="sm"
-          label={backLabel}
-          accessibilityLabel="Back"
-          leading={<Icon name="chevronLeft" size={16} color={colors.text2} />}
-          onPress={onBack}
-          testID={testID ? `${testID}-back` : undefined}
-        />
+        /* The way back is the pointer bar's: a chevron and the parent's name, no box (the board, 2026-12-22). */
+        <WayBack label={backLabel} accessibilityLabel="Back" onPress={onBack} phone testID={testID ? `${testID}-back` : undefined} />
       )}
       {title === undefined || large ? null : (
         <Text
@@ -222,21 +201,7 @@ export function Overlay({
       {badge}
       <View style={styles.grow} />
       {trailing}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={closeLabel}
-        onPress={onDismiss}
-        style={styles.close}
-        testID={testID ? `${testID}-close` : undefined}
-      >
-        {compact ? (
-          <View style={styles.roundClose}>
-            <Icon name="close" size={15} />
-          </View>
-        ) : (
-          <Icon name="close" size={16} />
-        )}
-      </Pressable>
+      <CloseMark label={closeLabel} onPress={onDismiss} muted={compact} testID={testID ? `${testID}-close` : undefined} />
     </View>
   );
 
@@ -299,29 +264,13 @@ export function Overlay({
         back control, not a back and a second "Notes" exit at the right edge).
         Escape still closes the whole page (`onRequestClose`).
       */}
-      <Pressable
-        accessibilityRole="button"
+      <WayBack
+        label={onBack === undefined ? "Notes" : (backLabel ?? "Back")}
         accessibilityLabel={onBack === undefined ? closeLabel : (backLabel ?? "Back")}
         onPress={onBack ?? onDismiss}
-        style={styles.out}
         testID={testID ? (onBack === undefined ? `${testID}-close` : `${testID}-back`) : undefined}
-      >
-        <Icon name="chevronLeft" size={15} color={colors.muted} />
-        <Text variant="rail" style={styles.outLabel} numberOfLines={1}>
-          {onBack === undefined ? "Notes" : (backLabel ?? "Back")}
-        </Text>
-      </Pressable>
+      />
       {badge}
-      {breadcrumb === undefined ? null : (
-        <Text
-          variant="mono"
-          style={styles.crumb}
-          numberOfLines={1}
-          testID={testID ? `${testID}-breadcrumb` : undefined}
-        >
-          {breadcrumb}
-        </Text>
-      )}
       <View style={styles.grow} />
       {trailing}
     </View>
@@ -355,7 +304,7 @@ export function Overlay({
             <View style={[styles.side, { width: sidebarWidth }]}>{sidebar}</View>
           )}
           <View
-            style={styles.main}
+            style={[styles.main, sidebar === undefined ? null : styles.mainBesideList]}
             testID={testID ? `${testID}-pane` : undefined}
           >
             {children}
@@ -365,6 +314,70 @@ export function Overlay({
     </Modal>
   );
 }
+
+/**
+ * "‹ Settings": a chevron and where it goes, no box. It rings only for the
+ * keyboard (`FocusRing`): the browser's own outline also shows for the focus a
+ * sheet moves to its first control at load (UI guide, 3-components).
+ */
+function WayBack({
+  label,
+  accessibilityLabel,
+  onPress,
+  phone = false,
+  testID,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  phone?: boolean;
+  testID?: string;
+}) {
+  const colors = useColors();
+  const styles = useThemedStyles(makeStyles);
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={[styles.out, phone ? styles.phoneOut : null, NO_OUTLINE]}
+      testID={testID}
+    >
+      <Icon name="chevronLeft" size={phone ? 16 : 15} color={colors.muted} />
+      <Text variant="rail" style={[styles.outLabel, phone ? styles.phoneOutLabel : null]} numberOfLines={1}>
+        {label}
+      </Text>
+      <FocusRing visible={focused} radius={radii.md} />
+    </Pressable>
+  );
+}
+
+/** The phone bar's plain ×. Like `WayBack`, it rings only for the keyboard: a sheet moves focus to it at load. */
+function CloseMark({ label, onPress, muted, testID }: { label: string; onPress: () => void; muted: boolean; testID?: string }) {
+  const colors = useColors();
+  const styles = useThemedStyles(makeStyles);
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={[styles.close, NO_OUTLINE]}
+      testID={testID}
+    >
+      <Icon name="close" size={16} {...(muted ? { color: colors.muted } : {})} />
+      <FocusRing visible={focused} radius={radii.md} />
+    </Pressable>
+  );
+}
+
+/** The browser's outline off, where `FocusRing` draws the mark. */
+const NO_OUTLINE = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as ViewStyle;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
@@ -399,10 +412,11 @@ const makeStyles = (colors: Colors) =>
       paddingLeft: space.x2,
       paddingRight: space.x3,
       borderRadius: radii.md,
-      backgroundColor: colors.surface,
     },
     outLabel: { color: colors.text2 },
-    crumb: { color: colors.muted, flexShrink: 1 },
+    /** A thumb's height, its chevron on the page's own left edge. */
+    phoneOut: { height: layout.minTouchTarget, paddingLeft: 0, marginLeft: -1 },
+    phoneOutLabel: { fontSize: touchType.ui, color: colors.muted },
     head: {
       minHeight: layout.topBarHeight,
       flexDirection: "row",
@@ -422,16 +436,7 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: space.x2,
       paddingLeft: space.x4,
-      paddingRight: space.x3,
-    },
-    /** Inside a 44pt target, drawn as a 34pt circle in the cards' grey. */
-    roundClose: {
-      width: 34,
-      height: 34,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.pill,
-      backgroundColor: colors.cardSurface,
+      paddingRight: 6,
     },
     largeTitle: {
       fontFamily: fonts.body,
@@ -459,7 +464,8 @@ const makeStyles = (colors: Colors) =>
     */
     side: { backgroundColor: colors.ground },
     /*
-      The one corner left on the surface. The pane is the page's content and
+      Beside a list, the one corner left on the surface; alone, the page is one
+      flat ground (the settings board, 2026-12-22). The pane is the page's content and
       the bar and list are its chrome, so it turns that corner the way a
       window's content area does; the other three run to the edges because
       there is nothing out there to round away from.
@@ -467,9 +473,8 @@ const makeStyles = (colors: Colors) =>
     main: {
       flex: 1,
       minWidth: 0,
-      backgroundColor: colors.surface,
-      borderTopLeftRadius: radii.card,
     },
+    mainBesideList: { backgroundColor: colors.surface, borderTopLeftRadius: radii.card },
     phone: { flex: 1, backgroundColor: colors.ground },
     phoneBody: { flex: 1, minHeight: 0 },
   });

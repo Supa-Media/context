@@ -36,13 +36,25 @@ const SITES: Record<string, { handle: string; homeSlug: string | null } | { hand
 };
 
 /** The control plane's answer for a website page, by `handle:routePath`. */
-const PAGES: Record<string, { title: string; description: string | null; siteName: string; cardVersion: string | null }> = {
+const PAGES: Record<string, { title: string; description: string | null; siteName: string; cardVersion: string | null; cardType?: string; cardWidth?: number | null; cardHeight?: number | null }> = {
   "globex:/": { title: "Globex", description: "We make things.", siteName: "Globex", cardVersion: "0123abcd" },
   "globex:/writing/hello": {
     title: "Hello, world",
     description: "The first post.",
     siteName: "Globex",
     cardVersion: "89abcdef",
+  },
+  "globex:/chosen": {
+    title: "Chosen", description: null, siteName: "Globex", cardVersion: "c0c0c0c0",
+    cardType: "image/webp", cardWidth: 1600, cardHeight: 900,
+  },
+  "globex:/unsized": {
+    title: "Unsized", description: null, siteName: "Globex", cardVersion: "c1c1c1c1",
+    cardType: "image/jpeg", cardWidth: null, cardHeight: null,
+  },
+  "globex:/odd": {
+    title: "Odd", description: null, siteName: "Globex", cardVersion: "c2c2c2c2",
+    cardType: "text/html", cardWidth: 1, cardHeight: 1,
   },
   "globex:/hostile": {
     title: '"><script>x()</script>',
@@ -96,9 +108,11 @@ beforeEach(() => {
           routePath: string;
           version: string;
         };
-        const current = PAGES[`${handle}:${routePath}`]?.cardVersion;
+        const page = PAGES[`${handle}:${routePath}`];
+        const current = page?.cardVersion;
+        const type = page?.cardType ?? "image/png";
         return current && current === version
-          ? new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "Content-Type": "image/png" } })
+          ? new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "Content-Type": type } })
           : new Response(null, { status: 404 });
       }
       if (request.url.startsWith(ENV.EXPO_ORIGIN)) {
@@ -333,6 +347,31 @@ describe("a website page unfurls as itself", () => {
     expect(html).toContain("<title>Globex</title>");
     expect(metaContent(html, "property", "og:url")).toEqual(["https://globex-test.com/"]);
     expect(metaContent(html, "property", "og:image")[0]).toContain("/og/page.png?path=%2F&amp;v=0123abcd");
+  });
+
+  it("a picture the site chose is named with its own type and size, and served as that type", async () => {
+    const html = await (await get("https://globex-test.com/chosen", { ua: SLACK })).text();
+    expect(metaContent(html, "property", "og:image")).toEqual([
+      "https://globex-test.com/og/page.png?path=%2Fchosen&amp;v=c0c0c0c0",
+    ]);
+    expect(metaContent(html, "property", "og:image:type")).toEqual(["image/webp"]);
+    expect(metaContent(html, "property", "og:image:width")).toEqual(["1600"]);
+    expect(metaContent(html, "property", "og:image:height")).toEqual(["900"]);
+    const card = await get("https://globex-test.com/og/page.png?path=%2Fchosen&v=c0c0c0c0", { ua: SLACK });
+    expect(card.status).toBe(200);
+    expect(card.headers.get("Content-Type")).toBe("image/webp");
+    expect(card.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("a chosen picture nobody could measure names no size", async () => {
+    const html = await (await get("https://globex-test.com/unsized", { ua: SLACK })).text();
+    expect(metaContent(html, "property", "og:image:type")).toEqual(["image/jpeg"]);
+    expect(metaContent(html, "property", "og:image:width")).toEqual([]);
+  });
+
+  it("anything that is not a picture type is never served", async () => {
+    const card = await get("https://globex-test.com/og/page.png?path=%2Fodd&v=c2c2c2c2", { ua: SLACK });
+    expect(card.status).toBe(404);
   });
 
   it("a page with no drawable card has no image at all, rather than Context's", async () => {

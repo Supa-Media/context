@@ -86,7 +86,7 @@ function mount(
   });
   act(() => {
     root.render(
-      createElement(PremiumBody, { view, section: "premium", ...extra }),
+      createElement(PremiumBody, { view, ...extra }),
     );
   });
   return container;

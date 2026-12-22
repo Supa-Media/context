@@ -1,14 +1,6 @@
 import { NotificationSettings } from "../../notifications/NotificationSettings";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Row, Grow } from "../../design/components/Card";
-import { PageTitle } from "../../design/components/PageTitle";
-import { TextLink } from "../../design/components/TextLink";
 import { useCopy } from "../../design/useCopy";
-import { Text } from "../../design/components/Text";
-import { space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
 import type { SetupAgent } from "../../agentSetup/guides";
 import { ConnectClients } from "../clients/ConnectClients";
 import { ClientGroupRow } from "../clients/ClientGroupRow";
@@ -16,6 +8,7 @@ import { groupClients } from "../clients/grouped";
 import { LiveDeleteAccountCard } from "./LiveDeleteAccountCard";
 import { atName } from "../format";
 import type { ConsoleData } from "../types";
+import { RowButton, SettingsGroup, SettingsPage, SettingsRow } from "./rows/SettingsRow";
 import { settingsSectionLabel, type SettingsSectionKey } from "./sections";
 import { MachinesCard } from "./panels/MachinesCard";
 import { AppVersionCard } from "./panels/AppVersionCard";
@@ -23,12 +16,9 @@ import { BlockedPeopleCard } from "./panels/BlockedPeopleCard";
 import { SignInEmailsCard } from "./panels/SignInEmailsCard";
 import { GoogleSignInCard } from "./panels/GoogleSignInCard";
 import { AccountSafetyCard } from "./panels/AccountSafetyCard";
-import { ProviderConnectionsCard } from "./panels/ProviderConnectionsCard";
 import { PhoneCard } from "./panels/PhoneCard";
-import { AppearancePicker } from "./panels/AppearancePicker";
 import { SpellingSettings } from "./panels/SpellingSettings";
-import { TexHabits } from "./panels/TexHabits";
-import { TexSettings } from "./panels/TexSettings";
+import { TexPanel } from "./panels/TexPanel";
 import { YourPicture } from "./panels/YourPicture";
 import { YourNameField } from "./panels/YourNameField";
 import { UsernameRows } from "./panels/UsernameRows";
@@ -51,7 +41,6 @@ import { FeedbackSettings } from "../../feedback/FeedbackSettings";
 export function AccountSection({
   section,
   data,
-  onSignOut,
   onSignOutEverywhere,
   onOpenInvitation,
   onSelect,
@@ -69,15 +58,13 @@ export function AccountSection({
   /**
    * Absent on a surface with no session to end — the landing page's copy of
    * the console, and the fixture. A sign-out button that cannot sign anybody
-   * out is the button `ClientRow`'s Revoke comment refuses to draw.
+   * out is the button `ClientRow`'s Revoke comment refuses to draw. This signs
+   * every device out, this one included; signing out here only is the home's.
    */
-  onSignOut?: () => void;
-  /** Signs every device out, this one included; absent where `onSignOut` is. */
   onSignOutEverywhere?: (signOutEveryDevice: () => Promise<unknown>) => Promise<void>;
   /** Answering an invitation is a navigation to `inviteHref(token)`. */
   onOpenInvitation?: (token: string) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   /*
     Whether this person has a workspace of their own. An invited-only viewer is a
     first-class state — `identity.ts` exists partly to handle it — and for one,
@@ -90,77 +77,40 @@ export function AccountSection({
 
   if (section === "feedback") return <FeedbackSettings workspaceId={personal?.id ?? null} endpoint={data.endpoint} />;
   if (section === "spelling") return <SpellingSettings />;
-  if (section === "tex") return <TexSettings />;
-  if (section === "texHabits") return <TexHabits workspaceId={personal?.id ?? null} handle={personal?.slug ?? null} />;
+  if (section === "tex") return <TexPanel workspaceId={personal?.id ?? null} handle={personal?.slug ?? null} onSelect={onSelect} />;
   if (section === "messages") return <MessagesPanel owned={owned} workspaceId={personal?.id ?? null} />;
-
-  if (section === "texApps") {
-    return (
-      <View>
-        <PageTitle level={2} style={styles.head}>
-          {settingsSectionLabel("texApps")}
-        </PageTitle>
-        <Text variant="paneSub" style={styles.sub}>
-          Tex reads and acts in these as you. Anything it posts or changes waits for your yes.
-        </Text>
-        {personal === undefined ? (
-          <Text variant="paneSub" style={styles.sub}>
-            Apps connect from a workspace of your own, which this account does not have.
-          </Text>
-        ) : (
-          <ProviderConnectionsCard workspaceId={personal.id} bare />
-        )}
-      </View>
-    );
-  }
 
   if (section === "invitations") {
     const invitations = data.invitations ?? [];
     return (
-      <View>
-        <PageTitle level={2} style={styles.head}>
-          {settingsSectionLabel("invitations")}
-        </PageTitle>
-        <Text variant="paneSub" style={styles.sub}>
-          Places you have been asked to join. Accepting one adds it to everything this
-          address reaches — the same connection, with the access you were granted there.
-        </Text>
-        <View>
-          {invitations.length === 0 ? (
-            <Row>
-              <Grow>
-                <Text variant="rowSub">
-                  {data.loading ? "Loading…" : "Nothing pending."}
-                </Text>
-              </Grow>
-            </Row>
-          ) : null}
-          {invitations.map((invitation, index) => (
-            <Row key={invitation.token} divided={index > 0}>
-              <Grow>
-                <Text variant="rowTitle">{atName(invitation.slug)}</Text>
-              </Grow>
-              {/*
-                Answering is deliberately a navigation rather than a button
-                that accepts in place: `nav.ts` routes an invitation through
-                `inviteHref(token)`, which is the surface that states what is
-                being joined and by whom before anything is accepted.
-              */}
-              <Button
-                label="Open"
-                accessibilityLabel={`Open the invitation to ${atName(invitation.slug)}`}
-                disabled={onOpenInvitation === undefined}
-                onPress={
-                  onOpenInvitation === undefined
-                    ? undefined
-                    : () => onOpenInvitation(invitation.token)
-                }
-                testID={`settings-invitation-${invitation.slug}`}
-              />
-            </Row>
+      <SettingsPage title={settingsSectionLabel("invitations")}>
+        <SettingsGroup>
+          {invitations.length === 0 ? <SettingsRow icon="mail" title={data.loading ? "Loading" : "Nothing pending"} /> : null}
+          {invitations.map((invitation) => (
+            /*
+              Answering is deliberately a navigation rather than a button that
+              accepts in place: `nav.ts` routes an invitation through
+              `inviteHref(token)`, which is the surface that states what is
+              being joined and by whom before anything is accepted.
+            */
+            <SettingsRow
+              key={invitation.token}
+              icon="people"
+              title={atName(invitation.slug)}
+              value="Invited you"
+              control={
+                <RowButton
+                  label="Open"
+                  accessibilityLabel={`Open the invitation to ${atName(invitation.slug)}`}
+                  disabled={onOpenInvitation === undefined}
+                  onPress={onOpenInvitation === undefined ? undefined : () => onOpenInvitation(invitation.token)}
+                  testID={`settings-invitation-${invitation.slug}`}
+                />
+              }
+            />
           ))}
-        </View>
-      </View>
+        </SettingsGroup>
+      </SettingsPage>
     );
   }
 
@@ -169,147 +119,56 @@ export function AccountSection({
     key lands on the person's own screen, which is the safe answer.
   */
   return (
-    <View>
-      <PageTitle level={2} style={styles.head}>
-        {settingsSectionLabel("profile")}
-      </PageTitle>
-      <Text variant="paneSub" style={styles.sub}>
-        You, across every workspace.
-      </Text>
-
-      {/* The person's own picture; a photo here is saved with the account. */}
-      <YourPicture />
-
-      {/* Their own name on the account, full name included; Tex changes it by text too (Dev2, 2026-11-25). */}
-      <YourNameField />
-
-      <View style={styles.spaced}>
+    <SettingsPage title={settingsSectionLabel("profile")}>
+      <SettingsGroup title="You">
+        {/* The person's own picture; a photo here is saved with the account. */}
+        <YourPicture />
+        {/* Their own name on the account, full name included; Tex changes it by text too (Dev2, 2026-11-25). */}
+        <YourNameField />
         {/* A username can be changed twice, and the old one stays theirs (Dev2, 2026-11-22). Not in the demo. */}
         {owned && personal !== undefined && !data.demo ? (
           <UsernameRows username={personal.slug} onRenamed={onSwitchContext} startEditing={changeUsername} />
         ) : (
-          <Row style={styles.firstRow}>
-            <Grow>
-              <Text variant="rowTitle">{owned ? "Username" : "Signed in as"}</Text>
-            </Grow>
-            <Text variant="mono">{data.viewer.name}</Text>
-          </Row>
+          <SettingsRow icon="link" title={owned ? "Username" : "Signed in as"} value={data.viewer.name} />
         )}
-        {/*
-          Light, Dark or the device's, saved on the account so it follows the
-          person to every device (Dev2, 2026-10-14).
-        */}
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Look</Text>
-          </Grow>
-          <AppearancePicker />
-        </Row>
-        {/* Writing is a page of its own, reached from this row (board 4, 2026-10-27; Show Markdown 2026-11-08). */}
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Writing</Text>
-            <Text variant="rowSub" style={styles.rowSub}>
-              Show Markdown, spelling fixes, and words you added.
-            </Text>
-          </Grow>
-          {onSelect === undefined ? null : (
-            <TextLink
-              label="Choose"
-              accessibilityLabel="Choose how you write"
-              onPress={() => onSelect("spelling")}
-              testID="profile-spelling-choose"
-            />
-          )}
-        </Row>
-        {/* How Tex talks to them in their own chat, a page of its own (Dev2, 2026-10-28). */}
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Tex</Text>
-          </Grow>
-          {onSelect === undefined ? null : (
-            <TextLink label="Choose" accessibilityLabel="Choose how Tex talks to you" onPress={() => onSelect("tex")} testID="profile-tex-choose" />
-          )}
-        </Row>
-        {/* Feedback is a page of its own, reached from this row. */}
-        <Row divided>
-          <Grow>
-            <Text variant="rowTitle">Help improve Context</Text>
-            <Text variant="rowSub" style={styles.rowSub}>
-              Crash reports, screen counts and recordings with words hidden.
-            </Text>
-          </Grow>
-          {onSelect === undefined ? null : (
-            <TextLink
-              label="Choose"
-              accessibilityLabel="Choose what helps improve Context"
-              onPress={() => onSelect("feedback")}
-              testID="profile-feedback-choose"
-            />
-          )}
-        </Row>
-      </View>
-      <Text variant="foot" style={styles.foot}>
-        Only a personal workspace has an address mail can be sent to. A shared one has
-        none at all.
-      </Text>
+      </SettingsGroup>
 
-      {data.demo ? null : <View style={styles.spaced}><NotificationSettings /></View>}
-
-      {/* Every email this person signs in with (Dev2, 2026-10-09). */}
-      <View style={styles.spaced}>
+      <SettingsGroup title="Sign-in">
+        {/* Every email this person signs in with (Dev2, 2026-10-09). */}
         <SignInEmailsCard />
-      </View>
-      {/* The Google account this one signs in with, when the one sign-in attached one (step 3). */}
-      <GoogleSignInCard />
-      {/* The phone, which changes only after an emailed code (Dev2, 2026-10-12). */}
-      <View style={styles.spaced}>
+        {/* The Google account this one signs in with, when the one sign-in attached one (step 3). */}
+        <GoogleSignInCard />
+        {/* The phone, which changes only after an emailed code (Dev2, 2026-10-12). */}
         <PhoneCard />
-      </View>
-      {/* Who is signed in, and what "This wasn't me" left paused (Dev2, 2026-10-12). */}
-      <View style={styles.spaced}>
-        <AccountSafetyCard onSignOutEverywhere={onSignOutEverywhere} />
-      </View>
-      {/*
-        The Macs, at the foot of the person they belong to. Drawn only when
-        there is one. A machine grant can capture into private notes, so its
-        Revoke has to stay reachable from the phone in somebody's hand.
-      */}
-      <View style={styles.spaced}>
-        <MachinesCard />
-      </View>
-      {/* Who this person blocked, with Unblock. Drawn only when there is somebody. */}
-      <View style={styles.spaced}>
-        <BlockedPeopleCard />
-      </View>
+      </SettingsGroup>
 
+      {/* Who is signed in, and what "This wasn't me" left paused (Dev2, 2026-10-12). */}
+      <AccountSafetyCard onSignOutEverywhere={onSignOutEverywhere} />
+      {/*
+        The Macs that can save here. Drawn only when there is one. A machine
+        grant can save into private notes, so taking it away has to stay
+        reachable from the phone in somebody's hand.
+      */}
+      <MachinesCard />
+      {data.demo ? null : <NotificationSettings />}
+      {/* Who this person blocked, with Unblock. Drawn only when there is somebody. */}
+      <BlockedPeopleCard />
       {/* Which copy of the phone app is running, and Check for update. Nothing on the web. */}
       <AppVersionCard />
 
-      {/*
-        The two ways out, side by side. Sign-out ends a session; delete ends
-        the account and is armed by two presses, so it can sit beside it.
-      */}
-      <View style={styles.ways}>
-        <Button
-          label="Sign out"
-          disabled={onSignOut === undefined}
-          onPress={onSignOut}
-          testID="settings-sign-out"
-        />
-        {/* Absent in the demo, where there is no account to delete. */}
-        {data.deleteAccount ? <LiveDeleteAccountCard data={data} deleteAccount={data.deleteAccount} /> : null}
-      </View>
-      <Text variant="rowSub" style={styles.rowSub}>
-        Signing out keeps everything, and the AI apps you connected keep working.
-      </Text>
-    </View>
+      {/* Absent in the demo, where there is no account to delete. Sign out is on the home. */}
+      {data.deleteAccount ? (
+        <SettingsGroup title="Account">
+          <LiveDeleteAccountCard data={data} deleteAccount={data.deleteAccount} />
+        </SettingsGroup>
+      ) : null}
+    </SettingsPage>
   );
 }
 
 /**
- * AI apps: the ones holding a grant, one row each, and a button that opens
- * every client's own setup.
+ * AI apps: the ones holding a grant, one row each, and a row that opens every
+ * client's own setup.
  *
  * Account-scoped: a connection reaches every workspace its person is a live
  * member of, so the address is the bare one, not a per-context URL.
@@ -322,81 +181,39 @@ export function ConnectedAppsCard({
   /** The full screen Claude/ChatGPT setup, where it can open. */
   onConnectAgent?: (agent: SetupAgent) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   const [picking, setPicking] = useState(false);
   const copy = useCopy(data.endpoint);
   const groups = groupClients(data.clients);
 
   return (
-    <View>
-      <Row style={styles.heading}>
-        <Grow>
-          <Text variant="eyebrow">AI apps</Text>
-        </Grow>
-        <Button
-          label={picking ? "Done" : "Connect an app"}
-          variant={picking ? "mini" : "accent"}
-          onPress={() => setPicking((open) => !open)}
-          accessibilityLabel={picking ? "Close the list of apps" : "Connect an app"}
-          testID="connect-an-app"
-        />
-      </Row>
-
-      {picking ? (
-        <View style={styles.picker}>
-          <ConnectClients
-            endpoint={data.endpoint}
-            clients={data.clients}
-            onConnectAgent={onConnectAgent}
+    <SettingsGroup title="AI apps">
+      {data.loading && groups.length === 0 ? <SettingsRow icon="grid" title="Loading" /> : null}
+      {/* One row per app, not per grant: see `grouped.ts`. */}
+      {groups.map((group) => (
+        <ClientGroupRow key={group.name} group={group} />
+      ))}
+      <SettingsRow
+        icon="plus"
+        title={groups.length === 0 ? "Connect an app" : "Another app"}
+        value="Claude, ChatGPT, Cursor"
+        control={
+          <RowButton
+            label={picking ? "Done" : "Connect"}
+            expanded={picking}
+            onPress={() => setPicking((open) => !open)}
+            accessibilityLabel={picking ? "Close the list of apps" : "Connect an app"}
+            testID="connect-an-app"
           />
-        </View>
-      ) : null}
-
-      <View>
-        {groups.length === 0 ? (
-          <Row>
-            <Grow>
-              <Text variant="rowSub">
-                {data.loading ? "Loading…" : "No apps connected yet."}
-              </Text>
-            </Grow>
-          </Row>
-        ) : null}
-        {/* One row per app, not per grant: see `grouped.ts`. */}
-        {groups.map((group, index) => (
-          <ClientGroupRow key={group.name} group={group} divided={index > 0} />
-        ))}
-      </View>
-
-      <Text variant="foot" style={styles.address}>
-        {"Your address for any other app: "}
-        <Text variant="mono" selectable testID="settings-endpoint">
-          {data.endpoint}
-        </Text>
-        {"  "}
-        <TextLink
-          label={copy.label}
-          accessibilityLabel="Copy your address"
-          onPress={copy.copy}
-        />
-      </Text>
-    </View>
+        }
+      />
+      {picking ? <ConnectClients endpoint={data.endpoint} clients={data.clients} onConnectAgent={onConnectAgent} /> : null}
+      <SettingsRow
+        icon="link"
+        title="Connect by address"
+        value={data.endpoint.replace(/^https:\/\//, "")}
+        valueTestID="settings-endpoint"
+        control={<RowButton label={copy.label} accessibilityLabel="Copy your address" onPress={copy.copy} />}
+      />
+    </SettingsGroup>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    head: { marginBottom: 4 },
-    eyebrow: { marginBottom: space.x2 },
-    sub: { marginBottom: space.x3, maxWidth: 546 },
-    spaced: { marginTop: space.x3 },
-    ways: { marginTop: space.x4, flexDirection: "row", alignItems: "flex-start", flexWrap: "wrap", gap: space.x2 },
-    heading: { marginBottom: space.x2 },
-    picker: { marginBottom: space.x3 },
-    address: { marginTop: space.x2 },
-    rowSub: { marginTop: 2, maxWidth: 520 },
-    foot: { marginTop: space.x3 },
-    // Off the divider under it, as far as the divided rows below sit from theirs.
-    firstRow: { paddingBottom: 10 },
-  });
-

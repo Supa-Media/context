@@ -79,6 +79,8 @@ export const darkColors = {
    * collapsing them to one is what made the earlier chrome read as loud.
    */
   chromeMuted: "#8D857B",
+  /** Quiet words lying on the window's frame: tabs at rest, the search field, the sidebar's counts. */
+  frameMuted: "#8D857B",
 
   /** A selected row in the file tree, under its accent bar. */
   rowSelected: "#2B2825",
@@ -195,6 +197,7 @@ export const darkColors = {
    */
   statusWarn: "#DFAC52",
   critSwipe: "#7A2E24",
+  warnSwipe: "rgba(223,172,82,0.32)",
 
   /**
    * Iris — "somebody else's access" — `graphColors.shared`'s family, as a
@@ -233,9 +236,10 @@ export const darkColors = {
    * They cannot be spelled `surface`/`surface2` at the call site, because those
    * two move in **opposite directions** in the two palettes — `surface2` is a
    * darker tint on paper and a lighter one on graphite — and the rule here is
-   * set by Sayo's approved mock (Dec 9; Dev2 Dec 10, "change darkmode colors to
-   * match the mock"): on paper the chrome is the page's own paper, and at night
-   * the page is the window's darkest ground with the chrome a step lighter.
+   * that the two are always different values: on paper the chrome is a beige a
+   * step darker than the page (Dev, 2026-12-22, reversing the one flat paper of
+   * the Dec 9 mock), and at night the page is the window's darkest ground with
+   * the chrome a step lighter (Dev2, Dec 10).
    * Naming the roles rather than the tints keeps one assignment right in both.
    */
   chromeSurface: "#191715",
@@ -301,6 +305,13 @@ export const darkColors = {
   hintText: "#B9C3F7",
   hintStrong: "#D6DCFA",
   hereWash: "#2E45BF",
+  /** The highlighter behind the pick in a row of words (`SwipeChoice`), and the pick's own ink on it. */
+  pickWash: "#2E45BF",
+  pickInk: "#FFFDF9",
+
+  /** A switch that is on, and its knob. */
+  switchOn: "#3550E0",
+  switchKnob: "#FFFDF9",
 
   /** Syntax tints in the note preview. */
   codeKey: "#A3B0F5",
@@ -432,6 +443,8 @@ export const lightColors: Colors = {
   chipFill: "rgba(26,23,20,0.05)",
   /** See the dark palette's note. Light's `heroDim` happens to be the same grey. */
   chromeMuted: "#7A7264",
+  /** Darker than `chromeMuted`, which falls to 4.2:1 on the beige frame. */
+  frameMuted: "#6B6457",
   /**
    * Deliberately darker than `surface3`.
    *
@@ -512,14 +525,15 @@ export const lightColors: Colors = {
   critWash: "rgba(178,58,43,0.08)",
   statusWarn: "#C27C0E",
   critSwipe: "#F7B3A8",
+  warnSwipe: "rgba(222,168,62,0.42)",
 
   sharedWash: "rgba(106,70,184,0.10)",
   sharedText: "#55329E",
   sharedBorder: "rgba(106,70,184,0.30)",
 
   /** See the note above: the CTA fill is dark here, and its ink is white. */
-  /** On paper the chrome is the page's own paper, split by hairlines (Sayo's approved mock, Dec 9). */
-  chromeSurface: "#FFFDF9",
+  /** Beige, a step darker than the page (Dev, 2026-12-22). Do not flatten it to the page's paper again. */
+  chromeSurface: "#F4F1EA",
   pageSurface: "#FFFDF9",
   /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
   noteSheet: "#FBF8F1",
@@ -569,6 +583,12 @@ export const lightColors: Colors = {
   hintText: "#2A45CF",
   hintStrong: "#18287A",
   hereWash: "#C3CDFA",
+  /** See the dark palette's note: yellow on paper (the owner, 2026-12-22). */
+  pickWash: "rgba(255,229,0,0.5)",
+  pickInk: "#1A1714",
+
+  switchOn: "#2A45CF",
+  switchKnob: "#FFFDF9",
 
   /** Syntax tints in the note preview. */
   codeKey: "#22389F",
