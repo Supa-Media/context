@@ -43,7 +43,7 @@ async function runReader(options: {
   /** The control plane and the gateway answer, so the reader gets as far as showing the note. */
   answers?: boolean;
   /** How many looks at the page find no app yet. */
-  looksBeforeApp?: number;
+  looksBeforeApp?: number; loadingLooks?: number;
   /** The app sends the person to another page after the first look. */
   appLeaves?: boolean;
   /** Wait for the overlay to go, with the reader's long waits cut short, not only for the note to show. */
@@ -124,7 +124,12 @@ async function runReader(options: {
     __noteReaderPage: { drawFrame: () => drawn.push("bars"), setRole: () => drawn.push("role"), drawNote: () => drawn.push("note") },
   };
   let looks = 0;
-  const querySelector = () => {
+  let loadings = 0;
+  const querySelector = (selector: string) => {
+    if (selector.includes("note-loading")) {
+      loadings += 1;
+      return loadings <= (options.loadingLooks ?? 0) ? {} : null;
+    }
     looks += 1;
     drawn.push("look");
     if (options.appLeaves) location.pathname = "/sign-in";
@@ -134,7 +139,7 @@ async function runReader(options: {
   new Function(
     "module", "window", "document", "localStorage", "navigator", "fetch", "setTimeout", "clearTimeout", "Event", "AbortController", "URL", "atob",
     SOURCE,
-  )(undefined, window, document, localStorage, navigator, fetch, (fn: () => void, ms: number) => (ms === 20000 && options.untilGone ? setTimeout(fn, 0) : ms > 7000 ? 0 : setTimeout(fn, ms)), () => {}, FakeEvent, AbortController, URL, atob);
+  )(undefined, window, document, localStorage, navigator, fetch, (fn: () => void, ms: number) => (ms === 20000 && options.untilGone ? setTimeout(fn, 0) : ms > 7000 ? 0 : setTimeout(fn, ms === 50 ? 0 : ms)), () => {}, FakeEvent, AbortController, URL, atob);
   await finished;
   return { storage, calls, drawn, writesBeforeRelease, handed: window.__noteReader as { consoleInstanceId?: string } | undefined, outcome: window.__noteReaderOutcome as { outcome: string; renewed: boolean } };
 }
@@ -219,13 +224,21 @@ describe("the reader beside the app", () => {
   it("giving up keeps its bars until the app's are there", async () => {
     const run = await runReader({ stored, looksBeforeApp: 2 });
     expect(run.outcome.outcome).toBe("failed");
-    expect(run.drawn).toEqual(["bars", "look", "look", "look", "gone"]);
+    // Two looks with no app, then 0.8 seconds of the app's bars with nothing loading under them.
+    expect(run.drawn).toEqual(["bars", ...Array(2 + 16).fill("look"), "gone"]);
+  });
+
+  it("the bars stay over the app's loading lines, and for no more than six seconds", async () => {
+    const run = await runReader({ stored, loadingLooks: 40 });
+    expect(run.drawn).toEqual(["bars", ...Array(40 + 16).fill("look"), "gone"]);
+    const stuck = await runReader({ stored, loadingLooks: 1000 });
+    expect(stuck.drawn).toEqual(["bars", ...Array(120).fill("look"), "gone"]);
   });
 
   it("a shown note on a very slow load stays until the app's bars are there", async () => {
     const run = await runReader({ stored, answers: true, looksBeforeApp: 2, untilGone: true });
     expect(run.outcome.outcome).toBe("shown");
-    expect(run.drawn).toEqual(["bars", "role", "note", "look", "look", "look", "gone"]);
+    expect(run.drawn).toEqual(["bars", "role", "note", ...Array(2 + 16).fill("look"), "gone"]);
   });
 
   it("the app going to another page ends the wait", async () => {

@@ -12,6 +12,8 @@
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
+import { drawIcon } from "../features/design/components/icons";
+import { strokeFor, type IconName } from "../features/design/components/Icon";
 import { layout, pointerType, radii, touchType } from "../features/design/tokens";
 import { darkColors, lightColors } from "../features/design/tokens/colors";
 import { darkShadows, lightShadows } from "../features/design/tokens/shadows";
@@ -33,6 +35,8 @@ const page = require("../public/note-reader-page.js") as {
   setRole(el: HTMLElement, role: string): void;
   drawNote(el: HTMLElement, read: Read, text: unknown): void;
   details(front: string[], now: number, values: unknown): [string, string][];
+  ICONS: Record<string, [number, ...unknown[]]>;
+  piece(size: number, each: unknown): [number, number, number, number, string];
 };
 const text = require("../public/note-reader-text.js") as { values: unknown };
 
@@ -75,6 +79,29 @@ describe("its numbers are the app's", () => {
     expect(liveEditorCss(lightColors)).toContain(`padding: 24px ${layout.notePadX}px 160px;`);
     // The editor's own content adds 4 above and below.
     expect(page.css()).toContain("#note-reader.nr-desk .nr-text{font-size:16px;line-height:24px;padding:28px 0 164px}");
+  });
+
+  test("the bars' icons, piece by piece", () => {
+    const names: Record<string, IconName> = {
+      back: "chevronLeft", more: "more", share: "share", plus: "plus", dots: "more", tree: "panelLeft", file: "file", close: "close",
+      crumbBack: "chevronLeft", crumbOn: "chevronRight", tool: "more", sun: "sun",
+    };
+    expect(Object.keys(page.ICONS)).toEqual(Object.keys(names));
+    for (const [name, [size, ...pieces]] of Object.entries(page.ICONS)) {
+      const app = [drawIcon[names[name]!](size, strokeFor(size), "ink")].flat(2) as unknown as { props: { style: Record<string, unknown> } }[];
+      expect([name, pieces.length]).toEqual([name, app.length]);
+      app.forEach(({ props: { style } }, at) => {
+        const [left, top, width, height, rest] = page.piece(size, pieces[at]);
+        for (const [key, value] of Object.entries({ left, top, width, height })) expect([name, at, key, value]).toEqual([name, at, key, expect.closeTo(style[key] as number, 5)]);
+        const turn = (style.transform as { rotate: string }[] | undefined)?.[0]?.rotate;
+        expect([name, at, /rotate\((.*?)\)/.exec(rest)?.[1]]).toEqual([name, at, turn]);
+        expect([name, at, rest.includes("background")]).toEqual([name, at, style.backgroundColor === "ink"]);
+        const weight = [style.borderWidth, style.borderTopWidth, style.borderBottomWidth].find((each) => each !== undefined);
+        if (weight !== undefined) expect(rest).toContain(`${weight}px`);
+        const corner = style.borderRadius ?? style.borderBottomLeftRadius;
+        if (corner !== undefined) expect([name, at, Number(/border-radius:(?:0 0 )?([\d.]+)px/.exec(rest)?.[1])]).toEqual([name, at, expect.closeTo(corner as number, 5)]);
+      });
+    }
   });
 
   test("the type", () => {

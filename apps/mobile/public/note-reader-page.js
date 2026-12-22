@@ -71,6 +71,9 @@
       "&:not([data-role=owner]) .nr-own,&:not([data-role=owner]):not([data-role=editor]) .nr-edit{visibility:hidden}",
       "&[data-role=editor] .nr-own,&[data-role=member] .nr-own,&[data-role=member] .nr-edit,&:not([data-role=member]) .nr-member{display:none}",
 
+      // The bars' icons.
+      "& .nr-i{position:relative;display:block;flex:none}& .nr-i u{position:absolute;display:block;text-decoration:none}", iconCss(),
+
       // The sheet and its scroller.
       "& .nr-sheet{position:absolute;inset:0;background:var(--noteSheet);overflow:hidden}",
       "& .nr-scroll{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch}",
@@ -126,13 +129,13 @@
       "&.nr-phone .nr-grid tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}&.nr-phone .nr-grid td{display:flex;padding:1px 0;border:0;text-align:left}",
       "&.nr-phone .nr-grid td:not([data-label]){font-weight:600;padding-right:44px}",
       "&.nr-phone .nr-grid td[data-label]::before{content:attr(data-label);flex:none;width:88px;padding-right:8px;font:400 13px/26px " + FACE.body + ";color:var(--muted)}",
-      "& .nr-phonetop{position:absolute;left:0;right:0;top:0;height:calc(var(--top) + " + L.phoneNoteBarHeight + "px);padding:var(--top) 8px 2px;display:flex;align-items:center;gap:4px;background:var(--noteSheet);color:var(--text2)}",
-      "& .nr-back{display:flex;align-items:center;min-width:0;height:44px;color:inherit;text-decoration:none;font-size:16px;line-height:22px}& .nr-back b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      "& .nr-key{flex:none;display:flex;width:28px;height:44px;align-items:center;justify-content:center}& .nr-gap{flex:1}& .nr-say{margin-right:8px;padding:0 8px;font-size:13px;line-height:20px;white-space:nowrap}",
+      "& .nr-phonetop{position:absolute;left:0;right:0;top:0;height:calc(var(--top) + " + L.phoneNoteBarHeight + "px);padding:var(--top) 12px 0 8px;display:flex;align-items:center;background:var(--noteSheet);color:var(--text2)}",
+      "& .nr-back{display:flex;align-items:center;min-width:0;height:44px;color:inherit;text-decoration:none;font-size:16px;line-height:22px}& .nr-back b{position:relative;top:-1px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      "& .nr-key,& .nr-tap,& .nr-tool,& .nr-crumb,& .nr-x{flex:none;display:flex;width:28px;height:44px;align-items:center;justify-content:center}& .nr-tap{width:44px}& .nr-gap{flex:1}& .nr-say{margin-right:8px;padding:0 8px;font-size:13px;line-height:20px;white-space:nowrap}",
 
       // A computer.
       "&.nr-desk{--row:24px;background:var(--chromeSurface);--measure:max(0px,calc((100% - " + (L.notePadX * 2 + L.readingMeasureEm * L.noteFontSize) + "px) / 2))}",
-      "& .nr-main{position:absolute;left:" + L.explorerWidth + "px;right:" + L.asideRail + "px;top:0;bottom:" + L.statusBarHeight + "px;background:var(--ground)}",
+      "& .nr-main{position:absolute;left:" + L.explorerWidth + "px;right:" + L.asideRail + "px;top:0;bottom:" + L.statusBarHeight + "px;background:var(--chromeSurface)}",
       "&.nr-desk .nr-sheet{top:" + (L.topBarHeight - 1) + "px;border:1px solid var(--line);border-bottom:0}",
       "&.nr-desk .nr-scroll{top:" + L.noteBarHeight + "px}&.nr-desk .nr-column{margin:0 var(--measure);padding:0 " + L.notePadX + "px}",
       "&.nr-desk .nr-text{font-size:" + L.noteFontSize + "px;line-height:24px;padding:28px 0 164px}",
@@ -141,18 +144,19 @@
       "&.nr-desk .nr-short th:not(:first-child):not(.nr-gutter+th),&.nr-desk .nr-short td[data-label]{width:112px}&.nr-desk .nr-live{padding-top:0;margin-left:-20px}",
       "& .nr-tab{position:absolute;left:8px;top:11px;height:34px;min-width:112px;display:flex;align-items:center;padding:0 6px 0 12px;background:var(--ground);" +
         "border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;font-style:italic;font-weight:500}",
-      "& .nr-tab span{flex:1;max-width:200px;margin:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-tab svg:last-child{color:var(--chromeMuted)}",
-      "& .nr-bar{position:absolute;left:0;right:0;top:-1px;height:" + L.noteBarHeight + "px;padding:0 16px 0 24px;display:flex;align-items:center;gap:8px;color:var(--text2)}",
+      "& .nr-tab b{font-weight:500;flex:1;max-width:200px;margin:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-x{width:18px;height:20px;color:var(--chromeMuted)}",
+      "& .nr-bar{position:absolute;left:0;right:0;top:0;height:" + L.noteBarHeight + "px;padding:0 16px 0 24px;display:flex;align-items:center;gap:8px;color:var(--text2)}",
       "& .nr-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow:hidden;white-space:nowrap;font-size:12px;line-height:17px;color:var(--muted)}",
-      "& .nr-crumbs b{font-weight:400;padding:1px 3px}& .nr-crumbs i{font-style:normal;color:var(--chromeMuted)}& .nr-crumbs svg{color:var(--chromeMuted);opacity:.45;margin-right:4px}& .nr-crumbs svg+svg{margin-right:2px}",
-      "& .nr-share{height:28px;padding:0 10px;border:1px solid var(--lineStrong);border-radius:10px;color:var(--text);display:flex;align-items:center;font-size:12px;line-height:17px;font-weight:600}& .nr-tool{display:flex;align-items:center;justify-content:center;width:30px;height:30px}",
+      "& .nr-crumbs b,& .nr-crumbs i{position:relative;top:-.8px}& .nr-crumbs b{font-weight:400;padding:1px 3px}& .nr-crumbs i{font-style:normal;color:var(--chromeMuted)}& .nr-crumb{width:24px;height:24px;color:var(--chromeMuted);opacity:.45;margin-right:4px}& .nr-crumb+.nr-crumb{margin-right:2px}",
+      "& .nr-share{height:28px;padding:0 10px 1.8px;border:1px solid var(--lineStrong);border-radius:10px;color:var(--text);display:flex;align-items:center;font-size:12px;line-height:17px;font-weight:600}& .nr-tool{width:30px;height:30px}",
       "& .nr-treehead{position:absolute;left:0;top:0;width:" + L.explorerWidth + "px;height:" + L.topBarHeight + "px;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-right:8px;color:var(--text2)}",
       "& .nr-box{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--chromeMuted)}",
       "& .nr-treefoot{position:absolute;left:0;width:" + L.explorerWidth + "px;bottom:" + (L.statusBarHeight + 80) + "px;border-top:1px solid var(--line)}",
       "& .nr-rail{position:absolute;right:0;top:8px;width:" + L.asideRail + "px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--accent)}",
       "& .nr-rail span{width:36px;height:36px;display:flex;align-items:center;justify-content:center}& .nr-rail hr{width:24px;height:1px;margin:4px 0;border:0;background:var(--lineStrong)}",
       "& .nr-status{position:absolute;left:0;right:0;bottom:0;height:" + L.statusBarHeight + "px;border-top:1px solid var(--line);background:var(--chromeSurface);color:var(--muted);font-size:12px;line-height:23px}",
-      "& .nr-status svg{position:absolute;top:0;color:var(--chromeMuted)}& .nr-status span{position:absolute;right:52px}",
+      "& .nr-status b{position:absolute;right:52px;font-weight:400}& .nr-status .nr-look{position:absolute;right:22px;top:4.5px;color:var(--chromeMuted)}",
+      "& .nr-panes{position:absolute;left:24px;top:7px;width:13px;height:11px;border-left:4px solid var(--text2);border-radius:1px}& .nr-panes::after{content:'';position:absolute;left:1px;top:0;width:8px;height:11px;border-radius:1px;background:var(--line)}",
     ].join("\n").replace(/&(?=[^#\w]|$)/g, "#note-reader");
   }
 
@@ -164,19 +168,59 @@
     return '<path d="' + d + '"/>';
   }
 
-  var KEY = {
-    back: svg(20, 20, path("M11.9 5L6.9 10L11.9 15"), "", 2),
-    more: svg(44, 44, '<g fill="currentColor" stroke="none"><circle cx="15.8" cy="22" r="1.5"/><circle cx="22" cy="22" r="1.5"/><circle cx="28.2" cy="22" r="1.5"/></g>'),
-    share: svg(44, 44, '<g stroke-linecap="butt" stroke-linejoin="miter">' + path("M15.9 21.6V28.7Q15.9 29.8 17 29.8H27.1Q28.2 29.8 28.2 28.7V21.6M22 14.5V24.5M18.2 18.8L22 15L25.7 18.8") + "</g>"),
-    plus: svg(12, 12, path("M1.8 6H10.2M6 1.8V10.2"), "", 1.5),
-    dots: svg(12, 12, '<g fill="currentColor" stroke="none"><circle cx="1.4" cy="6" r="1.1"/><circle cx="6" cy="6" r="1.1"/><circle cx="10.6" cy="6" r="1.1"/></g>'),
-    tree: svg(30, 30, '<rect x="8.9" y="9.7" width="12.3" height="10.5" rx="2.2"/><rect x="9.9" y="10.7" width="2.9" height="8.5" rx="1.5" fill="currentColor" stroke="none"/>', "", 1),
-    file: svg(13, 13, '<rect x="3.1" y="1.8" width="6.8" height="9.4" rx="1"/>' + path("M5 5.2H7.9M5 7.3H7.9M5 9.3H5.8"), "", 1),
-    close: svg(18, 20, path("M6.7 7.7L11.3 12.3M11.3 7.7L6.7 12.3"), "", 1.1),
-    crumbBack: svg(24, 24, path("M14 8.7L10.7 12L14 15.3"), "", 1),
-    crumbOn: svg(24, 24, path("M9.7 8.7L13 12L9.7 15.3"), "", 1),
-    dotsTool: svg(30, 30, '<g fill="currentColor" stroke="none"><circle cx="10" cy="15" r="1.2"/><circle cx="15" cy="15" r="1.2"/><circle cx="20" cy="15" r="1.2"/></g>'),
+  /*
+    The bars' icons, drawn as the app draws them: boxes with a border or a fill, each a fraction of the icon's size
+    (`design/components/icons`). Each entry is the size, then its pieces in the app's order.
+  */
+  var ICONS = {
+    back: [20, ["chevron", 0.56, 0.5, 0.4, -135]],
+    more: [20, ["dot", 0.19, 0.5, 0.075], ["dot", 0.5, 0.5, 0.075], ["dot", 0.81, 0.5, 0.075]],
+    share: [20, ["cradle", 0.16, 0.48, 0.84, 0.92, 0.1], ["bar", 0.5, 0.36, 0.52, 90], ["chevron", 0.5, 0.312, 0.3, -45]],
+    plus: [15, ["bar", 0.5, 0.5, 0.62, 0], ["bar", 0.5, 0.5, 0.62, 90]],
+    dots: [15, ["dot", 0.19, 0.5, 0.075], ["dot", 0.5, 0.5, 0.075], ["dot", 0.81, 0.5, 0.075]],
+    tree: [17, ["box", 0.11, 0.16, 0.89, 0.84, 0.16], ["pane", 0.11, 0.16, 0.37, 0.84, 0.1]],
+    file: [13, ["box", 0.2, 0.1, 0.8, 0.9, 0.11], ["bar", 0.5, 0.36, 0.3, 0], ["bar", 0.5, 0.52, 0.3, 0], ["bar", 0.42, 0.68, 0.14, 0]],
+    close: [10, ["bar", 0.5, 0.5, 0.66, 45], ["bar", 0.5, 0.5, 0.66, -45]],
+    crumbBack: [13, ["chevron", 0.56, 0.5, 0.4, -135]],
+    crumbOn: [13, ["chevron", 0.44, 0.5, 0.4, 45]],
+    tool: [17, ["dot", 0.19, 0.5, 0.075], ["dot", 0.5, 0.5, 0.075], ["dot", 0.81, 0.5, 0.075]],
+    sun: [16, ["ring", 0.5, 0.5, 0.28], ["bar", 0.5, 0.09, 0.14, 90], ["bar", 0.5, 0.91, 0.14, 90], ["bar", 0.09, 0.5, 0.14, 0], ["bar", 0.91, 0.5, 0.14, 0]],
   };
+
+  /** One piece as `[left, top, width, height, the rest]`, by the app's own sums (`design/components/icons/primitives.tsx`). */
+  function piece(size, each) {
+    var w = Math.max(1, Math.round(size * 0.18) / 2);
+    var a = each[1] * size, b = each[2] * size, d = each[3] * size;
+    var turn = function (angle) { return angle === 0 ? "" : ";transform:rotate(" + angle + "deg)"; };
+    var filled = "background:currentColor;border-radius:";
+    if (each[0] === "bar") return [a - d / 2, b - w / 2, d, w, filled + w / 2 + "px" + turn(each[4])];
+    if (each[0] === "dot") return [a - d, b - d, 2 * d, 2 * d, filled + d + "px"];
+    if (each[0] === "ring") return [a - d, b - d, 2 * d, 2 * d, "border:" + w + "px solid;border-radius:" + d + "px"];
+    if (each[0] === "chevron") return [a - d / 2, b - d / 2, d, d, "border:solid;border-width:" + w + "px " + w + "px 0 0" + turn(each[4])];
+    var e = each[4] * size, corner = each[5] * size;
+    if (each[0] === "pane") return [a + w, b + w, d - a - w, e - b - 2 * w, filled + corner + "px"];
+    if (each[0] === "cradle") return [a, b, d - a, e - b, "border:solid;border-width:0 " + w + "px " + w + "px;border-radius:0 0 " + corner + "px " + corner + "px"];
+    return [a, b, d - a, e - b, "border:" + w + "px solid;border-radius:" + corner + "px"];
+  }
+
+  function px(value) {
+    return Math.round(value * 1000) / 1000 + "px";
+  }
+
+  function iconCss() {
+    return Object.keys(ICONS).map(function (name) {
+      var size = ICONS[name][0];
+      return "& .nr-i-" + name + "{width:" + size + "px;height:" + size + "px}" + ICONS[name].slice(1).map(function (each, at) {
+        var p = piece(size, each);
+        return "& .nr-i-" + name + " u:nth-child(" + (at + 1) + "){left:" + px(p[0]) + ";top:" + px(p[1]) + ";width:" + px(p[2]) + ";height:" + px(p[3]) + ";" + p[4] + "}";
+      }).join("");
+    }).join("");
+  }
+
+  /** An icon in the middle of the box of its control. */
+  function icon(name, box) {
+    return '<span class="' + box + '" aria-hidden="true"><span class="nr-i nr-i-' + name + '">' + ICONS[name].slice(1).map(function () { return "<u></u>"; }).join("") + "</span></span>";
+  }
 
   /** The rail's sketched icons, top to bottom, `null` for its rule (`console/aside/railApps.ts`); Tex's figure is his own. */
   var RAIL = [
@@ -214,15 +258,15 @@
     var name = escapeHtml(nameOf(address.path, address.kind));
     if (compact) {
       return '<div class="nr-sheet"><div class="nr-scroll"><div class="nr-note"></div></div></div>' +
-        '<div class="nr-phonetop"><a class="nr-back" href="/console/@' + escapeHtml(address.slug) + '" aria-label="Back to Notes"><span class="nr-key">' + KEY.back + "</span><b>Notes</b></a>" +
-        '<span class="nr-gap"></span><span class="nr-say nr-member">View only</span><span class="nr-own" aria-hidden="true">' + KEY.share + '</span><span aria-hidden="true">' + KEY.more + "</span></div>";
+        '<div class="nr-phonetop"><a class="nr-back" href="/console/@' + escapeHtml(address.slug) + '" aria-label="Back to Notes">' + icon("back", "nr-key") + "<b>Notes</b></a>" +
+        '<span class="nr-gap"></span><span class="nr-say nr-member">View only</span>' + icon("share", "nr-tap nr-own") + icon("more", "nr-tap") + "</div>";
     }
     var crumbs = folders.map(function (each) { return "<b>" + escapeHtml(each) + "</b>"; }).join("<i>/</i>");
-    return '<div class="nr-treehead" aria-hidden="true"><span class="nr-box nr-edit">' + KEY.plus + '</span><span class="nr-box">' + KEY.dots + "</span>" + KEY.tree + "</div>" +
-      '<div class="nr-treefoot"></div><div class="nr-main"><div class="nr-sheet"><div class="nr-bar" aria-hidden="true"><div class="nr-crumbs">' + KEY.crumbBack + KEY.crumbOn + crumbs + "</div>" +
-      '<span class="nr-share nr-own">Share</span><span class="nr-tool">' + KEY.dotsTool + "</span></div>" +
-      '<div class="nr-scroll"><div class="nr-column nr-note"></div></div></div><div class="nr-tab" aria-hidden="true">' + KEY.file + "<span>" + name + "</span>" + KEY.close + "</div></div>" +
-      '<div aria-hidden="true">' + rail() + '<div class="nr-status"><span>@' + escapeHtml(address.slug) + "</span></div></div>";
+    return '<div class="nr-treehead" aria-hidden="true">' + icon("plus", "nr-box nr-edit") + icon("dots", "nr-box") + icon("tree", "nr-tool") + "</div>" +
+      '<div class="nr-treefoot"></div><div class="nr-main"><div class="nr-sheet"><div class="nr-bar" aria-hidden="true"><div class="nr-crumbs">' + icon("crumbBack", "nr-crumb") + icon("crumbOn", "nr-crumb") + crumbs + "</div>" +
+      '<span class="nr-share nr-own">Share</span>' + icon("tool", "nr-tool") + "</div>" +
+      '<div class="nr-scroll"><div class="nr-column nr-note"></div></div></div><div class="nr-tab" aria-hidden="true">' + icon("file", "nr-page") + "<b>" + name + "</b>" + icon("close", "nr-x") + "</div></div>" +
+      '<div aria-hidden="true">' + rail() + '<div class="nr-status"><span class="nr-panes"></span><b>@' + escapeHtml(address.slug) + "</b>" + icon("sun", "nr-look") + "</div></div>";
   }
 
   /** The details a note has, in the app's words and order (`noteEditor/chips/chipModel.ts`): `[key, words]` each. */
@@ -323,7 +367,7 @@
 
   var api = {
     LIGHT: LIGHT, DARK: DARK, LIGHT_SHADOW: LIGHT_SHADOW, DARK_SHADOW: DARK_SHADOW, LAYOUT: LAYOUT, FACE: FACE,
-    isCompact: isCompact, css: css, frameHtml: frameHtml, noteHtml: noteHtml, details: details, drawFrame: drawFrame, setRole: setRole, drawNote: drawNote,
+    isCompact: isCompact, css: css, frameHtml: frameHtml, noteHtml: noteHtml, details: details, ICONS: ICONS, piece: piece, drawFrame: drawFrame, setRole: setRole, drawNote: drawNote,
   };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   else window.__noteReaderPage = api;

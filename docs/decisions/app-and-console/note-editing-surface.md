@@ -589,9 +589,13 @@ used to draw moved the title 100 to 133 points when the app arrived.
   knows, such as who changed the note last, joins it without moving the text,
   and somebody who has scrolled is kept at their line (`noteReaderHandoff`,
   `handOver`).
-- **A copy that gives up keeps its bars until the app's are there**, for ten
-  seconds at the most, unless the app has gone to another page. Somebody whose
-  sign-in cannot be renewed is let through to the sign-in page at once.
+- **A copy that gives up keeps its bars** until the app's are there and nothing
+  is loading under them: for at most six seconds of the app's grey lines, and
+  ten seconds with no app at all. Taking them away as soon as the app's frame
+  mounted showed bars, then grey lines with no bar, then bars again.
+- **The bars' icons are the app's own drawings**, box for box, held to
+  `design/components/icons` by a test. Redrawn by eye they moved by one to four
+  points at the hand-over.
 - **The reader mints for a console instance of its own** and hands that to the
   app with the grant. A grant minted with no instance is cancelled by the next
   one with none, and the app's activity poll asks for one as it starts, so the

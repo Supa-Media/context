@@ -24,6 +24,11 @@
   var DEADLINE_MS = 8000;
   // Bars with no words to come wait this long for the app's own.
   var FRAME_WAIT_MS = 10000;
+  // The app's own bars come with grey lines and no note bar while it reads the note. The reader's stay over those, for
+  // at most this long, and go once nothing has been loading for a moment. An editor that shows the note takes them
+  // away itself (`noteReaderHandoff.ts`).
+  var LOADING_MAX_MS = 6000;
+  var REST_MS = 800;
   // A shown note never outstays the app: once the app's bars are there and it has not taken over by then, it goes
   // anyway. On a load so slow that they are not, it waits as long again rather than leaving a blank page.
   var SHOWN_MAX_MS = 20000;
@@ -164,12 +169,17 @@
     Bars already on the screen stay until the app's own are there, rather than going out and coming back. Somebody
     with no session, or whom the app has sent to another page, is let through at once, and nothing waits past the limit.
   */
-  function leave(waitMs) {
-    if (!barred || waitMs <= 0 || window.location.pathname !== openedAt || document.querySelector('[data-testid="app-frame"]')) {
+  function leave(waitMs, restMs) {
+    var rest = 0;
+    if (barred && waitMs > 0 && document.querySelector('[data-testid="app-frame"]')) {
+      rest = document.querySelector('[data-testid="note-loading"]') ? 0 : (restMs || 0) + 50;
+      waitMs = Math.min(waitMs, LOADING_MAX_MS);
+    }
+    if (!barred || waitMs <= 0 || window.location.pathname !== openedAt || rest >= REST_MS) {
       if (el.parentNode) el.parentNode.removeChild(el);
       return;
     }
-    setTimeout(function () { leave(waitMs - 50); }, 50);
+    setTimeout(function () { leave(waitMs - 50, rest); }, 50);
   }
 
   var deadline = setTimeout(function () { giveUp("late"); }, DEADLINE_MS);
