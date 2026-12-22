@@ -92,7 +92,7 @@ export function SeatPicker({
 
   const what = input.which === "owner" ? "Find a person, bot or agent" : "Find a bot or agent";
   // The words that cleared it are gone once it is clear, so the cursor goes back to the field.
-  const field = useRef<TextInput>(null);
+  const field = useRef<null | TextInput>(null);
   const clear = () => {
     setQuery("");
     field.current?.focus();
