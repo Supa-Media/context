@@ -12,6 +12,8 @@
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { drawIcon } from "../features/design/components/icons";
 import { strokeFor, type IconName } from "../features/design/components/Icon";
 import { layout, pointerType, radii, touchType } from "../features/design/tokens";
@@ -102,6 +104,12 @@ describe("its numbers are the app's", () => {
         if (corner !== undefined) expect([name, at, Number(/border-radius:(?:0 0 )?([\d.]+)px/.exec(rest)?.[1])]).toEqual([name, at, expect.closeTo(corner as number, 5)]);
       });
     }
+  });
+
+  test("an open tab's slanted name keeps the room its last letter leans into", () => {
+    const strip = readFileSync(join(__dirname, "../features/console/files/TabStrip.tsx"), "utf8");
+    expect(strip).toContain('labelPreview: { fontStyle: "italic", paddingRight: 3 }');
+    expect(page.css()).toContain(".nr-tab b{padding-right:3px;");
   });
 
   test("the type", () => {

@@ -144,7 +144,7 @@
       "&.nr-desk .nr-short th:not(:first-child):not(.nr-gutter+th),&.nr-desk .nr-short td[data-label]{width:112px}&.nr-desk .nr-live{padding-top:0;margin-left:-20px}",
       "& .nr-tab{position:absolute;left:8px;top:11px;height:34px;min-width:112px;display:flex;align-items:center;padding:0 6px 0 12px;background:var(--ground);" +
         "border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;font-style:italic;font-weight:500}",
-      "& .nr-tab b{font-weight:500;flex:1;max-width:200px;margin:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-x{width:18px;height:20px;color:var(--chromeMuted)}",
+      "& .nr-tab b{padding-right:3px;font-weight:500;flex:1;max-width:200px;margin:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .nr-x{width:18px;height:20px;color:var(--chromeMuted)}",
       "& .nr-bar{position:absolute;left:0;right:0;top:0;height:" + L.noteBarHeight + "px;padding:0 16px 0 24px;display:flex;align-items:center;gap:8px;color:var(--text2)}",
       "& .nr-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow:hidden;white-space:nowrap;font-size:12px;line-height:17px;color:var(--muted)}",
       "& .nr-crumbs b,& .nr-crumbs i{position:relative;top:-.8px}& .nr-crumbs b{font-weight:400;padding:1px 3px}& .nr-crumbs i{font-style:normal;color:var(--chromeMuted)}& .nr-crumb{width:24px;height:24px;color:var(--chromeMuted);opacity:.45;margin-right:4px}& .nr-crumb+.nr-crumb{margin-right:2px}",
