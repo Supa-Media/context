@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { opensAsDocument } from "../../files/paths";
 import type { FileEntry } from "../../files/types";
+
+/** The selection is a note still being read. `opening` also names a folder whose listing is not loaded, which is not one. */
+function noteOnItsWay(opening: string | null, selectedPath: string | null): boolean {
+  return opening !== null && opening === selectedPath && opensAsDocument(opening);
+}
 
 /**
  * What the region draws while the next page is on its way.
@@ -61,7 +67,7 @@ export function shownEntry({
     note). The region moves to the note at once and draws `NoteLoading` until the editor holds it, which is the
     empty-editor problem this was written for solved the other way. Folder pages still wait to arrive whole.
   */
-  if (!waiting && opening !== null && opening === selectedPath) return target;
+  if (!waiting && noteOnItsWay(opening, selectedPath)) return target;
   const arriving = waiting || (opening !== null && opening === selectedPath && editorPath !== selectedPath);
   if (!arriving || held === undefined || selectedPath === null) return target;
   // Home stays while the folder opened from it is read (owner, 2026-10-16).
@@ -120,8 +126,7 @@ export function useShownEntry({
   */
   last.current = { contextId, entry: shown };
   // A note on its way is never held for (see `shownEntry`), so nothing is "holding" for it either.
-  const noteOnItsWay = !waitingNow && opening !== null && opening === selectedPath;
   const arriving = waitingNow || (opening !== null && opening === selectedPath && editorPath !== selectedPath);
-  const holding = !noteOnItsWay && arriving && held !== undefined && selectedPath !== null && (shown === null || shown.path !== selectedPath);
+  const holding = (waitingNow || !noteOnItsWay(opening, selectedPath)) && arriving && held !== undefined && selectedPath !== null && (shown === null || shown.path !== selectedPath);
   return { entry: shown, holding };
 }

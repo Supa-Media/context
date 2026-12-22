@@ -142,6 +142,12 @@ describe("shownEntry", () => {
     expect(shownEntry({ target: F, held: A, selectedPath: F.path, opening: null, editorPath: A.path, waiting: true })).toBe(A);
   });
 
+  test("…also while its listing is not loaded yet, when `opening` names the folder", () => {
+    // A laptop: the open note stays. A phone, on a link to a folder no listing names: Home stays, with no blank between.
+    expect(shownEntry({ target: F, held: A, selectedPath: F.path, opening: F.path, editorPath: A.path })).toBe(A);
+    expect(shownEntry({ target: null, held: null, selectedPath: F.path, opening: F.path, editorPath: null })).toBeNull();
+  });
+
   test("the swap happens the moment the read lands", () => {
     expect(shownEntry({ target: B, held: A, selectedPath: B.path, opening: null, editorPath: B.path })).toBe(B);
     // An instant copy already in the editor is ready, whatever `opening` says.
@@ -257,6 +263,26 @@ describe("useShownEntry, render after render (Dev's phone: a link showed Notes h
     hook.rerender({ target: B, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: A.path });
     hook.rerender({ target: B, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: A.path });
     expect(hook.seen.slice(1).every((s) => s.entry === B && s.holding === false)).toBe(true);
+    hook.unmount();
+  });
+
+  test("Home, then a folder no loaded listing names: Home stays until the folder is whole, with no blank between", () => {
+    const F = entry("2-areas", "folder");
+    const hook = renderHook({ target: null, contextId: "c", selectedPath: null, opening: null, editorPath: null });
+    hook.rerender({ target: null, contextId: "c", selectedPath: F.path, opening: F.path, editorPath: null });
+    hook.rerender({ target: F, contextId: "c", selectedPath: F.path, opening: null, editorPath: null, waiting: true });
+    // `holding` is what makes the region draw Home, not an empty page, for a `null` entry (`BrowseDocument`).
+    expect(hook.seen.slice(1).every((s) => s.entry === null && s.holding)).toBe(true);
+    hook.rerender({ target: F, contextId: "c", selectedPath: F.path, opening: null, editorPath: null });
+    expect(hook.seen.at(-1)).toEqual({ entry: F, holding: false });
+    hook.unmount();
+  });
+
+  test("a note, then a folder not loaded yet: the note stays until the folder arrives", () => {
+    const F = entry("2-areas", "folder");
+    const hook = renderHook({ target: A, contextId: "c", selectedPath: A.path, opening: null, editorPath: A.path });
+    hook.rerender({ target: F, contextId: "c", selectedPath: F.path, opening: F.path, editorPath: A.path });
+    expect(hook.seen.at(-1)).toEqual({ entry: A, holding: true });
     hook.unmount();
   });
 });
