@@ -233,3 +233,5 @@ A preview gateway with no `POOL_AUTH` marker is refused by `scripts/preview-do-r
 `packages/sandbox/src/legacy-auth.mjs`; on `legacy` it sets `recreate`, so the deploy deletes that preview whole
 (`cleanup.mjs delete`) and makes it again, exactly as for a gateway still holding Tex's objects. Its data is throwaway
 test data. An unanswered question exits 1 and deletes nothing.
+
+<!-- Preview host for a Tex branch (SUPA-181): not for merge. -->
