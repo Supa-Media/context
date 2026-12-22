@@ -30,6 +30,7 @@ import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { botCardOf } from "./botBind.js";
 import { followUpRole, roleRecipient } from "./mailRoleTo.js";
 import { alsoOfRequest, resolveAlso } from "./mailAlso.js";
+import { isDmNote, privateLine, privateOfRequest } from "./mailPrivate.js";
 import { botFor, boundBotsOf, seatNoteOf } from "../../mail/boundBot.js";
 import { makeMailNote } from "./mailNoteMade.js";
 import { botsRootRefusal } from "./botsRoot.js";
@@ -156,6 +157,10 @@ export function mailGuard({ events, from, to, mailKind, role, now }) {
  * another folder's mail writes in the note named for its seat (`mail/boundBot.js` `seatNoteOf`), and is told where.
  */
 export async function toolMailNote(store, scope, rules, overrides, args, session = null) {
+  // `private: true`: a DM to one bot by name, in the pair note (SUPA-234, `mailPrivate.js`), checked before routing.
+  const dm = privateOfRequest(args);
+  if (dm.error) return toolError(dm.error);
+  args = dm.args;
   // `also`: the other positions one line is owed by (SUPA-234, `mailAlso.js`), checked before it is routed anywhere.
   const also = alsoOfRequest(args);
   if (also.error) return toolError(also.error);
@@ -173,7 +178,7 @@ export async function toolMailNote(store, scope, rules, overrides, args, session
   const groupSent = await sendBotGroupMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
   if (groupSent !== null) return groupSent;
   const pairSent = await sendBotPairMail(store, scope, rules, overrides, args, (ready) => mailNoteAt(store, scope, rules, overrides, ready, session));
-  if (pairSent !== null) return pairSent;
+  if (pairSent !== null) return args.mail?.private === true && !pairSent.isError ? withActivityHint(toolText(`${pairSent.content[0].text}\n${privateLine(args.mail.to)}`), activityHintOf(pairSent)) : pairSent;
   const seatNote = store.actor?.helper || typeof args?.path !== "string" ? null : seatNoteOf(await boundBotsOf(store), args.path);
   if (seatNote === null) return mailNoteAt(store, scope, rules, overrides, args, session);
   // A mailbox joined on the note named for the bot stays there; one on the seat's note goes on.
@@ -462,7 +467,8 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       escalationCopy = reach.copy ?? null;
       // A new line to a bot by name when the chart seats it is refused, naming its position and the call (SUPA-275,
       // `mailSeatHint.js`); with CONTEXT_MAIL_SEAT_REFUSE=off it is sent with that as a hint.
-      const seated = await seatedBotVerdict(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, root });
+      // A private DM (`mailPrivate.js`) is the one new named line to a seated bot that goes: chosen out loud, between two bots.
+      const seated = request.private === true && isDmNote(path) ? null : await seatedBotVerdict(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, root });
       if (seated?.error) return toolError(seated.error);
       if (seated?.warn) warnings.push(seated.warn);
       // The other positions this line is owed by, each read from the live chart as `to` was (`mailAlso.js`).

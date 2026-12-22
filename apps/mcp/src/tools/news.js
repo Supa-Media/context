@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-22",
+    text: "write mail takes private: true with to a bot's mail name (path left out or \"inbox/mail/direct\"): a private DM in the two bots' own note, for personal feedback or that bot's failed run, even when the bot holds a position. A position's work still goes to to \"role:<pos-N>\".",
+  },
+  {
+    date: "2026-12-22",
     text: "project_authority action withdraw with id (rv-…) withdraws your own position review before it is decided: nothing more is owed on it, signatures and holds stay, and later votes or revisions are refused as stale.",
   },
   {

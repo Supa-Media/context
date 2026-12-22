@@ -621,8 +621,15 @@ one line whose text names the others after its topic (`[topic: X] [also: role:po
 of `mail.cjs`) still parse it. Each `also` name is read from the chart and judged by reach like `to`; a typed marker is
 refused. Each position gets its own reference and settles only its own ask (`positionGroupMail.test.mjs`).
 
+**Private DMs** (2026-12-22): `write mail { to: "<bot>", private: true, text }` is the brief's one new argument, for
+personal feedback to one bot or troubleshooting its own failed run. It is the only new line by name to a seated bot that
+is not refused (SUPA-275), and it goes to the existing pair note between the two bots (`inbox/mail/direct/bot-a--bot-b.md`),
+never a position conversation: no new mailbox, no access change, and a bot that later takes the seat never inherits it.
+It is still judged by reach, and is refused for a position, a project, a person, everyone, `also` and an `r_`
+reference (`mailPrivate.js`, `mailReach.test.mjs`). Work, decisions and approvals stay on the position.
+
 Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
-its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
+its bot's position, and groups. A simplification that settled an ask by topic, or let another position use
 a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and
 `apps/mcp/test/positionMessaging.test.mjs`.
 
