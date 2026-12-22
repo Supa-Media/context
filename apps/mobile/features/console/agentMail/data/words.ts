@@ -87,6 +87,7 @@ export const orderAsks = (asks: readonly AskRow[]): AskRow[] =>
 
 /** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {
+  if (row.refused === true) return { words: NOT_GONE, waiting: true };
   if (row.state === "closed") return { words: closedWords(row, me, people), waiting: false };
   if (row.waiting_on === me) return { words: "Waiting on you", waiting: true };
   if (row.waiting_on !== null) return { words: `Waiting on ${nameOf(row.waiting_on, people)}`, waiting: true };
@@ -147,6 +148,19 @@ export function answeredAt(messages: readonly MessageRow[], me: string): Record<
     } else if (each.kind === "ask" && each.to === me) open.push(each.message);
   }
   return out;
+}
+
+/** On a thread or a chat holding something the server would not take. */
+export const NOT_GONE = "Didn’t send";
+
+/** Under a message written offline. It is only "sending" once there is something to send it over. */
+export const unsentWords = (offline: boolean): string => (offline ? "Waiting to send. It goes when you’re back online." : "Sending");
+
+/** Under each question the reader has answered: when, or that the answer has not gone yet. */
+export function answerWords(messages: readonly MessageRow[], me: string, now: number): Record<string, string> {
+  const gone = answeredAt(messages.filter((each) => each.unsent === undefined), me);
+  const all = answeredAt(messages.filter((each) => each.unsent === undefined || each.unsent.problem === null), me);
+  return Object.fromEntries(Object.keys(all).map((id) => [id, gone[id] === undefined ? "Your answer is waiting to send" : `You answered at ${messageTime(gone[id]!, now)}`]));
 }
 
 /** Why Send did nothing, and which field needs words. */

@@ -25,11 +25,15 @@ export interface ChatThreads {
   open: Listed<ThreadRow>;
   closed: Listed<ThreadRow>;
   closedCount: number;
+  /** Threads begun offline, where the open ones have not been read (`outgoing.ts`). */
+  unsent?: ThreadRow[];
 }
 export interface HeldThread extends Listed<MessageRow> {
   thread: OneThread | null;
   /** The first message that arrived while it was open, and how many. */
   fresh: { from: string; count: number } | null;
+  /** What was written offline, where the thread has not been read (`outgoing.ts`). */
+  unsent?: MessageRow[];
 }
 export type HeldAsks = Listed<AskRow> & { sections: Pick<AsksPage, "you" | "directs" | "team"> | null; counts: AsksPage["counts"] | null };
 
@@ -382,6 +386,11 @@ export class MailStore {
     this.set({ people: this.meet(sent.people) });
     await Promise.all([this.readThread(sent.thread, true), this.readThreads(sent.chat), this.readChats("inbox", { live: true }), this.readAsks()]);
     return sent;
+  }
+  /** One that waited has gone: read back its thread, then the lists it changed. */
+  async landed({ thread, chat }: { thread: string; chat: string }): Promise<void> {
+    await this.readThread(thread, true);
+    void Promise.all([this.readThreads(chat), this.readChats("inbox", { live: true }), this.readAsks()]);
   }
   async start(chat: string, topic: string, text: string): Promise<Sent> {
     return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: NOT_SENT })));

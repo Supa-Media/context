@@ -2,38 +2,43 @@
 
 import type { MailApi } from "../data/types";
 import { NOT_SENT } from "../data/store";
-import { NotMail, Wire } from "./wire";
+import { newWith, NotMail, Wire } from "./wire";
 
 /** One ask of the gateway: its status and body, or null where no answer came. */
 export type AskMail = (body: Record<string, unknown>) => Promise<{ status: number; body: unknown } | null>;
 
-/** The key of a chat that does not exist yet, until its first message makes one. */
-const NEW = "new:";
-export const newChatWith = (id: string) => `${NEW}${id}`;
 const NOBODY = { next: null, people: {} };
 const NOT_CLOSED = "That didn’t close. Try again in a moment.";
+
+/** An answer that says nothing about the message: none at all, a grant to renew, too many at once, or a server in trouble. */
+export const unsettled = (status: number | undefined): boolean => status === undefined || status === 200 || status === 401 || status === 429 || status >= 500;
 
 export function liveApi(ask: AskMail, wire: Wire): MailApi {
   const read = async (body: Record<string, unknown>, next: string | null | undefined): Promise<unknown> => {
     const answer = await ask(next == null ? body : { ...body, next });
-    if (answer?.status !== 200) throw new NotMail(`mail read ${answer?.status ?? "unanswered"}`);
+    if (answer?.status !== 200) throw new NotMail(`mail read ${answer?.status ?? "unanswered"}`, answer?.status);
     return answer.body;
   };
   /** An action's answer. Only a 200 says it happened; a refusal says why where it can. */
   const act = async (body: Record<string, unknown>, otherwise: string) => {
     const answer = await ask(body);
     const said = wire.sent(answer?.body ?? null, otherwise);
-    return answer?.status === 200 || !said.ok ? said : { ok: false as const, problem: otherwise };
+    if (answer?.status === 200 && said.ok) return said;
+    const problem = said.ok ? otherwise : said.problem;
+    return unsettled(answer?.status) ? { ok: false as const, problem, lost: true as const } : { ok: false as const, problem };
   };
   return {
     chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
     threads: async (chat, { closed = false, next } = {}) =>
-      chat.startsWith(NEW) ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
+      newWith(chat) !== null ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
     thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
     asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
     search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),
     seen: async (thread, at) => void (await ask({ seen: thread, at: Date.parse(at) })),
-    start: ({ chat, topic, text }) => act({ start: { ...(chat.startsWith(NEW) ? { to: chat.slice(NEW.length) } : { chat }), topic, text } }, NOT_SENT),
+    start: ({ chat, topic, text }) => {
+      const to = newWith(chat);
+      return act({ start: { ...(to === null ? { chat } : { to }), topic, text } }, NOT_SENT);
+    },
     reply: ({ thread, text }) => act({ reply: { thread, text } }, NOT_SENT),
     close: async (thread) => {
       const said = await act({ close: thread }, NOT_CLOSED);

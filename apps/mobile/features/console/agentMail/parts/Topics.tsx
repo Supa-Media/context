@@ -69,7 +69,14 @@ export function TopicRows({
     const time = rowTime(row.last_at, now);
     return <Row key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} narrow={narrow} label={[row.topic, words, time, row.unread ? "New mail" : null].filter(Boolean).join(". ")} onPress={() => onThread(row)} testID={`agent-mail-topic-${row.thread}`} />;
   };
-  if (threads === null) return chat?.open.failed ? <DidNotLoad what="This chat" retry={onRetry} /> : <Working words="Loading" />;
+  if (threads === null) {
+    return (
+      <>
+        {chat?.unsent?.map(line)}
+        {chat?.open.failed ? <DidNotLoad what="This chat" retry={onRetry} /> : <Working words="Loading" />}
+      </>
+    );
+  }
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]}>{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
   const shown = closedShown || threads.length === 0;

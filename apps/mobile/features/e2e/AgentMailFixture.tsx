@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { MailApp } from "../console/agentMail/MailApp";
-import { fakeMail } from "../console/agentMail/fake/api";
+import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
-import { fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
+import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { TexChatView } from "../tex/chat/TexChatTab";
 import { useFakeTexChat } from "./TexChatFixture";
 
@@ -11,7 +11,7 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load.
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
   const ports = useMemo(() => {
@@ -21,7 +21,7 @@ export function AgentMailFixture({ at }: { at?: string }) {
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", tex: { working: false, waiting: at === "tex" }, saved });
+    return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : {}), tex: { working: false, waiting: at === "tex" }, saved });
   }, [at]);
   return (
     <View style={styles.page}>
@@ -29,6 +29,11 @@ export function AgentMailFixture({ at }: { at?: string }) {
     </View>
   );
 }
+
+const refused = (mail: FakeMail) => {
+  const { thread, chat } = FAKE_THREADS[0]!;
+  return fakeOutbox(mail.api, mail.now, [{ id: "no", at: new Date(mail.now()).toISOString(), chat, thread, topic: "", text: "Larch with an oak edge. Order it.", problem: "They aren't in this conversation any more." }]);
+};
 
 /** 118 more lines before the ones it has. */
 const longer = (thread: FakeThread): FakeThread => ({

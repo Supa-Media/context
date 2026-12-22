@@ -272,3 +272,62 @@ describe("on a phone", () => {
     expect(openFull).toHaveBeenCalledWith({ path: "team/logbook.md" });
   });
 });
+
+describe("offline", () => {
+  const { fakeOutbox } = require("../../features/console/agentMail/fake/ports") as typeof import("../../features/console/agentMail/fake/ports");
+  test("an answer waits in its thread, says so, and goes once back online", async () => {
+    const mail = fakeMail();
+    const outbox = fakeOutbox(mail.api, mail.now);
+    await show(1400, { offline: true, outbox }, mail);
+    await press(topic("Which timber"));
+    await type("agent-mail-words", "Larch with an oak edge.");
+    await press("agent-mail-send");
+    expect(mail.asked).not.toContain("reply");
+    expect(value("agent-mail-words")).toBe("");
+    expect(find("agent-mail-unsent")!.textContent).toBe("Waiting to send. It goes when you’re back online.");
+    expect(find("agent-mail-log")!.textContent).toContain("Your answer is waiting to send");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    await act(async () => outbox.online());
+    await settle();
+    expect(find("agent-mail-unsent")).toBeNull();
+    expect(find("agent-mail-log")!.textContent!.split("Larch with an oak edge.").length).toBe(2);
+    expect(outbox.get()).toEqual([]);
+  });
+  test("a new thread opens as it was written, and becomes the real one when it goes", async () => {
+    const mail = fakeMail();
+    const outbox = fakeOutbox(mail.api, mail.now);
+    await show(1400, { offline: true, outbox }, mail);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    await type("agent-mail-subject", "Oars");
+    await type("agent-mail-words", "Two spare?");
+    await press("agent-mail-send");
+    expect(find("agent-mail-thread")!.textContent).toContain("Two spare?");
+    expect(topic("Oars")).toBeDefined();
+    // It takes a reply once it is a thread.
+    expect(find("agent-mail-thread")!.querySelector('[data-testid="agent-mail-words"]')).toBeNull();
+    await act(async () => outbox.online());
+    await settle();
+    expect(find("agent-mail-thread")!.querySelector('[data-testid="agent-mail-words"]')).not.toBeNull();
+    expect(starting("agent-mail-topic-").filter((each) => each.textContent!.includes("Oars"))).toHaveLength(1);
+  });
+  test("one that is refused says why, and can be sent again or removed", async () => {
+    const mail = fakeMail();
+    const outbox = fakeOutbox(mail.api, mail.now);
+    await show(1400, { offline: true, outbox }, mail);
+    await press(topic("Which timber"));
+    await type("agent-mail-words", "Larch.");
+    await press("agent-mail-send");
+    jest.spyOn(mail.api, "reply").mockResolvedValueOnce({ ok: false, problem: "That conversation isn’t here any more." });
+    await act(async () => outbox.online());
+    await settle();
+    expect(find("agent-mail-log")!.textContent).toContain("Didn’t send. That conversation isn’t here any more.");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    await press("agent-mail-unsent-retry");
+    expect(find("agent-mail-unsent")).not.toBeNull();
+    jest.spyOn(mail.api, "reply").mockResolvedValueOnce({ ok: false, problem: "No." });
+    await act(async () => outbox.online());
+    await settle();
+    await press("agent-mail-unsent-drop");
+    expect(find("agent-mail-log")!.textContent).not.toContain("Larch.");
+  });
+});

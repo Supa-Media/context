@@ -10,8 +10,8 @@ import { Text } from "../../../design/components/Text";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
-import type { PeopleMap } from "../data/types";
-import { answeredAt, closedWords, nameOf, tailWords, waitedMessage } from "../data/words";
+import type { MessageRow, PeopleMap } from "../data/types";
+import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../data/words";
 import { DidNotLoad, Working } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
@@ -24,7 +24,7 @@ const TOP_PX = 120;
 /** For a minute a message sent from here says so. */
 const JUST_NOW_MS = 60_000;
 
-export function ThreadLog({ held, me, people, two, now, wide, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; now: number; wide: boolean; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
+export function ThreadLog({ held, me, people, two, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const log = useRef<ScrollView>(null);
@@ -67,13 +67,16 @@ export function ThreadLog({ held, me, people, two, now, wide, onOlder, onEnd, on
     // Only a new message asks this again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest]);
+  const line = (message: MessageRow, more: { sentNow?: string | null; wait?: string | null; answered?: string | null } = {}) => (
+    <Message message={message} me={me} people={people} two={two} now={now} sentNow={more.sentNow ?? null} wait={more.wait ?? null} answered={more.answered ?? null} offline={offline} onOpenPage={onOpenPage} onUnsent={onUnsent} />
+  );
   if (rows === null || thread === null) {
-    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Working words="Loading" />}</View>;
+    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Working words="Loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
   }
   const talk = rows.filter((each) => each.kind !== "close" && each.kind !== "topic");
   const waits = thread.state === "closed" ? null : waitedMessage(talk, thread.waiting_on);
   const tail = tailWords(thread, me, people, now);
-  const answers = answeredAt(talk, me);
+  const answers = answerWords(talk, me, now);
   const newWords = `${fresh?.count ?? 0} new`;
   return (
     <View style={styles.log}>
@@ -96,17 +99,11 @@ export function ThreadLog({ held, me, people, two, now, wide, onOlder, onEnd, on
         {talk.map((message, i) => (
           <View key={message.message}>
             {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
-            <Message
-              message={message}
-              me={me}
-              people={people}
-              two={two}
-              now={now}
-              sentNow={message.from === me && i === talk.length - 1 && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? "both" : nameOf(message.to, people)) : null}
-              wait={waits === message.message ? tail : null}
-              answered={answers[message.message] ?? null}
-              onOpenPage={onOpenPage}
-            />
+            {line(message, {
+              sentNow: message.from === me && i === talk.length - 1 && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? "both" : nameOf(message.to, people)) : null,
+              wait: waits === message.message ? tail : null,
+              answered: answers[message.message] ?? null,
+            })}
           </View>
         ))}
         {thread.state === "closed" ? <Text style={styles.day}>{closedWords(thread, me, people)}</Text> : null}

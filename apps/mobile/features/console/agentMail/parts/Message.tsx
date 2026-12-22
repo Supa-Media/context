@@ -7,7 +7,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
-import { appOf, cutLong, LONG, messageTime, nameOf } from "../data/words";
+import { appOf, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AppFace, MailFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -22,7 +22,9 @@ export function Message({
   sentNow,
   wait,
   answered,
+  offline,
   onOpenPage,
+  onUnsent,
 }: {
   message: MessageRow;
   me: string;
@@ -34,9 +36,12 @@ export function Message({
   sentNow: string | null;
   /** "Waiting on you since …" under the question it is about. */
   wait: string | null;
-  /** When the reader answered this question. */
+  /** When the reader answered this question, in words. */
   answered: string | null;
+  offline: boolean;
   onOpenPage: (page: PageLink) => void;
+  /** Send again, or take back, one the server refused. */
+  onUnsent: (id: string, what: "retry" | "drop") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
@@ -61,7 +66,17 @@ export function Message({
           </View>
         )}
         <View style={[styles.bubble, app !== null && styles.forMe]}>{words}</View>
-        {app !== null ? null : <Text style={[styles.muted, styles.sent, small]}>{sentNow === null ? at : `Sent just now to ${sentNow}`}</Text>}
+        {message.unsent !== undefined && message.unsent.problem !== null ? (
+          <View style={styles.refused}>
+            <Text role="alert" style={[styles.warn, small]}>{`${NOT_GONE}. ${message.unsent.problem}`}</Text>
+            <View style={styles.again}>
+              <TextLink label="Try again" onPress={() => onUnsent(message.unsent!.id, "retry")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-retry" />
+              <TextLink label="Remove" onPress={() => onUnsent(message.unsent!.id, "drop")} style={{ fontSize: look.sub }} testID="agent-mail-unsent-drop" />
+            </View>
+          </View>
+        ) : message.unsent !== undefined ? (
+          <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline)}</Text>
+        ) : app !== null ? null : <Text style={[styles.muted, styles.sent, small]}>{sentNow === null ? at : `Sent just now to ${sentNow}`}</Text>}
       </View>
     );
   }
@@ -83,7 +98,7 @@ export function Message({
           <Waiting words={wait} size={look.compact ? look.body - 1 : look.sub} />
         </View>
       ) : answered !== null ? (
-        <Text style={[styles.muted, styles.wait, small]}>{`You answered at ${messageTime(answered, now)}`}</Text>
+        <Text style={[styles.muted, styles.wait, small]}>{answered}</Text>
       ) : null}
     </View>
   );
@@ -98,6 +113,9 @@ const makeStyles = (colors: Colors) =>
     bubble: { backgroundColor: colors.surface3, borderRadius: radii.tile, paddingVertical: 10, paddingHorizontal: space.x4 },
     forMe: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.lineStrong },
     sent: { textAlign: "right", marginTop: 6 },
+    refused: { alignItems: "flex-end", marginTop: 6 },
+    again: { flexDirection: "row", gap: space.x4 },
+    warn: { color: colors.warnText, textAlign: "right" },
     name: { color: colors.text, fontWeight: "600", fontSize: pointerType.ui },
     muted: { color: colors.muted },
     wait: { marginTop: space.x3 },
