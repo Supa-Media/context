@@ -217,7 +217,7 @@ describe("a title from upstream is stripped, not only shortened", () => {
   });
 
   it("an ordinary title is untouched", () => {
-    expect(previewForShare("Chapter transition").title).toBe("Chapter transition — Context");
+    expect(previewForShare("Chapter transition").title).toBe("Chapter transition");
   });
 
   /**
@@ -229,7 +229,7 @@ describe("a title from upstream is stripped, not only shortened", () => {
    */
   it("cleans before it bounds, so padding cannot push the title past the cut", () => {
     const padded = `${ZWSP.repeat(60)}Chapter transition`;
-    expect(previewForShare(padded).title).toBe("Chapter transition — Context");
+    expect(previewForShare(padded).title).toBe("Chapter transition");
   });
 });
 
@@ -290,7 +290,7 @@ describe("a short link's address", () => {
 describe("what a short link unfurls with", () => {
   it("the note's name", () => {
     const meta = previewForShortLink("New project intake");
-    expect(meta.title).toBe("New project intake — Context");
+    expect(meta.title).toBe("New project intake");
   });
 
   it("and its own card image, addressed by the name rather than by a token", () => {

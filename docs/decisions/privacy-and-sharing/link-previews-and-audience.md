@@ -363,16 +363,13 @@ shape: `/s/Chapter-transition-<64 hex>`. Four things about that:
   opened it, and the URL is seen by *more* people than the card is — it survives
   every forward. A slug there would undo the setting through a different door.
 
-**The card *image* still says the opposite, and fixing it has a trap.**
-`CARD_SUBTITLE` in `lib/cardArt.ts` is the constant "Shared with you — sign in
-to read it", and `cardElement` takes no `openToAnyone` — so the meta description
-was corrected and the picture beside it was not. Whoever makes the picture
-honest **must add `openToAnyone` to `cardSignature`, in the control plane's copy
-and the router's mirror both**, or every already-rendered unlisted card keeps
-serving the "sign in" image forever: the Workers cache is per-datacenter and a
-changed URL is the only invalidation there is. It is safe to omit *today* only
-because the flag changes nothing that is drawn, which is precisely the premise
-that fix removes.
+**The card image makes no claim about signing in**, because no words are drawn
+on it (Dev, 2026-12-22;
+[share cards](../app-and-console/share-cards-and-collab-room.md#a-share-card-is-drawn-on-paper-one-kind-of-paper-per-kind-of-link)).
+If that ever changes with the audience, the audience **must** join
+`cardSignature`, in the control plane's copy and the router's mirror both, or
+every card already drawn keeps serving the old picture: a changed URL is the
+only invalidation there is.
 
 **And the card had to stop telling unlisted readers to sign in.** The
 description read "Sign in to read it", which was true of every share there was

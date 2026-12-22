@@ -346,7 +346,7 @@ export function previewForNote(
   const inside = boundChildren(children);
   return {
     ...GENERIC_PREVIEW,
-    title: `${bounded} — Context`,
+    title: bounded,
     description:
       inside.length === 0
         ? "Shared with you on Context. Sign in to read it — plain markdown in a " +

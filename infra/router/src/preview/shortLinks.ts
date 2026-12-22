@@ -110,7 +110,7 @@ export function previewForShortLink(
     SHORT_LINK_SLUG.test(slug);
   return {
     ...GENERIC_PREVIEW,
-    title: `${bounded} — Context`,
+    title: bounded,
     description:
       "Shared with you on Context — plain markdown in a bucket its owner controls.",
     ...(named
