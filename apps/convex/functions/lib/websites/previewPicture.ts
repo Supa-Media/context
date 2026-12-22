@@ -17,12 +17,13 @@
 import type { ResolvedWebsitePage } from "@context/shared";
 import { sniffImageType } from "@context/shared/src/remoteImage.cjs";
 import { internal } from "../../../_generated/api";
+import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashTitle } from "../cardKey";
 import { MAX_PUBLISHED_IMAGE_BYTES } from "./images";
 import { imageDimensions } from "./imageDimensions";
 import { PUBLICATION_CLEARANCE } from "./publication";
-import { resolveWebsitePageAs } from "./resolver";
+import { renderWebsitePage, resolveWebsitePageAs } from "./resolver";
 
 export interface PreviewPicture {
   bytes: ArrayBuffer;
@@ -37,35 +38,53 @@ export interface PreviewPicture {
 /** What every unfurler draws. HEIC and the like are not here. */
 const SERVED_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
+/** An address as a crawler is told of it, and the workspace it is in when it is a page. */
+export interface PreviewPage {
+  page: ResolvedWebsitePage;
+  workspaceId: Id<"workspaces"> | null;
+}
+
+/**
+ * Resolve an address for its link preview, as an anonymous visitor.
+ *
+ * A crawler waits a few seconds and keeps what it got, so a preview does only
+ * the work its words need: never the design, and nothing past the front matter
+ * when that already says enough (`frontOnly`, or a page with a description).
+ * Every check a visitor's request passes has passed before `render` is called;
+ * a page with no description is still drawn, so its excerpt is taken from the
+ * text a visitor is shown and never from anything the drawing leaves out.
+ */
+export async function resolveForPreview(
+  ctx: ActionCtx,
+  args: { handle: string; routePath: string },
+  frontOnly = false,
+): Promise<PreviewPage> {
+  let workspaceId: Id<"workspaces"> | null = null;
+  const page = await resolveWebsitePageAs(ctx, args, null, async (innerCtx, drawn) => {
+    workspaceId = drawn.workspaceId;
+    if (frontOnly || drawn.design?.html === true || drawn.page.description !== null) return drawn.page;
+    const { design: _undrawn, ...words } = drawn;
+    return await renderWebsitePage(innerCtx, words);
+  });
+  return { page, workspaceId };
+}
+
 function publicImage(page: ResolvedWebsitePage): string | null {
   return page.kind === "page" && page.audience === "public" ? (page.previewImage ?? null) : null;
 }
 
-/** The leaf for an already resolved public page: its own, else the home page's. */
-async function pictureLeaf(ctx: ActionCtx, handle: string, page: ResolvedWebsitePage): Promise<string | null> {
-  const own = publicImage(page);
-  if (own !== null || page.kind !== "page" || page.routePath === "/") return own;
-  return publicImage(await resolveWebsitePageAs(ctx, { handle, routePath: "/" }, null));
-}
-
-/** The chosen picture for a page `resolveWebsitePageAs` answered an anonymous visitor with. */
+/** The picture chosen for a page: its own `image:`, else the home page's (`home`). */
 export async function readPreviewPicture(
   ctx: ActionCtx,
-  handle: string,
-  page: ResolvedWebsitePage,
+  { page, workspaceId }: PreviewPage,
+  home: Promise<PreviewPage> | null,
 ): Promise<PreviewPicture | null> {
-  if (page.kind !== "page" || page.audience !== "public") return null;
+  if (page.kind !== "page" || page.audience !== "public" || workspaceId === null) return null;
   try {
-    const leaf = await pictureLeaf(ctx, handle, page);
+    const leaf = publicImage(page) ?? (home === null ? null : publicImage((await home).page));
     if (leaf === null) return null;
-    const plan = await ctx.runQuery(internal.functions.websites.websiteResolutionPlan, {
-      handle,
-      routePath: page.routePath,
-      actorUserId: null,
-    });
-    if (plan.kind !== "read" && plan.kind !== "probe") return null;
     const read = await ctx.runAction(internal.functions.files.runFileOperation, {
-      workspaceId: plan.workspaceId,
+      workspaceId,
       ...PUBLICATION_CLEARANCE,
       operation: { kind: "readImage", leaf },
     });
