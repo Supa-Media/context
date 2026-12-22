@@ -260,30 +260,6 @@ export const csvEmbedStyles = `
 }
 .cm-lp-table-tip-x .cm-lp-csv-icon { width: 12px; height: 12px; }
 .cm-lp-table-tip-x:hover { background: var(--lp-hint-wash); }
-/*
-  An old Markdown table in the CSV view's look (forms cut A1, option 1): still the editable grid, framed as the CSV
-  grid is, with 34px rows, the first column pinned on an opaque fill, and the caption under it. After the table
-  rules in the cascade on purpose, so these win over the hairline-only reader grid.
-*/
-.cm-lp-grid-csv .cm-lp-grid-frame {
-  border: 1px solid var(--lp-line);
-  border-radius: ${radii.card}px;
-  background: var(--lp-bg);
-}
-.cm-lp-grid-csv .cm-lp-grid-table { font-size: ${typeScale.ui}px; }
-.cm-lp-grid-csv .cm-lp-grid-table th,
-.cm-lp-grid-csv .cm-lp-grid-table td {
-  height: 34px;
-  padding: 0 8px;
-  vertical-align: middle;
-}
-.cm-lp-grid-csv .cm-lp-grid-table [data-lp-column="0"] {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--lp-bg);
-}
-.cm-lp-grid-csv .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; }
 .cm-lp-grid-cap { height: auto; padding: 6px 2px 0; }
 /*
   A \`\`\`csv block being written (Dev approved the mock, 2026-12-11; artboard in the project's inline-blocks/): the
@@ -304,7 +280,7 @@ export const csvEmbedStyles = `
 }
 .cm-lp-grid-fence .cm-lp-grid-cap { position: sticky; left: 0; box-sizing: border-box; max-width: 100cqw; }
 .cm-lp-grid-fence .cm-lp-grid-frame { border: none; border-radius: 0; background: none; }
-.cm-lp-grid-fence .cm-lp-grid-table { border-collapse: separate; border-spacing: 0; line-height: 18px; color: var(--lp-heading); }
+.cm-lp-grid-fence .cm-lp-grid-table { font-size: ${typeScale.ui}px; border-collapse: separate; border-spacing: 0; line-height: 18px; color: var(--lp-heading); }
 .cm-lp-grid-fence .cm-lp-grid-table [data-lp-row] {
   box-sizing: border-box;
   height: 34px;

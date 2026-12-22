@@ -2,62 +2,44 @@
 
 ## A share card is drawn on paper, one kind of paper per kind of link
 
-Decided by Dev, 2026-12-22 (SUPA-284), replacing the near-black Graphite card of
-2026-09-21, which Dev called "extremely ugly". The three are the boards the note
-cards Tex texts already use (`lib/noteCardArt.ts`), so every link looks like one
-product and the kinds can be told apart:
+Decided by Dev, 2026-12-22 (SUPA-284). The near-black Graphite card of
+2026-09-21 went first ("extremely ugly"), and the words went the same day ("why
+does it need text at all"): the app showing a link prints its title under the
+picture, and the page asks anyone who has to sign in.
 
-- **A note:** notebook paper. Tex when the title plainly fits one of his poses,
-  read from the title alone, else the #.
-- **A folder:** blueprint, with up to three names inside it as the file list
-  shows them, so `Shot list.md` reads "Shot list".
+- **A note:** notebook paper, and Tex acting out the title when it plainly fits
+  one of his poses. Any other title keeps one of three, picked from the title, so
+  a chat of links does not repeat one picture.
+- **A folder:** blueprint and a sketched folder.
 - **A form:** graph paper, and Tex with a checklist.
 
-The title is in Libron, and a letter Libron's subset lacks falls back to the
-sans. `cardCoverage.ts` still refuses a title the sans cannot draw.
+`cardArt.ts` holds the design and `shareCardName` picks the picture. The edge
+keeps all twelve (`infra/router/src/preview/shareCards.ts`, drawn by
+`scripts/render-share-cards.mjs`) and the control plane only names one, so a
+link's card needs no render and no bucket. The address carries no token, handle
+or title. A linked page's cover is the one card still read from the bucket.
 
-A card already drawn keeps its picture until the title or a folder's contents
-change or the link is shared again, because nothing renders on an unfurl.
+They were first drawn per link and stored, and the day the design changed every
+link already shared kept its old card ("the preview links havent updated yet",
+2026-12-22). A changed picture now needs a new name, because platforms keep a
+picture by its address.
 
-### The workspace is named only when the address already names it
+The link's title is the note's own name, with no "— Context" after it.
 
-The foot says how to open the link and, for a short link, "From @seyi".
+### The workspace is not on the card
 
-**The handle is drawn only where the link's own address already carries it.** A short
-link has told the crawler `@seyi` before it asked for anything; a token link is
-`/s/<64 hex>` and says nothing about whose context it is, so a handle there
-would be a new fact for everyone the link is ever forwarded to — and
-`privacy-and-sharing.md` has a standing rule that link previews reveal nothing
-about a context. A card cannot be recalled once a platform has copied it, so
-this is decided in the direction that can be widened later. Claiming or
-releasing a slug re-renders the card, because that is the moment the answer
-changes.
+A token link is `/s/<64 hex>` and says nothing about whose it is, and link
+previews reveal nothing about a context
+([link-previews-and-audience](../privacy-and-sharing/link-previews-and-audience.md)).
+A card cannot be recalled once a platform has copied it. It used to name the
+workspace on short links only; now none does.
 
 ### An empty folder draws as a note
 
-The kind comes from the share row and never from the note. `drawnKind` narrows
-one case: **a folder with nothing team-visible inside it draws as a note.** A
-blueprint card with no names would say "this is a folder and there is nothing in
-it for you", permanently, to everyone the link reached.
-
-A form's line differs, and it has to: a collect link takes answers from people
-with no account, so "sign in" would contradict the page it points at.
-
-### What a "simplification" would cost
-
-Each has a test in `__tests__/cardArt.test.ts`, sabotaged to confirm it fails.
-
-- Drawing blueprint from the row rather than from the listing discloses an empty
-  folder, in a picture that cannot be taken back.
-- Supplying the handle for every share publishes the workspace on links whose
-  address never did.
-
-### One image, not two
-
-An `og:image` is a single static PNG a crawler fetches once. There is no media
-query and no theme signal, so the card cannot follow the reader's appearance
-the way the app does. The share *page* is HTML and is a different object; making it follow the
-reader is open and unforeclosed.
+A team link's row does not say it is over a folder; it is known by the names
+listed from inside it. **A team folder with nothing its team can see draws as a
+note**, so its card never says there is nothing in it for them. A link for
+anyone says it is over a folder, and draws as one.
 
 ### The static card's pipeline is a script now, because the old one was unrunnable
 

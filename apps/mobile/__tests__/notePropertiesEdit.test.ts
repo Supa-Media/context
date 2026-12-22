@@ -36,7 +36,13 @@ import { createRoot } from "react-dom/client";
  */
 
 jest.mock("../features/console/files/LiveEditor", () => ({
-  LiveEditor: () => null,
+  /** The details line is drawn into a host the editor puts under the note's title; the stub puts it on the page. */
+  LiveEditor: ({ propertyHost }: { propertyHost?: HTMLElement | null }) =>
+    (jest.requireActual("react") as typeof import("react")).createElement("div", {
+      ref: (node: HTMLElement | null) => {
+        if (node !== null && propertyHost != null) node.appendChild(propertyHost);
+      },
+    }),
 }));
 
 const { NoteEditor } =
@@ -292,7 +298,7 @@ describe("removing and adding", () => {
 describe("what stays read-only", () => {
   test("a list and a nested map's child are shown, and not offered for editing", () => {
     const app = mount(1440);
-    expect(app.find("note-properties-open")!.textContent).toContain("owner");
+    expect(app.find("note-properties-open")!.textContent).toContain("Owner");
     expect(app.find("note-property-tags-value")).toBeNull();
     expect(app.find("note-property-owner-value")).toBeNull();
     expect(app.find("note-property-team-value")).toBeNull();

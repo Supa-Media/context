@@ -25,8 +25,6 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   activityEditable: boolean;
   styles: NoteEditorStyles;
   editable: boolean;
-  /** Not editable yet, only because the shared document is still arriving. */
-  settling: boolean;
   passphraseLocked: boolean;
   drawing: boolean;
   /** A `.csv` note drawn as a sheet (`SheetView`) rather than as text. */
@@ -51,7 +49,6 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   askHost: HTMLElement | null;
   /** Bumped to open the Properties card on its Add row. */
   addAsked: number;
-  setAddAsked: (asked: number) => void;
   controls: { current: EditorControls | null };
   /** The line under a new note's "Title" (`untitledTitle.ts`), or null. */
   titleHint: string | null;
@@ -71,6 +68,7 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   scroller: { current: ScrollView | null };
   offset: { current: number };
   frontmatter: string;
+  body: string;
   titled: boolean;
   durability: string;
   canDiscard: boolean;

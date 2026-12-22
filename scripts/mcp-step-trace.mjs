@@ -52,8 +52,8 @@ export function wholeQuery(dataset, minutes, by, calls = TRACED) {
 
 const ms = (value) => Math.round(Number(value));
 
-/** Per call, its steps by average ms per request, highest first, as Markdown. */
-export function stepReport(rows, calls = TRACED, top = 25) {
+/** Per call, its steps by average ms per request, highest first, as Markdown. Sixty rows: at 25 the cheap steps that name a caller (`inside:collab_read`, `phase:mail_footer_*`) fell off the table (SUPA-274). */
+export function stepReport(rows, calls = TRACED, top = 60) {
   const lines = [];
   for (const call of calls) {
     const mine = rows.filter((row) => row.call === call);

@@ -29,6 +29,7 @@ export function useBrowseNotices({
   current,
   compact,
   quiet = false,
+  onNote = false,
 }: {
   data: ConsoleData;
   files: FileBrowser;
@@ -36,6 +37,8 @@ export function useBrowseNotices({
   compact: boolean;
   /** A page that is the only message on screen (`NotFoundNote`): the intro line steps aside for it. */
   quiet?: boolean;
+  /** A note is what is on screen, rather than a list of them. */
+  onNote?: boolean;
 }) {
   /*
     `=== null`, and never `!== undefined`. A binding that has not answered is
@@ -209,7 +212,7 @@ export function useBrowseNotices({
   const introAnswer = useContextIntro(
     current?.id ?? null,
     intro === null ? null : intro.kind,
-    data.demo !== true && !compact,
+    data.demo !== true && (!compact || onNote),
   );
   /*
     The demo keeps its line permanently, and it is the one case where that is
@@ -242,9 +245,15 @@ export function useBrowseNotices({
     phone's trailing capsule holds, which the layout argues at length is
     spoken for by the note's own actions — a design decision rather than this
     one, and the conservative half is here.
+
+    OVER A NOTE ON A PHONE IT CAN BE ANSWERED (Quiet, 2026-12-22). A team link
+    lands on a note, so it is still said there; but it was the first two lines
+    of every page a member ever opened. Answered once, it is off the notes, and
+    it stays, unanswerable, on Folders and each folder's page, where the list
+    it explains is.
   */
   const introVisible =
-    !quiet && intro !== null && (data.demo === true || compact || introAnswer.visible);
+    !quiet && intro !== null && (data.demo === true || ((compact && !onNote) || introAnswer.visible));
 
   /*
     MOVES INTO ANOTHER CONTEXT, WHICH FINISH AFTER THE PRESS THAT STARTED THEM.

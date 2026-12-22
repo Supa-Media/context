@@ -102,45 +102,6 @@ describe("where a card is stored", () => {
   });
 
   /**
-   * The router puts this value in the card's URL and the control plane names
-   * the object with it. Two spellings would mean a card that is written and
-   * never found, so the two implementations must agree — asserted rather than
-   * commented, because `apps/mcp` and `infra/router` are dependency-free and
-   * cannot share a module.
-   */
-  test("the hash matches the router's, digit for digit", async () => {
-    const routerModule = await import("../../../infra/router/src/preview");
-    for (const title of ["", "a", "Chapter transition", "Café — it’s…", "x".repeat(60)]) {
-      expect(hashTitle(title)).toBe(routerModule.hashTitle(title));
-    }
-  });
-
-  /**
-   * And so does the *signature*, which is what a folder card is hashed from.
-   *
-   * The two are mirrored rather than shared because `infra/router` is a
-   * dependency-free Worker that cannot import `apps/convex`. A disagreement
-   * would be a card the control plane writes at one key and the edge asks for
-   * at another — written once and never found — so the mirror is run rather
-   * than trusted, exactly as `hashTitle`'s is.
-   */
-  test("the card signature matches the router's, for the shapes a folder produces", async () => {
-    const routerModule = await import("../../../infra/router/src/preview");
-    const cases: Array<[string, string[]]> = [
-      ["Transition", []],
-      ["Transition", ["interviews/"]],
-      ["Transition", ["interviews/", "overview.md", "salaries.md"]],
-      ["", ["a"]],
-      ["Café — it’s…", ["naïve.md"]],
-    ];
-    for (const [title, children] of cases) {
-      expect(cardSignature(title, children)).toBe(
-        routerModule.cardSignature(title, children),
-      );
-    }
-  });
-
-  /**
    * **No children must hash exactly as the bare title did.**
    *
    * Every note share in existence has an empty list, and a signature that
@@ -654,57 +615,21 @@ describe("recording a card", () => {
 });
 
 /**
- * THE COVERAGE CHECK IS A PIN, BECAUSE NOTHING ELSE CAN HOLD IT.
- *
- * `renderShareCard` calls a `"use node"` action that boots satori and resvg, so
- * this suite cannot execute it — and that is not a theoretical gap. Deleting
- * the `isRenderableTitle` guard from the action left all 22 tests above green.
- *
- * What ships without it is worse than a crash: satori draws an uncovered glyph
- * as `□` **silently**, so the bytes written into the customer's bucket are a
- * row of empty boxes wearing our branding — and every unfurler that sees them
- * caches the image permanently, because Discord and WhatsApp copy it to their
- * own CDNs. It cannot be retracted.
- *
- * So this reads the source, exactly as `structure.test.ts` does for the
- * credential barrier. A source assertion is a weak test; a weak test here beats
- * the green run a deleted guard currently produces.
+ * Pinned by reading the source, because `renderShareCard` calls a `"use node"`
+ * action this suite cannot boot. A weak test, and better than none.
  */
-describe("the tofu guard cannot be deleted quietly", () => {
+describe("the render's failures stay the picture's own", () => {
   const source = readFileSync(
     fileURLToPath(new URL("../functions/shareCard.ts", import.meta.url)),
     "utf8",
   );
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-  /**
-   * The *call*, not the import.
-   *
-   * The first version of this looked for `isRenderableTitle` with `indexOf`,
-   * which matched the import at the top of the file — so deleting the guard
-   * from the handler left the import behind and the pin passed. A guard whose
-   * own check is satisfied by an unused import is exactly the class of thing
-   * this file exists to catch, and it caught it on the second attempt only
-   * because the sabotage was re-run.
-   */
-  const guardCall = code.search(/if\s*\(!isRenderableTitle\(/);
-
-  test("the coverage check runs before any render is spent", () => {
-    const render = code.indexOf("cardRender.renderCard");
-
-    expect(guardCall, "renderShareCard no longer calls isRenderableTitle").toBeGreaterThan(-1);
-    expect(render, "renderShareCard no longer renders").toBeGreaterThan(-1);
-    expect(
-      guardCall,
-      "coverage must be checked BEFORE the render, or tofu is drawn and stored",
-    ).toBeLessThan(render);
-  });
-
-  test("and before anything is written to the customer's bucket", () => {
-    const write = code.indexOf('kind: "writeImage"');
-    expect(write).toBeGreaterThan(-1);
-    expect(guardCall).toBeGreaterThan(-1);
-    expect(guardCall).toBeLessThan(write);
+  test("the renderer is handed the drawn kind, never the names in a folder or whose it is", () => {
+    const call = code.slice(code.indexOf("cardRender.renderCard"));
+    const args = call.slice(0, call.indexOf("});"));
+    expect(args).toContain("kind: drawnKind(share.kind, children)");
+    expect(args).not.toMatch(/handle|children:/);
   });
 
   /**

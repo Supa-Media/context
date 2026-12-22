@@ -25,8 +25,8 @@ export function DocumentSurface({
   padding,
   openDocument,
   notices,
-  pathBar,
   fill = false,
+  flush = false,
   onSwipeHome,
   topPage = "",
   noteComing = null,
@@ -37,7 +37,6 @@ export function DocumentSurface({
   padding: ReturnType<typeof useSurfacePadding>;
   openDocument: ReactNode;
   notices: ReactNode;
-  pathBar: ReactNode;
   /**
    * A page that fills the slot edge to edge and scrolls nothing (the live
    * map): no page scroller, no reading margin. On a phone it is still one
@@ -45,6 +44,8 @@ export function DocumentSurface({
    * under them, since a canvas cannot pay for chrome in content padding.
    */
   fill?: boolean;
+  /** A pointer layout's written note, whose editor brings the page's padding itself. */
+  flush?: boolean;
   /** A phone's swipe in from the left edge: straight Home. Absent on Home. */
   onSwipeHome?: () => void;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
@@ -186,12 +187,6 @@ export function DocumentSurface({
                   }}
                   testID="browse-scroll"
                 >
-                  {/*
-                  `pathBar` was the folder path, and is now only who else is in
-                  the note: the way up is the ‹ back button at the top left (see
-                  `BrowsePathBar`, owner's review 2026-10-01).
-                */}
-                  {pathBar}
                   {notices}
                   <View style={styles.bodyCompact}>{openDocument}</View>
                 </ScrollView>
@@ -202,7 +197,7 @@ export function DocumentSurface({
       ) : documentOwnsScroller ? (
         <>
           {notices}
-          <View style={styles.body}>{openDocument}</View>
+          <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>
         </>
       ) : (
         /*

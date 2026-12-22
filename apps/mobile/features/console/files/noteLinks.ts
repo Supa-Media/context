@@ -669,10 +669,11 @@ const linkTheme = EditorView.theme({
   ".cm-note-link:hover, .cm-note-link:focus-visible": { textDecoration: "underline", textDecorationThickness: "1px" },
   ".cm-note-link-unresolved, .cm-note-link-unresolved .cm-lp-link": {
     color: "var(--lp-link)",
-    opacity: "var(--lp-missing)",
     textDecorationLine: "none",
     cursor: "text",
   },
+  // On the outer span alone: opacity multiplies, and faded twice the words fell under what can be read.
+  ".cm-note-link-unresolved": { opacity: "var(--lp-missing)" },
   ".cm-note-link:hover, .cm-note-link:focus-visible, .cm-note-link-unresolved:hover, .cm-note-link-unresolved:focus-visible": {
     textDecorationLine: "underline",
     textUnderlineOffset: "2px",

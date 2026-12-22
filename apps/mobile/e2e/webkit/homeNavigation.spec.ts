@@ -35,7 +35,7 @@ async function openFromHome(page: Page, title: string): Promise<void> {
 test("Home reaches every page, and Back walks the pages a visitor opened", async ({ page }) => {
   await page.goto("/?page=index");
   await expect(content(page)).toContainText("Notes for your team", { timeout: 15_000 });
-  await expect(page.getByRole("toolbar", { name: "Note actions and new note" })).toBeVisible();
+  await expect(page.getByTestId("note-actions")).toBeVisible();
   await expect(page.getByRole("button", { name: "Browse files" })).toHaveCount(0);
 
   await openFromHome(page, "How it works");

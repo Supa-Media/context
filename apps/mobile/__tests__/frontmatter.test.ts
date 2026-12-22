@@ -16,11 +16,11 @@
 
 import { describe as group, expect, test } from "@jest/globals";
 import {
-  splitForPhone,
   frontmatterTitle,
   noteHeading,
   noteHeadingSource,
   properties,
+  splitForEditing,
   splitNote,
 } from "../features/console/files/frontmatter";
 
@@ -61,12 +61,27 @@ const ROUND_TRIP: ReadonlyArray<{ name: string; source: string }> = [
   { name: "no trailing newline", source: "---\ntitle: Terse\n---\nBody" },
 ];
 
-group("splitNote", () => {
-  test.each(ROUND_TRIP)("round-trips $name for a phone's editor", ({ source }) => {
-    const { held, shown } = splitForPhone(source);
-    expect(held + shown).toBe(source);
+group("splitForEditing", () => {
+  test("the blank lines under the block go with it, and the two halves are still the file", () => {
+    for (const source of [
+      "---\nstatus: to do\n---\n\n\n# Plan\n\nWords.\n",
+      "---\r\nstatus: to do\r\n---\r\n\r\n# Plan\r\n",
+      "---\nstatus: to do\n---\n# Plan\n",
+    ]) {
+      const { frontmatter, body } = splitForEditing(source);
+      expect(body.startsWith("# Plan")).toBe(true);
+      expect(frontmatter + body).toBe(source);
+    }
   });
 
+  test("a note with no words yet keeps its lines, and one with no block is left alone", () => {
+    const empty = "---\nstatus: to do\n---\n\n";
+    expect(splitForEditing(empty)).toEqual(splitNote(empty));
+    expect(splitForEditing("\n\n# Plan\n")).toEqual({ frontmatter: "", body: "\n\n# Plan\n" });
+  });
+});
+
+group("splitNote", () => {
   test.each(ROUND_TRIP)("round-trips $name", ({ source }) => {
     const { frontmatter, body } = splitNote(source);
     expect(frontmatter + body).toBe(source);
@@ -390,18 +405,5 @@ group("noteHeading — comment anchors and emoji", () => {
     expect(noteHeading("# Launch :tada:\n", "n.md")).toBe("Launch 🎉");
     expect(noteHeading("# free :annoyed:\n", "n.md")).toBe("free :annoyed:");
     expect(noteHeading("# Standup 10:30:45\n", "n.md")).toBe("Standup 10:30:45");
-  });
-});
-
-group("what a phone's editor opens with", () => {
-  test("starts at the note's first words, as it will once the shared document is here", () => {
-    expect(splitForPhone("---\nstatus: active\n---\n\n \n# Title\n\nWords")).toEqual({
-      held: "---\nstatus: active\n---\n\n \n",
-      shown: "# Title\n\nWords",
-    });
-  });
-
-  test("keeps blank lines a note without frontmatter opens with, which the editor shows", () => {
-    expect(splitForPhone("\n\nWords")).toEqual({ held: "", shown: "\n\nWords" });
   });
 });

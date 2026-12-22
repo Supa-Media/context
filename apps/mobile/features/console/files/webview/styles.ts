@@ -68,6 +68,7 @@ export function guestStyles(): string {
   --lp-selection: rgba(0,0,0,0.14);
   --lp-mono: ui-monospace, Menlo, monospace;
   --lp-body: -apple-system, system-ui, sans-serif;
+  --lp-ui: -apple-system, system-ui, sans-serif;
   /* Comments: the highlight, its underline, a person's and an agent's marks. */
   --lp-comment-wash: rgba(223,172,82,0.20);
   --lp-comment-wash-active: rgba(223,172,82,0.40);
@@ -91,10 +92,11 @@ export function guestStyles(): string {
   /* The type scale. See themeVars for the two sets of values. */
   --lp-size: 16px;
   --lp-title: 32px;
-  --lp-leading: 1.5;
-  --lp-pad-top: 8px;
-  --lp-pad-x: 24px;
-  --lp-pad-bottom: 32px;
+  --lp-h2: 23px;
+  --lp-leading: 24px;
+  --lp-pad-top: 12px;
+  --lp-pad-x: 20px;
+  --lp-pad-bottom: 96px;
 
   /*
     The reading measure — how long a line of prose may get, as a multiple of
@@ -105,7 +107,7 @@ export function guestStyles(): string {
     reaches the real document through themeVars; this copy is the
     broken-bridge fallback, like the colours above.
   */
-  --lp-measure: 50;
+  --lp-measure: 40;
 
   /* How much of the editor something else is covering. See the inset message. */
   --lp-inset-bottom: 0px;
@@ -146,6 +148,7 @@ html, body {
 #root .cm-editor { height: 100%; background: transparent; }
 #root .cm-editor.cm-focused { outline: none; }
 #root .cm-lp-h1 { font-size: var(--lp-title); }
+#root .cm-lp-h2 { font-size: var(--lp-h2); }
 
 #root .cm-scroller {
   font-family: var(--lp-body);

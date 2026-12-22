@@ -58,6 +58,8 @@ import {
   isCrawler,
   OG_CARD_PATH,
   linkCardFrom,
+  shareCardFrom,
+  type ShareCard,
   type LinkCardName,
   GOOGLE_CONNECT_GUIDE_PATH,
   consoleNoteFrom,
@@ -141,6 +143,8 @@ export type RouteDecision =
   | { kind: "og-card" }
   /** The picture of one kind of link (`preview/linkCards.ts`). */
   | { kind: "link-card"; name: LinkCardName }
+  /** The picture a shared link shows (`preview/shareCards.ts`). */
+  | { kind: "share-picture"; card: ShareCard }
   | { kind: "google-connect-guide" }
   // The site's favicons, served from the bundle. See `icons.ts`.
   | { kind: "icon"; name: IconName }
@@ -308,6 +312,8 @@ export function route(
   // The card a Connect Gmail link unfurls with (`preview/meta.ts`).
   const linkCard = linkCardFrom(pathname);
   if (linkCard !== null) return { kind: "link-card", name: linkCard };
+  const sharePicture = shareCardFrom(pathname);
+  if (sharePicture !== null) return { kind: "share-picture", card: sharePicture };
 
   if (pathname === GOOGLE_CONNECT_GUIDE_PATH) {
     return { kind: "google-connect-guide" };

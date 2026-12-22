@@ -7,7 +7,7 @@ import { densityFor } from "../../../app/frame";
 import { useThemedStyles } from "../../../design/theme";
 import { accessoryUp } from "../accessory";
 import { saveButton } from "../editor";
-import { noteHeadingSource, splitNote } from "../frontmatter";
+import { noteHeadingSource, splitForEditing } from "../frontmatter";
 import { starterItemPlaceholder } from "./starterLine";
 import { isDrawingPath } from "@context/drawings";
 import { isSheetDocument } from "../sheet/sheetFile";
@@ -91,7 +91,7 @@ export const INBOX_TITLE_HINT = "Your agent will file it";
  *
  * A captured note opens with a dozen lines of YAML, and this editor draws the
  * file, so on a phone that block *is* the first screen. The editor is therefore
- * handed the body alone at `compact`, and the exact prefix `splitNote` removed
+ * handed the body alone at `compact`, and the exact prefix `splitForEditing` removed
  * is put back in front of every edit before it reaches `onChange`.
  * `frontmatter + body === draft` holds for every input by construction — which
  * is what makes a save return the file byte for byte — and it holds for a key
@@ -177,14 +177,14 @@ export function NoteEditor({
   */
   // An offline draft takes typing before the shared document is here (`offlineDraft.ts`).
   const durableReady = presence?.collaboration?.ready !== false || presence?.collaboration?.drafting === true;
-  const writable =
+  const editable =
     canEdit &&
+    durableReady &&
     !state.readOnly &&
     !reading &&
     // A note in the trash is read where it is; Restore is the way back to typing.
     trashed === undefined &&
     !(state.path === ACTIVITY_PATH && !activityEditable);
-  const editable = writable && durableReady;
   /*
     A passphrase note is `state.encrypted` exactly as a workspace-encrypted
     one is — the flag does not (and must not) say which recipient locked it,
@@ -477,18 +477,18 @@ export function NoteEditor({
     return () => setAccessoryOpen(false);
   }, [toolbarAway, setAccessoryOpen]);
   /*
-    Split for display, never for storage: the whole file is put back together
-    for every edit before it reaches `onChange`, so what is saved is the file that
+    Split for display, never for storage. `frontmatter` is put back in front of
+    every edit before it reaches `onChange`, so what is saved is the file that
     was opened — see the `LiveEditor` call below.
   */
-  const { frontmatter } = splitNote(state.draft);
+  const { frontmatter, body } = splitForEditing(state.draft);
   /*
     Whether to draw the inline title at all.
 
     When the note is named by its own opening `# H1`, that heading is already on
     screen inside the document, and drawing the title too shows the same string
     twice on the first screen. Suppressing the title rather than stripping the
-    heading is deliberate: on a phone the body is the editor's *buffer*, so
+    heading is deliberate: on a phone `body` below is the editor's *buffer*, so
     removing a line from it would delete that heading from the file on save.
   */
   const titled = noteHeadingSource(state.draft, state.path) !== "heading";
@@ -509,10 +509,10 @@ export function NoteEditor({
     onUpdateFormResponse, onRetractFormResponse, onLoadImage, onStoreImage, onImageProblem,
     folderLists, people, onTitleCaret, titleNote, nameEdit, encryption, activity, activityShared, activityEditable, onOpenNote, trashed,
     // Derived above, in the order the hooks require.
-    styles, editable, settling: writable && !durableReady, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
+    styles, editable, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
-    scroller, offset, frontmatter, titled, durability, canDiscard, explains, manualSave,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 
   /**

@@ -57,12 +57,15 @@ export function useFrameController({
   aside,
   bottomBar,
   bare = false,
+  paperBar = false,
 }: {
   explorer?: ReactNode;
   aside?: ReactNode;
   bottomBar?: ReactNode;
   /** Drawn without the phone's floating chrome (`FrameBare`): nothing floats over the page to keep clear of. */
   bare?: boolean;
+  /** The phone's top bar is the note's own paper (`AppFrameProps.paperBar`), which is a little shorter. */
+  paperBar?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -474,7 +477,7 @@ export function useFrameController({
     () =>
       compact
         ? {
-            top: insets.top + (bare ? 0 : layout.chromeButton + space.x3),
+            top: insets.top + (bare ? 0 : paperBar ? layout.phoneNoteBarHeight : layout.chromeButton + space.x3),
             bottom: hasBottomBar
               ? layout.bottomBarHeight + layout.floatingInset + chromeGap
               : /*
@@ -487,7 +490,7 @@ export function useFrameController({
                 insets.bottom,
           }
         : { top: 0, bottom: insets.bottom },
-    [compact, insets.top, insets.bottom, chromeGap, hasBottomBar, bare],
+    [compact, insets.top, insets.bottom, chromeGap, hasBottomBar, bare, paperBar],
   );
 
   const api = useMemo<FrameApi>(

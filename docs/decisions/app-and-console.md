@@ -490,21 +490,13 @@ Moved to [The feed is a file, and the console is a viewing layer over it](./app-
 
 Moved to [A share card is drawn on paper, one kind of paper per kind of link](./app-and-console/share-cards-and-collab-room.md#a-share-card-is-drawn-on-paper-one-kind-of-paper-per-kind-of-link).
 
-### The workspace is named only when the address already names it
+### The workspace is not on the card
 
-Moved to [The workspace is named only when the address already names it](./app-and-console/share-cards-and-collab-room.md#the-workspace-is-named-only-when-the-address-already-names-it).
+Moved to [The workspace is not on the card](./app-and-console/share-cards-and-collab-room.md#the-workspace-is-not-on-the-card).
 
 ### An empty folder draws as a note
 
 Moved to [An empty folder draws as a note](./app-and-console/share-cards-and-collab-room.md#an-empty-folder-draws-as-a-note).
-
-### What a "simplification" would cost
-
-Moved to [What a "simplification" would cost](./app-and-console/share-cards-and-collab-room.md#what-a-simplification-would-cost).
-
-### One image, not two
-
-Moved to [One image, not two](./app-and-console/share-cards-and-collab-room.md#one-image-not-two).
 
 ### The static card's pipeline is a script now, because the old one was unrunnable
 
@@ -524,7 +516,7 @@ Moved to [A binding needs the same text on both sides, so an empty room is waite
 
 ### What a "simplification" would cost
 
-Moved to [What a "simplification" would cost](./app-and-console/share-cards-and-collab-room.md#what-a-simplification-would-cost-1).
+Moved to [What a "simplification" would cost](./app-and-console/share-cards-and-collab-room.md#what-a-simplification-would-cost).
 
 ## Several rows are one operation, and a pick is what the keyboard acts on
 

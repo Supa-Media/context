@@ -32,7 +32,7 @@ const chart = {
   rules: [gate],
 };
 
-function fixture(waiting = "Finance") {
+function fixture(waiting = "Finance", flags = ["mcp.review-sheet-once"]) {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...binds) {
@@ -76,6 +76,7 @@ function fixture(waiting = "Finance") {
         defaultWorkspaceId: "ws",
         workspaces: [{ workspaceId: "ws", slug: "test", role: "owner", kind: "shared" }],
         scopes,
+        flags,
       },
       null,
       "token",
@@ -89,6 +90,7 @@ function fixture(waiting = "Finance") {
   let version = "v1";
   let writes = 0;
   let lifecycleReads = 0;
+  let lifecycleGets = 0;
   let afterLifecycleRead;
   const policyPath = "organization/policies/product/launch.md";
   const policyKey = "notes/policy.md";
@@ -159,6 +161,7 @@ escalate_after: 30m
         },
         async get(key) {
           if (key !== path) return notes.get(key);
+          lifecycleGets += 1;
           const hook = afterLifecycleRead;
           if (hook !== undefined && ++lifecycleReads === hook.read) {
             afterLifecycleRead = undefined;
@@ -197,6 +200,7 @@ escalate_after: 30m
       version = "v3";
     },
     writes: () => writes,
+    lifecycleGets: () => lifecycleGets,
     queue: () => queue,
     readFeedback: (args) => callToolForSession({ name: "manage", arguments: args }, forSession(ops), ops),
     hidePolicy: () => { policyVisible = false; },
@@ -335,6 +339,30 @@ test("runner review discovery rechecks a live candidate against policy visibilit
   assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
   hidePolicy();
   assert.deepEqual(await runnerReviews(), []);
+});
+
+test("a review pass reads a project's lifecycle sheet once, however many rules and checks ask", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets } = fixture();
+  // Two rules on one project: each checks access and then reads its step, four sheet reads before the pass shared one.
+  const twoRules = { ...chart, rules: [gate, { ...gate, step: "next" }] };
+  await act({ action: "configure", expectedVersion: 0, chart: twoRules });
+  const { id } = await act({ action: "open", ...gate });
+  const before = lifecycleGets();
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.equal(lifecycleGets() - before, 1);
+  // A second pass reads afresh: nothing is held between passes.
+  await runnerReviews();
+  assert.equal(lifecycleGets() - before, 2);
+});
+
+test("with mcp.review-sheet-once off, each rule's checks read the sheet themselves (the rollback)", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets } = fixture("Finance", []);
+  const twoRules = { ...chart, rules: [gate, { ...gate, step: "next" }] };
+  await act({ action: "configure", expectedVersion: 0, chart: twoRules });
+  const { id } = await act({ action: "open", ...gate });
+  const before = lifecycleGets();
+  assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+  assert.ok(lifecycleGets() - before > 1);
 });
 
 test("a queued approval cannot wake after the chart changes during retry", { skip: !DatabaseSync }, async () => {

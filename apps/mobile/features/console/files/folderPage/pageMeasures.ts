@@ -4,7 +4,7 @@
  */
 
 import { space } from "../../../design/tokens";
-import { noteColumnWidth } from "../../../app/frame";
+import { pageColumnWidth } from "../../../app/frame";
 import { BOARD_COLUMN } from "./Board";
 
 /** The calendar day a moment falls on, so a list filtered by Due is laid out again when the day turns. */
@@ -23,5 +23,5 @@ const BOARD_MARGIN = 48;
 export function boardWidth(columns: number, bands: number, pageWidth: number, column: number = BOARD_COLUMN): number {
   const wanted = columns * column + Math.max(0, columns - bands) * space.x4 + Math.max(0, bands - 1) * space.x6;
   const room = Math.max(0, pageWidth - 2 * BOARD_MARGIN);
-  return Math.min(room, Math.max(wanted, Math.min(noteColumnWidth, room)));
+  return Math.min(room, Math.max(wanted, Math.min(pageColumnWidth, room)));
 }
