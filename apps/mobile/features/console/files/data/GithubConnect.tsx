@@ -49,16 +49,8 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
         <SourceMark kind="github" size={28} />
         <View style={shared.wayText}>
           <Text style={shared.wayTitle}>GitHub</Text>
-          <Text style={shared.wayLine}>Read-only, for the whole workspace</Text>
+          <Text style={shared.wayLine}>Read-only · every hour</Text>
         </View>
-      </View>
-      <View style={styles.can}>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.ok }}>✓ </Text>Reads pull requests, deploys and runs
-        </Text>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.muted }}>✕ </Text>Can't change code, settings or secrets
-        </Text>
       </View>
       <View style={styles.eyebrowRow}>
         <Text variant="eyebrow">It fills three datasets</Text>
@@ -86,7 +78,7 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
       <Foot
         lands={
           !busy
-            ? "GitHub opens in a new window to ask you. The first sync brings in the last 90 days, then it syncs every hour. No AI model runs."
+            ? "Approve it in the GitHub window. Starts with the last 90 days"
             : step === "connecting"
               ? "GitHub sent you back. Context is connecting it."
               : "Finish on GitHub, in the window that opened. This waits for you."
@@ -201,8 +193,6 @@ export function GithubRepos({ flow, firstRun = false, onClose }: { flow: GithubF
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    can: { gap: 4, paddingHorizontal: 2 },
-    canLine: { fontSize: pointerType.meta, lineHeight: 17, color: colors.text },
     eyebrowRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
     eyebrowRight: { fontSize: pointerType.label, lineHeight: 14, color: colors.muted },
     sets: { gap: 6 },

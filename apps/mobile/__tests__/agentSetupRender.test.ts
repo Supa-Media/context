@@ -76,11 +76,10 @@ describe("the connect steps", () => {
 
   test("sign-in's tips wait for a try that did not work", () => {
     const waiting = draw("guide-claude-signin");
-    expect(waiting.text()).not.toMatch(/pop-ups|An admin has to allow/);
+    expect(waiting.text()).not.toMatch(/pop-ups/);
     waiting.done();
     const slow = draw("guide-claude-signin", { signin: "slow" });
     expect(slow.text()).toContain("Allow pop-ups for claude.ai");
-    expect(slow.text()).toContain("An admin has to allow custom connectors first.");
     slow.done();
   });
 

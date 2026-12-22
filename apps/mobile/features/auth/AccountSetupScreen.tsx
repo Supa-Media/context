@@ -55,8 +55,6 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
   const [finishError, setFinishError] = useState<string | null>(null);
 
   const phoneDone = phoneConfirmed || phoneAlreadyDone(check);
-  const domain = email === null ? null : (email.split("@")[1] ?? null);
-  const leaving = domain === null ? "stop working there" : `leave ${domain}`;
 
   async function run(work: () => Promise<void>, onFailure: (message: string) => void) {
     setBusy(true);
@@ -165,7 +163,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
               testID="account-setup-phone"
             />
             <Text variant="rowSub" style={styles.hint}>
-              We text you a code. It keeps your account yours if you {leaving}.
+              We text you a code
             </Text>
             <View style={styles.primaryRow}>
               <Button

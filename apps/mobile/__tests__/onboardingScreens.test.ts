@@ -295,9 +295,7 @@ describe("the fork (A-04)", () => {
 
   test("the fresh card names no cap, no price and no figure: Context is free", () => {
     const view = fork({ kind: "free" });
-    expect(view.byId("welcome-fork-fresh")?.textContent).toContain(
-      "Five folders to get you going, on a bucket we run for you.",
-    );
+    expect(view.byId("welcome-fork-fresh")?.textContent).toContain("Run for you");
     expect(view.text).not.toMatch(/notes\. No countdown|1,000|\$\d|free bucket|MB|GB|&nbsp;/);
     view.press("welcome-fork-difference");
     const explained = view.byId("welcome-fork-explained")?.textContent ?? "";

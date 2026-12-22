@@ -90,7 +90,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { alignItems: "center", alignSelf: "stretch", paddingVertical: space.x6, paddingHorizontal: space.x4, gap: space.x2 },
     headline: { color: colors.muted, textAlign: "center" },
-    detail: { alignSelf: "stretch", alignItems: "center", maxWidth: 420 },
+    detail: { alignSelf: "center", width: "100%", alignItems: "center", maxWidth: 420 },
     muted: { color: colors.muted, textAlign: "center" },
     action: { marginTop: space.x3 },
     below: { alignSelf: "stretch", marginTop: space.x4 },

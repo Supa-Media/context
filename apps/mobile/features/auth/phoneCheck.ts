@@ -11,7 +11,7 @@ export type ConfirmStatus = "confirmed" | "joined" | "wrong" | "taken" | "too_ma
 
 export const PHONE_CHECK_TITLE = "Add your phone number";
 export const PHONE_CHECK_WHY =
-  "We text you a code";
+  "We text you a code. It's how you'll sign in";
 /** The same step for someone who may skip it (Dev2, 2026-10-29: "Ask, but let them skip"). */
 export const PHONE_CHECK_WHY_SKIPPABLE =
   "We text you a code. Lets you sign in if you lose your email";

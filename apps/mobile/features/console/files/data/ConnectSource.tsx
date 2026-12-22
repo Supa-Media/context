@@ -54,7 +54,7 @@ const APP_FORMS: Readonly<Record<ConnectApp, { line: string; field: string; plac
     line: "Read-only · every hour",
     field: "API token",
     placeholder: "Paste the token",
-    hint: "My Profile › API Tokens › Account Analytics: Read",
+    hint: "My Profile › API Tokens › Create Token › Account Analytics: Read",
   },
   shopify: {
     line: "Read-only · every hour",
@@ -66,7 +66,7 @@ const APP_FORMS: Readonly<Record<ConnectApp, { line: string; field: string; plac
     line: "Read-only · every hour",
     field: "Personal API key",
     placeholder: "phx_…",
-    hint: "Settings › Personal API keys › Create, for this project: Query Read, Insight Read",
+    hint: "Settings › Personal API keys › Create, for this project: Query Read, Insight Read (optional)",
   },
 };
 

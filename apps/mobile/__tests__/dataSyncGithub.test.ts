@@ -201,7 +201,7 @@ describe("boards 02, 02b and 02c", () => {
     await mount(dialog({ github: flow(picked) }));
     await press("connect-app-github");
     for (const dataset of ["pull-requests", "deploys", "workflow-runs"]) expect(find(`github-set-${dataset}`)).not.toBeNull();
-    expect(document.body.textContent).toContain("Can't change code, settings or secrets");
+    expect(document.body.textContent).toContain("Read-only · every hour");
     await press("connect-github-make");
     // Just connected: the first sync is still to come, so the picker says so.
     expect(document.body.textContent).toContain("Syncing for the first time… then every hour");

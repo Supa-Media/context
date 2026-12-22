@@ -425,7 +425,7 @@ function ReadyBody({
               which is why the roles are on the rows: reach is not permission,
               and a `member` row is a read-only one however this is approved.
             */
-            hint="Reaches every workspace you're in, now and later. This is where it starts."
+            hint="Reaches every workspace you're in, now and later"
             options={view.contexts.map((context) => ({
               value: context.id,
               label: atName(context.slug),

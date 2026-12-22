@@ -84,7 +84,7 @@ export function WorkspaceNameStep({
           if (controller.canCreate) void controller.create();
         }}
         // A workspace's handle can't be renamed yet, so that is said before it is claimed.
-        hint="Lowercase letters, numbers and hyphens · Permanent"
+        hint={"Lowercase letters, numbers and hyphens\nCan't be changed later"}
         testID="workspace-slug"
         containerStyle={styles.field}
       />

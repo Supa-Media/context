@@ -265,7 +265,7 @@ describe("Shopify's Connect form", () => {
     await mount(dialog({ shopify: { pendingStore: "your-store.myshopify.com", begin: async (store) => (asked.push(store), null) } satisfies ShopifyFlow }));
     await press("connect-app-shopify");
     expect(valueOf("connect-shopify-store")).toBe("your-store.myshopify.com");
-    expect(document.body.textContent).toMatch(/Shopify already approved your-store\.myshopify\.com/);
+    expect(document.body.textContent).toContain("Already approved on Shopify.");
     await press("connect-shopify-make");
     expect(asked).toEqual(["your-store.myshopify.com"]);
   });

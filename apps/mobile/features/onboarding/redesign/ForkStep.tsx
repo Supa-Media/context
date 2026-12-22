@@ -60,11 +60,6 @@ export function ForkStep({
 
   return (
     <View>
-      <Text variant="rowSub" style={styles.lede}>
-        Either path lands you in a working workspace in seconds. You can change your mind later —
-        none of this is permanent.
-      </Text>
-
       <View style={[styles.cards, sideBySide && styles.cardsRow]}>
         {offer === null ? null : (
           <View
@@ -76,14 +71,10 @@ export function ForkStep({
             <Text style={styles.cardTitle}>Start fresh</Text>
             <Text variant="rowSub" style={styles.cardBody}>
               {offer.kind === "free"
-                ? "Five folders to get you going, on a bucket we run for you."
+                ? "Run for you"
                 : offer.founding === true
-                  ? `Five folders to get you going, on a bucket we run for you. ${FOUNDING_PRICE_LINE} ${FOUNDING_NOTES_LINE}`
-                  : `Five folders to get you going, on a bucket we run for you · ${offer.price}. You see what it covers before anything is charged.`}
-            </Text>
-            <Text style={styles.cardNote}>
-              Setting up for a team? Do this first — you can add a shared workspace from the
-              switcher once you're in.
+                  ? `${FOUNDING_PRICE_LINE} ${FOUNDING_NOTES_LINE}`
+                  : `50 GB, run for you · ${offer.price}`}
             </Text>
           </View>
         )}
@@ -97,9 +88,8 @@ export function ForkStep({
         >
           <Text style={styles.cardTitle}>I already have notes</Text>
           <Text variant="rowSub" style={styles.cardBody}>
-            An Obsidian vault or an S3-compatible bucket. We read what is there — we never move it.
+            S3, R2 or any S3-compatible bucket
           </Text>
-          <Text style={styles.cardNote}>Recommended if this replaces something.</Text>
         </Pressable>
       </View>
 
@@ -155,7 +145,6 @@ export function ForkStep({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    lede: { color: colors.text2, fontSize: t.lede, lineHeight: leading(15, 1.6), marginBottom: space.x5 },
     cards: { gap: 12 },
     cardsRow: { flexDirection: "row", alignItems: "stretch" },
     card: {
@@ -174,7 +163,6 @@ const makeStyles = (colors: Colors) =>
     cardOff: { borderColor: colors.lineStrong, backgroundColor: colors.surface2 },
     cardTitle: { fontSize: t.lede, fontWeight: "600", color: colors.text },
     cardBody: { color: colors.text2, lineHeight: leading(13, 1.5) },
-    cardNote: { marginTop: space.x3, fontSize: t.meta, color: colors.muted, lineHeight: leading(12, 1.5) },
     failure: { marginTop: space.x3 },
     actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
     difference: { marginTop: space.x2, color: colors.text2, lineHeight: leading(13, 1.6) },

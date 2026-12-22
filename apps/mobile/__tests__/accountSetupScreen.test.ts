@@ -112,7 +112,7 @@ describe("making your account", () => {
     expect((view.byId("account-setup-name") as HTMLInputElement).value).toBe("Ada Okafor");
     expect(view.byId("account-setup-phone")).not.toBeNull();
     expect(view.byId("account-setup-email")).not.toBeNull();
-    expect(view.text()).toContain("leave choir.example");
+    expect(view.text()).toContain("We text you a code");
     view.unmount();
   });
 

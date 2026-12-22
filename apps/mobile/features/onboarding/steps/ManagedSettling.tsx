@@ -114,7 +114,7 @@ export function ManagedSettling({
           />
         </Row>
         <Text variant="foot" style={styles.foot}>
-          {uncharged ? "If it fails twice, get in touch" : "You won't pay for storage you don't use"}
+          {uncharged ? "If it fails twice, get in touch" : "Connecting your own? Tell us and we'll stop the subscription"}
         </Text>
       </View>
     );
@@ -158,9 +158,7 @@ export function ManagedSettling({
       <Text variant="rowSub" style={styles.lede}>
         {state.slow
           ? "This can take up to 2 minutes. Keep this page open."
-          : free
-            ? `${contextName} opens in a few seconds.`
-            : `${contextName} opens in a few seconds.`}
+          : `${contextName} opens in a few seconds.`}
       </Text>
 
       <Card style={styles.card}>

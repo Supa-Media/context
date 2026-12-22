@@ -14,7 +14,7 @@ import { TextField } from "../../../design/components/Input";
 import { TextLink } from "../../../design/components/TextLink";
 import { Text } from "../../../design/components/Text";
 import { pointerType } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { connectStyles, Foot, Problem } from "./ConnectSource";
 import { SourceMark } from "./Marks";
 import type { ShopifyFlow } from "./shopifySync";
@@ -36,7 +36,6 @@ export function ShopifyForm({
 }) {
   const shared = useThemedStyles(connectStyles);
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const pending = flow.pendingStore;
   const [store, setStore] = useState(pending ?? "");
   const [busy, setBusy] = useState(false);
@@ -62,26 +61,16 @@ export function ShopifyForm({
         <SourceMark kind="shopify" size={28} />
         <View style={shared.wayText}>
           <Text style={shared.wayTitle}>Shopify</Text>
-          <Text style={shared.wayLine}>Read-only, approved on Shopify's own page</Text>
+          <Text style={shared.wayLine}>Read-only · every hour</Text>
         </View>
       </View>
-      <View style={styles.can}>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.ok }}>✓ </Text>Reads orders and online store sessions
-        </Text>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.muted }}>✕ </Text>Can't change products, orders or settings
-        </Text>
-        <Text style={styles.canLine}>
-          <Text style={{ color: colors.muted }}>✕ </Text>Never keeps a customer's name or email: each is a code
-        </Text>
-      </View>
+      <Text style={styles.canLine}>Customers are kept as codes, never names or emails</Text>
       <TextField
         label="Store address"
         value={store}
         onChangeText={setStore}
         placeholder="your-store.myshopify.com"
-        hint="Settings → Domains shows it, ending in .myshopify.com."
+        hint="Settings › Domains"
         autoCapitalize="none"
         autoCorrect={false}
         testID="connect-shopify-store"
@@ -91,8 +80,8 @@ export function ShopifyForm({
         lands={
           !busy
             ? pending !== undefined && store.trim() === pending
-              ? `Shopify already approved ${pending}. Makes ${folder}/ with orders.csv and traffic.csv here, then syncs every hour. No AI model runs.`
-              : `Shopify's page opens here to ask you, then brings you back. Makes ${folder}/ with orders.csv and traffic.csv, then syncs every hour. No AI model runs.`
+              ? `Already approved on Shopify. Makes ${folder}/`
+              : `Approve it on Shopify's page. Makes ${folder}/`
             : step === "connecting"
               ? "Context is connecting your store."
               : "Opening Shopify…"
@@ -116,7 +105,6 @@ export function ShopifyForm({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    can: { gap: 4 },
     canLine: { fontSize: pointerType.meta, lineHeight: 16, color: colors.text },
     otherRow: { alignItems: "flex-end" },
     other: { fontSize: pointerType.meta, lineHeight: 16 },
