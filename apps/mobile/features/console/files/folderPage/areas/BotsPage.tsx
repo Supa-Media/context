@@ -354,7 +354,7 @@ export function BotsPage(props: BotsPageProps) {
       ) : null}
       {bots.length === 0 ? (
         <Text variant="treeMeta" style={styles.muted}>
-          {addBot === undefined ? "No bots yet." : "No bots yet. Add one below, then give it an area from that area's Owner menu."}
+          {addBot === undefined ? "No bots yet." : "No bots yet. Add one below, then give it an area from that area's Owner list."}
         </Text>
       ) : null}
       {[...groups].map(([key, list]) => (

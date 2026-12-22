@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-22",
+    text: "project_authority request takes note (a note path you can open) and thread (a thread in it) to say what a position review is about; read returns them only to a reader who can open that note.",
+  },
+  {
+    date: "2026-12-22",
     text: "project_authority request takes area and decision to ask a position review under that policy: once a revision has waited the policy's escalate_after, each unmet position requirement also goes to the nearest held human above the position working it, who may decide it. A personal sign-off never escalates; read shows policy, escalatesAt and escalated.",
   },
   {
@@ -741,7 +745,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "b835faec";
+export const TOOL_SHAPE = "15499a08";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

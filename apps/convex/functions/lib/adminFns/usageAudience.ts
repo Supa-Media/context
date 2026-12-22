@@ -4,7 +4,7 @@
  *
  * A visit is one session on context.lc or tex.lc, the same visits the tiles count, and each is exactly one of:
  *
- *  - **signed in**: it was already signed in when it came. Somebody who signs in during the visit arrived as a
+ *  - **signed in**: it was already signed in when it came, or opened the staff pages. Somebody who signs in during the visit arrived as a
  *    stranger, so they stay a visitor and their source is not lost with them.
  *  - **people**: not signed in, and somebody scrolled, tapped or typed (`TOUCH_EVENT`). Visits from before that event
  *    shipped count when they pressed something, or were in use longer than an untouched page can be.
@@ -40,6 +40,8 @@ export function audienceWindow(days: number, now: number): AudienceWindow {
 }
 
 const PRESSED = `'${TOUCH_EVENT}', '${BUTTON_EVENT}', '$autocapture', 'signup_started', 'signup_submitted', ${ACTION_LIST}`;
+/** tex.lc never tells PostHog who signed in, so its staff dashboard, which only our team opens, says it instead. */
+const STAFF_PAGE = "event = '$screen' AND properties.$screen_name = '/admin'";
 const HOST = "toString(properties.$host)";
 
 /** One question with five parts, each row `[part, site, key, visits, people]`. */
@@ -50,7 +52,7 @@ export function audienceQuery({ from, until }: AudienceWindow): string {
     `SELECT ${HOST} AS host, ${SESSION} AS session, any(person_id) AS person, ` +
     `toTimeZone(min(timestamp), 'America/New_York') AS started, ` +
     `argMinIf(coalesce(toString(properties.source), ''), timestamp, event = '${VISIT_EVENT}') AS source, ` +
-    `multiIf(countIf(coalesce(toString(properties.$user_id), '') != '') > 0 AND countIf(event = 'signin_code_submitted') = 0, 'signed_in', ` +
+    `multiIf(countIf(${STAFF_PAGE}) > 0 OR (countIf(coalesce(toString(properties.$user_id), '') != '') > 0 AND countIf(event = 'signin_code_submitted') = 0), 'signed_in', ` +
     `countIf(event IN (${PRESSED}, 'signin_code_submitted')) > 0 OR countIf(event = '${ACTIVE_EVENT}') >= ${TICKS_OF_A_PERSON}, 'people', 'unclear') AS kind ` +
     `FROM events WHERE ${inWindow} AND event IN ('$screen', '${ACTIVE_EVENT}', '${VISIT_EVENT}', ${PRESSED}, 'signin_code_submitted') ` +
     `GROUP BY host, session HAVING countIf(${COUNTED}) > 0)`;

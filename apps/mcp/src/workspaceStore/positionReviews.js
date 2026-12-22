@@ -20,6 +20,8 @@
  *   long, each unmet position or pool requirement is also worked by the nearest held human position above the one
  *   working it, who may decide it as that position. A personal sign-off never escalates, nothing is approved by
  *   waiting, and a new revision restarts the clock.
+ * - A request may name what is reviewed: a note path (`note`) and, in it, a mail or comment thread id (`thread`). The
+ *   store keeps the path and id, never the words; the gateway shows them only to a reader who can open the note.
  * Errors are bare codes (`access`, `stale`, `duplicate`, `reserved`, `not-eligible`, `bad-call`), checked access first
  * so a caller without it learns nothing about the review. The record keeps ids, names, revisions and times only.
  */
@@ -38,6 +40,9 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 const named = (v) => typeof v === "string" && v.trim() !== "" && v.length <= 256;
 const fail = (error) => ({ ok: false, error });
 export const REVIEW_ID = /^rv-[A-Za-z0-9_-]{1,64}$/;
+const THREAD_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
+/** A workspace note path: relative, no empty, `.` or `..` part, at most 512 characters. */
+const notePath = (v) => typeof v === "string" && v.length <= 512 && !v.includes("\\") && !v.split("/").some((part) => part === "" || part === "." || part === "..");
 
 function readChart(sql) {
   const chart = orgChart(sql);
@@ -121,7 +126,7 @@ export function positionReviews(sql, { hold = [] } = {}) {
   const clear = (review, i, position, kind, at) =>
     owed.receipt({ source: "review", noteId: review, thread: thread(i), by: position, kind, at });
 
-  function request({ actors, as, id, topic, revision, require, holds: heldBy = [], reserved = false, policy = null, escalateAfterMs = null, at }) {
+  function request({ actors, as, id, topic, revision, require, holds: heldBy = [], reserved = false, policy = null, escalateAfterMs = null, note = null, thread: about = null, at }) {
     const chart = readChart(sql);
     const seat = seatOf(chart, as);
     if (!Array.isArray(actors) || !canAct(chart, actors, seat, "obligations", at)) return fail("access");
@@ -130,6 +135,7 @@ export function positionReviews(sql, { hold = [] } = {}) {
     if (!Array.isArray(heldBy) || !heldBy.every(named)) return fail("bad-call");
     if ((policy === null) !== (escalateAfterMs === null)) return fail("bad-call");
     if (policy !== null && (!named(policy) || !Number.isSafeInteger(escalateAfterMs) || escalateAfterMs < 1)) return fail("bad-call");
+    if ((note !== null && !notePath(note)) || (about !== null && (note === null || !THREAD_ID.test(about)))) return fail("bad-call");
     if (read(id)) return fail("duplicate");
     const requirements = [];
     for (const r of require) {
@@ -152,6 +158,7 @@ export function positionReviews(sql, { hold = [] } = {}) {
       topic, revision, requester: seat.id, reserved: reserved === true, holds: [...new Set(heldBy)],
       status: "pending", requirements, signatures: [], changes: 0, openedAt: at, pendingSince: at,
       ...(policy !== null ? { escalate: { policy, afterMs: escalateAfterMs } } : {}),
+      ...(note !== null ? { note, ...(about !== null ? { thread: about } : {}) } : {}),
     };
     save(id, 0, record);
     const refs = requirements.map((r, i) => openObligation(id, i, r.position, at));
@@ -273,6 +280,7 @@ export function positionReviews(sql, { hold = [] } = {}) {
       owed: d.status === "withdrawn" ? [] : d.requirements.filter((r) => !r.met).map((r) => worker(chart, r.position)),
       signers: d.signatures.map((g) => g.signer),
       ...(d.withdrawn ? { withdrawn: d.withdrawn.signer } : {}),
+      ...(d.note ? { note: d.note, ...(d.thread ? { thread: d.thread } : {}) } : {}),
       ...(d.escalate
         ? { policy: d.escalate.policy, escalatesAt: escalatesAt(d), escalated: d.requirements.map((r) => escalated(chart, d, r, at)).filter(Boolean) }
         : {}),
@@ -311,8 +319,8 @@ export function serveReviewCall(sql, { call, actors, ...fields }, { hold = [] } 
   if (fields.id !== undefined && !REVIEW_ID.test(fields.id)) return { ok: false, error: "bad-call" };
   const reviews = positionReviews(sql, { hold });
   const at = Date.now();
-  const { as, id, topic, revision, require, holds: heldBy, reserved, policy = null, escalateAfterMs = null, under = null, outcome, key = null } = fields;
-  if (call === "request") return reviews.request({ actors, as, id, topic, revision, require, holds: heldBy, reserved, policy, escalateAfterMs, at });
+  const { as, id, topic, revision, require, holds: heldBy, reserved, policy = null, escalateAfterMs = null, under = null, outcome, key = null, note = null, thread = null } = fields;
+  if (call === "request") return reviews.request({ actors, as, id, topic, revision, require, holds: heldBy, reserved, policy, escalateAfterMs, note, thread, at });
   if (call === "vote") return reviews.vote({ actors, as, under, id, revision, outcome, key, at });
   if (call === "revise") return reviews.revise({ actors, id, revision, at });
   if (call === "withdraw") return reviews.withdraw({ actors, id, at });

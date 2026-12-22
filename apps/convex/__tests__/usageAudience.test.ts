@@ -32,8 +32,12 @@ describe("the question", () => {
     expect(parts.filter((part) => part.includes("$bot_pageview"))).toHaveLength(1);
   });
 
+  test("the staff pages are our team, never likely people, though tex.lc sends no account", () => {
+    expect(query).toContain("multiIf(countIf(event = '$screen' AND properties.$screen_name = '/admin') > 0 OR");
+  });
+
   test("somebody who signs in during the visit stays the visitor they arrived as", () => {
-    expect(query).toContain("countIf(event = 'signin_code_submitted') = 0, 'signed_in'");
+    expect(query).toContain("countIf(event = 'signin_code_submitted') = 0), 'signed_in'");
   });
 });
 

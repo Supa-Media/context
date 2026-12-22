@@ -136,7 +136,8 @@ than count in Convex) and the artboard were approved the same day.
 - **Who, when and from where** (Dev, 2026-12-22). Every web page load sends
   `visit_started { source }`, one word from `VISIT_SOURCES` in
   `@context/shared`, and `visit_touched` the first time somebody scrolls, taps
-  or types. A visit is signed in when it came signed in; likely a person when
+  or types. A visit is signed in when it came signed in or opened
+  `/admin` (tex.lc tells PostHog no account); likely a person when
   it was not and was touched; and unclear otherwise. Crawlers and automated
   browsers the SDK recognizes arrive as `$bot_pageview` and nothing else, and
   are in no other figure. The graphs and sources count likely people only, in
