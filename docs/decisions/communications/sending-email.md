@@ -13,7 +13,7 @@ what happens to the draft (`apps/mcp/src/tools/emailGate.js`):
    approve an email that would then be refused.
 2. **The caller must be one the person's mail settings allow.** The AI tab's
    switches write `callers:` on the mail-sending note in `ai/agents/`; with
-   no note, only Tex (the texting assistant). A routine or a dream has nobody
+   no note, only Tex (the texting assistant, its check-ins included). A routine or a dream has nobody
    on the line and never sends, whatever the note says, except a routine's
    standing forward the person kept with a 👍 (below).
 3. **On a texted turn, Tex checks the draft against what the person said before it asks.** That check is Tex's, in its own service, and it can stop an email but never send one. Whatever it says, the email is held for the person's yes (point 4). A 👍 on a preview Tex offered after a refused proposal sends the forward that preview named; any other email still needs its whole text in the words they agreed to (`apps/mcp/src/tools/likedPreview.js`). Reversing this fails `apps/mcp/test/emailGate.test.mjs` ("the owner, 2026-10-23").
@@ -47,6 +47,30 @@ a model's "yes" send makes the model the approval. Both are the failure the
 owner named. `apps/mcp/test/emailGate.test.mjs` fails if the hold, the
 switch order, the caller check, the disarm or the set-aside line is removed
 (its sabotage record lists each).
+
+### A check-in may line up an email; only the person's yes sends it (Seyi, 2026-12-22)
+
+When Tex checks in on its own it may draft an email and offer it, as it already
+could a calendar change or a Google Chat message. Seyi said yes on 2026-12-22
+to this, told that they still see the exact email first and that nothing goes
+out without their yes. Both hold:
+
+1. **The check-in only ever raises a hold.** Its client (`context_heartbeat`)
+   asks as Tex (`emailCaller`), so the Mail checker's `callers:` switch for Tex
+   covers it, and every email it makes is held, unarmed, with the whole copy.
+   No earlier yes, 👍 or preview releases one, since a check-in is no texted turn.
+2. **The yes is the person's.** Tex arms the hold with the text that showed the
+   copy; settling it takes the grant their own text arrives on
+   (`texAsks.js` `settlesByText`) or the app. The check-in's grant settles nothing.
+3. **What they read is all of it.** A check-in reads strangers' mail with nobody
+   on the line, so it can't line up a forward or an attachment, whose contents
+   the copy doesn't show, or a copy over 1,600 characters, which with the
+   check-in's own words would outgrow one text. It may reply in a thread.
+
+A routine, a dream and housekeeping still never send. What a simplification
+would cost: letting the check-in's grant settle, or its email go unheld, lets a
+stranger's email send mail as the person. `apps/mcp/test/checkInEmail.test.mjs`
+fails for each.
 
 ### Rate limits live in the control plane, and are all-or-none
 

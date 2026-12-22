@@ -19,7 +19,7 @@
  *     client may not send unless the Mail checker's note lets it` fails.
  */
 
-import { call, textOf, createEgressWorld, TOKEN_MCP, TOKEN_ROUTINE } from "./agentEgressFixtures.mjs";
+import { call, textOf, createEgressWorld, TOKEN_CHECKIN, TOKEN_MCP, TOKEN_ROUTINE } from "./agentEgressFixtures.mjs";
 import { emailCaller, DEFAULT_EMAIL_CALLERS } from "../src/tools/emailGate.js";
 import { emailCopy, readEmail } from "../src/tools/email.js";
 import { EVERY_CHAT, createPending, disarmRecords, listPending } from "../src/tools/approvals.js";
@@ -42,6 +42,11 @@ export async function runEmailGateChecks(check) {
     );
     const routine = await call(env, TOKEN_ROUTINE, "send_email", EMAIL);
     check("a routine never sends email", routine.isError === true && controlPlane.emailCalls.length === before);
+    const checkIn = await call(env, TOKEN_CHECKIN, "send_email", EMAIL);
+    check(
+      "a check-in's email is held for the person and never sent by the call itself (Seyi, 2026-12-22)",
+      checkIn.held !== false && checkIn.isError === true && pending().length === 1 && controlPlane.emailCalls.slice(before).every((entry) => entry.check === true),
+    );
     const elsewhere = await call(env, TOKEN_MCP, "send_email", { ...EMAIL, context: "@egress-team" });
     check("send_email never sends from another workspace", elsewhere.isError === true && /never from another workspace/.test(textOf(elsewhere)));
   } finally {
@@ -60,8 +65,9 @@ export async function runEmailGateChecks(check) {
   check("an email that cannot be disarmed or dropped is reported, so the person is told", stuck === 1 && cleared === 0 && (await armedFor(stuckStore)) === 0);
 
   check(
-    "who asks: Tex or any other AI, and never a routine, a dream or the app",
+    "who asks: Tex, its check-ins included, or any other AI, and never a routine, a dream or the app",
     emailCaller("context_texts") === "texting-assistant" &&
+      emailCaller("context_heartbeat") === "texting-assistant" &&
       emailCaller("context_console") === null &&
       emailCaller("mcp_client_x") === "connected-ais" &&
       emailCaller("context_routines") === null &&

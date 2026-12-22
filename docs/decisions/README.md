@@ -673,6 +673,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - iMessage reads `chat.db` in place, through the one binary every Mac already has
 - The destination rule is shared, so the field can say something before Save
 - No email leaves without the person's yes to that exact copy (owner, 2026-10-17)
+- A check-in may line up an email; only the person's yes sends it (Seyi, 2026-12-22)
 - Rate limits live in the control plane, and are all-or-none
 - Mail goes out through the person's own Gmail, and waits for Google (owner, 2026-10-17)
 - A hold is armed for a texted yes only once its ask goes out whole
