@@ -17,6 +17,7 @@ import { isIsolatedPreview } from "../previewDeployment";
 import { TEXTS_GRANT_TTL_MS, TEXTS_LINK_ROUTE } from "../../textLinks";
 import type { SetupAnswer } from "../../textSetup";
 import { SIGN_IN_LINK_ROUTE } from "../../textSignIn";
+import type { WipeAnswer } from "../account/stagingWipe";
 import { hashOneTimeCode } from "../oneTimeCodes";
 import { newCode } from "../../phoneCodes";
 import { nameFirstSetupOn, type Said } from "../textSetup/nameFirst";
@@ -272,16 +273,20 @@ export async function agentTextsVaultSavedHandler(
   return json(await ctx.runQuery(internal.functions.vaultWatch.savedSince, { phone, since, ...(links === undefined ? {} : { links: links as string[] }) }));
 }
 
-/** `POST /agent-texts/unlink` — `{ phone }` → `{ status: "unlinked" | "not_linked" }`. */
+/**
+ * `POST /agent-texts/unlink` — `{ phone }` → `{ status: "unlinked" | "not_linked" }`. With `wipe: true`, the number's
+ * account is deleted, on staging only (`lib/account/stagingWipe.ts`): `{ status: "nothing" | "wiping" | "wiped" | "refused" }`.
+ */
 export async function agentTextsUnlinkHandler(
   ctx: ActionCtx,
   body: Record<string, unknown>,
 ): Promise<Response> {
   const phone = stringField(body, "phone");
   if (phone === null) return badRequest();
-  const status: "unlinked" | "not_linked" = await ctx.runMutation(
+  if (body.wipe !== undefined && body.wipe !== true) return badRequest();
+  const status: "unlinked" | "not_linked" | WipeAnswer = await ctx.runMutation(
     internal.functions.textLinks.unlinkByPhone,
-    { phone },
+    { phone, ...(body.wipe === true ? { wipe: true as const } : {}) },
   );
   return json({ status });
 }

@@ -21,6 +21,7 @@ import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { refreshTexting } from "./lib/textingRefresh";
+import { wipeStagingAccount, type WipeAnswer } from "./lib/account/stagingWipe";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { clearTextingStopped, markTextingStopped, syncSignInNumber } from "./lib/numberList";
 import { forgetGrantResolveCache } from "./lib/controlPlane/grantCacheRows";
@@ -340,10 +341,19 @@ export const issueLinkInvite = internalMutation({
  * phone is what linked it, so it is enough to unlink it too.
  */
 export const unlinkByPhone = internalMutation({
-  args: { phone: v.string() },
-  returns: v.union(v.literal("unlinked"), v.literal("not_linked")),
-  handler: async (ctx, args) => {
-    if (!isPhoneNumber(args.phone)) return "not_linked";
+  // `wipe`: delete the number's account too, on staging only (`lib/account/stagingWipe.ts`).
+  args: { phone: v.string(), wipe: v.optional(v.literal(true)) },
+  returns: v.union(
+    v.literal("unlinked"),
+    v.literal("not_linked"),
+    v.literal("nothing"),
+    v.literal("wiping"),
+    v.literal("wiped"),
+    v.literal("refused"),
+  ),
+  handler: async (ctx, args): Promise<"unlinked" | "not_linked" | WipeAnswer> => {
+    if (!isPhoneNumber(args.phone)) return args.wipe ? "refused" : "not_linked";
+    if (args.wipe) return await wipeStagingAccount(ctx, args.phone);
     const links = await ctx.db
       .query("phoneLinks")
       .withIndex("by_phone", (q) => q.eq("phone", args.phone))
