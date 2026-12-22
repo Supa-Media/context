@@ -11,10 +11,10 @@ import { v } from "convex/values";
 import type { ObjectType } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
 import { findName } from "../nameClaims";
-import { cardImageLeaf, cardSignature, hashTitle } from "../cardKey";
+import { shareCardName } from "../cardArt";
 import { coverVersion, pageCoverLeaf } from "./pageCover";
 import { shortLinkSlugFrom } from "../shareSlug";
-import { boundPreviewChildren, normalizePreviewTitle } from "../shareTitle";
+import { normalizePreviewTitle } from "../shareTitle";
 import { isLive } from "./standing";
 
 export const shortLinkTokenArgs = { handle: v.string(), slug: v.string() };
@@ -60,21 +60,12 @@ export const previewForShortLinkArgs = { handle: v.string(), slug: v.string() };
 
 export const previewForShortLinkReturns = v.object({
   title: v.union(v.string(), v.null()),
-  /**
-   * An opaque digest of what the card draws, or `null` when there is no card.
-   *
-   * The edge cannot invalidate an image: the Workers Cache API is
-   * per-datacenter and `cache.delete` purges one colo, so the only
-   * invalidation there has ever been is a different URL. `shareCardPath`
-   * gets that by hashing the title it already holds — and this route's
-   * caller cannot, because a folder card draws two or three names from
-   * inside the folder and **those names are not what a short link's preview
-   * discloses**. Handing back the digest rather than the ingredients keeps
-   * the cache correct without widening what a guessable address answers.
-   */
+  /** The cache key of a linked page's cover, or `null`: a hash, nothing about the note. */
   cardVersion: v.union(v.string(), v.null()),
   /** Set when the card is a linked page's cover (`pageCover.ts`), so the edge says its portrait size. */
   cover: v.optional(v.literal(true)),
+  /** The picture the link shows, by name (`shareCardName`); absent for every absence. */
+  card: v.optional(v.string()),
 });
 
 /**
@@ -154,31 +145,8 @@ export async function previewForShortLinkHandler(
 
   const title = normalizePreviewTitle(live.previewTitle ?? "");
   if (title === null) return nothing;
-  /*
-    A version only where there is a card to version. `null` is what tells the
-    edge to fall back to the product's own image, so the absence has to
-    survive every reason a card can be missing — never rendered, render
-    failed, bucket refused, title changed since the last successful render —
-    which is exactly the set `cardLocationForShortLink` refuses on. The leaf
-    is recomputed there and compared for the same reason it is compared
-    there: a stale card publishes a title its owner has already replaced.
-  */
-  const drawable =
-    live.cardImageLeaf !== undefined &&
-    live.previewTitle !== undefined &&
-    live.cardImageLeaf ===
-      cardImageLeaf(
-        live.token,
-        live.previewTitle,
-        boundPreviewChildren(live.previewChildren ?? []),
-      );
   // A linked page's card is its cover (`pageCover.ts`); its version is the cover's.
   const cover = await pageCoverLeaf(ctx.db, live);
   if (cover !== null) return { title, cardVersion: coverVersion(cover), cover: true as const };
-  return {
-    title,
-    cardVersion: drawable
-      ? hashTitle(cardSignature(title, boundPreviewChildren(live.previewChildren ?? [])))
-      : null,
-  };
+  return { title, cardVersion: null, card: shareCardName(live, title) };
 }

@@ -22,11 +22,12 @@
  *     how the split into `cardAssets.ts` came about.
  */
 
+import { POSE_NAMES } from "@context/shared/src/ink/texPoses.cjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { CARD_HEIGHT, CARD_WIDTH, cardSvg, drawnKind, notePose, type CardKind } from "../functions/lib/cardArt";
+import { CARD_HEIGHT, CARD_WIDTH, cardSvg, drawnKind, notePose, shareCardName, shareCardSvg, type CardKind } from "../functions/lib/cardArt";
 import { NOTE_BOARDS } from "../functions/lib/noteCardArt";
 import {
   CARD_FONT_SHA256,
@@ -71,7 +72,7 @@ describe("the embedded font is the font", () => {
 });
 
 describe("a share card is a picture with no words (Dev, 2026-12-22)", () => {
-  const card = (kind: CardKind, title = "Chapter transition") => cardSvg({ kind, title });
+  const card = (kind: CardKind, title = "Chapter transition") => cardSvg(kind, notePose(title));
 
   test("each kind has its own paper", () => {
     for (const [kind, board] of [["note", "notebook"], ["folder", "blueprint"], ["form", "graph"]] as const) {
@@ -110,6 +111,27 @@ describe("a share card is a picture with no words (Dev, 2026-12-22)", () => {
       expect(drawn.endsWith("</svg></svg>")).toBe(true);
       expect(drawn).not.toMatch(/NaN|undefined/);
     }
+  });
+
+  /** A mismatch is a link whose picture is missing: the edge drops a name it does not hold. */
+  test("every name a link can be given is a picture the edge holds", async () => {
+    const { SHARE_CARDS } = await import("../../../infra/router/src/preview");
+    const held: readonly string[] = SHARE_CARDS;
+    const names = [
+      shareCardName({ mode: "collect" }, "x"),
+      shareCardName({ entryKind: "folder" }, "x"),
+      ...["Trip plan", "Budget", "Recipes", "Offsite schedule", "Website design", "Packing list", "Contacts", "Ideas", "Bible study", "Untitled", "a", "b", "c"].map((title) => shareCardName({}, title)),
+    ];
+    for (const name of names) expect(held).toContain(name);
+    for (const name of held) expect(shareCardSvg(name)).toMatch(/<\/svg>$/);
+    expect(held).toHaveLength(2 + POSE_NAMES.length);
+  });
+
+  test("a folder is known by its kind, or by the names listed from inside it", () => {
+    expect(shareCardName({ entryKind: "folder" }, "Plans")).toBe("folder");
+    expect(shareCardName({ previewChildren: ["a.md"] }, "Plans")).toBe("folder");
+    expect(shareCardName({ previewChildren: [] }, "Trip plan")).toBe("note-trip");
+    expect(shareCardName({ mode: "collect", entryKind: "note" }, "Trip plan")).toBe("form");
   });
 
   /** A blueprint card over an empty folder would say, permanently, that there is nothing in it for you. */

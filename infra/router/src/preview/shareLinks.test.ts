@@ -433,9 +433,9 @@ describe("a readable team link", () => {
   });
 
   it("a linked note gets its title, and its card", () => {
-    const meta = previewForNote("Chapter transition", "a".repeat(64));
+    const meta = previewForNote("Chapter transition", "a".repeat(64), [], null, "note-trip");
     expect(meta.title).toBe("Chapter transition");
-    expect(meta.imageUrl).toContain(`/og/s/${"a".repeat(64)}.png`);
+    expect(meta.imageUrl).toBe("https://context.lc/og/share-note-trip.png");
   });
 
   /**

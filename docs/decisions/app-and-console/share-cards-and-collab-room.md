@@ -13,13 +13,18 @@ picture, and the page asks anyone who has to sign in.
 - **A folder:** blueprint and a sketched folder.
 - **A form:** graph paper, and Tex with a checklist.
 
-`cardArt.ts` builds the whole card as one SVG. No word a customer wrote is on it,
-so it needs no font, a title in any script gets a card, and nobody can put text
-on a context.lc picture. The link's title is the note's own name, with no
-"— Context" after it.
+`cardArt.ts` holds the design and `shareCardName` picks the picture. The edge
+keeps all twelve (`infra/router/src/preview/shareCards.ts`, drawn by
+`scripts/render-share-cards.mjs`) and the control plane only names one, so a
+link's card needs no render and no bucket. The address carries no token, handle
+or title. A linked page's cover is the one card still read from the bucket.
 
-A card already drawn keeps its picture until the title or a folder's contents
-change or the link is shared again, because nothing renders on an unfurl.
+They were first drawn per link and stored, and the day the design changed every
+link already shared kept its old card ("the preview links havent updated yet",
+2026-12-22). A changed picture now needs a new name, because platforms keep a
+picture by its address.
+
+The link's title is the note's own name, with no "— Context" after it.
 
 ### The workspace is not on the card
 
@@ -31,10 +36,10 @@ workspace on short links only; now none does.
 
 ### An empty folder draws as a note
 
-The kind comes from the share row and never from the note. `drawnKind` narrows
-one case: **a folder with nothing team-visible inside it draws as a note.** A
-folder card there would say "this is a folder and there is nothing in it for
-you", permanently, to everyone the link reached.
+A team link's row does not say it is over a folder; it is known by the names
+listed from inside it. **A team folder with nothing its team can see draws as a
+note**, so its card never says there is nothing in it for them. A link for
+anyone says it is over a folder, and draws as one.
 
 ### The static card's pipeline is a script now, because the old one was unrunnable
 

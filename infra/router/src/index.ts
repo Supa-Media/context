@@ -35,6 +35,8 @@ import { originFor, readOrigin, VAR_NAME } from "./upstream";
 // be mid-deploy. See og-card.source.html for how the image is produced.
 import ogCard from "./og-card.png";
 import { LINK_CARD_IMAGES } from "./linkCardImages";
+import { SHARE_CARD_IMAGES } from "./shareCardImages";
+import { shareCardOf, type ShareCard } from "./preview/shareCards";
 import googleConnectGuide from "./og-google-connect.png"; // Tex texts it with a Google link (og-google-connect.source.html)
 import { ingestResponse } from "./analyticsIngest";
 import { pageViewerResponse } from "./pageViewer";
@@ -133,11 +135,11 @@ async function respond(
         // exception to the frozen-card rule, argued in preview.ts. Everything
         // about this branch is built so that failing produces the frozen card
         // rather than an error or a partial one.
-        const [title, openToAnyone, cover] = await shareTitle(
+        const [title, openToAnyone, cover, card] = await shareTitle(
           decision.token,
           readOrigin(env.CONVEX_ORIGIN),
         );
-        const meta = previewForShare(title, decision.token, openToAnyone, cover);
+        const meta = previewForShare(title, decision.token, openToAnyone, cover, card);
         return new Response(renderPreviewHtml(meta), {
           status: 200,
           headers: {
@@ -185,7 +187,7 @@ async function respond(
       }
 
       case "short-link-preview": {
-        const [shortTitle, cardVersion, cover] = await shortLinkPreview(
+        const [shortTitle, cardVersion, cover, card] = await shortLinkPreview(
           decision.handle,
           decision.slug,
           readOrigin(env.CONVEX_ORIGIN),
@@ -197,6 +199,7 @@ async function respond(
           decision.slug,
           cardVersion,
           cover,
+          card,
         );
         return new Response(renderPreviewHtml(meta), {
           status: 200,
@@ -246,6 +249,8 @@ async function respond(
 
       case "link-card":
         return staticAsset(LINK_CARD_IMAGES[decision.name], "image/png");
+      case "share-picture":
+        return staticAsset(SHARE_CARD_IMAGES[decision.card], "image/png");
       case "google-connect-guide": return staticAsset(googleConnectGuide, "image/png");
 
       case "icon":
@@ -383,7 +388,7 @@ async function respond(
 async function shareTitle(
   token: string,
   convexOrigin: string | null,
-): Promise<[string | null, boolean, string | null]> {
+): Promise<[string | null, boolean, string | null, ShareCard | null]> {
   // Every failure below answers the same pair, and it has to be the *pair*
   // rather than the title alone: an absence that came back "sign-in required"
   // and a live open link that came back "no sign-in" would be two answers where
@@ -391,7 +396,7 @@ async function shareTitle(
   // GENERIC_PREVIEW whatever the second value is, so the pair is belt and
   // braces rather than the only guard — which is how two copies of a rule are
   // held here.
-  if (!convexOrigin) return [null, false, null];
+  if (!convexOrigin) return [null, false, null, null];
 
   const timeout =
     typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
@@ -405,18 +410,18 @@ async function shareTitle(
       body: JSON.stringify({ token }),
       ...(timeout ? { signal: timeout } : {}),
     });
-    if (!response.ok) return [null, false, null];
+    if (!response.ok) return [null, false, null, null];
     const body: unknown = await response.json();
     const payload = body as { title?: unknown; openToAnyone?: unknown } | null;
     const title = payload?.title;
-    if (typeof title !== "string" || title.trim() === "") return [null, false, null];
+    if (typeof title !== "string" || title.trim() === "") return [null, false, null, null];
     // Strictly `=== true`, so an upstream that is older than this deployment —
     // or newer, or compromised — sends the reader to sign in rather than
     // telling them they need no account. The direction an unknown falls is
     // the same one the whole file falls in: towards saying less.
-    return [title, payload?.openToAnyone === true, coverOf((payload as { cover?: unknown }).cover)];
+    return [title, payload?.openToAnyone === true, coverOf((payload as { cover?: unknown }).cover), shareCardOf((payload as { card?: unknown }).card)];
   } catch {
-    return [null, false, null];
+    return [null, false, null, null];
   }
 }
 
@@ -681,8 +686,8 @@ async function shortLinkPreview(
   slug: string,
   convexOrigin: string | null,
   routePath?: string,
-): Promise<[string | null, string | null, boolean]> {
-  if (!convexOrigin) return [null, null, false];
+): Promise<[string | null, string | null, boolean, ShareCard | null]> {
+  if (!convexOrigin) return [null, null, false, null];
 
   const timeout =
     typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
@@ -700,7 +705,7 @@ async function shortLinkPreview(
       }),
       ...(timeout ? { signal: timeout } : {}),
     });
-    if (!response.ok) return [null, null, false];
+    if (!response.ok) return [null, null, false, null];
     const body: unknown = await response.json();
     const payload = body as { title?: unknown; cardVersion?: unknown; cover?: unknown } | null;
     const title = payload?.title;
@@ -713,8 +718,9 @@ async function shortLinkPreview(
       // concatenation into a redirect.
       typeof version === "string" && COVER_VERSION.test(version) ? version : null,
       payload?.cover === true,
+      shareCardOf((payload as { card?: unknown } | null)?.card),
     ];
   } catch {
-    return [null, null, false];
+    return [null, null, false, null];
   }
 }

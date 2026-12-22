@@ -102,45 +102,6 @@ describe("where a card is stored", () => {
   });
 
   /**
-   * The router puts this value in the card's URL and the control plane names
-   * the object with it. Two spellings would mean a card that is written and
-   * never found, so the two implementations must agree — asserted rather than
-   * commented, because `apps/mcp` and `infra/router` are dependency-free and
-   * cannot share a module.
-   */
-  test("the hash matches the router's, digit for digit", async () => {
-    const routerModule = await import("../../../infra/router/src/preview");
-    for (const title of ["", "a", "Chapter transition", "Café — it’s…", "x".repeat(60)]) {
-      expect(hashTitle(title)).toBe(routerModule.hashTitle(title));
-    }
-  });
-
-  /**
-   * And so does the *signature*, which is what a folder card is hashed from.
-   *
-   * The two are mirrored rather than shared because `infra/router` is a
-   * dependency-free Worker that cannot import `apps/convex`. A disagreement
-   * would be a card the control plane writes at one key and the edge asks for
-   * at another — written once and never found — so the mirror is run rather
-   * than trusted, exactly as `hashTitle`'s is.
-   */
-  test("the card signature matches the router's, for the shapes a folder produces", async () => {
-    const routerModule = await import("../../../infra/router/src/preview");
-    const cases: Array<[string, string[]]> = [
-      ["Transition", []],
-      ["Transition", ["interviews/"]],
-      ["Transition", ["interviews/", "overview.md", "salaries.md"]],
-      ["", ["a"]],
-      ["Café — it’s…", ["naïve.md"]],
-    ];
-    for (const [title, children] of cases) {
-      expect(cardSignature(title, children)).toBe(
-        routerModule.cardSignature(title, children),
-      );
-    }
-  });
-
-  /**
    * **No children must hash exactly as the bare title did.**
    *
    * Every note share in existence has an empty list, and a signature that

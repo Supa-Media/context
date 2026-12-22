@@ -80,11 +80,10 @@ export {
   shareTokenFrom,
   previewForShare,
   SHARE_CARD_PREFIX,
-  shareCardPath,
-  cardSignature,
-  hashTitle,
   shareCardTokenFrom,
 } from "./preview/shareLinks";
+
+export { SHARE_CARDS, shareCardFrom, shareCardOf, type ShareCard } from "./preview/shareCards";
 
 export { consoleNoteFrom, noteLinkFrom, NOTE_LINK_PREVIEW, previewForNote, PRODUCT_MANDATED_PATHS } from "./preview/notes";
 

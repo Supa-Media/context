@@ -9,6 +9,7 @@
  * `fetch` is stubbed in every test, so nothing in this file can reach the
  * network even by mistake.
  */
+import { SHARE_CARDS } from "./preview/shareCards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 
@@ -386,6 +387,40 @@ describe("the note link Tex texts unfurls as a note", () => {
  *  2. `coverOf` and `coverPreview` both without the shape check → "a cover version that is not one is ignored".
  *  3. `coverSize` naming the portrait size for every version → "a page Tex drew a picture for unfurls wide".
  */
+/**
+ * A shared link shows one of the pictures this Worker holds (Dev, 2026-12-22).
+ * The control plane names one; a name off the list, or a path in its place,
+ * never reaches a tag.
+ */
+describe("a shared link shows the picture the control plane named", () => {
+  const LINKS = [`/s/${"b".repeat(64)}`, "/note/@nora/1-projects/trip.md", "/@nora/trip"];
+
+  it("for every kind of shared link, and the picture is served without an upstream", async () => {
+    for (const card of SHARE_CARDS) {
+      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", card }));
+      for (const link of LINKS) {
+        const html = await (await get(link, CRAWLER_UAS.Slackbot)).text();
+        expect(html).toContain(`<meta property="og:image" content="https://context.lc/og/share-${card}.png">`);
+      }
+      fetchSpy.mockClear();
+      const picture = await get(`/og/share-${card}.png`, CRAWLER_UAS.Slackbot);
+      expect(picture.headers.get("content-type")).toBe("image/png");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a name off the list leaves only the title", async () => {
+    for (const card of ["../s/x", "note-trip.png?x=1", "FOLDER", 7, null, undefined]) {
+      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", card }));
+      for (const link of LINKS) {
+        const html = await (await get(link, CRAWLER_UAS.Slackbot)).text();
+        expect(html).toContain('<meta property="og:title" content="Trip plan">');
+        expect(html).not.toContain("og:image");
+      }
+    }
+  });
+});
+
 describe("a linked page unfurls with its cover", () => {
   const PAGE_TOKEN = "b".repeat(64);
 
@@ -406,7 +441,7 @@ describe("a linked page unfurls with its cover", () => {
 
   it("a cover version that is not one is ignored", async () => {
     for (const cover of ["../../x", "0A1B2C3D", 12345678, "0a1b2c3d?x=1", "0a1b2c3d-wx", "0a1b2c3d-"]) {
-      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover }));
+      fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover, card: "note-trip" }));
       const html = await (await get("/note/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
       expect(html).not.toContain("1350");
       expect(html).not.toContain("x=1");
