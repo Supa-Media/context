@@ -25,7 +25,7 @@ export interface MailEvent {
   thread?: string;
   /** An opener's topic (`[topic: …]` at the start of its text); null on a reply or an opener without one. */
   topic?: string | null;
-  /** The other positions a line to a position is owed by (`[also: role:pos-5, …]` after its topic); [] when none. */
+  /** The other positions a line to a position is owed by (`[also: role:pos-5, …]` after its topic); absent when none. */
   also?: string[];
   text: string;
   /** The entry's lines in the file, `[start, end)`. */

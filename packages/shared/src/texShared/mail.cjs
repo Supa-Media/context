@@ -147,10 +147,12 @@ function parseMail(text) {
         used: match[4] || match[7] === undefined || Number(match[7]) > MAX_USED ? null : Number(match[7]),
         replyTo: match[4] || match[8] === undefined || !Number.isFinite(Date.parse(match[8])) ? null : match[8],
         text: match[4] ? "" : match[9],
-        also: match[4] || !match[5]?.startsWith("role:") ? [] : alsoOf(match[9], match[5]),
         start: block.bodyStart + row.start,
         end: block.bodyStart + row.next,
       };
+      // Only a line that names other positions carries `also`, so every other line reads exactly as before.
+      const also = match[4] || !match[5].startsWith("role:") ? [] : alsoOf(match[9], match[5]);
+      if (also.length) last.also = also;
       events.push(last);
       continue;
     }
