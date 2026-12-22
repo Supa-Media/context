@@ -80,3 +80,63 @@ test("SUPA-234 group mail: a person-held position asked in a project reaches its
   assert.deepEqual(inbox("pos-7", "quill"), ["Approve the date"]);
   assert.deepEqual(inbox("pos-2", "atlas"), []);
 });
+
+// One ask line owed by several positions (`[also: role:pos-5]` after its topic, `mail.cjs` `alsoOf`): stored once, and
+// each position owes, is woken for and settles its own ask.
+test("SUPA-234 group mail: one ask line owed by Engineering and QA opens an ask for each; each reply settles only its own", () => {
+  const { w, inbox } = world();
+  const sent = w.write(PROJECT, { from: "beacon", to: "role:pos-2", also: ["role:pos-5"], mailKind: "ask", text: "[topic: Ship and test] Can you both take this?" });
+  assert.equal(sent.line.topic, "Ship and test");
+  assert.deepEqual(sent.line.also, ["role:pos-5"]);
+  assert.deepEqual([...sent.told].sort(), ["atlas", "wren"]);
+  const eng = w.refOf(sent.noteId, sent.line.thread, "pos-2");
+  const qa = w.refOf(sent.noteId, sent.line.thread, "pos-5");
+  assert.match(eng, /^r_/);
+  assert.match(qa, /^r_/);
+  assert.notEqual(eng, qa);
+  // Stored once: one line in the note, one entry per position owing it.
+  const lines = w.sql.exec("SELECT position FROM ws_position_mail WHERE note_id = ? AND thread = ? ORDER BY position", sent.noteId, sent.line.thread).toArray();
+  assert.deepEqual(lines.map((row) => row.position), ["pos-2", "pos-5"]);
+  assert.deepEqual(inbox("pos-2", "atlas"), ["Ship and test"]);
+  assert.deepEqual(inbox("pos-5", "wren"), ["Ship and test"]);
+  assert.deepEqual(inbox("pos-1", "beacon"), []);
+  // An ack from Engineering settles nothing.
+  const opener = w.openerAt(sent.noteId, sent.line.thread);
+  w.write(PROJECT, { from: "atlas", to: "role:pos-1", mailKind: "ack", replyTo: opener, text: "On it." });
+  assert.deepEqual(inbox("pos-2", "atlas"), ["Ship and test"]);
+  // Engineering answers in the shared thread: QA still owes its own.
+  w.write(PROJECT, { from: "atlas", to: "role:pos-1", mailKind: "note", replyTo: opener, text: "Shipped." });
+  const acting = actsAs(chart(w.sql), "atlas", "pos-2", { now: w.now() });
+  assert.ok(settleRef(w.sql, { ref: eng, by: "atlas", at: w.now(), signer: "atlas for pos-2", acting }).receipt);
+  assert.deepEqual(inbox("pos-2", "atlas"), []);
+  assert.deepEqual(inbox("pos-5", "wren"), ["Ship and test"]);
+  // QA's own answer clears QA's.
+  w.write(PROJECT, { from: "wren", to: "role:pos-1", mailKind: "note", replyTo: opener, text: "Tested." });
+  const qaActing = actsAs(chart(w.sql), "wren", "pos-5", { now: w.now() });
+  assert.ok(settleRef(w.sql, { ref: qa, by: "wren", at: w.now(), signer: "wren for pos-5", acting: qaActing }).receipt);
+  assert.deepEqual(inbox("pos-5", "wren"), []);
+});
+
+test("SUPA-234 group mail: a line owed by a bot-held and a person-held position reaches the holder and the assistant", () => {
+  const { w, inbox } = world();
+  const sent = w.write(PROJECT, { from: "beacon", to: "role:pos-2", also: ["role:pos-7", "role:pos-2"], mailKind: "ask", text: "[topic: Date and build] Can you each confirm?" });
+  assert.deepEqual(sent.line.also, ["role:pos-7"]);
+  assert.deepEqual([...sent.told].sort(), ["atlas", "quill"]);
+  assert.deepEqual(inbox("pos-2", "atlas"), ["Date and build"]);
+  assert.deepEqual(inbox("pos-7", "quill"), ["Date and build"]);
+  assert.match(w.refOf(sent.noteId, sent.line.thread, "pos-7"), /^r_/);
+});
+
+test("SUPA-234 group mail: in a position conversation an ask naming other positions is owed only by the one it is to", () => {
+  const { w } = world();
+  const sent = w.write("inbox/mail/direct/pos-1--pos-2.md", { from: "beacon", to: "role:pos-2", also: ["role:pos-5"], mailKind: "ask", text: "[topic: Pair only] Can you?" });
+  // A conversation is between its two positions: only the one it is to owes the ask.
+  assert.match(w.refOf(sent.noteId, sent.line.thread, "pos-2"), /^r_/);
+  assert.equal(w.refOf(sent.noteId, sent.line.thread, "pos-5"), undefined);
+  assert.deepEqual(sent.told, ["atlas"]);
+});
+
+test("SUPA-234 group mail: a text that names [also: …] itself is refused, so no position is owed unchecked", () => {
+  const { w } = world();
+  assert.throws(() => w.write(PROJECT, { from: "beacon", to: "role:pos-2", mailKind: "ask", text: "[topic: Sneak] [also: role:pos-5] Can you?" }), /pass the other positions in mail\.also/);
+});

@@ -43,6 +43,12 @@
  * beside the conversation as in Slack, one level deep (Dev2, 2026-11-28: "The
  * thread should live inside of the chat, sort of like a Slack thread").
  *
+ * An ask owed by several positions (SUPA-234, "Group and inbox behavior") is one line to the first, `to role:pos-2`,
+ * whose text names the others right after its topic: `[topic: Ship it] [also: role:pos-5, role:pos-9] Can you…`. Like
+ * the topic it is part of the text, not a tag, so every reader built before it (Tex's copy of this file among them)
+ * still reads the line, addressed to its first position; the message is stored once and each position owes its own
+ * answer (`apps/mcp/src/workspaceStore/positionMail.js`).
+ *
  * ## Why append-only, and why here
  *
  * Every write is an insertion at the end of the block, which the collaborative
@@ -82,6 +88,10 @@ const SILENT_KINDS = ["ack", "close", "topic"];
 const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
 /** The longest topic, in characters. */
 const MAX_TOPIC = 80;
+/** The other positions a line is owed by, after its topic (if any) at the start of its text. */
+const ALSO_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\] )?\\[also: (${POSITION}(?:, ${POSITION})*)\\](?: |$)`);
+/** The most positions one line may name besides its `to`. */
+const MAX_ALSO = 8;
 const LINE_RE = new RegExp(
   `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined|left)|to (${POSITION}|${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
 );
@@ -137,6 +147,7 @@ function parseMail(text) {
         used: match[4] || match[7] === undefined || Number(match[7]) > MAX_USED ? null : Number(match[7]),
         replyTo: match[4] || match[8] === undefined || !Number.isFinite(Date.parse(match[8])) ? null : match[8],
         text: match[4] ? "" : match[9],
+        also: match[4] || !match[5]?.startsWith("role:") ? [] : alsoOf(match[9], match[5]),
         start: block.bodyStart + row.start,
         end: block.bodyStart + row.next,
       };
@@ -175,6 +186,38 @@ function threadIdOf(at, salt = 0) {
 function topicOf(text) {
   const match = TOPIC_RE.exec(typeof text === "string" ? text : "");
   return match === null ? null : match[1].trim() || null;
+}
+
+/**
+ * The other positions a line to `to` is owed by (`[also: role:pos-5, …]` after its topic), `role:` addresses with no
+ * repeat and not `to` itself, at most `MAX_ALSO`; [] when the text names none.
+ */
+function alsoOf(text, to = null) {
+  const match = ALSO_RE.exec(typeof text === "string" ? text : "");
+  if (match === null) return [];
+  const out = [];
+  for (const address of match[1].split(", ")) if (address !== to && !out.includes(address) && out.length < MAX_ALSO) out.push(address);
+  return out;
+}
+
+/** `body` with `[also: …]` put after its topic, or at its start; `{error}` when an address is not a position. */
+function withAlso(body, also, to) {
+  if (also === undefined || also === null || (Array.isArray(also) && also.length === 0)) return { body };
+  const list = Array.isArray(also) ? also : [also];
+  if (typeof to !== "string" || !to.startsWith("role:")) return { error: 'mail.also goes with a line to a position (to: "role:<position>")' };
+  const kept = [];
+  for (const address of list) {
+    if (typeof address !== "string" || !new RegExp(`^${POSITION}$`).test(address)) return { error: 'mail.also lists positions, each "role:<position>"' };
+    if (address !== to && !kept.includes(address)) kept.push(address);
+  }
+  if (kept.length > MAX_ALSO) return { error: `mail.also names at most ${MAX_ALSO} positions besides to` };
+  if (kept.length === 0) return { body };
+  const tag = `[also: ${kept.join(", ")}]`;
+  const topic = TOPIC_RE.exec(body);
+  if (topic === null) return { body: `${tag} ${body}` };
+  const head = body.slice(0, topic[0].length).replace(/ $/, "");
+  const rest = body.slice(topic[0].length);
+  return { body: rest === "" ? `${head} ${tag}` : `${head} ${tag} ${rest}` };
 }
 
 /**
@@ -293,8 +336,13 @@ function appendMail(text, entry) {
   } else {
     const to = entry?.to ?? EVERYONE;
     if (!DESTINATION.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
-    const body = formatText(entry?.text);
-    if (!body) return { error: "mail.text is empty" };
+    const formatted = formatText(entry?.text);
+    if (!formatted) return { error: "mail.text is empty" };
+    // Only `also` names the other positions: a text that says `[also: …]` itself would owe them unchecked.
+    if (ALSO_RE.test(formatted)) return { error: "mail.text may not start with [also: …]; pass the other positions in mail.also" };
+    const named = withAlso(formatted, entry?.also, to);
+    if (named.error) return { error: named.error };
+    const body = named.body;
     if (body.length > MAX_TEXT) return { error: `mail.text is too long; keep a message under ${MAX_TEXT} characters` };
     const tag = TAGGED_KINDS.includes(mailKind) ? ` [${mailKind}]` : "";
     let usedTag = "";
@@ -471,6 +519,8 @@ module.exports = {
   MAX_TOPIC,
   threadIdOf,
   topicOf,
+  alsoOf,
+  MAX_ALSO,
   MAIL_INFO,
   EVERYONE,
   MAIL_KINDS,

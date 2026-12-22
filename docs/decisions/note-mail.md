@@ -616,6 +616,18 @@ A reference that is unknown, or not the acting position's, is a bare "stale", so
 bot-held position's ask now also opens an obligation, and the row clearing in its thread is its receipt, so a new
 holder's answer settles what the former one left open.
 
+**One ask owed by several positions** (Workhorse, 2026-12-22; the brief's "Group and inbox behavior": Engineering and QA
+each owe an answer). `write mail { to: "role:engineering", also: ["role:qa"], kind: "ask", topic, text }` in a project's
+`mail.md` or a mail folder's note writes **one line**, to its first position, whose text names the others right after its
+topic: `[topic: Ship and test] [also: role:pos-5] Can you…`. Like the topic, the marker is part of the text, not a tag,
+so every reader built before it (Tex's copy of `mail.cjs` among them) still reads the line, addressed to its first
+position; the line format did not change. Every name in `also` is resolved from the live chart and judged by the
+reach policy exactly as `to` is, and a text that types `[also: …]` itself is refused, so no position is ever owed
+something the gateway did not check. The workspace opens an entry, a reference and an obligation per position and
+wakes each one's handler; each position's answer (or its reply by reference) settles its own ask only. A position
+conversation is between its two positions, so it takes no `also`. A simplification that wrote one line per position
+(stored twice) or let one position's answer settle another's fails `apps/mcp/test/positionGroupMail.test.mjs`.
+
 Not yet: a person answering by reference through MCP (people answer in the thread, in the app), a helper answering for
 its bot's position, groups and private DMs. A simplification that settled an ask by topic, or let another position use
 a reference, fails `apps/mcp/test/orgCoreAcceptance.test.mjs` (the SUPA-225 replay against the real store) and

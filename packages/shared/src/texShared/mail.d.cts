@@ -25,6 +25,8 @@ export interface MailEvent {
   thread?: string;
   /** An opener's topic (`[topic: …]` at the start of its text); null on a reply or an opener without one. */
   topic?: string | null;
+  /** The other positions a line to a position is owed by (`[also: role:pos-5, …]` after its topic); [] when none. */
+  also?: string[];
   text: string;
   /** The entry's lines in the file, `[start, end)`. */
   start: number;
@@ -38,6 +40,8 @@ export declare const SILENT_KINDS: readonly ["ack", "close", "topic"];
 export declare const MAX_TOPIC: 80;
 export declare function threadIdOf(at: string, salt?: number): string;
 export declare function topicOf(text: string): string | null;
+export declare function alsoOf(text: string, to?: string | null): string[];
+export declare const MAX_ALSO: 8;
 export declare const MAX_ASK_DEPTH: 3;
 export declare const MAX_PER_PAIR_PER_HOUR: 20;
 export declare const MAX_USED: 100;
@@ -49,7 +53,7 @@ export declare function appWithOwner(raw: unknown, owner: unknown): string | nul
 export declare function splitApp(signed: unknown): { app: string | null; owner: string | null };
 export declare function appendMail(
   text: string,
-  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "left" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null },
+  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "left" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null; also?: string | string[] | null },
 ): { changes: CommentChange[]; error?: undefined } | { error: string; changes?: undefined };
 export declare function stripMail(text: string): string;
 export declare function newFor(events: MailEvent[], name: string, since: string | null): MailEvent[];
