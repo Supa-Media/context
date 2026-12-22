@@ -125,6 +125,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-24",
     defaultOn: true,
   },
+  "tex.group-rule-a": {
+    label: "Group chats read what everyone in them may read (rule A)",
+    description: "In a Tex group chat, each workspace the chat reaches carries every person's own standing, so Tex opens a note only when everyone in the chat can open it and changes it only when the asker can also edit it. Off: the chat keeps the older team-tier rule.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
