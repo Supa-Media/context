@@ -57,6 +57,23 @@ describe("Active people page", () => {
     expect(next).toContain("<td>Yesterday</td>");
   });
 
+  it("keeps an actual UTC activity timestamp on Today until the reader's local midnight", () => {
+    // This is the timestamp shape returned by peopleActivity. In New York, the
+    // server's Dec 10 UTC activity is still on the reader's Dec 9 evening.
+    const realActivity = data({
+      answer: {
+        ...answer,
+        from: "2026-12-04",
+        to: "2026-12-10",
+        people: [{ handle: "maya", lastAt: Date.parse("2026-12-10T01:30:00Z"), activeDays: 3, staff: false }],
+      },
+    });
+    const duringActivity = Date.parse("2026-12-10T02:30:00Z");
+
+    expect(renderActive(realActivity, duringActivity)).toContain("<td>Today</td>");
+    expect(renderActive(realActivity, duringActivity)).toMatch(/Active today<\/div><div class="v">1</);
+  });
+
   it("shows only the reader's own today when one day is picked", () => {
     S.d = "1";
     const html = renderActive(data({ answer: { ...answer, days: 2 }, asked: 2 }), NOW);
