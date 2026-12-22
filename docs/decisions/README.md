@@ -375,6 +375,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
+- [A page's large pictures have their own address](./websites/picture-addresses.md)
 - [Every website is also at `<handle>.ctxlc.site`](./websites/sites-domain.md)
 - A page's pasted pictures travel with the page
 - A website page can name a folder, and the folder narrows

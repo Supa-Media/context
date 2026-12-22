@@ -9,6 +9,7 @@
  * turns a decision into an actual Response.
  */
 import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewForNote, previewForShortLink, previewForShare, renderPreviewHtml, SHORT_CARD_PREFIX } from "./preview";
+import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // and its pictures
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
 import { isPlatformHost, SITE_MISSING_HTML } from "./site";
@@ -88,6 +89,7 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     const card = messagesCardResponse(request, url); // the Messages extension's pages
     if (card !== null) return card;
     if (isSitePageRequest(url)) return await sitePageResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
+    if (isSitePictureRequest(url)) return await sitePictureResponse(request, url, readOrigin(env.CONVEX_ORIGIN), ctx);
     const decision = route(
       url,
       request.headers.get("User-Agent"),
