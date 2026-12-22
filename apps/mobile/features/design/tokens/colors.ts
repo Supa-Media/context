@@ -79,6 +79,8 @@ export const darkColors = {
    * collapsing them to one is what made the earlier chrome read as loud.
    */
   chromeMuted: "#8D857B",
+  /** Quiet words lying on the window's frame: tabs at rest, the search field, the sidebar's counts. */
+  frameMuted: "#8D857B",
 
   /** A selected row in the file tree, under its accent bar. */
   rowSelected: "#2B2825",
@@ -433,6 +435,8 @@ export const lightColors: Colors = {
   chipFill: "rgba(26,23,20,0.05)",
   /** See the dark palette's note. Light's `heroDim` happens to be the same grey. */
   chromeMuted: "#7A7264",
+  /** Darker than `chromeMuted`, which falls to 4.2:1 on the beige frame. */
+  frameMuted: "#6B6457",
   /**
    * Deliberately darker than `surface3`.
    *

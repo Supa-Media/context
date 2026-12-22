@@ -213,7 +213,7 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 5,
       paddingHorizontal: 8,
     },
-    rowSelected: { backgroundColor: colors.surface3 },
+    rowSelected: { backgroundColor: colors.rowSelected },
     /** Board A2's mark on the place you are: a short accent bar at the row's leading edge. */
     selectedBar: {
       position: "absolute",

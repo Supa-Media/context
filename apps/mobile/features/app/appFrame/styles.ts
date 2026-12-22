@@ -260,10 +260,10 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     backgroundColor: colors.chipFill,
   },
   searchHover: { backgroundColor: colors.surface3, borderColor: colors.lineStrong },
-  searchWord: { flex: 1, color: colors.chromeMuted },
+  searchWord: { flex: 1, color: colors.frameMuted },
   /** The shortcut as a keycap: its own hairline box at the trailing end. */
   kbd: {
-    color: colors.chromeMuted,
+    color: colors.frameMuted,
     paddingHorizontal: 5,
     borderRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
@@ -668,7 +668,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     height: layout.chromeButton,
     borderRadius: radii.control,
   },
-  iconButtonHover: { backgroundColor: colors.surface3 },
+  iconButtonHover: { backgroundColor: colors.rowSelected },
   iconButtonPressed: { backgroundColor: colors.chromePressed },
   /** A plain button's press: the icon dims a little, nothing is filled. */
   iconButtonDim: { opacity: 0.82 },

@@ -536,6 +536,11 @@ describe("the frame's surfaces", () => {
     expect(relLum(lightColors.chromeSurface)).toBeLessThan(relLum(lightColors.pageSurface));
   });
 
+  test("in light, the chrome's quiet words clear the text floor on the beige", () => {
+    expect(contrast(lightColors.frameMuted, lightColors.chromeSurface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lightColors.muted, lightColors.chromeSurface)).toBeGreaterThanOrEqual(4.5);
+  });
+
   test("in dark, the page is the window's ground, darker than its chrome", () => {
     expect(darkColors.pageSurface).toBe(darkColors.ground);
     expect(relLum(darkColors.pageSurface)).toBeLessThan(relLum(darkColors.chromeSurface));
