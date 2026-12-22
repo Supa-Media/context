@@ -5,6 +5,7 @@
  */
 
 import { botLabel, type OwnedArea } from "@context/shared/src/areaBots.cjs";
+import { folderLabel } from "../../paths";
 import type { Face } from "../Glyphs";
 import type { Card } from "./seat";
 
@@ -48,12 +49,14 @@ const named = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 export function pickerGroups(input: PickerInput): PickGroup[] {
   const row = (word: string, what: string, whose = ""): PickRow => {
-    const areas = (input.ownedAreas?.(word) ?? []).map((area) => area.title ?? named(area.folder.split("/").pop() ?? ""));
+    const areas = (input.ownedAreas?.(word) ?? []).map((area) => area.title ?? folderLabel(area.folder));
     const holds = areas.length === 0 ? "No area yet" : areas.length <= 2 ? `Holds ${areas.join(" and ")}` : `Holds ${areas[0]} and ${areas.length - 1} more`;
     const name = named(input.label(word));
     return { id: word, name, role: what === "" ? holds : `${what} · ${holds}`, find: [name, what, whose, ...areas].join(" ").toLowerCase(), face: input.faceOf(word) };
   };
   const byName = (a: PickRow, b: PickRow) => a.name.localeCompare(b.name);
+
+  const botsOf = (person: string) => (person === "" ? "Other bots" : `${named(input.label(person).replace(/^@/, ""))}'s bots`);
 
   // Bots by whose they are, however the card typed the handle.
   const whose = new Map<string, { person: string; bots: PickRow[] }>();
@@ -61,7 +64,7 @@ export function pickerGroups(input: PickerInput): PickGroup[] {
     const card = input.cardFor(bot, "agent");
     const person = card.belongsTo.trim();
     const group = whose.get(key(person)) ?? { person, bots: [] };
-    group.bots.push(row(bot, named(botLabel(card.bot)) || "Bot", person === "" ? "" : `${person} ${input.label(person)}`));
+    group.bots.push(row(bot, named(botLabel(card.bot)) || "Bot", `${person} ${botsOf(person)}`));
     whose.set(key(person), group);
   }
   // The owner's first, then by name, and bots whose card names nobody last.
@@ -69,7 +72,7 @@ export function pickerGroups(input: PickerInput): PickGroup[] {
   const botGroups = [...whose.values()]
     .sort((a, b) => rank(a.person) - rank(b.person) || a.person.localeCompare(b.person))
     .map(({ person, bots }) => ({
-      title: person === "" ? "Other bots" : `${named(input.label(person).replace(/^@/, ""))}'s bots`,
+      title: botsOf(person),
       rows: bots.sort(byName),
     }));
 

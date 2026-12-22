@@ -73,6 +73,7 @@ describe("what the list says", () => {
     expect(shape("ju")).toEqual([["Lin's bots", ["Juno"]]]);
     expect(shape("design")).toEqual([["Lin's bots", ["Juno"]]]);
     expect(shape("lin")).toEqual([["Lin's bots", ["Juno", "Quill"]]]);
+    expect(shape("ada's bots")).toEqual([["Ada's bots", ["Finance", "Ledger"]]]);
     expect(shape("no area")).toEqual([]);
     expect(shape("speed")).toEqual([["Other agents", ["Speed"]]]);
   });
@@ -158,6 +159,7 @@ describe("the list in the panel", () => {
     await type("zzz");
     expect(strip(one("seat-picker").textContent)).toContain("No bot or agent by that name.");
     await press(one("seat-picker-clear"));
+    expect(document.activeElement).toBe(one("seat-picker-find"));
     expect(all("seat-pick-Juno")).toHaveLength(1);
     await press(one("area-row-areas/design"));
     expect(all("seat-picker")).toHaveLength(0);

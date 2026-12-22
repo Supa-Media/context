@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type TextInput, useWindowDimensions } from "react-native";
 import { densityFor } from "../../../../app/frame";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
@@ -91,10 +91,17 @@ export function SeatPicker({
   }, [onClose]);
 
   const what = input.which === "owner" ? "Find a person, bot or agent" : "Find a bot or agent";
+  // The words that cleared it are gone once it is clear, so the cursor goes back to the field.
+  const field = useRef<TextInput>(null);
+  const clear = () => {
+    setQuery("");
+    field.current?.focus();
+  };
   const link = phone ? styles.linkPhone : styles.link;
   return (
     <View ref={box} style={styles.box} testID="seat-picker">
       <TextField
+        ref={field}
         label={what}
         labelHidden
         size={phone ? "md" : "sm"}
@@ -150,7 +157,7 @@ export function SeatPicker({
         {found.length === 0 ? (
           <View style={styles.none}>
             <Text variant="treeMeta" style={styles.muted}>{input.which === "owner" ? "No person, bot or agent by that name." : "No bot or agent by that name."}</Text>
-            <TextLink label="Clear" onPress={() => setQuery("")} style={link} testID="seat-picker-clear" />
+            <TextLink label="Clear" onPress={clear} style={link} testID="seat-picker-clear" />
           </View>
         ) : null}
       </View>
