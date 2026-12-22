@@ -26,7 +26,7 @@
 import { isWorking, obligations } from "./obligations.js";
 import { blockerOf } from "./askBlockers.js";
 import { chart as publishedChart, seatOf } from "./positionMail.js";
-import { REVIEW_ID } from "./positionReviews.js";
+import { positionReviews, REVIEW_ID } from "./positionReviews.js";
 
 /** The object's op; gateway only (`door.js`, with the other `DECISION_OPS`). */
 export const OWED_OP = "ws.decisions.owed";
@@ -96,12 +96,15 @@ function placeOf(row, pathOf, sees) {
   return typeof path === "string" && sees(path) ? path : null;
 }
 
-/** A review's topic, the row's title: the few words its requester named it with, never a message. */
-function topicOf(sql, id) {
+/**
+ * A review's topic, the row's title, only for a reader the review itself lets in (its requester, whoever works a
+ * requirement now, or where it escalated: `positionReviews.js` `view`). A manager who only oversees the seat sees that
+ * a review is owed, not what it is about.
+ */
+function topicOf(reviews, id, actors, at) {
   try {
-    const row = all(sql.exec("SELECT record FROM ws_reviews WHERE id = ?", id))[0];
-    const topic = row ? JSON.parse(row.record).topic : null;
-    return typeof topic === "string" && topic !== "" ? topic : null;
+    const seen = reviews().view({ actors, id, at });
+    return seen?.ok === true && typeof seen.topic === "string" && seen.topic !== "" ? seen.topic : null;
   } catch {
     return null;
   }
@@ -128,6 +131,8 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
     if (held) return mine.has(held.id) ? "you" : null;
     return !named(who) || personOf(row)(who) ? null : who;
   };
+  let store = null;
+  const reviews = () => (store ??= positionReviews(sql));
   const sections = { yours: [], team: [] };
   const counts = { yours: empty(), team: empty() };
   for (const row of all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE receipt IS NULL ORDER BY opened_at, id"))) {
@@ -152,7 +157,7 @@ export function owedList(sql, { actors, sees, pathOf, now }) {
       source: row.source,
       path,
       thread: row.thread,
-      ...(row.source === "review" && path === row.note_id ? { topic: topicOf(sql, path) } : {}),
+      ...(row.source === "review" && path === row.note_id ? { topic: topicOf(reviews, path, actors, now) } : {}),
       position: seat === null ? null : { id: seat.id, title: typeof seat.title === "string" && seat.title !== "" ? seat.title : null },
       owedBy: nameOf(row, row.owed_by),
       handledBy: row.handled_by === row.owed_by ? null : nameOf(row, row.handled_by),

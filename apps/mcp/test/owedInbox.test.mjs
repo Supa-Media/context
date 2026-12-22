@@ -185,7 +185,9 @@ test("a position review is a row of its own: its rv- id, its topic, owed by posi
   assert.equal(answer.yours.length, 1);
   const mine = answer.yours[0];
   assert.deepEqual([mine.source, mine.path, mine.topic, mine.position.id, mine.owedBy, mine.mayClaim], ["review", "rv-plan", "Release checklist", "pos-1", "you", true]);
-  assert.deepEqual(answer.team.map((item) => [item.path, item.topic, item.position.id]), [["rv-copy", "Copy pass", "pos-3"]]);
+  // The Chief oversees Designer (held) but is not in that review: the row is counted, its topic is not shown.
+  assert.deepEqual(answer.team.map((item) => [item.path, item.topic, item.position.id]), [["rv-copy", null, "pos-3"]]);
+  assert.equal(list(w, [OTHER]).yours[0].topic, "Copy pass");
   assert.deepEqual(claimOwed(w.sql, { id: mine.id, actors: [ME], sees, pathOf, now: NOW }), { ok: true, claimed: true });
   // Someone outside the chain sees neither.
   assert.deepEqual([list(w, ["outsider"]).yours.length, list(w, ["outsider"]).team.length], [0, 0]);
