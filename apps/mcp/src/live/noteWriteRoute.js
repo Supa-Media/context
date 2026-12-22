@@ -210,7 +210,7 @@ export async function handleNoteWrite(request, store, session) {
   if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
   // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
   stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
-  stampPositionNumberAfterSave(store, path, result, storedText);
+  stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
   return written(path, result.etag, result.text);
 }
 
@@ -253,6 +253,6 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
   await announceWriteToPresence(store, { path, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
   stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null, { scope: session.scope, rules, overrides, tier: visibility });
-  stampPositionNumberAfterSave(store, path, { text, etag: put.etag }, null);
+  stampPositionNumberAfterSave(store, path, { text, etag: put.etag }, null, { workspaceSlug: session.workspaceSlug });
   return written(path, put.etag, text);
 }

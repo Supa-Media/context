@@ -2,6 +2,8 @@
 //
 // Sabotage record: dropping the archive scan failed the first test (n 4, a retired number reused); counting any
 // note's pos: line, not only position notes, failed it too (n 41).
+// positionHeld: dropping the asker's own path from the scan failed "not the note's own"; dropping the archive scan
+// failed "archived included".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -81,4 +83,15 @@ test("concurrent positionNext asks never share a number, and the counter never g
   assert.equal(new Set(numbers).size, 30);
   assert.equal(Math.min(...numbers), 10);
   assert.equal((await ws.facts({ ask: "positionNext", ...team })).n, 40);
+});
+
+test("positionHeld: a number another position note holds, archived included, but not the note's own", { skip }, async () => {
+  const ws = await seeded();
+  const held = async (id, path) => (await ws.facts({ ask: "positionHeld", id, path, ...team })).held;
+  assert.equal(await held("pos-3", "organization/positions/copy/about.md"), true);
+  assert.equal(await held("pos-9", "organization/positions/copy/about.md"), true);
+  assert.equal(await held("pos-3", "organization/positions/cto/about.md"), false);
+  assert.equal(await held("pos-40", "organization/positions/copy/about.md"), false);
+  assert.equal(await held("pos-11", "organization/positions/copy/about.md"), false);
+  assert.equal(await held("not a number", "organization/positions/copy/about.md"), false);
 });

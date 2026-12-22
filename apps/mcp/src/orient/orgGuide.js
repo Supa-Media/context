@@ -118,7 +118,8 @@ export function orgGuideText(chart, mine, { who = "you", policies = [], since = 
   const parts = [
     "## How this organization works\n\n" +
       "Read from this workspace's position notes (`organization/positions/`) on every orient, so this is the chart as it stands now. " +
-      "Edit a position note like any note and the chart changes with it; your positions, powers and manager here follow on your next orient.",
+      "Edit a position note like any note and the chart changes with it; your positions, powers and manager here follow on your next orient. " +
+      "Leave `pos:` out of a new position note: Context fills in its permanent number.",
   ];
 
   // What moved since the caller last checked in: seats taken since then, changed decision grants, an edited policy.
