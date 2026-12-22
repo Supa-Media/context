@@ -278,7 +278,7 @@ Cloudflare token on the log step alone.
 these runs set their fictional numbers up as real production accounts (six were
 left there). `/agent-texts/setup` is now closed to Tex's staging Worker, so a
 new number is set up on a pull request's preview instead: its own Convex
-deployment, its own texts simulator, name-first setup by default. Any account
+deployment, its own texts simulator. Any account
 made with a 555-01XX number is marked a test user
 ([test-users](./decisions/app-and-console/test-users.md)).
 
@@ -287,7 +287,7 @@ made with a 555-01XX number is marked a test user
 `pr<N>`'s preview (it refuses staging). A fresh fictional number (+1, a random
 area code, 555-01XX) is admitted past the preview's waitlist, texts Tex
 through that preview's simulator, introduces itself by name and takes the
-handle Tex suggests (or texts one of its own), the fixed name-first setup a
+handle Tex suggests (or texts one of its own), the same setup a
 real never-seen number gets. It passes when the number's new account has a
 `signupChannels` row with channel `tex` and the usage export that
 `sign-ups.csv` is written from leaves the sign-up out, since a 555-01XX number

@@ -77,23 +77,22 @@ export const textLinkTables = {
 
   /**
    * Setting somebody up by text (`functions/textSetup.ts`), one row per step
-   * still owed. `asked`: Tex asked this unlinked, admitted `phone` for a
-   * handle, so its next one-word text is read as the answer. `layout`: the
+   * still owed. `asked`: this unlinked, admitted `phone` is being set up,
+   * at the step `lib/textSetup/nameFirst.ts` keeps here. `layout`: the
    * workspace was made and its free managed bucket is on the way; the first
    * verification of that bucket lays out the five starting folders for
    * `userId`, and the row goes. Never a message. Swept a day after `at`, and
-   * deleted with the account. The name-first exchange
-   * (`lib/textSetup/nameFirst.ts`) keeps its step on an `asked` row too.
+   * deleted with the account.
    */
   textSetups: defineTable({
     stage: v.union(v.literal("asked"), v.literal("layout")),
     /** E.164, on `asked` only: a `layout` row keeps no number. */
     phone: v.optional(v.string()),
-    /** Name first: asking for the name, or offering a handle made from `name`. Absent on a handle-first row. */
+    /** Asking for the name, or offering a handle made from `name`. */
     step: v.optional(v.union(v.literal("name"), v.literal("handle"))),
-    /** The name the person texted, cleaned (`cleanName`), kept for the account they are setting up. */
+    /** The name the person gave (`plainName`), or the account's own (`cleanName`), kept for the account they are setting up. */
     name: v.optional(v.string()),
-    /** The free handle offered from `name`, taken by a yes. */
+    /** The free handle offered from `name`. */
     suggested: v.optional(v.string()),
     /** Over SMS: the handle picked, waiting on the code Tex texted the number. */
     pending: v.optional(v.string()),
