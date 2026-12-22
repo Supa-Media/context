@@ -13,7 +13,7 @@ interface TextApi {
   inline(raw: string): string;
   split(markdown: string): { front: string[]; body: string };
   properties(front: string[]): { key: string; value: string }[];
-  textHtml(body: string, options?: { writable?: boolean; under?: string; hidden?: boolean }): string;
+  textHtml(body: string, options?: { writable?: boolean; under?: string }): string;
   firstHeading(body: string): string | null;
 }
 
@@ -58,10 +58,9 @@ describe("one block for each line", () => {
 
   it("puts the details line under the title, or first when the text has none", () => {
     expect(text.textHtml("\n# T\nA", { under: "<U>" })).toBe(line("") + line('<span class="nr-h1">T</span>', "balance") + "<U>" + line("A"));
-    // Hidden front matter takes the row's place at the top, so a note with no title has none (`propertySlot.ts`).
-    expect(text.textHtml("A", { under: "<U>", hidden: true })).toBe(line("A"));
-    expect(text.textHtml("# T", { under: "<U>", hidden: true })).toContain("<U>");
-    expect(text.textHtml("A\n# T", { under: "<U>" })).toBe("<U>" + line("A") + line('<span class="nr-h1">T</span>', "balance", "space-32"));
+    const opening = '<div class="nr-untitled"><U></div>';
+    expect(text.textHtml("A\n# T", { under: "<U>" })).toBe(opening + line("A") + line('<span class="nr-h1">T</span>', "balance", "space-32"));
+    expect(text.textHtml("A")).toBe(line("A"));
   });
 
   it("draws a table with the handles' room only where it can be written", () => {

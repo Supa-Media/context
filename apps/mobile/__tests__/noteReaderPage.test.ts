@@ -68,10 +68,10 @@ describe("its numbers are the app's", () => {
   });
 
   test("the measures", () => {
-    const { asideRail, editorPadPhone, ...tokens } = page.LAYOUT;
+    const { asideRail, ...tokens } = page.LAYOUT;
     for (const [name, value] of Object.entries(tokens)) expect([name, value]).toEqual([name, (layout as unknown as Record<string, number>)[name]]);
     expect(asideRail).toBe(48);
-    expect(liveEditorCss(lightColors)).toContain(`padding: 12px ${editorPadPhone}px 96px;`);
+    expect(liveEditorCss(lightColors)).toContain(`padding: 12px ${layout.noteMargin}px 96px;`);
     expect(liveEditorCss(lightColors)).toContain(`padding: 24px ${layout.notePadX}px 160px;`);
     // The editor's own content adds 4 above and below.
     expect(page.css()).toContain("#note-reader.nr-desk .nr-text{font-size:16px;line-height:24px;padding:28px 0 164px}");
@@ -101,6 +101,11 @@ describe("its numbers are the app's", () => {
     }
     expect(editor).toContain(".cm-lp-property-slot { padding: 8px 0 16px;");
     expect(css).toContain(".nr-details{padding:8px 0 16px;");
+    expect(editor).toContain(".cm-lp-property-slot-untitled { padding: 0 0 20px; }");
+    expect(editor).toContain(".cm-lp-property-slot-untitled > * { position: relative; top: -12px; }");
+    expect(css).toContain(".nr-untitled .nr-details{position:relative;top:-12px;padding:0 0 20px}");
+    expect(editor).toContain(".cm-lp-property-slot-untitled { padding: 0 0 32px; }");
+    expect(css).toContain(".nr-phone .nr-untitled .nr-details{top:0;padding:0 0 32px}");
     expect(editor).toContain(".cm-lp-callout-head { padding-top: 12px; }");
     expect(css).toContain(`.nr-first{border-radius:${radii.sm}px ${radii.sm}px 0 0;padding-top:12px;`);
     expect(editor).toContain(".cm-lp-fence-head, .cm-lp-fence-tail { line-height: 16px; min-height: 16px; }");

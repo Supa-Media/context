@@ -367,10 +367,9 @@
     }
 
     space(out, blocks, titled);
-    // The app's row stands under the title. With no title it opens the note, but not after hidden front matter, whose
-    // block takes its place (`propertySlot.ts`).
+    // With no title in the text the details open it, spaced for a name drawn above (`propertySlot.ts`).
     var title = titled ? blocks[0].to : -1;
-    return (titled || (options && options.hidden) ? "" : under) + out.map(function (each, k) { return lineHtml(each) + (k === title ? under : ""); }).join("");
+    return (titled || under === "" ? "" : '<div class="nr-untitled">' + under + "</div>") + out.map(function (each, k) { return lineHtml(each) + (k === title ? under : ""); }).join("");
   }
 
   /** The text of the body's first `# Heading`, outside any fence, or `null` (`frontmatter.ts`, `firstHeading`). */

@@ -35,7 +35,7 @@
   /** The app's measures, by its token names (`design/tokens/layout.ts`), in points. */
   var LAYOUT = {
     narrowBreakpoint: 880, explorerWidth: 260, asideRail: 48, topBarHeight: 45, statusBarHeight: 26, noteBarHeight: 48,
-    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, editorPadPhone: 20,
+    phoneNoteBarHeight: 52, readingMeasureEm: 40, noteFontSize: 16, notePadX: 32, noteMargin: 20,
   };
 
   var FACE = {
@@ -106,6 +106,7 @@
       "& .nr-image{height:140px;margin:10px 0;border-radius:6px;background:var(--chipFill)}& .nr-drawn{height:200px}",
       // The line of details under the title (`noteEditor/chips/PropertyChips.tsx`), which keeps its height when it is empty.
       "& .nr-details{padding:8px 0 16px;font-family:" + FACE.body + ";font-size:13px;color:var(--muted)}& .nr-details>div{display:flex;flex-wrap:wrap;align-items:center;min-height:20px;line-height:20px}",
+      "& .nr-untitled .nr-details{position:relative;top:-12px;padding:0 0 20px}&.nr-phone .nr-untitled .nr-details{top:0;padding:0 0 32px}",
       "& .nr-details span{display:flex;max-width:100%;white-space:nowrap}& .nr-details span+span::before{content:'\\B7';width:20px;text-align:center}& .nr-details b{font-weight:400;color:var(--text)}",
       // A table (`livePreview/styles/plainTable.ts`).
       "& .nr-grid{padding:8px 0 0;overflow-x:auto}& .nr-grid table{width:100%;border-collapse:collapse;line-height:1.5;font-variant-numeric:tabular-nums}",
@@ -117,8 +118,8 @@
       // The phone: the note runs to the bottom of the glass, under one bar on its own paper.
       "&.nr-phone{--top:env(safe-area-inset-top,0px);--row:26px}",
       "&.nr-phone .nr-scroll{padding:calc(var(--top) + " + L.phoneNoteBarHeight + "px) 0 env(safe-area-inset-bottom,0px)}",
-      "&.nr-phone .nr-text{font-size:17px;line-height:26px;padding:16px " + L.editorPadPhone + "px 100px}&.nr-phone .nr-h1{font-size:28px}&.nr-phone .nr-h2{font-size:22px}",
-      "&.nr-phone .nr-title{margin:12px " + L.editorPadPhone + "px -4px;font-size:28px;line-height:34px}",
+      "&.nr-phone .nr-text{font-size:17px;line-height:26px;padding:16px " + L.noteMargin + "px 100px}&.nr-phone .nr-h1{font-size:28px}&.nr-phone .nr-h2{font-size:22px}",
+      "&.nr-phone .nr-title{margin:12px " + L.noteMargin + "px -4px;font-size:28px;line-height:34px}",
       "&.nr-phone .nr-details>div{min-height:22px;line-height:22px}",
       // A row of a table is a short list there: its first cell, then every other beside its column's name.
       "&.nr-phone .nr-grid table,&.nr-phone .nr-grid tbody{display:block}&.nr-phone .nr-grid thead,&.nr-phone .nr-grid td.nr-gutter{display:none}&.nr-phone .nr-live{padding-top:0}",
@@ -282,7 +283,7 @@
     var heading = text.firstHeading(parts.body);
     var name = stated && stated.value !== heading ? stated.value : heading === null ? nameOf(read.path, options.kind) : "";
     return (name === "" ? "" : '<div class="nr-title" role="heading" aria-level="1">' + text.escapeHtml(name) + "</div>") +
-      '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: detailsHtml(read.path, parts.front, rows, text), hidden: parts.front.length > 0 }) + "</div>";
+      '<div class="nr-text">' + text.textHtml(parts.body, { writable: options.writable, under: detailsHtml(read.path, parts.front, rows, text) }) + "</div>";
   }
 
   /** Draw the bars into `el`, which is shown from then on. */
