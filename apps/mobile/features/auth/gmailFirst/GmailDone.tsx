@@ -11,12 +11,13 @@ import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { CONSOLE_ROUTE } from "../redirect";
 import { useGoogleStart } from "../../console/google/useGoogleStart";
+import { currentTextTexDevice } from "../../onboarding/TextTexHandoff";
 import { textBackHref } from "../../texts/textsLink";
 import { GmailAddedList } from "./GmailAddedList";
 import { GMAIL_SERVICES, newGmail, readGmailFirstBefore, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
-import { rememberFromTex } from "./fromTex";
+import { cameFromTex, forgetFromTex, messagesHref, rememberFromTex } from "./fromTex";
 import { makeGmailStyles } from "./gmailStyles";
-import { useBackToMessages } from "./useBackToMessages";
+import { openMessages } from "./openMessages";
 
 /** How long to wait for the binding before saying "Connected" without the address. */
 const LANDING_MS = 30_000;
@@ -32,8 +33,9 @@ const LANDING_MS = 30_000;
  * Google returns, so the address is read live: `primary` waits for the first
  * Gmail, `another` for one not there when the page opened.
  *
- * Somebody a Tex link brought here goes back to Messages by themselves
- * (`useBackToMessages`), and no way on from here leads into Context.
+ * Somebody a Tex link brought here goes back to Messages, and no way on from
+ * here leads into Context. It waits for their "I'm done": opening Messages by
+ * itself took away the chance to add their other Gmails (Dev, 2026-12-21).
  */
 export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const router = useRouter();
@@ -66,18 +68,24 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const google = useGoogleStart(home?.workspaceId ?? null);
   const step = useMutation(api.functions.texHome.gmailStep);
   const adding = google.state.kind === "starting";
-  const back = useBackToMessages({ ready: settled, line, tellTex: () => step({ step: "done" }) });
+  const [fromTex] = useState(() => cameFromTex());
+  // Windows and Linux have no Messages to open: they are told where to go instead.
+  const [hasMessages] = useState(() => currentTextTexDevice() !== "other");
+  const [finished, setFinished] = useState(false);
   const addAnother = () => {
     if (adding) return;
     void step({ step: "adding" }).catch(() => undefined);
     rememberGmailFirst("another", gmails);
-    if (back.fromTex) rememberFromTex();
+    if (fromTex) rememberFromTex();
     google.start(GMAIL_SERVICES);
   };
   const done = () => {
     void step({ step: "done" }).catch(() => undefined);
-    if (back.fromTex) back.open?.();
-    else if (backToTex !== null) void Linking.openURL(backToTex);
+    if (fromTex) {
+      forgetFromTex();
+      setFinished(true);
+      if (hasMessages) openMessages(messagesHref(line));
+    } else if (backToTex !== null) void Linking.openURL(backToTex);
     else openConsole();
   };
   return (
@@ -89,8 +97,9 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
       gmails={gmails}
       startedByText={home?.firstText === false}
       knowsLine={backToTex !== null}
-      fromTex={back.fromTex}
-      canOpenMessages={back.open !== null}
+      fromTex={fromTex}
+      hasMessages={hasMessages}
+      finished={finished}
       adding={adding}
       canAdd={google.redirectUri !== null}
       failed={google.state.kind === "failed" ? google.state : null}
@@ -110,7 +119,8 @@ export function GmailDoneView({
   startedByText,
   knowsLine,
   fromTex,
-  canOpenMessages,
+  hasMessages,
+  finished,
   adding,
   canAdd,
   failed,
@@ -127,7 +137,9 @@ export function GmailDoneView({
   startedByText: boolean;
   knowsLine: boolean;
   fromTex: boolean;
-  canOpenMessages: boolean;
+  hasMessages: boolean;
+  /** They pressed "I'm done". */
+  finished: boolean;
   adding: boolean;
   canAdd: boolean;
   failed: { headline: string; message?: string } | null;
@@ -139,16 +151,17 @@ export function GmailDoneView({
   const strong = (text: string) => <Text style={styles.strong}>{text}</Text>;
 
   // Somebody Tex set up by text hears from Tex once they're done (`gmailWatch.ts`); anybody else starts the thread.
-  // Somebody a Tex link brought is already on the way back there, so the page asks nothing more of them.
-  const start = startedByText ? "Add any other Gmail you use, like one for work or a side project." : "Text Tex to get started.";
-  const next = fromTex ? null : start;
+  const addOthers = "Add any other Gmail you use, like one for work or a side project.";
+  const next = fromTex || startedByText ? addOthers : "Text Tex to get started.";
   // Not seen in time: the page can't say it connected, so it doesn't.
   const stillLanding = fromTex && address === null;
+  // Done, on a computer with no Messages to open.
+  const phoneOnly = fromTex && finished && !hasMessages;
   let body: React.ReactNode;
   if (stillLanding) body = "Google is still connecting your Gmail.";
   else if (address === null) body = mode === "primary" ? next : "Tex can read it now.";
   else if (mode === "another")
-    body = main === null ? <>Tex can read {strong(address)} now.</> : <>Tex can read {strong(address)} now. Your main email is still {strong(main)}.</>;
+    body = main === null || (fromTex && main === address) ? <>Tex can read {strong(address)} now.{fromTex && gmails.length === 1 ? ` ${addOthers}` : null}</> : <>Tex can read {strong(address)} now. Your main email is still {strong(main)}.</>;
   else if (main === address) body = <>{strong(address)} is your main email. {next}</>;
   else body = <>Tex can read {strong(address)} now. Another Context account already has this address, so it can't be your main email here. {next}</>;
 
@@ -176,15 +189,15 @@ export function GmailDoneView({
                 {body}
               </Text>
               <GmailAddedList gmails={gmails} mainEmail={main} />
-              {fromTex && !canOpenMessages ? (
+              {phoneOnly ? (
                 <Text style={styles.body}>Go back to your texts with Tex on your phone.</Text>
               ) : null}
               <View style={styles.primaryRow}>
-                {fromTex && !canOpenMessages ? null : (
+                {phoneOnly ? null : (
                   <Button
-                    label={fromTex ? "Back to Messages" : knowsLine ? "I'm done, back to Tex" : "I'm done"}
+                    label={fromTex && hasMessages ? "I'm done, back to Messages" : !fromTex && knowsLine ? "I'm done, back to Tex" : "I'm done"}
                     variant="accent"
-                    leading={fromTex || knowsLine ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
+                    leading={(fromTex ? hasMessages : knowsLine) ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
                     onPress={onDone}
                     testID="gmail-done-finished"
                   />
@@ -203,7 +216,7 @@ export function GmailDoneView({
                   <FormError headline={failed.headline} next={failed.message} />
                 </View>
               ) : null}
-              {!fromTex && knowsLine && startedByText ? (
+              {(fromTex ? !finished : knowsLine) && startedByText ? (
                 <Text variant="foot" style={styles.foot}>
                   Tex waits until you're done before he texts you.
                 </Text>

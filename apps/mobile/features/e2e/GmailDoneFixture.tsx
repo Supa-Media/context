@@ -2,7 +2,7 @@ import { GmailDoneView } from "../auth/gmailFirst/GmailDone";
 
 /**
  * `/e2e-fixture?screen=gmail-done`: the page Google returns to after a Gmail connects. `&state=messages` (the default)
- * is somebody a Tex link brought, on a phone or a Mac; `computer` the same with no Messages to open; `first` their
+ * is somebody a Tex link brought, on a phone or a Mac; `computer` the same with no Messages to open, and `computer-done` once they press done; `first` their
  * first Gmail; `late` one that never named itself; `wait` before the Gmail has landed; `inside` somebody who started in Context.
  */
 export function GmailDoneFixture({ state = "messages" }: { state?: string }) {
@@ -18,7 +18,8 @@ export function GmailDoneFixture({ state = "messages" }: { state?: string }) {
       startedByText
       knowsLine
       fromTex={state !== "inside"}
-      canOpenMessages={state !== "computer"}
+      hasMessages={!state.startsWith("computer")}
+      finished={state === "computer-done"}
       adding={false}
       canAdd
       failed={null}

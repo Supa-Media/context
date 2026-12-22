@@ -9,12 +9,13 @@ import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
 
 /**
  * Somebody a Tex link sent to connect a Gmail goes back to their messages, not
- * into a workspace (Dev, 2026-12-21). Everybody else's ending is held by
+ * into a workspace (Dev, 2026-12-21), and only once they say they're done, so
+ * they can add their other Gmails first (Dev, later the same day). Everybody else's ending is held by
  * `gmailDoneScreen.test.ts` and `googleConnectCallback.test.ts`.
  *
  * Sabotage record (temporary local edits, reverted; failures measured):
- *   `useBackToMessages` ignoring the mark (opens for everyone)      1
- *   `useBackToMessages` never opening by itself                     4
+ *   the page ignoring the mark                                      5
+ *   opening Messages without the tap                                5
  *   `SignInLinkScreen` not marking                                  1
  *   `EmailGate` not marking for `/add-gmail`                        1
  *   the Settings card not handing over to the Gmail page            1
@@ -107,56 +108,61 @@ afterEach(() => {
 });
 
 describe("a Gmail connected from a Tex link", () => {
-  test("tells Tex and opens the thread by itself, once", async () => {
-    rememberFromTex();
-    await backFromGoogle();
-    expect(mockStep.mock.calls).toEqual([[{ step: "done" }]]);
-    expect(mockOpenMessages.mock.calls).toEqual([[`sms:${LINE}?&body=`]]);
-    mockHome = { ...mockHome };
-    await act(async () => root.render(createElement(SafeAreaProvider, { initialMetrics: METRICS }, createElement(GmailDone, { mode: "another" }))));
-    expect(mockOpenMessages).toHaveBeenCalledTimes(1);
-    expect(cameFromTex()).toBe(false);
+  test("waits for them: nothing opens and Tex isn't told they're done, so they can add their other Gmails", async () => {
+    jest.useFakeTimers();
+    try {
+      rememberFromTex();
+      await backFromGoogle();
+      await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+      expect(mockOpenMessages).not.toHaveBeenCalled();
+      expect(mockStep).not.toHaveBeenCalled();
+      expect(find("gmail-done-another")).not.toBeNull();
+      expect(container.textContent).toContain("Tex waits until you're done before he texts you.");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
-  test("the button opens Messages where the browser refused to, and never the workspace", async () => {
+  test("I'm done tells Tex and opens the thread, never the workspace", async () => {
     rememberFromTex();
     await backFromGoogle();
-    expect(find("gmail-done-finished")?.textContent).toBe("Back to Messages");
+    expect(find("gmail-done-finished")?.textContent).toBe("I'm done, back to Messages");
     await press("gmail-done-finished");
-    expect(mockOpenMessages).toHaveBeenCalledTimes(2);
+    expect(mockStep.mock.calls).toEqual([[{ step: "done" }]]);
+    expect(mockOpenMessages.mock.calls).toEqual([[`sms:${LINE}?&body=`]]);
     expect(mockReplace).not.toHaveBeenCalled();
+    expect(cameFromTex()).toBe(false);
   });
 
   test("with no number for Tex it still opens Messages, not the workspace", async () => {
     mockHome = { ...mockHome, line: null };
     rememberFromTex();
     await backFromGoogle();
+    await press("gmail-done-finished");
     expect(mockOpenMessages.mock.calls).toEqual([["sms:"]]);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  test("a computer with no Messages says where to go, opens nothing, and still tells Tex", async () => {
+  test("a computer with no Messages tells Tex, then says where to go", async () => {
     device(WINDOWS);
     rememberFromTex();
     await backFromGoogle();
+    expect(find("gmail-done-finished")?.textContent).toBe("I'm done");
+    await press("gmail-done-finished");
+    expect(mockStep.mock.calls).toEqual([[{ step: "done" }]]);
     expect(container.textContent).toContain("Go back to your texts with Tex on your phone.");
     expect(find("gmail-done-finished")).toBeNull();
+    expect(find("gmail-done-another")).not.toBeNull();
     expect(mockOpenMessages).not.toHaveBeenCalled();
-    expect(mockStep.mock.calls).toEqual([[{ step: "done" }]]);
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  test("a server that never answers does not hold Messages back", async () => {
-    jest.useFakeTimers();
-    try {
-      mockStep.mockImplementation(() => new Promise(() => {}));
-      rememberFromTex();
-      await backFromGoogle();
-      expect(mockOpenMessages).not.toHaveBeenCalled();
-      await act(async () => { await jest.advanceTimersByTimeAsync(1_500); });
-      expect(mockOpenMessages).toHaveBeenCalledTimes(1);
-    } finally {
-      jest.useRealTimers();
-    }
+  test("a first Gmail connected from Settings asks for the others", async () => {
+    mockHome = { ...mockHome, gmails: ["ada@example.test"] };
+    rememberFromTex();
+    rememberGmailFirst("another", []);
+    await draw(createElement(GmailDone, { mode: "another" }));
+    expect(container.textContent).toContain("Add any other Gmail you use");
   });
 
   test("a Gmail that hasn't landed in time is not called connected", async () => {
@@ -167,17 +173,18 @@ describe("a Gmail connected from a Tex link", () => {
       await backFromGoogle();
       await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
       expect(container.textContent).toContain("Google is still connecting your Gmail.");
-      expect(mockOpenMessages).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  test("adding another Gmail comes back to Messages too", async () => {
+  test("adding another Gmail comes back to this page's ending too", async () => {
     rememberFromTex();
     await backFromGoogle();
     await press("gmail-done-another");
+    expect(mockStep.mock.calls).toEqual([[{ step: "adding" }]]);
     expect(mockStart).toHaveBeenCalledTimes(1);
+    expect(mockOpenMessages).not.toHaveBeenCalled();
     expect(cameFromTex()).toBe(true);
   });
 });
