@@ -71,6 +71,7 @@ type RowCommandsDeps =
     | "drawLocally"
     | "drawRemoval"
     | "beginOnlineMove"
+    | "isLeaving"
     | "pendingMoveTo"
     | "pendingCreateTo"
     | "autosave"
@@ -105,7 +106,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, restoreTrashEntry, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, trashEntry, viaQueue, workspaceId,
-    writeNote, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
+    writeNote, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
     clearTrashed, markTrashed, settleTrashed,
   } = deps;
 
@@ -161,6 +162,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
       const to = joinPath(folder, name);
       const was = baseName(path);
       if (viaQueue(path)) return queueMoveOf(path, to, `Renamed to ${displayName(name)}.`);
+      if (isLeaving(to)) return setNotice(`${displayName(name)} is still being moved away. Try again when it finishes.`);
       if (pendingCreateTo(path) !== undefined) {
         setNotice("That note is still being created. Try again when it finishes.");
         return;
@@ -230,6 +232,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [
       autosave,
       beginOnlineMove,
+      isLeaving,
       pendingMoveTo,
       pendingCreateTo,
       workspaceGenerationRef,

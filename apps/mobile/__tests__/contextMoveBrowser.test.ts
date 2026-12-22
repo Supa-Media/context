@@ -273,6 +273,21 @@ describe("the row it was started on", () => {
     expect(browser.notice).toBeNull();
   });
 
+  /** Found on a preview, where a move took twenty seconds: the renamed note vanished under the row that was leaving. */
+  test("keeps its name until it has gone, so nothing renamed to it is hidden", async () => {
+    const other = { ...ROOT.entries[0]!, path: "copy.md", name: "copy.md" };
+    actions[name("files", "listFiles")] = async () => ({ ...ROOT, entries: [...ROOT.entries, other] });
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    act(() => browser.moveToContext("note.md", "w-work", "clients"));
+    await settle();
+    act(() => browser.rename("copy.md", "note.md"));
+    await settle();
+    expect(rows()).toEqual(["copy.md"]);
+    expect(browser.notice).toBe("note is still being moved away. Try again when it finishes.");
+    expect(calls.some((call) => call.name === name("files", "moveEntry"))).toBe(false);
+  });
+
   test("comes back when the move fails, or never started", async () => {
     await start();
     await settle();

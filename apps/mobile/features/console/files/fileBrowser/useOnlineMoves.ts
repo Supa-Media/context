@@ -116,6 +116,13 @@ export function useOnlineMoves(scope: { current: { epoch: number } }) {
     );
   }, [scope]);
 
+  /** Whether a row at `path`, or a folder over it, is off the tree with the bucket still to answer: its name is not free yet. */
+  const isLeaving = useCallback((path: string) => {
+    return [...changesRef.current.values()].some((change) =>
+      change.kind === "remove" && change.epoch === scope.current.epoch && rekeyPath(path, change.path, "") !== path,
+    );
+  }, [scope]);
+
   const confirmOnlineMoves = useCallback((folder: string, page: FolderListing | null, refused = false) => {
     let changed = false;
     for (const change of changesRef.current.values()) {
@@ -157,5 +164,5 @@ export function useOnlineMoves(scope: { current: { epoch: number } }) {
     }
     return next;
   }, [changes, scope, epoch]);
-  return { beginOnlineMove, beginOnlineCreate, beginOnlineRemoval, pendingMoveTo, pendingCreateTo, confirmOnlineMoves, overlayOnlineMoves };
+  return { beginOnlineMove, beginOnlineCreate, beginOnlineRemoval, pendingMoveTo, pendingCreateTo, isLeaving, confirmOnlineMoves, overlayOnlineMoves };
 }
