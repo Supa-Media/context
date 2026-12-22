@@ -55,7 +55,12 @@ export interface SanitizedHtml {
   fonts: string[];
 }
 
+/** A site's code and words. The pictures drawn in them are bounded on their own, below. */
 const MAX_HTML = 300_000;
+/** Code, words and pictures together: past this the pictures go and the words stay. */
+const MAX_HTML_WITH_PICTURES = 24_000_000;
+/** What `isPictureData` accepts, wherever it stands. */
+const PICTURE_DATA = /data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+=*/g;
 const MAX_DEPTH = 200;
 
 const VOID = new Set(["br", "hr", "img", "wbr", "col", "input"]);
@@ -426,15 +431,19 @@ function valueRefusal(attribute: string, raw: string): string {
   return `"${raw.slice(0, 60)}" is not a value ${attribute} takes here`;
 }
 
-/** Rebuild `html` from the tokens that survive. */
-export function sanitizeSiteHtml(html: string, options: SiteHtmlOptions = {}): SanitizedHtml {
+/** Rebuild `source` from the tokens that survive. */
+export function sanitizeSiteHtml(source: string, options: SiteHtmlOptions = {}): SanitizedHtml {
   const styles: string[] = [];
   const fonts: string[] = [];
   const report = options.removed;
-  if (html.length > MAX_HTML) {
+  // A picture is not code: one photo repeated by a layout's loop must not
+  // count against the limit and empty the page.
+  const words = source.length > MAX_HTML ? source.replace(PICTURE_DATA, "") : source;
+  const html = source.length > MAX_HTML_WITH_PICTURES ? words : source;
+  if (words.length > MAX_HTML) {
     report?.({
       what: "everything",
-      why: `site code is at most ${MAX_HTML.toLocaleString("en-US")} characters, and this is ${html.length.toLocaleString("en-US")}`,
+      why: `site code is at most ${MAX_HTML.toLocaleString("en-US")} characters, and this is ${words.length.toLocaleString("en-US")}`,
       at: 0,
     });
     return { html: "", styles, fonts };
