@@ -81,6 +81,18 @@ export function splitNote(source: string): SplitNote {
 }
 
 /**
+ * What a phone's editor is given before the shared document arrives: the body, without the blank lines that stand
+ * between it and the frontmatter. The editor hides those with the block once it has the whole file
+ * (`livePreview/frontmatter.ts`, `frontmatterBlock`), so showing them first dropped every note by a line and took it
+ * back a moment later. `held` goes back in front of what is typed: `held + shown === source`, always.
+ */
+export function splitForPhone(source: string): { held: string; shown: string } {
+  const { frontmatter, body } = splitNote(source);
+  const blank = frontmatter === "" ? "" : (/^(?:[ \t]*\r?\n)+/.exec(body)?.[0] ?? "");
+  return { held: frontmatter + blank, shown: body.slice(blank.length) };
+}
+
+/**
  * The `key: value` lines inside a frontmatter block, in file order.
  *
  * Deliberately a shallow scalar reader, and never a writer. Fence lines, blank

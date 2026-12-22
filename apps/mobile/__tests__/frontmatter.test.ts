@@ -16,6 +16,7 @@
 
 import { describe as group, expect, test } from "@jest/globals";
 import {
+  splitForPhone,
   frontmatterTitle,
   noteHeading,
   noteHeadingSource,
@@ -61,6 +62,11 @@ const ROUND_TRIP: ReadonlyArray<{ name: string; source: string }> = [
 ];
 
 group("splitNote", () => {
+  test.each(ROUND_TRIP)("round-trips $name for a phone's editor", ({ source }) => {
+    const { held, shown } = splitForPhone(source);
+    expect(held + shown).toBe(source);
+  });
+
   test.each(ROUND_TRIP)("round-trips $name", ({ source }) => {
     const { frontmatter, body } = splitNote(source);
     expect(frontmatter + body).toBe(source);
@@ -384,5 +390,18 @@ group("noteHeading — comment anchors and emoji", () => {
     expect(noteHeading("# Launch :tada:\n", "n.md")).toBe("Launch 🎉");
     expect(noteHeading("# free :annoyed:\n", "n.md")).toBe("free :annoyed:");
     expect(noteHeading("# Standup 10:30:45\n", "n.md")).toBe("Standup 10:30:45");
+  });
+});
+
+group("what a phone's editor opens with", () => {
+  test("starts at the note's first words, as it will once the shared document is here", () => {
+    expect(splitForPhone("---\nstatus: active\n---\n\n \n# Title\n\nWords")).toEqual({
+      held: "---\nstatus: active\n---\n\n \n",
+      shown: "# Title\n\nWords",
+    });
+  });
+
+  test("keeps blank lines a note without frontmatter opens with, which the editor shows", () => {
+    expect(splitForPhone("\n\nWords")).toEqual({ held: "", shown: "\n\nWords" });
   });
 });

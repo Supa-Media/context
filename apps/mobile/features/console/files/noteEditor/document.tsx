@@ -7,6 +7,7 @@ import { SourceSheetView } from "../data/SourceSheetView";
 import { PageView } from "../pageView/PageView";
 import { ActivityPage } from "../../activity/ActivityPage";
 import { ACTIVITY_PATH } from "../../activity/activity";
+import { splitForPhone } from "../frontmatter";
 import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
@@ -74,7 +75,6 @@ export function noteDocument(view: NoteView) {
     encryption,
     presence,
     bodyOnly,
-    body,
     editable,
     settling,
     collaborativeChange,
@@ -190,6 +190,7 @@ export function noteDocument(view: NoteView) {
     !activityList &&
     chipsFit(state.path) &&
     !(onlyStarterMark(frontmatter) && lastChange === null);
+  const phone = splitForPhone(state.draft);
   // The Ask Tex starter's one button, under its first paragraph (`StarterAskPlacement`).
   const askStarter = isAskStarter(presence?.collaboration?.text ?? state.draft, state.path ?? null);
   // Where the note's own first character is — see the Properties call below.
@@ -473,9 +474,9 @@ export function noteDocument(view: NoteView) {
           /*
             The body alone on a phone, and the whole file everywhere else.
 
-            **The file is not changed by this.** `frontmatter` is the exact
-            prefix `splitNote` removed, so re-attaching it on every edit
-            reassembles the original bytes — `frontmatter + body === draft`
+            **The file is not changed by this.** `phone.held` is the exact
+            prefix `splitForPhone` removed, so re-attaching it on every edit
+            reassembles the original bytes — `held + shown === draft`
             holds for every input by construction, which is the property
             `frontmatter.ts` is built around and `frontmatter.test.ts` asserts
             over a table. A save writes `state.draft` untouched, exactly as it
@@ -499,7 +500,7 @@ export function noteDocument(view: NoteView) {
             the same live-preview rule every other mark follows: out of the
             way while you read, there the moment you go to it.
           */
-          value={bodyOnly ? body : state.draft}
+          value={bodyOnly ? phone.shown : state.draft}
           editable={editable}
           presence={presence}
           /*
@@ -511,7 +512,7 @@ export function noteDocument(view: NoteView) {
             still in front of what arrives.
           */
           onChange={(next) => {
-            const text = bodyOnly ? frontmatter + next : next;
+            const text = bodyOnly ? phone.held + next : next;
             localTitleEdit(text);
             collaborativeChange(text);
           }}
@@ -519,7 +520,7 @@ export function noteDocument(view: NoteView) {
             collaborativeVersionedChange === undefined
               ? undefined
               : (next, base) => {
-                  const text = bodyOnly ? frontmatter + next : next;
+                  const text = bodyOnly ? phone.held + next : next;
                   localTitleEdit(text);
                   collaborativeVersionedChange(text, base);
                 }

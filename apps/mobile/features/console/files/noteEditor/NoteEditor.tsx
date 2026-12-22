@@ -477,18 +477,18 @@ export function NoteEditor({
     return () => setAccessoryOpen(false);
   }, [toolbarAway, setAccessoryOpen]);
   /*
-    Split for display, never for storage. `frontmatter` is put back in front of
-    every edit before it reaches `onChange`, so what is saved is the file that
+    Split for display, never for storage: the whole file is put back together
+    for every edit before it reaches `onChange`, so what is saved is the file that
     was opened — see the `LiveEditor` call below.
   */
-  const { frontmatter, body } = splitNote(state.draft);
+  const { frontmatter } = splitNote(state.draft);
   /*
     Whether to draw the inline title at all.
 
     When the note is named by its own opening `# H1`, that heading is already on
     screen inside the document, and drawing the title too shows the same string
     twice on the first screen. Suppressing the title rather than stripping the
-    heading is deliberate: on a phone `body` below is the editor's *buffer*, so
+    heading is deliberate: on a phone the body is the editor's *buffer*, so
     removing a line from it would delete that heading from the file on save.
   */
   const titled = noteHeadingSource(state.draft, state.path) !== "heading";
@@ -512,7 +512,7 @@ export function NoteEditor({
     styles, editable, settling: writable && !durableReady, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
     setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, setAddAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
-    scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
+    scroller, offset, frontmatter, titled, durability, canDiscard, explains, manualSave,
   };
 
   /**

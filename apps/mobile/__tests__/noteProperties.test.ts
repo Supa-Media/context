@@ -66,7 +66,7 @@ jest.mock("../features/console/files/LiveEditor", () => ({
 
 const { NoteEditor } =
   require("../features/console/files/NoteEditor") as typeof import("../features/console/files/NoteEditor");
-const { noteHeading, splitNote } =
+const { noteHeading, splitForPhone } =
   require("../features/console/files/frontmatter") as typeof import("../features/console/files/frontmatter");
 const { emptyEditor } =
   require("../features/console/files/editor") as typeof import("../features/console/files/editor");
@@ -211,7 +211,7 @@ describe("the file is never altered by being displayed", () => {
   /**
    * The same property over the awkward shapes, through the component.
    *
-   * `frontmatter.test.ts` proves `splitNote` round-trips these; this proves the
+   * `frontmatter.test.ts` proves `splitForPhone` round-trips these; this proves the
    * *wiring* does, which is a different claim — a CRLF file reassembled by a
    * component that trimmed one side would fail here and pass there.
    */
@@ -246,7 +246,7 @@ describe("what is shown instead", () => {
   test("the YAML is off the first screen, and the note is on it", () => {
     const app = mountEditor(390);
 
-    expect(app.editor().value).toBe(splitNote(FILE).body);
+    expect(app.editor().value).toBe(splitForPhone(FILE).shown);
     expect(app.editor().value).not.toContain("captured:");
     expect(app.editor().value).toContain("The first paragraph of the note itself.");
   });

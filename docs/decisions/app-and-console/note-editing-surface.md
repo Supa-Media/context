@@ -586,6 +586,8 @@ used to draw moved the title 100 to 133 points when the app arrived.
 - **The app keeps its side still too.** The chips row holds its height while
   the shared document is on its way (`PropertyChips`, `settling`), and somebody
   who has scrolled is kept at their line (`noteReaderHandoff`, `handOver`).
+  A phone's editor opens without the blank lines under the frontmatter, which
+  it used to show and then take back (`splitForPhone`).
 
 - **A copy that gives up keeps its bars until the app's are there**, for ten
   seconds at the most, unless the app has gone to another page. Somebody whose

@@ -71,7 +71,6 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   scroller: { current: ScrollView | null };
   offset: { current: number };
   frontmatter: string;
-  body: string;
   titled: boolean;
   durability: string;
   canDiscard: boolean;
