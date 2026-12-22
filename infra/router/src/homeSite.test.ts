@@ -8,7 +8,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
-import { HOME_STRUCTURED_DATA, HOME_STRUCTURED_DATA_SCRIPT, renderPreviewHtml, previewFor } from "./preview/meta";
+import { previewFor, renderPreviewHtml } from "./preview";
+import { HOME_STRUCTURED_DATA, HOME_STRUCTURED_DATA_SCRIPT } from "./preview/meta";
 import {
   HOME_SITE_ELEMENT_ID,
   fetchHomeSnapshot,

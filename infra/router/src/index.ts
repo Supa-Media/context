@@ -34,10 +34,7 @@ import { originFor, readOrigin, VAR_NAME } from "./upstream";
 // a crawler is guaranteed to fetch should not depend on an upstream that might
 // be mid-deploy. See og-card.source.html for how the image is produced.
 import ogCard from "./og-card.png";
-// The Slack connect link's card: the Slack mark and Tex, reviewed with the
-// owner with the connect flow's artboards (docs/decisions/connectors.md).
-import connectSlackCard from "./og-connect-slack.png";
-import connectGmailCard from "./og-connect-gmail.png"; // what a Connect Gmail link unfurls with (og-connect-gmail.source.html)
+import { LINK_CARD_IMAGES } from "./linkCardImages";
 import googleConnectGuide from "./og-google-connect.png"; // Tex texts it with a Google link (og-google-connect.source.html)
 import { ingestResponse } from "./analyticsIngest";
 import { pageViewerResponse } from "./pageViewer";
@@ -247,10 +244,8 @@ async function respond(
         // would need a purge to correct a bad card.
         return staticAsset(ogCard, "image/png");
 
-      case "connect-gmail-card":
-        return staticAsset(connectGmailCard, "image/png");
-      case "connect-slack-card":
-        return staticAsset(connectSlackCard, "image/png");
+      case "link-card":
+        return staticAsset(LINK_CARD_IMAGES[decision.name], "image/png");
       case "google-connect-guide": return staticAsset(googleConnectGuide, "image/png");
 
       case "icon":

@@ -11,6 +11,26 @@ A "nicer" preview showing an owner or a note count would hand anyone in a Slack
 channel an existence oracle for usernames, undoing what the control plane's
 byte-identical errors exist for.
 
+### Each kind of link has its own card, picked by its address alone
+
+Every link but Slack's and Gmail's used to show one product picture. Dev asked
+for a card per kind of link, and for more previews with no picture (2026-12-22).
+
+- A link that asks for something shows a drawing: connecting an app, a workspace
+  invite, a vault link, a Tex page, a group's page, approving a computer. The
+  drawings carry no words, because Messages prints the title under them.
+- A link that only opens something shows its title and no picture: the console,
+  its settings, signing in, a titled note with no card, and every address that
+  names nothing. Only the homepage shows the product picture.
+
+The rule above still holds. The card comes from the address's **shape**
+(`infra/router/src/preview/linkCards.ts`): the token, handle or group words are
+matched and never used, so a live invite, a spent one and a guess are byte for
+byte the same. The only part of a query read is a console link's `settings`,
+which picks between constants. An app without a logo here says "Connect an app
+to Tex", so a made-up app name reads the same as a real one. A dead share link
+is still the generic card exactly. `linkCards.test.ts` holds all of it.
+
 ### A share link's preview may carry a title; nothing else's may
 
 `Link previews reveal nothing about a context`, above, is unchanged for every

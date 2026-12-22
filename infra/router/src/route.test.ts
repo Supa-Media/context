@@ -239,7 +239,7 @@ describe("route: crawlers get a preview, people get the app", () => {
     expect(meta.title).toMatch(/Tex/);
     expect(meta.imageUrl).toBe("https://context.lc/og/connect-gmail.png");
     expect(at("https://context.lc/add-gmail", SLACKBOT_UA)).toEqual(one);
-    expect(at("https://context.lc/og/connect-gmail.png", SLACKBOT_UA)).toEqual({ kind: "connect-gmail-card" });
+    expect(at("https://context.lc/og/connect-gmail.png", SLACKBOT_UA)).toEqual({ kind: "link-card", name: "connect-gmail" });
     expect(at(`https://context.lc/signin/${"b".repeat(43)}`, SLACKBOT_UA)).toEqual(one);
     expect(previewFor("/signin")).toBe(GENERIC_PREVIEW);
     expect(previewFor("/signin/short")).toBe(GENERIC_PREVIEW);
