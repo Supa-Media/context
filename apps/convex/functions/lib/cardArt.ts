@@ -44,6 +44,33 @@ export function notePose(title: string): TexPose {
   return poseOf(title, "") ?? ANY_NOTE[parseInt(hashTitle(title), 16) % ANY_NOTE.length]!;
 }
 
+/**
+ * The picture a share's link shows, by name. The edge keeps every one of them
+ * (`infra/router/src/preview/shareCards.ts`), so a link's card needs no render
+ * and no bucket, and a new design reaches every link already shared.
+ */
+export function shareCardName(
+  share: { mode?: string; entryKind?: string; previewChildren?: readonly string[] },
+  title: string,
+): string {
+  const kind = cardKindOf(share);
+  return kind === "note" ? `note-${notePose(title)}` : kind;
+}
+
+/**
+ * What kind of thing a link opens, from the row and only from the row.
+ *
+ * `collect` first, because a collect link is always over a note and would
+ * otherwise read as one. A link for anyone says it is over a folder; a team
+ * link's row does not (`mintTeamShare`), and is known by the names listed from
+ * inside it. A team folder with nothing its team can see therefore looks like a
+ * note, which never says there is nothing in it for them.
+ */
+export function cardKindOf(share: { mode?: string; entryKind?: string; previewChildren?: readonly string[] }): CardKind {
+  if (share.mode === "collect") return "form";
+  return share.entryKind === "folder" || (share.previewChildren ?? []).length > 0 ? "folder" : "note";
+}
+
 /** Tex's box on the card. */
 const TEX = { width: 500, height: 487.5 };
 
@@ -75,8 +102,14 @@ function folder(): string {
   return `<svg ${place} viewBox="${x} ${y} ${width} ${height}">${FOLDER_SKETCH}</svg>`;
 }
 
-/** The card. `title` only chooses what Tex does; it is never drawn. */
-export function cardSvg({ kind, title }: { kind: CardKind; title: string }): string {
+/** The picture named `card` (`shareCardName`). */
+export function shareCardSvg(card: string): string {
+  if (card === "folder" || card === "form") return cardSvg(card);
+  return cardSvg("note", card.slice("note-".length) as TexPose);
+}
+
+/** The card. No title reaches it: a note's only chose what Tex does. */
+export function cardSvg(kind: CardKind, pose: TexPose = "reading"): string {
   const board = BOARD_OF[kind];
   const drawing =
     kind === "folder"
@@ -84,6 +117,6 @@ export function cardSvg({ kind, title }: { kind: CardKind; title: string }): str
       : kind === "form"
         ? tex(board, "checklist", CARD_WIDTH / 2)
         : // A little right of the middle, for the notebook's margin.
-          tex(board, notePose(title), CARD_WIDTH / 2 + 25);
+          tex(board, pose, CARD_WIDTH / 2 + 25);
   return backdropSvg(board).replace(/<\/svg>$/, `${drawing}</svg>`);
 }

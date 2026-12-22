@@ -16,6 +16,7 @@ import { isProductMandatedPath } from "../scaffold";
 import { isPlumbing } from "../privacy";
 import { boundPreviewChildren } from "../shareTitle";
 import { isLive } from "./standing";
+import { shareCardName } from "../cardArt";
 import { coverVersion, pageCoverLeaf } from "./pageCover";
 import type { Doc } from "../../../_generated/dataModel";
 
@@ -39,6 +40,8 @@ export const previewForNoteReturns = v.object({
    * about the note.
    */
   cover: v.optional(v.string()),
+  /** The picture the link shows, by name (`shareCardName`); absent for every absence. */
+  card: v.optional(v.string()),
 });
 
 /**
@@ -183,6 +186,7 @@ export async function previewForNoteHandler(
     // anonymous reader. The title is bounded twice for the same reason, and
     // the router bounds both a third time.
     children: boundPreviewChildren(share.previewChildren ?? []),
+    card: shareCardName(share, share.previewTitle),
     ...(await coverOf(ctx, share)),
   };
 }
@@ -218,6 +222,8 @@ export const previewTitleForTokenReturns = v.object({
   openToAnyone: v.boolean(),
   /** A linked page's cover version, as `previewForNote` has it; absent for every absence. */
   cover: v.optional(v.string()),
+  /** The picture the link shows, by name (`shareCardName`); absent for every absence. */
+  card: v.optional(v.string()),
 });
 
 /**
@@ -292,6 +298,7 @@ export async function previewTitleForTokenHandler(
   return {
     title: share.previewTitle,
     openToAnyone: share.recipientKind === "anyone",
+    card: shareCardName(share, share.previewTitle),
     ...(await coverOf(ctx, share)),
   };
 }

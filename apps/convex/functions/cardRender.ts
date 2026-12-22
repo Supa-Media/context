@@ -53,7 +53,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { cardSvg, CARD_WIDTH } from "./lib/cardArt";
+import { cardSvg, CARD_WIDTH, notePose } from "./lib/cardArt";
 import { cardFont } from "./lib/cardFont/instrumentSans";
 import { siteSerifFont } from "./lib/cardFont/instrumentSerif";
 import { siteCardElement, SITE_CARD_HEIGHT, SITE_CARD_WIDTH } from "./lib/siteCardArt";
@@ -87,7 +87,7 @@ export const renderCard = internalAction({
       );
     }
     await ensureWasm(ctx, initWasm, storageId);
-    const png = new Resvg(cardSvg(args), { fitTo: { mode: "width", value: CARD_WIDTH } }).render().asPng();
+    const png = new Resvg(cardSvg(args.kind, notePose(args.title)), { fitTo: { mode: "width", value: CARD_WIDTH } }).render().asPng();
     return png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer;
   },
 });

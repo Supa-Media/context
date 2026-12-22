@@ -36,7 +36,7 @@ import { cardImageLeaf, hashTitle } from "./lib/cardKey";
 import { pageCoverLeaf } from "./lib/shares/pageCover";
 import { findName } from "./lib/nameClaims";
 import { shortLinkSlugFrom } from "./lib/shareSlug";
-import { drawnKind } from "./lib/cardArt";
+import { cardKindOf, drawnKind } from "./lib/cardArt";
 import {
   boundPreviewChildren,
   normalizePreviewTitle,
@@ -314,21 +314,6 @@ export const cardBytesForToken = internalAction({
     }
   },
 });
-
-/**
- * What kind of thing a link opens, from the row and only from the row.
- *
- * `collect` first, because a collect link is always over a note and would
- * otherwise read as one.
- *
- * `entryKind` is optional on the table (rows predate it), and an absent one is
- * a note: that is the same default `collectTarget` applies, rather than a
- * second answer about what an old row means.
- */
-function cardKindOf(share: Doc<"noteShares">): "note" | "folder" | "form" {
-  if (share.mode === "collect") return "form";
-  return share.entryKind === "folder" ? "folder" : "note";
-}
 
 /** Where a live share's card lives, or `null`. Never says which reason. */
 export const cardLocation = internalQuery({
