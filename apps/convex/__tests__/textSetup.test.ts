@@ -95,7 +95,7 @@ describe("the door", () => {
     const t = setupTest();
     await admit(t);
     const post = async (body: Record<string, unknown>) => (await agentPost(t, "/agent-texts/setup", { phone: PHONE, ...body })).status;
-    // Dropped on 2026-12-22 (Seyi): handle first (no flow, `candidate`) and name first (`flow: "name"`, `yes`, `introduced`).
+    // Dropped (Seyi, 2026-12-22): handle first (no flow, `candidate`) and name first (`flow: "name"`, `yes`, `introduced`).
     expect(await post({})).toBe(400);
     expect(await post({ candidate: "ada" })).toBe(400);
     expect(await post({ flow: "name", said: { name: "Ada" } })).toBe(400);
