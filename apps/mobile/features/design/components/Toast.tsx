@@ -10,11 +10,8 @@ import { UndoLine } from "./UndoLine";
  *
  * ## What this is not
  *
- * This comment used to open by saying "the console moves files optimistically —
- * the row jumps to its new folder before the bucket has confirmed anything".
- * It does not, and never did: `useFileBrowser`'s own header says the opposite
- * in as many words, because a rename that failed but already moved on screen is
- * a console telling somebody their bucket contains something it does not.
+ * Not how a move is confirmed: the row has already gone from the tree on the
+ * press, and comes back if the bucket refuses (`useOnlineMoves`).
  *
  * The toast itself is a line of text, not a card: no surface, border, shadow or
  * radius. Its action is an underlined word, the way the rest of the console

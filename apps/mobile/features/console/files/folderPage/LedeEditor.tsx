@@ -5,10 +5,12 @@
  * It used to be only drawn, so the one sentence saying what a project is for
  * could be changed only by opening the front note and finding it there
  * (reported from a project page: "where does this text come from, and why
- * isn't it editable"). Now pressing it turns it into a field in the same type
- * and place; Enter or leaving the field saves, Shift+Enter is not a new
- * paragraph (a lede is one), and Escape backs out. The field is filled from
- * the paragraph as written, marks and all, so a link inside it survives an
+ * isn't it editable"). Now pressing it turns it into the app's own field
+ * (`TextField`, the box every form uses; Dev, 2026-12-22, of the grey one drawn
+ * by hand here: "do we not have components for text boxes?"). Enter or leaving
+ * the field saves, Shift+Enter is not a new paragraph (a lede is one), and
+ * Escape backs out. The field is filled from the paragraph as written, marks
+ * and all, so a link inside it survives an
  * edit to the sentence around it. The save goes through the same road a
  * property does (`setLede`), which merges into anybody typing in the note.
  *
@@ -18,12 +20,12 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
+import { Platform, Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
+import { TextField } from "../../../design/components/Input";
 import { Text, useTextStyles } from "../../../design/components/Text";
-import { radii } from "../../../design/tokens";
+import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
-import { useFieldFont } from "../../../design/fieldFont";
 import { noteLede } from "./lede";
 
 export interface LedeEditing {
@@ -51,8 +53,6 @@ export function Lede({
 }) {
   const styles = useThemedStyles(makeStyles);
   const textStyles = useTextStyles();
-  // Mobile Safari zooms into a field under 16px; the lede's 15 is raised on a phone.
-  const fieldFont = useFieldFont(textStyles.body.fontSize);
   const [draft, setDraft] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -118,9 +118,14 @@ export function Lede({
 
   if (draft !== null) {
     return (
-      <TextInput
+      <TextField
+        label="Description"
+        // The title above already names it; a screen reader still hears the label.
+        labelHidden
         autoFocus
         multiline
+        // A browser gives a textarea two lines unless told; a phone's own field starts at one and grows.
+        {...(Platform.OS === "web" ? { numberOfLines: 1 } : {})}
         value={draft}
         onChangeText={setDraft}
         onBlur={commit}
@@ -128,9 +133,13 @@ export function Lede({
         submitBehavior="blurAndSubmit"
         onSubmitEditing={commit}
         onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
-        placeholder="What is this project for?"
-        accessibilityLabel="Description"
-        style={[textStyles.body, styles.words, styles.field, fieldFont, height === null ? null : { height }]}
+        placeholder={prompt}
+        containerStyle={styles.field}
+        style={[
+          { fontSize: textStyles.body.fontSize, lineHeight: textStyles.body.lineHeight },
+          // A browser's textarea does not grow by itself, and its measured height leaves out the box's two edges.
+          Platform.OS === "web" && height !== null ? { height: height + 2 } : null,
+        ]}
         testID="folder-lede-input"
       />
     );
@@ -170,17 +179,9 @@ function Words({ text }: { text: string }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     words: { color: colors.text2 },
-    // The hover tint and the field share one inset, so pressing moves no word.
     box: { marginHorizontal: -6, paddingHorizontal: 6, borderRadius: radii.sm },
     boxHover: { backgroundColor: colors.chipFill },
     empty: { color: colors.chromeMuted },
-    field: {
-      marginHorizontal: -6,
-      paddingHorizontal: 6,
-      paddingVertical: 0,
-      borderRadius: radii.sm,
-      backgroundColor: colors.chipFill,
-      outlineStyle: "none" as never,
-    },
+    field: { marginTop: space.x1 },
     problem: { color: colors.crit, marginTop: 2 },
   });

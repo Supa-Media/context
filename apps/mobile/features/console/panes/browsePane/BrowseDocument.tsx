@@ -473,7 +473,7 @@ export function BrowseDocument({
             shared={current?.kind === "shared"}
           />
         ) : !compact ? (
-          <Empty contextLabel={contextLabel} />
+          <Empty />
         ) : landing === null && !onNotes ? null : (
           // Notes draws at once on opening, its header and grey rows standing in
           // for what is still on its way (Dev2, 2026-10-18: "when I open the app,

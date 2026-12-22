@@ -409,14 +409,13 @@ describe("an owner reading a note can share it", () => {
  *
  * The old shape relabelled its own button "Copied" and stayed open, which puts
  * the confirmation inside a modal the person has just finished with and then
- * throws it away when they close it. A copy is *invisible* — nothing on screen
- * changes, and the clipboard cannot be inspected — so it has to be confirmed
- * somewhere that outlives the moment.
+ * throws it away when they close it. Closing is what says the copy landed; a
+ * line saying so as well stayed above the note (Sayo, 2026-12-15).
  */
 describe("copying a link finishes the job", () => {
   test("a copy that landed closes the dialog", async () => {
     const pane = paneRoot();
-    pane.render(dataWith({ copyShareLink: async () => ({ ok: true, message: "Link copied." }) }));
+    pane.render(dataWith({ copyShareLink: async () => ({ ok: true, message: null }) }));
     press("browse-share");
     expect(shareDialogFor("plan.md")).not.toBeNull();
 
@@ -490,7 +489,7 @@ describe("copying a link finishes the job", () => {
       dataWith({
         copyShareLink: async (target: unknown) => {
           asked.push(target);
-          return { ok: true, message: "Link copied." };
+          return { ok: true, message: null };
         },
       } as never),
     );
@@ -536,7 +535,7 @@ describe("the unlisted link has a control of its own", () => {
         shares: [openShare],
         copyShareLink: async (target: unknown) => {
           asked.push(target);
-          return { ok: true, message: "Link copied." };
+          return { ok: true, message: null };
         },
       } as never),
     );
@@ -854,7 +853,10 @@ describe("a URL that names a note does not say 'choose a note' first", () => {
     const container = mount(
       createElement(BrowsePane, { data: dataWith({ selectedPath: null }) }),
     );
-    expect(container.textContent ?? "").toContain("Choose a note");
+    // The mark and the headline, and nothing under them (Sayo, 2026-12-14: the line naming the workspace is gone).
+    const empty = container.querySelector('[data-testid="browse-empty"]');
+    expect(empty?.textContent).toMatch(/^#?Choose a note$/);
+    expect(container.textContent ?? "").not.toMatch(/choose a note to read|right-click/i);
   });
 
   test("nor once the browser has taken it and is reading the body", () => {

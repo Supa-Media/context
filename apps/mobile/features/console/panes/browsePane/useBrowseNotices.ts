@@ -259,13 +259,11 @@ export function useBrowseNotices({
     MOVES INTO ANOTHER CONTEXT, WHICH FINISH AFTER THE PRESS THAT STARTED THEM.
 
     Every other operation reports itself by the tree changing while somebody
-    watches. This one can still be running minutes later, in a scheduled action
-    on a server, with nothing on this device involved — so it gets a line here,
-    in the band that already holds "something is happening and it is yours to
-    know about".
+    watches. This one can still stop minutes later, in a scheduled action on a
+    server, with nothing on this device involved, so a move that failed or left
+    something behind gets a line here. One under way, or done, says nothing.
 
-    Dismissal is per move and only for a finished one (see
-    `contextMoveNotices`), and it is written down: a finished row stays
+    Dismissal is per move, and it is written down: a finished row stays
     listable for a day, so a set that lived only here meant the same line on
     every launch until it aged out — a Dismiss button that worked until you
     closed the app. The durable half is `dismissContextMove`; this set is what

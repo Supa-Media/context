@@ -57,6 +57,12 @@ names another. A bot's helper reads (`chart`, `read`, `simulate`, `owed`) as
 the bot that started it, so a bot that works through helpers can see its own
 seat; it never publishes, opens, votes or claims (Dev, 2026-12-20).
 
+**In the app.** Agent Mail's Owed tab lists each open review obligation by its `rv-` id and topic (a review is no
+note, so `owedList.js` lists it by position rather than by a note's clearance). Opening one shows it in the reading
+pane (`mailPage/ReviewPane.tsx`): who it waits on now, the current revision, separate holds and who signed, and
+Approve revision N, Request changes and Decline, cast with `vote` as the reader's own position on the revision read,
+with a retry key. A refused vote is explained from the review read again (a new revision, already decided, moved).
+
 **Quorum at publish.** A policy is refused when fewer distinct bots fill its
 eligible positions than its bot approvals, counted by bot as votes are, so one
 bot in two eligible seats fills one (`authorityChart.js` `quorumReachable`).

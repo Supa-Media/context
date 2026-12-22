@@ -9,13 +9,14 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { useUsageData } from "../../useUsageData";
 import { esc, kpi, panel, pill, spark } from "../kit";
-import { S, WIN } from "../state";
+import { S, setF, WIN } from "../state";
 import type { ConsolePage } from "../types";
 import { useTexStats } from "./Home.web";
 import { statsWindows, type ConsoleWindow, type Delta } from "./homeData";
 import { useSharedReport } from "./sharedReads.web";
 import {
   analyticsNote,
+  analyticsReady,
   captureRows,
   clientRows,
   eventRows,
@@ -24,6 +25,7 @@ import {
   type AnalyticsLike,
   type UsageTile,
 } from "./usageData";
+import { visitSections } from "./visits";
 
 type UsageReport = FunctionReturnType<typeof api.functions.admin.usageReport>;
 type CensusReport = FunctionReturnType<typeof api.functions.admin.censusReport>;
@@ -139,6 +141,7 @@ export function renderUsage(d: UsageData | undefined): string {
       ? `<div class="banner warn"><span class="tx">${esc(note)}</span></div>`
       : "") +
     `<div class="kpis">${tiles.map((t) => kpi(esc(t.label), esc(t.value), tileDetail(t))).join("")}</div>` +
+    visitSections(analyticsReady(analytics) ? analytics.audience : null, analytics === undefined ? LOADING : note && `<div class="empty">${esc(note)}</div>`) +
     panel("u-ev", "Events", "", eventsBody) +
     panel("u-j", "Journeys", "visitors, not accounts", journeysBody) +
     `<div class="grid2">` +
@@ -155,8 +158,9 @@ export function renderUsage(d: UsageData | undefined): string {
 
 export const usagePage: ConsolePage<UsageData> = {
   key: "usage",
-  filters: {},
+  filters: { site: "both" },
   windowed: true,
   useData,
   render: renderUsage,
+  acts: { site: (el) => setF("site", el.dataset.v ?? "both") },
 };

@@ -47,6 +47,8 @@ import { useCommentsAsk } from "../files/comments/useCommentsAsk";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import type { CommentsAsk } from "../files/comments/commentsRoute";
 import { OwedList } from "./OwedList";
+import { ReviewPane } from "./ReviewPane";
+import { isReviewRow } from "./reviewPane";
 import { owedCount, type OwedItem } from "./owedInbox";
 import { useOwed, useOwedAsk, type OwedAsk } from "./useOwed";
 import { usePositionNames } from "./usePositionNames";
@@ -89,6 +91,9 @@ export function MailPage({
   // Seats by title and holder, never `pos-20` (`positionNames.ts`), from the same door's chart.
   usePositionNames(fixture === undefined ? appOwed : (fixture.owed ?? null));
   const [owedPicked, setOwedPicked] = useState<string | null>(null);
+  // A position review picked on the Owed tab (SUPA-236): no note backs it, so it opens in the reading pane.
+  const [review, setReview] = useState<OwedItem | null>(null);
+  const owedAsk = fixture === undefined ? appOwed : (fixture.owed ?? null);
   const [view, setView] = useState<MailView>("all");
   // The bot or area picked on the face row (`facets.ts`), on Bots and Areas only.
   const [facet, setFacet] = useState<string | null>(null);
@@ -175,6 +180,7 @@ export function MailPage({
     for (const path of open.paths ?? [open.path]) markSeen(path, at);
   }, [open, markSeen]);
   const pick = (key: string | null, at: MailFocus | null = null) => {
+    setReview(null);
     setFocus(at);
     setSelected(key);
   };
@@ -230,7 +236,25 @@ export function MailPage({
         {...leave}
       />
     ) : null;
-  const thread =
+  const reviewPane =
+    review !== null && tab === "owed" ? (
+      <ReviewPane
+        key={review.id}
+        item={review}
+        ask={owedAsk}
+        mine={owedInbox.state.status === "ready" ? owedInbox.state.owed.positions : []}
+        wide={!compact}
+        onDecided={owedInbox.refresh}
+        onOpenNote={(path, at) => {
+          setReview(null);
+          if (conversations.some((each) => (each.paths ?? [each.path]).includes(path))) return pick(path);
+          if (at !== null) wantThreadIn(path, at);
+          onOpen(path);
+        }}
+        {...(compact ? { onBack: () => setReview(null) } : { onClose })}
+      />
+    ) : null;
+  const thread = reviewPane ?? (
     open === undefined ? (commentPane ?? combinedThread) : (
       <MailThread
         key={open.path}
@@ -246,7 +270,8 @@ export function MailPage({
         onSender={(from) => showQuery(mailboxQuery("from", from))}
         {...leave}
       />
-    );
+    )
+  );
   if (compact && thread !== null) return <View style={styles.page}>{thread}</View>;
 
   // Comments the words are in, above the mail lines a search found: comments are not in mail search.
@@ -277,9 +302,13 @@ export function MailPage({
   // comments yet" while mail was failing to load).
   const mailInTab = tab === "all" || tab === "mail";
   const empty = tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
-  // A mail ask opens its conversation here; a comment or a review opens its note at the thread.
+  // A mail ask opens its conversation here, a position review its own pane, and a comment its note at the thread.
   const openOwed = (item: OwedItem) => {
     setOwedPicked(item.id);
+    if (isReviewRow(item)) {
+      pick(null);
+      return setReview(item);
+    }
     if (item.source === "mail" && conversations.some((each) => (each.paths ?? [each.path]).includes(item.path))) return pick(item.path);
     wantThreadIn(item.path, item.thread);
     onOpen(item.path);

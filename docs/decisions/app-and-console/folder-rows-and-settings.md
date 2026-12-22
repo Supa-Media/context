@@ -228,6 +228,8 @@ the person switches to another, because two contexts can both have `work/` and a
 stale selection is not an invalid press that fails, it is a valid press that
 lands somewhere nobody chose.
 
+_Superseded in part on 2026-12-22 by [Archive, delete and move happen on the press](./files-leave-on-the-press.md): a move under way, or done, says nothing; only one that failed or left something behind does._
+
 **It is the one file operation that reports itself in a sentence.** Everything
 else in this console finishes inside the press and reports itself by the tree
 changing while somebody watches. A cross-context move can still be running

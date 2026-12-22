@@ -22,6 +22,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Anything needed before this table can be read cannot live in it
 - Usage is counted, never logged
 - [Product analytics records outcomes and named interactions](./observability/product-analytics.md) (2026-10-21)
+- [Visits are sorted into people, signed in, unclear and known bots](./observability/product-analytics.md#visits-are-sorted-into-people-signed-in-unclear-and-known-bots-2026-12-22) (2026-12-22)
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
@@ -563,6 +564,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Every top-level folder gets an icon from its name](./app-and-console/custom-emoji.md#every-top-level-folder-gets-an-icon-from-its-name-dev2-2026-12-16) (2026-12-16)
 - [One folder per built-in role is locked, and a name may not twin its sibling](./app-and-console/folder-name-twins.md) (2026-10-14)
 - [The note page is one column, one line of details and one bar](./app-and-console/quiet-note-page.md) (2026-12-22)
+- [Archive, delete and move happen on the press, and say only what went wrong](./app-and-console/files-leave-on-the-press.md) (2026-12-22)
 - [A note's common properties are chips under its name, a new note's included](./app-and-console/property-chips.md) (2026-10-14)
 - [Only a note in the Projects folder is offered the task chips](./app-and-console/property-chips.md) (2026-10-18)
 - [A scene's sounds are chosen in the note, and an uploaded one is stored like a pasted image](./app-and-console/scene-sounds.md)

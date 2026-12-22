@@ -656,6 +656,7 @@ test/positionMessaging.test.mjs
 test/positionGroupMail.test.mjs
 test/positionReviewTimeouts.test.mjs
 test/positionReviews.test.mjs
+test/reviewActionNote.test.mjs
 test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
 test/positionMemoryLive.test.mjs
