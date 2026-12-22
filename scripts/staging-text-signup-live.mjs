@@ -15,8 +15,8 @@
  * 2. Admits the number past the preview's invite-only waitlist (`admitOnPreview`), then texts Tex through that
  *    preview's texts simulator, says hello,
  *    gives its name when asked, then takes the handle Tex suggests ("yes"), or, if that
- *    did not set it up, texts a one-word handle of its own. This is the fixed
- *    name-first exchange (`functions/textSetup.ts`), the same one a real new
+ *    did not set it up, texts a one-word handle of its own. This is the
+ *    setup (`functions/textSetup.ts`) a real new
  *    number gets; nothing is made any other way.
  * 3. Reads the preview's tables with the preview deploy key (`convex data`): the number's
  *    `phoneLinks` row names the new account, and that account's
@@ -154,7 +154,7 @@ export function simulatorChat(env, origin, phone, target = {}) {
   return { send, thread, answered, table, setUp };
 }
 
-/** The fixed name-first exchange: introduce, take the suggested handle, else give one. The account's link row. */
+/** A new person's setup by text: introduce, take the suggested handle, else give one. The account's link row. */
 export async function setUpByText(chat, who, log) {
   const start = Date.now();
   const hello = `Hi Tex, I'm ${who.name}`;
@@ -181,7 +181,7 @@ export async function setUpByText(chat, who, log) {
 
 export async function run(env = process.env, { log = console.log } = {}) {
   // Staging Tex runs on production Context and `/agent-texts/setup` is closed to it (Dev, 2026-12-07), so a never-seen
-  // number is set up on a pull request's preview: its own Convex, its own texts simulator, name-first setup by default.
+  // number is set up on a pull request's preview: its own Convex, its own texts simulator.
   // Loaded here: the about-you check imports this module's helpers.
   if (env.APP_ENV !== "preview") throw new StepError("target: staging Tex sets nobody up since 2026-12-07; run on a preview (APP_ENV=preview).");
   const { admitOnPreview, previewChatTarget, targetFor } = await import("./staging-about-you-live.mjs");

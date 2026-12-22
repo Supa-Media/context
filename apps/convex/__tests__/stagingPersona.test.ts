@@ -165,8 +165,8 @@ describe("staging reaches only the staging test account", () => {
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
     vi.stubEnv("TEX_STAGING_PERSONA", `${account} ws_persona`);
-    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188" }, STAGING_SECRET)).toBe(403);
-    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188", flow: "name", said: { name: "Ada" } }, STAGING_SECRET)).toBe(403);
+    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188", flow: "model", peek: true }, STAGING_SECRET)).toBe(403);
+    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188", flow: "model", said: { name: "Ada" } }, STAGING_SECRET)).toBe(403);
     expect(await t.run(async (ctx) => await ctx.db.query("textSetups").collect())).toEqual([]);
   });
 
