@@ -10,7 +10,7 @@ import {
   withoutFixtureSessions,
   type TestConvex,
 } from "./fixtures.helpers";
-import { SIGN_IN_CODE_TTL_MS, SIGN_IN_LINK_TTL_MS } from "../functions/textSignIn";
+import { OPENING_TEXTS_MS, SIGN_IN_CODE_TTL_MS, SIGN_IN_LINK_TTL_MS } from "../functions/textSignIn";
 
 /**
  * THE SIGN-IN LINK TEX TEXTS ONCE A TEXTED SETUP'S NOTES ARE READY
@@ -28,15 +28,19 @@ import { SIGN_IN_CODE_TTL_MS, SIGN_IN_LINK_TTL_MS } from "../functions/textSignI
  *    Billy's conditions, 2026-12-01);
  *  - opening it shows the phone's last four digits only, so a forwarded link
  *    never reveals the number (Pass 19 F-10);
- *  - it opens once, within a day, and the code is good once, for that phone only;
+ *  - it opens as often as it is tapped, within a day (Dev, 2026-12-21), and texts another code only when none is live,
+ *    so two openings at once text one; the code is good once, for that phone only;
  *  - the route sits behind the texting Worker's secret.
  *
  * ## Sabotage record (temporary local edits, reverted; failures measured)
  *
  *   `readyLink` ignoring the binding's status                             1
  *   `readyLink` ignoring the layout row                                   1
- *   `openByHash` not refusing a link opened before                        1
  *   `openByHash` ignoring `expiresAt`                                     1
+ *   `openByHash` refusing a link opened before (as it did until 12-21)    4
+ *   `openByHash` texting on every opening                                 2
+ *   `openByHash` ignoring an opening that is texting right now            1
+ *   `openByHash` never texting again after the first opening              2
  *   `open` minting and returning a ten-digit code again (auto-login)      5
  *   the ready route ignoring `nameFirstSetupOn` for `next`                1
  *   `open` returning the whole phone again                                2
@@ -279,15 +283,74 @@ describe("opening the link", () => {
     expect(await sessionUsers(t)).toEqual([]);
   });
 
-  test("opens once: a second opening is spent and texts nothing, and the code signs in once", async () => {
+  const OPEN = { status: "open", ending: "0100", next: "/console/@ada?settings=integrations", sent: "sent" };
+
+  test("two openings at once both ask for the code, one code is texted, and it signs in", async () => {
+    const t = setupTest();
+    const { userId, token } = await issued(t);
+    // A browser that loads the page twice (2026-12-21): the second load was sent to the email sign-in.
+    const both = await Promise.all([1, 2].map(() => t.action(api.functions.textSignIn.open, { token })));
+    expect(both).toEqual([OPEN, OPEN]);
+    expect(texted).toHaveLength(1);
+    expect((await linkSignIn(t, token, texted[0]!.code)).tokens).toBeTruthy();
+    expect(await sessionUsers(t)).toEqual([userId]);
+  });
+
+  test("opened again while its code is live texts nothing, and that code still signs in", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const t = setupTest();
     const { token } = await issued(t);
     await t.action(api.functions.textSignIn.open, { token });
-    expect(await t.action(api.functions.textSignIn.open, { token })).toEqual({
-      status: "spent",
-      next: "/console/@ada?settings=integrations",
-    });
+    vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+    expect(await t.action(api.functions.textSignIn.open, { token })).toEqual(OPEN);
     expect(texted).toHaveLength(1);
+    expect((await linkSignIn(t, token, texted[0]!.code)).tokens).toBeTruthy();
+  });
+
+  test("opened again once its code was used, ran out or was guessed at, it texts a fresh one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = setupTest();
+    const { token } = await issued(t);
+    const reopen = async () => {
+      vi.setSystemTime(Date.now() + OPENING_TEXTS_MS);
+      expect(await t.action(api.functions.textSignIn.open, { token })).toEqual(OPEN);
+      return texted.at(-1)!.code;
+    };
+    const used = await reopen();
+    expect((await linkSignIn(t, token, used)).tokens).toBeTruthy();
+    // The link alone still signs nobody in: the used code is dead, and only the next one works.
+    const next = await reopen();
+    expect(texted).toHaveLength(2);
+    if (next !== used) expect((await linkSignIn(t, token, used)).tokens).toBeNull();
+    // Ten minutes on, that code has run out.
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000);
+    const guessed = await reopen();
+    expect(texted).toHaveLength(3);
+    for (let tries = 0; tries < 5; tries += 1) await linkSignIn(t, token, guessed === "000000" ? "000001" : "000000");
+    await reopen();
+    expect(texted).toHaveLength(4);
+  });
+
+  test("opening it over and over never texts past the hourly limit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = setupTest();
+    const { token } = await issued(t);
+    for (let opening = 0; opening < 8; opening += 1) {
+      await t.action(api.functions.textSignIn.open, { token });
+      // Nobody types the code, and each one runs out before the next opening.
+      await t.run(async (ctx) => {
+        for (const row of await ctx.db.query("phoneCodes").collect()) await ctx.db.delete(row._id);
+      });
+      vi.setSystemTime(Date.now() + OPENING_TEXTS_MS);
+    }
+    expect(texted).toHaveLength(5);
+    expect(await t.action(api.functions.textSignIn.open, { token })).toMatchObject({ status: "open", sent: "too_many" });
+  });
+
+  test("the code signs in once", async () => {
+    const t = setupTest();
+    const { token } = await issued(t);
+    await t.action(api.functions.textSignIn.open, { token });
     expect((await signIn(t, PHONE, texted[0]!.code)).tokens).toBeTruthy();
     expect((await signIn(t, PHONE, texted[0]!.code)).tokens).toBeNull();
   });

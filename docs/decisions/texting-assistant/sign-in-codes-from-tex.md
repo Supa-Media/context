@@ -21,6 +21,12 @@ single-use, and attempts are rate-limited.
 - **The link Tex texts opens sign-in.** Opening `/signin/<token>` texts that phone a code and asks for it; it hands
   the page the phone and where to go, nothing that signs in. Before this it minted a ten-digit code the page signed
   in with at once, so a forwarded link signed in whoever opened it first.
+- **The link opens as often as it is tapped, for a day** (Dev, 2026-12-21: "why can't it work for multiple clicks but
+  just remain gated on the code sent"). It opened once until then. A browser that loaded the page twice, a
+  millisecond apart, spent the link on the first load and sent the person to the email sign-in on the second. Opening
+  it once added nothing the code does not already hold: a link signs nobody in. A later opening asks for the code
+  already texted, and texts another only when none is live (used, expired, or out of tries), because a new code ends
+  the one before it. Two openings at once text one code. The same hourly limits hold however often it is opened.
 - **Where `TEX_AGENT_ORIGIN` comes from.** Production and staging read Tex's Worker's workers.dev host from
   Cloudflare at deploy time (`deploy-convex.yml`, `deploy-staging.yml`); a preview uses its own Tex Worker
   (`packages/sandbox/src/convex-env.mjs`), where a code for a simulator number lands in its simulator thread.
@@ -28,6 +34,7 @@ single-use, and attempts are rate-limited.
 ## What reversing it costs
 
 Letting a link sign in again means a forwarded or leaked link is a session for whoever opens it.
-`apps/convex/__tests__/textSignIn.test.ts` fails if opening a link hands back anything that signs in.
+`apps/convex/__tests__/textSignIn.test.ts` fails if opening a link hands back anything that signs in,
+if a second opening is turned away or texts a second code while one is live, or if a link outlives its day.
 `apps/convex/__tests__/texLineCodes.test.ts` fails if a phone that does not text Tex reaches Tex's Worker, if a code
 Tex did not send still signs in, or if any answer but `sent` counts as sent.
