@@ -132,6 +132,7 @@ import { listStyles } from "./livePreview/styles/lists";
 import { listProjectStyles } from "./livePreview/styles/listProjects";
 import { tableStyles } from "./livePreview/styles/tables";
 import { csvEmbedStyles } from "./csvEmbed/styles";
+import { plainTableStyles } from "./livePreview/styles/plainTable";
 import { textStyles } from "./livePreview/styles/text";
 
 /**
@@ -167,9 +168,11 @@ const headingStyles = `
   one would end the string. That is not hypothetical -- writing this comment
   with them is what broke the build a minute before it was rewritten.)
 */
-.cm-lp-h1 { font-size: 2em; letter-spacing: -0.015em; }
-.cm-lp-h2 { font-size: 1.4375em; }
-.cm-lp-h3 { font-size: 1.1875em; }
+.cm-lp-h1 { font-size: 2em; line-height: 1.25; letter-spacing: -0.015em; }
+/* On the line, not the words: only a block can balance its lines. */
+.cm-line:has(> .cm-lp-h1) { text-wrap: balance; }
+.cm-lp-h2 { font-size: 1.4375em; line-height: 1.22; letter-spacing: -0.01em; }
+.cm-lp-h3 { font-size: 1.1875em; line-height: 1.27; }
 .cm-lp-h4, .cm-lp-h5, .cm-lp-h6 { font-size: 1.05em; }`;
 
 /**
@@ -182,4 +185,5 @@ const headingStyles = `
  * harder to edit than one that looks like a document.
  */
 export const livePreviewStyles =
-  headingStyles + textStyles + tableStyles + formStyles + imageStyles + listStyles + listProjectStyles + csvEmbedStyles;
+  headingStyles + textStyles + tableStyles + formStyles + imageStyles + listStyles + listProjectStyles + csvEmbedStyles +
+  plainTableStyles;

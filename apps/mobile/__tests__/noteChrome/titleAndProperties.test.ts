@@ -59,12 +59,13 @@ describe("the note names itself, inside itself", () => {
     expect(scroll!.contains(app.find("note-properties"))).toBe(true);
   });
 
-  test("a pointer layout keeps the breadcrumb and does not draw a title", () => {
-    // The desktop is not Obsidian's desktop and is not in scope: there the
-    // breadcrumb is a region header that also carries folder navigation, and
-    // two names above one note is worse than either.
+  test("a pointer layout draws the title too, under a path of folders only", () => {
+    // The path used to end in the name, so a title under it was a second one.
+    // It is folders only now (Quiet, 2026-12-22), and a note titled in its
+    // front matter would otherwise have no name on the page.
     const app = mountConsole(dataWith(), 1440);
-    expect(app.find("note-inline-title")).toBeNull();
+    expect(app.find("note-inline-title")!.textContent).toBe("The storage binding");
+    expect(app.find("breadcrumb-leaf-name")).toBeNull();
     expect(app.container.querySelector('[aria-label="Open 1-projects"]')).not.toBeNull();
   });
 
@@ -96,11 +97,11 @@ describe("Properties says nothing about visibility", () => {
     app.press(app.find("note-properties"));
 
     const text = app.find("note-properties-open")!.textContent ?? "";
-    expect(text).not.toContain("visibility");
+    expect(text.toLowerCase()).not.toContain("visibility");
     expect(text).not.toContain("inherited");
     expect(text).not.toContain("private");
     // Every other frontmatter field is still there, untouched.
-    expect(text).toContain("subject");
+    expect(text).toContain("Subject");
     expect(text).toContain("The storage binding");
   });
 

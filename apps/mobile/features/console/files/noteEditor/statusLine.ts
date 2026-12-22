@@ -98,9 +98,13 @@ export function noteFoot({
   */
   const canDiscard = editable && (state.status === "error" || state.status === "queued");
   /*
-    Where the sentence is drawn: the phone always, and a pointer width only
-    where the words *are* the message — `error` and `queued` both print
-    `state.message`, which is a paragraph the top bar's chip cannot hold.
+    Where the sentence is drawn: only where the words *are* the message —
+    `error` and `queued` both print `state.message`, which is a paragraph no
+    word in a bar can hold — and, on a phone, where nothing else on screen can
+    say it: a visitor's "Your edits stay in this tab", and what the note's
+    live room has to report. A phone drew it under every note until 2026-12-22
+    ("Saved", at the foot of each one); the bar over the note says "Offline"
+    or "Queued" when there is something to know, and all being well is not.
 
     `conflict` is `decision` too and is deliberately not here. Its line is the
     single word "Conflict", and the conflict notice a few lines up has already
@@ -109,7 +113,9 @@ export function noteFoot({
   */
   const explains =
     durability !== "" &&
-    (compact || state.status === "error" || state.status === "queued");
+    (state.status === "error" ||
+      state.status === "queued" ||
+      (compact && state.status !== "conflict" && (local || typeof presence?.collaboration?.message === "string")));
   /* The manual write, where autosave will not make it — on a phone too, now.
      It was pointer-only because the phone's bottom row carried a `✓` Save;
      that key went with the five-key capsule (owner, 2026-09-27), and this row,

@@ -31,17 +31,21 @@ import { titleRange } from "./titleLine";
 export const setPropertyHost = StateEffect.define<HTMLElement | null>();
 
 class PropertySlotWidget extends WidgetType {
-  constructor(readonly host: HTMLElement) {
+  constructor(
+    readonly host: HTMLElement,
+    /** The text has no title line, so the name is drawn over the editor (`stylesheet.ts` spaces it for that). */
+    readonly untitled: boolean,
+  ) {
     super();
   }
 
   eq(other: PropertySlotWidget): boolean {
-    return other.host === this.host;
+    return other.host === this.host && other.untitled === this.untitled;
   }
 
   toDOM(): HTMLElement {
     const box = document.createElement("div");
-    box.className = "cm-lp-property-slot";
+    box.className = this.untitled ? "cm-lp-property-slot cm-lp-property-slot-untitled" : "cm-lp-property-slot";
     box.contentEditable = "false";
     box.appendChild(this.host);
     return box;
@@ -71,7 +75,11 @@ export function propertySlotAt(state: EditorState): { pos: number; side: 1 | -1 
     let close = 2;
     while (close <= doc.lines && doc.line(close).text.trim() !== "---") close += 1;
     // An unclosed block is not front matter; the box then simply opens the note.
-    if (close <= doc.lines) number = close + 1;
+    if (close <= doc.lines) {
+      number = close + 1;
+      // The blank lines under it are folded away with it (`frontmatterBlock`), and a box placed on one is never drawn.
+      while (number <= doc.lines && doc.line(number).text.trim() === "") number += 1;
+    }
   }
   if (number > doc.lines) return { pos: doc.length, side: 1 };
   return { pos: doc.line(number).from, side: -1 };
@@ -80,7 +88,7 @@ export function propertySlotAt(state: EditorState): { pos: number; side: 1 | -1 
 function decorate(state: EditorState, host: HTMLElement | null): DecorationSet {
   if (host === null) return Decoration.none;
   const { pos, side } = propertySlotAt(state);
-  return Decoration.set([Decoration.widget({ widget: new PropertySlotWidget(host), block: true, side }).range(pos)]);
+  return Decoration.set([Decoration.widget({ widget: new PropertySlotWidget(host, titleRange(state) === null), block: true, side }).range(pos)]);
 }
 
 const propertySlotField = StateField.define<{ host: HTMLElement | null; decorations: DecorationSet }>({

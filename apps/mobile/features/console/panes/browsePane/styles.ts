@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 import { layout, space } from "../../../design/tokens";
+import { noteColumnWidth } from "../../../app/frame";
 import type { Colors } from "../../../design/theme";
 
 /** Shared by every part of the Browse pane, so they all draw from one sheet of styles. */
@@ -60,14 +61,9 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * rather than being guarded against.
    */
   crumb: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  /** The crumb with "In trash" after it, on the path's own line. */
-  crumbTrashed: { flexDirection: "row", alignItems: "center" },
-  /**
-   * On the path's own line: the crumb's bar pads 16 above and 8 below, so the
-   * pill comes down to its text, and back over the bar's trailing padding.
-   */
-  trashedPill: { marginTop: space.x3, marginLeft: -space.x4, flexShrink: 0 },
   body: { flex: 1, minHeight: 0, padding: space.x4 },
+  /** A written note: its editor brings the page's own padding (`liveEditorWeb/stylesheet.ts`). */
+  bodyFlush: { flex: 1, minHeight: 0 },
   /**
    * The pointer layout's page scroller, and its content.
    *
@@ -120,6 +116,8 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
 
   notices: { paddingHorizontal: space.x4, paddingTop: space.x3, gap: space.x2 },
   noticesCompact: { paddingHorizontal: layout.readingMargin, paddingTop: space.x2 },
+  /** Over a written note: down the note's own column, so a line about it starts where its words do. */
+  noticesNote: { alignSelf: "center", width: "100%", maxWidth: noteColumnWidth + layout.notePadX * 2, paddingHorizontal: layout.notePadX },
   notice: {
     gap: 10,
   },

@@ -64,7 +64,7 @@ import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
 import { layout } from "../features/design/tokens";
-import { noteColumnWidth } from "../features/app/frame";
+import { pageColumnWidth } from "../features/app/frame";
 import { DocumentPage } from "../features/console/panes/browsePane/DocumentPage";
 
 const roots: (() => void)[] = [];
@@ -320,7 +320,7 @@ describe("every document page has the same margins", () => {
   test("...and the note's measure, centred, on a pointer layout", () => {
     const column = mount(createElement(DocumentPage, null, createElement("p", null, "a contact page")), 1440)
       .querySelector('[data-testid="document-column"]')!;
-    expect(px(column, "max-width")).toBe(noteColumnWidth);
+    expect(px(column, "max-width")).toBe(pageColumnWidth);
   });
 });
 

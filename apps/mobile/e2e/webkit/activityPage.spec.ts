@@ -32,7 +32,7 @@ async function openActivity(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: /Open the whole history/ }).click();
 }
 
-test("the list opens as a page, centred on the note's own measure", async ({ page }) => {
+test("the list opens as a page, centred on the same line as the note", async ({ page }) => {
   // The note the fixture opens with, measured before anything moves.
   const note = await page.getByText("Tenancy is bucket-level").boundingBox();
 
@@ -43,10 +43,10 @@ test("the list opens as a page, centred on the note's own measure", async ({ pag
   const title = await heading.boundingBox();
   if (note === null || title === null) throw new Error("nothing drawn");
 
-  // The left edge of the activity page's text is the left edge of the note's
-  // text. One point of tolerance for sub-pixel rounding, and no more: this is
-  // a shared constant, so any real difference is two columns rather than one.
-  expect(Math.abs(title.x - note.x)).toBeLessThan(1.5);
+  // A page of rows is wider than a page of prose (800 and 640, `frame.ts`), and
+  // both are centred, so its text starts half the difference to the left. One
+  // point of tolerance for sub-pixel rounding, and no more.
+  expect(Math.abs(note.x - title.x - 80)).toBeLessThan(1.5);
 
   // And it is genuinely centred rather than merely indented — there is as much
   // room to its right as to its left, within the region it was given.

@@ -22,25 +22,24 @@ describe("the palette", () => {
   });
 
   /*
-    The note's type is one size, and the density decides other things.
+    The note's type is a step larger on a phone, and the column does not move with it.
 
     This used to assert 16px against 14.5px and was named for the measure
     changing with the density. Both halves were wrong to keep: the pointer's
     14.5px had nothing arguing for it, and because the measure is a multiple
-    of the type it shrank the column as well as the glyphs. The size is now
-    the same at both densities and this asserts that it is — a re-split is a
-    decision, not a tidy-up, and it would move the column too.
+    of the type it shrank the column as well as the glyphs. The two
+    were one size until Quiet (owner, 2026-12-22) set 17px on a phone and 16px
+    beside a file tree; the column is 640px whatever the type (`frame.ts`), so
+    it no longer shrinks with it.
 
-    What still branches is drawn here alongside it, so a reader can see the
-    difference is deliberate rather than left over: a phone reads the note in
-    full-strength text, a pointer inspects it beside a file tree in the
-    quieter one.
+    The words are full strength on both. A pointer read them in the quieter
+    ink until then, which made the page the faintest thing in the window.
   */
-  test("the note's type is one size at both densities, and the tone is not", () => {
-    expect(themeVars(darkColors, "Menlo", true)["--lp-size"]).toBe("16px");
+  test("the note's type follows the density, and its tone does not", () => {
+    expect(themeVars(darkColors, "Menlo", true)["--lp-size"]).toBe("17px");
     expect(themeVars(darkColors, "Menlo", false)["--lp-size"]).toBe("16px");
     expect(themeVars(darkColors, "Menlo", true)["--lp-content"]).toBe(darkColors.text);
-    expect(themeVars(darkColors, "Menlo", false)["--lp-content"]).toBe(darkColors.text2);
+    expect(themeVars(darkColors, "Menlo", false)["--lp-content"]).toBe(darkColors.text);
   });
 
   /**

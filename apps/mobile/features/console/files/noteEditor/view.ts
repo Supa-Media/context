@@ -49,7 +49,6 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   askHost: HTMLElement | null;
   /** Bumped to open the Properties card on its Add row. */
   addAsked: number;
-  setAddAsked: (asked: number) => void;
   controls: { current: EditorControls | null };
   /** The line under a new note's "Title" (`untitledTitle.ts`), or null. */
   titleHint: string | null;

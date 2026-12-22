@@ -110,6 +110,10 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     borderBottomWidth: 0,
     backgroundColor: "transparent",
   },
+  /** Over a note: the note's own paper, and ‹ nearer the edge so its chevron stands over the first words. */
+  topBarPaper: { backgroundColor: colors.noteSheet, paddingLeft: space.x2, paddingRight: space.x2, gap: space.x1 },
+  /** Here the folder's name is the part that gives way, never the word or the keys after it. */
+  accountLeadPaper: { flexShrink: 1, minWidth: 0 },
   /**
    * The stretch of the bar over the file tree, the column's width exactly.
    *

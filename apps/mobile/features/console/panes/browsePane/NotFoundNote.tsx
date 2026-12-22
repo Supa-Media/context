@@ -49,7 +49,6 @@ export function NotFoundNote({
   onOpen,
   onSearch,
   onBack,
-  pathBar,
   notices,
 }: {
   /** The path that was asked for. */
@@ -65,7 +64,6 @@ export function NotFoundNote({
   onSearch?: (words: string) => void;
   /** Absent where there is nowhere to go back to, or on a phone, which has its own ‹. */
   onBack?: () => void;
-  pathBar?: ReactNode;
   notices?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -95,7 +93,6 @@ export function NotFoundNote({
 
   return (
     <DocumentPage>
-      {pathBar}
       {notices}
       <EmptyState
         testID="note-not-found"
