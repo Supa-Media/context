@@ -15,6 +15,7 @@ import { memoryAccess, memoryFolderOfPrefix, memoryPathOf, memoryPrefixOf, isMem
 import { readPublishedChart } from "../../projects/publishedChart.js";
 import { replaceNoteText } from "./replaceInObject.js";
 import { announceCommittedToPresence } from "../../live/presence.js";
+import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 
 export const MEMORY_ACCESS_REFUSAL =
   "permission denied: this connection does not act for that position in the org chart, so its records are not " +
@@ -45,7 +46,7 @@ function underOf(content) {
 }
 
 /** Whether a record is Markdown, the only kind with front matter to sign: a sheet (`.csv`) is checked, never signed. */
-const signable = (path) => /\.md$/i.test(path);
+const signable = (path) => isNotePath(path);
 
 /**
  * For a save of `content` to `path`: null when position memory has nothing to say, `{refusal}` to answer with, or
