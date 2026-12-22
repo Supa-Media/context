@@ -693,3 +693,4 @@ test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailRowsCheckTool.test.mjs
