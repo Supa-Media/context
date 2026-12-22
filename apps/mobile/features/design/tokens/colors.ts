@@ -233,9 +233,10 @@ export const darkColors = {
    * They cannot be spelled `surface`/`surface2` at the call site, because those
    * two move in **opposite directions** in the two palettes — `surface2` is a
    * darker tint on paper and a lighter one on graphite — and the rule here is
-   * set by Sayo's approved mock (Dec 9; Dev2 Dec 10, "change darkmode colors to
-   * match the mock"): on paper the chrome is the page's own paper, and at night
-   * the page is the window's darkest ground with the chrome a step lighter.
+   * that the two are always different values: on paper the chrome is a beige a
+   * step darker than the page (Dev, 2026-12-22, reversing the one flat paper of
+   * the Dec 9 mock), and at night the page is the window's darkest ground with
+   * the chrome a step lighter (Dev2, Dec 10).
    * Naming the roles rather than the tints keeps one assignment right in both.
    */
   chromeSurface: "#191715",
@@ -518,8 +519,8 @@ export const lightColors: Colors = {
   sharedBorder: "rgba(106,70,184,0.30)",
 
   /** See the note above: the CTA fill is dark here, and its ink is white. */
-  /** On paper the chrome is the page's own paper, split by hairlines (Sayo's approved mock, Dec 9). */
-  chromeSurface: "#FFFDF9",
+  /** Beige, a step darker than the page (Dev, 2026-12-22). Do not flatten it to the page's paper again. */
+  chromeSurface: "#F4F1EA",
   pageSurface: "#FFFDF9",
   /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
   noteSheet: "#FBF8F1",

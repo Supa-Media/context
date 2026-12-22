@@ -600,7 +600,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     paddingHorizontal: space.x4,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    // On the chrome's ground, the paper itself in light: the mock's status line is a hairline, not a strip.
+    // On the chrome's ground, like the sidebar and rail it runs under.
     backgroundColor: colors.chromeSurface,
   },
 
