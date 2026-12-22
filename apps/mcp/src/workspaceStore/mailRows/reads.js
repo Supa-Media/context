@@ -20,7 +20,9 @@
  * reading what closed (`openWalks`).
  */
 
+import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
+import { isOwnThread } from "../../mail/ownMail.js";
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
@@ -29,6 +31,7 @@ import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { spoken } from "./words.js";
 
+const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
 
 export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "new"]);
@@ -242,8 +245,17 @@ function readChats(ctx, { view, next }) {
   };
 }
 
-/** Whether this reader may close a thread: it is still open, and it is their own mail (`tools/notes/mailThread.js`). */
-const mayClose = (ctx, row, state) => state !== "closed" && (ctx.reader.isMe(row.opened_by) || ctx.reader.isMe(row.waiting_on) || sidesOf(ctx, row.note_id).some((side) => ctx.reader.isMe(side)));
+/**
+ * Whether this reader may close a thread: it is still open and it is their own mail, by the rule a close itself is held
+ * to (`mail/ownMail.js`, over every name on the thread's lines). Only one thread's own lines are ever read for it.
+ */
+function mayClose(ctx, row, state) {
+  if (state === "closed") return false;
+  const own = (names) => isOwnThread({ chat: row.chat, names }, ctx.reader.forms);
+  if (own([row.opened_by, row.waiting_on])) return true;
+  const lines = all(ctx.sql.exec(`SELECT sender, recipient, CASE WHEN text LIKE '%[also: %' THEN text END AS text FROM ${T.messages} WHERE thread = ?`, row.id));
+  return own(lines.flatMap((line) => [line.sender, line.recipient, ...(line.text === null ? [] : alsoOf(line.text, line.recipient))]));
+}
 
 function threadOf(ctx, row) {
   ctx.draws(row);
@@ -261,7 +273,6 @@ function threadOf(ctx, row) {
     excerpt: row.excerpt,
     count: row.count,
     unread: unreadOf(ctx, row),
-    may_close: mayClose(ctx, row, stands.state),
   };
 }
 
@@ -293,8 +304,9 @@ function readThread(ctx, { thread, next }) {
     from,
   );
   const { items, last, more } = pageOf(rows, (message) => (ctx.sees(message) ? message : null));
+  const shown = threadOf(ctx, row);
   return {
-    thread: { ...threadOf(ctx, row), chat: row.chat, note: ctx.uses(row.note_id) },
+    thread: { ...shown, chat: row.chat, note: ctx.uses(row.note_id), may_close: mayClose(ctx, row, shown.state) },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };

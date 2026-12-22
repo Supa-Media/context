@@ -360,6 +360,20 @@ test("a position's mail is its holder's: an ask sent to the seat waits on them, 
   assert.ok(!JSON.stringify(held).includes("Planner"));
 });
 
+test("a thread is the reader's to close when any line names them, as `mail/ownMail.js` has it", () => {
+  const w = office([["planner", "bao"]]);
+  const { noteId } = w.made.notes[0];
+  const id = `${noteId}:t_000`;
+  const may = () => ask(w, { ask: "thread", thread: id }, { who: PERSON }).thread.may_close;
+  w.sql.exec(`UPDATE ${T.messages} SET sender = 'planner', recipient = 'role:pos-3' WHERE thread = ?`, id);
+  assert.equal(may(), false, "between others");
+  const line = all(w.sql.exec(`SELECT MIN(seq) AS seq FROM ${T.messages} WHERE thread = ?`, id))[0].seq;
+  w.sql.exec(`UPDATE ${T.messages} SET text = '[also: role:pos-1] Both of you.' WHERE seq = ?`, line);
+  assert.equal(may(), true, "a position they hold is on the line too");
+  w.sql.exec(`UPDATE ${T.messages} SET text = 'x', recipient = '@ada' WHERE seq = ?`, line);
+  assert.equal(may(), true, "a line was to them");
+});
+
 test("unread is what came after the person last looked, never their own, and nothing before anything is known", () => {
   const w = office([["pos-1", "planner"]]);
   const id = `${w.made.notes[0].noteId}:t_000`;

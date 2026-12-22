@@ -688,3 +688,7 @@ test/mailRowsObject.test.mjs
 test/mailRowsWriter.test.mjs
 test/mailRowsReads.test.mjs
 test/mailRowsReach.test.mjs
+test/mailRowsLive.test.mjs
+test/mailRowsSeen.test.mjs
+test/mailSubjects.test.mjs
+test/mailActRoute.test.mjs

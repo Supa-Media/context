@@ -33,6 +33,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { normalizePath } from "../notes/paths.js";
 import { actorFor, personalNameFor } from "../context/identity.js";
+import { handleMailAct } from "./mailActRoute.js";
 import { askMailRows } from "../mail/rowsRead.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
@@ -181,6 +182,9 @@ export async function handleMailNotes(request, store, session) {
 async function serveMailNotes(request, store, session) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
+  // What a person does on the page: start, reply, close, rename, seen. It answers null for anything else.
+  const acted = await handleMailAct(request, store, session);
+  if (acted !== null) return acted;
   const asked = await askOf(request);
   if (asked === null) return json({ error: "invalid_request" }, 400);
   if (asked.rows !== undefined) return rowsRead(asked.rows, store, session);

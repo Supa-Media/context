@@ -137,6 +137,15 @@ test("the page's reads come from the rows, for the person the session is, whatev
   for (const lie of [{ userId: "u-boss" }, { helper: "planner" }, { grantId: "g-2" }, { handles: ["@boss"] }, { scope: "private" }, { path: PLAN }]) assert.equal((await page(owner, { ask: "chats", view: "inbox", ...lie })).status, 400);
 });
 
+test("the page's own acts go to their route before a read is looked for, and only while the switch is on", async () => {
+  const empty = { start: { to: "planner", topic: "", text: "x" } };
+  // This session is not the app's own, so the acts' route is the one that says no, in words for the page.
+  const acted = await page((await world()).session("private"), empty);
+  assert.equal(acted.status, 403);
+  assert.equal(typeof acted.body.problem, "string", JSON.stringify(acted));
+  assert.deepEqual(await page((await world({ on: false })).session("private"), empty), { status: 400, body: { error: "invalid_request" } });
+});
+
 test("a body that is not one of the five is refused, and an ask for what is not there says so", async () => {
   const w = await world();
   const s = w.session("private");
