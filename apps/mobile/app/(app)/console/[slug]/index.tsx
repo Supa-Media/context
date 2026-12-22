@@ -26,7 +26,7 @@ import { placeFor } from "../../../../features/console/lastPlace";
 import { useContextSlug } from "../../../../features/console/useContextSlug";
 import { useRememberPlace } from "../../../../features/console/useLastPlace";
 import { useNoteAddress } from "../../../../features/console/useNoteAddress";
-import { useNoteUrl } from "../../../../features/console/useNoteUrl";
+import { onlyNamesNote, useNoteUrl } from "../../../../features/console/useNoteUrl";
 import { BrowsePane } from "../../../../features/console/panes/BrowsePane";
 import type { SetupAgent } from "../../../../features/agentSetup/guides";
 import { selectedContext } from "../../../../features/console/types";
@@ -155,13 +155,15 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
       naming `settings`: this route is where a console query parameter lands,
       and the next one added would otherwise be dropped silently by a rule that
       had never heard of it. `comment` is the one exception: it is taken
-      once, above, and a push that drops it is what should happen.
+      once, above, and a push that drops it is what should happen. So are a
+      note link's card title and signature (`onlyNamesNote`).
     */
     useNoteUrl(
       slug,
-      Object.keys(params).every((key) => key === "note" || key === "slug" || key === "comment"),
+      onlyNamesNote(params),
       cleanUrls,
       cleanIndex,
+      params,
     ),
   );
 
@@ -173,7 +175,7 @@ export function ContextBrowseScreen({ fromPath = false }: { fromPath?: boolean }
     address carries anything besides the note (settings, connect), for
     `pushable`'s reason, and when the note has no clean path to give.
   */
-  const onlyNoteParams = Object.keys(params).every((key) => key === "note" || key === "slug");
+  const onlyNoteParams = onlyNamesNote(params) && comment === null;
   const selectedPath = data.files.selectedPath;
   useEffect(() => {
     if (!cleanUrls || Platform.OS !== "web" || slug === null || note === null) return;
