@@ -27,7 +27,8 @@ import { afterSignIn, codeSentTo, toOrdinarySignIn, type OpenAnswer } from "./si
  *
  * Opening happens here, in the page, never on the request for it, so a link
  * preview that fetches the address without running the page spends nothing.
- * A spent link, or one no code could be texted for, falls back to the
+ * It opens as often as it is tapped for a day, asking for the code already
+ * texted while that one is live. An expired link, or one no code could be texted for, falls back to the
  * ordinary sign-in on the way to the same place.
  */
 export function SignInLinkScreen() {

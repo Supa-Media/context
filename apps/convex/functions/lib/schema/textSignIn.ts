@@ -6,7 +6,7 @@ import { v } from "convex/values";
  *
  * Only hashes are kept: the link's token, and once the link is opened, the
  * short-lived code its page signs in with. So a read of this table signs
- * nobody in. A row is good for one opening, within `expiresAt`.
+ * nobody in. A row opens as often as it is tapped, until `expiresAt`.
  */
 export const textSignInTables = {
   textSignInLinks: defineTable({
@@ -18,7 +18,7 @@ export const textSignInTables = {
     /** The app path the page goes to once signed in, built by us, never by the caller. */
     next: v.string(),
     expiresAt: v.number(),
-    /** Set when the page opened the link; a link is opened once. */
+    /** When an opening of the link last texted a code; unset until the link is first opened. */
     openedAt: v.optional(v.number()),
     /** SHA-256 of the code the opening minted, hex; gone once used. */
     codeHash: v.optional(v.string()),
