@@ -398,4 +398,13 @@ test("position reviews run through project_authority as the session's own princi
   assert.deepEqual(await act({ action: "vote", id: asked.id, position: "lead", revision: 1, outcome: "approve", key: "k1" }), voted);
   assert.deepEqual((await review({ action: "read", id: asked.id })).signers, ["u for lead"]);
   assert.deepEqual((await act({ action: "chart", position: "lead" })).positionReviews, []);
+  // Only the requester withdraws, and only before a decision: a second review the lead never decides.
+  const second = await review({ action: "request", position: "reviewer", topic: "Pricing page", revision: 1, require: [{ position: "lead" }] });
+  assert.deepEqual(await other({ action: "withdraw", id: second.id }), { ok: false, error: "access" });
+  assert.deepEqual(await act({ action: "withdraw", id: second.id }), { ok: false, error: "access" });
+  assert.deepEqual(await review({ action: "withdraw", id: asked.id }), { ok: false, error: "stale" });
+  assert.deepEqual(await review({ action: "withdraw", id: second.id }), { ok: true, id: second.id, status: "withdrawn", holds: [] });
+  assert.deepEqual((await act({ action: "chart", position: "lead" })).positionReviews, []);
+  assert.equal((await act({ action: "vote", id: second.id, position: "lead", revision: 1, outcome: "approve" })).error, "stale");
+  await assert.rejects(review({ action: "withdraw", id: "rv-not-a-real-id" }));
 });

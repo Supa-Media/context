@@ -96,6 +96,7 @@
     "request_position_review",
     "vote_position_review",
     "revise_position_review",
+    "withdraw_position_review",
     "read_owed",
     "claim_owed",
     "set_folder_job",
@@ -240,6 +241,7 @@
         "request_position_review",
         "vote_position_review",
         "revise_position_review",
+        "withdraw_position_review",
         "read_owed",
         "claim_owed"
       ]

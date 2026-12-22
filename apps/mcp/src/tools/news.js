@@ -41,6 +41,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-22",
+    text: "project_authority action withdraw with id (rv-…) withdraws your own position review before it is decided: nothing more is owed on it, signatures and holds stay, and later votes or revisions are refused as stale.",
+  },
+  {
     date: "2026-12-21",
     text:
       "search_notes takes asker_text, the person's own latest message word for word (optional, at most 4,000 characters): read only to tell " +
