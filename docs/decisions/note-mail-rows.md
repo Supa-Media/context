@@ -100,10 +100,30 @@ session and never from the body.
 
 All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
 
-## Two switches, both off to begin with
+## Old threads leave by themselves (2026-12-22)
+
+The brief the owner approved says threads closed for a week move out of the live note, where before an owner had to run
+`manage mail_archive`. With `CONTEXT_MAIL_TIDY` on, a batch runs behind an owner's open Agent Mail page, after its answer
+has gone out (`live/mailTidy.js`): at most two notes, at most once a minute in a workspace.
+
+- **What starts it is the owner's own page.** The object's alarm cannot: a save that keeps a note's history, backup copy,
+  search and audit is made by the gateway. The gateway's nightly cron cannot either: it acts for nobody, and giving it a
+  standing permission to write every workspace's notes would be a new power for a small chore. A workspace whose owners
+  never open Agent Mail is not tidied, and the manual op stays for it.
+- **The rows pick the notes** (`mailRows/tidy.js`), longest closed first, so nothing lists every mail note or reads one
+  to find out. A note that did not change when tidied waits a day, so it never holds up the others.
+- **It is the manual op, note by note**: the same plan, checks and save (`tools/mailArchive.js` `archiveOne`), with its
+  limit of two notes a call, which is what production has always carried.
+- It is recorded as the owner's, marked `automatic`, and not counted as notes they read or wrote.
+
+Held by `apps/mcp/test/mailTidy.test.mjs`.
+
+## Three switches, all off to begin with
 
 - `CONTEXT_MAIL_ROWS = "on"` on the gateway keeps the rows and serves from them (`switch.js`). Off, no table is made
   and mail is exactly as it was.
+- `CONTEXT_MAIL_TIDY = "on"` lets old threads leave by themselves, and does nothing without the rows. It goes on only
+  after the new page is what people use: the old page stops showing a thread once it has moved.
 - The feature flag `mail.agent-mail-app` opens the new page for the people named on it.
 
 ## What a simplification would cost

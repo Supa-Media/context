@@ -21,6 +21,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { MAIL_ROWS_ON } from "./mailRowsWorld.mjs";
+import worker from "../src/index.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
@@ -67,8 +68,8 @@ globalThis.fetch = async (input) => {
   return url.endsWith("/gateway/note-ids/lookup") ? Response.json({ keyed: true, notes: {}, texHomes: {} }) : Response.json({ error: "not_found" }, { status: 404 });
 };
 
-export async function actWorld({ on = true } = {}) {
-  const env = { GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*", ...(on ? MAIL_ROWS_ON : {}) };
+export async function actWorld({ on = true, settings = {} } = {}) {
+  const env = { GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*", ...(on ? MAIL_ROWS_ON : {}), ...settings };
   const ns = namespace(env);
   env.WORKSPACE_STORE = ns;
   const team = ns.get(ns.idFromName(`workspace:${TEAM}`)).ready();
@@ -102,12 +103,13 @@ export async function actWorld({ on = true } = {}) {
       { workspaceId: home, slug: name, kind: "personal", role: "owner", groups: [], at: 1 },
       { workspaceId: TEAM, slug: "team", kind: "shared", role, groups: [], at: 1 },
     ]);
-    const connect = async (key, clientId) => {
+    const connect = async (key, clientId, scopes = []) => {
       tokens[key] = objectToken("access", home, key.padEnd(43, "a").replace(/[^A-Za-z0-9_-]/g, "0"));
-      await access.connections.put([{ grantId: `g${key}`, clientId, clientName: "Context", workspaceId: TEAM, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(tokens[key]), refreshHash: await sha256Hex(`${tokens[key]}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 }]);
+      await access.connections.put([{ grantId: `g${key}`, clientId, clientName: "Context", workspaceId: TEAM, scopes: ["context:read", "context:write", ...scopes], tokenHash: await sha256Hex(tokens[key]), refreshHash: await sha256Hex(`${tokens[key]}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 }]);
     };
-    await connect(name, "context_console");
-    await connect(`${name}Ai`, "some_ai_client");
+    // The app asks for the private tier, which only an owner is given (`apps/convex/functions/agentGrant.ts`).
+    await connect(name, "context_console", ["context:private"]);
+    await connect(`${name}Ai`, "some_ai_client", ["context:private"]);
     await access.setHome(ACCESS_HOMES.OBJECT);
   }
 
@@ -151,6 +153,15 @@ export async function actWorld({ on = true } = {}) {
     const response = await handleMailAct(request, store, session);
     return response === null ? null : { status: response.status, ...(await response.json()) };
   };
+  /** The app's Agent Mail page asking for its list, through the gateway's own route, and everything left behind it. */
+  const page = async (who) => {
+    const { ctx, settle } = createWorkerCtx();
+    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json" }, body: "{}" });
+    const response = await worker.fetch(request, env, ctx);
+    const answer = { status: response.status, ...(await response.json()) };
+    await settle();
+    return answer;
+  };
   const idAt = (path) => team.rows.byPath(path)?.noteId ?? null;
   const textAt = (path) => {
     const row = team.rows.byPath(path);
@@ -158,5 +169,5 @@ export async function actWorld({ on = true } = {}) {
     return held?.body ? new TextDecoder().decode(held.body) : null;
   };
   const lines = (path) => mail.parseMail(textAt(path) ?? "").events.filter((event) => event.kind === "mail");
-  return { env, team, put, act, idAt, textAt, lines };
+  return { env, team, put, act, page, idAt, textAt, lines };
 }

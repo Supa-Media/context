@@ -59,6 +59,8 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
   // Which archive copies a note's threads moved to, so those a reader may not see are never in their counts.
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_copies ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",
+  // The live threads by when each closed or will, for `tidy.js` alone.
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_ended ON ws_mail_threads (CASE WHEN state = 'closed' THEN since ELSE closes_at END, note_id) WHERE archived IS NULL",
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
   // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (
@@ -88,7 +90,7 @@ const STATEMENTS = [
      body_length INTEGER NOT NULL, body_hash INTEGER NOT NULL, lines INTEGER NOT NULL
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_sources_home ON ws_mail_sources (home)",
-  // How far the fill is, and the notes whose rows failed.
+  // How far the fill is, and the notes whose rows failed, and the notes last tidied (`tidy.js`).
   "CREATE TABLE IF NOT EXISTS ws_mail_fill (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
 ];
 

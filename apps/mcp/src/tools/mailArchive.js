@@ -90,7 +90,7 @@ export async function readNote(store, scope, rules, overrides, path) {
 /** A save's refusal, one line and short: the save path's own words, which name paths and rules, never a note's text. */
 export const refusalOf = (result) => String(result?.content?.[0]?.text ?? "refused").split("\n")[0].slice(0, 200);
 
-const DEFAULTS = {
+export const DEFAULTS = {
   read: readNote,
   write: (store, scope, rules, overrides, args) => toolWriteNote(store, scope, rules, overrides, args, { mailOwn: true }),
   record: recordChange,
@@ -118,7 +118,7 @@ async function copyFor(store, scope, rules, overrides, { root, path, lines }, de
  * Archive one note's old threads, or say why not: a row of `{ path, archivePath, openBefore, openAfter, closedArchived }`
  * with `skipped` or `archived: true` (or, in a dry run, `wouldArchive: true`).
  */
-async function archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps) {
+export async function archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps) {
   const row = { path, archivePath: copyPath(root, path), openBefore: 0, openAfter: 0, closedArchived: 0 };
   const source = await deps.read(store, scope, rules, overrides, path);
   if (source.missing || source.error) return { ...row, skipped: source.missing ? "not found" : `the note ${source.error}` };
