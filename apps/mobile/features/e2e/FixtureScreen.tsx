@@ -153,6 +153,16 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The visual frame with a folder open that lists nothing, as its owner sees it or as somebody shown none of it. */
+function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
+  const path = "3-resources/books";
+  const listings = {
+    ...data.files.listings,
+    [path]: { path, folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: true },
+  };
+  return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
+}
+
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
@@ -273,7 +283,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
             ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: "1-projects/old-plan.md", notFound: "1-projects/old-plan.md" } }) }
             : first(params.at) === "nothing"
               ? { data: (d: ConsoleData) => ({ ...d, files: { ...d.files, selectedPath: null } }) }
-              : {}),
+              // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
+              : first(params.at) === "empty-folder" || first(params.at) === "unshared-folder"
+                ? { data: (d: ConsoleData) => emptyFolder(d, first(params.at) === "empty-folder") }
+                : {}),
         }}
       />
     );
