@@ -32,7 +32,7 @@ import {
 } from "../paths";
 import { namesIn } from "../tree";
 import { applyNoteCreate } from "../optimistic";
-import { collision, folderLabel } from "./copy";
+import { asAnotherName, collision, folderLabel } from "./copy";
 import { moveToFreeName } from "./moveToFreeName";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { CreateAndMoveValues } from "./useCreateAndMove";
@@ -432,7 +432,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
               const back = await moveToFreeName(path, (to) => moveEntry({ workspaceId: workspaceId!, from: result.to, to }));
               return {
                 touched: [result.to, back],
-                message: `Restored to ${folderLabel(parentPath(path))}.`,
+                message: `Restored to ${folderLabel(parentPath(path))}${asAnotherName(path, back)}.`,
               };
             });
           },
@@ -499,7 +499,8 @@ export function useRowCommands(deps: RowCommandsDeps) {
       void run(async () => {
         if (moving) {
           const to = await moveToFreeName(plan.to, (at) => moveEntry({ workspaceId: workspaceId!, from: plan.from, to: at }));
-          return { touched: [plan.from, to] };
+          const renamed = asAnotherName(plan.from, to);
+          return { touched: [plan.from, to], ...(renamed === "" ? {} : { message: `Moved to ${folderLabel(destinationFolder)}${renamed}.` }) };
         }
         await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
         return { touched: [plan.from, plan.to] };

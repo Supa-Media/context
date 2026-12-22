@@ -40,6 +40,7 @@ import { moveToFreeName } from "./moveToFreeName";
 import {
   FOLDER_WAITING,
   NOT_ON_DEVICE,
+  asAnotherName,
   claimedMessage,
   collision,
   folderLabel,
@@ -378,8 +379,7 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
       const to = moveTargetFor(path, destinationFolder, namesIn(listings, destinationFolder));
       const from = parentPath(path);
       // Says the name only when the move had to change it.
-      const movedTo = (at: string) =>
-        `Moved to ${folderLabel(destinationFolder)}${baseName(at) === baseName(path) ? "" : ` as ${displayName(baseName(at))}`}.`;
+      const movedTo = (at: string) => `Moved to ${folderLabel(destinationFolder)}${asAnotherName(path, at)}.`;
       if (viaQueue(path)) {
         queueMoveOf(path, to, movedTo(to));
         return Promise.resolve(false);

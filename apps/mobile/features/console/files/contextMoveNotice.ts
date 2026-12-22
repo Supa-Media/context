@@ -1,5 +1,5 @@
 /**
- * What a move into another workspace says once it has stopped needing no one.
+ * What a move into another workspace says, which is only what the person has to act on.
  *
  * A pure module, so its sentences are checked without a renderer. The row
  * leaves the tree on the press (`useContextMoves`), so a move under way and a

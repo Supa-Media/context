@@ -139,7 +139,7 @@ export async function carryHere(
       if (row.movedObjects + pass.movedObjects === 0 && skipped.length === 0) {
         return {
           ...pass,
-          failed: "It was no longer there to move.",
+          failed: "It was already gone.",
         };
       }
       break;

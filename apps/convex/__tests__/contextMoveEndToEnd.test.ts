@@ -323,7 +323,7 @@ describe.each([
     // "Moved 0 notes to @bee-context" over a path that never existed sends
     // somebody looking for a note in a context it was never in.
     expect(row?.status).toBe("failed");
-    expect(row?.error).toBe("It was no longer there to move.");
+    expect(row?.error).toBe("It was already gone.");
   });
 
   test("a stopped move picks up where it left off rather than starting again", async () => {

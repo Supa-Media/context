@@ -291,6 +291,56 @@ describe("the row it was started on", () => {
   });
 });
 
+describe("a move this console did not just start", () => {
+  const row = (over: Record<string, unknown>) => ({
+    moveId: "mv1", from: "note.md", to: "clients/note.md", destinationWorkspaceId: "w-work",
+    status: "moving", movedObjects: 0, skipped: [], ...over,
+  });
+  const rows = () => (browser.listings[""]?.entries ?? []).map((entry) => entry.path);
+  const turn = async (moves: unknown[]) => { mockMoves = moves; render(); await settle(); };
+
+  test("keeps its row off the tree when the page is opened while it runs", async () => {
+    mockMoves = [row({})];
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    expect(rows()).toEqual([]);
+    await turn([row({ status: "failed" })]);
+    expect(rows()).toEqual(["note.md"]);
+  });
+
+  /** The notice goes on Try again, so the row leaving is all that says it is under way. */
+  test("takes the row again on Try again, and lists the folder once it lands", async () => {
+    mockMoves = [row({ status: "failed" })];
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    expect(rows()).toEqual(["note.md"]);
+
+    await turn([row({})]);
+    expect(rows()).toEqual([]);
+
+    actions[name("files", "listFiles")] = async () => ({ ...ROOT, entries: [] });
+    calls.length = 0;
+    await turn([row({ status: "complete", movedObjects: 1 })]);
+    expect(calls.some((call) => call.name === name("files", "listFiles"))).toBe(true);
+    expect(rows()).toEqual([]);
+  });
+
+  test("is drawn once when the subscription hears of it before the press is answered", async () => {
+    let answer!: (value: unknown) => void;
+    actions[name("contextMoves", "startContextMove")] = () => new Promise((resolve) => { answer = resolve; });
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    act(() => browser.moveToContext("note.md", "w-work", "clients"));
+    await turn([row({})]);
+    answer({ moveId: "mv1" });
+    await settle();
+    expect(rows()).toEqual([]);
+    // One failure puts it back: nothing of the press is left holding it off.
+    await turn([row({ status: "failed" })]);
+    expect(rows()).toEqual(["note.md"]);
+  });
+});
+
 describe("copying a link", () => {
   const link = { kind: "share", url: "https://context.example/s/x" } as const;
   const clipboard = (writeText: (text: string) => Promise<void>) =>

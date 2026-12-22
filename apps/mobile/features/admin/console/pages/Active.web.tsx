@@ -136,7 +136,7 @@ export function renderActive(d: ActiveData | undefined, now = Date.now()): strin
       body,
       seg("Who counts", [["all", "Everyone", everyone.length], ["out", "Leave out staff", outside.length]], out ? "out" : "all", "who"),
     ) +
-    '<div class="sub" style="margin-top:10px">Active means they texted Tex or wrote a note in Context. Active days are counted in UTC; today and yesterday are yours. Handles and dates only.</div>'
+    '<div class="sub" style="margin-top:10px">Active means they texted Tex or wrote a note in Context. Today and Yesterday use your time zone; active days use UTC.</div>'
   );
 }
 

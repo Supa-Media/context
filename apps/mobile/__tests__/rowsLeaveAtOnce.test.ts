@@ -265,6 +265,25 @@ describe("several rows", () => {
   });
 });
 
+describe("several rows, the first of them already gone", () => {
+  test("a failure after it does not claim that nothing was something", async () => {
+    unmount = mount();
+    await settle();
+    await openTree();
+    let first = true;
+    actions[name("archiveEntry")] = async () => {
+      const code = first ? "FILE_NOT_FOUND" : "STORAGE_UNAVAILABLE";
+      first = false;
+      throw new ConvexError({ code, message: "Storage did not answer." });
+    };
+    without(A);
+    await act(async () => browser.archiveMany([A, DEEP]));
+    await settle();
+    expect(browser.notice).toBe("deep: Storage did not answer.");
+    expect(pathsIn(browser.listings["1-projects/foo"])).toEqual([DEEP]);
+  });
+});
+
 describe("a clash only the server knew about", () => {
   test("takes the next free name and says where it landed, in names", async () => {
     unmount = mount();

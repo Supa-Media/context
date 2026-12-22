@@ -197,7 +197,10 @@ export function useBatch(deps: BatchDeps) {
               revertFrom(index);
               return {
                 ...settled(),
-                problem: `${words.done(inverses.length)} ${step.name} did not: ${toFileError(error).message}`,
+                // Nothing went when the ones before it had already gone.
+                problem: inverses.length === 0
+                  ? `${step.name}: ${toFileError(error).message}`
+                  : `${words.done(inverses.length)} ${step.name} did not: ${toFileError(error).message}`,
                 ...(options.cascadeFrom === undefined
                   ? {}
                   : { cascadeFrom: options.cascadeFrom.slice(0, index) }),

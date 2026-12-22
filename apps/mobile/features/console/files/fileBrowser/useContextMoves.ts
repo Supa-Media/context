@@ -135,7 +135,21 @@ export function useContextMoves(deps: ContextMovesDeps) {
     if (move.status === "complete" && move.skipped.length === 0) row?.landed();
     else row?.refused();
   }, []);
+  // The overlays went with the workspace they were drawn over.
   useEffect(() => {
+    leaving.current.clear();
+  }, [workspaceId]);
+  useEffect(() => {
+    /*
+      A move under way keeps its row off the tree however it got that way: the
+      press, Try again on one that stopped, or a page opened while it runs. It
+      is unsettled again too, or a retry that lands would refresh nothing.
+    */
+    for (const move of contextMoves) {
+      if (move.status !== "moving") continue;
+      settledMoves.current.delete(move.id);
+      if (!leaving.current.has(move.id)) leaving.current.set(move.id, drawRemoval(move.from));
+    }
     const done = contextMoves.filter((move) => move.status !== "moving");
     const fresh = done.filter((move) => !settledMoves.current.has(move.id));
     for (const move of done) settledMoves.current.add(move.id);
@@ -154,7 +168,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
         }),
       );
     }
-  }, [contextMoves, refresh]);
+  }, [contextMoves, drawRemoval, refresh, settleRow]);
 
   const moveToContext = useCallback(
     (path: string, contextId: string, destinationFolder: string) => {
@@ -171,7 +185,9 @@ export function useContextMoves(deps: ContextMovesDeps) {
           destinationWorkspaceId: contextId as Id<"workspaces">,
           to,
         });
-        leaving.current.set(moveId, row);
+        // The subscription can hear of the move first, and has drawn it itself.
+        if (leaving.current.has(moveId)) row.refused();
+        else leaving.current.set(moveId, row);
         const settled = contextMovesRef.current.find((move) => move.id === moveId && move.status !== "moving");
         if (settled !== undefined) settleRow(settled);
         // No message: the row leaving the tree is what says it.
@@ -189,8 +205,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
     (id: string) => {
       void run(async () => {
         await resumeContextMoveAction({ moveId: id as Id<"contextMoves"> });
-        // No message. `run` would leave it as a sticky notice with its own
-        // Dismiss, and the row flipping back to `moving` already says it.
+        // No message: the notice goes and the row leaves the tree again, as on the first press.
         return { touched: [] };
       });
     },
