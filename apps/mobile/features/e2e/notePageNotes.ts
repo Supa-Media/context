@@ -2,7 +2,7 @@ import { file, folder, listing, teamFile, type DemoContextTree } from "../consol
 
 /** The made-up workspace the note page is looked at in: the approved mock's own notes (Quiet, 2026-12-22). */
 
-export type NotePageState = "note" | "fresh" | "long" | "view" | "offline" | "tex";
+export type NotePageState = "note" | "fresh" | "long" | "view" | "offline" | "tex" | "untitled";
 
 const BRIEF = `---
 owner: Alpha Morgan
@@ -118,7 +118,7 @@ export function notePageTree(state: NotePageState): DemoContextTree {
       archive: listing("archive", "team", []),
     },
     notes: {
-      [BRIEF_PATH]: state === "long" ? LONG : BRIEF,
+      [BRIEF_PATH]: state === "long" ? LONG : state === "untitled" ? BRIEF.replace("# Pulse launch brief\n\n", "") : BRIEF,
       [`${FOLDER}/research.md`]: "# Research\n\nTen interviews with small teams, in September.\n",
       [`${FOLDER}/roadmap.md`]: "# Roadmap\n\nFirst release in October, then the digest.\n",
       [FRESH_PATH]: "# \n\n",

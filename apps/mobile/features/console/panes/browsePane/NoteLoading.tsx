@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { radii, space } from "../../../design/tokens";

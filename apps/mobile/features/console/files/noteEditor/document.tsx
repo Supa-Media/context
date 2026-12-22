@@ -187,7 +187,7 @@ export function noteDocument(view: NoteView) {
   // The Ask Tex starter's one button, under its first paragraph (`StarterAskPlacement`).
   const askStarter = isAskStarter(presence?.collaboration?.text ?? state.draft, state.path ?? null);
   // Where the note's own first character is — see the Properties call below.
-  const gutter = compact ? layout.readingMargin : noteGutterFor(docWidth);
+  const gutter = compact ? layout.noteMargin : noteGutterFor(docWidth);
   const localTitleEdit = (text: string) => {
     if (Platform.OS === "web") return;
     if (editChangesTitle(presence?.collaboration?.text ?? state.draft, text)) onTitleCaret?.(true);

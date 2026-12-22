@@ -199,7 +199,6 @@ export function NoteAccessory({
   active?: LineState;
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [formatting, setFormatting] = useState(false);
   const run = (key: AccessoryKey) => () => {
     const api = controls();
