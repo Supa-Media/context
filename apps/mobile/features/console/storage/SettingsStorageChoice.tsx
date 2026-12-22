@@ -7,12 +7,11 @@
  */
 
 import { useState } from "react";
-import { View } from "react-native";
 import { useConvex, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { StorageActions } from "../types";
-import { RowButton, RowDetail, SettingsRow } from "../settings/rows/SettingsRow";
+import { RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { StorageChoice } from "./StorageChoice";
 import { VaultImport } from "./VaultImport";
 import { useManagedOffer } from "../../onboarding/useManagedOffer";
@@ -113,34 +112,25 @@ export function SettingsVaultImport({ workspaceId }: { workspaceId: string }) {
 
 function VaultImportRow({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
   const job = useQuery(api.functions.files.latestVaultImportJob, { workspaceId });
-  // An import that stopped partway has something to finish, so it opens itself.
+  // One under way, or one that stopped partway, says how far it got on the row that opens it.
   const unfinished = job !== undefined && job !== null && job.status !== "complete";
-  const [asked, setAsked] = useState<boolean | null>(null);
-  const open = asked ?? unfinished;
+  const [open, setOpen] = useState(false);
   return (
     <>
       <SettingsRow
         icon="folder"
         title="Obsidian vault"
-        value="Bring your notes in"
+        value={unfinished ? `${job.completedFiles} of ${job.totalFiles} files so far` : "Bring your notes in"}
         control={
           <RowButton
-            label={open ? "Close" : "Import"}
-            expanded={open}
-            accessibilityLabel={open ? "Close the vault import" : "Import an Obsidian vault"}
-            onPress={() => setAsked(!open)}
+            label={unfinished ? "Open" : "Import"}
+            accessibilityLabel={unfinished ? "Open the vault import" : "Import an Obsidian vault"}
+            onPress={() => setOpen(true)}
             testID="settings-vault-open"
           />
         }
       />
-      {/* Closing hides it and never unmounts it: an import in progress carries on. */}
-      {open || asked !== null ? (
-        <View style={open ? null : { display: "none" }}>
-          <RowDetail>
-            <VaultImport workspaceId={workspaceId} existingData testIDPrefix="settings-vault" />
-          </RowDetail>
-        </View>
-      ) : null}
+      <VaultImport workspaceId={workspaceId} open={open} onClose={() => setOpen(false)} testIDPrefix="settings-vault" />
     </>
   );
 }

@@ -119,7 +119,6 @@ describe("Stripe, beside Cloudflare", () => {
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set<string>(),
-        sheet: false,
         onMake: async () => null,
         onMakeUrl: async () => null,
         onConnectApp: async (each: AppSourceFiles) => {
@@ -159,7 +158,6 @@ describe("Shopify, with the store's address and its own app's client ID and secr
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set<string>(),
-        sheet: false,
         onMake: async () => null,
         onMakeUrl: async () => null,
         onConnectApp: async (each: AppSourceFiles) => {
@@ -207,7 +205,6 @@ describe("PostHog, with a personal API key and the project", () => {
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set<string>(),
-        sheet: false,
         onMake: async () => null,
         onMakeUrl: async () => null,
         onConnectApp: async (each: AppSourceFiles) => {
@@ -246,7 +243,7 @@ describe("the connect call", () => {
 
 describe("the connect dialog's Apps", () => {
   test("only an owner sees the Apps; the key form hands on the files and the key", async () => {
-    await mount(h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), sheet: false, onMake: async () => null, onMakeUrl: async () => null, onClose: () => {} }));
+    await mount(h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), onMake: async () => null, onMakeUrl: async () => null, onClose: () => {} }));
     expect(find("connect-app-cloudflare")).toBeNull();
     for (const { root, node } of roots) {
       act(() => root.unmount());
@@ -258,7 +255,6 @@ describe("the connect dialog's Apps", () => {
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set<string>(["data/cloudflare/about.md"]),
-        sheet: false,
         onMake: async () => null,
         onMakeUrl: async () => null,
         onConnectApp: async (files: AppSourceFiles) => {
@@ -269,9 +265,9 @@ describe("the connect dialog's Apps", () => {
         onClose: () => {},
       }),
     );
-    expect(find("connect-app-cloudflare")?.textContent).toContain("Connected");
+    expect(find("connect-row-cloudflare")?.textContent).toContain("Connected");
     // Stripe is not connected yet, so its tile offers to connect.
-    expect(find("connect-app-stripe")?.textContent).not.toContain("Connected");
+    expect(find("connect-row-stripe")?.textContent).not.toContain("Connected");
     await press("connect-app-cloudflare");
     expect(find("connect-cloudflare")).not.toBeNull();
     expect(find("connect-app-account")).not.toBeNull();

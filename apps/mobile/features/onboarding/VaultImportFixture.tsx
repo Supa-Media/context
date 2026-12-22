@@ -8,7 +8,6 @@ export function VaultImportFixture() {
   return (
     <VaultImportBody
       workspaceId={"fixture-workspace" as Id<"workspaces">}
-      existingData
       startJob={async (args) => {
         totalFiles = args.totalFiles;
         strategy = args.strategy;

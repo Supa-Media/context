@@ -20,6 +20,11 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: () => {} }),
 }));
 
+jest.mock("react-native-safe-area-context", () => ({
+  ...(jest.requireActual("react-native-safe-area-context") as object),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
 import { StorageChoice } from "../features/console/storage/StorageChoice";
 import { SettingsPane } from "../features/console/panes/SettingsPane";
 import type { ConsoleData, ConsoleStorage } from "../features/console/types";
@@ -161,10 +166,10 @@ describe("storage settings import", () => {
     expect(screen.text).toContain("Obsidian vault");
     expect(screen.q("settings-vault-import")).toBe(null);
     screen.click("settings-vault-open");
-    expect(screen.q("settings-vault-import")).not.toBe(null);
-    expect(screen.text).toContain("How should these notes be added?");
-    expect(screen.text).toContain("Merge without replacing");
-    expect(screen.text).toContain("Keep it in its own folder");
+    // A page over the console, so it is drawn in the body rather than in the panel.
+    expect(document.body.querySelector('[data-testid="settings-vault-import"]')).not.toBe(null);
+    expect(document.body.textContent).toContain("Add to my notes");
+    expect(document.body.textContent).toContain("Keep in one folder");
     screen.unmount();
   });
 });
