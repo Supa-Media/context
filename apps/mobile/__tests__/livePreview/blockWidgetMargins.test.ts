@@ -37,6 +37,7 @@ import {
 } from "../../features/console/files/livePreview";
 import { CastWidget } from "../../features/console/files/livePreview/castBlock";
 import { HtmlPreviewWidget } from "../../features/console/files/livePreview/htmlPreview";
+import { parsed } from "./fixtures";
 
 /** The web editor's own sheet, read as source: it is built from theme colours at runtime. */
 const WEB_SHEET = readFileSync(
@@ -96,7 +97,7 @@ describe("block widgets are measured whole", () => {
       expect(new HtmlPreviewWidget("<p>hi</p>").toDOM().className).toBe("cm-lp-preview-block");
       // The form's wrapper is added where the editor draws it, so ask the editor.
       const doc = ["```form", "id: f", "responses: r.md", "fields:", "  - { name: a, type: line }", "```"].join("\n");
-      const state = EditorState.create({ doc, extensions: [markdownLanguage(), EditorState.readOnly.of(true)] });
+      const state = parsed(EditorState.create({ doc, extensions: [markdownLanguage(), EditorState.readOnly.of(true)] }));
       const forms: FormWidget[] = [];
       decorationsFor(state).between(0, doc.length, (_from, _to, value) => {
         const widget = (value.spec as { widget?: unknown }).widget;
