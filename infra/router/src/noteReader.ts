@@ -3,12 +3,12 @@
  *
  * Opening a note link on a phone used to cold-start the whole web app before
  * the note appeared, five seconds and more. For a document navigation to a
- * note's console address, the shell carries one more element and one more
- * same-origin script (`apps/mobile/public/note-reader.js`), which reads the
- * note through the gateway exactly as the app does and draws it over the
- * ground until the app's own editor shows that note and removes it.
+ * note's console address, the shell carries one more element and three
+ * small same-origin scripts (`apps/mobile/public/note-reader*.js`), which draw
+ * the app's bars at once, read the note through the gateway exactly as the app
+ * does and draw it between them until the app's own editor shows that note and removes it.
  *
- * Nothing about the policy changes: the script is a file on this origin, which
+ * Nothing about the policy changes: the scripts are files on this origin, which
  * the shell's `script-src 'self'` already allows, and the element is inert
  * markup with no inline script or style. Every other response, and every shell
  * at any other address, is left byte for byte as it was. `NOTE_READER=off`
@@ -20,13 +20,14 @@
  * endpoint (`MCP_ENDPOINT`, the app's own default when unset).
  */
 
-import { isNotePath } from "@context/shared/src/fileKinds.cjs";
+import { isNotePath, kindOf } from "@context/shared/src/fileKinds.cjs";
 import type { Env } from "./env";
 
 /** The app's MCP endpoint when the build names none (`MCP_ENDPOINT` in the app's `placeholderData.ts`). */
 export const DEFAULT_MCP_ENDPOINT = "https://mcp.context.lc/mcp";
 
-export const NOTE_READER_SCRIPT = "/note-reader.js";
+/** In the order they run: the note's text, the page around it, then the reader that uses both. */
+export const NOTE_READER_SCRIPTS = ["/note-reader-text.js", "/note-reader-page.js", "/note-reader.js"] as const;
 
 /** On unless the variable says `off`. */
 export function isNoteReaderOn(env: Pick<Env, "NOTE_READER">): boolean {
@@ -86,7 +87,7 @@ function attribute(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-/** `html` with the reader's element and script right after `<body…>`, or `null` when there is no body tag. */
+/** `html` with the reader's element and scripts right after `<body…>`, or `null` when there is no body tag. */
 export function withNoteReader(
   html: string,
   addresses: { convexUrl: string | null; mcpEndpoint: string },
@@ -99,10 +100,12 @@ export function withNoteReader(
     ` data-mcp-endpoint="${attribute(addresses.mcpEndpoint)}"`,
     ` data-slug="${attribute(note.slug)}"`,
     ` data-path="${attribute(note.path)}"`,
+    // The file's kind, asked here of the one list (`docs/decisions/file-kinds.md`), which a plain script cannot import.
+    ` data-kind="${attribute(kindOf(note.path))}"`,
   ].join("");
   const inject =
     `\n    <div id="note-reader" data-state="loading"${data} hidden></div>` +
-    `\n    <script src="${NOTE_READER_SCRIPT}" defer></script>`;
+    NOTE_READER_SCRIPTS.map((script) => `\n    <script src="${script}" defer></script>`).join("");
   const at = body.index + body[0].length;
   return html.slice(0, at) + inject + html.slice(at);
 }

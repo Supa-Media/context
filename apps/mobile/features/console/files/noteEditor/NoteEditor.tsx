@@ -295,7 +295,7 @@ export function NoteEditor({
   const [addAsked, setAddAsked] = useState(0);
   useEffect(() => setAddAsked(0), [state.path]);
   // The app's editor has a note on screen: the note reader's overlay over it goes (`../noteReaderHandoff.ts`).
-  useEffect(() => void (state.path !== null && noteReaderHandoff().dismiss()), [state.path]);
+  useEffect(() => void (state.path !== null && noteReaderHandoff().handOver()), [state.path]);
   // And ••• → Add property, where a loose note on a phone has no chip for it (`addPropertyAsk.ts`).
   useEffect(() => onAddPropertyAsked(() => setAddAsked((asked) => asked + 1)), []);
   const controls = useRef<EditorControls | null>(null);

@@ -17,7 +17,8 @@ import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
  * Spacing is padding, never a margin above or below (`blockWidgetMargins.test.ts`).
  */
 export const plainTableStyles = `
-.cm-lp-grid-plain { --grid-gutter: 20px; padding: 8px 0 0; }
+/* The room the column handles take, so the table does not move when writing is switched on. */
+.cm-lp-grid-plain { --grid-gutter: 20px; padding: 12px 0 0; }
 .cm-lp-grid-plain.cm-lp-grid-live { padding-top: 0; }
 .cm-lp-grid-plain .cm-lp-grid-frame { display: block; }
 .cm-lp-grid-plain .cm-lp-grid-table { width: 100%; font-size: inherit; line-height: 1.5; }
@@ -72,6 +73,7 @@ export const plainTableStyles = `
   .cm-lp-grid-plain.cm-lp-grid-live { margin-left: calc(-1 * var(--grid-gutter)); }
 }
 @media (max-width: 480px) {
+  .cm-lp-grid-plain { padding-top: 0; }
   .cm-lp-grid-plain .cm-lp-grid-table, .cm-lp-grid-plain tbody, .cm-lp-grid-plain thead { display: block; }
   .cm-lp-grid-plain thead tr { display: none; }
   .cm-lp-grid-plain tbody tr { display: block; position: relative; padding: 10px 0; border-bottom: 1px solid var(--lp-line); }
