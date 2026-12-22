@@ -1,5 +1,5 @@
 /**
- * Walking the mail rows for Agent Mail's reads (`mailRowReads.js`, `mailRowAsks.js`, `mailRowSearch.js`; SUPA-292):
+ * Walking the mail rows for Agent Mail's reads (`reads.js`, `asks.js`, `search.js`; SUPA-292):
  * newest first, a page at a time, over an index, with every row judged for the reader before it counts for anything.
  *
  * A walk reads `PAGE + 1` rows at a time and stops as soon as the page is full, so a page costs about the rows it shows.
@@ -7,8 +7,7 @@
  * index ends, so a short page always means the end, and `next` always names a row the reader was shown.
  */
 
-/** The most items one answer carries. */
-export const PAGE = 50;
+import { PAGE } from "./schema.js";
 
 export const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -39,13 +38,16 @@ export const newer = (a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -
  */
 export function* walk(read, from, batch = PAGE + 1) {
   let cursor = from;
-  for (;;) {
-    const rows = read(cursor, batch);
+  for (let size = batch; ; size = PAGE + 1) {
+    const rows = read(cursor, size);
     yield* rows;
-    if (rows.length < batch) return;
+    if (rows.length < size) return;
     cursor = rows[rows.length - 1];
   }
 }
+
+/** The first batch each of `count` walks read as one: together about a page, never a page each. */
+export const shareOf = (count) => Math.max(8, Math.ceil((PAGE + 1) / Math.max(1, count)));
 
 /** Several walks as one, newest first. */
 export function* merged(walks) {
