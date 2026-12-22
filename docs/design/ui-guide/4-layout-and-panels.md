@@ -16,6 +16,8 @@ Status bar,26,"Saved, synced, who is here; never an action that matters"
 Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (section 5), whatever the device"
 ```
 
+**The frame around the page is beige in light** (Dev, 2026-12-22): the explorer, the tab bar, the side panel, the right rail and the status bar are `chromeSurface` #F4F1EA, and the page is `pageSurface` #FFFDF9. This reverses the one flat near-white window of the Dec 9 chrome mock (#681); keep the beige when drawing from that mock. On the frame, quiet words are `frameMuted`, a hovered row is `rowSelected`, and a hovered rail icon is `chipFill`. Dark is unchanged, and a phone, which has no frame beside its page, stays #FFFDF9.
+
 ## Pages
 
 - A page has one head: the title (Libron, title size), an optional one-line description, then the view switch (List / Board / Lanes) on the same line on desktop.

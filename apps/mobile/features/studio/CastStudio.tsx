@@ -277,5 +277,5 @@ const makeStyles = (colors: Colors) =>
     frameGlyphOn: { borderColor: colors.text },
     recordDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.crit },
     body: { flex: 1, flexDirection: "row", minHeight: 0 },
-    main: { flex: 1, minWidth: 0, paddingTop: space.x5, paddingHorizontal: space.x5, backgroundColor: colors.chromeSurface },
+    main: { flex: 1, minWidth: 0, paddingTop: space.x5, paddingHorizontal: space.x5, backgroundColor: colors.cardSurface },
   });

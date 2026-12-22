@@ -79,7 +79,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     paddingHorizontal: 8,
     borderRadius: radii.sm,
   },
-  matchHover: { backgroundColor: colors.surface3 },
+  matchHover: { backgroundColor: colors.rowSelected },
   /**
    * "Add a folder", after the last root row. Laid out on the tree's own columns
    * (8pt margin, a 10pt chevron box, a 16pt glyph box, then the name), so its
@@ -95,7 +95,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     paddingRight: 8,
     borderRadius: radii.sm,
   },
-  addFolderHover: { backgroundColor: colors.surface3 },
+  addFolderHover: { backgroundColor: colors.rowSelected },
   addFolderGlyph: { width: 16, marginRight: 4, alignItems: "center", justifyContent: "center" },
   addFolderLabel: { color: colors.muted },
   /** Trash, the list's last row: a name like the tree's, and the open one bold on the highlighter. */
