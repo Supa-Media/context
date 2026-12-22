@@ -16,8 +16,8 @@ export const REVIEW_SHEET_ONCE_FLAG = "mcp.review-sheet-once";
  */
 export const REVIEW_CANDIDATES_FLAG = "mcp.review-candidates-only";
 
-/** The same rule: a review's proposal carries its rule's four fields (`authorityAction.js` `openDecision`). */
-const sameRule = (a, b) => a.project === b.project && a.step === b.step && a.area === b.area && a.decision === b.decision;
+/** The same rule: a review's proposal carries its rule's four fields (`authorityAction.js` `openDecision`); a field the stored JSON left out reads as null. */
+const sameRule = (a, b) => ["project", "step", "area", "decision"].every((key) => (a[key] ?? null) === (b[key] ?? null));
 
 /**
  * The rules with an open review for this runner, from the ledger, or null where it cannot say (flag off, an object
