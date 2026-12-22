@@ -94,7 +94,7 @@ export async function injectFetch(request, props, fetcher = fetch) {
   const headers = new Headers(request.headers);
   // The public gateway health check must observe the unauthenticated boundary even when this host has an
   // Authorization secret injected for other calls. Keep this opt-out host-specific and strip its marker upstream.
-  const publicGatewayProbe = props.host === "context.lc" && headers.get("x-context-health-check") === "1";
+  const publicGatewayProbe = ["context.lc", "mcp.context.lc"].includes(props.host) && headers.get("x-context-health-check") === "1";
   headers.delete("x-context-health-check");
   if (props.codexAccount) {
     if (!["NO_CONSTRAINT", "us", "us_cr"].includes(props.route)) return refuse();
