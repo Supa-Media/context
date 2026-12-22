@@ -27,12 +27,15 @@ export const pickedWords = (topic: string) => `Reply to ${topic} · original thr
 export const SEPARATE_TOPIC = "New topic selected. Existing asks remain open.";
 
 export function PositionAskActions({
+  solid = true,
   choices,
   onReply,
   onPick,
   onSeparate,
   testID = "mail-ask-actions",
 }: {
+  /** Whether Reply in thread is the one solid button of the view; the others are quiet. */
+  solid?: boolean;
   /** Every ask still open in this conversation, this one included. */
   choices: readonly AskChoice[];
   onReply: () => void;
@@ -48,10 +51,10 @@ export function PositionAskActions({
   return (
     <View style={styles.wrap} testID={testID}>
       <View style={styles.row}>
-        <Button kind="primary" size="sm" label="Reply in thread" onPress={onReply} testID={`${testID}-reply`} />
+        <Button kind={solid ? "primary" : "quiet"} size="md" label="Reply in thread" onPress={onReply} testID={`${testID}-reply`} />
         <Button
           kind="quiet"
-          size="sm"
+          size="md"
           label="Start separate topic"
           onPress={() => {
             setSaid("");
@@ -70,7 +73,7 @@ export function PositionAskActions({
             <Button
               key={choice.key}
               kind="quiet"
-              size="sm"
+              size="md"
               label={choice.words}
               style={styles.choice}
               onPress={() => {
@@ -83,7 +86,7 @@ export function PositionAskActions({
           ))}
           <Button
             kind="quiet"
-            size="sm"
+            size="md"
             label="Continue as a separate topic"
             style={styles.choice}
             onPress={() => {

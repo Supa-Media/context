@@ -415,6 +415,10 @@ export function MailThread({
       : [...states]
           .filter(([, thread]) => thread.kind === "ask" && thread.state === "waiting")
           .map(([key, thread]) => ({ key, words: [thread.topic ?? thread.excerpt, sideName(thread.from, me), clockLabel(thread.at)].filter((part) => part !== "").join(" · ") }));
+  // The actions belong to asks this reader or their seat owes (Needs action), never to their own outgoing asks; only
+  // the newest of those is solid, so a view never holds more than one solid button (the rubric's automatic fail).
+  const owedKeys = seats === null ? [] : [...states].filter(([, thread]) => thread.kind === "ask" && thread.state === "waiting" && isMine(thread.waitingOn, me)).map(([key]) => key);
+  const solidKey = owedKeys[owedKeys.length - 1];
   // The mock's filters (`askFilters.ts`), on a position conversation: Unread, Needs action, Waiting on others.
   const [filter, setFilter] = useState<AskFilter | null>(null);
   const [seenAtOpen] = useState(seenAt);
@@ -560,8 +564,8 @@ export function MailThread({
                     <ThreadState state={state.words} testID={state.words.tone === "warn" ? "mail-waiting" : "mail-thread-state"} />
                   </View>
                 ) : null}
-                {seats !== null && canWriteIn(event.path) && openAsks.some((ask) => ask.key === key) ? (
-                  <PositionAskActions choices={openAsks} onReply={() => setOpenRoot(key)} onPick={(picked) => setOpenRoot(picked)} onSeparate={() => setOpenRoot(null)} />
+                {seats !== null && canWriteIn(event.path) && owedKeys.includes(key) ? (
+                  <PositionAskActions solid={key === solidKey} choices={openAsks} onReply={() => setOpenRoot(key)} onPick={(picked) => setOpenRoot(picked)} onSeparate={() => setOpenRoot(null)} />
                 ) : null}
               </MailMessage>
               <ReadReceipt receipt={receipts.get(key)} faceOf={faceOf} />
@@ -573,7 +577,7 @@ export function MailThread({
         <View style={styles.privateRow} testID="mail-private">
           <Button
             kind="quiet"
-            size="sm"
+            size="md"
             label="Private DM · individual only"
             onPress={() => {
               const opened = onPrivate?.(privateWith.actor!) ?? false;
