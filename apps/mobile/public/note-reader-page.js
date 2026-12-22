@@ -131,7 +131,7 @@
       "&.nr-phone .nr-grid td[data-label]::before{content:attr(data-label);flex:none;width:88px;padding-right:8px;font:400 13px/26px " + FACE.body + ";color:var(--muted)}",
       "& .nr-phonetop{position:absolute;left:0;right:0;top:0;height:calc(var(--top) + " + L.phoneNoteBarHeight + "px);padding:var(--top) 12px 0 8px;display:flex;align-items:center;background:var(--noteSheet);color:var(--text2)}",
       "& .nr-back{display:flex;align-items:center;min-width:0;height:44px;color:inherit;text-decoration:none;font-size:16px;line-height:22px}& .nr-back b{position:relative;top:-1px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      "& .nr-key,& .nr-tap,& .nr-tool,& .nr-crumb,& .nr-x{flex:none;display:flex;width:28px;height:44px;align-items:center;justify-content:center}& .nr-tap{width:44px}& .nr-gap{flex:1}& .nr-say{margin-right:8px;padding:0 8px;font-size:13px;line-height:20px;white-space:nowrap}",
+      "& .nr-key,& .nr-tap,& .nr-tool,& .nr-crumb,& .nr-x{flex:none;display:flex;width:28px;height:44px;align-items:center;justify-content:center}& .nr-tap{width:44px}& .nr-gap{flex:1}& .nr-say{position:relative;top:-1px;margin-right:8px;padding:0 8px;font-size:13px;line-height:20px;white-space:nowrap}",
 
       // A computer.
       "&.nr-desk{--row:24px;background:var(--chromeSurface);--measure:max(0px,calc((100% - " + (L.notePadX * 2 + L.readingMeasureEm * L.noteFontSize) + "px) / 2))}",

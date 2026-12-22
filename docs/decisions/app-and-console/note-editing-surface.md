@@ -593,9 +593,15 @@ used to draw moved the title 100 to 133 points when the app arrived.
   is loading under them: for at most six seconds of the app's grey lines, and
   ten seconds with no app at all. Taking them away as soon as the app's frame
   mounted showed bars, then grey lines with no bar, then bars again.
+  They go at once if the app has gone to another page, and somebody whose
+  sign-in cannot be renewed is let through to the sign-in page at once.
 - **The bars' icons are the app's own drawings**, box for box, held to
   `design/components/icons` by a test. Redrawn by eye they moved by one to four
   points at the hand-over.
+- **The editor reads a note's opening to the end before it draws it**
+  (`livePreview/parseOpening.ts`). CodeMirror gives its grammar 20ms, which a
+  page still starting spends on nothing: the note was drawn as raw Markdown and
+  every line moved up to a second later.
 - **The reader mints for a console instance of its own** and hands that to the
   app with the grant. A grant minted with no instance is cancelled by the next
   one with none, and the app's activity poll asks for one as it starts, so the
