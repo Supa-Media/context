@@ -223,7 +223,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
               value={draft}
               onChangeText={setDraft}
               placeholder="you@example.com"
-              hint="Your notes stay reachable with this email if your work email goes away."
+              hint="Keeps your notes if your work email goes away"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"

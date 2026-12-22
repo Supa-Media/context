@@ -127,8 +127,8 @@ describe("the folder page's head", () => {
     // Beside the pointer layout's smaller title the drawing is at list size: no grain.
     const small = mount(createElement(FolderHead, { title: "Capture", icon: INBOX, switcher: null }));
     expect(small.querySelectorAll("[data-testid='folder-head-job'] path").length).toBe(2);
-    expect(container.querySelector("[data-testid='folder-head-built-in']")?.textContent).toMatch(
-      /^Built-in Inbox\. Unfiled captures\./,
+    expect(container.querySelector("[data-testid='folder-head-built-in']")?.textContent).toBe(
+      "Built-in Inbox.",
     );
   });
 

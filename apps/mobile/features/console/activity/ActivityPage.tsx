@@ -5,7 +5,7 @@ import { writeClipboard } from "../../design/clipboard";
 import { PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
 import { PageTitle } from "../../design/components/PageTitle";
-import { layout, pointerType as t, space } from "../../design/tokens";
+import { layout, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { densityFor } from "../../app/density";
 import { ActivityList } from "./ActivityList";
@@ -98,11 +98,6 @@ export function ActivityPage({
         <PageTitle compact={compact} testID="activity-title">
           Activity
         </PageTitle>
-        <Text variant="hint" style={styles.lede}>
-          What has changed in this context, newest first — by the people in it
-          and by the AI clients they have connected. Paths and names only; what
-          a note says stays in the note.
-        </Text>
         <ActivityList
           entries={activity.entries}
           seenAt={activity.seenAt}
@@ -185,12 +180,6 @@ const sheet = (colors: Colors) =>
     /** The note's measure, so the pencil does not move the text sideways. */
     column: { width: "100%", maxWidth: pageColumnWidth },
     title: { color: colors.text, fontWeight: "600", marginBottom: space.x2 },
-    lede: {
-      color: colors.muted,
-      marginTop: 6,
-      marginBottom: space.x5,
-      lineHeight: t.body,
-    },
     foot: {
       marginTop: space.x6,
       paddingTop: space.x4,

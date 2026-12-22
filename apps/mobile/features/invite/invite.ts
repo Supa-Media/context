@@ -40,7 +40,7 @@
 import { INVITE_ROUTE, loginHref, inviteHref } from "../auth/redirect";
 import { browseHref } from "../console/nav";
 import { atName } from "../console/format";
-import { describeRole, errorCodeOf, expiryLabel } from "../console/members/members";
+import { errorCodeOf, expiryLabel } from "../console/members/members";
 
 /** One row of `listMyInvitations`, which returns pending invitations and nothing else. */
 export interface PendingInvitation {
@@ -50,7 +50,7 @@ export interface PendingInvitation {
   slug: string;
   displayName: string;
   role: string;
-  /** An opaque user id. Deliberately never rendered — see `invitationLede`. */
+  /** An opaque user id. Deliberately never rendered — see `INVITATION_FROM`. */
   invitedBy: string;
   /** The inviter's handle without the `@`, for "Report or block"; `null` for none. */
   invitedByHandle?: string | null;
@@ -320,48 +320,32 @@ export function contextLabel(invitation: PendingInvitation): string {
 }
 
 /**
- * Who is offering, and what.
- *
- * It does not name the person who invited them, and that is a limitation rather
- * than a choice: `listMyInvitations` returns `invitedBy` as a bare user id with
- * no name or address attached. Rendering an opaque id would tell the reader
- * nothing and look like a bug — the same rule `memberLabel` follows — so the
- * sentence names the *context*, which is the thing being offered and the thing
- * they will see in their rail afterwards.
+ * Who it is from, without a name: `listMyInvitations` returns the inviter as an
+ * opaque id, and printing one looks like a bug (the rule `memberLabel` follows).
  */
-export function invitationLede(invitation: PendingInvitation): string {
-  return `Somebody who owns ${contextLabel(invitation)} added you to it. Accepting puts it in your console alongside your own.`;
-}
+export const INVITATION_FROM = "From one of its owners";
 
-/**
- * What the role hands over, built on `describeRole` so this sentence and the
- * members list cannot drift into disagreeing about what an editor is.
- */
-export function acceptanceLine(role: string): string {
-  return `${roleNoun(role)} — ${describeRole(role).toLowerCase()}.`;
-}
-
-/** "a member" / "an editor", or the raw role for a vocabulary we do not know. */
-export function roleNoun(role: string): string {
+/** The role in a word: "Editor", or the raw role for a vocabulary we do not know. */
+export function roleWord(role: string): string {
   switch (role) {
     case "editor":
-      return "An editor";
+      return "Editor";
     case "member":
-      return "A member";
+      return "Member";
     default:
       return role;
   }
 }
 
 /**
- * The terms of the link itself.
- *
- * Says the two things that decide whether somebody acts on this now: it runs
- * out, and it is theirs. Uses `expiryLabel` — the same coarse phrasing an owner
- * sees against the same invitation in their members list.
+ * What is on offer and how long it stands, in one line (the text cut, Dev,
+ * 2026-12-22). Declining is the one thing here nobody can take back, so it is
+ * the one consequence said. `expiryLabel` is the phrasing an owner sees against
+ * the same invitation in their members list.
  */
 export function invitationTerms(invitation: PendingInvitation, now: number): string {
-  return `Single-use, and only you can use it. This one ${expiryLabel(invitation.expiresAt, now)}.`;
+  const expiry = expiryLabel(invitation.expiresAt, now);
+  return `${roleWord(invitation.role)} · ${expiry.charAt(0).toUpperCase()}${expiry.slice(1)} · Declining uses up the link`;
 }
 
 /**

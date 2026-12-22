@@ -4,7 +4,6 @@ import { TextLink } from "../../design/components/TextLink";
 import { Field } from "../../design/components/Field";
 import { FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   isPreviewable,
@@ -61,12 +60,6 @@ export function WorkspaceNameStep({
 
   return (
     <View>
-      <Text variant="rowSub" style={styles.lede}>
-        A workspace is a context several people share — one bucket, one access map, one audit
-        trail, and a member list you control. Give it a name people will recognise and a handle
-        they can type.
-      </Text>
-
       <TextField
         label="What it is called"
         value={displayName}
@@ -74,7 +67,6 @@ export function WorkspaceNameStep({
         placeholder="Acme Engineering"
         maxLength={WORKSPACE_DISPLAY_NAME_MAX}
         editable={!creating}
-        hint="Shown in the rail and on invitations. You can change this later."
         testID="workspace-display-name"
         containerStyle={styles.field}
       />
@@ -91,11 +83,8 @@ export function WorkspaceNameStep({
         onSubmitEditing={() => {
           if (controller.canCreate) void controller.create();
         }}
-        hint={
-          controller.slugAuto
-            ? "Lowercase letters, numbers and hyphens. Following the name above until you edit it."
-            : "Lowercase letters, numbers and hyphens."
-        }
+        // A workspace's handle can't be renamed yet, so that is said before it is claimed.
+        hint="Lowercase letters, numbers and hyphens · Permanent"
         testID="workspace-slug"
         containerStyle={styles.field}
       />
@@ -120,11 +109,6 @@ export function WorkspaceNameStep({
           <Field label="How a note in it is addressed" value={shown.path} />
         </View>
       </View>
-
-      <Text variant="foot" style={styles.permanent}>
-        Handles are one namespace with people's names, so `@acme-eng` is taken from the same
-        pool as `@seyi` — and, like a person's, it cannot be renamed or released once claimed.
-      </Text>
 
       {createFailure !== null && rejection === undefined ? (
         <FormError
@@ -161,14 +145,12 @@ export function WorkspaceNameStep({
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 20, lineHeight: leading(12.5, 1.7) },
   field: { marginBottom: 16 },
   feedback: { marginTop: 8 },
   feedbackOk: { color: colors.okText },
   consequences: { marginTop: 14 },
   consequencesHead: { marginBottom: 12 },
   fields: { gap: 11 },
-  permanent: { marginTop: 20, lineHeight: leading(12.5, 1.7) },
   failure: { marginTop: 16 },
   actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
 });

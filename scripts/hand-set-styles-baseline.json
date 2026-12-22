@@ -216,7 +216,6 @@
   "apps/mobile/features/onboarding/redesign/PaymentStep.tsx": {"radius":1},
   "apps/mobile/features/onboarding/redesign/ToolsLiveStep.tsx": {"pill":1},
   "apps/mobile/features/onboarding/steps/ManagedSettling.tsx": {"pill":3},
-  "apps/mobile/features/overview/ContextOverview.tsx": {"pill":1},
   "apps/mobile/features/report/ReportDialog.tsx": {"radius":1},
   "apps/mobile/features/studio/CastStudio.tsx": {"radius":2,"modal":1},
   "apps/mobile/features/studio/sounds/StudioSoundsPanel.tsx": {"icon":2},

@@ -27,8 +27,8 @@ import { Text } from "../../../design/components/Text";
 import { pointerType, radii } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { Shell } from "../DialogShell";
-import { APP_DATASETS, appSourceFiles, pushSourceFiles, urlSourceFiles, type AppSourceFiles, type ConnectApp, type PushSourceFiles, type UrlSourceFiles } from "./dataWrites";
-import { ChevronGlyph, LockGlyph, SourceMark } from "./Marks";
+import { appSourceFiles, pushSourceFiles, urlSourceFiles, type AppSourceFiles, type ConnectApp, type PushSourceFiles, type UrlSourceFiles } from "./dataWrites";
+import { ChevronGlyph, SourceMark } from "./Marks";
 import type { DataSource } from "./sources";
 import { GithubForm, GithubRepos, type GithubFlow } from "./GithubConnect";
 import { ShopifyForm } from "./ShopifyConnect";
@@ -45,40 +45,37 @@ const APP_TILES: Readonly<Record<ConnectApp, { title: string; line: string }>> =
 
 const APP_FORMS: Readonly<Record<ConnectApp, { line: string; field: string; placeholder: string; hint: string }>> = {
   stripe: {
-    line: "A restricted key that reads your balance. Context only reads, every hour, and never shows the key again.",
+    line: "Read-only · every hour",
     field: "Restricted key",
     placeholder: "rk_live_…",
-    hint: "In Stripe: Developers → API keys → Create restricted key, with Balance transactions: Read and nothing else. A secret key (sk_) is refused.",
+    hint: "Developers › API keys › Create restricted key › Balance transactions: Read",
   },
   cloudflare: {
-    line: "An API token that reads analytics. Context only reads, every hour, and never shows the token again.",
+    line: "Read-only · every hour",
     field: "API token",
     placeholder: "Paste the token",
-    hint: "In Cloudflare: My Profile → API Tokens → Create Token, with Account Analytics: Read and nothing else.",
+    hint: "My Profile › API Tokens › Account Analytics: Read",
   },
   shopify: {
-    line: "An app you make in your store's Dev Dashboard, with read scopes only. Context reads every hour and never shows the secret again.",
+    line: "Read-only · every hour",
     field: "Client secret",
     placeholder: "shpss_…",
-    hint: "In Shopify: Settings → Apps → Develop apps → Build apps in Dev Dashboard. Give it read_orders, read_all_orders, read_customers and read_reports, install it on this store, then copy the client ID and secret from its Settings. An app that can write is refused.",
+    hint: "Settings › Apps › Develop apps › Dev Dashboard. Scopes: read_orders, read_all_orders, read_customers, read_reports",
   },
   posthog: {
-    line: "Your own personal API key, read-only. Context reads every hour, on PostHog's US or EU cloud, and never shows the key again.",
+    line: "Read-only · every hour",
     field: "Personal API key",
     placeholder: "phx_…",
-    hint: "In PostHog: Settings → Personal API keys → Create. Pick this one project, and give it Query Read (and Insight Read to read saved insights). Nothing that writes. The project key (phc_) from your website snippet won't work.",
+    hint: "Settings › Personal API keys › Create, for this project: Query Read, Insight Read",
   },
 };
 
 /** What an app's secret is called in a sentence. */
 const SECRET_WORD: Readonly<Record<ConnectApp, string>> = { stripe: "key", cloudflare: "token", shopify: "secret", posthog: "key" };
 
-/** Apps whose first run reads a long history behind Connect (the gateway's `firstRunBehind`). */
-const FIRST_RUN_BEHIND: ReadonlySet<ConnectApp> = new Set<ConnectApp>(["shopify", "posthog"]);
-
 const WAYS: Readonly<Record<"push" | "url", { title: string; line: string; kind: "push" | "fetch" }>> = {
-  push: { title: "Send from your code", line: "A key and one web request. You name the columns; rows land in a new dataset.", kind: "push" },
-  url: { title: "Fetch from a URL", line: "Context reads JSON or CSV from an address every hour, into a dataset.", kind: "fetch" },
+  push: { title: "Send from your code", line: "A key and one web request", kind: "push" },
+  url: { title: "Fetch from a URL", line: "JSON or CSV · every hour", kind: "fetch" },
 };
 
 export function ConnectSourceDialog({
@@ -167,11 +164,9 @@ export function ConnectSourceDialog({
 /** Board 02: the Apps an owner connects, then the "Your own" rows, each opening its form. */
 function Choose({ onPick, apps, github, url, connected }: { onPick: (way: Way) => void; apps: boolean; github: boolean; url: boolean; connected: (app: ConnectApp | "github") => boolean }) {
   const styles = useThemedStyles(connectStyles);
-  const colors = useColors();
   const own: Way[] = url ? ["push", "url"] : ["push"];
   return (
     <>
-      <Text style={styles.lede}>Connected once for the whole workspace. Every area and metric can use it.</Text>
       {apps ? (
         <>
           <Text variant="eyebrow">Apps</Text>
@@ -189,12 +184,6 @@ function Choose({ onPick, apps, github, url, connected }: { onPick: (way: Way) =
           <WayRow key={each} way={each as "push" | "url"} ruled={index > 0} onPress={() => onPick(each)} />
         ))}
       </View>
-      {apps ? (
-        <View style={styles.owners}>
-          <LockGlyph size={12} color={colors.muted} />
-          <Text style={styles.ownersText}>Only workspace owners can connect apps. You're an owner here.</Text>
-        </View>
-      ) : null}
     </>
   );
 }
@@ -314,7 +303,7 @@ function PushForm({ dataFolder, taken, onMake, onClose }: { dataFolder: string; 
   const ready = name.trim() !== "" && dataset.trim() !== "" && !busy;
   return (
     <>
-      <WayHead way="push" line="A key lets a script or CI job add rows to one sheet. It can only add rows." />
+      <WayHead way="push" line="A key that can only add rows" />
       <TextField label="Name" value={name} onChangeText={setName} placeholder="Such as Eval CI" testID="connect-name" />
       <TextField label="Dataset" value={dataset} onChangeText={setDataset} placeholder="Such as bench-runs" testID="connect-dataset" />
       <TextField
@@ -322,12 +311,12 @@ function PushForm({ dataFolder, taken, onMake, onClose }: { dataFolder: string; 
         value={columns}
         onChangeText={setColumns}
         placeholder="suite, p95 ms:number, errors:number"
-        hint="Separated by commas; add :number or :date after a name to type it. A date column is added when there is none."
+        hint="Separated by commas. Add :number or :date to type one"
         testID="connect-columns"
       />
       <Problem text={problem} />
       <Foot
-        lands={`Makes a folder in ${dataFolder}/ with an about.md and the sheet. You make its key next.`}
+        lands={`Makes a folder in ${dataFolder}/. Its key comes next`}
         busy={busy}
         ready={ready}
         onMake={() => ready && void make(pushSourceFiles(dataFolder, name, dataset, columns, taken))}
@@ -345,19 +334,19 @@ function UrlForm({ dataFolder, taken, onMake, onClose }: { dataFolder: string; t
   const ready = address.trim() !== "" && dataset.trim() !== "" && !busy;
   return (
     <>
-      <WayHead way="url" line="Context reads the address every hour and keeps what it answers. It sends no key and no sign-in." />
+      <WayHead way="url" line="Every hour · no key or sign-in sent" />
       <TextField
         label="Address"
         value={address}
         onChangeText={setAddress}
         placeholder="https://status.example.com/incidents.json"
-        hint="https on a public name. JSON that is a list of rows, or a CSV sheet."
+        hint="https. A JSON list of rows, or CSV"
         testID="connect-url-address"
       />
       <TextField label="Dataset" value={dataset} onChangeText={setDataset} placeholder="Such as open-incidents" testID="connect-url-dataset" />
       <Problem text={problem} />
       <Foot
-        lands={`Makes a folder in ${dataFolder}/ with an about.md and the sheet, and syncs it now.`}
+        lands={`Makes a folder in ${dataFolder}/`}
         busy={busy}
         ready={ready}
         onMake={() => ready && void make(urlSourceFiles(dataFolder, address, dataset, taken))}
@@ -402,18 +391,16 @@ function AppForm({
   const ready = key.trim() !== "" && (!(shopify || posthog) || account.trim() !== "") && !busy;
   const form = APP_FORMS[app];
   const word = SECRET_WORD[app];
-  const sheets = shopify ? "orders.csv and traffic.csv" : posthog ? "events, pageviews, people and insights sheets" : `${APP_DATASETS[app]}.csv`;
-  const when = FIRST_RUN_BEHIND.has(app) ? "in the next minutes" : "now";
   const lands =
     existing === null && made !== undefined
-      ? `Connects ${made}/ with this ${word}, and syncs it ${when}. The ${word} is kept sealed, never in a file.`
+      ? `Connects ${made}/. The ${word} is kept sealed`
       : existing === null
-      ? `Makes ${dataFolder}/${app}/ with an about.md and ${sheets}, and syncs it ${when}. The ${word} is kept sealed, never in a file.`
-      : `Connects ${existing.folder}/ again with this ${word}, in place of the one it had, and syncs it ${when}.`;
+      ? `Makes ${dataFolder}/${app}/. The ${word} is kept sealed`
+      : `Replaces the ${word} ${existing.folder}/ had`;
   return (
     <>
       <WayHead way={app} line={form.line} />
-      {noApp ? <Text style={shared.lede}>One-click isn't set up on this Context yet, so connect with your store's own app.</Text> : null}
+      {noApp ? <Text style={shared.lede}>One-click isn't set up here. Use your store's own app</Text> : null}
       {shopify ? (
         <>
           <TextField
@@ -421,7 +408,7 @@ function AppForm({
             value={account}
             onChangeText={setAccount}
             placeholder="your-store.myshopify.com"
-            hint="Settings → Domains shows it, ending in .myshopify.com."
+            hint="Settings › Domains"
             autoCapitalize="none"
             autoCorrect={false}
             testID="connect-app-account"
@@ -435,7 +422,7 @@ function AppForm({
           value={account}
           onChangeText={setAccount}
           placeholder="https://us.posthog.com/project/12345"
-          hint="Paste any page's address from the project, or its ID from Settings → Project (eu/12345 for the EU cloud)."
+          hint="Any page's address, or its ID (eu/12345 for EU)"
           autoCapitalize="none"
           autoCorrect={false}
           testID="connect-app-account"
@@ -498,7 +485,6 @@ export const connectStyles = (colors: Colors) =>
     wayText: { flexGrow: 1, flexShrink: 1 },
     wayTitle: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
     wayLine: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 10 },
     lands: { fontSize: pointerType.meta, lineHeight: 16 },
     // Tiles wrap, two or three a row, so a name is never broken across lines on a phone.
     tiles: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -514,6 +500,4 @@ export const connectStyles = (colors: Colors) =>
     },
     tileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 6 },
     badge: { fontSize: pointerType.label, lineHeight: 14, fontWeight: "600", color: colors.okText, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radii.xs, borderWidth: 1, borderColor: colors.okBorder },
-    owners: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
-    ownersText: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, flexShrink: 1 },
   });

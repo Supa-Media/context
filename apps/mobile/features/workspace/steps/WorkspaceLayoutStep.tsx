@@ -15,7 +15,7 @@ import {
   removeFolderRow,
   setFolderRow,
 } from "../../onboarding/structure";
-import { WORKSPACE_LAYOUT_NOTE, WORKSPACE_PRIVACY_NOTE } from "../create";
+import { WORKSPACE_PRIVACY_NOTE } from "../create";
 import { DEFAULT_PRESET, WORKSPACE_PRESETS, type WorkspacePresetKey } from "../presets";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
 
@@ -53,12 +53,6 @@ export function WorkspaceLayoutStep({
 
   return (
     <View>
-      <Text variant="rowSub" style={styles.lede}>
-        The bucket is empty, so the workspace starts with folders for what it is for. Pick the
-        kind closest to how the team already works; the folders below are yours to rename, add
-        to, or remove before anything is written.
-      </Text>
-
       <ChoiceGroup<WorkspacePresetKey>
         label="Kind of workspace"
         options={WORKSPACE_PRESETS.map((entry) => ({
@@ -76,9 +70,6 @@ export function WorkspaceLayoutStep({
 
       <Text variant="foot" style={styles.note}>
         {WORKSPACE_PRIVACY_NOTE}
-      </Text>
-      <Text variant="foot" style={styles.noteTight}>
-        {WORKSPACE_LAYOUT_NOTE}
       </Text>
 
       {structureFailure ? (
@@ -129,7 +120,7 @@ function ParaPreview() {
           index.md
         </Text>
         <Text variant="rowSub" style={styles.previewLine}>
-          The manifest — what this workspace is and how it is organised.
+          What this workspace is
         </Text>
       </View>
       <View style={styles.previewRow}>
@@ -137,7 +128,7 @@ function ParaPreview() {
           privacy.md
         </Text>
         <Text variant="rowSub" style={styles.previewLine}>
-          What a connected AI client may see. These folders start open to the workspace.
+          Who sees what
         </Text>
       </View>
     </Card>
@@ -209,7 +200,7 @@ function FolderRows({ controller }: { controller: CreateWorkspaceController }) {
           testID="workspace-folder-add"
         />
         <Text variant="foot" style={styles.addNote}>
-          Name at least one. Fewer, clearer folders beat a taxonomy nobody files into.
+          Name at least one
         </Text>
       </View>
     </View>
@@ -217,7 +208,6 @@ function FolderRows({ controller }: { controller: CreateWorkspaceController }) {
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
   preview: { marginTop: 16, gap: 10 },
   previewRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
   previewName: { color: colors.text2, minWidth: 96 },
@@ -232,7 +222,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   addRow: { flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
   addNote: { flex: 1, minWidth: 200 },
   note: { marginTop: 18, lineHeight: leading(12.5, 1.7) },
-  noteTight: { marginTop: 8, lineHeight: leading(12.5, 1.7) },
   failure: { marginTop: 16 },
   actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
 });

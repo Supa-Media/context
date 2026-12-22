@@ -9,7 +9,6 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { space } from "../../../design/tokens";
 import {
   BACK_LABEL,
-  NOT_FOUND_BODY,
   NOT_FOUND_TITLE,
   SIMILAR_HEADING,
   nearestFolder,
@@ -99,9 +98,6 @@ export function NotFoundNote({
         headline={NOT_FOUND_TITLE}
         detail={
           <View style={styles.detail}>
-            <Text variant="paneSub" style={styles.muted}>
-              {NOT_FOUND_BODY}
-            </Text>
             <View
               style={styles.address}
               accessible

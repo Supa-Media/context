@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { FormError, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { fonts, leading, pointerType as t } from "../../design/tokens";
+import { fonts, pointerType as t } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   isPreviewable,
@@ -115,10 +115,6 @@ export function NameStep({
         <Consequence label="A note in it" value={shown.path} />
       </View>
 
-      <Text variant="foot" style={styles.permanent}>
-        You can change it twice later, and you keep the old one.
-      </Text>
-
       {/*
         Only the failures that are not about the name itself. A refused name is
         already back under the field, in the feedback line, where the fix is.
@@ -175,7 +171,6 @@ const makeStyles = (colors: Colors) =>
     consequenceRule: { borderTopWidth: 1, borderTopColor: colors.line },
     consequenceLabel: { color: colors.text2 },
     consequenceValue: { fontFamily: fonts.mono, fontSize: t.ui, color: colors.text },
-    permanent: { marginTop: 16, lineHeight: leading(12.5, 1.5), color: colors.text2 },
     failure: { marginTop: 16 },
     actions: { marginTop: 20, alignSelf: "stretch" },
   });

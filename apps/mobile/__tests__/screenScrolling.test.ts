@@ -157,6 +157,8 @@ describe("a screen's controls stay reachable at any viewport height", () => {
     // The screen really did render its decision, rather than a loading card —
     // otherwise this would pass on a page with no buttons on it at all.
     expect(container.textContent).toContain("wants access to your context");
+    // With one workspace there is no picker, and the grant's reach is still said before Approve.
+    expect(container.textContent).toContain("Reaches every workspace you're in, now and later");
 
     expectReachable(container, "consent-approve");
     expectReachable(container, "consent-deny");

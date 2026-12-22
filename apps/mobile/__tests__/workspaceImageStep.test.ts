@@ -73,12 +73,12 @@ describe("the image step", () => {
   });
 
   test.each(["skipped", "unverified"] as const)(
-    "offers no photo when storage is %s, and says where one can be chosen",
+    "offers no photo when storage is %s, and says when one can be",
     (storage) => {
       const screen = render(storage);
       expect(screen.find("workspace-icon-picker")).not.toBeNull();
       expect(screen.find("workspace-icon-photo")).toBeNull();
-      expect(screen.text()).toMatch(/photo can be chosen from settings/i);
+      expect(screen.text()).toMatch(/photo can be picked once it has a bucket/i);
     },
   );
 

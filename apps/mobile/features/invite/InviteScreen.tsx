@@ -14,18 +14,16 @@ import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
-import { ContextOverview } from "../overview/ContextOverview";
 import { ReportLink } from "../report/ReportLink";
 import { Title } from "./Title";
 
 export { Title };
 import { atName } from "../console/format";
 import {
-  acceptanceLine,
   contextLabel,
   describeInviteFailure,
   firstParam,
-  invitationLede,
+  INVITATION_FROM,
   invitationTerms,
   joinTitle,
   resolveInviteView,
@@ -128,9 +126,8 @@ export function InviteScreen() {
  * a column that centres on a tall window and scrolls on a short one.
  *
  * `CenteredScroll` is not optional here for the reason it is not optional on
- * the consent screen. This body runs well past 900px once the overview is on
- * it, and the window it lands in is often a 390x700 phone somebody opened an
- * email in — centred inside a clipped flex box, Accept and Decline would be
+ * the consent screen. The window it lands in is often a 390x700 phone somebody
+ * opened an email in — centred inside a clipped flex box, Accept and Decline would be
  * off the bottom of the screen with nothing to scroll.
  */
 export function InvitePage({
@@ -277,7 +274,7 @@ function ReadyBody({
       {/*
         B2-01 draws the *inviter* here — a name, a handle, "Owner of @x". We
         cannot: `listMyInvitations` returns `invitedBy` as an opaque id (see
-        `invitationLede`). So the card is the workspace being offered, which is
+        `INVITATION_FROM`). So the card is the workspace being offered, which is
         the thing they will see in their switcher afterwards.
       */}
       <View style={styles.host} testID="invite-context">
@@ -287,27 +284,16 @@ function ReadyBody({
         <View style={styles.hostText}>
           <Text style={styles.hostName}>{label}</Text>
           <Text variant="rowSub" style={styles.hostSub}>
-            {invitationLede(invitation)}
+            {INVITATION_FROM}
           </Text>
         </View>
       </View>
 
       <View style={styles.terms}>
-        <Text style={styles.role} testID="invite-role">
-          {acceptanceLine(invitation.role)}
-        </Text>
         <Text variant="foot" style={styles.termsLine} testID="invite-terms">
           {invitationTerms(invitation, now)}
         </Text>
       </View>
-
-      {/*
-        The overview sits here, between what is being offered and the decision
-        about it. This is the one moment somebody who has never used Context
-        will read six lines about what it is — after they know why they are
-        being asked, and before they answer.
-      */}
-      <ContextOverview style={styles.overview} />
 
       {view.error ? (
         <FormError headline={view.error.headline} next={view.error.next} style={styles.error} />
@@ -359,8 +345,7 @@ function ReadyBody({
       </View>
 
       <Text variant="foot" style={styles.foot} testID="invite-foot">
-        Nothing is created for you here. You can start a personal workspace of your own later,
-        from the workspace switcher.
+        You can start your own workspace later
       </Text>
     </>
   );
@@ -460,10 +445,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: 18,
     gap: 6,
   },
-  role: { fontSize: t.ui, lineHeight: leading(t.ui, 1.55), color: colors.text },
   termsLine: { color: colors.muted },
   foot: { marginTop: 16, color: colors.muted, lineHeight: leading(12.5, 1.5) },
-  overview: { marginTop: 26 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
 
   error: { marginTop: 14 },

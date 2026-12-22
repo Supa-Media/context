@@ -245,7 +245,7 @@ describe("the storage cards a founder chooses from", () => {
       }),
     );
     const card = screen.querySelector('[data-testid="choose-managed"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_PRICE_LINE);
+    expect(card).toContain(FOUNDING_NOTES_LINE);
     expect(card).toContain("Included");
     expect(card).not.toContain("$5");
   });

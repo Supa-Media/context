@@ -54,7 +54,6 @@ import { createRoot } from "react-dom/client";
 import { StorageStepBody } from "../features/onboarding/steps/StorageStep";
 import { StorageChoice } from "../features/console/storage/StorageChoice";
 import {
-  EARLY_TESTER_PRICE_SHORT,
   EXPORT_PROMISE,
   type PremiumStatus,
 } from "../features/console/settings/panels/premium";
@@ -158,7 +157,7 @@ describe("offering storage we keep", () => {
     const card = container.querySelector('[data-testid="choose-ours"]') as HTMLElement;
     expect(card).not.toBeNull();
     expect(card.textContent ?? "").toContain("Storage we run");
-    expect(card.textContent ?? "").toContain("download every note any time");
+    expect(card.textContent ?? "").toContain("Download every note any time");
     // One offer: no price, no cap, no tier (Context is free, 2026-10-20).
     expect(card.textContent ?? "").not.toMatch(/\$\d|Free storage|1,000 notes|No card|Premium/);
     act(() => card.click());
@@ -195,16 +194,8 @@ describe("offering storage we keep", () => {
     expect(card).not.toBeNull();
     expect(card?.textContent ?? "").toContain("$5 a month");
     expect(card?.textContent ?? "").toContain("50 GB");
-    /*
-      And what kind of price it is. The card is the last surface somebody sees
-      before the confirm screen, so a number here with no framing is a number
-      they will reasonably read as permanent — and `EARLY_TESTER_PRICE_SHORT`
-      is asserted rather than a literal so shortening it for space cannot
-      quietly drop the half that promises them anything.
-    */
-    expect(card?.textContent ?? "").toContain(EARLY_TESTER_PRICE_SHORT);
-    expect(EARLY_TESTER_PRICE_SHORT).toMatch(/early tester/i);
-    expect(EARLY_TESTER_PRICE_SHORT).toMatch(/as long as you keep it/i);
+    // That the price is an early one and is held is said on the confirm screen,
+    // before anything is charged (`EARLY_TESTER_PRICE_NOTE`).
     expect(container.textContent ?? "").not.toContain("Recommended");
     // The two product paths are peers. Provider details are not a third tier.
     const order = [...container.querySelectorAll("[data-testid]")]

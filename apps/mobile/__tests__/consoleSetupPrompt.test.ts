@@ -213,7 +213,7 @@ describe("a shared workspace is asked what kind it is", () => {
       shared: true,
       kind: { preset: "business", onChoose: () => {} },
     }).text();
-    expect(text).toMatch(/visible to everyone in the workspace/i);
+    expect(text).toMatch(/everyone in the workspace can see these folders/i);
     expect(text).not.toMatch(/starts private/i);
   });
 

@@ -190,7 +190,7 @@ describe("the reusable notes importer", () => {
       });
     };
 
-    expect(container.textContent ?? "").toContain("Have an Obsidian vault or existing Markdown notes?");
+    expect(container.textContent ?? "").toContain("Keeps paths, skips duplicates");
     await click("settings-vault-merge");
     await click("settings-vault-choose");
     expect(container.textContent ?? "").toContain("Ready to upload");

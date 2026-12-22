@@ -404,8 +404,7 @@ function ReadyBody({
         <Text variant="heroSub" style={styles.subStrong}>
           {view.redirectHost}
         </Text>
-        . Nothing is shared until you choose, and you can end this from Connections whenever
-        you like.
+        . You can end this any time from Connections.
       </Text>
 
       <Card style={styles.card}>
@@ -426,7 +425,7 @@ function ReadyBody({
               which is why the roles are on the rows: reach is not permission,
               and a `member` row is a read-only one however this is approved.
             */
-            hint="It can reach every context you belong to, with the access you have in each — including ones shared with you later. This is the one it works in when nothing says otherwise."
+            hint="Reaches every workspace you're in, now and later. This is where it starts."
             options={view.contexts.map((context) => ({
               value: context.id,
               label: atName(context.slug),
@@ -444,6 +443,10 @@ function ReadyBody({
               <Text variant="rowTitle">{atName(selected?.slug ?? "")}</Text>
               <Pill tone="neutral">{selected?.role ?? ""}</Pill>
             </View>
+            {/* Said with one workspace too: the grant covers any they join later. */}
+            <Text variant="rowSub" style={styles.reach}>
+              Reaches every workspace you&apos;re in, now and later
+            </Text>
           </View>
         )}
 
@@ -461,7 +464,7 @@ function ReadyBody({
         ) : (
           <ToggleGroup
             label="What it would be able to do"
-            hint="Untick anything you would rather not hand over. Only what is ticked is granted."
+            hint="Only what you tick"
             options={view.scopeChoices.map((choice) => ({
               value: choice.scope,
               label: choice.line.sentence,
@@ -494,7 +497,6 @@ function ReadyBody({
         {view.tier.isAChoice ? (
           <ChoiceGroup
             label="How much of this context it sees"
-            hint="You can hand over the whole context, or keep anything you marked private out of it."
             options={view.tier.options.map((option) => ({
               value: option.value,
               label: option.label,
@@ -513,11 +515,6 @@ function ReadyBody({
             </Text>
           </View>
         )}
-
-        <Text variant="foot" style={styles.storageNote}>
-          Your notes stay in your own bucket. This grants an app the right to read and write
-          through Context — it does not move a file, and revoking it stops access immediately.
-        </Text>
       </Card>
 
       {view.error ? (
@@ -694,7 +691,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   scopeDetail: { marginTop: 3 },
   scopeUnknown: { color: colors.warnText },
 
-  storageNote: { marginTop: 18, lineHeight: leading(12.5, 1.6) },
+  reach: { marginTop: 6 },
 
   error: { marginTop: 14 },
 

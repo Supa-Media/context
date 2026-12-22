@@ -40,7 +40,6 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import {
-  NOT_FOUND_BODY,
   NOT_FOUND_TITLE,
   nearestFolder,
   notFoundOnScreen,
@@ -248,7 +247,6 @@ describe("the page", () => {
     page();
     const text = byId("note-not-found")!.textContent!;
     expect(text).toContain(NOT_FOUND_TITLE);
-    expect(text).toContain(NOT_FOUND_BODY);
     expect(byId("note-not-found-address")!.textContent).toBe(`@supa${GROUP}/last-7-days.page.md`);
     expect(document.querySelector('[role="progressbar"]')).toBeNull();
     // The old words are gone, and the copy never claims the note does not exist.

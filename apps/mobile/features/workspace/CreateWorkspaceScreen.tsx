@@ -116,10 +116,6 @@ export function CreateWorkspaceChrome({
 
         <View style={styles.card}>{children}</View>
 
-        <Text variant="foot" style={styles.foot}>
-          A workspace is a context several people share. Its notes live in a bucket you own,
-          and `team` here means its members — never the internet.
-        </Text>
       </View>
     </ScreenScroll>
   );
@@ -217,5 +213,4 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingVertical: 22,
     paddingHorizontal: 22,
   },
-  foot: { marginTop: 22, lineHeight: leading(12.5, 1.6) },
 });

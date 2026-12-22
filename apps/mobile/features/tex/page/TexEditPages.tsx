@@ -17,10 +17,8 @@ import type { AboutLine, CheckIn, Routine, TexSwitches } from "./texPageTypes";
  * gateway refuses puts the row back and says so under the list.
  */
 
-const ROUTINES_LEAD = "Things Tex does on a schedule. Switch one off or remove it here.";
-const GROUP_ROUTINES_LEAD = "Things Tex does for this chat on a schedule. Anyone here can switch one off; text Tex in the chat to add or change one.";
-const ROUTINES_HINT = "To add or change a routine, text Tex, like “every Monday at 9, plan my week”.";
-const CHECKINS_LEAD = "When Tex looks in on you. Tap one to change or cancel it.";
+const ROUTINES_HINT = "To add one, text Tex";
+const GROUP_ROUTINES_HINT = "To add one, text Tex in the chat";
 const GROUP_CHECKINS_EMPTY = 'None set. Text Tex in the chat, like "check on us Sunday at 6".';
 const CHANGE_HINT = `To change this, text Tex, like "don't check Slack".`;
 /** Tex's own jobs, each with its switch (`switch.set`); Tex flips the same switch from a text. */
@@ -28,7 +26,6 @@ const SWITCH_ROWS = [
   { name: "housekeeping", title: "Tidy my notes", sub: "Once a day, with a way to undo each change" },
   { name: "dreams", title: "Update About me overnight", sub: "From what you texted that day" },
 ] as const;
-const ABOUT_LEAD = "What Tex knows about you, the one copy it reads on every text. Tap a line to fix or remove it.";
 const ABOUT_EMPTY = "Tex hasn't saved anything yet.";
 const SAVE_FAILED = "Couldn't save that. Try again.";
 
@@ -61,9 +58,8 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
   }, [read]);
 
   const title = group ? `Routines in ${group}` : "Routines";
-  const lead = group ? GROUP_ROUTINES_LEAD : ROUTINES_LEAD;
   const data = read?.kind === "ok" ? read.value : null;
-  if (data === null) return <SubPage title={title} lead={lead} testID="tex-routines" />;
+  if (data === null) return <SubPage title={title} testID="tex-routines" />;
   const items = data.items.filter((r) => !gone[r.id]);
 
   const toggle = async (r: Routine, on: boolean) => {
@@ -87,7 +83,7 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
   };
 
   return (
-    <SubPage title={title} lead={lead} testID="tex-routines">
+    <SubPage title={title} testID="tex-routines">
       {items.length > 0 ? (
         <ListBox>
           {items.map((r) => {
@@ -120,7 +116,7 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
         </ListBox>
       ) : null}
       {failed ? <SaveFailed /> : null}
-      {group ? null : <Hint>{ROUTINES_HINT}</Hint>}
+      <Hint>{group ? GROUP_ROUTINES_HINT : ROUTINES_HINT}</Hint>
     </SubPage>
   );
 }
@@ -145,7 +141,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
 
   const title = group ? `Check-ins in ${group}` : "Check-ins";
   const data = read?.kind === "ok" ? read.value : null;
-  if (data === null) return <SubPage title={title} lead={CHECKINS_LEAD} testID="tex-checkins" />;
+  if (data === null) return <SubPage title={title} testID="tex-checkins" />;
 
   const rows = [...added, ...data.items].flatMap((c): CheckIn[] => {
     const e = edits[c.id];
@@ -218,7 +214,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
   const quiet = data.quietHours || null;
 
   return (
-    <SubPage title={title} lead={CHECKINS_LEAD} testID="tex-checkins">
+    <SubPage title={title} testID="tex-checkins">
       {rows.length > 0 ? (
         <ListBox>
           {rows.map((c) =>
@@ -384,9 +380,8 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
   }, [read]);
 
   const title = group ? "About the group" : "About you";
-  const lead = group
-    ? `What Tex knows about ${group}, the one copy it reads in this chat. Only the people here can see it.`
-    : ABOUT_LEAD;
+  // Who else can read it is a fact about the group's page, not about how the page works.
+  const lead = group ? "Only the people in this chat can see it" : undefined;
   const data = read?.kind === "ok" ? read.value : null;
   if (data === null) return <SubPage title={title} lead={lead} testID="tex-about" />;
   const items = data.items.filter((a) => !gone[a.line]);

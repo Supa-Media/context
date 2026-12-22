@@ -3,7 +3,6 @@ import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { FormError, Notice } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { StorageChoice } from "../../console/storage/StorageChoice";
 import type { ConnectFormValues } from "../../console/storage/connect";
@@ -126,18 +125,6 @@ export function StorageStepBody({
 
   return (
     <View>
-      {/*
-        Deliberately short, and deliberately not a second pitch: the form below
-        already opens with what a bucket is for and what happens to the secret.
-        Repeating it here was the first thing that read as filler on screen.
-      */}
-      {route === "byo" ? null : (
-        <Text variant="rowSub" style={styles.lede}>
-          Your name is claimed. Context keeps your notes as plain Markdown files — this is
-          where those files go.
-        </Text>
-      )}
-
       {connectState.kind === "connected" ? (
         <Notice tone="ok">
           <Text variant="check" role="status" style={styles.okText}>
@@ -205,29 +192,15 @@ export function StorageStepBody({
           />
         )}
       </View>
-
-      {/*
-        One line rather than the card this used to be. The card said the same
-        thing the button beside it says, at four times the size — which is the
-        ceremony this flow is supposed to be free of.
-      */}
-      {connectState.kind === "connected" ? null : (
-        <Text variant="foot" style={styles.later}>
-          No storage yet? Skipping is fine and nothing here expires. The console shows that
-          storage is not connected, with this form waiting behind it.
-        </Text>
-      )}
     </View>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
   progress: { marginTop: 14 },
   progressRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   progressBody: { flex: 1, minWidth: 0 },
   okText: { color: colors.okText },
   warnText: { color: colors.warnText },
   actions: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  later: { marginTop: 14, lineHeight: leading(12.5, 1.7) },
 });

@@ -8,16 +8,14 @@ import { Card } from "../design/components/Card";
 import { Fact } from "../design/components/Fact";
 import { FormError } from "../design/components/Input";
 import { Text } from "../design/components/Text";
-import { clamp, leading, pointerType as t } from "../design/tokens";
+import { clamp } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
-import { ContextOverview } from "../overview/ContextOverview";
 import { ReportLink } from "../report/ReportLink";
 import { DeadEnd, InvitePage, Title } from "./InviteScreen";
 import {
-  acceptanceLine,
   contextLabel,
   describeInviteFailure,
   invitationTerms,
@@ -172,11 +170,6 @@ export function InviteListBody({
               ? "You've been invited to a context"
               : "You've been invited to these contexts"}
           </Title>
-          <Text variant="heroSub" style={styles.sub}>
-            Accepting puts a context in your console alongside your own. Declining shares
-            nothing and spends the link.
-          </Text>
-
           {view.error ? (
             <FormError
               headline={view.error.headline}
@@ -200,8 +193,6 @@ export function InviteListBody({
               />
             ))}
           </View>
-
-          <ContextOverview style={styles.overview} />
         </>
       );
   }
@@ -227,9 +218,7 @@ function InvitationRow({
   return (
     <View role="listitem">
       <Card style={styles.row}>
-        <Fact title="The context" body={label} />
-        <Fact title="Your role" body={acceptanceLine(invitation.role)} />
-        <Fact title="This link" body={invitationTerms(invitation, now)} />
+        <Fact title={label} body={invitationTerms(invitation, now)} />
         <View style={styles.decisions}>
           <Button
             label={busy === "decline" ? "Declining…" : "Decline"}
@@ -270,12 +259,10 @@ function InvitationRow({
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
   ground: { flex: 1, backgroundColor: colors.ground, overflow: "hidden" },
-  sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   error: { marginTop: 14 },
   rows: { marginTop: 26, gap: 14 },
   row: { gap: 13 },
-  overview: { marginTop: 26 },
   decisions: { marginTop: 6, flexDirection: "row", gap: 12 },
   decision: { flex: 1, alignSelf: "auto" },
   report: { alignItems: "flex-start" },

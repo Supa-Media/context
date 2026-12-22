@@ -114,8 +114,7 @@ export function ManagedSettling({
           />
         </Row>
         <Text variant="foot" style={styles.foot}>
-          {uncharged ? "If a second attempt fails too, get in touch and we will set it up by hand."
-            : "If a second attempt fails too, get in touch and we will set it up by hand. You should not pay for storage you are not using — tell us if you connect your own and we will stop the subscription."}
+          {uncharged ? "If it fails twice, get in touch" : "You won't pay for storage you don't use"}
         </Text>
       </View>
     );
@@ -158,11 +157,10 @@ export function ManagedSettling({
       </View>
       <Text variant="rowSub" style={styles.lede}>
         {state.slow
-          ? "Still creating and verifying your storage; this can take up to 2 minutes. " +
-            "Keep this page open until we confirm it is ready."
+          ? "This can take up to 2 minutes. Keep this page open."
           : free
-            ? `${contextName} opens in a few seconds, and your folders appear there.`
-            : `Setting up storage for ${contextName}. Your workspace opens in a few seconds, and your folders appear there.`}
+            ? `${contextName} opens in a few seconds.`
+            : `${contextName} opens in a few seconds.`}
       </Text>
 
       <Card style={styles.card}>
@@ -187,16 +185,10 @@ export function ManagedSettling({
         </View>
       </Card>
 
-      {state.slow ? (
-        <View>
-          <Notice style={styles.card} testID="managed-settling-slow">
-            <Text variant="rowSub">
-              {free ? "We are keeping this screen here until your workspace is ready."
-                : uncharged ? "We are keeping this screen here until the bucket confirms that it is usable."
-                : "Your payment is safe and nothing has been lost; we are keeping this screen here until the bucket itself confirms that it is usable."}
-            </Text>
-          </Notice>
-        </View>
+      {state.slow && !uncharged ? (
+        <Notice style={styles.card} testID="managed-settling-slow">
+          <Text variant="rowSub">Your payment is safe</Text>
+        </Notice>
       ) : null}
     </View>
   );

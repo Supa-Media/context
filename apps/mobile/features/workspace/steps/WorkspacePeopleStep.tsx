@@ -6,7 +6,6 @@ import { Card, Grow, Row } from "../../design/components/Card";
 import { ChoiceGroup, FormError, Notice, TextField } from "../../design/components/Input";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import {
   ASSIGNABLE_ROLES,
@@ -14,7 +13,7 @@ import {
   describeRole,
   type AssignableRole,
 } from "../../console/members/members";
-import { describeInviteDraftRejection, peopleCaveat, peopleLede } from "../create";
+import { describeInviteDraftRejection, peopleCaveat } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
 
 /**
@@ -53,13 +52,9 @@ export function WorkspacePeopleStep({
   const styles = useThemedStyles(makeStyles);
   const { queued, sending, sendResult, draftRejection } = controller;
   const caveat = peopleCaveat(controller.shape);
-  const slug = controller.created?.slug ?? "this workspace";
 
   return (
     <View>
-      <Text variant="rowSub" style={styles.lede}>
-        {peopleLede(slug)}
-      </Text>
 
       {caveat ? (
         <Notice tone="warn" style={styles.caveat}>
@@ -80,7 +75,7 @@ export function WorkspacePeopleStep({
         editable={!sending}
         onSubmitEditing={controller.addInvite}
         error={draftRejection ? describeInviteDraftRejection(draftRejection) : undefined}
-        hint="A @name if they already use Context, an email address if they do not."
+        hint="A @name or an email address"
         testID="workspace-invite-draft"
         containerStyle={styles.field}
       />
@@ -106,10 +101,6 @@ export function WorkspacePeopleStep({
           onPress={controller.addInvite}
           testID="workspace-invite-add"
         />
-        <Text variant="foot" style={styles.addNote}>
-          Nothing is sent until you press Send below. Owners are not assignable here — handing a
-          workspace over is a separate, deliberate act.
-        </Text>
       </View>
 
       {queued.length > 0 ? (
@@ -175,26 +166,17 @@ export function WorkspacePeopleStep({
           />
         ) : null}
       </View>
-
-      <Text variant="foot" style={styles.disclosure}>
-        Context never says whether a @name or an address belongs to a real account — that would
-        let anybody use this box to find out who is on the platform. An unanswered invitation is
-        the same silence either way.
-      </Text>
     </View>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
   caveat: { marginBottom: 16 },
   warnText: { color: colors.warnText },
   field: { marginBottom: 16 },
   roles: { marginBottom: 16 },
   addRow: { flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  addNote: { flex: 1, minWidth: 200 },
   list: { marginTop: 16, gap: 10 },
   failure: { marginTop: 16 },
   actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
-  disclosure: { marginTop: 18, lineHeight: leading(12.5, 1.7) },
 });

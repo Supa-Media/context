@@ -33,11 +33,11 @@ export function WorkspaceImageStep({ controller }: { controller: CreateWorkspace
 
   return (
     <View testID="workspace-image-step">
-      <Text variant="rowSub" style={styles.lede}>
-        {photo
-          ? "Pick an emoji or a photo. It is how the workspace is drawn in everyone's switcher, and the icon its website shows in a browser tab."
-          : "Pick an emoji. It is how the workspace is drawn in everyone's switcher, and the icon its website shows in a browser tab. A photo can be chosen from settings once it has a bucket."}
-      </Text>
+      {photo ? null : (
+        <Text variant="rowSub" style={styles.lede}>
+          A photo can be picked once it has a bucket
+        </Text>
+      )}
 
       {workspaceId === undefined ? null : (
         <WorkspaceIconPicker
@@ -60,6 +60,6 @@ export function WorkspaceImageStep({ controller }: { controller: CreateWorkspace
 
 const makeStyles = () =>
   StyleSheet.create({
-    lede: { lineHeight: leading(12.5, 1.7) },
+    lede: { marginBottom: 14, lineHeight: leading(12.5, 1.7) },
     actions: { marginTop: 20, flexDirection: "row", alignItems: "center", gap: 14 },
   });

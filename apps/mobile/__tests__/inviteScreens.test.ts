@@ -249,15 +249,13 @@ describe("the invitation itself", () => {
     expect(screen.q("invite-context")?.textContent).toContain("Ignite Media (@ignite)");
     expect(screen.q("invite-context")?.textContent).toContain("IM");
     expect(screen.q("invite-accept")?.textContent).toContain("Accept and open @ignite");
-    expect(screen.text).toContain("A member — can read notes.");
-    expect(screen.text).toContain("expires in 6 days");
+    expect(screen.text).toContain("Member · Expires in 6 days · Declining uses up the link");
     screen.unmount();
   });
 
-  test("says accepting creates nothing of theirs, and where their own workspace comes from", () => {
+  test("says a workspace of their own can come later", () => {
     const screen = mountInvite(view);
-    expect(screen.q("invite-foot")?.textContent).toContain("Nothing is created for you here");
-    expect(screen.q("invite-foot")?.textContent).toContain("workspace switcher");
+    expect(screen.q("invite-foot")?.textContent).toBe("You can start your own workspace later");
     screen.unmount();
   });
 
@@ -265,16 +263,6 @@ describe("the invitation itself", () => {
     const screen = mountInvite(view);
     expect(screen.text).not.toContain("usr_deadbeefdeadbeef");
     expect(screen.text).not.toContain("ws_1");
-    screen.unmount();
-  });
-
-  test("carries the overview, because this is where a stranger reads it", () => {
-    const screen = mountInvite(view);
-    expect(screen.q("context-overview")).not.toBeNull();
-    expect(screen.text).toContain("One context, every client");
-    // And the shared-buckets caveat travels with it, on the one screen where
-    // somebody is being handed access to somebody else's context.
-    expect(screen.text).toContain("coming soon");
     screen.unmount();
   });
 

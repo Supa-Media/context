@@ -131,7 +131,7 @@ describe("Stripe, beside Cloudflare", () => {
       }),
     );
     await press("connect-app-stripe");
-    expect(document.body.textContent).toContain("A secret key (sk_) is refused.");
+    expect(document.body.textContent).toContain("restricted key › Balance transactions: Read");
     expect(find("connect-app-account")).toBeNull();
     type("connect-app-key", STRIPE);
     await press("connect-app-make");
@@ -171,7 +171,7 @@ describe("Shopify, with the store's address and its own app's client ID and secr
       }),
     );
     await press("connect-app-shopify");
-    expect(document.body.textContent).toContain("An app that can write is refused.");
+    expect(document.body.textContent).toContain("Scopes: read_orders, read_all_orders, read_customers, read_reports");
     type("connect-app-account", "your-store.myshopify.com");
     type("connect-app-client", "abc123");
     type("connect-app-key", SECRET);
@@ -219,7 +219,7 @@ describe("PostHog, with a personal API key and the project", () => {
       }),
     );
     await press("connect-app-posthog");
-    expect(document.body.textContent).toContain("Nothing that writes.");
+    expect(document.body.textContent).toContain("Query Read, Insight Read");
     type("connect-app-account", "eu/678");
     type("connect-app-key", PH);
     await press("connect-app-make");
@@ -272,7 +272,6 @@ describe("the connect dialog's Apps", () => {
     expect(find("connect-app-cloudflare")?.textContent).toContain("Connected");
     // Stripe is not connected yet, so its tile offers to connect.
     expect(find("connect-app-stripe")?.textContent).not.toContain("Connected");
-    expect(document.body.textContent).toContain("Only workspace owners can connect apps.");
     await press("connect-app-cloudflare");
     expect(find("connect-cloudflare")).not.toBeNull();
     expect(find("connect-app-account")).not.toBeNull();

@@ -3,8 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { leading, radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { EARLY_TESTER_PRICE_SHORT } from "../settings/panels/premium";
-import { FOUNDING_NOTES_LINE, FOUNDING_PRICE_LINE } from "../settings/panels/founding";
+import { FOUNDING_NOTES_LINE } from "../settings/panels/founding";
 import { ConnectForm } from "./ConnectForm";
 import type { ConnectFormValues } from "./connect";
 
@@ -45,7 +44,7 @@ export function StorageChoice({
           <ChoiceCard
             testID="choose-ours"
             title="Storage we run"
-            sub="We set up a bucket for this workspace and keep it running. Nothing to configure, and you can download every note any time."
+            sub="Run for you. Download every note any time"
             selected={false}
             onPress={ours.onChoose}
           />
@@ -53,7 +52,7 @@ export function StorageChoice({
         <ChoiceCard
           testID="choose-own-storage"
           title="Bring your own storage"
-          sub="Use storage you control through an S3-compatible provider."
+          sub="S3, R2 or any S3-compatible bucket"
           selected={ownOpen}
           onPress={() => {
             setOwnOpen((open) => !open);
@@ -63,18 +62,15 @@ export function StorageChoice({
         {Platform.OS !== "web" || managed === undefined ? null : (
           /*
             The badge is the number and the sub says what kind of number it is.
-            Splitting it that way keeps the badge a badge — it is a pill beside
-            a title, and "$5 a month — early tester price, held for as long as
-            you keep it" is a paragraph — while still putting the framing on
-            the card somebody chooses from rather than only on the confirm
-            screen behind it.
+            That the early price is held is said on the confirm screen, where
+            the charge is agreed to (the text cut, Dev, 2026-12-22).
           */
           <ChoiceCard
             testID="choose-managed"
             title="Context-managed Premium storage"
             sub={managed.founding === true && managed.stagingFreeStorage !== true
-              ? `Context sets it up and keeps it running. ${FOUNDING_PRICE_LINE} ${FOUNDING_NOTES_LINE}`
-              : `Get 50 GB for this context. Context sets it up and keeps it running. ${managed.stagingFreeStorage ? "Free on staging; no payment required." : EARLY_TESTER_PRICE_SHORT}`}
+              ? FOUNDING_NOTES_LINE
+              : `50 GB, run for you${managed.stagingFreeStorage ? " · Free on staging" : ""}`}
             badge={managed.founding === true ? "Included" : managed.price}
             badgeTone={managed.founding === true ? "ok" : "neutral"}
             selected={false}
@@ -90,7 +86,7 @@ export function StorageChoice({
             <ChoiceCard
               testID="choose-bucket"
               title="S3-compatible storage"
-              sub="Connect R2, Amazon S3, Backblaze B2, Wasabi, or another compatible provider."
+              sub="R2, Amazon S3, Backblaze B2, Wasabi and others"
               selected={bucketOpen}
               onPress={() => setBucketOpen((open) => !open)}
             />
@@ -165,7 +161,7 @@ const makeStyles = (colors: Colors) =>
     choice: {
       flexGrow: 1,
       flexBasis: 220,
-      minHeight: 132,
+      minHeight: 88,
       gap: 6,
       borderWidth: 1,
       borderColor: colors.line,

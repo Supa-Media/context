@@ -171,11 +171,6 @@ export function SharedList({
         ) : null}
         {items?.length === 0 && !phone ? null : <View style={styles.head}>
           <PageTitle compact={phone}>Shared with me</PageTitle>
-          <Text variant="rowSub">
-            {phone
-              ? "From people, across their workspaces"
-              : "Notes people shared with you. They live in their workspace, and you see the latest version."}
-          </Text>
         </View>}
 
         {items === undefined ? null : items.length === 0 ? (

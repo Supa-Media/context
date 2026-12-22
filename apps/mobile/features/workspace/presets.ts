@@ -113,31 +113,31 @@ export const WORKSPACE_PRESETS: readonly WorkspacePreset[] = [
   {
     key: "business",
     label: "Business",
-    summary: "The five standard folders, plus clients and teams. The default for a company.",
+    summary: "Five folders, plus clients and teams",
     folders: BUSINESS_FOLDERS,
   },
   {
     key: "product",
     label: "Product company",
-    summary: "The five standard folders, plus teams and products: what is made or sold, and who makes it.",
+    summary: "Five folders, plus teams and products",
     folders: PRODUCT_FOLDERS,
   },
   {
     key: "project",
     label: "A shared project",
-    summary: "The five standard folders and nothing more: one piece of work with a finish line.",
+    summary: "Five folders, for work that ends",
     folders: PROJECT_FOLDERS,
   },
   {
     key: "para",
     label: "Standard (PARA)",
-    summary: "The same five folders a personal workspace starts with. Familiar if the team already uses it.",
+    summary: "The five a personal workspace starts with",
     folders: null,
   },
   {
     key: "custom",
     label: "Something else",
-    summary: "Name up to twelve root folders yourself, each with a line saying what belongs in it.",
+    summary: "Name up to twelve folders yourself",
     folders: null,
   },
 ];

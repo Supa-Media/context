@@ -3,7 +3,6 @@ import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { FormError, Notice } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { StorageChoice } from "../../console/storage/StorageChoice";
 import type { ConnectFormValues } from "../../console/storage/connect";
@@ -11,7 +10,7 @@ import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
 import { ManagedSettling } from "../../onboarding/steps/ManagedSettling";
 import { connectProgressLabel, type ConnectState } from "../../onboarding/verify";
 import type { ManagedOffer } from "../../onboarding/useManagedOffer";
-import { storageLede, WORKSPACE_AFTER_PAY } from "../create";
+import { WORKSPACE_AFTER_PAY } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
 
 /**
@@ -111,10 +110,6 @@ export function WorkspaceStorageStepBody({
 
   return (
     <View>
-      <Text variant="rowSub" style={styles.lede}>
-        {storageLede(slug)}
-      </Text>
-
       {connectState.kind === "connected" ? (
         <Notice tone="ok">
           <Text variant="check" role="status" style={styles.okText}>
@@ -182,26 +177,15 @@ export function WorkspaceStorageStepBody({
           />
         )}
       </View>
-
-      {connectState.kind === "connected" ? null : (
-        <Text variant="foot" style={styles.later}>
-          Skipping is fine and nothing here expires — you can still invite people, and they
-          will find the workspace empty until a bucket is connected from its settings. The
-          name stays claimed for as long as the workspace does; deleting it from its own
-          settings gives the name back.
-        </Text>
-      )}
     </View>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
   progress: { marginTop: 14 },
   progressRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   progressBody: { flex: 1, minWidth: 0 },
   okText: { color: colors.okText },
   warnText: { color: colors.warnText },
   actions: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 14, flexWrap: "wrap" },
-  later: { marginTop: 14, lineHeight: leading(12.5, 1.7) },
 });

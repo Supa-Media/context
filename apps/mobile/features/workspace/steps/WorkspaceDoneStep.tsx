@@ -1,8 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
-import { Card } from "../../design/components/Card";
 import { CopyField } from "../../design/components/CopyField";
-import { Check } from "../../design/components/Field";
 import { Notice } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { leading } from "../../design/tokens";
@@ -11,9 +9,6 @@ import { endpointForContext } from "../../console/endpoints";
 import { MCP_ENDPOINT } from "../../console/placeholderData";
 import {
   describeInvitesSent,
-  doneAddressedCheck,
-  doneEndpointNote,
-  doneLede,
   peopleCaveat,
 } from "../create";
 import type { CreateWorkspaceController } from "../useCreateWorkspace";
@@ -55,10 +50,6 @@ export function WorkspaceDoneStep({
 
   return (
     <View>
-      <Text variant="rowSub" style={styles.lede}>
-        {doneLede(slug)}
-      </Text>
-
       {caveat ? (
         <Notice tone="warn" style={styles.caveat}>
           <Text variant="check" role="status" style={styles.warnText}>
@@ -67,30 +58,13 @@ export function WorkspaceDoneStep({
         </Notice>
       ) : null}
 
-      <Card>
-        <View style={styles.checks}>
-          <Check tone="ok">
-            {doneAddressedCheck(slug)}
-          </Check>
-          <Check tone="ok">
-            Its bucket, its access map and its audit trail are its own. Revoking its credential
-            leaves your own workspace untouched, and vice versa.
-          </Check>
-          <Check tone="ok">
-            Its folders are readable by its members. A folder marked private in privacy.md is
-            held back to owners.
-          </Check>
-        </View>
-      </Card>
-
       {invitesLine ? (
         <Text variant="rowSub" style={styles.invites}>
           {invitesLine}
         </Text>
       ) : (
         <Text variant="rowSub" style={styles.invites}>
-          Nobody is invited yet, so the workspace has one member: you. Invitations are in its
-          members list, under the gear at the foot of the file tree.
+          Nobody invited yet
         </Text>
       )}
 
@@ -102,9 +76,6 @@ export function WorkspaceDoneStep({
         label="Copy the MCP endpoint"
         testID="workspace-done-endpoint"
       />
-      <Text variant="foot" style={styles.under}>
-        {doneEndpointNote(slug)}
-      </Text>
 
       <View style={styles.actions}>
         <Button
@@ -119,12 +90,9 @@ export function WorkspaceDoneStep({
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  lede: { marginBottom: 18, lineHeight: leading(12.5, 1.7) },
   caveat: { marginBottom: 16 },
   warnText: { color: colors.warnText },
-  checks: { gap: 10 },
-  invites: { marginTop: 16, lineHeight: leading(12.5, 1.7) },
+  invites: { lineHeight: leading(12.5, 1.7) },
   head: { marginTop: 22, marginBottom: 8 },
-  under: { marginTop: 10, lineHeight: leading(12.5, 1.7) },
   actions: { marginTop: 22, flexDirection: "row", alignItems: "center", gap: 14 },
 });

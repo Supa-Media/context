@@ -1,12 +1,11 @@
 import { describe, expect, test } from "@jest/globals";
 import {
   INVITATION_DEAD,
-  acceptanceLine,
   contextLabel,
   describeInviteFailure,
   findInvitation,
   firstParam,
-  invitationLede,
+  INVITATION_FROM,
   invitationTerms,
   invitationTitle,
   joinTitle,
@@ -18,6 +17,7 @@ import {
   type InviteListView,
   type InviteView,
   type PendingInvitation,
+  roleWord,
 } from "../features/invite/invite";
 
 /**
@@ -389,19 +389,18 @@ describe("what the screen says an invitation is", () => {
     expect(contextLabel(invitation({ displayName: "  " }))).toBe("@ignite");
   });
 
-  test("the role sentence is built from the members list's own vocabulary", () => {
-    // Shared with `describeRole`, so the invitation and the members section
-    // cannot drift into disagreeing about what an editor is allowed to do.
-    expect(acceptanceLine("member")).toBe("A member — can read notes.");
-    expect(acceptanceLine("editor")).toBe("An editor — can read and write notes.");
+  test("the role is one word, and one we do not know is said as it came", () => {
+    expect(roleWord("member")).toBe("Member");
+    expect(roleWord("editor")).toBe("Editor");
+    expect(roleWord("auditor")).toBe("auditor");
   });
 
   test("the terms say the link runs out, in the same words the owner sees", () => {
     expect(invitationTerms(invitation({ expiresAt: NOW + 6 * DAY }), NOW)).toBe(
-      "Single-use, and only you can use it. This one expires in 6 days.",
+      "Member · Expires in 6 days · Declining uses up the link",
     );
     expect(invitationTerms(invitation({ expiresAt: NOW + 2 * 60 * 60 * 1000 }), NOW)).toBe(
-      "Single-use, and only you can use it. This one expires today.",
+      "Member · Expires today · Declining uses up the link",
     );
   });
 
@@ -412,9 +411,9 @@ describe("what the screen says an invitation is", () => {
     const row = invitation({ invitedBy: "usr_deadbeefdeadbeef" });
     const said = [
       invitationTitle(row),
-      invitationLede(row),
+      INVITATION_FROM,
       contextLabel(row),
-      acceptanceLine(row.role),
+      roleWord(row.role),
       invitationTerms(row, NOW),
     ].join(" ");
     expect(said).not.toContain(row.invitedBy);

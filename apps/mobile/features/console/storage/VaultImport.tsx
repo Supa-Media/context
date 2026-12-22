@@ -10,10 +10,8 @@ import {
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { Card } from "../../design/components/Card";
-import { Check } from "../../design/components/Field";
 import { ChoiceGroup, FormError, Notice, TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { leading } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { pickObsidianVault } from "../../onboarding/vaultPicker";
 import {
@@ -335,44 +333,26 @@ export function VaultImportBody({
   return (
     <View testID={`${testIDPrefix}-import`}>
       <Text variant="rowTitle">Import Markdown</Text>
-      <Text variant="rowSub" style={styles.lede}>
-        Have an Obsidian vault or existing Markdown notes? Add the folder here;
-        its Markdown, folders, and attachments stay together.
-      </Text>
-
-      <View style={styles.promises}>
-        {strategy === "replace" ? (
-          <Check tone="warn">The selected folder becomes this bucket's new contents.</Check>
-        ) : (
-          <Check tone="ok">Existing files stay unchanged.</Check>
-        )}
-        <Check tone="ok">
-          Obsidian settings, plugin data, trash, and Git files are skipped.
-        </Check>
-      </View>
-
       <Card style={styles.workflow}>
         {existingData &&
         !(existingJob !== undefined && existingJob.status !== "complete") ? (
           <ChoiceGroup
             label="How should these notes be added?"
-            hint="Merge and folder imports preserve existing files. Replacement permanently clears the bucket first."
             options={[
               {
                 value: "merge",
                 label: "Merge without replacing",
-                detail:
-                  "Keep the vault's current folder paths and skip name collisions.",
+                detail: "Keeps paths, skips duplicates",
               },
               {
                 value: "folder",
                 label: "Keep it in its own folder",
-                detail: "Put everything under Imports / Vault name.",
+                detail: "Imports / Vault name",
               },
               {
                 value: "replace",
                 label: "Replace everything",
-                detail: "Permanently remove every existing file in this bucket, then upload this folder.",
+                detail: "Deletes every file here first",
               },
             ]}
             value={strategy}
@@ -614,8 +594,6 @@ export function VaultImportBody({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    lede: { marginTop: 6, lineHeight: leading(12.5, 1.7) },
-    promises: { gap: 7, marginTop: 14 },
     workflow: { marginTop: 18 },
     stepBlock: { marginTop: 18 },
     stepDetail: { marginTop: 8 },

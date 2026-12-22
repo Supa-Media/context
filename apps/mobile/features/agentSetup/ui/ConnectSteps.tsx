@@ -89,9 +89,6 @@ function body(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps & 
             <CopyRow label="Name" value="Context" />
             <CopyRow label="Remote MCP server URL" value={MCP_ENDPOINT} testID="agent-setup-copy-url" />
             <P small>Same address for everyone. You'll sign in next.</P>
-            <P small>
-              On a Team or Enterprise plan and don't see the button? An admin has to allow custom connectors first.
-            </P>
           </>
         ),
       };
@@ -155,12 +152,22 @@ function body(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps & 
                   : { tone: "wait", title: "Waiting for you to approve…", sub: "This page moves on by itself." },
               ]}
             />
-            <Gap />
-            <P small>
-              {agent === "claude"
-                ? "No window? Allow pop-ups for claude.ai and press Connect again. Signed in to the wrong Context account? Sign out in the window first."
-                : "No window? On chatgpt.com/plugins, open the Personal tab, choose Context and press Connect."}
-            </P>
+            {/* Tips only once a try has failed (the text cut, Dev, 2026-12-22). */}
+            {signin === "slow" ? (
+              <>
+                <Gap />
+                <P small>
+                  {agent === "claude"
+                    ? "No window? Allow pop-ups for claude.ai and press Connect again. Signed in to the wrong Context account? Sign out in the window first."
+                    : "No window? On chatgpt.com/plugins, open the Personal tab, choose Context and press Connect."}
+                </P>
+                {agent === "claude" ? (
+                  <P small>
+                    On a Team or Enterprise plan and don't see the button? An admin has to allow custom connectors first.
+                  </P>
+                ) : null}
+              </>
+            ) : null}
           </>
         ),
       };
@@ -194,11 +201,6 @@ function body(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps & 
         node: (
           <>
             <Heading>Make it stick</Heading>
-            <P>
-              {agent === "claude"
-                ? "So Claude checks Context in every chat and saves what it learns, without being asked."
-                : "So ChatGPT checks Context and saves what it learns whenever Context is switched on, without being asked."}
-            </P>
             <P>
               In <MenuPath parts={field.path} />, paste this into <B>{field.field}</B> and save.
             </P>

@@ -74,6 +74,16 @@ describe("the connect steps", () => {
     guide.done();
   });
 
+  test("sign-in's tips wait for a try that did not work", () => {
+    const waiting = draw("guide-claude-signin");
+    expect(waiting.text()).not.toMatch(/pop-ups|An admin has to allow/);
+    waiting.done();
+    const slow = draw("guide-claude-signin", { signin: "slow" });
+    expect(slow.text()).toContain("Allow pop-ups for claude.ai");
+    expect(slow.text()).toContain("An admin has to allow custom connectors first.");
+    slow.done();
+  });
+
   test("always allow names both tool groups and opens Claude's connectors", () => {
     const guide = draw("guide-claude-allow");
     expect(guide.byId("agent-setup-count")?.textContent).toBe("4 of 6");
