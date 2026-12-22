@@ -45,6 +45,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
+import { isMailRowOp, serveMailRows } from "./mailRows/index.js";
 import { serveBotCheck } from "./serveBotCheck.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 
@@ -370,6 +371,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // Dev: "the workspace could not be reached" on every bind, because the read judge refused a call with no scope).
     // Comments for a reader, a mention check, Subscribe and Mute (`serveComments.js`), judged as a read is.
     if (isCommentOp(op)) return Response.json(serveComments(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
+    // Agent Mail's reads and seen marks from its rows (`mailRows/`, SUPA-292), judged as a read is.
+    if (isMailRowOp(op)) return Response.json(await serveMailRows(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
     if (isMailOp(op)) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND || op === MAIL_OPS.UNBIND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
