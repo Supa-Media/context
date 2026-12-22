@@ -12,7 +12,7 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -40,6 +40,9 @@ type ContextMovesDeps =
   & Pick<OfflineQueueValues, "listingsRef">
   & Pick<ListingsValues, "refresh">
   & Pick<RunOperationValues, "run">;
+
+/** How long a move under way may go without a word before its row is drawn again. Every pass writes one. */
+const MOVE_QUIET_MS = 15 * 60_000;
 
 export function useContextMoves(deps: ContextMovesDeps) {
   const {
@@ -126,6 +129,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
     in the list for its day does not re-refresh on every paint.
   */
   const settledMoves = useRef(new Set<string>());
+  const [checkedMoves, recheckMoves] = useState(0);
   /** Rows taken off the tree on the press, until their move settles. */
   const leaving = useRef(new Map<string, ReturnType<typeof drawRemoval>>());
   const settleRow = useCallback((move: ContextMoveProgress) => {
@@ -144,16 +148,29 @@ export function useContextMoves(deps: ContextMovesDeps) {
       A move under way keeps its row off the tree however it got that way: the
       press, Try again on one that stopped, or a page opened while it runs. It
       is unsettled again too, or a retry that lands would refresh nothing.
+
+      Only while the server is heard from: one that died without failing stays
+      `moving` for good, and its notes, still here, must not look deleted.
     */
-    for (const move of contextMoves) {
-      if (move.status !== "moving") continue;
-      settledMoves.current.delete(move.id);
-      if (!leaving.current.has(move.id)) leaving.current.set(move.id, drawRemoval(move.from));
+    let quietAt = Infinity;
+    for (const row of moveRows ?? []) {
+      if (row.status !== "moving") continue;
+      settledMoves.current.delete(row.moveId);
+      const quiet = row.updatedAt + MOVE_QUIET_MS;
+      if (quiet <= Date.now()) {
+        leaving.current.get(row.moveId)?.refused();
+        leaving.current.delete(row.moveId);
+        continue;
+      }
+      quietAt = Math.min(quietAt, quiet);
+      if (!leaving.current.has(row.moveId)) leaving.current.set(row.moveId, drawRemoval(row.from));
     }
+    const recheck = quietAt === Infinity ? undefined : setTimeout(() => recheckMoves((n) => n + 1), quietAt - Date.now());
+    const stop = () => clearTimeout(recheck);
     const done = contextMoves.filter((move) => move.status !== "moving");
     const fresh = done.filter((move) => !settledMoves.current.has(move.id));
     for (const move of done) settledMoves.current.add(move.id);
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) return stop;
     for (const move of fresh) {
       settleRow(move);
       // `cascadeFrom` as well as the parent, because what moved was often a
@@ -168,7 +185,8 @@ export function useContextMoves(deps: ContextMovesDeps) {
         }),
       );
     }
-  }, [contextMoves, drawRemoval, refresh, settleRow]);
+    return stop;
+  }, [checkedMoves, contextMoves, drawRemoval, moveRows, refresh, settleRow]);
 
   const moveToContext = useCallback(
     (path: string, contextId: string, destinationFolder: string) => {

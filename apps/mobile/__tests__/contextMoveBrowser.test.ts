@@ -245,7 +245,7 @@ describe("the row it was started on", () => {
   const rows = () => (browser.listings[""]?.entries ?? []).map((entry) => entry.path);
   const row = (over: Record<string, unknown>) => ({
     moveId: "mv1", from: "note.md", to: "clients/note.md", destinationWorkspaceId: "w-work",
-    status: "moving", movedObjects: 0, skipped: [], ...over,
+    status: "moving", movedObjects: 0, skipped: [], updatedAt: Date.now(), ...over,
   });
   const start = async () => {
     mount({ isOwner: true, destinations: [WORK] });
@@ -294,7 +294,7 @@ describe("the row it was started on", () => {
 describe("a move this console did not just start", () => {
   const row = (over: Record<string, unknown>) => ({
     moveId: "mv1", from: "note.md", to: "clients/note.md", destinationWorkspaceId: "w-work",
-    status: "moving", movedObjects: 0, skipped: [], ...over,
+    status: "moving", movedObjects: 0, skipped: [], updatedAt: Date.now(), ...over,
   });
   const rows = () => (browser.listings[""]?.entries ?? []).map((entry) => entry.path);
   const turn = async (moves: unknown[]) => { mockMoves = moves; render(); await settle(); };
@@ -305,6 +305,23 @@ describe("a move this console did not just start", () => {
     await settle();
     expect(rows()).toEqual([]);
     await turn([row({ status: "failed" })]);
+    expect(rows()).toEqual(["note.md"]);
+  });
+
+  /** Killed mid-pass, a move is never marked failed, and a note still here would read as deleted. */
+  test("gives the row back once the server has gone quiet about it", async () => {
+    mockMoves = [row({ updatedAt: Date.now() - 16 * 60_000 })];
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    expect(rows()).toEqual(["note.md"]);
+    unmount();
+
+    // And without another word from it, on a page that was open all along.
+    mockMoves = [row({ updatedAt: Date.now() - 15 * 60_000 + 60 })];
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    expect(rows()).toEqual([]);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 90)); });
     expect(rows()).toEqual(["note.md"]);
   });
 
