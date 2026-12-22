@@ -456,3 +456,32 @@ test("a position review asked under a policy carries its escalate_after (SUPA-23
   hidePolicy();
   await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product", decision: "launch" }), /Policy/);
 });
+
+// SUPA-274: with one review open, every check-in of an eligible runner read the sheet of every rule's project
+// (production `obj:ws.collab.read` in 22% of orients, p50 6.4 s). With `mcp.review-candidates-only` a pass reads only
+// the rules the ledger has an open review for. Sheet-once is off here so each rule's reads are counted on their own.
+test("a review pass reads only the rules with an open review (mcp.review-candidates-only)", { skip: !DatabaseSync }, async () => {
+  const twoRules = { ...chart, rules: [gate, { ...gate, step: "next" }] };
+  const passReads = async (flags) => {
+    const { act, runnerReviews, lifecycleGets } = fixture("Finance", flags);
+    await act({ action: "configure", expectedVersion: 0, chart: twoRules });
+    assert.deepEqual(await runnerReviews(), []);
+    const { id } = await act({ action: "open", ...gate });
+    const before = lifecycleGets();
+    assert.deepEqual((await runnerReviews()).map((review) => [review.id, review.positions]), [[id, ["reviewer"]]]);
+    return lifecycleGets() - before;
+  };
+  const all = await passReads([]);
+  const only = await passReads(["mcp.review-candidates-only"]);
+  // One rule's checks (access, then its step) against both rules' checks.
+  assert.equal(only, 2);
+  assert.equal(all, 4);
+});
+
+test("a runner with no open review reads no sheet (mcp.review-candidates-only)", { skip: !DatabaseSync }, async () => {
+  const { act, runnerReviews, lifecycleGets } = fixture("Finance", ["mcp.review-candidates-only", "mcp.review-sheet-once"]);
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const before = lifecycleGets();
+  assert.deepEqual(await runnerReviews(), []);
+  assert.equal(lifecycleGets() - before, 0);
+});
