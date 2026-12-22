@@ -1,7 +1,14 @@
 // Agent Mail's five reads off the rows (`src/workspaceStore/mailRows/reads.js`, SUPA-292), on made-up mail at ten times
 // the busiest workspace's size (`seed.js`): what they answer, what one costs, and who may see what.
 //
-// Sabotage, confirmed (applied, run, named case failing, reverted): SABOTAGE_RECORD
+// Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. The note judge in `contextOf` `sees` answering yes → the three attack cases about access fail.
+//  2. `hidden` dropped from `closedCount` → "a thread moved to an archive copy" fails.
+//  3. `pageOf` counting a stepped-over row toward the page → "hidden notes leave no gap" fails.
+//  4. A cursor's `<` made `<=` → "a cursor stays put when new mail arrives" fails.
+//  5. The index on `recipient` dropped → "each read walks an index" fails.
+//  6. The seat dropped from who an ask is owed by → "asks: every one of them" fails.
+//  7. `closes_at` ignored in `standing` → "a quiet thread reads closed" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -218,6 +225,8 @@ test("each read walks an index: no statement scans or sorts a mail table", () =>
         // The team list's own index, read from its end, and the words table's own match, are the two walks.
         const walks = /^SCAN (ws_mail_notes USING (COVERING )?INDEX ws_mail_notes_last|w VIRTUAL TABLE INDEX|json_each)/.test(step);
         assert.ok(walks || !/^SCAN /.test(step), `${name}: ${step}\n${query}`);
+        // Reading back from a time through everybody's messages is a scan by another name.
+        assert.ok(!/^SEARCH (m|ws_mail_messages) USING INTEGER PRIMARY KEY \(rowid<\?\)/.test(step), `${name}: ${step}\n${query}`);
         assert.ok(!/TEMP B-TREE/.test(step), `${name}: ${step}\n${query}`);
       }
     }

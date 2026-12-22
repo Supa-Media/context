@@ -2,7 +2,12 @@
 // bots' `fetch { mail }` and `search { mail }` (`tools/notes/mailRead.js`, `mailSearch.js`), over a real workspace
 // object's door, its own judge and rows its writer made from the notes. Made-up mail only.
 //
-// Sabotage, confirmed (applied, run, named case failing, reverted): SABOTAGE_RECORD
+// Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. `canSee` dropped from `askMailRows` → "where the gateway's rules hold a note back" fails.
+//  2. The version check dropped from `noteAt` → "rows behind the note are never what a bot is told" fails.
+//  3. The allowed keys dropped from `rowsAskOf` → "for the person the session is, whatever the request says" fails.
+//  4. The workspace check dropped from `readerOf`'s helper → "another workspace's session" fails.
+//  5. `mailRowsOn` dropped from `askMailRows` → "switched off" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
