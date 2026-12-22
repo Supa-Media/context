@@ -23,6 +23,8 @@ let sides: ReadonlyMap<string, PositionSide> = new Map();
 export interface PositionSide {
   readonly title: string;
   readonly holder: string | null;
+  /** The holder as the chart names them (`@ada`, `muse`), to tell the reader's own seat; absent when vacant. */
+  readonly actor?: string;
 }
 let version = 0;
 const listeners = new Set<() => void>();
@@ -47,7 +49,7 @@ export function positionLabel(position: Position, people: ReadonlyMap<string, st
 export function positionSide(position: Position, people: ReadonlyMap<string, string>, holderName: (actor: string) => string): PositionSide {
   const actor = holderOf(position, people);
   const holder = actor === null ? null : position.kind === "human" ? actor : holderName(actor);
-  return { title: position.title?.trim() || holder || fallbackLabel(position.id), holder };
+  return { title: position.title?.trim() || holder || fallbackLabel(position.id), holder, ...(actor === null ? {} : { actor }) };
 }
 
 /** Each seat's title and holder, by id, from the chart's positions. */
@@ -72,6 +74,12 @@ export function positionPairOf(path: string): readonly [PositionSide & { known: 
     return known === undefined ? { title: fallbackLabel(id), holder: null, known: false } : { ...known, known: true };
   };
   return [side(match[1]!), side(match[2]!)];
+}
+
+/** Who holds the seat a mail name names (`role:pos-2` → `muse`), as the chart names them; null for no seat, a vacant one or an unread chart. */
+export function seatActorOf(name: string): string | null {
+  const id = positionIdOf(name);
+  return id === null ? null : (sides.get(id)?.actor ?? null);
 }
 
 /** Each seat's words, by id, from the chart's positions. */
@@ -105,7 +113,7 @@ export function knownPositionWords(name: string): string | null {
 
 /** Replaces the directory (the open workspace's chart); an empty map clears it on a workspace change. */
 export function setPositionNames(next: ReadonlyMap<string, string>, nextSides: ReadonlyMap<string, PositionSide> = new Map()): void {
-  const sameSides = nextSides.size === sides.size && [...nextSides].every(([id, side]) => sides.get(id)?.title === side.title && sides.get(id)?.holder === side.holder);
+  const sameSides = nextSides.size === sides.size && [...nextSides].every(([id, side]) => sides.get(id)?.title === side.title && sides.get(id)?.holder === side.holder && sides.get(id)?.actor === side.actor);
   if (sameSides && next.size === directory.size && [...next].every(([id, words]) => directory.get(id) === words)) return;
   directory = next;
   sides = nextSides;

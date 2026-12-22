@@ -42,6 +42,8 @@ import { audienceOfRead, readersLine, type NoteAudience } from "./readers";
 import { audienceContextOf } from "../privacy/audience";
 import { positionPairOf, usePositionNamesVersion } from "./positionNames";
 import { PositionAskActions, type AskChoice } from "./PositionAskActions";
+import { emptyFilterWords, isMine, lineShown, type AskFilter } from "./askFilters";
+import { AskFilterRow } from "./AskFilterRow";
 
 export { appWords } from "./MailMessage";
 
@@ -186,6 +188,8 @@ export function MailThread({
   onSender,
   combined,
   slug,
+  seenAt,
+  onPrivate,
 }: {
   conversation: Conversation;
   io: MailNoteIO;
@@ -210,6 +214,13 @@ export function MailThread({
   combined?: { readonly chats: number; readonly sourceTitle: (path: string) => string; readonly onSource: (path: string) => void };
   /** The workspace's name, for "Everyone in @supa can read this mail" under the box. */
   slug?: string;
+  /** The reader's last look at this mail before this opening, so Unread holds what was new as it opened. */
+  seenAt?: string;
+  /**
+   * Opens the reader's own private mail with a seat's holder (`Private DM · individual only`, the SUPA-234 mock);
+   * false when there is none to open yet.
+   */
+  onPrivate?: (holder: string) => boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [read, setRead] = useState<Read>({ status: "reading" });
@@ -404,6 +415,13 @@ export function MailThread({
       : [...states]
           .filter(([, thread]) => thread.kind === "ask" && thread.state === "waiting")
           .map(([key, thread]) => ({ key, words: [thread.topic ?? thread.excerpt, sideName(thread.from, me), clockLabel(thread.at)].filter((part) => part !== "").join(" · ") }));
+  // The mock's filters (`askFilters.ts`), on a position conversation: Unread, Needs action, Waiting on others.
+  const [filter, setFilter] = useState<AskFilter | null>(null);
+  const [seenAtOpen] = useState(seenAt);
+  const shownLines = filter === null ? lines : lines.filter(({ event }) => lineShown(event, states.get(messageKey(event)), filter, me, seenAtOpen));
+  // Private DM: the other seat's holder, when the reader holds one seat of the two and the other is held.
+  const privateWith = seats === null ? null : seats.find((side) => side.actor !== undefined && !isMine(side.actor, me) && seats.some((each) => each !== side && isMine(each.actor, me))) ?? null;
+  const [privateSaid, setPrivateSaid] = useState("");
   const failed = read.status === "read" && [...read.notes.values()].every((note) => note.status === "failed");
   const sealed = home?.status === "sealed";
 
@@ -480,6 +498,7 @@ export function MailThread({
           </Pressable>
         ) : null}
       </View>
+      {seats !== null ? <AskFilterRow filter={filter} onFilter={setFilter} /> : null}
       <ScrollView
         ref={scroller}
         style={styles.messages}
@@ -505,10 +524,17 @@ export function MailThread({
             This note is encrypted: open it to read its mail.
           </Text>
         ) : null}
-        {lines.map(({ event, header, day }, at) => {
+        {filter !== null && shownLines.length === 0 && read.status === "read" ? (
+          <Text variant="treeMeta" style={[styles.muted, styles.notice]} testID="mail-filter-empty">
+            {emptyFilterWords(filter)}
+          </Text>
+        ) : null}
+        {shownLines.map(({ event, header: lineHeader, day }, at) => {
           const key = messageKey(event);
+          // Under a filter a line can follow one it did not follow before: it then says who wrote it again.
+          const header = filter === null ? lineHeader : lineHeader || shownLines[at - 1]?.event.from !== event.from;
           // In a combined history a line says which conversation it is in whenever that changes.
-          const source = combined !== undefined && (header || lines[at - 1]?.event.path !== event.path) ? event.path : null;
+          const source = combined !== undefined && (header || shownLines[at - 1]?.event.path !== event.path) ? event.path : null;
           const replies = threaded.replies.get(key);
           const state = shownState(key);
           return (
@@ -543,6 +569,23 @@ export function MailThread({
           );
         })}
       </ScrollView>
+      {privateWith !== null && privateWith.actor !== undefined ? (
+        <View style={styles.privateRow} testID="mail-private">
+          <Button
+            kind="quiet"
+            size="sm"
+            label="Private DM · individual only"
+            onPress={() => {
+              const opened = onPrivate?.(privateWith.actor!) ?? false;
+              setPrivateSaid(opened ? "" : `No private mail with ${privateWith.holder ?? privateWith.title} yet. Write to them from their card; only the two of you will read it.`);
+            }}
+            testID="mail-private-open"
+          />
+          <Text variant="treeMeta" style={styles.muted} aria-live="polite" testID="mail-private-said">
+            {privateSaid !== "" ? privateSaid : "Only named participants. No role history or approvals."}
+          </Text>
+        </View>
+      ) : null}
       {combined !== undefined ? null : (
       <MailComposer
         canWrite={canWriteIn(path)}
@@ -570,6 +613,7 @@ export function MailThread({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    privateRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4, paddingTop: space.x2 },
     owed: {
       flexDirection: "row",
       alignItems: "center",

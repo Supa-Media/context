@@ -124,12 +124,12 @@ describe("a position conversation's two seats", () => {
   test("both seats with both holders, a vacant one said so by its holder being null", () => {
     loadBoth();
     expect(positionPairOf("inbox/mail/direct/pos-1--pos-20.md")).toEqual([
-      { title: "Chief executive", holder: "@ada", known: true },
-      { title: "Product lead", holder: "Pipeline", known: true },
+      { title: "Chief executive", holder: "@ada", actor: "@ada", known: true },
+      { title: "Product lead", holder: "Pipeline", actor: "pipeline", known: true },
     ]);
     expect(positionPairOf("inbox/mail/direct/pos-3--pos-4.md")).toEqual([
       { title: "Designer", holder: null, known: true },
-      { title: "Grok Bot", holder: "Grok Bot", known: true },
+      { title: "Grok Bot", holder: "Grok Bot", actor: "grok-bot", known: true },
     ]);
   });
 
