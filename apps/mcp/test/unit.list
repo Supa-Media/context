@@ -686,3 +686,7 @@ test/chatTicketFirstNote.test.mjs
 test/mailRowsBase.test.mjs
 test/mailRowsObject.test.mjs
 test/mailRowsWriter.test.mjs
+test/mailRowsLive.test.mjs
+test/mailRowsSeen.test.mjs
+test/mailSubjects.test.mjs
+test/mailActRoute.test.mjs

@@ -14,7 +14,6 @@ import { mailChanges, visibleNotes } from "../src/workspaceStore/mailRows/seams.
 import { seedMail, seedNoteId } from "../src/workspaceStore/mailRows/seed.js";
 import { MAIL_ROW_OPS, isMailRowOp, serveMailRows, workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { askCounts } from "../src/workspaceStore/mailRows/reads.js";
-import { mailSockets } from "../src/workspaceStore/mailRows/live.js";
 
 const all = (cursor) => cursor.toArray();
 const tables = (sql) => all(sql.exec("SELECT name FROM sqlite_master WHERE name LIKE 'ws_mail_%' AND type = 'table' AND name NOT LIKE 'ws_mail_words_%' ORDER BY name")).map((row) => row.name);
@@ -47,14 +46,6 @@ test("on: the tables are made once, and the parts are joined", () => {
   // Until the reads land, the caller falls back.
   assert.deepEqual(serveMailRows({ mailRows: side }, MAIL_ROW_OPS.ASK, { ask: "chats" }, null), { served: false });
   assert.deepEqual(askCounts({}, null), { you: 0, directs: 0, team: 0 });
-});
-
-test("the live update's stand-in takes no socket and owns none", () => {
-  const live = mailSockets({}, null, {});
-  assert.equal(live.accept(new Request("https://object/mail")).status, 404);
-  assert.equal(live.owns({}), false);
-  live.changed({});
-  live.recheck();
 });
 
 test("made-up mail: the same seed makes the same rows, at the size asked for", () => {

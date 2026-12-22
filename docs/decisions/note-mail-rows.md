@@ -54,6 +54,32 @@ mail is ever a fixture.
 Timed in the Workers runtime on 840 made-up notes with 28,600 messages: the fill took 35 runs, a send wrote its rows and
 its note in about 3 ms (23 ms in a note of 1,200 messages), and the check found no difference.
 
+## The page updates itself
+
+`GET /presence/mail` (`live/mailSocketRoute.js`) is a hibernating socket on the workspace's object, opened with a one-use
+ticket. Its frames are `{t:"mail", chat, thread, at, what}` and `{t:"asks", counts}` (`packages/shared/src/mailFrames.cjs`),
+built field by field so a caller cannot slip words in.
+
+- **The reader is judged again before every frame**, from the live rules and membership, never once at the open. Access
+  taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
+- **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
+  only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
+
+## What a person may do from the page
+
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename` or `seen` (`live/mailActRoute.js`). Each
+write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
+session and never from the body.
+
+- **A person closes or renames a thread they are part of**, by its id. Every other thread, such as one between two bots,
+  is refused as before.
+- **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
+  thread after its first words. A reply needs no subject, and Tex's own chat is exempt.
+- **A reply to a thread that has moved to the archive opens a new one** with the old subject, instead of being refused
+  (`tools/notes/mailArchived.js`). The archive is read as the sender, so a thread they may not see answers as a missing one.
+
+All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
+
 ## Two switches, both off to begin with
 
 - `CONTEXT_MAIL_ROWS = "on"` on the gateway keeps the rows and serves from them (`switch.js`). Off, no table is made
@@ -66,9 +92,10 @@ its note in about 3 ms (23 ms in a note of 1,200 messages), and the check found 
   would have nothing to trust.
 - Counting before filtering by access leaks that a hidden conversation exists.
 - Putting words in a live frame moves the access check from one read to every socket.
-
+- Judging a socket's reader once, when it opens, keeps telling someone about mail after their access is gone.
 - Writing rows after the save, or on the alarm alone, leaves a moment when a read answers with yesterday's thread.
 - Keeping the rows when the switch goes off keeps the words of notes erased since.
 
 Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the writer, the fill and the check),
-`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy) and each part's own tests.
+`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy), `mailRowsLive.test.mjs`,
+`mailRowsSeen.test.mjs`, `mailSubjects.test.mjs`, `mailActRoute.test.mjs` and each part's own tests.
