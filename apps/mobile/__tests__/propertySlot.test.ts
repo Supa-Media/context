@@ -4,7 +4,8 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { Decoration, EditorView } from "@codemirror/view";
+import { frontmatterBlock, frontmatterHidden } from "../features/console/files/livePreview/frontmatter";
 import {
   propertySlot,
   propertySlotAt,
@@ -53,6 +54,11 @@ describe("where the box goes", () => {
     expect(at(doc)).toEqual({ pos: doc.indexOf("Words."), side: -1 });
   });
 
+  test("past the blank lines under the front matter, which are folded away with it", () => {
+    const doc = "---\nstatus: to do\n---\n\n\nWords.";
+    expect(at(doc)).toEqual({ pos: doc.indexOf("Words."), side: -1 });
+  });
+
   test("an empty note still has a place", () => {
     expect(at("")).toEqual({ pos: 0, side: -1 });
   });
@@ -67,6 +73,25 @@ function editor(doc: string) {
 }
 
 describe("the box", () => {
+  test.each(["\n\nWords.", "\n\n", "\n", ""])("is drawn beside the folded front matter, with %j after it", (after) => {
+    const doc = `---\nstatus: to do\n---${after}`;
+    const front = frontmatterBlock(doc)!;
+    const fold = EditorView.decorations.of(Decoration.set([frontmatterHidden.range(front.from, front.to)]));
+    const view = new EditorView({ state: EditorState.create({ doc, extensions: [propertySlot(), fold] }), parent: document.body });
+    views.push(view);
+    const host = document.createElement("div");
+    showPropertySlot(view, host);
+    expect(host.isConnected).toBe(true);
+  });
+
+  test("says when the name is drawn over it rather than in the text", () => {
+    for (const [doc, untitled] of [["# Cafe\n\nWords.", false], ["Words.", true]] as const) {
+      const view = editor(doc);
+      showPropertySlot(view, document.createElement("div"));
+      expect(view.dom.querySelector(".cm-lp-property-slot")!.classList.contains("cm-lp-property-slot-untitled")).toBe(untitled);
+    }
+  });
+
   test("holds the host, and is not editable", () => {
     const view = editor("# Cafe\n\nWords.");
     const host = document.createElement("div");

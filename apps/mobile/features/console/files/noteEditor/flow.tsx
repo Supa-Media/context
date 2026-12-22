@@ -195,7 +195,7 @@ export function noteFlow(view: NoteView) {
     {/* No "Tex in this note" log under the body: Tex's answers live in their threads, and the note stays clean (Dev2, 2026-11-21 roast). */}
 
     {/* A routine's recent runs, after the note's last line on a phone (`routines/RecentRuns.tsx`). */}
-    {compact ? <RecentRunsSection where="below" gutter={layout.readingMargin} /> : null}
+    {compact ? <RecentRunsSection where="below" gutter={layout.noteMargin} /> : null}
     {/* Room for the phone's Restore, so the last line scrolls out from under it. */}
     {compact && trashed !== undefined ? <View style={{ height: RESTORE_BAR_ROOM }} /> : null}
 

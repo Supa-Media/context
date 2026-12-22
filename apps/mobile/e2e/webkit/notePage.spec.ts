@@ -33,6 +33,32 @@ test("the details line is one line on a phone, and the rest are counted", async 
   await expect(page.getByTestId("note-properties")).toHaveText("3 more");
 });
 
+test("a table ends on the column's own right edge", async ({ page }) => {
+  await open(page, "note", DESKTOP);
+  for (const cell of ["th", "td"]) await expect(page.locator(`${cell}.cm-lp-grid-last`).first()).toHaveCSS("padding-right", "0px");
+});
+
+test("on a phone, a note with no heading has its name on the same edge as its words", async ({ page }) => {
+  await open(page, "untitled", PHONE);
+  // Where the ink starts, not the box: a margin made of padding is still a margin.
+  const ink = (node: Element) => {
+    const style = getComputedStyle(node);
+    return node.getBoundingClientRect().left + Number.parseFloat(style.paddingLeft);
+  };
+  const words = await page.locator('.cm-line:has-text("Small teams")').first().evaluate(ink);
+  expect(words).toBe(20);
+  expect(await page.getByTestId("note-inline-title").first().evaluate(ink)).toBe(words);
+});
+
+test("a note with no heading keeps its details line, under its name", async ({ page }) => {
+  await open(page, "untitled", DESKTOP);
+  const name = await box(page, '[data-testid="note-inline-title"]');
+  const details = await box(page, '[data-testid="note-chips"]');
+  const words = await box(page, '.cm-line:has-text("Small teams")');
+  expect(details.y - (name.y + name.height)).toBeLessThanOrEqual(16);
+  expect(words.y - (details.y + details.height)).toBeGreaterThan(details.y - (name.y + name.height));
+});
+
 test("typing fades the window and moving the pointer brings it back", async ({ page }) => {
   await open(page, "note", DESKTOP);
   const bar = page.getByTestId("note-bar");

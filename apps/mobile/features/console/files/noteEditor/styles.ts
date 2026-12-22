@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { fonts, layout, leading, pointerType as t, radii, space, touchType } from "../../../design/tokens";
+import { fonts, layout, pointerType as t, radii, space, touchType } from "../../../design/tokens";
 import type { Colors } from "../../../design/theme";
 
 /** The property row's columns, named because the fields and the error line align to them. */
@@ -30,7 +30,7 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * clear step above the note's own `# Heading` without becoming a masthead,
    * and it is the first ink on the page rather than a caption over it. The
    * negative tracking is what a bold face at this size needs to stop reading as
-   * spaced-out; the side margin is `readingMargin`, the one number every band
+   * spaced-out; the side margin is `noteMargin`, the one number every band
    * that lines up with the first character of the note shares.
    *
    * `marginBottom` rather than a gap on the parent: the next thing down is
@@ -39,7 +39,7 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * between every pair.
    */
   inlineTitle: {
-    paddingHorizontal: layout.readingMargin,
+    paddingHorizontal: layout.noteMargin,
     // The page's own 12 above. The editor under it brings another 12, which this takes back to the 8 a title keeps.
     marginTop: space.x3,
     marginBottom: -space.x1,
@@ -81,9 +81,9 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   /** A note in the trash, dimmed (`trashed.tsx`). */
   trashedDocument: { opacity: 0.55 },
   /** "In trash" over a phone's title, where the path line would be. */
-  trashedPill: { marginHorizontal: layout.readingMargin, marginTop: space.x4 },
+  trashedPill: { marginHorizontal: layout.noteMargin, marginTop: space.x4 },
   /** The trashed line under a phone's title. */
-  trashedBylineCompact: { paddingHorizontal: layout.readingMargin, marginTop: space.x2, marginBottom: space.x2 },
+  trashedBylineCompact: { paddingHorizontal: layout.noteMargin, marginTop: space.x2, marginBottom: space.x2 },
   /** And under a pointer layout's, at the note's first character. */
   trashedBylinePointer: { marginTop: space.x2, marginBottom: space.x2 },
 
@@ -211,11 +211,11 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
    * scrolls inside it — so a painted band here would be the bar this is
    * deliberately not.
    *
-   * `readingMargin` because it lines up with the first character of the note,
+   * `noteMargin` because it lines up with the first character of the note,
    * like every other band that has to.
    */
   statusRowCompact: {
-    paddingHorizontal: layout.readingMargin,
+    paddingHorizontal: layout.noteMargin,
     paddingTop: space.x4,
     paddingBottom: space.x2,
   },

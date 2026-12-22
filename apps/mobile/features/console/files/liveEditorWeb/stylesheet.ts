@@ -276,7 +276,7 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
     /* 17 on 26, with 20 either side: a phone is held further away (Quiet, 2026-12-22). */
     font-size: ${touchType.body}px;
     line-height: 26px;
-    padding: 12px 20px 96px;
+    padding: 12px ${layout.noteMargin}px 96px;
   }
   .cm-lp-root .cm-lp-h2 { font-size: ${touchType.h2}px; }
   /* The phone's title: 28, against 32 on a pointer (livePreview.ts). */
@@ -302,6 +302,18 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   name's and not the first paragraph's. The chips draw themselves.
 */
 .cm-lp-root .cm-lp-property-slot { padding: 8px 0 16px; cursor: default; }
+/*
+  With no title line in the text, the name is drawn over the editor, which keeps its own room above its first line
+  (24 on a pointer, 12 on a phone), and no blank line follows. The line is drawn up into that room, and the box keeps
+  more below, so the distances are the ones under a written title. Moved, not given a margin: CodeMirror measures a
+  block widget without its margins.
+*/
+.cm-lp-root .cm-lp-property-slot-untitled { padding: 0 0 20px; }
+.cm-lp-root .cm-lp-property-slot-untitled > * { position: relative; top: -12px; }
+@media (max-width: ${layout.narrowBreakpoint - 0.02}px) and (pointer: coarse) {
+  .cm-lp-root .cm-lp-property-slot-untitled { padding: 0 0 32px; }
+  .cm-lp-root .cm-lp-property-slot-untitled > * { top: 0; }
+}
 ${livePreviewStyles}
 ${commentStyles(colors, fonts.body)}
 ${mockPinStyles(colors, fonts.body)}

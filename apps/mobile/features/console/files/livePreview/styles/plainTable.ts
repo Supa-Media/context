@@ -35,7 +35,7 @@ export const plainTableStyles = `
   border-bottom: 1px solid var(--lp-line);
   overflow-wrap: break-word;
 }
-.cm-lp-grid-plain .cm-lp-grid-table .cm-lp-grid-last { padding-right: 0; }
+.cm-lp-grid-plain .cm-lp-grid-table [data-lp-row].cm-lp-grid-last { padding-right: 0; }
 /* Short values sit in narrow columns, so the first column has the room its words need. */
 @media (min-width: 481px) { .cm-lp-grid-short .cm-lp-grid-table [data-lp-row]:not([data-lp-column="0"]) { width: 112px; } }
 /* A table wider than the column scrolls inside it, under its first column. */

@@ -541,6 +541,13 @@ export const layout = {
    * not say what was wrong.
    */
   readingMargin: 25,
+
+  /**
+   * The phone note page's own side margin (Quiet, 2026-12-22): the text in the editor, and every band drawn around
+   * it by React (a title from the file's name, the details line, the status row). Home, Inbox and folder pages keep
+   * `readingMargin`.
+   */
+  noteMargin: 20,
 } as const;
 
 /**

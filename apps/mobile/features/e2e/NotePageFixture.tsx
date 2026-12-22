@@ -13,7 +13,7 @@ import type { Presence } from "../console/presence/presenceContract";
 import type { ConsoleData } from "../console/types";
 import { notePageTree, type NotePageState } from "./notePageNotes";
 
-const STATES: readonly NotePageState[] = ["note", "fresh", "long", "view", "offline", "tex"];
+const STATES: readonly NotePageState[] = ["note", "fresh", "long", "view", "offline", "tex", "untitled"];
 const NO_PARAMS = { openSettingsSection: null, checkoutReturn: null, connectAgent: null };
 const WORKSPACE = "lumio";
 
