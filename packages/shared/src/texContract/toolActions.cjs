@@ -154,7 +154,7 @@ const ACTIONS = {
   manage: {
     project_authority: {
       tool: "project_authority",
-      summary: "Read the chart, use chart with position and offset for its inbox and reviews, route project decisions, request, vote on and revise position reviews, list what you and your team owe (owed) and claim one of yours (claim). Address position mail to role:<position-id>.",
+      summary: "Read the chart, use chart with position and offset for its inbox and reviews, route project decisions, request, vote on, revise and withdraw position reviews, list what you and your team owe (owed) and claim one of yours (claim). Address position mail to role:<position-id>.",
       take: plain,
       preview: "CONTEXT_AUTHORITY_PREVIEW",
     },

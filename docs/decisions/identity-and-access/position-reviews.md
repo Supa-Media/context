@@ -31,12 +31,17 @@ chart in the same object turn as its write (`workspaceStore/positionReviews.js`)
   `decide` (a verified vote) or `withdraw` receipt, and those kinds clear no
   mail or comment. Replying "approved", resolving or closing the thread casts
   nothing.
+- **Withdrawal.** Only the requester's holder (or its assistant under
+  `obligations`) withdraws, and only a review not yet approved or declined.
+  Every open obligation, the requester's own after "changes" included, clears
+  with a `withdraw` receipt; signatures and holds stay, and later votes and
+  revisions are stale. A repeat returns the same answer.
 
 Errors are bare codes, checked access first, so a caller outside the review
 learns nothing of it. The record keeps ids, names, revisions and times only.
 
 **Through MCP.** `project_authority` `request`, `vote` (id `rv-…`, `under`,
-`key`), `revise` and `read`, and `chart` with `position` lists the reviews the
+`key`), `revise`, `withdraw` and `read`, and `chart` with `position` lists the reviews the
 seat works now (`positionReviews`). The acting principal is the session's own
 (the signed-in person, or the bots the connection is bound as); no argument
 names another. A bot's helper reads (`chart`, `read`, `simulate`, `owed`) as

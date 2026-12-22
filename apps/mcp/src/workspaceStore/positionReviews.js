@@ -13,6 +13,8 @@
  *   a pool, `personal` settles the person's own requirement. A reserved review takes no assistant at all.
  * - One principal is one vote per revision, whatever positions they hold. A retry with the same key returns the same
  *   receipt. A vote on an older revision is stale; a new revision reopens what was met and keeps every signature.
+ * - The requester's holder may withdraw a review that is not decided: every open obligation clears with a `withdraw`
+ *   receipt, signatures and holds stay, and later votes and revisions are stale.
  * - Holds named on the request are independent: approval never clears them.
  * Errors are bare codes (`access`, `stale`, `duplicate`, `reserved`, `not-eligible`, `bad-call`), checked access first
  * so a caller without it learns nothing about the review. The record keeps ids, names, revisions and times only.
@@ -63,6 +65,12 @@ function assistantFor(chart, actors, seat, power, now) {
 
 const holds = (actors, seat) => Boolean(seat?.actor) && actors.includes(seat.actor);
 const canAct = (chart, actors, seat, power, now) => holds(actors, seat) || Boolean(assistantFor(chart, actors, seat, power, now));
+/** Who acted for `seat`, as a signature names them: its holder, or its assistant under `power`. */
+function actingFor(chart, actors, seat, power, now) {
+  if (holds(actors, seat)) return `${seat.actor} for ${seat.id}`;
+  const link = assistantFor(chart, actors, seat, power, now);
+  return link ? `${link.assistant.actor} for ${link.person}, under ${power}` : null;
+}
 
 export function positionReviews(sql, { hold = [] } = {}) {
   const worker = (chart, id) => workerOf(chart, id, hold);
@@ -176,7 +184,7 @@ export function positionReviews(sql, { hold = [] } = {}) {
     const chart = readChart(sql);
     const d = current.record;
     if (!canAct(chart, actors ?? [], seatOf(chart, d.requester), "obligations", at)) return fail("access");
-    if (!Number.isSafeInteger(revision) || revision <= d.revision || ["approved", "declined"].includes(d.status)) return fail("stale");
+    if (!Number.isSafeInteger(revision) || revision <= d.revision || ["approved", "declined", "withdrawn"].includes(d.status)) return fail("stale");
     let reopened = 0;
     d.requirements.forEach((r, i) => {
       if (r.met) reopened++;
@@ -188,6 +196,28 @@ export function positionReviews(sql, { hold = [] } = {}) {
     Object.assign(d, { revision, status: "pending" });
     save(id, current.version, d);
     return { ok: true, id, revision, reopened };
+  }
+
+  /**
+   * The requester's holder (or its assistant under `obligations`) withdraws a review not yet decided: every open
+   * obligation clears with a `withdraw` receipt and nothing else changes. A repeat by the requester returns the same.
+   */
+  function withdraw({ actors, id, at }) {
+    const current = read(id);
+    if (!current) return fail("stale");
+    const chart = readChart(sql);
+    const d = current.record;
+    const signer = actingFor(chart, actors ?? [], seatOf(chart, d.requester), "obligations", at);
+    if (!signer) return fail("access");
+    const result = { ok: true, id, status: "withdrawn", holds: d.holds };
+    if (d.status === "withdrawn") return result;
+    if (["approved", "declined"].includes(d.status)) return fail("stale");
+    d.requirements.forEach((r, i) => r.met || clear(id, i, r.position, "withdraw", at));
+    for (let n = 1; n <= d.changes; n++)
+      owed.receipt({ source: "review", noteId: id, thread: `changes-${n}`, by: d.requester, kind: "withdraw", at });
+    Object.assign(d, { status: "withdrawn", withdrawn: { signer, at } });
+    save(id, current.version, d);
+    return result;
   }
 
   /** The review as its record holds it, for someone who may act for the requester or a required position. */
@@ -202,8 +232,9 @@ export function positionReviews(sql, { hold = [] } = {}) {
     return {
       ok: true, id, version: current.version, topic: d.topic, status: d.status, revision: d.revision, holds: d.holds,
       reserved: d.reserved, met: d.requirements.filter((r) => r.met).length,
-      owed: d.requirements.filter((r) => !r.met).map((r) => worker(chart, r.position)),
+      owed: d.status === "withdrawn" ? [] : d.requirements.filter((r) => !r.met).map((r) => worker(chart, r.position)),
       signers: d.signatures.map((g) => g.signer),
+      ...(d.withdrawn ? { withdrawn: d.withdrawn.signer } : {}),
     };
   }
 
@@ -218,12 +249,12 @@ export function positionReviews(sql, { hold = [] } = {}) {
     return { ok: true, count: items.length, topics: items.map((i) => i.topic), refs: items.map((i) => i.ref), items };
   }
 
-  return { request, vote, revise, view, inbox, read };
+  return { request, vote, revise, withdraw, view, inbox, read };
 }
 
 /** The object call the gateway makes (`ws.reviews`, `api.js` `positionReview`); the gateway names the acting principals. */
 export const REVIEW_OP = "ws.reviews";
-const CALLS = new Set(["request", "vote", "revise", "view", "inbox"]);
+const CALLS = new Set(["request", "vote", "revise", "withdraw", "view", "inbox"]);
 export function serveReviewCall(sql, { call, actors, ...fields }, { hold = [] } = {}) {
   if (!sql || !CALLS.has(call) || !Array.isArray(actors) || !actors.length || !actors.every(named)) return { ok: false, error: "bad-call" };
   if (fields.id !== undefined && !REVIEW_ID.test(fields.id)) return { ok: false, error: "bad-call" };
@@ -233,6 +264,7 @@ export function serveReviewCall(sql, { call, actors, ...fields }, { hold = [] } 
   if (call === "request") return reviews.request({ actors, as, id, topic, revision, require, holds: heldBy, reserved, at });
   if (call === "vote") return reviews.vote({ actors, as, under, id, revision, outcome, key, at });
   if (call === "revise") return reviews.revise({ actors, id, revision, at });
+  if (call === "withdraw") return reviews.withdraw({ actors, id, at });
   if (call === "view") return reviews.view({ actors, id, at });
   return reviews.inbox({ actors, as, at });
 }

@@ -145,7 +145,9 @@ test("the full list stays compact", () => {
   // own policies and chart, with seed, hours, perDay and a what-if fork, asked for by Dev2): the addition stood at 607.
   // Raised to 640 the same day for chart's `seats` (the seat settings panel's held seats and bot card paths, asked for
   // by Dev2).
-  assert.ok(liveToolListSection(definitions).length - baseline <= 640);
+  // Raised to 660 on 2026-12-22 for `withdraw` (SUPA-236: the requester withdraws a position review over MCP): the
+  // addition stood at 650.
+  assert.ok(liveToolListSection(definitions).length - baseline <= 660);
 });
 
 /* -------------------------------------------------------------------------- */

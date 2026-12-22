@@ -37,7 +37,7 @@ for (const original of toolDefinitions().filter(t => t.annotations.readOnlyHint)
 const definitions = await chatgptTools({ scope: "private", scopes: ["context:read", "context:write", "context:private"], contexts: [] });
 assert.ok(definitions.some(t => t.name === "orient"));
 const authorityOps = chatgptOperations().filter(op => op.target === "project_authority");
-assert.deepEqual(authorityOps.map(op => op.fixed.action), ["chart", "open", "read", "vote", "retry", "configure", "request", "vote", "revise", "owed", "claim"]);
+assert.deepEqual(authorityOps.map(op => op.fixed.action), ["chart", "open", "read", "vote", "retry", "configure", "request", "vote", "revise", "withdraw", "owed", "claim"]);
 assert.ok(!definitions.some(t => authorityOps.some(op => op.name === t.name)));
 const previewTools = await chatgptTools({ scope: "team", scopes: ["context:read", "context:write"], contexts: [] }, { env: { CONTEXT_AUTHORITY_PREVIEW: "on" } });
 for (const op of authorityOps) {
