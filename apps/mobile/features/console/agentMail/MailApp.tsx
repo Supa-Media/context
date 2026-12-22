@@ -453,10 +453,13 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   }
   return (
     <View onLayout={measure} style={[styles.page, styles.across]} testID="agent-mail">
-      <View style={styles.list}>{listColumn}</View>
+      <View style={styles.list}>
+        <View style={styles.grow}>{listColumn}</View>
+        {state.updating && !ports.offline ? <Text style={[styles.muted, styles.foot, { fontSize: look.sub }]} testID="agent-mail-foot">Saved copy, updating</Text> : null}
+      </View>
       <View style={[styles.grow, styles.sheet]}>{width < SPLIT_FROM ? (filePane ?? details ?? middle) : middle}</View>
       {details === null || width < SPLIT_FROM ? null : <View style={styles.side}>{details}</View>}
-      {/* The console's own foot says this too; here it is for a reader who can't see it. */}
+      {/* Heard as well as seen: the line above for the saved copy, the console's own status bar for "Offline". */}
       <Text role="status" style={styles.hidden}>{ports.offline ? "Offline" : state.updating ? "Saved copy, updating" : ""}</Text>
     </View>
   );
@@ -467,6 +470,7 @@ const CENTRE = { alignSelf: "center", marginRight: space.x2 } as const;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    foot: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
     page: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.surface },
     across: { flexDirection: "row" },
     list: { width: 300, flexShrink: 0, borderRightWidth: 1, borderRightColor: colors.line },

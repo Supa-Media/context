@@ -250,6 +250,11 @@ describe("on a phone", () => {
     expect(find("agent-mail-updating")!.textContent).toBe("Updating");
     await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
     expect(find("agent-mail-updating")).toBeNull();
+    const wide = fakeMail({ wait: 60 });
+    await show(1400, { saved: { read: () => wide.saved(), keep: () => {} } }, wide);
+    expect(find("agent-mail-foot")!.textContent).toBe("Saved copy, updating");
+    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    expect(find("agent-mail-foot")).toBeNull();
     await show(390, { offline: true });
     expect(find("agent-mail-list")!.textContent).toContain("Offline");
   });
