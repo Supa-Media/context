@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
-import { Button } from "../../design/components/Button";
+import { Button, ButtonGroupContext } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -34,6 +34,9 @@ import {
 } from "./reviewPane";
 
 type Read = { status: "reading" } | { status: "gone" } | { status: "ready"; view: ReviewView };
+
+// On a phone the three choices stack, each the full width and touch-sized.
+const PHONE_BUTTONS = { size: "lg", fill: "column" } as const;
 
 const keyOf = () => `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -217,11 +220,13 @@ export function ReviewPane({
             <Text variant="eyebrow" style={styles.muted}>
               {`Decide as ${seatWords(as)}`}
             </Text>
-            <View style={[styles.actions, !wide && styles.actionsPhone]}>
-              <Button label={`Approve revision ${view.revision}`} kind="primary" size={wide ? "md" : "lg"} disabled={busy} onPress={() => void decide("approve")} testID="review-approve" />
-              <Button label="Request changes" size={wide ? "md" : "lg"} disabled={busy} onPress={() => void decide("changes")} testID="review-changes" />
-              <Button label="Decline" kind="quiet" size={wide ? "md" : "lg"} disabled={busy} onPress={() => void decide("decline")} testID="review-decline" />
-            </View>
+            <ButtonGroupContext.Provider value={wide ? null : PHONE_BUTTONS}>
+              <View style={[styles.actions, !wide && styles.actionsPhone]}>
+                <Button label={`Approve revision ${view.revision}`} kind="primary" disabled={busy} onPress={() => void decide("approve")} testID="review-approve" />
+                <Button label="Request changes" disabled={busy} onPress={() => void decide("changes")} testID="review-changes" />
+                <Button label="Decline" kind="quiet" disabled={busy} onPress={() => void decide("decline")} testID="review-decline" />
+              </View>
+            </ButtonGroupContext.Provider>
             <Text variant="treeMeta" style={styles.muted}>
               {"Only these buttons decide. A reply that says “approved” is a reply, not a\u00a0vote."}
             </Text>
