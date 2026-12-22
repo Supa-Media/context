@@ -4,8 +4,8 @@
  * Pure, and deliberately separate from the action that renders it. The action
  * is a `"use node"` module — it cannot be imported from an ordinary Convex
  * function, and anything in it is unreachable from a test that does not boot
- * Node. This file has no imports at all, so the layout, the type sizes and the
- * copy can be asserted directly.
+ * Node. The only import is the folder's own pure drawing (`folderCardArt.ts`),
+ * so the layout, the type sizes and the copy can be asserted directly.
  *
  * That split is the same one `livePreview.ts` makes in the console for the same
  * reason: the interesting decisions are in the shape, and the shape should not
@@ -38,6 +38,8 @@
  * than an approximation of blooms that cannot.
  */
 
+import { folderCardElement } from "./folderCardArt";
+
 /** 1200x630 — what `preview.ts` advertises in `og:image:width/height`. */
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -66,9 +68,11 @@ const ACCENT = "#8A9BF2";
  */
 export type CardKind = "note" | "folder" | "form";
 
-const KIND_LABEL: Record<CardKind, string> = {
+/** The kinds this file draws; a folder is `folderCardArt.ts`. */
+type DrawnHere = Exclude<CardKind, "folder">;
+
+const KIND_LABEL: Record<DrawnHere, string> = {
   note: "NOTE",
-  folder: "FOLDER",
   form: "FORM",
 };
 
@@ -161,8 +165,9 @@ export function drawnKind(kind: CardKind, children: readonly string[]): CardKind
   return children.length > 0 ? "folder" : "note";
 }
 
-/** The card, as satori's element tree. */
+/** The card, as satori's element tree: a folder's on blueprint (`folderCardArt.ts`), a note's or a form's here. */
 export function cardElement(facts: CardFacts): unknown {
+  if (drawnKind(facts.kind, facts.children) === "folder") return folderCardElement(facts);
   return {
     type: "div",
     props: {
@@ -176,7 +181,7 @@ export function cardElement(facts: CardFacts): unknown {
         fontFamily: "Instrument Sans",
       },
       children: [
-        panel({ ...facts, kind: drawnKind(facts.kind, facts.children) }),
+        panel(facts, facts.kind === "form" ? "form" : "note"),
       ],
     },
   };
@@ -190,7 +195,7 @@ export function cardElement(facts: CardFacts): unknown {
  * `box-shadow`, so the border is not a decoration, it is the only edge there
  * is.
  */
-function panel(facts: CardFacts): unknown {
+function panel(facts: CardFacts, kind: DrawnHere): unknown {
   return {
     type: "div",
     props: {
@@ -204,7 +209,7 @@ function panel(facts: CardFacts): unknown {
         borderRadius: 28,
       },
       children: [
-        lockup(facts.handle, facts.kind),
+        lockup(facts.handle, kind),
         rule(),
         heading(facts),
         // `flexGrow` on a spacer rather than `justifyContent: space-between`
@@ -230,7 +235,7 @@ function panel(facts: CardFacts): unknown {
  * the slot rather than the slot collapsing, because an empty corner above a
  * title reads as a rendering fault.
  */
-function lockup(handle: string | null, kind: CardKind): unknown {
+function lockup(handle: string | null, kind: DrawnHere): unknown {
   return {
     type: "div",
     props: {
@@ -279,7 +284,7 @@ function lockup(handle: string | null, kind: CardKind): unknown {
  * `cardCoverage.ts` having anything to say — which is the whole reason the card
  * has one font rather than two. See `cardFont/instrumentSans.ts`.
  */
-function kindChip(kind: CardKind): unknown {
+function kindChip(kind: DrawnHere): unknown {
   return {
     type: "div",
     props: {
@@ -336,41 +341,10 @@ function heading(facts: CardFacts): unknown {
 }
 
 /**
- * The listing, the subtitle and the domain — the bottom of the card.
- *
- * **The listing is one text node rather than a chip per name, and the reason is
- * arithmetic.** A chip per name is a flex row that cannot wrap and cannot
- * shrink: three names at `MAX_PREVIEW_CHILD_NAME` plus their padding is roughly
- * 1,600px inside a 1,072px column, so the third one leaves the frame — and
- * satori clips rather than complaining, which would ship a cut-off card into
- * every unfurler's CDN permanently. Text wraps, so the worst case is a second
- * line.
- *
- * It is also **the same string the `og:description` carries**, joined the same
- * way, so the picture and the text cannot say different things about one
- * folder. Each name is drawn as it is stored — the filename the owner's bucket
- * actually holds, with a trailing `/` where it is a folder — because a
- * prettified one would be a word this product invented about somebody's file.
+ * The subtitle and the domain — the bottom of the card.
  */
 function foot(facts: CardFacts): unknown {
   const rows: unknown[] = [];
-  if (facts.children.length > 0) {
-    rows.push({
-      type: "div",
-      props: {
-        style: {
-          display: "flex",
-          marginBottom: 20,
-          fontSize: 24,
-          lineHeight: 1.35,
-          color: TEXT_2,
-          letterSpacing: "-0.01em",
-          maxWidth: 1072,
-        },
-        children: facts.children.join(" · "),
-      },
-    });
-  }
   const domainLeads = facts.handle === null;
   rows.push(
     {

@@ -80,6 +80,19 @@ a white message bubble a `#FFFDF9` card has no edges at all. Graphite holds on
 both. The share *page* is HTML and is a different object; making it follow the
 reader is open and unforeclosed.
 
+### A shared folder's card is on blueprint
+
+Dev called the near-black card "extremely ugly" and asked for one of the graph
+view's backgrounds for folders (2026-12-22, SUPA-284). A folder with something
+team-visible inside now draws on the blueprint board the note cards already use
+(`lib/folderCardArt.ts`): its name in Libron, up to three names inside it, and
+how to open it, with the handle only where the link's address already has it.
+Names show as the file list shows them, so `Shot list.md` reads "Shot list". A
+folder with nothing to name still draws as a note, as above.
+
+A card already drawn keeps its picture until the folder is renamed, its contents
+change or it is shared again, because nothing renders on an unfurl.
+
 ### The static card's pipeline is a script now, because the old one was unrunnable
 
 `og-card.source.html`'s comment carried a regeneration command — headless

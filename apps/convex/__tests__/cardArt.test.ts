@@ -40,6 +40,8 @@ import {
   titleSize,
   type CardFacts,
 } from "../functions/lib/cardArt";
+import { FOLDER_CARD_SUBTITLE } from "../functions/lib/folderCardArt";
+import { NOTE_BOARDS } from "../functions/lib/noteCardArt";
 import {
   CARD_FONT_SHA256,
   cardFont,
@@ -209,12 +211,8 @@ describe("the kind chip", () => {
   });
 
   test("everything else keeps the access sentence", () => {
-    for (const kind of ["note", "folder"] as const) {
-      const drawn = JSON.stringify(
-        cardElement(facts({ kind, children: kind === "folder" ? ["a.md"] : [] })),
-      );
-      expect(drawn).toContain(CARD_SUBTITLE);
-    }
+    expect(JSON.stringify(cardElement(facts({ kind: "note" })))).toContain(CARD_SUBTITLE);
+    expect(JSON.stringify(cardElement(facts({ kind: "folder", children: ["a.md"] })))).toContain(FOLDER_CARD_SUBTITLE);
   });
 
   test("no chip says anything about what is inside the thing", () => {
@@ -340,22 +338,20 @@ describe("the folder card", () => {
     expect(drawnKind("note", [])).toBe("note");
   });
 
-  test("contents bring the chip and the names", () => {
-    const plain = JSON.stringify(cardElement(facts({ title: "Transition" })));
-    const folder = JSON.stringify(
-      cardElement(
-        facts({ title: "Transition", kind: "folder", children: ["interviews/", "overview.md"] }),
-      ),
-    );
+  test("contents bring the blueprint card and the names, as the file list shows them", () => {
+    const folder = cardElement(
+      facts({ title: "Transition", kind: "folder", handle: "@nora", children: ["interviews/", "Shot list.md", "budget.csv"] }),
+    ) as { props: { style: { backgroundColor: string } } };
+    const drawn = JSON.stringify(folder);
+    expect(folder.props.style.backgroundColor).toBe(NOTE_BOARDS.blueprint.ground);
+    expect(drawn).toContain('"interviews, Shot list, budget.csv"');
+    expect(drawn).toContain('"Sign in to open the folder. From @nora"');
+  });
 
-    expect(folder).not.toBe(plain);
-    // One text node, joined exactly as the `og:description` joins it, so the
-    // picture and the text cannot say different things about one folder.
-    expect(folder).toContain("interviews/ · overview.md");
-    expect(folder).toContain("FOLDER");
-    // Uppercase Latin, so the bundled face draws it and `cardCoverage.ts` has
-    // nothing to say — which is why the card has one font rather than two.
-    expect(folder).not.toContain("\u25a1");
+  test("a link whose address names nobody draws no handle", () => {
+    const drawn = JSON.stringify(cardElement(facts({ kind: "folder", handle: null, children: ["a.md"] })));
+    expect(drawn).toContain(`"${FOLDER_CARD_SUBTITLE}"`);
+    expect(drawn).not.toMatch(/From/);
   });
 
   /**
@@ -366,7 +362,7 @@ describe("the folder card", () => {
    */
   test("it draws what it is given, and invents nothing", () => {
     const drawn = JSON.stringify(cardElement(facts({ title: "Transition", kind: "folder", children: ["a", "b", "c"] })));
-    expect(drawn).toContain("a · b · c");
+    expect(drawn).toContain('"a, b, c"');
     // No count, no "and 4 more". A total is the addition this card must not
     // grow: over the folder rather than over the visible set it is an existence
     // oracle by subtraction.
@@ -377,7 +373,7 @@ describe("the folder card", () => {
   /** A child's own text reaches the tree untouched, exactly as the title does. */
   test("a name reaches the tree exactly as given", () => {
     expect(JSON.stringify(cardElement(facts({ title: "T", kind: "folder", children: ["Café — it’s.md"] })))).toContain(
-      "Café — it’s.md",
+      '"Café — it’s"',
     );
   });
 });
