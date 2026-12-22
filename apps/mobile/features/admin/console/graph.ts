@@ -53,10 +53,11 @@ function draw(el: HTMLElement, width: number) {
   g += `<path d="${line}" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   const dot = (cls: string, at: string) => `<circle class="${cls}" ${at} r="4" fill="var(--c1)" stroke="var(--ground)" stroke-width="2"/>`;
   if (peak >= 0) g += dot("peak", `cx="${x(peak)}" cy="${y(points[peak][1])}"`);
-  // The start is a longer label, so on a phone the next one waits for room.
-  const every = points.length <= 7 ? 1 : width >= 480 ? 3 : start ? 8 : 6;
+  const narrow = width < 480;
+  const every = points.length <= 7 ? 1 : narrow ? 6 : 3;
   points.forEach((p, i) => {
-    if (i % every !== 0) return;
+    // The start is a longer label, so on a phone the next one would run into it.
+    if (i % every !== 0 || (start && narrow && i === every)) return;
     const first = i === 0 && start !== "";
     g += `<text x="${first ? LEFT : x(i)}" y="${HEIGHT + 20}" text-anchor="${first ? "start" : "middle"}">${esc(first ? start : p[0])}</text>`;
   });

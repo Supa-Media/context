@@ -49,8 +49,13 @@ export function visitSections(audience: UsageAudience | null | undefined, waitin
       : audience.since === null
         ? "Scrolls and known bots are not recorded yet, so more visits count as unclear."
         : "";
+    const missing = since
+      ? `Before ${esc(since)}, scrolls were not recorded, so some visits are missing here.`
+      : audience.since === null
+        ? "Scrolls are not recorded yet, so some visits are missing here."
+        : "";
     bodies = [
-      when(visitTimes(audience, site, S.d)) + (since ? `<p class="foot">Before ${esc(since)}, scrolls were not recorded, so some visits are missing here.</p>` : ""),
+      when(visitTimes(audience, site, S.d)) + (missing && `<p class="foot">${missing}</p>`),
       sources ? `<div class="fun">${sources}</div>` : empty(audience.since === null ? "No sources recorded yet." : `No visits in these ${WIN[S.d]}.`),
       `<table><tr><th aria-label="Who"></th><th class="r">Visits</th><th class="r">Unique</th></tr>` +
         row("Likely people", "Not signed in; scrolled, tapped or typed", site.people.visits, site.people.unique) +

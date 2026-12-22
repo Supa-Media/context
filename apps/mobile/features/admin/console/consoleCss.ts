@@ -324,7 +324,7 @@ ${ROOT_VARS}
   .sc .thm button[aria-checked=false]{display:none}
   .sc .kpis{grid-template-columns:1fr 1fr}
   .sc .graphs{grid-template-columns:minmax(0,1fr)}
-  .sc .sites .seg button{min-height:44px}
+  .sc .sites .seg button{min-width:44px;min-height:44px;justify-content:center}
   .sc .kpis>*:last-child:nth-child(odd){grid-column:span 2}
   .sc .hp{display:none}
   .sc .chg{grid-template-columns:1fr}.sc .chg .why{grid-column:1}.sc .chg .tag{grid-row:auto}

@@ -99,7 +99,11 @@ describe("sources and who", () => {
     const html = visitSections(partial, null);
     expect(html).toContain("likely people, since Dec 21");
     expect(html).toContain("Before Dec 21, scrolls and known bots were not recorded");
+    expect(html).toContain("Before Dec 21, scrolls were not recorded, so some visits are missing here.");
     expect(recordedSince(audience())).toBeNull();
+    const none = visitSections(audience({ since: null }), null);
+    expect(none).toContain("Scrolls are not recorded yet, so some visits are missing here.");
+    expect(none).toContain("Scrolls and known bots are not recorded yet");
   });
 
   test("the switch picks the site", () => {
