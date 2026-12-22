@@ -1,0 +1,204 @@
+/** Search and New message, in the list's place: a field and what it finds. */
+
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
+import { PressRow } from "../../../design/components/PressRow";
+import { Text } from "../../../design/components/Text";
+import { useFieldFont } from "../../../design/fieldFont";
+import { areasType, radii, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
+import { join, marked, rowTime } from "../data/words";
+import { Bar, DidNotLoad, Head, Key, Working } from "./Bits";
+import { ChatFace, MailFace, TexFace } from "./Faces";
+import { useMailLook } from "./look";
+import { ChatLine, nearEnd } from "./MailList";
+
+/** How long after the last key a search is asked. */
+export const SEARCH_WAIT_MS = 150;
+
+export function FindList({
+  mode,
+  api,
+  recent,
+  people,
+  now,
+  sides,
+  onClose,
+  onTex,
+  onPerson,
+  onHit,
+  onChat,
+}: {
+  mode: "find" | "new";
+  api: MailApi;
+  /** The newest chats, before anything is typed. */
+  recent: readonly ChatRow[];
+  people: PeopleMap;
+  now: number;
+  /** The two sides of a hit's chat, without the reader. */
+  sides: (chat: string, people: PeopleMap) => MailParty[];
+  onClose: () => void;
+  /** Tex leads the names; null where there is no Tex. */
+  onTex: (() => void) | null;
+  onPerson: (party: MailParty) => void;
+  onHit: (hit: SearchHit, with_: MailParty[]) => void;
+  onChat: (row: ChatRow) => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const look = useMailLook();
+  const fieldFont = useFieldFont(areasType.value);
+  const [q, setQ] = useState("");
+  const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [again, setAgain] = useState(0);
+  const loadingMore = useRef(false);
+  const words = q.trim();
+  const asks = mode === "new" || words.length >= 2;
+  useEffect(() => {
+    if (!asks) return;
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        void api.search(words).then(
+          (page) => {
+            if (!live) return;
+            setAnswer({ q: words, page });
+            setFailed(false);
+          },
+          () => live && setFailed(true),
+        ),
+      words === "" ? 0 : SEARCH_WAIT_MS,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, words, asks, again]);
+  const more = () => {
+    if (answer === null || answer.page.next === null || loadingMore.current) return;
+    loadingMore.current = true;
+    const { q: of, page: had } = answer;
+    void api
+      .search(of, had.next)
+      .then((page) => setAnswer((was) => (was?.q !== of ? was : { q: of, page: { ...page, found: had.found, hits: join(had.hits, page.hits, (each) => each.message), people: { ...had.people, ...page.people } } })))
+      .catch(() => {})
+      .finally(() => {
+        loadingMore.current = false;
+      });
+  };
+  const all = { ...people, ...answer?.page.people };
+  const found = answer?.page.found ?? [];
+  const hits = mode === "find" ? (answer?.page.hits ?? []) : [];
+  const tex = onTex !== null && "tex".includes(words.toLowerCase());
+  const settled = answer !== null && answer.q === words;
+  return (
+    <View style={styles.column} testID={`agent-mail-${mode}`}>
+      <Bar>
+        <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>
+          {mode === "new" ? "New message" : "Search"}
+        </Text>
+        <View style={styles.grow} />
+        <Key icon="close" label="Close" onPress={onClose} testID="agent-mail-find-close" />
+      </Bar>
+      <View style={[styles.field, look.compact && styles.fieldTouch]}>
+        {mode === "find" ? <Icon name="search" size={16} color={colors.muted} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          autoFocus
+          autoCorrect={false}
+          accessibilityLabel={mode === "new" ? "Who is it for?" : "Search Agent Mail"}
+          placeholder={mode === "new" ? "Name or position" : "People and mail"}
+          placeholderTextColor={colors.muted}
+          style={[styles.input, fieldFont]}
+          testID="agent-mail-q"
+        />
+      </View>
+      <ScrollView style={styles.grow} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled" scrollEventThrottle={64} onScroll={(event) => nearEnd(event.nativeEvent) && more()}>
+        {!asks ? (
+          <>
+            {recent.length > 0 ? <Head words="Recent" first inset={10} /> : null}
+            {recent.map((row) => (
+              <ChatLine key={row.chat} row={row} people={people} seat={false} on={false} onPress={() => onChat(row)} />
+            ))}
+          </>
+        ) : failed ? (
+          <DidNotLoad what="That search" retry={() => setAgain((n) => n + 1)} />
+        ) : (
+          <>
+            {mode === "find" && (tex || found.length > 0) ? <Head words="People and bots" first inset={10} /> : null}
+            {tex ? (
+              <PressRow accessibilityLabel="Tex" onPress={onTex!} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID="agent-mail-to-tex">
+                <TexFace size={look.compact ? 48 : 36} />
+                <Text style={[styles.ink, { fontSize: look.row }]}>Tex</Text>
+              </PressRow>
+            ) : null}
+            {found.map((party) => (
+              <PressRow key={party.id} accessibilityLabel={[party.name, party.seat].filter(Boolean).join(", ")} onPress={() => onPerson(party)} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-to-${party.id}`}>
+                <MailFace party={party} size={look.compact ? 48 : 36} />
+                <View style={styles.words}>
+                  <Text numberOfLines={1} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }]}>{party.name}</Text>
+                  {party.seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>{party.seat}</Text>}
+                </View>
+              </PressRow>
+            ))}
+            {hits.length > 0 ? <Head words="In Inbox and Team" first={found.length === 0} inset={10} /> : null}
+            {hits.map((hit) => (
+              <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={sides(hit.chat, all)} now={now} onPress={() => onHit(hit, sides(hit.chat, all))} />
+            ))}
+            {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={10} /> : null}
+            {answer === null ? <Working words="Looking" /> : null}
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+function HitLine({ hit, q, parties, now, onPress }: { hit: SearchHit; q: string; parties: MailParty[]; now: number; onPress: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const look = useMailLook();
+  const names = parties.map((each) => each.name).join(" and ");
+  const words = marked(hit.snippet, q);
+  return (
+    <PressRow accessibilityLabel={`${names}, ${hit.topic}. ${hit.snippet}`} onPress={onPress} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-hit-${hit.message}`}>
+      <ChatFace parties={parties} size={look.compact ? 48 : 36} ground={colors.surface} />
+      <View style={styles.words}>
+        <View style={styles.line}>
+          <Text numberOfLines={1} style={[styles.ink, styles.shrink, { fontSize: look.row, lineHeight: 20 }]}>{names}</Text>
+          <View style={styles.grow} />
+          <Text style={[styles.muted, { fontSize: look.meta }]}>{rowTime(hit.at, now)}</Text>
+        </View>
+        <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>
+          {words.before}
+          <Text style={[styles.mark, { fontSize: look.sub }]}>{words.hit}</Text>
+          {words.after}
+        </Text>
+      </View>
+    </PressRow>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
+    grow: { flex: 1 },
+    shrink: { flexShrink: 1 },
+    title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
+    field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginTop: space.x1, marginHorizontal: space.x4, marginBottom: space.x3, paddingLeft: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control },
+    fieldTouch: { height: 44 },
+    input: { flex: 1, height: "100%", minWidth: 0, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
+    rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x3, height: 56, paddingHorizontal: 10, borderRadius: radii.card },
+    rowTouch: { height: 68 },
+    line: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+    hover: { backgroundColor: colors.surface2 },
+    words: { flex: 1, minWidth: 0 },
+    ink: { color: colors.text },
+    muted: { color: colors.muted },
+    mark: { color: colors.text, backgroundColor: colors.markWash },
+  });

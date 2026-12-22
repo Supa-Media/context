@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { guardLeaving } from "../editor";
+import { opensAsDocument } from "../paths";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OpenNote } from "../types";
@@ -71,10 +72,13 @@ export function useBesideNote(deps: BesideDeps) {
       // A read still on its way for it must not open it again after this.
       openRun.current += 1;
       setOpening(null);
-      if (editorRef.current.path === path) dispatch({ type: "closed" });
+      // Lent over a note (Agent Mail opens over one) rather than a folder: the editor goes back to that note.
+      const under = selectedPathRef.current;
+      if (under !== null && opensAsDocument(under)) void openNote(under);
+      else if (editorRef.current.path === path) dispatch({ type: "closed" });
       return true;
     },
-    [autosave, dispatch, editorRef, lend, openRun, selectedPathRef, setNotice, setOpening],
+    [autosave, dispatch, editorRef, lend, openNote, openRun, selectedPathRef, setNotice, setOpening],
   );
 
   const select = useCallback(

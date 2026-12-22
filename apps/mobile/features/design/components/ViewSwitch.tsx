@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { leading as lineHeightOf } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { SketchBox } from "./sketch/SketchBox";
 import { Text } from "./Text";
@@ -41,6 +42,7 @@ export function ViewSwitch<T extends string>({
   testID,
   optionTestID,
   minOptionHeight,
+  labelSize,
 }: {
   options: ReadonlyArray<ViewSwitchOption<T>>;
   /** `null` when the current view is none of these, so no word is underlined. */
@@ -57,6 +59,8 @@ export function ViewSwitch<T extends string>({
   /** Each word's test id; defaults to `${testID}-${value}`. */
   optionTestID?: (value: T) => string | undefined;
   minOptionHeight?: number;
+  /** The words' size where a phone's bar draws them larger; the `ui` size otherwise. */
+  labelSize?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -69,6 +73,7 @@ export function ViewSwitch<T extends string>({
           tab={role === "tablist"}
           disabled={disabled}
           minHeight={minOptionHeight}
+          labelSize={labelSize}
           onPress={() => onChange(option.value)}
           testID={optionTestID !== undefined ? optionTestID(option.value) : testID === undefined ? undefined : `${testID}-${option.value}`}
         />
@@ -85,6 +90,7 @@ function SwitchWord<T extends string>({
   onPress,
   testID,
   minHeight,
+  labelSize,
 }: {
   option: ViewSwitchOption<T>;
   on: boolean;
@@ -93,6 +99,7 @@ function SwitchWord<T extends string>({
   onPress: () => void;
   testID?: string;
   minHeight?: number;
+  labelSize?: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -123,7 +130,7 @@ function SwitchWord<T extends string>({
       <SketchBox look={on ? "underline" : null} color={colors.text} seed={option.label} style={styles.wordBox} testID={testID === undefined ? undefined : `${testID}-word`}>
         {option.leading}
         {option.label === "" ? null : (
-          <Text variant="tree" numberOfLines={1} style={[styles.word, hovered && !disabled && styles.wordHover, on && styles.wordOn]}>
+          <Text variant="tree" numberOfLines={1} style={[styles.word, hovered && !disabled && styles.wordHover, on && styles.wordOn, labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) }]}>
             {option.label}
             {count === null ? "" : ` ${count}`}
           </Text>

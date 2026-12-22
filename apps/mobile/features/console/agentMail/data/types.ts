@@ -1,0 +1,176 @@
+/**
+ * The shapes Agent Mail is drawn from: the five reads, the live frames and the actions (SUPA-292). The page takes them
+ * through `MailPorts`, so what answers (the gateway, or the made-up mail in `fake/`) is chosen by whoever mounts it.
+ */
+
+/** One side of a chat: a bot or a person, and the position they hold. */
+export interface MailParty {
+  id: string;
+  name: string;
+  /** The position's title, or "" for someone who holds none. */
+  seat: string;
+  kind: "bot" | "person";
+}
+
+/** Everyone an answer names by id, so nothing here guesses a name from one. */
+export type PeopleMap = Readonly<Record<string, MailParty>>;
+
+/** One page of a read: at most 50, and where the next page starts. */
+export interface Paged {
+  next: string | null;
+  people?: PeopleMap;
+}
+
+export type MailView = "inbox" | "team";
+
+export interface ChatRow {
+  chat: string;
+  /** The other side in Inbox; both sides in Team. */
+  with: MailParty[];
+  section: "directs" | "others";
+  last_at: string;
+  waiting_on_you: boolean;
+  /** In Team: this chat has an ask past its deadline. */
+  overdue?: boolean;
+  /** Who a late chat waits on, by id. */
+  waiting_on?: string | null;
+  unread: boolean;
+}
+export interface ChatsPage extends Paged {
+  chats: ChatRow[];
+  /** This person has never opened Agent Mail, on any device. */
+  first?: boolean;
+}
+
+export type ThreadState = "open" | "waiting" | "answered" | "closed";
+
+export interface ThreadRow {
+  thread: string;
+  topic: string;
+  state: ThreadState;
+  waiting_on: string | null;
+  since: string | null;
+  last_at: string;
+  last_from: string;
+  /** How the last message was signed: "Claude · @ada" for an app writing for its person. */
+  last_app?: string | null;
+  excerpt: string;
+  count: number;
+  unread: boolean;
+  closed_by: string | null;
+  reason: string | null;
+}
+export interface ThreadsPage extends Paged {
+  threads: ThreadRow[];
+  closed_count: number;
+}
+
+export type MessageKind = "ask" | "reply" | "note" | "close" | "topic";
+
+export interface MessageRow {
+  message: string;
+  at: string;
+  from: string;
+  to: string;
+  kind: MessageKind;
+  text: string;
+  reply_to: string | null;
+  app?: string | null;
+  /** The position a message was sent to, where it was sent to the seat and not the person. */
+  to_seat?: string | null;
+  /** The page a comment was left on. */
+  comment_on?: string | null;
+}
+export interface OneThread extends ThreadRow {
+  chat: string;
+  /** The path of the note the thread lives in. */
+  note: string;
+  /** Whether this reader may close it. */
+  may_close?: boolean;
+}
+/** Newest first. */
+export interface ThreadPage extends Paged {
+  thread: OneThread;
+  messages: MessageRow[];
+}
+
+export interface AskRow {
+  ask: string;
+  /** The mail thread it was asked in; null for one asked on a page, which `note` then names. */
+  thread: string | null;
+  chat: string | null;
+  note: string | null;
+  topic: string;
+  from: string;
+  waiting_on: string;
+  since: string;
+  due_at: string | null;
+  overdue: boolean;
+  source: "mail" | "comment" | "review";
+}
+export interface AskCounts {
+  you: number;
+  directs: number;
+  team: number;
+}
+export interface AsksPage extends Paged {
+  you: AskRow[];
+  directs: AskRow[];
+  team: AskRow[];
+  counts: AskCounts;
+}
+
+export interface SearchHit {
+  thread: string;
+  chat: string;
+  message: string;
+  at: string;
+  from: string;
+  topic: string;
+  snippet: string;
+}
+export interface SearchPage extends Paged {
+  /** Named apart from `people`, which is the id map. */
+  found: MailParty[];
+  hits: SearchHit[];
+}
+
+/** What a send answers: the thread it landed in, or why it did not go. */
+export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string };
+
+/** The five reads and the actions. A read that fails rejects. */
+export interface MailApi {
+  chats(view: MailView, next?: string | null): Promise<ChatsPage>;
+  threads(chat: string, options?: { closed?: boolean; next?: string | null }): Promise<ThreadsPage>;
+  thread(thread: string, next?: string | null): Promise<ThreadPage>;
+  asks(next?: string | null): Promise<AsksPage>;
+  search(q: string, next?: string | null): Promise<SearchPage>;
+  /** Mark a thread read up to `at`. */
+  seen(thread: string, at: string): Promise<void>;
+  /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
+  start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
+  reply(mail: { thread: string; text: string }): Promise<Sent>;
+  close(thread: string): Promise<string | null>;
+}
+
+/** What the live socket sends. A frame says which thread changed and never what was written. */
+export type MailFrame =
+  | { t: "mail"; chat: string; thread: string; at: string; what: "message" | "state" | "seen" }
+  | { t: "asks"; counts: AskCounts }
+  /** The socket is up again after a drop: what changed meanwhile is unknown. */
+  | { t: "back" }
+  | { t: "not_served" };
+
+/** Listens for frames; answers how to stop. */
+export type MailLive = (hear: (frame: MailFrame) => void) => () => void;
+
+/** The last answers kept for a first drawing, before the current ones arrive. */
+export interface SavedMail {
+  chats: Partial<Record<MailView, ChatRow[]>>;
+  asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
+  people: PeopleMap;
+}
+export interface SavedPort {
+  read(): SavedMail | null;
+  keep(mail: SavedMail): void;
+}

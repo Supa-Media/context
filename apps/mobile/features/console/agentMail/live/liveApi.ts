@@ -1,0 +1,43 @@
+/** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
+
+import type { MailApi } from "../data/types";
+import { NOT_SENT } from "../data/store";
+import { NotMail, Wire } from "./wire";
+
+/** One ask of the gateway: its status and body, or null where no answer came. */
+export type AskMail = (body: Record<string, unknown>) => Promise<{ status: number; body: unknown } | null>;
+
+/** The key of a chat that does not exist yet, until its first message makes one. */
+const NEW = "new:";
+export const newChatWith = (id: string) => `${NEW}${id}`;
+const NOBODY = { next: null, people: {} };
+const NOT_CLOSED = "That didn’t close. Try again in a moment.";
+
+export function liveApi(ask: AskMail, wire: Wire): MailApi {
+  const read = async (body: Record<string, unknown>, next: string | null | undefined): Promise<unknown> => {
+    const answer = await ask(next == null ? body : { ...body, next });
+    if (answer?.status !== 200) throw new NotMail(`mail read ${answer?.status ?? "unanswered"}`);
+    return answer.body;
+  };
+  /** An action's answer. Only a 200 says it happened; a refusal says why where it can. */
+  const act = async (body: Record<string, unknown>, otherwise: string) => {
+    const answer = await ask(body);
+    const said = wire.sent(answer?.body ?? null, otherwise);
+    return answer?.status === 200 || !said.ok ? said : { ok: false as const, problem: otherwise };
+  };
+  return {
+    chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
+    threads: async (chat, { closed = false, next } = {}) =>
+      chat.startsWith(NEW) ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
+    thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
+    asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
+    search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),
+    seen: async (thread, at) => void (await ask({ seen: thread, at: Date.parse(at) })),
+    start: ({ chat, topic, text }) => act({ start: { ...(chat.startsWith(NEW) ? { to: chat.slice(NEW.length) } : { chat }), topic, text } }, NOT_SENT),
+    reply: ({ thread, text }) => act({ reply: { thread, text } }, NOT_SENT),
+    close: async (thread) => {
+      const said = await act({ close: thread }, NOT_CLOSED);
+      return said.ok ? null : said.problem;
+    },
+  };
+}
