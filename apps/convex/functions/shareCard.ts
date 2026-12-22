@@ -385,7 +385,7 @@ async function handleForCard(
  * What kind of thing a link opens, from the row and only from the row.
  *
  * `collect` first, because a collect link is always over a note and would
- * otherwise read as one — and "FORM" is the only chip whose subtitle differs,
+ * otherwise read as one — and a form is the only card that tells nobody to sign in,
  * so getting this wrong tells a stranger to sign in to a page built for people
  * with no account.
  *

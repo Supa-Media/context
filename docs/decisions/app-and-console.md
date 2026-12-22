@@ -486,17 +486,17 @@ Moved to [A phone can ask its context a question, and could not before (2026-09-
 
 Moved to [The feed is a file, and the console is a viewing layer over it](./app-and-console/quick-create-and-activity-feed.md#the-feed-is-a-file-and-the-console-is-a-viewing-layer-over-it).
 
-## A share card wears the app's palette, and leads with the workspace
+## A share card is drawn on paper, one kind of paper per kind of link
 
-Moved to [A share card wears the app's palette, and leads with the workspace](./app-and-console/share-cards-and-collab-room.md#a-share-card-wears-the-apps-palette-and-leads-with-the-workspace).
+Moved to [A share card is drawn on paper, one kind of paper per kind of link](./app-and-console/share-cards-and-collab-room.md#a-share-card-is-drawn-on-paper-one-kind-of-paper-per-kind-of-link).
 
-### The workspace leads and the domain is a footnote
+### The workspace is named only when the address already names it
 
-Moved to [The workspace leads and the domain is a footnote](./app-and-console/share-cards-and-collab-room.md#the-workspace-leads-and-the-domain-is-a-footnote).
+Moved to [The workspace is named only when the address already names it](./app-and-console/share-cards-and-collab-room.md#the-workspace-is-named-only-when-the-address-already-names-it).
 
-### The chip is tied to the listing, not to the row
+### An empty folder draws as a note
 
-Moved to [The chip is tied to the listing, not to the row](./app-and-console/share-cards-and-collab-room.md#the-chip-is-tied-to-the-listing-not-to-the-row).
+Moved to [An empty folder draws as a note](./app-and-console/share-cards-and-collab-room.md#an-empty-folder-draws-as-a-note).
 
 ### What a "simplification" would cost
 

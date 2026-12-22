@@ -1,390 +1,169 @@
 /**
- * The share card's artwork, as a satori element tree.
+ * A share link's card, as a satori element tree: a note on notebook paper, a
+ * folder on blueprint, a form on graph paper (Dev, 2026-12-22, SUPA-284:
+ * the near-black card these replace was "extremely ugly"). They are the boards
+ * the note cards Tex texts already use, so a chat of links looks like one
+ * product.
  *
- * Pure, and deliberately separate from the action that renders it. The action
- * is a `"use node"` module — it cannot be imported from an ordinary Convex
- * function, and anything in it is unreachable from a test that does not boot
- * Node. The only import is the folder's own pure drawing (`folderCardArt.ts`),
- * so the layout, the type sizes and the copy can be asserted directly.
+ * Pure, and separate from the `"use node"` action that renders it, so the
+ * layout and the words can be tested without a renderer.
  *
- * That split is the same one `livePreview.ts` makes in the console for the same
- * reason: the interesting decisions are in the shape, and the shape should not
- * need a renderer to check.
+ * satori is not a browser: flexbox and absolute positions only, and every
+ * element with element children needs `display: "flex"`. The drawings are SVGs
+ * handed to it as images (`noteCardArt.ts`).
  *
- * ## Graphite, because the app is Graphite
- *
- * This card used to be `#050506` and `#3B82F6` — the old blue-black world and a
- * Tailwind default blue. `apps/mobile/features/design/tokens.ts` replaced both
- * with **Graphite and Paper**, warm neutrals whose own header names the reason:
- * "a palette assembled from a framework's defaults looks like every other
- * application assembled from them". The card was still wearing the defaults, so
- * every link this product minted unfurled in a palette the product itself no
- * longer used anywhere.
- *
- * The values below are Graphite's, copied rather than imported: `apps/convex`
- * cannot reach into `apps/mobile`, and `__tests__/cardArt.test.ts` compares
- * them against the token file so the copy cannot drift silently.
- *
- * **Petrol (`ACCENT`) is the only hue this card spends**, which is that file's
- * rationing rule applied here: petrol means "here, active, yours" and is never
- * a status. A card has no statuses to report, so it has no other hue.
- *
- * ## satori is not a browser
- *
- * Flexbox only. No grid, no `calc()`, no `z-index`, no `<style>`, and **every
- * element with children needs an explicit `display: "flex"`**. It implements
- * neither radial gradients nor `mask-image`, which is why this design is flat
- * fills, hairlines and one rule: those are what can actually be drawn, rather
- * than an approximation of blooms that cannot.
+ * This file draws what it is handed. What may be named on a card, how many
+ * things, and whether the workspace may appear are decided in `shareCard.ts`
+ * and `shareTitle.ts`, because a card is copied by every app that unfurls it
+ * and cannot be taken back.
  */
 
-import { folderCardElement } from "./folderCardArt";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import type { TexPose } from "@context/shared/src/ink/texPoses.cjs";
+import { poseOf, type NoteBoard } from "@context/shared/src/notePreview.cjs";
+import { backdropSvg, cornerSvg, NOTE_BOARDS, NOTE_CARD_HEIGHT, NOTE_CARD_WIDTH, svgDataUri } from "./noteCardArt";
 
 /** 1200x630 — what `preview.ts` advertises in `og:image:width/height`. */
-export const CARD_WIDTH = 1200;
-export const CARD_HEIGHT = 630;
+export const CARD_WIDTH = NOTE_CARD_WIDTH;
+export const CARD_HEIGHT = NOTE_CARD_HEIGHT;
 
-/*
-  Graphite, from `apps/mobile/features/design/tokens.ts`. Kept in step by
-  `__tests__/cardArt.test.ts`, which reads that file and compares — a comment
-  claiming two files agree is the thing this repo keeps finding untrue.
-*/
-const GROUND = "#100F0E";
-const SURFACE = "#191715";
-const LINE = "rgba(237,232,224,0.07)";
-const LINE_STRONG = "rgba(237,232,224,0.14)";
-const TEXT = "#EDE8E0";
-const TEXT_2 = "#C3BCB2";
-const HERO_DIM = "#7A736A";
-const ACCENT = "#8A9BF2";
-
-/**
- * What kind of thing the link opens, as the chip in the corner.
- *
- * Three words, each derived from the **share row** rather than from the note:
- * `collect` mode is a form, `entryKind` is a folder, everything else is a note.
- * Nothing here reads a bucket, and nothing here is derived from what a note
- * contains — the card says what the link *is*, never what is inside it.
- */
+/** What the link opens, from the share row and never from the note: `collect` mode is a form, `entryKind` is a folder. */
 export type CardKind = "note" | "folder" | "form";
 
-/** The kinds this file draws; a folder is `folderCardArt.ts`. */
-type DrawnHere = Exclude<CardKind, "folder">;
-
-const KIND_LABEL: Record<DrawnHere, string> = {
-  note: "NOTE",
-  form: "FORM",
-};
-
 /**
- * What the card says under the title.
- *
- * About *access*, never about the note. Everything on this card reaches anyone
- * who holds the URL — including people the owner never sent it to, because
- * Slack and iMessage copy the image onto their own CDNs — so it says how to
- * read the thing and nothing about what is in it.
- *
- * The form line is the one that differs, and it differs because it is the one
- * case where the honest answer is not "sign in": a collect link takes answers
- * from people with no account, and telling them to sign in would be the card
- * contradicting the page it points at.
+ * How to open the thing, and nothing about what is in it: the picture reaches
+ * people the owner never sent it to. A form's differs because it takes answers
+ * from people with no account, and "sign in" would contradict its page.
  */
-export const CARD_SUBTITLE = "Shared with you — sign in to read it";
-export const CARD_SUBTITLE_FORM = "Open to fill in. No account needed.";
+export const CARD_SUBTITLES: Readonly<Record<CardKind, string>> = {
+  note: "Sign in to read this note",
+  folder: "Sign in to open the folder",
+  form: "Fill it in, no account needed",
+};
 
 /** What a note card Tex texts says: the person can already open it. */
 export const CARD_SUBTITLE_TEXTED = "Open it in Context";
 
-export function subtitleFor(kind: CardKind): string {
-  return kind === "form" ? CARD_SUBTITLE_FORM : CARD_SUBTITLE;
-}
-
-/**
- * Type size by title length.
- *
- * satori has no text-measurement API to auto-fit with, and the input is bounded
- * at 60 characters by `MAX_PREVIEW_TITLE`, so three steps cover the range. The
- * panel's inner column is 944px wide; a 60-character title wraps to two lines
- * at 52px with room to spare under it.
- */
-export function titleSize(title: string): number {
-  if (title.length <= 24) return 74;
-  if (title.length <= 42) return 62;
-  return 52;
-}
+const BOARD_OF: Readonly<Record<CardKind, NoteBoard>> = { note: "notebook", folder: "blueprint", form: "graph" };
 
 export interface CardFacts {
   title: string;
   /**
-   * The workspace this belongs to, as `@name`, or `null` for the domain.
-   *
-   * **`null` is not "we could not find it".** It is the answer for every link
-   * whose *address* does not already carry the handle — see `shareCard.ts`,
-   * which is where that decision is taken and argued. A card is cached forever
-   * by every platform that unfurls it, so a handle drawn onto one that its URL
-   * did not disclose cannot be taken back.
+   * The workspace as `@name`, or `null` for every link whose address does not
+   * already carry the handle. Drawing it there would tell everyone the link is
+   * forwarded to whose it is; see `shareCard.ts`.
    */
   handle: string | null;
   kind: CardKind;
-  /**
-   * What a **folder** link carries beside its name: two or three team-visible
-   * things inside it, already filtered by the privacy engine and already
-   * bounded by `boundPreviewChildren`. Nothing here filters or truncates —
-   * this file draws what it is handed, and a drawing function that re-derived
-   * a security bound would be a second place for that bound to be wrong.
-   *
-   * An empty list is the ordinary card. That is deliberate and it is what makes
-   * a folder with nothing team-visible inside it indistinguishable from one
-   * whose listing simply is not drawn: the row appears or it does not, and a
-   * card never says "this is a folder, and there is nothing in it for you".
-   */
+  /** Up to three team-visible things in a folder, already filtered and bounded (`boundPreviewChildren`). */
   children: readonly string[];
-  /**
-   * The line under the title, when not the share's (`subtitleFor`): a card
-   * Tex texts goes to somebody who can already open the note.
-   */
+  /** The line at the foot, when not the share's own (`CARD_SUBTITLES`). */
   subtitle?: string;
 }
 
 /**
- * The kind the card actually *draws*, which is not always the kind it is told.
- *
- * **A folder with nothing team-visible inside it draws as a note**, chip
- * included. That is the rule the folder mark this chip replaced already
- * followed — the mark and the listing appeared together or not at all — and it
- * exists so a card never says "this is a folder, and there is nothing in it for
- * you". A `FOLDER` chip over an empty card would say exactly that, in a picture
- * cached forever by whoever unfurled it.
- *
- * So the chip is tied to the listing rather than to the row. The row's kind is
- * still the input, because `form` is decided there and has no listing of its
- * own; only the folder case is narrowed.
+ * The kind the card actually draws. **A folder with nothing team-visible inside
+ * it draws as a note**, so a card never says, permanently, "this is a folder,
+ * and there is nothing in it for you".
  */
 export function drawnKind(kind: CardKind, children: readonly string[]): CardKind {
-  if (kind !== "folder") return kind;
-  return children.length > 0 ? "folder" : "note";
+  return kind === "folder" && children.length === 0 ? "note" : kind;
 }
 
-/** The card, as satori's element tree: a folder's on blueprint (`folderCardArt.ts`), a note's or a form's here. */
-export function cardElement(facts: CardFacts): unknown {
-  if (drawnKind(facts.kind, facts.children) === "folder") return folderCardElement(facts);
+/** Tex with a checklist on a form, the # on a folder, and on a note whatever its title plainly is about, else the #. */
+function poseFor(kind: CardKind, title: string): TexPose | null {
+  if (kind === "form") return "checklist";
+  return kind === "folder" ? null : poseOf(title, "");
+}
+
+/** A name as the app's own file list shows it: a note without `.md`, a folder without its slash. */
+function shownName(name: string): string {
+  if (name.endsWith("/")) return name.slice(0, -1);
+  return isNotePath(name) ? withoutTextExtension(name) : name;
+}
+
+/** One line at the foot, cut with an ellipsis rather than wrapped. */
+function footLine(text: string, left: number, bottom: number, color: string) {
   return {
     type: "div",
     props: {
       style: {
-        width: CARD_WIDTH,
-        height: CARD_HEIGHT,
-        display: "flex",
-        flexDirection: "column",
-        padding: 40,
-        backgroundColor: GROUND,
+        display: "block",
+        position: "absolute",
+        left,
+        bottom,
+        width: CARD_WIDTH - left - 72,
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
         fontFamily: "Instrument Sans",
+        fontSize: 48,
+        color,
       },
+      children: text,
+    },
+  };
+}
+
+/** The card, as satori's element tree. */
+export function cardElement(facts: CardFacts) {
+  const kind = drawnKind(facts.kind, facts.children);
+  const board = BOARD_OF[kind];
+  const colors = NOTE_BOARDS[board];
+  const ruled = board === "notebook";
+  const left = ruled ? 156 : 72;
+  const pose = poseFor(kind, facts.title);
+  const corner = pose === null ? { right: 72, top: 56, size: 112 } : { right: 44, top: 30, size: 190 };
+  const how = facts.subtitle ?? CARD_SUBTITLES[kind];
+  return {
+    type: "div",
+    props: {
+      style: { display: "flex", position: "relative", width: CARD_WIDTH, height: CARD_HEIGHT, backgroundColor: colors.ground },
       children: [
-        panel(facts, facts.kind === "form" ? "form" : "note"),
-      ],
-    },
-  };
-}
-
-/**
- * The inset panel, which is the whole of the frame.
- *
- * A hairline border over a surface one step up from the ground. On a message
- * bubble this is what gives the card an edge without a shadow — satori draws no
- * `box-shadow`, so the border is not a decoration, it is the only edge there
- * is.
- */
-function panel(facts: CardFacts, kind: DrawnHere): unknown {
-  return {
-    type: "div",
-    props: {
-      style: {
-        display: "flex",
-        flexDirection: "column",
-        flexGrow: 1,
-        padding: "58px 64px",
-        backgroundColor: SURFACE,
-        border: `1px solid ${LINE}`,
-        borderRadius: 28,
-      },
-      children: [
-        lockup(facts.handle, kind),
-        rule(),
-        heading(facts),
-        // `flexGrow` on a spacer rather than `justifyContent: space-between`
-        // on the panel: the title block has to sit hard under the rule and the
-        // footer hard at the bottom, and space-between would distribute the
-        // slack between three children instead of putting all of it in one.
-        { type: "div", props: { style: { display: "flex", flexGrow: 1 } } },
-        foot(facts),
-      ],
-    },
-  };
-}
-
-/**
- * Whose context this is, and what kind of thing the link opens.
- *
- * **The workspace leads and the domain does not appear here at all.** A card is
- * somebody's note being handed to somebody else; putting our domain in the
- * position of most emphasis made every share look like an advertisement for us.
- * `context.lc` still appears, at the foot, in the size a domain deserves.
- *
- * Where there is no handle to draw — see `CardFacts.handle` — the domain takes
- * the slot rather than the slot collapsing, because an empty corner above a
- * title reads as a rendering fault.
- */
-function lockup(handle: string | null, kind: DrawnHere): unknown {
-  return {
-    type: "div",
-    props: {
-      style: { display: "flex", flexDirection: "row", alignItems: "center" },
-      children: [
-        {
-          type: "div",
-          props: {
-            style: { display: "flex", flexDirection: "row", alignItems: "center", gap: 14 },
-            children: [
-              {
-                type: "div",
-                props: {
-                  style: {
-                    display: "flex",
-                    width: 13,
-                    height: 13,
-                    borderRadius: 999,
-                    backgroundColor: ACCENT,
-                  },
-                },
-              },
-              {
-                type: "div",
-                props: {
-                  style: handle === null
-                    ? { display: "flex", fontSize: 28, color: HERO_DIM, letterSpacing: "0.01em" }
-                    : { display: "flex", fontSize: 36, fontWeight: 600, color: TEXT, letterSpacing: "-0.02em" },
-                  children: handle ?? "context.lc",
-                },
-              },
-            ],
-          },
-        },
-        { type: "div", props: { style: { display: "flex", flexGrow: 1 } } },
-        kindChip(kind),
-      ],
-    },
-  };
-}
-
-/**
- * The kind, as a letterspaced pill.
- *
- * Uppercase Latin and nothing else, so the bundled face draws it without
- * `cardCoverage.ts` having anything to say — which is the whole reason the card
- * has one font rather than two. See `cardFont/instrumentSans.ts`.
- */
-function kindChip(kind: DrawnHere): unknown {
-  return {
-    type: "div",
-    props: {
-      style: {
-        display: "flex",
-        alignItems: "center",
-        padding: "9px 19px",
-        borderRadius: 999,
-        border: `1px solid ${LINE_STRONG}`,
-        fontSize: 20,
-        color: HERO_DIM,
-        letterSpacing: "0.08em",
-      },
-      children: KIND_LABEL[kind],
-    },
-  };
-}
-
-/** The one accent mark on the card. */
-function rule(): unknown {
-  return {
-    type: "div",
-    props: {
-      style: { display: "flex", width: 84, height: 3, marginTop: 40, backgroundColor: ACCENT },
-    },
-  };
-}
-
-function heading(facts: CardFacts): unknown {
-  return {
-    type: "div",
-    props: {
-      style: { display: "flex", flexDirection: "column", marginTop: 32 },
-      children: [
+        { type: "img", props: { src: svgDataUri(backdropSvg(board)), width: CARD_WIDTH, height: CARD_HEIGHT, style: { position: "absolute", left: 0, top: 0 } } },
         {
           type: "div",
           props: {
             style: {
-              display: "flex",
-              fontWeight: 600,
-              fontSize: titleSize(facts.title),
-              lineHeight: 1.05,
-              letterSpacing: "-0.03em",
-              color: TEXT,
-              // Wraps rather than truncating.
-              maxWidth: 944,
+              display: "block",
+              position: "absolute",
+              left,
+              top: ruled ? 70 : 62,
+              width: CARD_WIDTH - left - 280,
+              // The sans draws whatever Libron's Latin subset has no glyph for.
+              fontFamily: "Libron, Instrument Sans",
+              fontSize: 84,
+              // On notebook paper each line of the title sits on a ruled line.
+              lineHeight: ruled ? "96px" : 1.02,
+              letterSpacing: "-0.025em",
+              // Room under the last line, so overflow never crops a descender.
+              paddingBottom: 24,
+              color: colors.text,
+              lineClamp: 3,
+              wordBreak: "break-word",
+              overflow: "hidden",
             },
             children: facts.title,
           },
         },
+        ...(kind === "folder" ? [footLine(facts.children.map(shownName).join(", "), left, 132, colors.text)] : []),
+        footLine(facts.handle === null ? how : `${how}. From ${facts.handle}`, left, 56, colors.text2),
+        {
+          type: "img",
+          props: {
+            src: svgDataUri(cornerSvg(board, pose)),
+            width: corner.size,
+            height: corner.size,
+            style: {
+              position: "absolute",
+              right: corner.right,
+              top: corner.top,
+              // The # tile is the notebook's own colour, so it needs an edge there.
+              ...(ruled && pose === null ? { border: "2px solid rgba(22,24,28,0.12)", borderRadius: 25 } : {}),
+            },
+          },
+        },
       ],
     },
-  };
-}
-
-/**
- * The subtitle and the domain — the bottom of the card.
- */
-function foot(facts: CardFacts): unknown {
-  const rows: unknown[] = [];
-  const domainLeads = facts.handle === null;
-  rows.push(
-    {
-      type: "div",
-      props: {
-        style: {
-          display: "flex",
-          fontSize: 29,
-          lineHeight: 1.35,
-          color: TEXT_2,
-          letterSpacing: "-0.01em",
-          maxWidth: 1072,
-        },
-        children: facts.subtitle ?? subtitleFor(facts.kind),
-      },
-    },
-  );
-  /*
-    The domain, once. Where there is no handle the lockup is already showing
-    `context.lc`, and a second copy 400px below it is the card saying one word
-    twice — which is what it did when this line was unconditional, on every
-    token link in existence.
-  */
-  if (!domainLeads) {
-    rows.push({
-      type: "div",
-      props: {
-        style: {
-          display: "flex",
-          marginTop: 20,
-          fontSize: 23,
-          color: HERO_DIM,
-          letterSpacing: "0.01em",
-        },
-        children: "context.lc",
-      },
-    });
-  }
-  return {
-    type: "div",
-    props: { style: { display: "flex", flexDirection: "column" }, children: rows },
   };
 }

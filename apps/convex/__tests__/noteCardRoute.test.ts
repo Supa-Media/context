@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { agentTextsNoteCardHandler } from "../functions/lib/gatewayRoutes/noteCard";
-import { CARD_SUBTITLE_TEXTED, cardElement } from "../functions/lib/cardArt";
+import { CARD_SUBTITLE_TEXTED, CARD_SUBTITLES, cardElement } from "../functions/lib/cardArt";
 
 function ctxRendering(bytes: ArrayBuffer | Error) {
   const runAction = vi.fn(async () => {
@@ -47,8 +47,8 @@ describe("the texted card's line", () => {
   it("replaces the share line only when asked", () => {
     const shared = JSON.stringify(cardElement({ title: "Plan", handle: "@nora", kind: "note", children: [] }));
     const texted = JSON.stringify(cardElement({ title: "Plan", handle: "@nora", kind: "note", children: [], subtitle: CARD_SUBTITLE_TEXTED }));
-    expect(shared).toContain("Shared with you");
+    expect(shared).toContain(CARD_SUBTITLES.note);
     expect(texted).toContain(CARD_SUBTITLE_TEXTED);
-    expect(texted).not.toContain("Shared with you");
+    expect(texted).not.toContain(CARD_SUBTITLES.note);
   });
 });
