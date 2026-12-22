@@ -6,6 +6,7 @@ import { classifyDurableObjectChanges } from "./preview-do-scope.mjs";
 import { resolvePreviewRoute } from "../packages/sandbox/src/routing.mjs";
 import { poolConfig, provisionLocal, emulatorPoolConfig } from "../packages/sandbox/src/pool/config.mjs";
 import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
+import { parseJsonc } from "../packages/sandbox/src/config.mjs";
 
 const HOST = "context-preview-pool";
 const REPO = "Supa-Media/context";
@@ -72,6 +73,20 @@ export function gatewayNeedsTex({ body, existing }) {
   return wantsTex(body) && existing !== null && !existing.bindings.some(b => b.name === "TEXTING");
 }
 
+/**
+ * The rendered router config without its service bindings to the preview's Tex Worker. Cloudflare refuses a binding to
+ * a Worker that does not exist (code 10143), and a preview that did not ask for Tex has none; the router answers its
+ * Tex pages as unavailable without them. Throws when there is no such binding, so a rename cannot pass unnoticed.
+ */
+export function routerWithoutTex(text, pr) {
+  const config = parseJsonc(text);
+  const services = config?.env?.preview?.services ?? [];
+  const kept = services.filter(s => s.service !== "context-agent-pr" + pr);
+  if (kept.length === services.length) throw new Error("Expected the router's preview to bind its Tex Worker");
+  config.env.preview.services = kept;
+  return JSON.stringify(config, null, 2) + "\n";
+}
+
 async function settings(name, env) {
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CLOUDFLARE_ACCOUNT_ID +
     "/workers/scripts/" + name + "/settings", {
@@ -101,6 +116,11 @@ async function main(env) {
   // A partial older deployment may already own an emulator namespace.
   const dedicatedEmulator = emulator && !emulator.bindings.some(b =>
     b.type === "service" && b.name === "PREVIEW_EMULATOR" && b.service === HOST);
+  // A preview that got Tex from an earlier deploy keeps its Tex Worker, so its bindings still resolve.
+  if (!wantsTex(pull.body) && await settings("context-agent-pr" + pr, env) === null) {
+    const router = "infra/router/wrangler.preview.jsonc";
+    writeFileSync(router, routerWithoutTex(readFileSync(router, "utf8"), pr));
+  }
   const host = dedicatedEmulator ? null : await settings(HOST, env).catch(() => null);
   const revision = poolRevision(host);
   let trustedRevision;
