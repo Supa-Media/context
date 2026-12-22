@@ -97,7 +97,8 @@ function sources(dir: string): string[] {
 describe("every TextInput in the app", () => {
   const root = join(__dirname, "..");
   const withFields = [...sources(join(root, "features")), ...sources(join(root, "app"))]
-    .filter((path) => readFileSync(path, "utf8").includes("<TextInput"))
+    // The element, not a type such as `NativeSyntheticEvent<TextInputKeyPressEventData>`.
+    .filter((path) => /<TextInput\b/.test(readFileSync(path, "utf8")))
     .map((path) => relative(root, path));
 
   test("the scan finds the fields it is meant to hold", () => {
