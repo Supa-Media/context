@@ -123,6 +123,14 @@ test('the pinned staging workspace holds a texting setup', async () => {
   assert.match(front, /^open_web: yes$/m);
 });
 
+test('both deployments know the number people text Tex at', async () => {
+  // Staging held it and never passed it on, so "back to Messages" there opened a message to nobody (Dev, 2026-12-21).
+  const { backendKeys } = await import('./staging-env.mjs');
+  for (const name of ['TEX_LINE_NUMBERS', 'TEX_NUMBER']) assert.ok(backendKeys.includes(name), `the staging sync leaves out ${name}`);
+  for (const file of ['deploy-staging.yml', 'deploy-convex.yml']) {
+    assert.ok(read(`.github/workflows/${file}`).includes('TEX_NUMBER: \u0024{{ vars.TEX_NUMBER }}'), `${file} does not read TEX_NUMBER`);
+  }
+});
 test('Google push settings sync in both deployments', () => {
   const staging = read('.github/workflows/deploy-staging.yml');
   const production = read('.github/workflows/deploy-convex.yml');
