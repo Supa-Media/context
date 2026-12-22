@@ -153,3 +153,10 @@ test("the kill finder skips a zombie, which is already dead and only its parent 
   assert.ok(listed.includes(String(parent.pid)), "a live process still is");
   parent.kill();
 });
+
+test("the kill finder never counts PID 1, the box's own init, which no signal stops", { skip: process.platform !== "linux" }, () => {
+  // 2026-12-22: the image's `sleep infinity` runs as the bot's user, so every park was refused with processes_left.
+  const owner = spawnSync("stat", ["-c", "%u", "/proc/1"]).stdout.toString().trim();
+  const listed = spawnSync("bash", ["-c", `${KILL.replaceAll("= 1000", `= ${owner}`)}; mine`]).stdout.toString().split("\n");
+  assert.ok(!listed.includes("1"));
+});

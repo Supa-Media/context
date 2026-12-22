@@ -41,8 +41,10 @@ export function shapeOf(plan, instance) {
 const markerCommand = (id) => ["bash", "-c", `umask 077; printf '%s' "$1" > ${MARKER}`, "warm", id];
 const checkCommand = (id) => ["bash", "-c", `[ "$(cat ${MARKER} 2>/dev/null)" = "$1" ]`, "warm", id];
 // Through /proc, since the image has no procps: every process the bot's user owns, then a check that none is left.
-// A zombie (State: Z) is already dead and holds nothing; only its parent can clear it, so it is not counted.
-export const KILL = 'mine() { for p in /proc/[0-9]*; do [ "$(stat -c %u "$p" 2>/dev/null)" = 1000 ] && ! grep -qs "^State:[[:space:]]*Z" "$p/status" && echo "${p#/proc/}"; done; }';
+// A zombie (State: Z) is already dead and holds nothing; only its parent can clear it, so it is not counted. Nor is
+// PID 1: the image's own `sleep infinity` (Dockerfile `USER bot`), which runs as the bot's user, holds nothing, and as
+// the container's init ignores every signal (2026-12-22: every park was refused with processes_left because of it).
+export const KILL = 'mine() { for p in /proc/[0-9]*; do [ "$p" != /proc/1 ] && [ "$(stat -c %u "$p" 2>/dev/null)" = 1000 ] && ! grep -qs "^State:[[:space:]]*Z" "$p/status" && echo "${p#/proc/}"; done; }';
 const killCommand = () => ["bash", "-c", `${KILL}; for i in 1 2 3; do mine | xargs -r kill -KILL 2>/dev/null; sleep 1; [ -z "$(mine)" ] && exit 0; done; exit 1`];
 
 async function exitOf(container, command) {
