@@ -18,6 +18,7 @@ import { SafeAreaProvider, type Metrics } from "react-native-safe-area-context";
  *   opening Messages without the tap                                5
  *   `SignInLinkScreen` not marking                                  1
  *   `EmailGate` not marking for `/add-gmail`                        1
+ *   `SignInLinkScreen` sending on load                              1
  *   the Settings card not handing over to the Gmail page            1
  */
 
@@ -30,6 +31,7 @@ const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 
 const mockStep = jest.fn((_args: { step: string }): Promise<null> => Promise.resolve(null));
 const mockStart = jest.fn();
+const mockSend = jest.fn(() => Promise.resolve({ status: "spent" }));
 const mockReplace = jest.fn();
 const mockOpenMessages = jest.fn();
 let mockHome: Record<string, unknown>;
@@ -38,7 +40,7 @@ let mockPath = "/add-gmail";
 jest.mock("convex/react", () => ({
   useQuery: () => mockHome,
   useMutation: () => mockStep,
-  useAction: () => () => Promise.resolve({ status: "spent" }),
+  useAction: () => () => mockSend(),
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: false }),
 }));
 jest.mock("expo-router", () => ({
@@ -207,6 +209,16 @@ describe("who came from Tex", () => {
   test("a sign-in link marks it, even one opened before", async () => {
     await draw(createElement(SignInLinkScreen));
     expect(cameFromTex()).toBe(true);
+  });
+
+  // Dev, 2026-12-21: "it's weird getting a code the user didn't explicitly ask for".
+  test("opening a sign-in link sends nothing until the button is pressed", async () => {
+    mockSend.mockClear();
+    await draw(createElement(SignInLinkScreen));
+    expect(mockSend).not.toHaveBeenCalled();
+    await act(async () => find("signin-link-send")!.click());
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("This link has expired");
   });
 
   test("the email gate marks it only when it stands in for the link's page", async () => {
