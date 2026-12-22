@@ -171,7 +171,7 @@ jobs:
           }
           trap rollback EXIT
 
-          pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" --env=""
+          node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" --env=""
           deployed=true
           # The repository-wide secret-order guard requires deploy-then-secret:
           # the old live script may still declare this name as a plaintext var,
@@ -179,7 +179,7 @@ jobs:
           # that binding (Cloudflare 10053). The EXIT trap covers this second
           # version too, so a failed secret push or live check restores the
           # stable code-and-assets version captured above.
-          printf '%s' "$CONTROL_PLANE_URL" | pnpm exec wrangler secret put CONVEX_ORIGIN --env=""
+          printf '%s' "$CONTROL_PLANE_URL" | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret put CONVEX_ORIGIN --env=""
 
           bundle=$(node -e '
             const fs = require("fs");

@@ -205,7 +205,7 @@ jobs:
 
       - name: Deploy context-email
         working-directory: infra/email-worker
-        run: pnpm exec wrangler deploy
+        run: node ../../scripts/cloudflare-retry.mjs -- pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -241,8 +241,8 @@ jobs:
           CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
         run: |
           set -euo pipefail
-          printf '%s' "$EMAIL_WORKER_SECRET" | pnpm exec wrangler secret put EMAIL_WORKER_SECRET
-          printf '%s' "$CONTROL_PLANE_URL" | pnpm exec wrangler secret put CONTROL_PLANE_URL
+          printf '%s' "$EMAIL_WORKER_SECRET" | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret put EMAIL_WORKER_SECRET
+          printf '%s' "$CONTROL_PLANE_URL" | node ../../scripts/cloudflare-retry.mjs --stdin -- pnpm exec wrangler secret put CONTROL_PLANE_URL
           echo "OK — the Worker's secrets match this repository's."
 
       # ── Verification 1: something was actually deployed, by this run. ──────
