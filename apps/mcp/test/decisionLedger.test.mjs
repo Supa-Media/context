@@ -79,7 +79,7 @@ test("the workspace decision ledger saves a whole transition and rejects stale w
   const reviewArgs = { actors: ["reviewer"], grantId: "reviewer-grant", now };
   assert.equal(await workspace.hasDecisionReview(reviewArgs), false);
   const reviewRecord = {
-    proposal: { chartRevision: "2" },
+    proposal: { chartRevision: "2", project: "orbit", step: "check", area: "product", decision: "launch" },
     route: { status: "pending", eligible: ["reviewer", "other"] },
     deadline: now + 60000,
     ballots: [],
@@ -87,6 +87,11 @@ test("the workspace decision ledger saves a whole transition and rejects stale w
   };
   assert.equal((await workspace.createDecision({ decisionId: "review", record: reviewRecord })).ok, true);
   assert.equal(await workspace.hasDecisionReview(reviewArgs), true);
+  // The same test names the review's rule, so a runner's pass reads only that project (SUPA-274).
+  assert.deepEqual(await workspace.decisionReviewCandidates(reviewArgs), {
+    rules: [{ project: "orbit", step: "check", area: "product", decision: "launch" }], more: false,
+  });
+  assert.deepEqual(await workspace.decisionReviewCandidates({ ...reviewArgs, actors: ["unknown"] }), { rules: [], more: false });
   assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, actors: ["unknown"] }), false);
   assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, now: reviewRecord.deadline }), false);
   assert.deepEqual(await workspace.pendingDecisions({ limit: 1 }), [{ decisionId: "first" }]);
@@ -96,8 +101,10 @@ test("the workspace decision ledger saves a whole transition and rejects stale w
   assert.equal(await workspace.hasDecisionReview(reviewArgs), false);
   assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, actors: ["other"], grantId: "new-grant" }), false);
   assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, grantId: "new-grant" }), true);
+  assert.deepEqual(await workspace.decisionReviewCandidates(reviewArgs), { rules: [], more: false });
   assert.equal((await workspace.replaceDecision({ decisionId: "chart", expectedVersion: 2, record })).ok, true);
   assert.equal(await workspace.hasDecisionReview({ ...reviewArgs, grantId: "new-grant" }), false);
+  assert.deepEqual(await workspace.decisionReviewCandidates({ ...reviewArgs, grantId: "new-grant" }), { rules: [], more: false });
   assert.equal(await workspaceClient(env, "two").hasDecisionReview(reviewArgs), false);
   const crossWorkspace = await env.WORKSPACE_STORE.get("workspace:one").fetch(new Request("https://workspace-store.internal/call", {
     method: "POST",

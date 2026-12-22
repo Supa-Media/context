@@ -153,6 +153,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
     createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),
     hasDecisionReview: ({ actors, grantId, now }) => ask(DECISION_OPS.HAS_REVIEW, { actors, grantId, now }),
+    decisionReviewCandidates: ({ actors, grantId, now }) => ask(DECISION_OPS.REVIEW_CANDIDATES, { actors, grantId, now }),
     pendingDecisions: ({ limit } = {}) => ask(DECISION_OPS.PENDING, { limit }),
     readDecision: ({ decisionId }) => ask(DECISION_OPS.READ, { decisionId }),
     replaceDecision: ({ decisionId, expectedVersion, record, expectedChartVersion }) => ask(DECISION_OPS.REPLACE, { decisionId, expectedVersion, record, expectedChartVersion }),
