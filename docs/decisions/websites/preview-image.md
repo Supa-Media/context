@@ -25,6 +25,14 @@ own `image:` wins for that page. 1200 x 630 fits every unfurler.
   one of these: it is never fetched or passed on, so a preview cannot send a
   crawler to another host.
 
+- **A preview is quick, because a crawler does not wait.** The first live site
+  with a picture took 2 to 3 seconds to answer and sometimes ran past the
+  router's 2.5, which answers with a bare product title the chat then keeps
+  (2026-12-22). So a preview passes every check a visitor's page does and then
+  draws only what its words need (`resolveForPreview`): never the design, and
+  not the text when the page has a description. The home page is asked beside
+  the page, not after it, and the router waits 6 seconds.
+
 **What a simplification costs.** Naming the picture in the request, rather than
 reading it from the page, publishes every picture in the store.
 `apps/convex/__tests__/websitePreviewImage.test.ts` fails if a page hands out a

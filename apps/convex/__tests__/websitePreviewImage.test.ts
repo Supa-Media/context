@@ -99,6 +99,7 @@ async function site(home: string): Promise<Fixture> {
   f.backend.seed("website/writing.md", front("title: Writing"));
   f.backend.seed("website/own.md", front(`title: Own\nimage: ${OWN}`));
   f.backend.seed("website/team.md", front(`title: Team\naudience: members\nimage: ${OWN}`));
+  f.backend.seed("website/linked.md", "---\ntitle: Linked\n---\n\nSee [the plan](../projects/secret-merger.md).\n");
   await publish(f);
   return f;
 }
@@ -123,6 +124,12 @@ describe("the routes", () => {
     for (const version of [home.cardVersion, "00000000"]) {
       expect((await post(f, "/site/card", { handle: "atlas", routePath: "/own", version })).status).toBe(404);
     }
+  });
+
+  test("a page with no description still gets its first words, links reduced to their labels", async () => {
+    const f = await site("title: Home");
+    const shown = (await preview(f, "/linked")) as { description?: string | null };
+    expect(shown.description).toBe("See the plan.");
   });
 
   test("a members-only page's picture never leaves", async () => {

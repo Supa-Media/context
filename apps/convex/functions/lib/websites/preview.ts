@@ -20,8 +20,7 @@ import type { ResolvedWebsitePage } from "@context/shared";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashTitle } from "../cardKey";
 import { MAX_SITE_CARD_TITLE } from "../siteCardArt";
-import { readPreviewPicture, type PreviewPicture } from "./previewPicture";
-import { resolveWebsitePageAs } from "./resolver";
+import { readPreviewPicture, resolveForPreview, type PreviewPicture } from "./previewPicture";
 
 export interface WebsitePreview {
   siteName: string;
@@ -133,10 +132,14 @@ export async function websitePreview(
   args: { handle: string; routePath: string },
 ): Promise<{ preview: WebsitePreview; picture: PreviewPicture | null } | null> {
   try {
-    const page = await resolveWebsitePageAs(ctx, args, null);
-    const preview = websitePreviewFromPage(page);
+    // Asked beside the page, not after it: a crawler is waiting for both.
+    const home =
+      args.routePath === "/" ? null : resolveForPreview(ctx, { handle: args.handle, routePath: "/" }, true);
+    home?.catch(() => undefined);
+    const found = await resolveForPreview(ctx, args);
+    const preview = websitePreviewFromPage(found.page);
     if (preview === null) return null;
-    return { preview, picture: await readPreviewPicture(ctx, args.handle, page) };
+    return { preview, picture: await readPreviewPicture(ctx, found, home) };
   } catch {
     return null;
   }

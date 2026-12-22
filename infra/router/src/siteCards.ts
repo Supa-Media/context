@@ -12,7 +12,12 @@ import { GENERIC_PREVIEW, renderPreviewHtml } from "./preview";
 import { notFoundResponse } from "./publicPages";
 import { parseSitePreview, SITE_CARD_TYPES, previewForSitePage, type SitePreviewAnswer } from "./preview/sites";
 
-const PREVIEW_TIMEOUT_MS = 2_500;
+/**
+ * Longer than the other previews' 2.5 s: this one reads the page and the
+ * picture its site chose, and giving up answers with a bare product title
+ * that the chat then keeps.
+ */
+const PREVIEW_TIMEOUT_MS = 6_000;
 /** A render is a page read and a satori pass; leave it room on a cold start. */
 const CARD_TIMEOUT_MS = 8_000;
 const CARD_CACHE_SECONDS = 3600;
