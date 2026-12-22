@@ -372,7 +372,7 @@ function asksWorld(count) {
   const w = office([["pos-1", "planner"], ["pos-3", "planner"]]);
   const owed = obligations(w.store.sql);
   const [mine, theirs] = w.made.notes.map((note) => note.noteId);
-  for (let n = 0; n < count; n += 1) owed.open({ source: "mail", noteId: mine, thread: `t_${n}`, position: "pos-1", owedBy: ME, at: w.now - n * 1000, due: n % 10 === 0 ? w.now - 1 : w.now + HOUR });
+  for (let n = 0; n < count; n += 1) owed.open({ source: "mail", noteId: mine, thread: `t_${n}`, position: "pos-1", owedBy: n % 2 === 0 ? ME : "stand-in", at: w.now - n * 1000, due: n % 10 === 0 ? w.now - 1 : w.now + HOUR });
   owed.open({ source: "mail", noteId: theirs, thread: "t_000", position: "pos-3", owedBy: THEM, at: w.now - 5000 });
   owed.open({ source: "mail", noteId: mine, thread: "t_plan", position: "pos-2", owedBy: "planner", at: w.now - 5000 });
   return w;
@@ -415,5 +415,5 @@ test("a bot's new mail: after what it read, to it or to everyone, and only from 
   // The note moved on and the rows have not: the caller reads the note.
   w.store.objects.head = () => ({ etag: "newer" });
   for (const fields of [{ ask: "new", name: "ada" }, { ask: "threads" }, { ask: "thread", thread: "t_000" }]) assert.deepEqual(ask(w, { ...fields, path }), { served: false });
-  assert.equal(ask(w, { ask: "thread", thread: `${noteId}:t_000` }).found, true, "the page reads what the rows hold");
+  assert.equal(ask(w, { ask: "thread", thread: `${noteId}:t_000` }).thread.thread, `${noteId}:t_000`, "the page reads what the rows hold");
 });

@@ -12,7 +12,7 @@
  *     search  { q }                       → { found, hits }        `found` are people, on the first page (`search.js`)
  *
  * `people` names every id the answer uses, and `me` lists the reader's own; `notes` is each note it draws on with its path, which the gateway judges
- * again and takes off (`live/mailRowsRead.js`). A chat, thread or note the reader may not see answers `found: false`,
+ * again and takes off (`live/mailRowsRead.js`). A chat, thread or note the reader may not see answers `found: false` (`search`'s `found` is a list),
  * as one that is not there does. `{ served: false }` while the rows are off or for an ask this build does not know.
  *
  * What keeps each read about a page long, whatever the size of the mail: every list is walked off an index that is
@@ -315,7 +315,7 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {})
   }
   const answer = READS[fields.ask](ctx, fields);
   if (answer === BAD_ASK || answer === NOT_FOUND || answer.error !== undefined) return answer;
-  return { served: true, found: true, ...answer, people: ctx.people, me: ctx.reader.me, notes: { ...ctx.notes, ...Object.fromEntries([...ctx.reader.titled].map((path) => [path, path])) } };
+  return { served: true, ...answer, people: ctx.people, me: ctx.reader.me, notes: { ...ctx.notes, ...Object.fromEntries([...ctx.reader.titled].map((path) => [path, path])) } };
 }
 
 /**

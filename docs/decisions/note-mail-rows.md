@@ -88,10 +88,10 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
 - Filling a page from a fixed batch and then filtering it makes short pages that say how much was hidden.
 - Trimming the gateway's second pass instead of refusing leaks the same thing through `closed_count` and `next`.
 - Putting words in a live frame moves the access check from one read to every socket.
-
 - Writing rows after the save, or on the alarm alone, leaves a moment when a read answers with yesterday's thread.
 - Keeping the rows when the switch goes off keeps the words of notes erased since.
 
 Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the writer, the fill and the check),
-`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy), `mailRowsReads.test.mjs` (the reads, their cost and who may
-see what), `mailRowsReach.test.mjs` (the same through the gateway) and each part's own tests.
+`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy),
+`mailRowsReads.test.mjs` (the reads, their cost and who may see what), `mailRowsReach.test.mjs` (the same through the
+gateway) and each part's own tests.

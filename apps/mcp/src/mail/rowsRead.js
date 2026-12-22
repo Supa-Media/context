@@ -46,8 +46,8 @@ export async function askMailRows(store, actor, asked, { scope, rules, overrides
   if (settledBehind(answer)) return { refused: "behind" };
   if (answer.served !== true) return { refused: "not_served" };
   if (answer.error !== undefined) return { refused: "invalid" };
-  if (answer.found !== true) return { refused: "not_found" };
-  const { served: _served, found: _found, behind: _behind, notes, ...rest } = answer;
+  if (answer.found === false) return { refused: "not_found" };
+  const { served: _served, behind: _behind, notes, ...rest } = answer;
   for (const path of Object.values(notes ?? {})) {
     if (typeof path === "string" && canSee(path, scope, rules, overrides, names)) continue;
     console.log(JSON.stringify({ event: "mail_rows_judged_apart", workspaceId, ask: asked.ask }));
