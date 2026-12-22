@@ -36,11 +36,20 @@ chart in the same object turn as its write (`workspaceStore/positionReviews.js`)
   Every open obligation, the requester's own after "changes" included, clears
   with a `withdraw` receipt; signatures and holds stay, and later votes and
   revisions are stale. A repeat returns the same answer.
+- **Timeouts.** A request may name a policy (`area`, `decision`; the gateway reads
+  `organization/policies/<area>/<decision>.md` as the caller, so one it cannot read refuses it) and keeps only its
+  name and `escalate_after`. Once the current revision has been pending that long, each unmet position or pool
+  requirement is also worked by the nearest held *human* position above the one working it, skipping the requester's
+  holder, who never decides their own request. That holder decides it as itself, never through an assistant, and the
+  signature records `via: escalation`. The original worker keeps it too. A personal sign-off never escalates,
+  waiting approves nothing, changes requested stops the clock and a new revision restarts it. It is worked out on
+  every call, like a vacancy, so nothing is scheduled and a chart change takes effect at once (`escalationOf`). A
+  held route (`CONTEXT_ORG_CORE_HOLD`) does not escalate.
 
 Errors are bare codes, checked access first, so a caller outside the review
 learns nothing of it. The record keeps ids, names, revisions and times only.
 
-**Through MCP.** `project_authority` `request`, `vote` (id `rv-…`, `under`,
+**Through MCP.** `project_authority` `request` (`area`, `decision` to ask under a policy), `vote` (id `rv-…`, `under`,
 `key`), `revise`, `withdraw` and `read`, and `chart` with `position` lists the reviews the
 seat works now (`positionReviews`). The acting principal is the session's own
 (the signed-in person, or the bots the connection is bound as); no argument

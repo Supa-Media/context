@@ -408,3 +408,23 @@ test("position reviews run through project_authority as the session's own princi
   assert.equal((await act({ action: "vote", id: second.id, position: "lead", revision: 1, outcome: "approve" })).error, "stale");
   await assert.rejects(review({ action: "withdraw", id: "rv-not-a-real-id" }));
 });
+
+test("a position review asked under a policy carries its escalate_after (SUPA-236)", { skip: !DatabaseSync }, async () => {
+  const { act, review, hidePolicy, client } = fixture();
+  client.positionInbox = async () => ({ served: true, threads: [] });
+  await act({ action: "configure", expectedVersion: 0, chart });
+  const before = Date.now();
+  const asked = await review({ action: "request", position: "reviewer", topic: "Launch copy", revision: 1, require: [{ position: "other" }], area: "product", decision: "launch" });
+  assert.equal(asked.ok, true, JSON.stringify(asked));
+  // product/launch says escalate_after: 30m; the store keeps the policy's name and timeout, never its text.
+  assert.ok(asked.escalatesAt >= before + 30 * 60_000 && asked.escalatesAt <= Date.now() + 30 * 60_000);
+  const seen = await review({ action: "read", id: asked.id });
+  assert.deepEqual([seen.policy, seen.escalatesAt, seen.escalated], ["product/launch", asked.escalatesAt, []]);
+  // Not yet due: the lead above has nothing on its seat.
+  assert.deepEqual((await act({ action: "chart", position: "lead" })).positionReviews, []);
+  // A policy that does not exist, a half-named one, or one the caller cannot read refuses the request.
+  await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product", decision: "nope" }), /Policy/);
+  await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product" }), /Policy|Invalid/);
+  hidePolicy();
+  await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product", decision: "launch" }), /Policy/);
+});
