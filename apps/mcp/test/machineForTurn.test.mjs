@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeComputers, computersLine } from "../src/machines/forTurn.js";
+import { codeComputers, computersLine, delegatedToComputer } from "../src/machines/forTurn.js";
 
 const STUDIO = { workspaceId: "ws1", id: "mch_1", name: "Studio Mac", online: true, tools: ["claude", "codex"], folders: ["~/code"], ownerId: "u1", slots: 3 };
 
@@ -33,6 +33,11 @@ test("a texted turn with a paired computer is told it by name, what goes there, 
   assert.doesNotMatch(line, /plan_big_ask/, "the planner is named only when the turn has it");
   assert.match(computersLine([STUDIO], { planning: true }), /split there with send action plan/);
   assert.match(computersLine([{ ...STUDIO, online: false, name: 'Old "box"' }]), /"Old 'box'" \(offline;/);
+  assert.doesNotMatch(computersLine([{ ...STUDIO, online: false }]), /always go to it/);
+  assert.match(computersLine([{ ...STUDIO, online: false }]), /run it in Tex's cloud/);
+  assert.deepEqual(codeComputers([{ ...STUDIO, online: false }]), []);
+  assert.deepEqual(codeComputers([{ ...STUDIO, online: false }, { ...STUDIO, name: "Pi" }]).map((each) => each.name), ["Pi"]);
+  assert.equal(delegatedToComputer([{ ...STUDIO, online: false }]), null);
 });
 
 test("a texted turn is told about Tex's own computer only while the config wires it", () => {

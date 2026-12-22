@@ -14,3 +14,4 @@ export declare const COMPUTER_SEND_ACTIONS: Readonly<Record<string, { tool: stri
 export declare function computerToolOffered(session: unknown, group: unknown): boolean;
 export declare const COMPUTER_AGENTS: ReadonlySet<string>;
 export declare function codeComputers<T>(machines: T[] | null | undefined): T[];
+export declare function codeToolComputers<T>(machines: T[] | null | undefined): T[];
