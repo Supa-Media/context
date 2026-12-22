@@ -664,8 +664,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   /** Chrome's grey. A tab you are not reading is furniture, not a label. */
   labelIdle: { color: colors.chromeMuted },
 
-  /** The one cue that says "the next single click replaces this". */
-  labelPreview: { fontStyle: "italic" },
+  /** The slant leans past the last letter's own box, and an `f` was cut off there: hence the padding. The one cue that says "the next single click replaces this". */
+  labelPreview: { fontStyle: "italic", paddingRight: 3 },
 
   close: {
     width: CLOSE_WIDTH,

@@ -375,7 +375,7 @@ export function FolderView({
         A folder listing is a page in the same frame as a note, and it was laid
         out by a different rule: rows pinned to the left edge of a 900pt pane
         with the rest of it empty, beside a note that is a centred measure. The
-        width is `noteColumnWidth` rather than a number of this file's own, so
+        width is `pageColumnWidth` rather than a number of this file's own, so
         the folder's first character lands exactly where the note's first line
         starts — which is also where the breadcrumb above both pages is indented
         to, since `noteGutterFor` is this same centring with the editor's padding

@@ -40,7 +40,10 @@ export function BrowseNotices({
   setDismissedMoves,
   storageMigration,
   missingFolders,
+  onNote = false,
 }: {
+  /** Over a written note, whose column these keep to. */
+  onNote?: boolean;
   data: ConsoleData;
   files: FileBrowser;
   current: ReturnType<typeof selectedContext>;
@@ -71,7 +74,7 @@ export function BrowseNotices({
       })
     : null;
   return (
-    <View style={[styles.notices, compact && styles.noticesCompact]}>
+    <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote]}>
       {/*
         First in the band, and above the privacy warning it is the answer to.
 
@@ -121,7 +124,7 @@ export function BrowseNotices({
             otherwise cannot tell a small context from a filtered one.
           */}
           <Text variant="hint">{intro!.text}</Text>
-          {data.demo === true || compact ? null : (
+          {data.demo === true || (compact && !onNote) ? null : (
             <Button
               /*
                 "Got it", not "Dismiss". Every other control in this band puts

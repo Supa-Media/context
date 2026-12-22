@@ -73,9 +73,8 @@ export function PresencePile({
     });
     setOpen(true);
   };
-  const texWritingHere = useTexWriting();
-  // Tex writing in this note: for this person (their editor says so) or for somebody else here (the room does).
-  const texWriting = texWritingProp ?? (texWritingHere || presence.members.some((member) => member.tex));
+  const texWritingHere = useTexWritingIn(presence);
+  const texWriting = texWritingProp ?? texWritingHere;
   const peek = presence.peek?.step ?? 0;
   useEffect(() => {
     if (peek === 0) return;
@@ -155,6 +154,12 @@ export function PresencePile({
       ) : null}
     </>
   );
+}
+
+/** Tex writing in this note: for this person (their editor says so) or for somebody else here (the room does). */
+export function useTexWritingIn(presence: Presence | undefined): boolean {
+  const here = useTexWriting();
+  return here || presence?.members.some((member) => member.tex) === true;
 }
 
 /** How long a cast member's click keeps the list open. */

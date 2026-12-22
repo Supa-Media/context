@@ -5,7 +5,7 @@ import { Text } from "../../../design/components/Text";
 import { noteHeading, noteHeadingSource } from "../frontmatter";
 import { NameField } from "../NameField";
 import { noteGutterFor } from "../../../app/frame";
-import { pointerType } from "../../../design/tokens";
+import { pointerType, touchType } from "../../../design/tokens";
 import { EncryptedNotice, ManifestNotice } from "./notices";
 import { noteDocument } from "./document";
 import { layout } from "../../../design/tokens";
@@ -106,9 +106,10 @@ export function noteFlow(view: NoteView) {
       captured note's filename is a content hash, which is the case that
       argument exists for.
 
-      As text, compact only: a pointer layout's header line names the note.
-      As a field (`nameable` above), every density, because there it is how
-      the note is renamed, and Obsidian draws it under its path line too.
+      At every density: the bar over a note says only which folder it is in
+      (`NoteBar`), so the page is where its name is. As a field (`nameable`
+      above) where the file's name is all it has, because there it is how the
+      note is renamed.
 
       And `titled` only: when the name came from the body's own `# H1`, that
       heading is already on screen and drawing it here too shows one string
@@ -126,7 +127,7 @@ export function noteFlow(view: NoteView) {
       <NameField
         name={nameEdit!.name}
         onCommit={nameEdit!.onCommit}
-        fontSize={pointerType.title}
+        fontSize={touchType.noteTitle}
         style={styles.inlineTitle}
         label="Note name"
         testID="note-inline-title"
@@ -135,7 +136,7 @@ export function noteFlow(view: NoteView) {
       <NameField
         name={nameEdit!.name}
         onCommit={nameEdit!.onCommit}
-        fontSize={pointerType.title}
+        fontSize={pointerType.noteTitle}
         style={[
           styles.inlineTitlePointer,
           // The text starts at the note's first character; the edit tint
@@ -145,11 +146,11 @@ export function noteFlow(view: NoteView) {
         label="Note name"
         testID="note-inline-title"
       />
-    ) : compact && state.path !== null && titled ? (
+    ) : state.path !== null && titled && (compact || !(drawing || sheet || activityList || passphraseLocked)) ? (
       <Text
         role="heading"
         aria-level={1}
-        style={styles.inlineTitle}
+        style={compact ? styles.inlineTitle : [styles.inlineTitlePointer, { marginHorizontal: noteGutterFor(docWidth) }]}
         testID="note-inline-title"
       >
         {noteHeading(state.draft, state.path)}

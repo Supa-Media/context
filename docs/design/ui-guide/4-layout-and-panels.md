@@ -9,7 +9,7 @@ By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guid
 ```csv
 Part,Size (layout.ts),Rule
 Explorer (file tree),"260 wide, drag 200 to 460","Folds away; the page takes its room. Not on a phone."
-Page,"Centred column; note text 50em; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
+Page,"Centred column; note text 640 (section 12); folder pages 800; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
 Side panel,"340 wide, drag 300 to 520","Opens beside the page and pushes it; never floats over it on desktop"
 Right rail,56,"Apps above the divider open a full page (Search, Map, Agent Mail); apps below open the side panel (Calendar, Tex, Vault, a bot). One list: railApps.ts"
 Status bar,26,"Saved, synced, who is here; never an action that matters"

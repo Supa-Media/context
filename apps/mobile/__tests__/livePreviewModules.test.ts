@@ -25,6 +25,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import * as facade from "../features/console/files/livePreview";
 import { caretInput, editorEngaged } from "../features/console/files/livePreview/engagement";
 import { wikiLinkKeys } from "../features/console/files/livePreview/wikiLinkKeys";
+import { plainTableStyles } from "../features/console/files/livePreview/styles/plainTable";
 import { taskToggle } from "../features/console/files/livePreview/listWidgets";
 import { writingTable } from "../features/console/files/livePreview/writingTable";
 
@@ -103,13 +104,13 @@ describe("every state object is still a single object", () => {
 });
 
 describe("the stylesheet is still one sheet, in its original order", () => {
-  test("the heading ladder opens it and the embedded-CSV rules close it", () => {
+  test("the heading ladder opens it and the page's own table rules close it", () => {
     const css = facade.livePreviewStyles;
     expect(css.startsWith("\n.cm-lp-h1, .cm-lp-h2, .cm-lp-h3, .cm-lp-h4, .cm-lp-h5, .cm-lp-h6 {\n")).toBe(
       true,
     );
-    // `csvEmbed/styles.ts`, appended after the project-list rules; it ends on the csv block's editable grid (Dev, 2026-12-11).
-    expect(css.endsWith(".cm-lp-csv-back { padding-top: 0; }\n")).toBe(true);
+    // `styles/plainTable.ts` is last because it restyles the grids above it, a CSV block's included (Quiet, 2026-12-22).
+    expect(css.endsWith(plainTableStyles)).toBe(true);
   });
 
   test("the slices are joined without a seam", () => {
@@ -118,7 +119,7 @@ describe("the stylesheet is still one sheet, in its original order", () => {
     // that added or dropped a newline would show up at one of these boundaries.
     for (const [before, after] of [
       [".cm-lp-h4, .cm-lp-h5, .cm-lp-h6 { font-size: 1.05em; }\n/*", "A note's metadata"],
-      ["text-decoration-thickness: 1px;\n}\n/*", "AN EDITABLE table"],
+      ["text-decoration-thickness: 1px;\n}\n/*", "THE AIR BETWEEN BLOCKS"],
       [".cm-lp-rule { color: var(--lp-muted); }\n/*", "A FORM, DRAWN"],
       [".cm-lp-form-hint { font-size: 0.85em; margin-top: 6px; }\n/*", "IMAGES IN A NOTE"],
       ["  outline: 2px solid var(--lp-link);\n  outline-offset: 2px;\n}\n/*", "A FOLDER LIST"],

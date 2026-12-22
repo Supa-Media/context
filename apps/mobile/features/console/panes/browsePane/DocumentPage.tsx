@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import { densityFor, noteColumnWidth } from "../../../app/frame";
+import { densityFor, pageColumnWidth } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
 
 /**
@@ -26,7 +26,7 @@ export const documentMargin = StyleSheet.create({
   /** The reading margin, on the density where nothing else supplies one. */
   compact: { paddingHorizontal: layout.readingMargin },
   /** The note's measure, centred in what is left. Inert on a phone. */
-  column: { width: "100%", maxWidth: noteColumnWidth, alignSelf: "center" },
+  column: { width: "100%", maxWidth: pageColumnWidth, alignSelf: "center" },
 });
 
 export function DocumentPage({ children }: { children: ReactNode }) {

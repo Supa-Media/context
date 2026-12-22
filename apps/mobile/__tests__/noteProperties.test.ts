@@ -58,15 +58,20 @@ import { createRoot } from "react-dom/client";
  */
 let lastProps: { value: string; onChange: (text: string) => void } | null = null;
 jest.mock("../features/console/files/LiveEditor", () => ({
-  LiveEditor: (props: { value: string; onChange: (text: string) => void }) => {
+  LiveEditor: (props: { value: string; onChange: (text: string) => void; propertyHost?: HTMLElement | null }) => {
     lastProps = props;
-    return null;
+    // The details line is drawn into a host the editor puts under the note's title; the stub puts it on the page.
+    return (jest.requireActual("react") as typeof import("react")).createElement("div", {
+      ref: (node: HTMLElement | null) => {
+        if (node !== null && props.propertyHost != null) node.appendChild(props.propertyHost);
+      },
+    });
   },
 }));
 
 const { NoteEditor } =
   require("../features/console/files/NoteEditor") as typeof import("../features/console/files/NoteEditor");
-const { noteHeading, splitNote } =
+const { noteHeading, splitForEditing } =
   require("../features/console/files/frontmatter") as typeof import("../features/console/files/frontmatter");
 const { emptyEditor } =
   require("../features/console/files/editor") as typeof import("../features/console/files/editor");
@@ -246,7 +251,7 @@ describe("what is shown instead", () => {
   test("the YAML is off the first screen, and the note is on it", () => {
     const app = mountEditor(390);
 
-    expect(app.editor().value).toBe(splitNote(FILE).body);
+    expect(app.editor().value).toBe(splitForEditing(FILE).body);
     expect(app.editor().value).not.toContain("captured:");
     expect(app.editor().value).toContain("The first paragraph of the note itself.");
   });
@@ -255,7 +260,9 @@ describe("what is shown instead", () => {
     const app = mountEditor(390);
     const row = app.find("note-properties");
     expect(row).not.toBeNull();
-    expect(row!.textContent).toBe("5 properties");
+    expect(row!.textContent).toBe("4 more");
+    // The one it has a word for is said; the rest are counted.
+    expect(app.find("note-chip-status")!.textContent).toBe("Unprocessed");
     // Collapsed is the resting state: the whole complaint being answered is
     // that this metadata was taking the reader's first screen.
     expect(app.find("note-properties-open")).toBeNull();
@@ -267,7 +274,7 @@ describe("what is shown instead", () => {
 
     const open = app.find("note-properties-open");
     expect(open).not.toBeNull();
-    expect(open!.textContent).toContain("captured");
+    expect(open!.textContent).toContain("Captured");
     expect(open!.textContent).toContain("2026-08-29T02:51:47.360Z");
     expect(open!.textContent).toContain("Re: the storage binding");
     // The quotes are YAML's syntax, not part of what the note says.

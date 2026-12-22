@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { noteColumnWidth } from "../../app/frame";
+import { pageColumnWidth } from "../../app/frame";
 import { writeClipboard } from "../../design/clipboard";
 import { PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
@@ -42,7 +42,7 @@ import {
  *
  * ## The column is the note's column
  *
- * `noteColumnWidth` and `layout.notePadX`, centred — the same measure and the
+ * `pageColumnWidth` and `layout.pagePadX`, centred — the same measure and the
  * same gutters `LiveEditor` spends in CSS and `noteGutterFor` describes. Not a
  * resemblance: pressing the pencil here swaps this list for that editor over
  * the same file, and a page that drew its own column would jump sideways at
@@ -177,13 +177,13 @@ const sheet = (colors: Colors) =>
     */
     content: {
       alignItems: "center",
-      paddingHorizontal: layout.notePadX,
+      paddingHorizontal: layout.pagePadX,
       paddingTop: space.x8,
       paddingBottom: space.x8,
       width: "100%",
     },
     /** The note's measure, so the pencil does not move the text sideways. */
-    column: { width: "100%", maxWidth: noteColumnWidth },
+    column: { width: "100%", maxWidth: pageColumnWidth },
     title: { color: colors.text, fontWeight: "600", marginBottom: space.x2 },
     lede: {
       color: colors.muted,

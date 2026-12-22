@@ -112,7 +112,7 @@ import { rememberView, rememberedView } from "./viewMemory";
 import { PublishWebsite, isWebsiteFolder } from "../../website/PublishWebsite";
 import { PanelBeside } from "./panel/PanelBeside";
 import { AREA_PANEL_WIDTH, peekLayout } from "./panel/panelModel";
-import { noteColumnWidth } from "../../../app/frame";
+import { pageColumnWidth } from "../../../app/frame";
 import { useOfferPageSide } from "../../aside/pageSide";
 
 import { TaskPanel } from "./panel/TaskPanel";
@@ -645,7 +645,7 @@ export function FolderPage({
       : taskPanel;
 
   // With a row open beside the ranked List, the List moves left to make room (`peekLayout`): the head moves with it, so the title stays over the list.
-  const rankedPeek = rankedWide !== null && beside !== null ? peekLayout(pageWidth > 0 ? pageWidth : screen.width, noteColumnWidth, true, rankedMain, RANKED_PANEL_WIDTH, true) : null;
+  const rankedPeek = rankedWide !== null && beside !== null ? peekLayout(pageWidth > 0 ? pageWidth : screen.width, pageColumnWidth, true, rankedMain, RANKED_PANEL_WIDTH, true) : null;
   const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
   // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
   const phonePanelOpen = listPanel !== null;

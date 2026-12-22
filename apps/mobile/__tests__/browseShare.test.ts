@@ -362,7 +362,7 @@ describe("an owner reading a note can share it", () => {
   test("and it names itself, for anything that cannot see a glyph", () => {
     const pane = paneWith();
     const share = pane.querySelector('[data-testid="browse-share"]');
-    expect(share?.getAttribute("aria-label")).toBe("Share this");
+    expect(share?.getAttribute("aria-label")).toBe("Share");
   });
 
   /**
@@ -796,12 +796,12 @@ describe("who does not get it", () => {
 
       `access map` replaced it, from the visibility clause at the end of the
       path line, until that clause was removed too (2026-09-27). The witness
-      now is the eye: `BrowseNoteHead` draws `browse-read` for a selected
-      *file* only, so it cannot appear unless a note is open. `Write in
+      now is the note's own bar: `NoteBar` is drawn for a selected *file* only,
+      so it cannot appear unless a note is open. `Write in
       markdown…` is the editor's own placeholder, which pins the second half —
       the note is open *in the editor*, not merely selected somewhere.
     */
-    expect(pane.querySelector('[data-testid="browse-read"]')).not.toBeNull();
+    expect(pane.querySelector('[data-testid="note-bar"]')).not.toBeNull();
     expect(pane.textContent).toContain("Write in markdown");
     expect(pane.querySelector('[data-testid="browse-share"]')).toBeNull();
   });
