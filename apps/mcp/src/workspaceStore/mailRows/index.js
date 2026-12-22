@@ -9,13 +9,14 @@
  */
 
 import { dropMailRows, ensureMailRows } from "./schema.js";
-import { mailRowsOn, setMailRows } from "./switch.js";
+import { mailRowsOn, mailTidyOn, setMailRows } from "./switch.js";
 import { mailChanges, visibleNotes } from "./seams.js";
 import { mailRowWriter } from "./writer.js";
 import { serveMailRowAsk } from "./reads.js";
 import { serveMailSeen } from "./seen.js";
+import { nextToTidy } from "./tidy.js";
 
-export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check" });
+export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy" });
 const OPS = new Set(Object.values(MAIL_ROW_OPS));
 export const isMailRowOp = (op) => OPS.has(op);
 
@@ -37,6 +38,8 @@ export function workspaceMailRows(sql, env, deps = {}) {
     treeChanged: (change) => writer.treeChanged(change),
     wake: () => writer.wake(),
     run: async () => await writer.run(),
+    /** The notes to tidy next (`tidy.js`), or not served while that switch is off. */
+    tidy: (fields, judge) => (mailTidyOn(env) ? nextToTidy(sql, { rows: deps.rows, objects: deps.objects, ready: writer.ready, now: deps.now ?? Date.now }, fields, judge) : { served: false }),
     current: (noteId) => writer.current(noteId),
     /** Whether `judge`'s reader may see a mail note, by its id: made per call, so access is always judged live. */
     visible: (judge) => visibleNotes((row) => judge.sees(row), (noteId) => deps.rows?.byNoteId?.(noteId) ?? null),
@@ -50,5 +53,6 @@ export function serveMailRows(store, op, fields, judge) {
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
   if (op === MAIL_ROW_OPS.CHECK) return store.mailRows.writer.check(fields, judge);
+  if (op === MAIL_ROW_OPS.TIDY) return store.mailRows.tidy(fields, judge);
   return { served: false };
 }
