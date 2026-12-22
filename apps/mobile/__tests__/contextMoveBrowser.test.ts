@@ -37,6 +37,8 @@ const bound: Record<string, (args: never) => Promise<unknown>> = {};
 const calls: { name: string; args: unknown }[] = [];
 /** `mock`-prefixed so `jest.mock`'s factory may reach it — see its guard. */
 const mockQueried: { name: string; args: unknown }[] = [];
+/** What the console's subscription to its moves answers with. */
+let mockMoves: unknown[] | undefined;
 
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
@@ -54,8 +56,9 @@ jest.mock("convex/react", () => {
     useAction: record,
     useMutation: record,
     useQuery: (ref: never, args: unknown) => {
-      mockQueried.push({ name: getFunctionName(ref), args });
-      return undefined;
+      const name = getFunctionName(ref);
+      mockQueried.push({ name, args });
+      return name === "functions/contextMoves:listContextMoves" && args !== "skip" ? mockMoves : undefined;
     },
   };
 });
@@ -90,6 +93,8 @@ function name(module: string, fn: string): string {
 
 let browser: FileBrowser;
 let unmount: () => void;
+/** Another turn of the subscription. */
+let render: () => void;
 
 function mount(options: {
   isOwner?: boolean;
@@ -107,7 +112,8 @@ function mount(options: {
     });
     return null;
   }
-  act(() => root.render(createElement(Probe)));
+  render = () => act(() => root.render(createElement(Probe)));
+  render();
   unmount = () => {
     act(() => root.unmount());
     container.remove();
@@ -123,6 +129,7 @@ async function settle(): Promise<void> {
 beforeEach(() => {
   calls.length = 0;
   mockQueried.length = 0;
+  mockMoves = undefined;
   window.localStorage.clear();
   actions[name("files", "listFiles")] = async () => ROOT;
   actions[name("files", "notePaths")] = async () => ({ kind: "notePaths", paths: [] });
@@ -230,6 +237,81 @@ describe("starting one", () => {
     expect(calls).toEqual([
       { name: name("files", "listFiles"), args: { workspaceId: "w-work", path: "clients" } },
     ]);
+  });
+});
+
+/** Sayo, 2026-12-14: the note stood in the tree for as long as the move took, under "Moving X to @v2l…". */
+describe("the row it was started on", () => {
+  const rows = () => (browser.listings[""]?.entries ?? []).map((entry) => entry.path);
+  const row = (over: Record<string, unknown>) => ({
+    moveId: "mv1", from: "note.md", to: "clients/note.md", destinationWorkspaceId: "w-work",
+    status: "moving", movedObjects: 0, skipped: [], ...over,
+  });
+  const start = async () => {
+    mount({ isOwner: true, destinations: [WORK] });
+    await settle();
+    expect(rows()).toEqual(["note.md"]);
+    act(() => browser.moveToContext("note.md", "w-work", "clients"));
+  };
+
+  test("leaves the tree on the press, says nothing, and stays gone when the move lands", async () => {
+    await start();
+    expect(rows()).toEqual([]);
+    await settle();
+    mockMoves = [row({})];
+    render();
+    await settle();
+    // Its folder was listed again with the note still in it, because the move is still running.
+    expect(rows()).toEqual([]);
+    expect([browser.notice, browser.toasts]).toEqual([null, []]);
+
+    actions[name("files", "listFiles")] = async () => ({ ...ROOT, entries: [] });
+    mockMoves = [row({ status: "complete", movedObjects: 1 })];
+    render();
+    await settle();
+    expect(rows()).toEqual([]);
+    expect(browser.notice).toBeNull();
+  });
+
+  test("comes back when the move fails, or never started", async () => {
+    await start();
+    await settle();
+    mockMoves = [row({ status: "failed", error: "Storage did not answer." })];
+    render();
+    await settle();
+    expect(rows()).toEqual(["note.md"]);
+    unmount();
+
+    mockMoves = undefined;
+    actions[name("contextMoves", "startContextMove")] = async () => { throw new Error("offline"); };
+    await start();
+    await settle();
+    expect(rows()).toEqual(["note.md"]);
+    expect(browser.notice).not.toBeNull();
+  });
+});
+
+describe("copying a link", () => {
+  const link = { kind: "share", url: "https://context.example/s/x" } as const;
+  const clipboard = (writeText: (text: string) => Promise<void>) =>
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+  /** Sayo, 2026-12-15: "Link copied." stood above the note until it was dismissed. */
+  test("says nothing when it worked, and hands over the link when the clipboard refused", async () => {
+    mount({ isOwner: true });
+    await settle();
+    const written: string[] = [];
+    clipboard(async (text) => void written.push(text));
+    await act(async () => expect(await browser.copyShareLink(link)).toEqual({ ok: true, message: null }));
+    expect(written).toEqual([link.url]);
+    expect([browser.notice, browser.toasts]).toEqual([null, []]);
+
+    clipboard(async () => { throw new Error("NotAllowedError"); });
+    await act(async () => {
+      const refused = await browser.copyShareLink(link);
+      expect(refused.ok).toBe(false);
+      expect(refused.message).toContain(link.url);
+    });
   });
 });
 

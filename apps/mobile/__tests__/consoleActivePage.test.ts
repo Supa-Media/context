@@ -7,16 +7,20 @@ import { beforeEach, describe, expect, it } from "@jest/globals";
 import { renderActive, type ActiveData } from "../features/admin/console/pages/Active.web";
 import { S } from "../features/admin/console/state";
 
+// Mid-afternoon wherever the suite runs, so a day either side is a day either side.
+const NOW = new Date(2026, 11, 9, 15, 0).getTime();
+const ago = (days: number) => new Date(2026, 11, 9 - days, 12, 0).getTime();
+
 const answer = {
   from: "2026-12-03",
   to: "2026-12-09",
   days: 7,
   truncated: false,
   people: [
-    { handle: "maya", lastActive: "2026-12-09", activeDays: 7, staff: false },
-    { handle: "crew", lastActive: "2026-12-08", activeDays: 5, staff: true },
-    { handle: "<b>x</b>", lastActive: "2026-12-07", activeDays: 2, staff: false },
-    { handle: null, lastActive: "2026-12-04", activeDays: 1, staff: false },
+    { handle: "maya", lastAt: ago(0), activeDays: 7, staff: false },
+    { handle: "crew", lastAt: ago(1), activeDays: 5, staff: true },
+    { handle: "<b>x</b>", lastAt: ago(2), activeDays: 2, staff: false },
+    { handle: null, lastAt: ago(5), activeDays: 1, staff: false },
   ],
 };
 const data = (over: Partial<ActiveData> = {}): ActiveData => ({ answer, notesError: null, failed: false, asked: 7, ...over });
@@ -37,6 +41,28 @@ describe("Active people page", () => {
     expect(html).toContain("Dec 3 – Dec 9 UTC");
     expect(html).toContain("no handle");
     expect(html).toContain("@&lt;b&gt;x&lt;/b&gt;");
+  });
+
+  /** Sayo, 2026-12-13 8:06 PM and 12-14 7:03 PM ET: active that night, and the list said "Yesterday". */
+  it("says Today and Yesterday by the reader's own clock, not by UTC", () => {
+    const html = renderActive(data(), NOW);
+    expect(html).toContain("<td>Today</td>");
+    expect(html).toContain("<td>Dec 7</td>");
+    expect(html).toMatch(/Active today<\/div><div class="v">1</);
+    // The same evening, after UTC has turned over: still today until the reader's own midnight.
+    const late = new Date(2026, 11, 9, 23, 59).getTime();
+    expect(renderActive(data(), late)).toContain("<td>Today</td>");
+    const next = renderActive(data(), new Date(2026, 11, 10, 0, 1).getTime());
+    expect(next).not.toContain("<td>Today</td>");
+    expect(next).toContain("<td>Yesterday</td>");
+  });
+
+  it("shows only the reader's own today when one day is picked", () => {
+    S.d = "1";
+    const html = renderActive(data({ answer: { ...answer, days: 2 }, asked: 2 }), NOW);
+    expect(html).toContain("@maya");
+    expect(html).toContain('1 <span class="sub">of 1</span>');
+    expect(html).not.toContain("no handle");
   });
 
   it("shows staff, as a quiet status word, when Everyone is picked", () => {

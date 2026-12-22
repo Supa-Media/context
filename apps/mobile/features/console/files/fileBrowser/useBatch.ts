@@ -14,11 +14,12 @@
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback } from "react";
 import { toFileError } from "../browser";
-import { baseName, describeMoveProblem, isMarkdown, parentPath, restoreTargetFor } from "../paths";
+import { baseName, describeMoveProblem, isMarkdown, moveTargetFor, parentPath, restoreTargetFor } from "../paths";
 import { canDrop as planDrop } from "../dnd";
 import { findEntry, namesIn } from "../tree";
 import { announceDid } from "../../map/live/announce";
 import { countOf, folderLabel } from "./copy";
+import { moveToFreeName } from "./moveToFreeName";
 import type { BatchStep } from "./types";
 import type { QueuedOp } from "../../../offline/offlineNotes/contract";
 import type { PendingWrite } from "../../../offline/outbox";
@@ -41,7 +42,7 @@ type BatchDeps =
     | "trashEntry"
     | "workspaceId"
   >
-  & Pick<BrowserStateValues, "autosave" | "dispatch" | "editorRef" | "selectedPathRef" | "setNotice" | "setSelectedPath">
+  & Pick<BrowserStateValues, "autosave" | "dispatch" | "drawRemoval" | "editorRef" | "selectedPathRef" | "setNotice" | "setSelectedPath">
   & Pick<OfflineQueueValues, "listings" | "offlineRef">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
@@ -54,7 +55,7 @@ type QueuedStep = { kind: "move"; from: string; to: string } | { kind: "trash" |
 
 export function useBatch(deps: BatchDeps) {
   const {
-    archive, archiveEntry, autosave, clearTrashed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, editorRef, listings, markTrashed, move,
+    archive, archiveEntry, autosave, clearTrashed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, editorRef, listings, markTrashed, move,
     moveEntry, moveResult, offlineRef, restoredInPlace, restoreTrashEntry, run, selectedPathRef, setNotice,
     setSelectedPath, settleTrashed, trashEntry, viaQueue, workspaceId,
   } = deps;
@@ -162,6 +163,8 @@ export function useBatch(deps: BatchDeps) {
       },
       options: {
         drawn?: readonly (() => void)[];
+        /** What each step's row does once that step is through, for rows taken off the tree. */
+        landed?: readonly (() => void)[];
         /** Folders whose subtree is stale once the batch lands — see `moveResult`. */
         cascadeFrom?: readonly string[];
         /** The same, for the Undo: the folders as they are once moved back. */
@@ -176,26 +179,35 @@ export function useBatch(deps: BatchDeps) {
         async () => {
           const touched: string[] = [];
           const inverses: (() => Promise<unknown>)[] = [];
+          const settled = () => ({ touched, ...(options.landed === undefined ? {} : { drawn: true }) });
           for (const [index, step] of steps.entries()) {
             try {
               const done = await step.work();
               touched.push(...done.touched);
               inverses.push(done.undo);
+              options.landed?.[index]!();
             } catch (error) {
+              if (step.removing !== undefined && toFileError(error).code === "FILE_NOT_FOUND") {
+                // Gone already. Its folder is listed again, so a row that is somehow still there comes back.
+                touched.push(step.removing);
+                options.landed?.[index]!();
+                continue;
+              }
               if (index === 0) throw error;
               revertFrom(index);
               return {
-                touched,
-                message: `${words.done(index)} ${step.name} did not: ${toFileError(error).message}`,
+                ...settled(),
+                problem: `${words.done(inverses.length)} ${step.name} did not: ${toFileError(error).message}`,
                 ...(options.cascadeFrom === undefined
                   ? {}
                   : { cascadeFrom: options.cascadeFrom.slice(0, index) }),
               };
             }
           }
+          if (inverses.length === 0) return settled();
           return {
-            touched,
-            message: words.done(steps.length),
+            ...settled(),
+            message: words.done(inverses.length),
             ...(options.cascadeFrom === undefined ? {} : { cascadeFrom: options.cascadeFrom }),
             undo: () => {
               void run(async () => {
@@ -205,7 +217,7 @@ export function useBatch(deps: BatchDeps) {
                 for (const inverse of [...inverses].reverse()) await inverse();
                 return {
                   touched,
-                  message: words.undone(steps.length),
+                  message: words.undone(inverses.length),
                   ...(options.undoCascadeFrom === undefined
                     ? {}
                     : { cascadeFrom: options.undoCascadeFrom }),
@@ -252,11 +264,11 @@ export function useBatch(deps: BatchDeps) {
         plan.moves.map((step) => ({
           name: folderLabel(baseName(step.from)),
           work: async () => {
-            await moveEntry({ workspaceId: workspaceId!, from: step.from, to: step.to });
-            announceDid(workspaceId ?? null, { kind: "move", from: step.from, to: step.to });
+            const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
+            announceDid(workspaceId ?? null, { kind: "move", from: step.from, to });
             return {
-              touched: [step.from, step.to],
-              undo: () => moveEntry({ workspaceId: workspaceId!, from: step.to, to: step.from }),
+              touched: [step.from, to],
+              undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
             };
           },
         })),
@@ -324,14 +336,16 @@ export function useBatch(deps: BatchDeps) {
       if (paths.some(viaQueue)) {
         return queueMany(paths.map((path) => ({ kind: "archive", path })), `Archived ${countOf(paths.length)}.`);
       }
+      const rows = paths.map(drawRemoval);
       runBatch(
         paths.map((path) => ({
           name: folderLabel(baseName(path)),
+          removing: path,
           work: async () => {
             const result = await archiveEntry({ workspaceId: workspaceId!, path });
             return {
               touched: [path, result.to],
-              undo: () => moveEntry({ workspaceId: workspaceId!, from: result.to, to: path }),
+              undo: () => moveToFreeName(path, (to) => moveEntry({ workspaceId: workspaceId!, from: result.to, to })),
             };
           },
         })),
@@ -339,10 +353,11 @@ export function useBatch(deps: BatchDeps) {
           done: (count) => `Archived ${countOf(count)}.`,
           undone: (count) => `Restored ${countOf(count)}.`,
         },
+        { drawn: rows.map((row) => row.refused), landed: rows.map((row) => row.landed) },
       );
       closeIfWithin(paths);
     },
-    [archive, archiveEntry, closeIfWithin, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
+    [archive, archiveEntry, closeIfWithin, drawRemoval, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
   );
 
   const restoreMany = useCallback(
@@ -356,16 +371,17 @@ export function useBatch(deps: BatchDeps) {
       if (steps.length !== paths.length || steps.length === 0) return;
       if (steps.length === 1) return move(steps[0]!.from, parentPath(steps[0]!.to));
       /*
-        Each one checked against the folder it is going back to, grown as the
-        plan is built — two archived `plan.md`s from the same folder cannot
-        both go home, and a move never overwrites.
+        Each one named against the folder it is going back to, grown as the
+        plan is built: two archived `plan.md`s from the same folder both go
+        home, the second as `plan-2.md`, and a move never overwrites.
       */
       const taken = new Map<string, Set<string>>();
       for (const step of steps) {
         const folder = parentPath(step.to);
         const names = taken.get(folder) ?? new Set(namesIn(listings, folder));
-        const problem = describeMoveProblem(step.from, folder, names);
-        if (problem !== null) return setNotice(`${step.from}: ${problem}`);
+        const problem = describeMoveProblem(step.from, folder);
+        if (problem !== null) return setNotice(`${folderLabel(baseName(step.from))}: ${problem}`);
+        step.to = moveTargetFor(step.to, folder, names);
         names.add(baseName(step.to));
         taken.set(folder, names);
       }
@@ -381,10 +397,10 @@ export function useBatch(deps: BatchDeps) {
         steps.map((step) => ({
           name: folderLabel(baseName(step.from)),
           work: async () => {
-            await moveEntry({ workspaceId: workspaceId!, from: step.from, to: step.to });
+            const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
             return {
-              touched: [step.from, step.to],
-              undo: () => moveEntry({ workspaceId: workspaceId!, from: step.to, to: step.from }),
+              touched: [step.from, to],
+              undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
             };
           },
         })),
@@ -426,9 +442,11 @@ export function useBatch(deps: BatchDeps) {
       const shown = open !== null && editorRef.current.path === open && isMarkdown(open);
       const holding = shown ? paths.find((path) => open === path || open.startsWith(`${path}/`)) : undefined;
       if (holding !== undefined) markTrashed({ path: open!, trash: null, at: Date.now(), byYou: true, byName: null });
+      const rows = paths.map(drawRemoval);
       runBatch(
         paths.map((path) => ({
           name: folderLabel(baseName(path)),
+          removing: path,
           work: async () => {
             const result = await trashEntry({ workspaceId: workspaceId!, path });
             if (path === holding) settleTrashed(open!, `${result.to}${open!.slice(path.length)}`);
@@ -446,11 +464,17 @@ export function useBatch(deps: BatchDeps) {
           undone: (count) => `Restored ${countOf(count)}.`,
         },
         // The step holding the open note did not land: it never left.
-        { drawn: paths.map((path) => (path === holding ? () => clearTrashed(open!) : () => {})) },
+        {
+          drawn: paths.map((path, index) => () => {
+            rows[index]!.refused();
+            if (path === holding) clearTrashed(open!);
+          }),
+          landed: rows.map((row) => row.landed),
+        },
       );
       if (holding === undefined) closeIfWithin(paths);
     },
-    [clearTrashed, closeIfWithin, destroy, markTrashed, queueMany, restoredInPlace, restoreTrashEntry, runBatch, settleTrashed, trashEntry, viaQueue, workspaceId],
+    [clearTrashed, closeIfWithin, destroy, drawRemoval, markTrashed, queueMany, restoredInPlace, restoreTrashEntry, runBatch, settleTrashed, trashEntry, viaQueue, workspaceId],
   );
 
   return { moveMany, copyManyTo, archiveMany, restoreMany, destroyMany };

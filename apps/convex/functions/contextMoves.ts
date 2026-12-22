@@ -138,6 +138,7 @@ export const startContextMove = action({
     await ctx.scheduler.runAfter(0, internal.functions.contextMoves.advanceContextMove, {
       moveId,
       passesLeft: MAX_PASSES,
+      freeName: true,
     });
     return { moveId };
   },
@@ -164,6 +165,7 @@ export const resumeContextMove = action({
       await ctx.scheduler.runAfter(0, internal.functions.contextMoves.advanceContextMove, {
         moveId: args.moveId,
         passesLeft: MAX_PASSES,
+        freeName: true,
       });
     }
     return { resumed };
@@ -189,8 +191,8 @@ export const resumeContextMove = action({
  *
  * ## Only a move that finished, and only one that finished cleanly
  *
- * `moving` is refused because there is no outcome to acknowledge yet, and
- * `contextMoveNotices` goes on drawing a running move whatever anybody says.
+ * `moving` is refused because there is no outcome to acknowledge yet. The
+ * console says nothing about a running move, so nothing there asks for this.
  *
  * `failed` is refused for a sharper reason, and it is the one thing to
  * re-read before widening this. **A failed move's notice carries the only
@@ -244,9 +246,8 @@ export const dismissContextMove = mutation({
  * A day is a long time to be told the same thing, which is what `dismissedAt`
  * is for: a finished row the owner has acknowledged is gone from here for
  * good, rather than for as long as one console stayed open. A **running** one
- * is listed whatever it says, because a move still carrying notes is not
- * something anybody can have finished reading about — the same rule
- * `contextMoveNotices` applies on the other side of the wire.
+ * is listed whatever it says: the console draws no line for it, and needs it
+ * to know when the row it took off the tree has landed or has to come back.
  */
 export const listContextMoves = query({
   args: { workspaceId: v.id("workspaces") },
@@ -428,6 +429,8 @@ export const recordMoveProgress = internalMutation({
     skipped: v.array(skipValidator),
     status: v.union(v.literal("moving"), v.literal("complete"), v.literal("failed")),
     error: v.optional(v.string()),
+    /** The name it is landing under, when the one asked for was taken there. */
+    to: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -440,6 +443,7 @@ export const recordMoveProgress = internalMutation({
       skipped: args.skipped,
       status: args.status,
       ...(args.error === undefined ? {} : { error: args.error }),
+      ...(args.to === undefined ? {} : { to: args.to }),
       updatedAt: now,
       ...(args.status === "moving" ? {} : { completedAt: now }),
     });
@@ -461,6 +465,8 @@ export const advanceContextMove = internalAction({
     passesLeft: v.number(),
     /** Edits met mid-move this move may still carry again (`CONTEXT_MOVE_CONFLICT_RETRIES`); a fresh budget when absent. */
     conflictsLeft: v.optional(v.number()),
+    /** Started in the app, where a name taken at the destination becomes the next free one (`carryHere`). */
+    freeName: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
@@ -469,6 +475,7 @@ export const advanceContextMove = internalAction({
       moveId: args.moveId,
     });
     if (row === null || row.status !== "moving") return null;
+    let to = row.to;
 
     const skipped = [...row.skipped];
     let movedObjects = 0;
@@ -492,7 +499,7 @@ export const advanceContextMove = internalAction({
         workspaceId: row.sourceWorkspaceId,
         actorUserId: row.actorUserId,
         action: status === "complete" ? "file.moveOut" : "file.moveOut.failed",
-        paths: [row.from, row.to],
+        paths: [row.from, to],
         details: {
           objects: row.movedObjects + movedObjects,
           bytes: row.movedBytes + movedBytes,
@@ -528,7 +535,7 @@ export const advanceContextMove = internalAction({
           workspaceId: row.destinationWorkspaceId,
           actorUserId: row.actorUserId,
           action: status === "complete" ? "file.moveIn" : "file.moveIn.partial",
-          paths: [row.to],
+          paths: [to],
           details: {
             objects: landedObjects,
             bytes: row.movedBytes + movedBytes,
@@ -586,7 +593,16 @@ export const advanceContextMove = internalAction({
     // Batches carried through this deployment's own layer (`lib/contextMoveBatches.ts`): each end's
     // keyed layer answers for its own notes, so a keyed workspace needs no other path.
     try {
-      const pass = await carryHere(ctx, { row, source, destination, skipped, batches: BATCHES_PER_PASS, conflictsLeft, intoHome: row.chatHome !== undefined });
+      const pass = await carryHere(ctx, { row, source, destination, skipped, batches: BATCHES_PER_PASS, conflictsLeft, intoHome: row.chatHome !== undefined,
+        ...(args.freeName !== true ? {} : {
+          onRename: async (name: string) => {
+            to = name;
+            await ctx.runMutation(internal.functions.contextMoves.recordMoveProgress, {
+              moveId: args.moveId, movedObjects: 0, movedBytes: 0, skipped, status: "moving", to,
+            });
+          },
+        }),
+      });
       conflictsUsed = pass.conflicts ?? 0;
       movedObjects = pass.movedObjects;
       movedBytes = pass.movedBytes;
@@ -611,6 +627,7 @@ export const advanceContextMove = internalAction({
         moveId: args.moveId,
         passesLeft: args.passesLeft - 1,
         conflictsLeft: conflictsLeft - conflictsUsed,
+        ...(args.freeName === undefined ? {} : { freeName: args.freeName }),
       });
       return null;
     }

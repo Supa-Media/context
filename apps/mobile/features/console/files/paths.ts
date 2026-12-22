@@ -17,6 +17,7 @@ import { isDrawingPath } from "@context/drawings";
 import { isSheetPath, SHEET_EXTENSION } from "../../../../mcp/src/sheets/csv.js";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { isTextFilePath } from "@context/shared/src/fileKinds.cjs";
+import { freeName } from "@context/shared/src/freeName.cjs";
 import { folderRole } from "@context/shared/src/folderRoles.cjs";
 import { restoreTarget } from "@context/shared/src/archiveMirror.cjs";
 import { archiveFolderNow } from "./jobIcons/jobFoldersNow";
@@ -396,30 +397,20 @@ export function describeNameProblem(name: string): string | null {
 /**
  * Why this move will not work, or `null`.
  *
- * `taken` is the set of names already in the destination folder — moves never
- * overwrite, so a collision is refused here rather than discovered as a
- * `DESTINATION_EXISTS` after the drag has already animated.
+ * A name already used in the destination is not a reason: the move takes the
+ * next free one (`freeName.ts`), so nothing is overwritten and nobody has to
+ * rename a note first.
  */
-export function describeMoveProblem(
-  from: string,
-  destinationFolder: string,
-  taken: ReadonlySet<string>,
-): string | null {
-  const name = baseName(from);
+export function describeMoveProblem(from: string, destinationFolder: string): string | null {
   if (destinationFolder === from) return "That is the folder you are moving.";
-  if (destinationFolder === `${from}/` || destinationFolder.startsWith(`${from}/`)) {
-    return "A folder cannot be moved inside itself.";
-  }
+  if (destinationFolder.startsWith(`${from}/`)) return "A folder cannot be moved inside itself.";
   if (parentPath(from) === destinationFolder) return "It is already there.";
-  if (taken.has(name)) {
-    return `${destinationFolder === "" ? "The root" : destinationFolder} already has something called ${name}.`;
-  }
   return null;
 }
 
-/** Where a move lands. */
-export function moveTargetFor(from: string, destinationFolder: string): string {
-  return joinPath(destinationFolder, baseName(from));
+/** Where a move lands: under its own name, or the next free one where `taken` holds that (`freeName.cjs`). */
+export function moveTargetFor(from: string, destinationFolder: string, taken: ReadonlySet<string> = new Set()): string {
+  return joinPath(destinationFolder, freeName(baseName(from), taken));
 }
 
 /**

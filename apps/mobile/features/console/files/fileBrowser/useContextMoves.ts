@@ -36,14 +36,14 @@ type ContextMovesDeps =
     | "startContextMoveAction"
     | "workspaceId"
   >
-  & Pick<BrowserStateValues, "dispatch" | "selectedPath" | "setNotice" | "setSelectedPath">
+  & Pick<BrowserStateValues, "dispatch" | "drawRemoval" | "selectedPath" | "setNotice" | "setSelectedPath">
   & Pick<OfflineQueueValues, "listingsRef">
   & Pick<ListingsValues, "refresh">
   & Pick<RunOperationValues, "run">;
 
 export function useContextMoves(deps: ContextMovesDeps) {
   const {
-    options, dismissContextMoveMutation, dispatch, listFiles, listingsRef, refresh,
+    options, dismissContextMoveMutation, dispatch, drawRemoval, listFiles, listingsRef, refresh,
     resumeContextMoveAction, run, selectedPath, setNotice, setSelectedPath, startContextMoveAction,
     workspaceId,
   } = deps;
@@ -109,6 +109,8 @@ export function useContextMoves(deps: ContextMovesDeps) {
       ...(row.error === undefined ? {} : { error: row.error }),
     }));
   }, [moveRows, options.destinations]);
+  const contextMovesRef = useRef(contextMoves);
+  contextMovesRef.current = contextMoves;
 
   /*
     A MOVE THAT FINISHED SOMEWHERE ELSE STILL HAS TO SHOW UP HERE.
@@ -124,12 +126,22 @@ export function useContextMoves(deps: ContextMovesDeps) {
     in the list for its day does not re-refresh on every paint.
   */
   const settledMoves = useRef(new Set<string>());
+  /** Rows taken off the tree on the press, until their move settles. */
+  const leaving = useRef(new Map<string, ReturnType<typeof drawRemoval>>());
+  const settleRow = useCallback((move: ContextMoveProgress) => {
+    const row = leaving.current.get(move.id);
+    leaving.current.delete(move.id);
+    // Anything that stayed is drawn again; the refresh beside this says what it is.
+    if (move.status === "complete" && move.skipped.length === 0) row?.landed();
+    else row?.refused();
+  }, []);
   useEffect(() => {
     const done = contextMoves.filter((move) => move.status !== "moving");
     const fresh = done.filter((move) => !settledMoves.current.has(move.id));
     for (const move of done) settledMoves.current.add(move.id);
     if (fresh.length === 0) return;
     for (const move of fresh) {
+      settleRow(move);
       // `cascadeFrom` as well as the parent, because what moved was often a
       // folder: its own listing and every loaded listing beneath it describe a
       // subtree that is not there any more. The parent alone takes the row out
@@ -151,23 +163,26 @@ export function useContextMoves(deps: ContextMovesDeps) {
         return setNotice("You can only move things into a context you can write to.");
       }
       const to = joinPath(destinationFolder, baseName(path));
+      const row = drawRemoval(path);
       void run(async () => {
-        await startContextMoveAction({
+        const { moveId } = await startContextMoveAction({
           sourceWorkspaceId: workspaceId!,
           from: path,
           destinationWorkspaceId: contextId as Id<"workspaces">,
           to,
         });
-        // No message: `run` would pin it as a second notice with its own Dismiss,
-        // and the move's own line (`contextMoves`) already says it is moving.
-        return { touched: [path] };
-      });
-      if (selectedPath === path) {
+        leaving.current.set(moveId, row);
+        const settled = contextMovesRef.current.find((move) => move.id === moveId && move.status !== "moving");
+        if (settled !== undefined) settleRow(settled);
+        // No message: the row leaving the tree is what says it.
+        return { touched: [path], drawn: true };
+      }, row.refused, undefined, { leaving: path });
+      if (selectedPath !== null && (selectedPath === path || selectedPath.startsWith(`${path}/`))) {
         setSelectedPath(null);
         dispatch({ type: "closed" });
       }
     },
-    [moveDestinations, run, selectedPath, startContextMoveAction, workspaceId],
+    [drawRemoval, moveDestinations, run, selectedPath, settleRow, startContextMoveAction, workspaceId],
   );
 
   const resumeContextMove = useCallback(

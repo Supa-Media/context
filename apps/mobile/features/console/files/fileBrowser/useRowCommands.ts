@@ -33,6 +33,7 @@ import {
 import { namesIn } from "../tree";
 import { applyNoteCreate } from "../optimistic";
 import { collision, folderLabel } from "./copy";
+import { moveToFreeName } from "./moveToFreeName";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { CreateAndMoveValues } from "./useCreateAndMove";
 import type { FileActionsValues } from "./useFileActions";
@@ -68,6 +69,7 @@ type RowCommandsDeps =
     BrowserStateValues,
     | "beginOnlineCreate"
     | "drawLocally"
+    | "drawRemoval"
     | "beginOnlineMove"
     | "pendingMoveTo"
     | "pendingCreateTo"
@@ -101,9 +103,9 @@ export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
     duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
-    queueRemovalOf, readNote, readNotesAction, renamingRef, restoreTrashEntry, run, select, selectedPath,
+    queueRemovalOf, readNote, readNotesAction, renamingRef, restoreTrashEntry, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, trashEntry, viaQueue, workspaceId,
-    writeNote, beginOnlineMove, beginOnlineCreate, drawLocally, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
+    writeNote, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
     clearTrashed, markTrashed, settleTrashed,
   } = deps;
 
@@ -398,9 +400,18 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [exportAccessAction, listChatLedgersAction, listOldCopiesAction, notePathsAction, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
   );
 
+  /** Close the open note when it is `path`, or inside it. */
+  const closeWithin = useCallback((path: string) => {
+    const open = selectedPathRef.current;
+    if (open === null || (open !== path && !open.startsWith(`${path}/`))) return;
+    setSelectedPath(null);
+    dispatch({ type: "closed" });
+  }, []);
+
   const archive = useCallback(
     (path: string) => {
       if (viaQueue(path)) return queueRemovalOf(path, "archive");
+      const row = drawRemoval(path);
       void run(async () => {
         const result = await archiveEntry({ workspaceId: workspaceId!, path });
         return {
@@ -418,21 +429,19 @@ export function useRowCommands(deps: RowCommandsDeps) {
           // same function, so the two ways back cannot disagree.
           undo: () => {
             void run(async () => {
-              await moveEntry({ workspaceId: workspaceId!, from: result.to, to: path });
+              const back = await moveToFreeName(path, (to) => moveEntry({ workspaceId: workspaceId!, from: result.to, to }));
               return {
-                touched: [result.to, path],
+                touched: [result.to, back],
                 message: `Restored to ${folderLabel(parentPath(path))}.`,
               };
             });
           },
+          drawn: true,
         };
-      });
-      if (selectedPath === path) {
-        setSelectedPath(null);
-        dispatch({ type: "closed" });
-      }
+      }, row.refused, row.landed, { leaving: path });
+      closeWithin(path);
     },
-    [archiveEntry, moveEntry, queueRemovalOf, run, selectedPath, viaQueue, workspaceId],
+    [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, workspaceId],
   );
 
   const destroy = useCallback(
@@ -446,13 +455,15 @@ export function useRowCommands(deps: RowCommandsDeps) {
       */
       const open = selectedPath === path && editorRef.current.path === path && isMarkdown(path);
       if (open) markTrashed({ path, trash: null, at: Date.now(), byYou: true, byName: null });
+      const row = drawRemoval(path);
       void run(async () => {
         const result = await trashEntry({ workspaceId: workspaceId!, path });
         if (open) {
           settleTrashed(path, result.to);
-          return { touched: [path, result.to] };
+          return { touched: [path, result.to], drawn: true };
         }
         return {
+          drawn: true,
           touched: [path, result.to],
           message: `Moved ${folderLabel(baseName(path))} to trash.`,
           undo: () => {
@@ -469,13 +480,13 @@ export function useRowCommands(deps: RowCommandsDeps) {
             });
           },
         };
-      }, open ? () => clearTrashed(path) : undefined);
-      if (!open && selectedPath === path) {
-        setSelectedPath(null);
-        dispatch({ type: "closed" });
-      }
+      }, () => {
+        row.refused();
+        if (open) clearTrashed(path);
+      }, row.landed, { leaving: path });
+      if (!open) closeWithin(path);
     },
-    [clearTrashed, markTrashed, queueRemovalOf, restoreTrashEntry, run, selectedPath, settleTrashed, trashEntry, viaQueue, workspaceId],
+    [clearTrashed, closeWithin, drawRemoval, markTrashed, queueRemovalOf, restoreTrashEntry, run, selectedPath, settleTrashed, trashEntry, viaQueue, workspaceId],
   );
 
   const paste = useCallback(
@@ -483,18 +494,20 @@ export function useRowCommands(deps: RowCommandsDeps) {
       const plan = planPaste(clipboard, destinationFolder, namesIn(listings, destinationFolder));
       if (!plan.ok) return setNotice(plan.reason);
       const held = clipboard!;
+      const moving = plan.action === "move";
+      const undoDraw = moving ? drawMove(plan.from, plan.to) : undefined;
       void run(async () => {
-        if (plan.action === "move") {
-          await moveEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
-        } else {
-          await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
+        if (moving) {
+          const to = await moveToFreeName(plan.to, (at) => moveEntry({ workspaceId: workspaceId!, from: plan.from, to: at }));
+          return { touched: [plan.from, to] };
         }
+        await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
         return { touched: [plan.from, plan.to] };
-      }).then((ok) => {
+      }, undoDraw, undefined, moving ? { leaving: plan.from } : {}).then((ok) => {
         if (ok) setClipboard(afterPaste(held));
       });
     },
-    [clipboard, copyEntry, listings, moveEntry, run, workspaceId],
+    [clipboard, copyEntry, drawMove, listings, moveEntry, run, workspaceId],
   );
 
   /**

@@ -196,16 +196,20 @@ describe("a batch is one operation", () => {
     ]);
   });
 
-  test("a collision refuses the whole batch before anything moves", async () => {
+  /** Sayo, 2026-12-14: a clash resolves on its own. It refused the whole batch and named the path. */
+  test("a collision takes the next free name, and the rest move as they are", async () => {
     unmount = await ready();
 
-    // 2-areas already has b.md: all or nothing, so a.md does not go either.
+    // 2-areas already has b.md.
     await act(async () => browser.moveMany([A, B], "2-areas"));
     await settle();
 
-    expect(argsOf("moveEntry")).toEqual([]);
-    expect(browser.notice).toContain(B);
-    expect(browser.toasts).toEqual([]);
+    expect(argsOf("moveEntry").map((args) => (args as { to: string }).to)).toEqual([
+      "2-areas/a.md",
+      "2-areas/b-2.md",
+    ]);
+    expect(browser.notice).toBeNull();
+    expect(browser.toasts).toHaveLength(1);
   });
 
   test("a batch that stops halfway says how far it got, and offers no Undo for the whole", async () => {

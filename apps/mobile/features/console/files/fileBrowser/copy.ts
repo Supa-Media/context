@@ -2,7 +2,7 @@
  * What `useFileBrowser` says: the sentences its operations answer with, and the
  * small helpers that build them. Moved out of `useFileBrowser.ts` verbatim.
  */
-import { displayPath } from "../paths";
+import { displayName, displayPath } from "../paths";
 import { namesIn } from "../tree";
 import type { Listings } from "./types";
 
@@ -99,6 +99,6 @@ export function countOf(count: number): string {
 /** "That folder already has a …" — checked here so it costs no round trip. */
 export function collision(listings: Listings, folder: string, name: string): string | null {
   return namesIn(listings, folder).has(name)
-    ? `${folder === "" ? "The root" : folder} already has something called ${name}.`
+    ? `There is already something called ${displayName(name)} there.`
     : null;
 }

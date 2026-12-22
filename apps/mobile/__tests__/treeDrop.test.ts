@@ -211,10 +211,13 @@ describe("refused drops say why", () => {
     });
   });
 
-  test("a name already taken in the other level refuses the move rather than renaming it", () => {
+  /** Sayo, 2026-12-14: a clash resolves on its own. It was a refusal. */
+  test("a name already taken in the other level lands as the next free one, in the slot it was dropped on", () => {
     expect(plan({ paths: ["Recipes"], target: "Areas/Recipes", zone: "above" })).toEqual({
-      kind: "refuse",
-      reason: "Areas already has something called Recipes.",
+      kind: "place",
+      from: "Recipes",
+      parent: "Areas",
+      folders: ["Areas/Recipes-2", "Areas/Recipes"],
     });
   });
 });
