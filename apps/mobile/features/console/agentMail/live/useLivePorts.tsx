@@ -1,0 +1,91 @@
+/** Agent Mail's ports over the live workspace: the gateway's reads, its socket, the console's editor and Tex's chat. */
+
+import { useMemo, useRef } from "react";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { useConsoleGrant } from "../../../agent/useConsoleGrant";
+import { approvalsScope } from "../../../approvals/scope";
+import { useApprovals } from "../../../approvals/useApprovals";
+import { useReachability } from "../../../offline/reachability";
+import { TexChatTab } from "../../../tex/chat/TexChatTab";
+import { useOptionalConsoleData } from "../../ConsoleDataContext";
+import type { FolderListSource } from "../../files/listBlock/model";
+import { texChatTarget } from "../../layout/slots";
+import type { MailRoute } from "../../mailPage/MailRouteContext";
+import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
+import { MCP_ENDPOINT } from "../../placeholderData";
+import type { Presence } from "../../presence/usePresence";
+import type { MailParty } from "../data/types";
+import type { MailPorts, PageBody } from "../ports";
+import { LivePage } from "./LivePage";
+import { liveApi, newChatWith } from "./liveApi";
+import { liveMail } from "./liveSocket";
+import { savedFor } from "./saved";
+import { useLiveBot } from "./useLiveBot";
+import { Wire } from "./wire";
+
+const NO_CONTEXTS: never[] = [];
+
+export function useLivePorts({ route, presence, folderLists, onOpen }: { route: MailRoute; presence: Presence | undefined; folderLists: FolderListSource | undefined; onOpen: (path: string) => void }): MailPorts {
+  const data = useOptionalConsoleData();
+  const { workspaceId } = route;
+  const me = route.me ?? "";
+  const mint = useConsoleGrant();
+  const grant = useRef(mint);
+  grant.current = mint;
+
+  // One of each for as long as the page is on this workspace: a new one would read everything again.
+  const mail = useMemo(() => {
+    const url = mailNotesUrl(MCP_ENDPOINT);
+    const wire = new Wire(me);
+    const token = async (refresh: Parameters<typeof mint>[1]) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
+    let last = "";
+    return {
+      wire,
+      api: liveApi(async (body) => (url === null ? null : askMailGatewayFor({ url, token, body })), wire),
+      live:
+        url === null
+          ? null
+          : liveMail({
+              gatewayOrigin: new URL(url).origin,
+              token: async (refresh) => (last = await token(refresh && last !== "" ? { rejected: last } : false)),
+            }),
+      saved: savedFor(workspaceId, me),
+    };
+    // `mint` is read through `grant`; only its type is used here.
+  }, [workspaceId, me]);
+
+  // The body is one component for the page's life; the room it draws through changes with the note.
+  const room = useRef(presence);
+  room.current = presence;
+  const Page = useMemo<PageBody>(() => (props) => <LivePage {...props} presence={room.current} />, []);
+
+  const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
+  const target = data === null ? null : texChatTarget(data);
+  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null });
+  const held = useRef(approvals);
+  held.current = approvals;
+  const texId = target?.workspaceId;
+  const texAt = target?.endpoint;
+  const Tex = useMemo(
+    () => (texId === undefined || texAt === undefined ? null : ({ active }: { active: boolean }) => <TexChatTab workspaceId={texId} endpoint={texAt} approvals={held.current} active={active} />),
+    [texId, texAt],
+  );
+  const canEdit = data?.files.canEdit === true;
+
+  return {
+    me,
+    api: mail.api,
+    live: mail.live,
+    saved: mail.saved,
+    chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
+    sides: (chat, people) => mail.wire.sides(chat, people),
+    Page,
+    openFull: ({ path }) => onOpen(path),
+    // A hook, called once by the page on every render.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, me: route.me, source: folderLists, canEdit }),
+    Tex,
+    tex: { working: false, waiting: approvals.items.length > 0 },
+    offline: useReachability() === "offline",
+  };
+}

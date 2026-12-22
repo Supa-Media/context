@@ -1,0 +1,46 @@
+/** A page a message links to, open in the thread's place in the app's own editor. */
+
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import type { PageBody, PageHead } from "../ports";
+import { Key } from "./Bits";
+import { useMailLook } from "./look";
+import type { PageLink } from "./MailWords";
+
+export function PagePane({ page, Page, onBack, onFull, onClose }: { page: PageLink; Page: PageBody; onBack: () => void; onFull: () => void; onClose: (() => void) | null }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const [head, setHead] = useState<PageHead>({});
+  const [hint, setHint] = useState(false);
+  return (
+    <View style={styles.pane} testID="agent-mail-page">
+      <View style={[styles.head, look.compact && styles.headTouch]}>
+        <Key icon="chevronLeft" label="Back to the thread" onPress={onBack} testID="agent-mail-page-back" />
+        <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>
+          {head.title ?? page.title}
+        </Text>
+        {head.comment === undefined ? null : <TextLink label="Comment" onPress={() => setHint(!head.comment!())} style={{ fontSize: look.sub }} testID="agent-mail-page-comment" />}
+        <TextLink label="Full page" onPress={onFull} style={{ fontSize: look.sub }} testID="agent-mail-page-full" />
+        {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} />}
+      </View>
+      {hint ? <Text role="alert" style={[styles.hint, { fontSize: look.sub }]}>Select the words to comment on first.</Text> : null}
+      <View style={styles.body}>
+        <Page key={page.path} page={page} onHead={setHead} />
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    pane: { flex: 1, minHeight: 0 },
+    head: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0, minHeight: 48, paddingLeft: 14, paddingRight: space.x2 },
+    headTouch: { paddingLeft: space.x1, gap: space.x3, paddingRight: space.x4 },
+    title: { flex: 1, minWidth: 0, color: colors.text, fontWeight: "600" },
+    hint: { color: colors.muted, paddingHorizontal: space.x6, paddingBottom: space.x2 },
+    body: { flex: 1, minHeight: 0 },
+  });

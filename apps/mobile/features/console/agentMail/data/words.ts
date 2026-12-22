@@ -1,0 +1,160 @@
+/** What the page says and in what order: pure, so each rule has its own test. */
+
+import type { AskRow, ChatRow, MailParty, MessageRow, PeopleMap, ThreadRow } from "./types";
+
+const clockOf = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\u202f/g, " ");
+
+function dayOf(date: Date, now: number): "Today" | "Yesterday" | string {
+  const today = new Date(now);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  const before = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (date.toDateString() === before.toDateString()) return "Yesterday";
+  const year = date.getFullYear() === today.getFullYear() ? {} : ({ year: "numeric" } as const);
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year });
+}
+
+/** Beside a row: the clock today, else the day. */
+export function rowTime(at: string, now: number): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = dayOf(date, now);
+  return day === "Today" ? clockOf(date) : day;
+}
+
+/** Over a message: the clock today, else the day and the clock. */
+export function messageTime(at: string, now: number): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = dayOf(date, now);
+  return day === "Today" ? clockOf(date) : `${day}, ${clockOf(date)}`;
+}
+
+/** "noon", "3 PM", or "yesterday" for a deadline already past. */
+export function dueWords(at: string, now: number): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return "Late";
+  const day = dayOf(date, now);
+  if (day !== "Today") return `Was due ${day === "Yesterday" ? "yesterday" : day}`;
+  const clock = clockOf(date);
+  return `Was due at ${clock === "12:00 PM" ? "noon" : clock.replace(":00", "")}`;
+}
+
+export const namesOf = (parties: readonly MailParty[]): string => parties.map((each) => each.name).join(" and ");
+
+/** The name an id has, or "someone" when the answer did not name it. Never the id itself. */
+export const nameOf = (id: string | null | undefined, people: PeopleMap): string => (id ? (people[id]?.name ?? "someone") : "someone");
+
+/** Whether a message was written by an app for its person: "Claude · @ada" is Claude's. */
+export function appOf(app: string | null | undefined): string | null {
+  const first = (app ?? "").split(" · ")[0]?.trim() ?? "";
+  return /^claude\b/i.test(first) ? "Claude" : first === "" ? null : first;
+}
+
+/** Waiting ones first, then the newest; the order inside each stays what the server sent when times tie. */
+export function orderChats(chats: readonly ChatRow[]): ChatRow[] {
+  const first = (row: ChatRow) => (row.waiting_on_you || row.overdue === true ? 0 : 1);
+  return [...chats].sort((a, b) => first(a) - first(b) || b.last_at.localeCompare(a.last_at));
+}
+
+/**
+ * The saved list with the current answers in it: a row on screen keeps its place and new ones go under the last, so
+ * nothing moves under a finger. The page is put in order the next time it is opened.
+ */
+export function keepOrder<T>(shown: readonly T[], fresh: readonly T[], key: (each: T) => string): T[] {
+  const now = new Map(fresh.map((each) => [key(each), each]));
+  const kept = shown.flatMap((each) => {
+    const current = now.get(key(each));
+    now.delete(key(each));
+    return current === undefined ? [] : [current];
+  });
+  return [...kept, ...now.values()];
+}
+
+/** Rows joined with the next page, each once: mail arriving mid-scroll can send one again. */
+export function join<T>(have: readonly T[], more: readonly T[], key: (each: T) => string): T[] {
+  const known = new Set(have.map(key));
+  return [...have, ...more.filter((each) => !known.has(key(each)))];
+}
+
+export function orderThreads(threads: readonly ThreadRow[]): ThreadRow[] {
+  const first = (row: ThreadRow) => (row.waiting_on !== null ? 0 : 1);
+  return [...threads].sort((a, b) => first(a) - first(b) || b.last_at.localeCompare(a.last_at));
+}
+
+/** Late first, then the newest. */
+export const orderAsks = (asks: readonly AskRow[]): AskRow[] =>
+  [...asks].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.since.localeCompare(a.since));
+
+/** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
+export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {
+  if (row.state === "closed") return { words: closedWords(row, me, people), waiting: false };
+  if (row.waiting_on === me) return { words: "Waiting on you", waiting: true };
+  if (row.waiting_on !== null) return { words: `Waiting on ${nameOf(row.waiting_on, people)}`, waiting: true };
+  const app = appOf(row.last_app);
+  const by = row.last_from === me ? (app === null ? "You: " : `${app}, for you: `) : two ? `${nameOf(row.last_from, people)}: ` : "";
+  return { words: by + row.excerpt, waiting: false };
+}
+
+export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
+  if (row.closed_by === null) return "Closed after a quiet day";
+  return `Closed by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
+}
+
+/** Over this many characters a message is cut, with "Show all" under it. */
+export const LONG = 620;
+
+/** A long message's first part: whole paragraphs, at least 240 characters of them. */
+export function cutLong(text: string): string {
+  if (text.length <= LONG) return text;
+  const at = text.indexOf("\n\n", 240);
+  return at < 0 || at > LONG ? `${text.slice(0, 480).replace(/\s+\S*$/, "")}…` : text.slice(0, at);
+}
+
+/** The words of a snippet around `q`, split so the match can be marked. */
+export function marked(text: string, q: string): { before: string; hit: string; after: string } {
+  const at = q === "" ? -1 : text.toLowerCase().indexOf(q.toLowerCase());
+  if (at < 0) return { before: text, hit: "", after: "" };
+  const cut = at > 24;
+  const before = cut ? `… ${text.slice(at - 24, at).replace(/^\S*\s/, "")}` : text.slice(0, at);
+  return { before, hit: text.slice(at, at + q.length), after: text.slice(at + q.length) };
+}
+
+/** Under a thread's last question: who it waits on and since when, or when it was answered. */
+export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "since">, me: string, people: PeopleMap, now: number): string | null {
+  if (thread.state === "closed" || thread.waiting_on === null) return null;
+  const who = thread.waiting_on === me ? "you" : nameOf(thread.waiting_on, people);
+  return `Waiting on ${who}${thread.since === null ? "" : ` since ${messageTime(thread.since, now)}`}`;
+}
+
+/** The message a wait is about: the last ask to whoever it waits on. `messages` is oldest first. */
+export function waitedMessage(messages: readonly MessageRow[], waitingOn: string | null): string | null {
+  if (waitingOn === null) return null;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const each = messages[i]!;
+    if (each.kind === "ask" && each.to === waitingOn) return each.message;
+  }
+  return null;
+}
+
+/** For each of `from`'s questions `me` has since answered: when. `messages` is oldest first. */
+export function answeredAt(messages: readonly MessageRow[], me: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let open: string[] = [];
+  for (const each of messages) {
+    if (each.from === me && each.kind !== "topic" && each.kind !== "close") {
+      if (open.length > 0) out[open[open.length - 1]!] = each.at;
+      open = [];
+    } else if (each.kind === "ask" && each.to === me) open.push(each.message);
+  }
+  return out;
+}
+
+/** Why Send did nothing, and which field needs words. */
+export function missing(mail: { subject: string | null; words: string }): { field: "subject" | "words"; say: string } | null {
+  const words = mail.words.trim() !== "";
+  if (mail.subject === null) return words ? null : { field: "words", say: "" };
+  const subject = mail.subject.trim() !== "";
+  if (subject && words) return null;
+  if (!subject && !words) return { field: "subject", say: "" };
+  return subject ? { field: "words", say: "Write a message to send this." } : { field: "subject", say: "Add a subject to send this." };
+}

@@ -1,0 +1,269 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * Agent Mail as a person uses it (SUPA-290), over made-up mail: what opens where, what Escape closes, what a new
+ * thread needs, and that a draft is never lost.
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The editor is CodeMirror, which jsdom cannot lay out; what it is handed is what this page decides.
+const mockEditor = jest.fn((_props: { state: { path: string | null }; commenter?: string | null }) => null);
+jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: (props: never) => mockEditor(props) }));
+jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
+
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
+import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { ThemeProvider } from "../../features/design/theme";
+import type { MailPorts } from "../../features/console/agentMail/ports";
+
+let root: Root;
+let host: HTMLElement;
+const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const starting = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid^="${id}"]`)];
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+async function press(target: HTMLElement | string | null | undefined) {
+  const node = typeof target === "string" ? find(target) : target;
+  if (!node) throw new Error(`nothing to press: ${String(target)}`);
+  await act(async () => void node.click());
+  await settle();
+}
+async function type(id: string, value: string) {
+  const field = find(id) as HTMLInputElement | HTMLTextAreaElement;
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const key = (node: EventTarget, name: string, more: KeyboardEventInit = {}) => act(async () => void node.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...more })));
+const topic = (words: string) => [...starting("agent-mail-topic-"), ...starting("agent-mail-ask-")].find((each) => each.textContent!.includes(words));
+const value = (id: string) => (find(id) as HTMLTextAreaElement).value;
+
+async function show(width: number, more: Parameters<typeof fakePorts>[1] = {}, mail: FakeMail = fakeMail()) {
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
+  act(() => void window.dispatchEvent(new Event("resize")));
+  const ports: MailPorts = fakePorts(mail, more);
+  const onBack = jest.fn();
+  await act(async () => root.render(createElement(ThemeProvider, null, createElement(MailApp, { ports, onBack }))));
+  await settle();
+  return { mail, onBack };
+}
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("on a desktop", () => {
+  test("it opens on Asks, late first, with the count beside Tex", async () => {
+    await show(1400, { Tex: () => null });
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    expect(find("agent-mail-tex")).not.toBeNull();
+    const text = find("agent-mail-topics")!.textContent!;
+    expect(text.indexOf("Which timber")).toBeLessThan(text.indexOf("Who opens the regatta?"));
+    expect(text).toContain("Was due at noon");
+    expect(text).toContain("Waiting on your directs");
+    expect(find("agent-mail-rows")!.textContent).toMatch(/Your directs.*Marlow.*Other chats.*Bram/);
+  });
+  test("a chat opens on its threads; a thread opens beside them, and pressing it again, X or Escape hides it", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(find("agent-mail-thread")).toBeNull();
+    const pause = () => new Promise((done) => setTimeout(done, 420));
+    for (const hide of [() => press(topic("Winch parts")), () => press("agent-mail-hide"), () => key(document, "Escape")]) {
+      await press(topic("Winch parts"));
+      expect(find("agent-mail-log")!.textContent).toContain("The winch parts came this morning");
+      expect(topic("Which timber")).toBeDefined();
+      // Two quick presses are one double press, which leaves it hidden; wait that out.
+      await pause();
+      await hide();
+      await settle();
+      expect(find("agent-mail-thread")).toBeNull();
+      await pause();
+    }
+  });
+  test("a chat with one thread opens it at once", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Bram")));
+    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+  });
+  test("a new thread needs a subject: Send says so, and what was written stays", async () => {
+    const { mail } = await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(find("agent-mail-send")!.getAttribute("aria-disabled")).toBe("true");
+    await type("agent-mail-words", "Are we ready?");
+    await press("agent-mail-send");
+    expect(find("agent-mail-say")!.textContent).toBe("Add a subject to send this.");
+    expect(document.activeElement).toBe(find("agent-mail-subject"));
+    expect(mail.asked).not.toContain("start");
+    // Another chat and back: the draft is still there.
+    await press("agent-mail-asks");
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(value("agent-mail-words")).toBe("Are we ready?");
+    await type("agent-mail-subject", "Saturday");
+    await press("agent-mail-send");
+    expect(mail.threads.at(-1)).toMatchObject({ topic: "Saturday" });
+    expect(find("agent-mail-log")!.textContent).toContain("Sent just now to Marlow");
+  });
+  test("Enter sends an answer and Shift+Enter does not; a send that fails keeps the words", async () => {
+    const { mail } = await show(1400);
+    await press(topic("Which timber"));
+    await type("agent-mail-words", "Larch.");
+    await key(find("agent-mail-words")!, "Enter", { shiftKey: true });
+    expect(mail.asked).not.toContain("reply");
+    const real = mail.api.reply;
+    mail.api.reply = async () => ({ ok: false, problem: "This note is locked." });
+    await key(find("agent-mail-words")!, "Enter");
+    await settle();
+    expect(find("agent-mail-say")!.textContent).toBe("This note is locked.");
+    expect(value("agent-mail-words")).toBe("Larch.");
+    mail.api.reply = real;
+    await key(find("agent-mail-words")!, "Enter");
+    await settle();
+    expect(find("agent-mail-log")!.textContent).toMatch(/You answered at 1:40 PM.*Larch\./);
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(value("agent-mail-words")).toBe("");
+  });
+  test("closed threads sit under a fold, and closing one says who did", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(topic("Spare anchors")).toBeUndefined();
+    await press("agent-mail-closed");
+    expect(topic("Spare anchors")!.textContent).toContain("Closed by you");
+    expect(topic("Rope order")!.textContent).toContain("Closed after a quiet day");
+    await press(topic("Winch parts"));
+    await press("agent-mail-close");
+    expect(find("agent-mail-log")!.textContent).toContain("Closed by you");
+    expect(find("agent-mail-close")).toBeNull();
+    expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Reply to reopen");
+  });
+  test("a page opens over its thread with comments on, the messages stay under it, and Escape goes back", async () => {
+    await show(1400);
+    await press(topic("Which timber"));
+    const log = find("agent-mail-log");
+    await press("agent-mail-page-link");
+    expect(find("agent-mail-page")).not.toBeNull();
+    expect(mockEditor.mock.calls.at(-1)![0]).toMatchObject({ canEdit: true, commenter: "@ada", state: { path: "projects/slipway/plan.md" } });
+    expect(find("agent-mail-log")).toBe(log);
+    expect(find("agent-mail-thread-log")!.getAttribute("aria-hidden")).toBe("true");
+    await key(document, "Escape");
+    expect(find("agent-mail-page")).toBeNull();
+    expect(find("agent-mail-log")).toBe(log);
+  });
+  test("mail arriving in the open thread lands under a line of its own", async () => {
+    const { mail } = await show(1400);
+    await press(topic("Which timber"));
+    await act(async () => mail.arrive(FAKE_THREADS[0]!.thread, "One more thing."));
+    await settle();
+    expect(find("agent-mail-new-line")!.textContent).toBe("1 new");
+    expect(find("agent-mail-log")!.textContent).toMatch(/1 new.*One more thing\./);
+  });
+  test("details share the right side with the thread, and a file opens in the middle", async () => {
+    await show(1400);
+    await press(topic("Which timber"));
+    await press("agent-mail-thread-who");
+    expect(find("agent-mail-thread")).toBeNull();
+    expect(find("agent-mail-details")!.textContent).toContain("Shipwright lead, the position");
+    await press("agent-mail-file-seat-agent");
+    expect(mockEditor.mock.calls.at(-1)![0].state.path).toBe("organization/positions/shipwright/agent.md");
+    await key(document, "Escape");
+    expect(find("agent-mail-file")).toBeNull();
+    expect(find("agent-mail-details")).not.toBeNull();
+    await press("agent-mail-pause");
+    expect(find("agent-mail-details")!.textContent).toContain("Paused");
+    expect(find("agent-mail-topics")!.textContent).toContain("Marlow is paused. It reads this when you resume it.");
+  });
+  test("Team leads with what is late, opens a chat, and says both will get what is sent", async () => {
+    await show(1400);
+    await press("agent-mail-view-team");
+    const first = starting("agent-mail-chat-")[0]!;
+    expect(first.getAttribute("aria-label")).toBe("Bram and Marlow. Waiting on Bram");
+    expect(find("agent-mail")!.textContent).toMatch(/You’re reading along\. .* both get what you send\./);
+    await press(first);
+    expect(find("agent-mail-close")).toBeNull();
+  });
+  test("search finds people and lines; New message starts with everyone", async () => {
+    await show(1400);
+    await press("agent-mail-find");
+    await type("agent-mail-q", "slipway");
+    await act(async () => void (await new Promise((done) => setTimeout(done, 200))));
+    expect(starting("agent-mail-hit-").length).toBeGreaterThan(1);
+    await press(starting("agent-mail-hit-")[0]);
+    expect(find("agent-mail-thread")).not.toBeNull();
+    await press("agent-mail-new");
+    await settle();
+    expect(starting("agent-mail-to-").length).toBeGreaterThan(8);
+    await press("agent-mail-to-wren");
+    expect(find("agent-mail-topics")!.textContent).toContain("Nothing between you and Wren yet");
+    expect(find("agent-mail-subject")).not.toBeNull();
+  });
+  test("with nothing waiting anywhere it says so", async () => {
+    await show(1400, {}, fakeMail({ threads: FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) }));
+    expect(find("agent-mail-clear")!.textContent).toBe("All caught up");
+  });
+});
+
+describe("on a phone", () => {
+  test("it opens on the list, and each step takes the screen with a way back", async () => {
+    const { onBack } = await show(390);
+    expect(find("agent-mail-topics")).toBeNull();
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(find("agent-mail-list")).toBeNull();
+    await press(topic("Winch parts"));
+    expect(find("agent-mail-topics")).toBeNull();
+    await press("agent-mail-to-topics");
+    await press("agent-mail-to-list");
+    // A chat with one thread goes straight back to the list.
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Bram")));
+    expect(find("agent-mail-thread")).not.toBeNull();
+    await press("agent-mail-to-topics");
+    expect(find("agent-mail-list")).not.toBeNull();
+    await press("agent-mail-back");
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+  test("Enter is a new line, and Search and New sit at the bottom", async () => {
+    const { mail } = await show(390);
+    expect(find("agent-mail-key-search")).not.toBeNull();
+    await press("agent-mail-asks");
+    await press(topic("Which timber"));
+    await type("agent-mail-words", "Larch.");
+    await key(find("agent-mail-words")!, "Enter");
+    expect(mail.asked).not.toContain("reply");
+  });
+  test("the saved copy says it is updating, and a phone with no network says it is offline", async () => {
+    const mail = fakeMail({ wait: 60 });
+    await show(390, { saved: { read: () => mail.saved(), keep: () => {} } }, mail);
+    expect(find("agent-mail-updating")!.textContent).toBe("Updating");
+    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    expect(find("agent-mail-updating")).toBeNull();
+    await show(390, { offline: true });
+    expect(find("agent-mail-list")!.textContent).toContain("Offline");
+  });
+
+  test("an ask made on a page opens that page, since it has no thread", async () => {
+    const mail = fakeMail();
+    const asks = mail.api.asks;
+    mail.api.asks = async (next) => {
+      const page = await asks(next);
+      return { ...page, you: [{ ...page.you[0]!, ask: "on-page", thread: null, chat: null, note: "team/logbook.md" }] };
+    };
+    const openFull = jest.fn();
+    await show(1400, { openFull }, mail);
+    await press(find("agent-mail-ask-on-page"));
+    expect(openFull).toHaveBeenCalledWith({ path: "team/logbook.md" });
+  });
+});
