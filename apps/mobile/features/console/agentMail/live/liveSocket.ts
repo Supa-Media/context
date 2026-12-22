@@ -5,14 +5,13 @@
  * and only now and then where this workspace's mail is not served live.
  */
 
-import { MAIL_PROTOCOL, MAIL_SOCKET_PATH } from "@context/shared/src/mailFrames.cjs";
+import { decodeMailServerFrame, MAIL_CLOSE_REAUTH, MAIL_PROTOCOL, MAIL_SOCKET_PATH, mailPingFrame, mailWatchFrame } from "@context/shared/src/mailFrames.cjs";
 import { fetchLiveTicket, ticketProtocols } from "@context/shared/src/liveTicket.cjs";
 import { backoffMs, NOT_SERVED_RETRY_MS } from "../../files/fileBrowser/objectTree";
 import type { MailFrame, MailLive } from "../data/types";
 import { timeOf } from "./wire";
 
 const PING_MS = 30_000;
-const CLOSE_REAUTH = 4001;
 const OPEN = 1;
 
 interface SocketLike {
@@ -33,27 +32,13 @@ export interface LiveMailOptions {
   ticket?: (token: string) => Promise<string>;
 }
 
-/** A frame as the page hears it, or null for one that is not a frame of ours. */
+/** A frame as the page hears it, its time read as the page's times are, or null for one the page has no use for. */
 export function frameOf(data: unknown): MailFrame | null {
-  let frame: Record<string, unknown> | null = null;
-  try {
-    frame = typeof data === "string" ? (JSON.parse(data) as Record<string, unknown> | null) : null;
-  } catch {
-    return null;
-  }
-  if (frame === null || typeof frame !== "object") return null;
-  if (frame.t === "not_served") return { t: "not_served" };
-  if (frame.t === "mail") {
-    const at = timeOf(frame.at);
-    const { chat, thread, what } = frame;
-    if (typeof chat !== "string" || typeof thread !== "string" || at === null || (what !== "message" && what !== "state" && what !== "seen")) return null;
-    return { t: "mail", chat, thread, at, what };
-  }
-  if (frame.t === "asks") {
-    const { you, directs, team } = (frame.counts ?? {}) as Record<string, unknown>;
-    return [you, directs, team].every((each) => Number.isSafeInteger(each)) ? { t: "asks", counts: { you: you as number, directs: directs as number, team: team as number } } : null;
-  }
-  return null;
+  const frame = decodeMailServerFrame(data);
+  if (frame === null || frame.t === "pong") return null;
+  if (frame.t !== "mail") return frame;
+  const at = timeOf(frame.at);
+  return at === null ? null : { ...frame, at };
 }
 
 export function liveMail(options: LiveMailOptions): MailLive {
@@ -106,9 +91,9 @@ export function liveMail(options: LiveMailOptions): MailLive {
       socket = live;
       live.onopen = () => {
         opened = true;
-        live.send(JSON.stringify({ t: "watch" }));
+        live.send(mailWatchFrame());
         ping = setInterval(() => {
-          if (live.readyState === OPEN) live.send(JSON.stringify({ t: "ping" }));
+          if (live.readyState === OPEN) live.send(mailPingFrame());
         }, PING_MS);
         if (missed) hear({ t: "back" });
         missed = true;
@@ -126,7 +111,7 @@ export function liveMail(options: LiveMailOptions): MailLive {
         clear();
         if (stopped) return;
         if (notServed) return later(NOT_SERVED_RETRY_MS);
-        if (event.code === CLOSE_REAUTH && opened) return later(0);
+        if (event.code === MAIL_CLOSE_REAUTH && opened) return later(0);
         // Refused before it opened: the grant may be why, so the next try mints a new one.
         refresh = !opened && failures === 0;
         failed();
