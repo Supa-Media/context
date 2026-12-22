@@ -129,9 +129,12 @@ export interface PreviewMeta {
   readonly imageUrl?: string | null;
   /**
    * The image's size, when it is not the 1200 x 630 card: a linked page's
-   * cover is a portrait 1080 x 1350 (`coverPreview`).
+   * cover is a portrait 1080 x 1350 (`coverPreview`). `null` when nobody could
+   * read it: the tags then name no size rather than a wrong one.
    */
-  readonly imageSize?: { readonly width: number; readonly height: number };
+  readonly imageSize?: { readonly width: number; readonly height: number } | null;
+  /** The image's type, when it is not the PNG we draw: a picture a site chose. */
+  readonly imageType?: string;
   /** `<meta name="robots">`, when the route should stay out of search. */
   readonly robots?: string;
   /**
@@ -327,9 +330,9 @@ export function renderPreviewHtml(meta: PreviewMeta): string {
   <meta property="og:url" content="${canonical}">${imageUrl === null ? "" : `
   <meta property="og:image" content="${imageUrl}">
   <meta property="og:image:secure_url" content="${imageUrl}">
-  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:type" content="${escapeHtml(meta.imageType ?? "image/png")}">${meta.imageSize === null ? "" : `
   <meta property="og:image:width" content="${meta.imageSize?.width ?? OG_CARD_WIDTH}">
-  <meta property="og:image:height" content="${meta.imageSize?.height ?? OG_CARD_HEIGHT}">
+  <meta property="og:image:height" content="${meta.imageSize?.height ?? OG_CARD_HEIGHT}">`}
   <meta property="og:image:alt" content="${imageAlt}">`}
 
   <meta name="twitter:card" content="${imageUrl === null ? "summary" : "summary_large_image"}">
