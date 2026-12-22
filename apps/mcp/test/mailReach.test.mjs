@@ -14,6 +14,9 @@ import { servePositionMail } from "../src/workspaceStore/positionConversations.j
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 import { seedChart } from "./orgSeats.mjs";
+import { translateV2Params } from "../src/tools/v2/translate.js";
+import { advertisedSchema, coercedArguments } from "../src/tools/advertised.js";
+import { validateArguments } from "../src/toolArguments.js";
 
 const seat = (id, actor, parent, kind = "bot", aliases = []) => ({ id, kind, actor, parent, areas: [], aliases, path: `organization/positions/${id}/about.md` });
 // pos-1 Lee (a person) leads; pos-2 Atlas (CTO) under Lee; pos-3 Beacon under Atlas; pos-4 Wren under Beacon.
@@ -354,6 +357,36 @@ test("write mail: private: true sends a DM to a seated bot by name, in the pair 
   const refused = await send(store, "inbox/mail/direct", { to: "atlas", kind: "ask", topic: "Other", text: "Can you review?" });
   assert.equal(refused.isError, true);
   assert.match(said(refused), /add private: true/);
+});
+
+
+// QA fail, 2026-12-22 (`@supa bots/seyi/workhorse/reviews/2026-12-22-supa234-qa.md`): on production the documented call
+// was refused twice. With no path the argument check said `missing required argument "path"` (the v2 table gave mail no
+// path for a DM), and with `inbox/mail/direct` every bot was "no bot with a card here" (a tool call's store has no
+// `treeEntries`, so `botCards` found none). This goes through the v2 translation and the advertised schema's check, on a
+// store without `treeEntries`, like a real call. Sabotage: drop the `private` default in `toolActions.cjs` `nested` and
+// the check refuses; drop `listed` in `mailBotPair.js` and both sends are refused as no bot.
+test("write mail: a private DM by name goes through the full write call, path left out or inbox/mail/direct, on a tool call's store", async () => {
+  const { store, as, text } = await world();
+  delete store.treeEntries;
+  assert.equal(typeof store.treeEntries, "undefined");
+  as("beacon");
+  const pair = "inbox/mail/direct/bot-atlas--bot-beacon.md";
+  for (const [n, call] of [
+    [1, { action: "mail", args: { to: "atlas", private: true, kind: "ask", topic: "Your 09:00 run", text: "It failed on step 3.", used: 1 } }],
+    [2, { action: "mail", path: "inbox/mail/direct", args: { to: "atlas", private: true, topic: "Feedback", text: "Thanks.", used: 1 } }],
+  ]) {
+    const out = translateV2Params({ name: "write", arguments: call }, undefined, { app: { client: "claude" } });
+    assert.equal(out.error, undefined, out.error);
+    assert.equal(out.params.name, "write_note");
+    const args = coercedArguments("write_note", out.params.arguments);
+    assert.equal(validateArguments(advertisedSchema("write_note"), args), null);
+    assert.equal(args.path, "inbox/mail/direct");
+    const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), args);
+    assert.equal(sent.isError, undefined, said(sent));
+    assert.match(said(sent), /private DM to atlas/);
+    assert.equal((await lines(text, pair)).length, n);
+  }
 });
 
 test("write mail: a private DM is still judged by reach, and is refused for positions, projects, also and references", async () => {
