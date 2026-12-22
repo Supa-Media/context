@@ -56,3 +56,7 @@ checks the word against the same list.
 
 `visitSource.test.ts`, `visitEvents.test.ts` and `usageAudience.test.ts` hold
 these.
+
+The SDK's setting that sends `$bot_pageview` also stops it dropping a bot's other
+events, which its name does not say. `before_send` drops them, and
+`visitBots.test.ts` runs the real SDK as a bot to hold that across upgrades.

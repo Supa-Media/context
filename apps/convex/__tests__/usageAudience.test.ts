@@ -29,7 +29,8 @@ describe("the question", () => {
 
   test("bots are counted from their own event, and never among visits", () => {
     const parts = query.split(" UNION ALL ");
-    expect(parts.filter((part) => part.includes("$bot_pageview"))).toHaveLength(1);
+    expect(parts.filter((part) => part.includes("AND event = '$bot_pageview' GROUP BY"))).toHaveLength(1);
+    for (const part of parts.slice(0, 3)) expect(part).toContain("countIf(event = '$bot_pageview') = 0)");
   });
 
   test("the staff pages are our team, never likely people, though tex.lc sends no account", () => {
