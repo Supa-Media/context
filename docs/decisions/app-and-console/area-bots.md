@@ -19,10 +19,14 @@ keeps its notes there and knows what its modes ask of it.
   another is one word in `BOT_KINDS` (`packages/shared/src/areaBots.cjs`).
   A card never holds a login, a key or a webhook address: those are kept
   sealed on the server (non-negotiable 1).
-- **Picking one.** The area panel's Owner menu lists the workspace's bots in
-  their own group, each with whose it is ("Alice's Grok bot"), and
-  "+ Add a Grok bot…", which asks whose bot it is and its name where it is
+- **Picking one.** Owner and Delegate each open one searchable list inside
+  the area panel, under the row it changes (Sayo's pick, 2026-12-08, replacing
+  a menu over the panel: "this dropdown ui to pick bots is terrible"). Bots are
+  grouped by whose they are, the area owner's first, each with its face and
+  what it holds; plain agents are folded. An owner's list has people before
+  bots and "Add a bot", which asks whose bot it is and its name where it is
   drawn, then writes the agents list, the card and the owner line.
+  `seatPicker.test.ts` holds the order and the keyboard.
 - **Its prompt.** A bot holding an area shows "Prompt for <name>" with Copy
   prompt: who it is and whose, the area it owns, `orient { area }` first, its
   notes and goals in the area, projects in the Projects folder with an
