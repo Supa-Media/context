@@ -52,8 +52,13 @@ function noteOf(name, args, text) {
 /**
  * The preview mark for one call's answer, `{ slug, path, title, k }`, or null: not one of Tex's grants, not a
  * successful read or write of a note, no secret, or no title.
+ *
+ * The call is `{ name, arguments }`, as the door reads it off the request (`texMcpDoor.js` `readCall`, `texMcpBatch.js`
+ * `entryOf`). Read as `args` it was always undefined, so the workspace a call named was never seen: a note in any other
+ * workspace was signed under the session's own, Tex refused that key, and its link unfurled as "A note in Context"
+ * (2026-12-22).
  */
-export async function previewMarkFor({ name, args }, result, session, { env, contexts }) {
+export async function previewMarkFor({ name, arguments: args }, result, session, { env, contexts }) {
   if (!isTexOwnClient(session?.actorClientId) || result?.isError === true) return null;
   const first = result?.content?.[0];
   if (typeof first?.text !== "string") return null;
