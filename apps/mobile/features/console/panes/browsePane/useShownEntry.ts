@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "../../files/types";
 
 /**
- * What the region draws while the next note is on its way: the page that is
- * already there.
+ * What the region draws while the next page is on its way.
+ *
+ * Dev, 2026-12-21, reversing the owner's 2026-09-28 rule quoted below: a note
+ * is never held for. The region moves to the note at once and draws
+ * `NoteLoading` until the editor holds it, so neither the last note nor Notes
+ * home stays up while it is read. What follows is the history of the rule;
+ * it now applies only to a folder page waiting to arrive whole.
  *
  * Owner, 2026-09-28: "loading a page first shows a blank page before actually
  * loading … we keep the preview of the currently loaded note until the note
@@ -114,7 +119,9 @@ export function useShownEntry({
     glass rather than one an effect caught a commit late.
   */
   last.current = { contextId, entry: shown };
+  // A note on its way is never held for (see `shownEntry`), so nothing is "holding" for it either.
+  const noteOnItsWay = !waitingNow && opening !== null && opening === selectedPath;
   const arriving = waitingNow || (opening !== null && opening === selectedPath && editorPath !== selectedPath);
-  const holding = arriving && held !== undefined && selectedPath !== null && (shown === null || shown.path !== selectedPath);
+  const holding = !noteOnItsWay && arriving && held !== undefined && selectedPath !== null && (shown === null || shown.path !== selectedPath);
   return { entry: shown, holding };
 }

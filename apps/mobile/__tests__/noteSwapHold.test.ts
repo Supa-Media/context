@@ -37,7 +37,7 @@ jest.mock("convex/react", () => {
 });
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
-import { shownEntry } from "../features/console/panes/browsePane/useShownEntry";
+import { shownEntry, useShownEntry, type ShownEntry } from "../features/console/panes/browsePane/useShownEntry";
 
 const NOTE = "1-projects/note.md";
 const FOLDER = "1-projects";
@@ -220,5 +220,43 @@ describe("select, leaving a note for a folder", () => {
     await settle();
     expect(browser.selectedPath).toBe(FOLDER);
     expect(browser.editor.path).toBeNull();
+  });
+});
+
+describe("useShownEntry, render after render (Dev's phone: a link showed Notes home before the note)", () => {
+  type Props = Parameters<typeof useShownEntry>[0];
+  function renderHook(first: Props) {
+    const seen: ShownEntry[] = [];
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const Probe = (props: Props) => {
+      seen.push(useShownEntry(props));
+      return null;
+    };
+    act(() => root.render(createElement(Probe, first)));
+    return {
+      seen,
+      rerender: (props: Props) => act(() => root.render(createElement(Probe, props))),
+      unmount: () => act(() => root.unmount()),
+    };
+  }
+  const B = entry("1-projects/b.md", "file");
+  const A = entry("1-projects/a.md", "file");
+
+  test("Home, then a note no listing names: never held, never 'holding', on any render", () => {
+    const hook = renderHook({ target: null, contextId: "c", selectedPath: null, opening: null, editorPath: null });
+    hook.rerender({ target: null, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: null });
+    hook.rerender({ target: null, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: null });
+    const after = hook.seen.slice(1);
+    expect(after.every((s) => s.entry === null && s.holding === false)).toBe(true);
+    hook.unmount();
+  });
+
+  test("one note, then another: the region is on the new one and not holding", () => {
+    const hook = renderHook({ target: A, contextId: "c", selectedPath: A.path, opening: null, editorPath: A.path });
+    hook.rerender({ target: B, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: A.path });
+    hook.rerender({ target: B, contextId: "c", selectedPath: B.path, opening: B.path, editorPath: A.path });
+    expect(hook.seen.slice(1).every((s) => s.entry === B && s.holding === false)).toBe(true);
+    hook.unmount();
   });
 });

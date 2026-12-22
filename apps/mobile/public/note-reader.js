@@ -384,7 +384,7 @@
 
     var answer = await post(readUrl, { path: address.path }, grant.accessToken);
     var read = answer.status === 200 ? readNoteAnswer(answer.body) : null;
-    if (!read || read.encrypted || done || !el.isConnected) return giveUp(done ? "late" : "no-read");
+    if (!read || read.encrypted || done || !el.isConnected) return giveUp("no-read");
 
     show(address, read);
     done = true;
