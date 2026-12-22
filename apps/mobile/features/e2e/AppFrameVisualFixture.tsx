@@ -390,7 +390,7 @@ export function AppFrameVisualFixture({
         /*
           The tab strip in the frame's own slot, which is the point of putting
           it here at all: what this fixture is for is the *boundary* — the
-          active tab filled in `pageSurface` against the bar's `chromeSurface`,
+          active tab filled in `noteSheet` against the bar's `chromeSurface`,
           meeting the page below it. Drawn as a child of the pane it would be a
           strip on the page with nothing to meet, which is the arrangement the
           slot exists to replace, and the screenshot would show the old design

@@ -47,5 +47,5 @@ export function ClaudeFace({ owner, size }: { owner: string | null; size: number
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     tile: { alignItems: "center", justifyContent: "center", backgroundColor: colors.claudeTile, overflow: "hidden" },
-    badge: { position: "absolute", borderWidth: 2, borderColor: colors.pageSurface, overflow: "hidden" },
+    badge: { position: "absolute", borderWidth: 2, borderColor: colors.noteSheet, overflow: "hidden" },
   });

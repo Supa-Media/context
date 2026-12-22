@@ -167,7 +167,7 @@ export function ActivityPage({
 
 const sheet = (colors: Colors) =>
   StyleSheet.create({
-    page: { flex: 1, backgroundColor: colors.pageSurface },
+    page: { flex: 1, backgroundColor: colors.noteSheet },
     /*
       `alignItems` on the container and the measure on a child inside it, rather
       than `alignSelf` on the container itself: a vertical `ScrollView`'s

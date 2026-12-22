@@ -95,7 +95,7 @@ export interface AppFrameProps {
    *
    * A slot in the frame rather than a strip the editor region draws, because
    * the thing that makes a tab look like a tab is the *boundary*: the active
-   * one is filled in `pageSurface` against the bar's `chromeSurface`, so it
+   * one is filled in `noteSheet` against the bar's `chromeSurface`, so it
    * reads as the front edge of the page below. A strip drawn on the page has
    * no boundary to meet and the active tab disappears into its own ground —
    * measured, in exactly that state, before this moved.

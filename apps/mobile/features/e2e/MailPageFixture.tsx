@@ -162,7 +162,7 @@ export function MailPageFixture({ at }: { at?: string } = {}) {
   const open = route.open;
   return (
     <MailRouteProvider value={route}>
-      <View style={[styles.frame, { backgroundColor: colors.pageSurface }]}>
+      <View style={[styles.frame, { backgroundColor: colors.noteSheet }]}>
         <View style={styles.page}>{open ? <MailPage route={route} compact={compact} onOpen={() => {}} onClose={route.closeMail} fixture={fixture} /> : null}</View>
         {compact ? null : <AsideStrip tabs={["meetings", "tex"]} showing="meetings" recording={false} onUnfold={() => {}} />}
       </View>

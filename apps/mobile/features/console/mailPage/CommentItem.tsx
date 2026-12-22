@@ -275,7 +275,7 @@ export function CommentItem({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    pane: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.ground },
+    pane: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.noteSheet },
     head: { height: MAIL_BAR, flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
     titleRow: { flexDirection: "row", alignItems: "center", gap: space.x2, minWidth: 0 },

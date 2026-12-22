@@ -617,7 +617,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * the card's hairline under the tabs (`topCardRule`), so the tab opens into the page.
    */
   tabActive: {
-    backgroundColor: colors.pageSurface,
+    backgroundColor: colors.noteSheet,
     borderWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 0,
     borderColor: colors.line,
