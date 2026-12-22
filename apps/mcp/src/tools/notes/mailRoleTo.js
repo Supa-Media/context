@@ -22,7 +22,7 @@ const { holderOfArea, roleArea } = mailRoles;
  * `role:pos-N` held by another person's bot was refused as "card" (Dev2's `role:pos-12` to Billy in `bots/shyoh/`,
  * 2026-12-16, logged `role_mail_refused` reason card).
  */
-function listed(store) {
+export function listed(store) {
   if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
   const listing = servedListingStore(store);
   return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries() });

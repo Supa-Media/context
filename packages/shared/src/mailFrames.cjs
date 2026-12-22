@@ -1,23 +1,111 @@
-"use strict";
 /**
- * Agent Mail's live update (SUPA-292): the frames the open page and the workspace object exchange, read by the
- * gateway, the object and the app, so it is CommonJS with its types beside it, as `treeFrames.cjs` is.
+ * The Agent Mail page's live socket (`GET /presence/mail` on the gateway, answered by the workspace's object:
+ * `apps/mcp/src/workspaceStore/mailSockets.js`). Both sides read their frames through this file, so neither can drift.
  *
- *   page → { t: "watch" }
- *        ← { t: "mail", chat, thread, at, what: "message" | "state" | "seen" }
- *        ← { t: "asks", counts: { you, directs, team } }
- *        ↔ { t: "ping" } / { t: "pong" }
- *        ← { t: "not_served" }
+ * Page to object:
+ *   {t: "watch"}                       tell me when mail I may see changes
+ *   {t: "ping"}
+ * Object to page:
+ *   {t: "mail", chat, thread, at, what} one thread changed, at a time in milliseconds: `what` is "message", "state" or
+ *                                       "seen"
+ *   {t: "asks", counts}                 how many asks wait: {you, directs, team}
+ *   {t: "not_served"}                   nothing live here: ask every 2 minutes instead
+ *   {t: "pong"}
  *
- * A frame says which thread changed and never carries a message's words: the page asks for the thread through a
- * read, where access is checked.
+ * A frame says which thread changed and never what it says: no text, topic, sender or note path. The page asks for the
+ * thread through a read, where access is checked again. The frame makers below take only the fields they name, so a
+ * caller handing over a whole message still sends none of it.
+ *
+ * The socket closes with MAIL_CLOSE_REAUTH when the grant it opened on needs checking again, and the page reconnects
+ * with a fresh ticket.
  */
 
-/** The subprotocol the socket speaks, offered beside its one-use ticket (`live/ticket.js`). */
-const MAIL_PROTOCOL = "context.mail";
-/** The gateway path the app connects to, beside the tree's. */
-const MAIL_SOCKET_PATH = "/presence/mail";
-/** What a `mail` frame can report. */
-const MAIL_CHANGES = Object.freeze(["message", "state", "seen"]);
+"use strict";
 
-module.exports = { MAIL_PROTOCOL, MAIL_SOCKET_PATH, MAIL_CHANGES };
+const MAIL_PROTOCOL = "context.mail";
+/** Under `/presence`, whose first segment is reserved, as the tree's socket is (`treeFrames.cjs`). */
+const MAIL_SOCKET_PATH = "/presence/mail";
+/** The longest a mail socket stays open before its grant is checked again. */
+const MAIL_SOCKET_MAX_MS = 5 * 60_000;
+const MAIL_CLOSE_REAUTH = 4001;
+const MAIL_CLOSE_NOT_SERVED = 4404;
+/** What can change in a thread: a new line, how it stands (closed, answered, renamed), or this person's read mark. */
+const MAIL_CHANGES = Object.freeze(["message", "state", "seen"]);
+const MAX_FRAME_CHARS = 4096;
+const MAX_ID = 300;
+
+const id = (value) => typeof value === "string" && value !== "" && value.length <= MAX_ID;
+const count = (value) => Number.isSafeInteger(value) && value >= 0;
+
+function parse(raw) {
+  if (typeof raw !== "string" || raw.length > MAX_FRAME_CHARS) return null;
+  try {
+    const frame = JSON.parse(raw);
+    return frame !== null && typeof frame === "object" ? frame : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A page's frame as the object reads it, or null when it is not one. */
+function decodeMailClientFrame(raw) {
+  const frame = parse(raw);
+  return frame !== null && (frame.t === "watch" || frame.t === "ping") ? { t: frame.t } : null;
+}
+
+/** One changed thread, from whatever the caller holds, or null when it names none. */
+function mailChange(change) {
+  const { chat, thread, at, what } = change ?? {};
+  if (!id(chat) || !id(thread) || !count(at) || !MAIL_CHANGES.includes(what)) return null;
+  return { t: "mail", chat, thread, at, what };
+}
+
+function askCounts(counts) {
+  const { you, directs, team } = counts ?? {};
+  return count(you) && count(directs) && count(team) ? { you, directs, team } : null;
+}
+
+/** An object's frame as the page reads it, or null when it is not one. */
+function decodeMailServerFrame(raw) {
+  const frame = parse(raw);
+  if (frame === null) return null;
+  if (frame.t === "pong" || frame.t === "not_served") return { t: frame.t };
+  if (frame.t === "mail") return mailChange(frame);
+  if (frame.t === "asks") {
+    const counts = askCounts(frame.counts);
+    return counts === null ? null : { t: "asks", counts };
+  }
+  return null;
+}
+
+const mailWatchFrame = () => JSON.stringify({ t: "watch" });
+const mailPingFrame = () => JSON.stringify({ t: "ping" });
+const mailPongFrame = () => JSON.stringify({ t: "pong" });
+const mailNotServedFrame = () => JSON.stringify({ t: "not_served" });
+/** The frame for one changed thread, or null when `change` names none. */
+const mailChangeFrame = (change) => {
+  const frame = mailChange(change);
+  return frame === null ? null : JSON.stringify(frame);
+};
+/** The frame for the asks waiting, or null when `counts` are not three counts. */
+const mailAsksFrame = (counts) => {
+  const checked = askCounts(counts);
+  return checked === null ? null : JSON.stringify({ t: "asks", counts: checked });
+};
+
+module.exports = {
+  MAIL_PROTOCOL,
+  MAIL_SOCKET_PATH,
+  MAIL_SOCKET_MAX_MS,
+  MAIL_CLOSE_REAUTH,
+  MAIL_CLOSE_NOT_SERVED,
+  MAIL_CHANGES,
+  decodeMailClientFrame,
+  decodeMailServerFrame,
+  mailWatchFrame,
+  mailPingFrame,
+  mailPongFrame,
+  mailNotServedFrame,
+  mailChangeFrame,
+  mailAsksFrame,
+};
