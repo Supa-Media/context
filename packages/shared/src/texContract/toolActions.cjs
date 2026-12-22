@@ -68,6 +68,9 @@ function nested(key) {
     else if (key === "mail" && typeof out.mail.to === "string") {
       const project = /^\s*project\s*:\s*(\S+)\s*$/i.exec(out.mail.to);
       if (project !== null) out.path = project[1];
+      // A private DM to one bot (`to: "<bot>", private: true`) needs no path either: it goes in the two bots' pair
+      // note, found from the folder they share (`apps/mcp/src/tools/notes/mailPrivate.js`, SUPA-234).
+      else if (out.mail.private === true) out.path = "inbox/mail/direct";
     }
     return out;
   };
