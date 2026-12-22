@@ -106,7 +106,6 @@ async function dropMember(t: T, workspaceId: Id<"workspaces">, userId: Id<"users
 describe("a group ask runs on the asker's own access", () => {
   test("rule A: an owner's ask is judged by everyone here, not the asker alone (homeOnlyRows passes the chat's room)", async () => {
     const w = await world();
-    vi.stubEnv("CONTEXT_GROUP_RULE_A", "on");
     // Sam owns @studio-co; Jo, here too, is a member there. Sam's grant reads for Sam alone, the room is the chat's row.
     const sam = await turn(w.t, SAM);
     expect(sam).toMatchObject({ status: "ready", reach: ["studio-co"] });
