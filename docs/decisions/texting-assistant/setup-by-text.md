@@ -67,3 +67,12 @@ username's format, the reserved list and whether it is taken, twenty steps an ho
 the number. `apps/convex/__tests__/textSetupModel.test.ts` fails if a word list judges what Tex sends, if a peek counts
 or acts, or if an SMS pick is set up without its code. The name-first flow and its word lists stay for a Worker that
 still asks for `flow: "name"`, and go once Tex no longer does.
+
+## A developer's test account on staging can be wiped by its phone (Dev, 2026-12-21)
+
+`tex:fresh` puts a developer's own chat on staging's Context to try onboarding, and a number set up there once was never
+new again. Dev chose to wipe the staging account each time. `POST /agent-texts/unlink` with `wipe: true` deletes the
+number's account as `deleteAccount` does (`apps/convex/functions/lib/account/stagingWipe.ts`). It refuses before reading
+a row unless this is the isolated staging deployment (`isIsolatedStaging`), and refuses the reviewer's and the
+production test account and any account that alone owns a workspace somebody else is in. Dropping the deployment check
+would let one leaked secret delete customers' accounts by phone number. Test: `apps/convex/__tests__/account/stagingWipe.test.ts`.
