@@ -37,11 +37,13 @@ answer is unchanged. `apps/convex/__tests__/textSignIn.test.ts` fails if `next` 
 
 Dev: "after a user connects to gmail after coming from tex they are redirected to context workspace. it should redirect
 them to their messages instead". The pages Tex's links open (`/signin/<token>`, `/add-gmail`) mark the tab for an hour
-(`features/auth/gmailFirst/fromTex.ts`). Once Google returns and the Gmail lands, a marked tab tells Tex they're done
-and opens Messages by itself, whichever page the connect was started from. A browser may refuse to open another app
-without a tap, as Chrome on Android does, so the page stays behind it with Back to Messages; a computer with no
-Messages is told to go back to its phone. Nothing on it leads into a workspace. A connect started inside Context is
-unmarked and ends as before. `apps/mobile/__tests__/gmailBackToMessages.test.ts` fails if either half is reversed.
+(`features/auth/gmailFirst/fromTex.ts`). Once Google returns, a marked tab offers "I'm done, back to Messages" and
+"Add another Gmail", whichever page the connect was started from; a computer with no Messages is told to go back to
+its phone. Nothing on it leads into a workspace. A connect started inside Context is unmarked and ends as before.
+
+The page waits for the tap. Its first version opened Messages by itself once the Gmail landed, and Dev turned that
+down the same evening: "they still need an opportunity to add their other gmails". It also told Tex they were done
+before they were. `apps/mobile/__tests__/gmailBackToMessages.test.ts` fails if either is reversed.
 
 ## What reversing it costs
 

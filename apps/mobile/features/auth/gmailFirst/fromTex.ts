@@ -1,7 +1,7 @@
 /**
  * Somebody who came to connect a Gmail from a link Tex texted goes back to
- * their messages once it connects, not on to a workspace they never asked for
- * (Dev, 2026-12-21). Marked where those links open (`/signin/<token>`,
+ * their messages when they say they're done, not on to a workspace they never
+ * asked for (Dev, 2026-12-21). Marked where those links open (`/signin/<token>`,
  * `/add-gmail`), so a connect started inside Context keeps its own ending.
  *
  * Session storage, as `gmailFirst.ts` keeps the trip to Google: it lasts
