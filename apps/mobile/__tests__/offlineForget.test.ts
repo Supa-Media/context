@@ -532,3 +532,26 @@ describe("contexts that are no longer in the person's list", () => {
     ]);
   });
 });
+
+describe("Agent Mail's first drawing", () => {
+  const { savedMailCopy, forgetSavedMail } =
+    require("../features/offline/savedMail") as typeof import("../features/offline/savedMail");
+  const copyOf = (workspace: string) => savedMailCopy<string>(workspace, "team", "@ada");
+  beforeEach(() => {
+    mockOpened = store();
+    for (const workspace of ["w1", "w2", "w3"]) copyOf(workspace).keep("mail");
+  });
+  afterEach(forgetSavedMail);
+  const left = () => ["w1", "w2", "w3"].filter((workspace) => copyOf(workspace).read() !== null);
+
+  test("goes with the copies on sign-out", async () => {
+    await forgetLocalCopies();
+    expect(left()).toEqual([]);
+  });
+  test("and leaving one workspace, or no longer being in one, takes only that one's", async () => {
+    await forgetContextCopies("w1");
+    expect(left()).toEqual(["w2", "w3"]);
+    await forgetDepartedContexts(["w3"]);
+    expect(left()).toEqual(["w3"]);
+  });
+});

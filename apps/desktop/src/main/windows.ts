@@ -94,7 +94,7 @@ export function createNotepad(rendererDir: string): BrowserWindow {
     minHeight: 420,
     show: false,
     titleBarStyle: "hiddenInset",
-    backgroundColor: "#050506",
+    backgroundColor: "#1C1A17",
     webPreferences: {
       preload: join(rendererDir, "preload.js"),
       contextIsolation: true,
@@ -204,8 +204,8 @@ export function createConsoleWindow(
     */
     trafficLightPosition: { x: SHELL_TRAFFIC_LIGHTS.x, y: SHELL_TRAFFIC_LIGHTS.y },
     // Painted before the page is, so a cold load shows the app's own ground
-    // rather than Chromium's white. Matches `renderer/tokens.css`.
-    backgroundColor: "#050506",
+    // rather than Chromium's white. Matches the web shell's dark `index.html`.
+    backgroundColor: "#100F0E",
     webPreferences: {
       preload: join(rendererDir, "consolePreload.js"),
       contextIsolation: true,

@@ -441,19 +441,16 @@ export function BrowsePane({
     />
   );
 
-  // The loading state sits on the note's own colour, with a row or without one yet
-  // (Dev, 2026-12-21: "the background colors for loading and the note itself are different").
   const opening = files.opening ?? pendingNote ?? "";
   const noteComing =
     selected === null
       ? !holding && opensAsDocument(opening) ? opening : null
       : selected.kind === "file" && commsRoute === null && files.opening === selected.path && files.editor.path !== selected.path ? selected.path : null;
-  const onNoteSheet = selected?.kind === "file" || noteComing !== null;
 
   return (
     <NoteIntentContext.Provider value={files.prefetch}>
     <ShownNotesContext.Provider value={files.prefetchShown}>
-    <View style={onNoteSheet ? [styles.region, styles.noteRegion] : styles.region}>
+    <View style={styles.region}>
       {/*
         The breadcrumb is drawn for a selected *folder* too, not only a note —
         **and only on a pointer layout.**

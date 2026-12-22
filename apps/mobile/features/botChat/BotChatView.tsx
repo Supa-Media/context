@@ -380,7 +380,7 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    root: { flex: 1, minHeight: 0, position: "relative", backgroundColor: colors.ground },
+    root: { flex: 1, minHeight: 0, position: "relative", backgroundColor: colors.noteSheet },
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -389,7 +389,7 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: space.x2,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
-      backgroundColor: colors.ground,
+      backgroundColor: colors.noteSheet,
     },
     back: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginLeft: -space.x2 },
     who: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minHeight: 44 },

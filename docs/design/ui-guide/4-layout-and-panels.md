@@ -16,12 +16,12 @@ Status bar,26,"Saved, synced, who is here; never an action that matters"
 Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (section 5), whatever the device"
 ```
 
-**The frame around the page is beige in light** (Dev, 2026-12-22): the explorer, the tab bar, the side panel, the right rail and the status bar are `chromeSurface` #F4F1EA, and the page is `pageSurface` #FFFDF9. This reverses the one flat near-white window of the Dec 9 chrome mock (#681); keep the beige when drawing from that mock. On the frame, quiet words are `frameMuted`, a hovered row is `rowSelected`, and a hovered rail icon is `chipFill`. Dark is unchanged, and a phone, which has no frame beside its page, stays #FFFDF9.
+**The frame around the page is beige in light** (Dev, 2026-12-22): the explorer, the tab bar, the side panel, the right rail and the status bar are `chromeSurface` #F4F1EA, and the page is `noteSheet` #FBF8F1, for a folder as for a note. This reverses the one flat near-white window of the Dec 9 chrome mock (#681); keep the beige when drawing from that mock. On the frame, quiet words are `frameMuted`, a hovered row is `rowSelected`, and a hovered rail icon is `chipFill`. In dark the frame is #191715 and the page #1C1A17, and a phone, which has no frame beside its page, is the same `noteSheet` throughout.
 
 ## Pages
 
 - A page has one head: the title (Libron, title size), an optional one-line description, then the view switch (List / Board / Lanes) on the same line on desktop.
-- Content starts 32 under the title. Groups are separated by 24, rows by their own padding. Nothing stretches to the window's full width except boards and wide tables, which scroll inside their own box.
+- Content starts 32 under the title. Groups are separated by 24, rows by their own padding, never by a line in a folder's list (Dev, 2026-12-22). Nothing stretches to the window's full width except boards and wide tables, which scroll inside their own box.
 - A folder page and a note page share the head. A page never has its own back button on desktop; the explorer and the path do that.
 - Lists fit beside a side panel (#431). A board beside a panel scrolls sideways and cuts at a column edge, never through a card (A-H21).
 

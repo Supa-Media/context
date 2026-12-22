@@ -54,10 +54,76 @@ mail is ever a fixture.
 Timed in the Workers runtime on 840 made-up notes with 28,600 messages: the fill took 35 runs, a send wrote its rows and
 its note in about 3 ms (23 ms in a note of 1,200 messages), and the check found no difference.
 
-## Two switches, both off to begin with
+## What a read answers, and what it costs
+
+Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and search. The app sends them to
+`POST /files/mail` as `{ask, …}`; bots reach the same ones through `fetch <note> { mail: "threads" | "<thread id>" |
+"new" }`, `search { mail: true }` and `project_authority owed` (`mail/rowsRead.js` is the one way in for both).
+
+- **A list is walked off an index already in its order, and stops when the page is full** (`mailRows/walk.js`). A note
+  the reader may not see is stepped over and the walk goes on, so a short page always means the end. Measured at ten
+  times today's mail: a page of threads, messages or hits reads about its fifty rows, a page of chats about nine small
+  rows a chat, and none reads more because the workspace is bigger.
+- **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
+  last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **Asks still come from the obligations ledger**, never from mail text, with every rule `owed` has. Their three counts
+  need every open ask once; that walks one narrow index of open asks and never what was answered.
+- **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The
+  gateway judges every note the answer drew on again; if they disagree, which only a rule changing that moment can
+  cause, the whole answer is refused as busy. Dropping rows there would leave counts and a cursor that hint at them.
+- **A bot's read by a note's path is answered only from rows made from the note as it is now.** Otherwise the note
+  itself is read, so new mail is never missed because the rows were behind.
+
+## The page updates itself
+
+`GET /presence/mail` (`live/mailSocketRoute.js`) is a hibernating socket on the workspace's object, opened with a one-use
+ticket. Its frames are `{t:"mail", chat, thread, at, what}` and `{t:"asks", counts}` (`packages/shared/src/mailFrames.cjs`),
+built field by field so a caller cannot slip words in.
+
+- **The reader is judged again before every frame**, from the live rules and membership, never once at the open. Access
+  taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
+- **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
+  only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
+
+## What a person may do from the page
+
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename` or `seen` (`live/mailActRoute.js`). Each
+write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
+session and never from the body.
+
+- **A person closes or renames a thread they are part of**, by its id. Every other thread, such as one between two bots,
+  is refused as before.
+- **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
+  thread after its first words. A reply needs no subject, and Tex's own chat is exempt.
+- **A reply to a thread that has moved to the archive opens a new one** with the old subject, instead of being refused
+  (`tools/notes/mailArchived.js`). The archive is read as the sender, so a thread they may not see answers as a missing one.
+
+All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
+
+## Old threads leave by themselves (2026-12-22)
+
+The brief the owner approved says threads closed for a week move out of the live note, where before an owner had to run
+`manage mail_archive`. With `CONTEXT_MAIL_TIDY` on, a batch runs behind an owner's open Agent Mail page, after its answer
+has gone out (`live/mailTidy.js`): at most two notes, at most once a minute in a workspace.
+
+- **What starts it is the owner's own page.** The object's alarm cannot: a save that keeps a note's history, backup copy,
+  search and audit is made by the gateway. The gateway's nightly cron cannot either: it acts for nobody, and giving it a
+  standing permission to write every workspace's notes would be a new power for a small chore. A workspace whose owners
+  never open Agent Mail is not tidied, and the manual op stays for it.
+- **The rows pick the notes** (`mailRows/tidy.js`), longest closed first, so nothing lists every mail note or reads one
+  to find out. A note that did not change when tidied waits a day, so it never holds up the others.
+- **It is the manual op, note by note**: the same plan, checks and save (`tools/mailArchive.js` `archiveOne`), with its
+  limit of two notes a call, which is what production has always carried.
+- It is recorded as the owner's, marked `automatic`, and not counted as notes they read or wrote.
+
+Held by `apps/mcp/test/mailTidy.test.mjs`.
+
+## Three switches, all off to begin with
 
 - `CONTEXT_MAIL_ROWS = "on"` on the gateway keeps the rows and serves from them (`switch.js`). Off, no table is made
   and mail is exactly as it was.
+- `CONTEXT_MAIL_TIDY = "on"` lets old threads leave by themselves, and does nothing without the rows. It goes on only
+  after the new page is what people use: the old page stops showing a thread once it has moved.
 - The feature flag `mail.agent-mail-app` opens the new page for the people named on it.
 
 ## What a simplification would cost
@@ -65,10 +131,14 @@ its note in about 3 ms (23 ms in a note of 1,200 messages), and the check found 
 - Writing rows anywhere but from the note makes two records that can disagree; the repair compares rows with notes and
   would have nothing to trust.
 - Counting before filtering by access leaks that a hidden conversation exists.
+- Filling a page from a fixed batch and then filtering it makes short pages that say how much was hidden.
+- Trimming the gateway's second pass instead of refusing leaks the same thing through `closed_count` and `next`.
 - Putting words in a live frame moves the access check from one read to every socket.
-
+- Judging a socket's reader once, when it opens, keeps telling someone about mail after their access is gone.
 - Writing rows after the save, or on the alarm alone, leaves a moment when a read answers with yesterday's thread.
 - Keeping the rows when the switch goes off keeps the words of notes erased since.
 
 Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the writer, the fill and the check),
-`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy) and each part's own tests.
+`mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy), `mailRowsReads.test.mjs` (the
+reads, their cost and who may see what), `mailRowsReach.test.mjs` (the same through the gateway), `mailRowsLive.test.mjs`,
+`mailRowsSeen.test.mjs`, `mailSubjects.test.mjs`, `mailActRoute.test.mjs` and each part's own tests.

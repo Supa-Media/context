@@ -66,6 +66,7 @@ import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { tidyMailBehind } from "../live/mailTidy.js";
 import { MAIL_SOCKET_PATH, handleMailSocket } from "../live/mailSocketRoute.js";
 import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
 import { SEAT_PATH, handleSeat } from "../live/seatRoute.js";
@@ -470,7 +471,12 @@ export async function route(request, env, ctx) {
       }
       if (trashListRoute) return handleTrashList(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
-      if (mailNotesRoute) return handleMailNotes(request, store, session);
+      if (mailNotesRoute) {
+        const answer = handleMailNotes(request, store, session);
+        // Behind an owner's page, a few old threads leave their notes (off unless its switch is on).
+        tidyMailBehind(answer, store, session);
+        return answer;
+      }
       if (metricsRoute) return handleMetrics(request, store, session);
       if (seatRoute) {
         // The seat is the session's own person's (`personSeat.js` reads who from the actor).

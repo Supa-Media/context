@@ -480,8 +480,8 @@ export function FolderView({
                   shown twice.
 
                   Ui-guide 4 (Dec 9) takes the card away: a phone's rows are flat,
-                  hairlines between them, no fill behind the list. The grouping and
-                  the inset rules stay.
+                  no fill behind the list and, since Dec 22, no lines between them.
+                  The grouping stays.
                 */
                 <>
                 {canSelect ? (
@@ -502,19 +502,8 @@ export function FolderView({
                   </Text>
                 )}
                 <View>
-                  {group.rows.map((row, index) => (
+                  {group.rows.map((row) => (
                     <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)}>
-                      {/*
-                        The separator is its own element, not a border on the row.
-
-                        It was `borderTopWidth` plus a `marginLeft` to inset it —
-                        and a margin on a row moves the ROW, so every ruled row sat
-                        16pt to the right of the first one. React Native has no
-                        `::before` to hang an inset rule on, so the rule that is
-                        inset has to be a view that is inset. It also keeps a row's
-                        hover fill full-bleed, which a margin would have notched.
-                      */}
-                      {index > 0 ? <View style={compact ? styles.rowRule : styles.rowRuleFull} /> : null}
                       <FolderRow
                         row={row}
                         onSelect={selecting ? selection.toggle : onSelect}
@@ -631,16 +620,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   column: { ...documentMargin.column, gap: space.x2 },
 
   /*
-    Flat rows (ui-guide 4, Dec 9): no fill and no corners behind the list. The
-    rows keep their own press and hover fills; the rules between them are below.
+    Flat rows (ui-guide 4): no fill, no corners and no lines between them (Dev,
+    2026-12-22), as in the sidebar. The rows keep their own press and hover fills.
   */
-  /*
-    The hairline between two rows, drawn as a view between them (a margin on
-    a row would move the row). On a phone it is inset past the glyph's gutter;
-    on a pointer layout it runs the full row (ui-guide 4: hairline dividers).
-  */
-  rowRule: { height: 1, marginLeft: space.x4, backgroundColor: colors.line },
-  rowRuleFull: { height: 1, backgroundColor: colors.line },
   /** A phone's Folders and Notes, each under a muted sentence-case label (ui-guide 4). */
   group: { gap: space.x2, marginBottom: space.x4 },
   groupLabel: { paddingHorizontal: space.x1, fontWeight: "600" },

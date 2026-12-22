@@ -26,6 +26,7 @@
  * Only a workspace owner, from a connection with full access, as a person's own grant (never a group chat's).
  */
 
+import { toolMailRows } from "./mailRowsCheck.js";
 import { recordChange } from "../activity/record.js";
 import { ARCHIVE_ROOT, addToCopy, archiveRootFor, copyPath, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
 import { toolReadNote } from "./notes/read.js";
@@ -90,7 +91,7 @@ export async function readNote(store, scope, rules, overrides, path) {
 /** A save's refusal, one line and short: the save path's own words, which name paths and rules, never a note's text. */
 export const refusalOf = (result) => String(result?.content?.[0]?.text ?? "refused").split("\n")[0].slice(0, 200);
 
-const DEFAULTS = {
+export const DEFAULTS = {
   read: readNote,
   write: (store, scope, rules, overrides, args) => toolWriteNote(store, scope, rules, overrides, args, { mailOwn: true }),
   record: recordChange,
@@ -118,7 +119,7 @@ async function copyFor(store, scope, rules, overrides, { root, path, lines }, de
  * Archive one note's old threads, or say why not: a row of `{ path, archivePath, openBefore, openAfter, closedArchived }`
  * with `skipped` or `archived: true` (or, in a dry run, `wouldArchive: true`).
  */
-async function archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps) {
+export async function archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps) {
   const row = { path, archivePath: copyPath(root, path), openBefore: 0, openAfter: 0, closedArchived: 0 };
   const source = await deps.read(store, scope, rules, overrides, path);
   if (source.missing || source.error) return { ...row, skipped: source.missing ? "not found" : `the note ${source.error}` };
@@ -165,6 +166,8 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
   if (given.bot_pairs === true) return toolMailBotPairs(store, scope, rules, overrides, given);
   // Areas take no mail (`mailAreas.js`): each area's mail moved out, its open threads to pair and group notes.
   if (given.areas === true) return toolMailAreas(store, scope, rules, overrides, given);
+  // Agent Mail's rows: how far their fill is, and the rows compared with the notes (`mailRowsCheck.js`).
+  if (given.rows !== undefined) return toolMailRows(store, scope, given);
   const problem = argsProblem(given);
   if (problem) return toolError(problem);
   if (!ownerOf(store, scope)) return toolError(NOT_YOURS);

@@ -294,6 +294,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // For an owner: how far the rows' fill is, and the rows compared with the notes.
       status: async (fields) => await ask("ws.mailrows.status", fields),
       check: async (fields) => await ask("ws.mailrows.check", fields),
+      // For an owner: the few mail notes whose old threads are next to leave (`mailRows/tidy.js`).
+      tidy: async (fields) => await ask("ws.mailrows.tidy", fields),
     },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {

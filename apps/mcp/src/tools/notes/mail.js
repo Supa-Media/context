@@ -18,6 +18,7 @@
  * those of any edit. Sending therefore needs write access to the note.
  */
 
+import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import { humanMailUrgentOn, ownerWakeSender, personSend, stageMailWake, stagePersonMail } from "./urgentMail.js";
@@ -47,6 +48,8 @@ import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/share
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
+import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
+import { archivedReply } from "./mailArchived.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
@@ -373,7 +376,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const speaking = botFor(bots, { path, named });
       if (speaking.error) return toolError(`refused: ${speaking.error}, then send again`);
       if (owner && (path !== args.path || found.mailbox || helper || bots.length)) return toolError("refused: urgent sender or note changed.");
-      const from = helper ? helper.mail : (owner ?? speaking.bot?.bot ?? joinedAs ?? unjoinedName(store.actor));
+      // With new Agent Mail on, the app's lines are signed `@handle` and people's mail is held to its rules.
+      const live = mailRowsOn(store.env);
+      const from = helper ? helper.mail : (owner ?? speaking.bot?.bot ?? joinedAs ?? (live ? appSigner(store, { bots, helper }) : null) ?? unjoinedName(store.actor));
       if (!helper && speaking.bot !== undefined) app = botAppFor(speaking.bot, store.actor);
       if (!helper && speaking.bot !== undefined) speakingBot = speaking.bot;
       const unbound = unboundSendVerdict({ bots, helper, as: request.as, joinedAs });
@@ -449,11 +454,21 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       // A thread is one level deep, as in Slack: answering a reply threads under the message it answered. In agent mail
       // a new line opens a thread with a topic, and a bot's line with neither is refused with the fix (`mailThread.js`).
       const bot = helper !== null || speakingBot !== null;
-      const filed = fileLine({ events, path, from, mailKind, text: request.text, topic: request.topic, standing: request.standing === true, replyTo, bot });
+      const line = { events, path, from, mailKind, text: request.text, topic: request.topic, standing: request.standing === true, replyTo, bot, tex: isTexOwnClient(store.actor?.clientId), subjects: live };
+      let filed = fileLine(line);
+      // A thread closed for a week is in the archive: a reply to it opens a new one with its subject (`mailArchived.js`).
+      const moved = live && filed.unknown ? await archivedReply(store, scope, rules, overrides, line) : null;
+      if (moved) filed = moved.filed;
+      if (moved?.said) warnings.push(moved.said);
       if (filed.refused) await recordFiled(store, { path, from, outcome: "refused" });
       if (filed.error) return toolError(filed.error);
       if (bot && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) ledger = filed.wouldRefuse ? "would_refuse" : "filed";
       const root = filed.replyTo;
+      // A person closes or renames a thread of their own mail, never one between two bots (`mailPerson.js`).
+      if (live && ownKind && isPersonConnection(store, { bots, helper })) {
+        const notTheirs = await personThreadRefusal(store, { path, events, root, from, mailKind });
+        if (notTheirs) return toolError(notTheirs);
+      }
       if (root && request.to === undefined && !SILENT_KINDS.includes(mailKind)) {
         const current = await followUpRole(store,events,from,root);
         if (current?.error) return toolError(current.error);
@@ -545,7 +560,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       (autoJoin ? `\nmail: ${autoJoin.from} was not a member of this note's mail; this is its own inbox, so it was joined here` : "");
     if (!unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at, answer: sent }); // pending above
     if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
-    return signedAs(toolText(sent), entry.from);
+    return withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => comments.applyChanges(base, outcome.changes) });
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
 }

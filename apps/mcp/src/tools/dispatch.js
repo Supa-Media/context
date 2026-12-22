@@ -98,6 +98,7 @@ import { toolRemember } from "./notes/remember.js";
 import { toolCommentNote } from "./notes/comment.js";
 import { toolMailNote } from "./notes/mail.js";
 import { toolReadMail } from "./notes/mailRead.js";
+import { toolSearchMail } from "./notes/mailSearch.js";
 import { toolSiteAction } from "./notes/site.js";
 import { toolEvaluateLists } from "./evaluateLists.js";
 import { toolConnectApp, toolSlackApi } from "./connectors.js";
@@ -303,6 +304,8 @@ async function runTool(name, args, store, scope, options = {}) {
       // Exact lines, or note paths by pattern, in this one workspace (`grepNotes.js`).
       if (typeof args.grep === "string") return toolGrepNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
       if (typeof args.glob === "string") return toolGlobNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
+      // Agent mail's messages (`notes/mailSearch.js`).
+      if (args.mail === true) return toolSearchMail(store, scope, rules, overrides, args);
       // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
       if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
       // `boost` ranks a named workspace's hits up and never filters (`search.js`). `asker_text` is reduced here to one

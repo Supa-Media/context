@@ -42,6 +42,17 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-22",
+    text:
+      'mail_archive takes rows, for an owner: args { rows: "status" } says how far agent mail\'s rows are filled in this workspace, and { rows: "check" } compares one page of rows with the notes (differ: 0 when they agree); pass the answer\'s next back as cursor for the following page. It writes nothing.',
+  },
+  {
+    date: "2026-12-22",
+    text:
+      'read_note and fetch open one agent mail thread instead of the whole note: args { mail: "threads" } lists a note\'s open threads (closed: true for closed ones), and { mail: "<thread id>" } reads that one. ' +
+      "search takes args { mail: true }: the messages holding query, newest first, each with its note and thread; from:<name> and to:<name> in query narrow it. project_authority owed takes next: the rest of a list longer than 200, from the last answer.",
+  },
+  {
+    date: "2026-12-22",
     text: "manage action mail_archive (owner) now moves only threads closed for a week or more, as written, into the note's archive copy; open and recently closed threads stay. It takes direct and group conversations too, 2 notes a call unless limit says more, and names how many are left.",
   },
   {
@@ -749,7 +760,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "15499a08";
+export const TOOL_SHAPE = "b33a29aa";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

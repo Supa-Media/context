@@ -685,4 +685,12 @@ test/humanMailUrgent.test.mjs
 test/chatTicketFirstNote.test.mjs
 test/mailRowsBase.test.mjs
 test/mailRowsObject.test.mjs
+test/mailTidy.test.mjs
 test/mailRowsWriter.test.mjs
+test/mailRowsReads.test.mjs
+test/mailRowsReach.test.mjs
+test/mailRowsLive.test.mjs
+test/mailRowsSeen.test.mjs
+test/mailSubjects.test.mjs
+test/mailActRoute.test.mjs
+test/mailRowsCheckTool.test.mjs

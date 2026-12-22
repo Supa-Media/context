@@ -49,6 +49,10 @@ crons = ["23 9 * * *"]
 
 [vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
+# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
+# the rows are dropped and mail is read from the notes as before.
+CONTEXT_MAIL_ROWS = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
@@ -619,6 +623,10 @@ workers_dev = true
 
 [env.staging.vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
+# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
+# the rows are dropped and mail is read from the notes as before.
+CONTEXT_MAIL_ROWS = "on"
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
@@ -800,6 +808,10 @@ workers_dev = true
 
 [env.preview.vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
+# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
+# the rows are dropped and mail is read from the notes as before.
+CONTEXT_MAIL_ROWS = "on"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.

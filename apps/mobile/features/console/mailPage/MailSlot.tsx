@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useFlagWhereConnected } from "../../flags/useFlag";
-import { AGENT_MAIL_APP_FLAG, AgentMailPage } from "../agentMail/AgentMailPage";
+import { AGENT_MAIL_APP_FLAG, AgentMailPage, type AgentMailPageProps } from "../agentMail/AgentMailPage";
 import { MailPage } from "./MailPage";
 import { useMailRoute } from "./MailRouteContext";
 
@@ -13,6 +13,7 @@ import { useMailRoute } from "./MailRouteContext";
 export function useMailSlot(
   compact: boolean,
   select: (path: string) => void,
+  page: Pick<AgentMailPageProps, "presence" | "folderLists"> = {},
 ): ReactNode | null {
   const route = useMailRoute();
   // The new Agent Mail page for a person with its flag (`agentMail/AgentMailPage.tsx`); a fixture draws the older one.
@@ -22,7 +23,7 @@ export function useMailSlot(
     route.closeMail();
     select(path);
   };
-  if (agentMail && route.fixture === undefined) return <AgentMailPage route={route} compact={compact} onOpen={leave} onClose={route.closeMail} />;
+  if (agentMail && route.fixture === undefined) return <AgentMailPage route={route} compact={compact} onOpen={leave} onClose={route.closeMail} {...page} />;
   return (
     <MailPage
       route={route}

@@ -39,7 +39,7 @@ export function seedMail(sql, { times = 1, notes = 84 * times, threads = 20, see
   const pick = (list) => list[Math.floor(next() * list.length)];
   const made = { notes: [], threads: 0, messages: 0, end: SEED_START };
   const etag = `seed-${seed}`;
-  let seq = 0;
+  const taken = new Set();
   for (let n = 0; n < notes; n += 1) {
     const noteId = seedNoteId(n);
     const a = NAMES[n % NAMES.length];
@@ -61,7 +61,9 @@ export function seedMail(sql, { times = 1, notes = 84 * times, threads = 20, see
         from = m % 2 === 0 ? a : b;
         last = Array.from({ length: 4 + Math.floor(next() * 8) }, () => pick(WORDS)).join(" ");
         const id = `${noteId}:${at}`;
-        seq = Math.max(seq + 1, seqOf(at));
+        let seq = seqOf(at);
+        while (taken.has(seq)) seq += 1;
+        taken.add(seq);
         sql.exec(
           `INSERT INTO ${T.messages} (seq, id, thread, note_id, chat, at, sender, recipient, kind, reply_to, text, app, used, mail_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           seq, id, thread, noteId, chat, at, from, from === a ? b : a, m === 0 ? "ask" : "reply", m === 0 ? null : thread, last, "seed", null, m === 0 ? "ask" : null,
