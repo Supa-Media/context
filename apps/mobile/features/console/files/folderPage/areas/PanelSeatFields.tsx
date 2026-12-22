@@ -15,7 +15,8 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, type TextStyle } from "react-native";
+import { densityFor } from "../../../../app/frame";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
@@ -267,6 +268,7 @@ function unique(words: readonly string[]): string[] {
 function DropValue({ editable, label, expanded, onPress, pressRef, testID, children }: { editable: boolean; label: string; expanded: boolean; onPress: () => void; pressRef: Ref<View>; testID: string; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const phone = densityFor(useWindowDimensions().width) === "compact";
   if (!editable) return <View style={styles.drop}>{children}</View>;
   return (
     <View style={styles.dropWrap}>
@@ -276,7 +278,7 @@ function DropValue({ editable, label, expanded, onPress, pressRef, testID, child
         role="button"
         aria-expanded={expanded}
         accessibilityLabel={label}
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.drop, styles.dropPress, hovered && styles.hover]}
+        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.drop, styles.dropPress, phone && styles.dropPhone, hovered && styles.hover]}
         testID={testID}
       >
         {children}
@@ -447,6 +449,7 @@ const makeStyles = (colors: Colors) =>
     dropWrap: { alignSelf: "flex-start", maxWidth: "100%" },
     drop: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     dropPress: { paddingHorizontal: 6, marginLeft: -6, borderRadius: radii.sm, justifyContent: "flex-start" },
+    dropPhone: { minHeight: 44 },
     hover: { backgroundColor: colors.chipFill },
     // One line at every width (Mock Verifier, #665): the loop pads each word, so no gap is needed between them.
     modes: { flexDirection: "row", flexWrap: "nowrap", gap: 0, marginLeft: -space.x1 },

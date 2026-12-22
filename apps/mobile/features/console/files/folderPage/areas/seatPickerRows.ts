@@ -15,7 +15,7 @@ export interface PickRow {
   readonly name: string;
   /** One line under the name: what it is, and what it holds. */
   readonly role: string;
-  /** The words a search reads: never "No area yet", which every idle bot says. */
+  /** The words a search reads, whose bot it is included: never "No area yet", which every idle bot says. */
   readonly find: string;
   readonly face: Face | null;
 }
@@ -47,11 +47,11 @@ const key = (word: string) => word.trim().toLowerCase();
 const named = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 export function pickerGroups(input: PickerInput): PickGroup[] {
-  const row = (word: string, what: string): PickRow => {
+  const row = (word: string, what: string, whose = ""): PickRow => {
     const areas = (input.ownedAreas?.(word) ?? []).map((area) => area.title ?? named(area.folder.split("/").pop() ?? ""));
     const holds = areas.length === 0 ? "No area yet" : areas.length <= 2 ? `Holds ${areas.join(" and ")}` : `Holds ${areas[0]} and ${areas.length - 1} more`;
     const name = named(input.label(word));
-    return { id: word, name, role: what === "" ? holds : `${what} · ${holds}`, find: [name, what, ...areas].join(" ").toLowerCase(), face: input.faceOf(word) };
+    return { id: word, name, role: what === "" ? holds : `${what} · ${holds}`, find: [name, what, whose, ...areas].join(" ").toLowerCase(), face: input.faceOf(word) };
   };
   const byName = (a: PickRow, b: PickRow) => a.name.localeCompare(b.name);
 
@@ -59,9 +59,10 @@ export function pickerGroups(input: PickerInput): PickGroup[] {
   const whose = new Map<string, { person: string; bots: PickRow[] }>();
   for (const bot of input.bots) {
     const card = input.cardFor(bot, "agent");
-    const group = whose.get(key(card.belongsTo)) ?? { person: card.belongsTo.trim(), bots: [] };
-    group.bots.push(row(bot, named(botLabel(card.bot)) || "Bot"));
-    whose.set(key(card.belongsTo), group);
+    const person = card.belongsTo.trim();
+    const group = whose.get(key(person)) ?? { person, bots: [] };
+    group.bots.push(row(bot, named(botLabel(card.bot)) || "Bot", person === "" ? "" : `${person} ${input.label(person)}`));
+    whose.set(key(person), group);
   }
   // The owner's first, then by name, and bots whose card names nobody last.
   const rank = (person: string) => (person === "" ? 2 : input.owner !== null && key(person) === key(input.owner) ? 0 : 1);

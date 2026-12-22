@@ -72,6 +72,7 @@ describe("what the list says", () => {
   test("a search reads names, what a bot is and the areas it holds, and never the words for holding none", () => {
     expect(shape("ju")).toEqual([["Lin's bots", ["Juno"]]]);
     expect(shape("design")).toEqual([["Lin's bots", ["Juno"]]]);
+    expect(shape("lin")).toEqual([["Lin's bots", ["Juno", "Quill"]]]);
     expect(shape("no area")).toEqual([]);
     expect(shape("speed")).toEqual([["Other agents", ["Speed"]]]);
   });
@@ -125,6 +126,23 @@ describe("the list in the panel", () => {
     await press(one("seat-pick-Juno"));
     expect(writes.filter(([path, name]) => path === "areas/growth/about.md" && name === "delegate").map(([, , value]) => value)).toEqual(["Juno"]);
     expect(all("seat-picker")).toHaveLength(0);
+    expect(strip(one("area-panel-delegate").textContent)).toContain("Juno");
+    expect(document.activeElement).toBe(one("area-panel-delegate"));
+  });
+
+  test("the keyboard alone: arrows from the field, Enter opens the folded agents, Space picks", async () => {
+    const writes: Write[] = [];
+    await openDelegate(writes);
+    await act(async () => one("seat-picker-find").focus());
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(one("seat-pick-__nobody__"));
+    await key("ArrowUp");
+    expect(document.activeElement).toBe(one("seat-picker-find"));
+    await act(async () => one("seat-picker-more").focus());
+    await key("Enter");
+    expect(document.activeElement).toBe(one("seat-pick-Architect"));
+    await key(" ");
+    expect(writes.filter(([path, name]) => path === "areas/growth/about.md" && name === "delegate").map(([, , value]) => value)).toEqual(["Architect"]);
   });
 
   test("Escape closes the list, keeps the panel, and puts focus back on the value", async () => {
@@ -139,6 +157,8 @@ describe("the list in the panel", () => {
     await openDelegate();
     await type("zzz");
     expect(strip(one("seat-picker").textContent)).toContain("No bot or agent by that name.");
+    await press(one("seat-picker-clear"));
+    expect(all("seat-pick-Juno")).toHaveLength(1);
     await press(one("area-row-areas/design"));
     expect(all("seat-picker")).toHaveLength(0);
   });
