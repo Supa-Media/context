@@ -18,6 +18,7 @@ const item = (over: Partial<OwedItem> = {}): OwedItem => ({
   source: "mail",
   path: "areas/ops/mail/planner.md",
   thread: "t_1",
+  topic: null,
   position: { id: "pos-1", title: "Chief" },
   owedBy: "you",
   handledBy: null,
