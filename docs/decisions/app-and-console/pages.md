@@ -1,5 +1,13 @@
 # App and console — pages: `.page.md` notes drawn as pages
 
+### Tex makes no new pages (decided by the owner, 2026-12-22)
+
+Every new note Tex writes is a plain note, in 1:1 chats, groups and background
+jobs. This reverses "every new note Tex makes is a page" (2026-10-27) and
+"work Tex shows is a page" (2026-11-10) below. A page someone already has still
+opens, is edited and draws its cover as this file says. The rule and its tests
+live in Tex's repository.
+
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes
 
 *Decided by the owner, 2026-10-27* (".page.md is great, lets do blocks and
