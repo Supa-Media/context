@@ -463,7 +463,7 @@ const roleWord = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
  * nothing to press.
  */
 function privateLine(view: Extract<ConsentView, { kind: "ready" }>): string {
-  if (view.tier.selected === "unknown") return "Pick a workspace first";
+  if (view.tier.selected === "unknown") return "Depends on the workspace";
   if (!view.tier.isAChoice) return "Stay hidden. Only an owner can share them";
   return view.tier.selected === "private" ? "It reads every note as you do" : "Stay hidden while this is off";
 }

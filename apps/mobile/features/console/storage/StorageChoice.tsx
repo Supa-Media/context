@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { FOUNDING_NOTES_LINE } from "../settings/panels/founding";
 import { RowButton, SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
 import { ConnectForm } from "./ConnectForm";
@@ -37,7 +37,7 @@ export function StorageChoice({
   const [ownOpen, setOwnOpen] = useState(false);
 
   return (
-    <>
+    <View style={APART}>
       <SettingsGroup>
         {ours === undefined ? null : (
           <SettingsRow
@@ -80,7 +80,14 @@ export function StorageChoice({
           }
         />
       </SettingsGroup>
-      {ownOpen ? <ConnectForm connect={connect} onCancel={onCancel} /> : null}
-    </>
+      {ownOpen ? (
+        <View testID="choose-bucket">
+          <ConnectForm connect={connect} onCancel={onCancel ?? (() => setOwnOpen(false))} />
+        </View>
+      ) : null}
+    </View>
   );
 }
+
+/** The page's own gap, between the rows and the form that opens under them. */
+const APART = { gap: 28 } as const;

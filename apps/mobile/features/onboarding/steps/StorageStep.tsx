@@ -1,7 +1,7 @@
 import { FormError } from "../../design/components/Input";
 import { StorageChoice } from "../../console/storage/StorageChoice";
 import type { ConnectFormValues } from "../../console/storage/connect";
-import { FlowButton, FlowFoot } from "../../flow/Flow";
+import { FlowButton, FlowFoot, FlowLead } from "../../flow/Flow";
 import type { ConnectState } from "../verify";
 import type { ManagedOffer } from "../useManagedOffer";
 import type { OnboardingController } from "../useOnboarding";
@@ -121,15 +121,17 @@ export function StorageStepBody({
       {connectState.kind === "connected" ? null : route === "byo" ? (
         <PointAtBucket connect={connect} onPickFree={onPickFree} />
       ) : (
-        <StorageChoice
-          connect={connect}
-          ours={managed?.ours ?? undefined}
-          managed={
-            managed === null || !managed.selling || managed.paid || !managed.available
-              ? undefined
-              : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
-          }
-        />
+        <FlowLead>
+          <StorageChoice
+            connect={connect}
+            ours={managed?.ours ?? undefined}
+            managed={
+              managed === null || !managed.selling || managed.paid || !managed.available
+                ? undefined
+                : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
+            }
+          />
+        </FlowLead>
       )}
       <ConnectProgress state={connectState} />
       {managed?.failure ? <FormError headline="Storage setup did not finish" next={managed.failure} /> : null}
@@ -138,9 +140,7 @@ export function StorageStepBody({
         {connectState.kind === "failed" || connectState.kind === "timeout" ? (
           <FlowButton label="Carry on" accessibilityLabel="Continue without a verified bucket" onPress={onContinuePast} testID="welcome-storage-continue" />
         ) : null}
-        {connectState.kind === "connected" ? null : (
-          <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="welcome-storage-skip" />
-        )}
+        {connectState.kind === "connected" ? null : <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="welcome-storage-skip" />}
       </FlowFoot>
     </>
   );

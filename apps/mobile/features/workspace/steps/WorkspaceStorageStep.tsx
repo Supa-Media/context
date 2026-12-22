@@ -1,7 +1,7 @@
 import { FormError } from "../../design/components/Input";
 import { StorageChoice } from "../../console/storage/StorageChoice";
 import type { ConnectFormValues } from "../../console/storage/connect";
-import { FlowButton, FlowFoot } from "../../flow/Flow";
+import { FlowButton, FlowFoot, FlowLead } from "../../flow/Flow";
 import { ConnectProgress } from "../../onboarding/steps/ConnectProgress";
 import { ManagedConfirm } from "../../onboarding/steps/ManagedConfirm";
 import { ManagedSettling } from "../../onboarding/steps/ManagedSettling";
@@ -38,11 +38,7 @@ import type { CreateWorkspaceController } from "../useCreateWorkspace";
  * that lives in component state. `WORKSPACE_AFTER_PAY` is that sentence, on
  * the confirmation screen, before the press.
  */
-export function WorkspaceStorageStep({
-  controller,
-}: {
-  controller: CreateWorkspaceController;
-}) {
+export function WorkspaceStorageStep({ controller }: { controller: CreateWorkspaceController }) {
   return (
     <WorkspaceStorageStepBody
       connectState={controller.connectState}
@@ -79,11 +75,21 @@ export function WorkspaceStorageStepBody({
   const busy = connectState.kind === "binding" || connectState.kind === "verifying";
 
   if (managed?.mode === "settling") {
-    return <ManagedSettling
-      state={{ paid: managed.paid, free: managed.startedFree || !managed.selling, stagingFreeStorage: managed.status?.stagingFreeStorage,
-        storageReady: connectState.kind === "connected", slow: managed.slow, failure: managed.provisionFailure }}
-      contextName={`@${slug}`} onUseOwnStorage={managed.back} onRetry={managed.retry}
-    />;
+    return (
+      <ManagedSettling
+        state={{
+          paid: managed.paid,
+          free: managed.startedFree || !managed.selling,
+          stagingFreeStorage: managed.status?.stagingFreeStorage,
+          storageReady: connectState.kind === "connected",
+          slow: managed.slow,
+          failure: managed.provisionFailure,
+        }}
+        contextName={`@${slug}`}
+        onUseOwnStorage={managed.back}
+        onRetry={managed.retry}
+      />
+    );
   }
 
   // The confirm screen is a payment step: dormant while nothing is sold.
@@ -105,16 +111,18 @@ export function WorkspaceStorageStepBody({
   return (
     <>
       {connectState.kind === "connected" ? null : (
-        <StorageChoice
-          connect={connect}
-          ours={managed?.ours ?? undefined}
-          managed={
-            managed === null || !managed.selling || managed.paid || !managed.available
-              ? undefined
-              : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
-          }
-          ownTitle="Another bucket"
-        />
+        <FlowLead>
+          <StorageChoice
+            connect={connect}
+            ours={managed?.ours ?? undefined}
+            managed={
+              managed === null || !managed.selling || managed.paid || !managed.available
+                ? undefined
+                : { price: managed.price, founding: managed.founding, stagingFreeStorage: managed.status?.stagingFreeStorage, onChoose: managed.choose }
+            }
+            ownTitle="Another bucket"
+          />
+        </FlowLead>
       )}
       <ConnectProgress state={connectState} />
       {managed?.failure ? <FormError headline="Storage setup did not finish" next={managed.failure} /> : null}
@@ -123,9 +131,7 @@ export function WorkspaceStorageStepBody({
         {connectState.kind === "failed" || connectState.kind === "timeout" ? (
           <FlowButton label="Carry on" accessibilityLabel="Continue without a verified bucket" onPress={onContinuePast} testID="workspace-storage-continue" />
         ) : null}
-        {connectState.kind === "connected" ? null : (
-          <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="workspace-storage-skip" />
-        )}
+        {connectState.kind === "connected" ? null : <FlowButton label="Later" accessibilityLabel="Do this later" disabled={busy} onPress={onSkip} testID="workspace-storage-skip" />}
       </FlowFoot>
     </>
   );

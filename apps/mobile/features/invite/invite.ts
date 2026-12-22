@@ -40,7 +40,7 @@
 import { INVITE_ROUTE, loginHref, inviteHref } from "../auth/redirect";
 import { browseHref } from "../console/nav";
 import { atName } from "../console/format";
-import { errorCodeOf, expiryLabel } from "../console/members/members";
+import { errorCodeOf } from "../console/members/members";
 
 /** One row of `listMyInvitations`, which returns pending invitations and nothing else. */
 export interface PendingInvitation {

@@ -43,7 +43,7 @@ const BOLD = { fontWeight: "600" } as const;
 export function CopyRow({ label, value, icon = "link", testID }: { label: string; value: string; icon?: "link" | "pencil"; testID?: string }) {
   const copy = useCopy(value);
   return (
-    <SettingsRow icon={icon} title={value} value={label} control={<RowButton label={copy.label} accessibilityLabel={`Copy ${label}`} onPress={copy.copy} testID={testID} />} />
+    <SettingsRow icon={icon} title={label} value={value} control={<RowButton label={copy.label} accessibilityLabel={`Copy ${label}`} onPress={copy.copy} testID={testID} />} />
   );
 }
 

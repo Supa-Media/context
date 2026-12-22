@@ -132,16 +132,20 @@ export function FlowModal({ bar = {}, onRequestClose, testID, ...body }: { bar?:
   );
 }
 
-/** A group on such a page. One with no name sits a little closer to the title above it. */
-export function FlowGroup({ title, aside, children, testID }: { title?: string; aside?: string; children: ReactNode; testID?: string }) {
+/** What comes first on such a page, with no name over it: it sits a little closer to the title. */
+export function FlowLead({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={title === undefined ? styles.unnamed : null}>
-      <SettingsGroup title={title} aside={aside} testID={testID}>
-        {children}
-      </SettingsGroup>
-    </View>
+  return <View style={styles.unnamed}>{children}</View>;
+}
+
+/** A group on such a page. */
+export function FlowGroup({ title, aside, children, testID }: { title?: string; aside?: string; children: ReactNode; testID?: string }) {
+  const group = (
+    <SettingsGroup title={title} aside={aside} testID={testID}>
+      {children}
+    </SettingsGroup>
   );
+  return title === undefined ? <FlowLead>{group}</FlowLead> : group;
 }
 
 /** The page's last buttons, for a step that is drawn inside a frame it does not own. */
@@ -167,8 +171,10 @@ export function FlowButton({ kind = "quiet", ...button }: Omit<ButtonProps, "kin
 /** A box to type in, among rows. */
 export function FlowField({ free = false, trailing, containerStyle, ...field }: TextFieldProps & { /** The name typed is nobody's yet. */ free?: boolean }) {
   const styles = useThemedStyles(makeStyles);
+  const compact = useCompactSettings();
   return (
     <TextField
+      wordsSize={compact ? t.ui : ROW_VALUE}
       {...field}
       containerStyle={{ ...FIELD_ROOM, ...containerStyle }}
       trailing={
@@ -218,6 +224,9 @@ export function FlowNote({ children, tone = "quiet", testID }: { children: React
 
 /** A short page still fills the window, so its ground is pressable to the foot. */
 const GROWS = { flexGrow: 1 } as const;
+
+/** The size a row says its value in, on a computer. */
+const ROW_VALUE = 13;
 
 const FIELD_ROOM = { paddingTop: 8, paddingBottom: 10 } as const;
 

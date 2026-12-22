@@ -71,7 +71,7 @@ export function ActivityPage({
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <View style={styles.column}>
         <SettingsPage title="Activity" titleTestID="activity-title">
-          <ActivityRows entries={activity.entries} seenAt={activity.seenAt} now={now} me={activity.me} empty={emptyLine(shared)} onOpen={onOpen} />
+          <ActivityRows entries={activity.entries} now={now} me={activity.me} empty={emptyLine(shared)} onOpen={onOpen} />
           <SettingsGroup>
             {stray > 0 ? (
               /*

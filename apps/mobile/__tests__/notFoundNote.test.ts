@@ -221,8 +221,6 @@ describe("a read that answers FILE_NOT_FOUND", () => {
 
 describe("the page", () => {
   const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-  // Names are drawn inside bidi isolation marks (`isolateForDisplay`); the words are what is checked.
-  const words = (id: string) => byId(id)!.textContent!.replace(/[\u2066-\u2069]/g, "");
 
   function page(overrides: Partial<Parameters<typeof NotFoundNote>[0]> = {}) {
     const calls = { opened: [] as string[], searched: [] as string[], back: 0, ensured: [] as string[] };

@@ -13,19 +13,7 @@ import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
 import { useSharedWithMe } from "./useSharedWithMe";
 import { openKeyOf, type GrantTarget } from "./sharedGrant";
-import {
-  groupByDay,
-  itemTitle,
-  placeLabel,
-  reportPersonOf,
-  reportTargetOf,
-  sharedItemHref,
-  sharedItemKey,
-  sharerFace,
-  sharerLabel,
-  shortWhen,
-  type SharedItem,
-} from "./sharedInbox";
+import { groupByDay, itemTitle, placeLabel, reportPersonOf, reportTargetOf, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
 
 /**
  * @shared's page: the list of everything people shared with you by name
@@ -136,12 +124,7 @@ export function SharedList({
       <FlowBody title="Shared with me">
         {items?.length === 0 ? (
           <FlowGroup testID="shared-empty">
-            <SettingsRow
-              icon="people"
-              title="Nothing shared with you yet"
-              value={`Notes shared with ${me ?? "you"} show up here, from any workspace`}
-              wrap
-            />
+            <SettingsRow icon="people" title="Nothing shared with you yet" value={`Notes shared with ${me ?? "you"} show up here, from any workspace`} wrap />
           </FlowGroup>
         ) : null}
         {groups.map((group) => (
@@ -167,7 +150,7 @@ function SharedRow({ item, now, fresh, onOpen }: { item: SharedItem; now: number
       picture={<PersonFace name={sharerFace(item)} size={26} />}
       title={title}
       // Every share reads for now: editing somebody else's note is not built yet.
-      value={[who, place === null ? null : `in ${place}`, when, "can read"].filter(Boolean).join(" · ")}
+      value={[who, when, "can read", place === null ? null : `in ${place}`].filter(Boolean).join(" · ")}
       strong={fresh}
       testID={fresh ? `shared-new-${key}` : undefined}
       opens={{
@@ -176,15 +159,7 @@ function SharedRow({ item, now, fresh, onOpen }: { item: SharedItem; now: number
         testID: `shared-row-${key}`,
       }}
       // A share is reported by its token, a grant by its note id.
-      control={
-        <ReportLink
-          target={reportTargetOf(item)}
-          person={reportPersonOf(item)}
-          label="Report"
-          testID={`shared-report-${key}`}
-          tone="quiet"
-        />
-      }
+      control={<ReportLink target={reportTargetOf(item)} person={reportPersonOf(item)} label="Report" testID={`shared-report-${key}`} tone="quiet" />}
     />
   );
 }

@@ -357,7 +357,7 @@ function AppForm({
             optional
             value={account}
             onChangeText={setAccount}
-            placeholder="Only when the token reaches several accounts"
+            placeholder="If the token reaches several"
             autoCapitalize="none"
             autoCorrect={false}
             testID="connect-app-account"
