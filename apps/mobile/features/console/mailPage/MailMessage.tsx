@@ -144,7 +144,7 @@ export function MailMessage({
             {hovered && onReply !== undefined ? (
               <Button
                 kind="quiet"
-                size="sm"
+                size="md"
                 label="Reply in thread"
                 accessibilityLabel="Reply in a thread"
                 onPress={onReply}
@@ -259,7 +259,7 @@ const makeStyles = (colors: Colors) =>
       position: "absolute",
       top: 4,
       right: space.x4,
-      paddingVertical: 2,
+      paddingVertical: 0,
       paddingHorizontal: space.x2,
       borderRadius: radii.sm,
       borderWidth: 1,
