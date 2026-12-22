@@ -87,7 +87,7 @@ export const renderCard = internalAction({
      */
     children: v.optional(v.array(v.string())),
     /**
-     * The workspace as `@name`, drawn as the card's lockup.
+     * The workspace as `@name`, drawn at the foot of the card.
      *
      * Optional and `null`-able, and this module asks no questions about either:
      * whether a handle may appear on a given link's card is decided in
@@ -95,7 +95,7 @@ export const renderCard = internalAction({
      * would be a second place for a disclosure rule to live.
      */
     handle: v.optional(v.union(v.string(), v.null())),
-    /** The chip in the corner. Derived from the share row, never from a note. */
+    /** What the link opens, which picks the paper. Derived from the share row, never from a note. */
     kind: v.optional(
       v.union(v.literal("note"), v.literal("folder"), v.literal("form")),
     ),
@@ -133,15 +133,14 @@ export const renderCard = internalAction({
         height: CARD_HEIGHT,
         fonts: [
           {
-            // The face `cardArt.ts` names in `fontFamily`, for everything but a
-            // folder's name: a face that disagrees with the tree is a card drawn
+            // The faces `cardArt.ts` names in `fontFamily`, this and Libron for
+            // the title: one that disagrees with the tree is a card drawn
             // in satori's own fallback, silently.
             name: "Instrument Sans",
             data: cardFont() as unknown as ArrayBuffer,
             weight: 600,
             style: "normal",
           },
-          // A folder's name (`lib/folderCardArt.ts`).
           { name: "Libron", data: libronFont() as unknown as ArrayBuffer, weight: 400, style: "normal" },
         ],
         /**

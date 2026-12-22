@@ -1,40 +1,29 @@
 # App and console — share cards and the collab room
 
-## A share card wears the app's palette, and leads with the workspace
+## A share card is drawn on paper, one kind of paper per kind of link
 
-Decided with the owner, 2026-09-21, from a screenshot of a short link
-unfurling in iMessage and four words: "the app colors and designs have
-changed so we should probably follow suit".
+Decided by Dev, 2026-12-22 (SUPA-284), replacing the near-black Graphite card of
+2026-09-21, which Dev called "extremely ugly". The three are the boards the note
+cards Tex texts already use (`lib/noteCardArt.ts`), so every link looks like one
+product and the kinds can be told apart:
 
-**The card was two design generations behind and nothing could have said so.**
-It drew on `#050506` with a `#3B82F6` accent — the blue-black world and a
-Tailwind default blue — while `apps/mobile/features/design/tokens.ts` had long
-since replaced both with **Graphite and Paper**. That file's own header names
-the reason it did: "a palette assembled from a framework's defaults looks like
-every other application assembled from them". The card was still assembled
-from them, so every link this product minted unfurled in a palette the product
-itself no longer used anywhere. It had also kept Onest, which
-`features/design/fonts.ts` stopped loading.
+- **A note:** notebook paper. Tex when the title plainly fits one of his poses,
+  read from the title alone, else the #.
+- **A folder:** blueprint, with up to three names inside it as the file list
+  shows them, so `Shot list.md` reads "Shot list".
+- **A form:** graph paper, and Tex with a checklist.
 
-`apps/convex` cannot import from `apps/mobile`, so the values are restated in
-`lib/cardArt.ts` — and **the restatement is compared against the token file in
-`__tests__/cardArt.test.ts`**, which reads it as text and looks each colour up.
-That is the guard the first drift did not have. Brand blue is the only hue on the
-card, which is the token file's rationing rule applied here: brand blue means
-"here, active, yours" and is never a status, and a card reports no status.
+The title is in Libron, and a letter Libron's subset lacks falls back to the
+sans. `cardCoverage.ts` still refuses a title the sans cannot draw.
 
-**One face, and the mono is drawn in it.** The chip and the domain line wanted
-JetBrains Mono, which is a second binary and a second glyph-coverage surface
-for two short Latin strings. `cardCoverage.ts` reads the cmap of whatever font
-it is handed, so one bundled face is one question about tofu rather than two.
+A card already drawn keeps its picture until the title or a folder's contents
+change or the link is shared again, because nothing renders on an unfurl.
 
-### The workspace leads and the domain is a footnote
+### The workspace is named only when the address already names it
 
-`context.lc` sat in the position of most emphasis, which made every share look
-like an advertisement for us rather than like somebody's note being handed to
-somebody else. The lockup is now the handle.
+The foot says how to open the link and, for a short link, "From @seyi".
 
-**It is drawn only where the link's own address already carries it.** A short
+**The handle is drawn only where the link's own address already carries it.** A short
 link has told the crawler `@seyi` before it asked for anything; a token link is
 `/s/<64 hex>` and says nothing about whose context it is, so a handle there
 would be a new fact for everyone the link is ever forwarded to — and
@@ -44,54 +33,31 @@ this is decided in the direction that can be widened later. Claiming or
 releasing a slug re-renders the card, because that is the moment the answer
 changes.
 
-### The chip is tied to the listing, not to the row
+### An empty folder draws as a note
 
-`NOTE`, `FOLDER` or `FORM`, from the share row and never from the note. The
-folder case is narrowed by `drawnKind`: **a folder with nothing team-visible
-inside it draws as a note, chip included.** The folder mark this chip replaced
-already followed that rule — the mark and the listing appeared together or not
-at all — and a `FOLDER` chip over an otherwise empty card would say "this is a
-folder and there is nothing in it for you", permanently, to everyone the link
-reached. That nearly shipped; `drawnKind` and its test are what stop it.
+The kind comes from the share row and never from the note. `drawnKind` narrows
+one case: **a folder with nothing team-visible inside it draws as a note.** A
+blueprint card with no names would say "this is a folder and there is nothing in
+it for you", permanently, to everyone the link reached.
 
-`FORM` is the one chip whose subtitle differs, and it has to: a collect link
-takes answers from people with no account, so a card telling them to sign in
-would contradict the page it points at.
+A form's line differs, and it has to: a collect link takes answers from people
+with no account, so "sign in" would contradict the page it points at.
 
 ### What a "simplification" would cost
 
 Each has a test in `__tests__/cardArt.test.ts`, sabotaged to confirm it fails.
 
-- Restating the palette without comparing it to the token file is how the card
-  fell two generations behind in the first place.
-- Tying the chip to the row rather than to the listing discloses an empty
+- Drawing blueprint from the row rather than from the listing discloses an empty
   folder, in a picture that cannot be taken back.
 - Supplying the handle for every share publishes the workspace on links whose
   address never did.
-- Drawing the domain unconditionally puts `context.lc` on the card twice,
-  which is what it did when this was written.
 
 ### One image, not two
 
 An `og:image` is a single static PNG a crawler fetches once. There is no media
 query and no theme signal, so the card cannot follow the reader's appearance
-the way the app does — Paper exists in the product and cannot ship here, and on
-a white message bubble a `#FFFDF9` card has no edges at all. Graphite holds on
-both. The share *page* is HTML and is a different object; making it follow the
+the way the app does. The share *page* is HTML and is a different object; making it follow the
 reader is open and unforeclosed.
-
-### A shared folder's card is on blueprint
-
-Dev called the near-black card "extremely ugly" and asked for one of the graph
-view's backgrounds for folders (2026-12-22, SUPA-284). A folder with something
-team-visible inside now draws on the blueprint board the note cards already use
-(`lib/folderCardArt.ts`): its name in Libron, up to three names inside it, and
-how to open it, with the handle only where the link's address already has it.
-Names show as the file list shows them, so `Shot list.md` reads "Shot list". A
-folder with nothing to name still draws as a note, as above.
-
-A card already drawn keeps its picture until the folder is renamed, its contents
-change or it is shared again, because nothing renders on an unfurl.
 
 ### The static card's pipeline is a script now, because the old one was unrunnable
 
