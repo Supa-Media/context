@@ -40,6 +40,8 @@ import { messageKey, stateWords, threadStates, threadsOf } from "./threads";
 import { ThreadState } from "./ThreadState";
 import { audienceOfRead, readersLine, type NoteAudience } from "./readers";
 import { audienceContextOf } from "../privacy/audience";
+import { positionPairOf, usePositionNamesVersion } from "./positionNames";
+import { PositionAskActions, type AskChoice } from "./PositionAskActions";
 
 export { appWords } from "./MailMessage";
 
@@ -389,6 +391,19 @@ export function MailThread({
     if (note?.status !== "read" || note.audience === null) return undefined;
     return readersLine(note.audience, audienceContextOf(slug, null, false));
   };
+  // A conversation between two positions (SUPA-234): its head names both seats with both holders, and an open ask
+  // offers Reply in thread and Start separate topic (`PositionAskActions.tsx`).
+  const seatsVersion = usePositionNamesVersion();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const seats = useMemo(() => positionPairOf(path), [path, seatsVersion]);
+  const headTitle = seats === null ? conversation.title : `${seats[0].title} ↔ ${seats[1].title}`;
+  const holders = seats === null ? null : seats.map((side) => (side.known ? `${side.title} · ${side.holder ?? "vacant"}` : side.title)).join("  /  ");
+  const openAsks: AskChoice[] =
+    seats === null
+      ? []
+      : [...states]
+          .filter(([, thread]) => thread.kind === "ask" && thread.state === "waiting")
+          .map(([key, thread]) => ({ key, words: [thread.topic ?? thread.excerpt, sideName(thread.from, me), clockLabel(thread.at)].filter((part) => part !== "").join(" · ") }));
   const failed = read.status === "read" && [...read.notes.values()].every((note) => note.status === "failed");
   const sealed = home?.status === "sealed";
 
@@ -397,7 +412,7 @@ export function MailThread({
       <ThreadPanel
         root={rootMessage}
         replies={threaded.replies.get(openRoot!) ?? []}
-        title={conversation.title}
+        title={headTitle}
         me={me}
         faceOf={faceOf}
         canWrite={canWriteIn(rootMessage.path)}
@@ -434,9 +449,14 @@ export function MailThread({
           ))}
         </View>
         <View style={styles.grow}>
-          <Text variant="tree" style={styles.title} numberOfLines={1}>
-            {conversation.title}
+          <Text variant="tree" style={styles.title} numberOfLines={seats === null ? 1 : 2} testID="mail-title">
+            {headTitle}
           </Text>
+          {holders !== null ? (
+            <Text variant="treeMeta" style={styles.muted} numberOfLines={2} testID="mail-seats">
+              {holders}
+            </Text>
+          ) : null}
           <Text variant="treeMeta" style={styles.muted} numberOfLines={conversation.pinned === true ? 2 : 1} testID="mail-people">
             {combined !== undefined ? `Combined history · ${combined.chats} ${combined.chats === 1 ? "chat" : "chats"}` : conversation.pinned === true ? BOARD_AUDIENCE : listedNames(people.map((name) => sideName(name, me)))}
           </Text>
@@ -511,6 +531,9 @@ export function MailThread({
                   <View style={styles.owed}>
                     <ThreadState state={state.words} testID={state.words.tone === "warn" ? "mail-waiting" : "mail-thread-state"} />
                   </View>
+                ) : null}
+                {seats !== null && canWriteIn(event.path) && openAsks.some((ask) => ask.key === key) ? (
+                  <PositionAskActions choices={openAsks} onReply={() => setOpenRoot(key)} onPick={(picked) => setOpenRoot(picked)} onSeparate={() => setOpenRoot(null)} />
                 ) : null}
               </MailMessage>
               <ReadReceipt receipt={receipts.get(key)} faceOf={faceOf} />

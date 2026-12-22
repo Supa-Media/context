@@ -16,6 +16,14 @@ import { holderOf } from "../orgPage/orgTree";
 const POSITION = /^(?:role:)?pos-([1-9]\d*)$/i;
 
 let directory: ReadonlyMap<string, string> = new Map();
+/** Each seat's title and holder apart, by id: a position conversation's head names both (SUPA-234 mock). */
+let sides: ReadonlyMap<string, PositionSide> = new Map();
+
+/** A seat's title and who holds it now; `holder` is null when the seat is vacant. */
+export interface PositionSide {
+  readonly title: string;
+  readonly holder: string | null;
+}
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -33,6 +41,37 @@ export function positionLabel(position: Position, people: ReadonlyMap<string, st
   if (title === null) return holder ?? fallbackLabel(position.id);
   // "Finance lead", not "Finance lead (Finance)": a holder whose name the title already says adds nothing.
   return holder === null || title.toLowerCase().includes(holder.toLowerCase()) ? title : `${title} (${holder})`;
+}
+
+/** A seat's title and holder apart: "Product lead" and "Steve Jobs"; the title falls back to the holder, then "Position 20". */
+export function positionSide(position: Position, people: ReadonlyMap<string, string>, holderName: (actor: string) => string): PositionSide {
+  const actor = holderOf(position, people);
+  const holder = actor === null ? null : position.kind === "human" ? actor : holderName(actor);
+  return { title: position.title?.trim() || holder || fallbackLabel(position.id), holder };
+}
+
+/** Each seat's title and holder, by id, from the chart's positions. */
+export function positionSidesOf(positions: readonly Position[], people: ReadonlyMap<string, string>, holderName: (actor: string) => string): Map<string, PositionSide> {
+  const out = new Map<string, PositionSide>();
+  for (const position of positions) {
+    const id = positionIdOf(position.id);
+    if (id !== null) out.set(id, positionSide(position, people, holderName));
+  }
+  return out;
+}
+
+/**
+ * The two seats of a position conversation's note (`inbox/mail/direct/pos-1--pos-20.md`), each as its title and holder,
+ * or null for any other note. A seat the chart has not named yet is "Position 20" with no holder known.
+ */
+export function positionPairOf(path: string): readonly [PositionSide & { known: boolean }, PositionSide & { known: boolean }] | null {
+  const match = /(?:^|\/)mail\/direct\/(pos-[1-9]\d*)--(pos-[1-9]\d*)\.md$/i.exec(path);
+  if (match === null) return null;
+  const side = (id: string) => {
+    const known = sides.get(id.toLowerCase());
+    return known === undefined ? { title: fallbackLabel(id), holder: null, known: false } : { ...known, known: true };
+  };
+  return [side(match[1]!), side(match[2]!)];
 }
 
 /** Each seat's words, by id, from the chart's positions. */
@@ -65,9 +104,11 @@ export function knownPositionWords(name: string): string | null {
 }
 
 /** Replaces the directory (the open workspace's chart); an empty map clears it on a workspace change. */
-export function setPositionNames(next: ReadonlyMap<string, string>): void {
-  if (next.size === directory.size && [...next].every(([id, words]) => directory.get(id) === words)) return;
+export function setPositionNames(next: ReadonlyMap<string, string>, nextSides: ReadonlyMap<string, PositionSide> = new Map()): void {
+  const sameSides = nextSides.size === sides.size && [...nextSides].every(([id, side]) => sides.get(id)?.title === side.title && sides.get(id)?.holder === side.holder);
+  if (sameSides && next.size === directory.size && [...next].every(([id, words]) => directory.get(id) === words)) return;
   directory = next;
+  sides = nextSides;
   version += 1;
   for (const listener of listeners) listener();
 }
