@@ -90,7 +90,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { alignItems: "center", alignSelf: "stretch", paddingVertical: space.x6, paddingHorizontal: space.x4, gap: space.x2 },
     headline: { color: colors.muted, textAlign: "center" },
-    detail: { alignSelf: "stretch", alignItems: "center", maxWidth: 420 },
+    // `width` and not `alignSelf: "stretch"`: a stretched box that stops at its
+    // `maxWidth` stays at the left edge, so on a wide page the line sat off to
+    // the left of the mark it belongs under.
+    detail: { width: "100%", maxWidth: 420, alignItems: "center" },
     muted: { color: colors.muted, textAlign: "center" },
     action: { marginTop: space.x3 },
     below: { alignSelf: "stretch", marginTop: space.x4 },

@@ -141,7 +141,7 @@ function WorkspaceChart({
       <EmptyState
         headline="Chart unavailable"
         detail={
-          <Text variant="paneSub" accessibilityRole="alert">
+          <Text variant="paneSub" accessibilityRole="alert" style={{ textAlign: "center" }}>
             {result.error}
           </Text>
         }
