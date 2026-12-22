@@ -109,7 +109,7 @@
       "& .nr-untitled .nr-details{position:relative;top:-12px;padding:0 0 20px}&.nr-phone .nr-untitled .nr-details{top:0;padding:0 0 32px}",
       "& .nr-details span{display:flex;max-width:100%;white-space:nowrap}& .nr-details span+span::before{content:'\\B7';width:20px;text-align:center}& .nr-details b{font-weight:400;color:var(--text)}",
       // A table (`livePreview/styles/plainTable.ts`).
-      "& .nr-grid{padding:8px 0 0;overflow-x:auto}& .nr-grid table{width:100%;border-collapse:collapse;line-height:1.5;font-variant-numeric:tabular-nums}",
+      "& .nr-grid{padding:12px 0 0;overflow-x:auto}& .nr-grid table{width:100%;border-collapse:collapse;line-height:1.5;font-variant-numeric:tabular-nums}",
       "& .nr-grid th{padding:0 16px 8px 0;font:600 12px/18px " + FACE.body + ";color:var(--muted);text-align:left;vertical-align:bottom;white-space:nowrap;border-bottom:1px solid var(--lineStrong)}",
       "& .nr-grid td{padding:8px 16px 8px 0;text-align:left;vertical-align:top;overflow-wrap:break-word;border-bottom:1px solid var(--line)}",
       "& .nr-grid .nr-right{text-align:right}& .nr-grid .nr-center{text-align:center}& .nr-grid th:last-child,& .nr-grid td:last-child{padding-right:0}",
@@ -122,7 +122,7 @@
       "&.nr-phone .nr-title{margin:12px " + L.noteMargin + "px -4px;font-size:28px;line-height:34px}",
       "&.nr-phone .nr-details>div{min-height:22px;line-height:22px}",
       // A row of a table is a short list there: its first cell, then every other beside its column's name.
-      "&.nr-phone .nr-grid table,&.nr-phone .nr-grid tbody{display:block}&.nr-phone .nr-grid thead,&.nr-phone .nr-grid td.nr-gutter{display:none}&.nr-phone .nr-live{padding-top:0}",
+      "&.nr-phone .nr-grid table,&.nr-phone .nr-grid tbody{display:block}&.nr-phone .nr-grid thead,&.nr-phone .nr-grid td.nr-gutter{display:none}&.nr-phone .nr-grid{padding-top:0}",
       "&.nr-phone .nr-grid tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}&.nr-phone .nr-grid td{display:flex;padding:1px 0;border:0;text-align:left}",
       "&.nr-phone .nr-grid td:not([data-label]){font-weight:600;padding-right:44px}",
       "&.nr-phone .nr-grid td[data-label]::before{content:attr(data-label);flex:none;width:88px;padding-right:8px;font:400 13px/26px " + FACE.body + ";color:var(--muted)}",

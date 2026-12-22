@@ -119,7 +119,12 @@ describe("its numbers are the app's", () => {
     expect(css).toContain(".nr-grid td{padding:8px 16px 8px 0;");
     expect(editor).toMatch(/th\[data-lp-row\] \{\s*padding: 0 16px 8px 0;/);
     expect(css).toContain(".nr-grid th{padding:0 16px 8px 0;");
-    expect(editor).toContain("--grid-gutter: 20px; padding: 8px 0 0;");
+    // As much air before writing is switched on as the column handles take after, so the table never moves.
+    expect(editor).toContain("--grid-gutter: 20px; padding: 12px 0 0;");
+    expect(editor).toContain(".cm-lp-grid-strip th { height: 12px;");
+    expect(editor).toMatch(/@media \(max-width: 480px\) \{\s*\.cm-lp-grid-plain \{ padding-top: 0; \}/);
+    expect(css).toContain(".nr-grid{padding:12px 0 0;");
+    expect(css).toContain(".nr-phone .nr-grid{padding-top:0}");
     expect(css).toContain(".nr-gutter{width:20px;");
     expect(editor).toContain('.cm-lp-grid-plain tbody tr { display: block; position: relative; padding: 10px 0;');
     expect(css).toContain(".nr-phone .nr-grid tr{display:block;padding:10px 0;");
