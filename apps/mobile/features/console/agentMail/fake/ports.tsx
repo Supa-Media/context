@@ -6,7 +6,7 @@ import { editorReducer, emptyEditor } from "../../files/editor";
 import type { FreshControl } from "../../files/folderPage/areas/WorkspaceRow";
 import type { BotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 import type { RunNow } from "../../files/folderPage/areas/runSetup";
-import type { MailParty, SavedPort } from "../data/types";
+import type { MailApi, MailParty, Outgoing, OutboxPort, SavedPort } from "../data/types";
 import { PageEditor } from "../parts/PageEditor";
 import type { BotView, MailPorts, PageBody } from "../ports";
 import type { FakeMail } from "./api";
@@ -70,12 +70,46 @@ export function fakeSaved(first: ReturnType<SavedPort["read"]> = null): SavedPor
   return { read: () => kept, keep: (mail) => void (kept = mail) };
 }
 
+/** Mail written offline, kept in memory; `online` sends it. */
+export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = []): OutboxPort & { online(): Promise<void> } {
+  let rows = first;
+  const ears = new Set<() => void>();
+  const put = (next: Outgoing[]) => {
+    rows = next;
+    ears.forEach((hear) => hear());
+  };
+  const change = (id: string, more: Partial<Outgoing>) => put(rows.map((each) => (each.id === id ? { ...each, ...more } : each)));
+  let count = 0;
+  return {
+    get: () => rows,
+    subscribe: (hear) => {
+      ears.add(hear);
+      return () => ears.delete(hear);
+    },
+    add: async (mail) => {
+      const id = `w${(count += 1)}`;
+      put([...rows, { ...mail, id, at: new Date(now()).toISOString(), problem: null }]);
+      return id;
+    },
+    retry: (id) => change(id, { problem: null }),
+    drop: (id) => put(rows.filter((each) => each.id !== id)),
+    settle: (id) => put(rows.filter((each) => each.id !== id)),
+    online: async () => {
+      for (const each of rows.filter((row) => row.problem === null)) {
+        const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text }) : api.reply({ thread: each.thread, text: each.text }));
+        change(each.id, sent.ok ? { landed: { thread: sent.thread, chat: sent.chat } } : { problem: sent.problem });
+      }
+    },
+  };
+}
+
 export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<MailPorts, "Tex">> & { Tex?: ComponentType<{ active: boolean }> | null } = {}): MailPorts {
   return {
     me: ME,
     api: mail.api,
     live: mail.live,
     saved: null,
+    outbox: fakeOutbox(mail.api, mail.now),
     chatWith: (id) => chatOf(ME, id),
     sides: (chat, people) => {
       const others = sidesOf(chat).filter((id) => id !== ME);

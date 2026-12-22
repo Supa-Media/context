@@ -10,7 +10,7 @@ import { radii, space, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
-import { nameOf, namesOf } from "../data/words";
+import { nameOf, namesOf, NOT_GONE } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Waiting, Working } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -174,7 +174,7 @@ export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; peo
   const colors = useColors();
   const look = useMailLook();
   const name = namesOf(row.with);
-  const waits = row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
+  const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
   const title = row.with[0]?.seat ?? "";
   return (
     <PressRow

@@ -7,15 +7,18 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { Platform, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { EmptyState } from "../../design/components/EmptyState";
 import { PressRow } from "../../design/components/PressRow";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
+import { waitingId } from "./data/outgoing";
 import { useMailStore } from "./data/useMailStore";
+import { useOutgoing } from "./data/useOutgoing";
 import { namesOf } from "./data/words";
+import { makeStyles } from "./parts/appStyles";
 import { Bar, Key, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ChatFace, TexFace } from "./parts/Faces";
@@ -48,8 +51,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const colors = useColors();
   const look = useMailLook();
   const { compact } = look;
-  const { store, state } = useMailStore(ports.api, ports.live, ports.saved, ports.me);
-  const { people } = state;
+  const { store, state: held } = useMailStore(ports.api, ports.live, ports.saved, ports.me);
   const now = (ports.now ?? Date.now)();
   const [width, setWidth] = useState(ACROSS_FROM + SPLIT_FROM);
   const stacked = compact || width < ACROSS_FROM;
@@ -57,13 +59,20 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const [view, setView] = useState<MailView>("inbox");
   const [place, setPlace] = useState<Place>(compact ? null : { kind: "asks" });
-  const [open, setOpen] = useState<OpenThread | null>(null);
   const [mode, setMode] = useState<"find" | "new" | null>(null);
   const [page, setPage] = useState<PageLink | null>(null);
   const [info, setInfo] = useState(false);
   const [file, setFile] = useState<OpenFile | null>(null);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const [closedShown, setClosedShown] = useState<Readonly<Record<string, boolean>>>({});
+  const [open, setOpen] = useState<OpenThread | null>(null);
+  const { state, start, reply, onUnsent } = useOutgoing(ports, store, held, open?.thread ?? null, (landed) => {
+    if (landed === null) return hide();
+    // A thread begun offline has its own id now, and its chat may have its first.
+    if (place?.kind === "chat" && place.chat === open!.chat && place.chat !== landed.chat) setPlace({ ...place, chat: landed.chat });
+    see({ ...open!, ...landed });
+  });
+  const { people } = state;
   /** The chat whose only thread opens by itself, once its threads are known. */
   const lone = useRef<string | null>(null);
   const pressed = useRef({ thread: "", at: 0 });
@@ -76,7 +85,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     (next: OpenThread | null) => {
       setOpen(next);
       setPage(null);
-      store.watch(next?.thread ?? null);
+      store.watch(next === null || waitingId(next.thread) !== null ? null : next.thread);
     },
     [store],
   );
@@ -315,7 +324,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
             label={`Message ${namesOf(place.parties)}`}
             note={note}
             onSend={async (draft) => {
-              const sent = await store.start(place.chat, draft.subject, draft.words);
+              const sent = await start(place.chat, draft.subject, draft.words);
               if (!sent.ok) return sent.problem;
               setDraft(startKey, NO_DRAFT);
               // The first message to someone makes their chat, under its own key.
@@ -362,8 +371,10 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         onPage={setPage}
         onFull={(each) => ports.openFull(each)}
         onClose={() => store.close(open.thread)}
-        onSend={async (draft) => {
-          const sent = await store.reply(open.thread, draft.words);
+        offline={ports.offline}
+        onUnsent={onUnsent}
+        onSend={waitingId(open.thread) !== null ? null : async (draft) => {
+          const sent = await reply(open.chat, open.thread, draft.words);
           if (!sent.ok) return sent.problem;
           setDraft(threadKey, NO_DRAFT);
           setPage(null);
@@ -466,34 +477,3 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
 const IGNORE = () => {};
 const CENTRE = { alignSelf: "center", marginRight: space.x2 } as const;
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    foot: { paddingHorizontal: space.x3, paddingVertical: space.x2 },
-    page: { flex: 1, minHeight: 0, minWidth: 0, backgroundColor: colors.surface },
-    across: { flexDirection: "row" },
-    list: { width: 300, flexShrink: 0, borderRightWidth: 1, borderRightColor: colors.line },
-    sheet: { backgroundColor: colors.noteSheet, minWidth: 0 },
-    side: { width: 300, flexShrink: 0, borderLeftWidth: 1, borderLeftColor: colors.line },
-    grow: { flex: 1 },
-    middle: { flex: 1, minHeight: 0, minWidth: 0 },
-    middleBar: { paddingRight: space.x3 },
-    split: { flex: 1, minHeight: 0, flexDirection: "row" },
-    topics: { width: 340, flexShrink: 1, minHeight: 0 },
-    topicsNarrow: { paddingTop: space.x2, paddingHorizontal: space.x2, paddingBottom: space.x4 },
-    thread: { flex: 1, minWidth: 0, minHeight: 0, borderLeftWidth: 1, borderLeftColor: colors.line, backgroundColor: colors.surface },
-    column: { width: "100%", maxWidth: 688, alignSelf: "center", paddingHorizontal: space.x6, paddingTop: space.x5, paddingBottom: space.x6 },
-    columnTouch: { paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x5 },
-    who: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingLeft: 6, paddingRight: 10, borderRadius: radii.card, flexShrink: 1, minWidth: 0 },
-    whoTouch: { height: 44, flexGrow: 1 },
-    whoLine: { flexDirection: "row", alignItems: "baseline", gap: 6, minWidth: 0, flexShrink: 1 },
-    whoStack: { minWidth: 0, flexShrink: 1 },
-    hover: { backgroundColor: colors.surface3 },
-    name: { color: colors.text, fontWeight: "600" },
-    asks: { paddingLeft: space.x1 },
-    muted: { color: colors.muted },
-    tex: { flex: 1, minHeight: 0, width: "100%", maxWidth: 688, alignSelf: "center" },
-    empty: { flex: 1 },
-    centre: { flex: 1, justifyContent: "center" },
-    hidden: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
-  });

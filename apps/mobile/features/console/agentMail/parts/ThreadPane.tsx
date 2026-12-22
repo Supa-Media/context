@@ -42,6 +42,8 @@ export function ThreadPane({
   onFull,
   onClose,
   onSend,
+  offline,
+  onUnsent,
 }: {
   held: HeldThread | undefined;
   parties: MailParty[];
@@ -67,7 +69,10 @@ export function ThreadPane({
   onPage: (page: PageLink | null) => void;
   onFull: (page: PageLink) => void;
   onClose: () => Promise<string | null>;
-  onSend: (draft: Draft) => Promise<string | null>;
+  /** Null for a thread begun offline: it takes a reply once it has gone. */
+  onSend: ((draft: Draft) => Promise<string | null>) | null;
+  offline: boolean;
+  onUnsent: (id: string, what: "retry" | "drop") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
@@ -105,7 +110,7 @@ export function ThreadPane({
           {alone ? null : <Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" />}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
-        <ThreadLog held={held} me={me} people={people} two={parties.length > 1} now={now} wide={alone} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+        <ThreadLog held={held} me={me} people={people} two={parties.length > 1} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
       </View>
       {page === null ? null : (
         <View style={styles.over}>
@@ -113,9 +118,11 @@ export function ThreadPane({
         </View>
       )}
       </View>
-      <WriteBox start={!alone}>
-        <Composer subject={false} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
-      </WriteBox>
+      {onSend === null ? null : (
+        <WriteBox start={!alone}>
+          <Composer subject={false} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
+        </WriteBox>
+      )}
     </View>
   );
 }

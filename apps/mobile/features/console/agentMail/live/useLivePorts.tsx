@@ -18,11 +18,12 @@ import type { Presence } from "../../presence/usePresence";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
 import { LivePage } from "./LivePage";
-import { liveApi, newChatWith } from "./liveApi";
+import { liveApi } from "./liveApi";
+import { liveOutbox } from "./liveOutbox";
 import { liveMail } from "./liveSocket";
 import { savedFor } from "./savedPort";
 import { useLiveBot } from "./useLiveBot";
-import { Wire } from "./wire";
+import { newChatWith, Wire } from "./wire";
 
 const NO_CONTEXTS: never[] = [];
 
@@ -58,6 +59,8 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
   const tier = visibilityTierForRole(data?.contexts.find((each) => each.id === workspaceId)?.role);
   const saved = useMemo(() => (tier === "unknown" || me === "" ? null : savedFor(workspaceId, tier, me, mail.wire)), [workspaceId, tier, me, mail.wire]);
 
+  const outbox = useMemo(() => (me === "" ? null : liveOutbox(workspaceId, me)), [workspaceId, me]);
+
   // The body is one component for the page's life; the room it draws through changes with the note.
   const room = useRef(presence);
   room.current = presence;
@@ -81,6 +84,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     api: mail.api,
     live: mail.live,
     saved,
+    outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
     sides: (chat, people) => mail.wire.sides(chat, people),
     Page,

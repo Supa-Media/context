@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailFrame } from "../../features/console/agentMail/data/types";
 import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/live/botFiles";
-import { liveApi, newChatWith } from "../../features/console/agentMail/live/liveApi";
+import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import type { ListNote } from "../../features/console/files/listBlock/model";
 import { headingOf, workspaceOf } from "../../features/console/agentMail/live/pageLink";
 import { frameOf, liveMail } from "../../features/console/agentMail/live/liveSocket";
 import { savedFor } from "../../features/console/agentMail/live/savedPort";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
-import { timeOf, Wire } from "../../features/console/agentMail/live/wire";
+import { newChatWith, timeOf, Wire } from "../../features/console/agentMail/live/wire";
 
 const AT = Date.UTC(2026, 5, 16, 15, 52);
 const ada = { id: "ada", name: "Ada", seat: "", kind: "person" };

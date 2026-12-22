@@ -19,8 +19,21 @@ export function timeOf(value: unknown): string | null {
   return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : null;
 }
 
+/** The key of a chat that does not exist yet, until its first message makes one, and who it would be with. */
+const NEW = "new:";
+export const newChatWith = (id: string) => `${NEW}${id}`;
+export const newWith = (chat: string): string | null => (chat.startsWith(NEW) ? chat.slice(NEW.length) : null);
+
 /** An answer that is not one: the caller treats it as a read that failed. */
-export class NotMail extends Error {}
+export class NotMail extends Error {
+  constructor(
+    words: string,
+    /** The status it came with, or undefined where nothing answered. */
+    readonly status?: number,
+  ) {
+    super(words);
+  }
+}
 
 const STATES: readonly ThreadState[] = ["open", "waiting", "answered", "closed"];
 const KINDS: readonly MessageKind[] = ["ask", "reply", "note", "close", "topic"];
@@ -71,7 +84,8 @@ export class Wire {
   sides(chat: string, people: PeopleMap): MailParty[] {
     const known = this.withs.get(chat);
     if (known !== undefined) return known;
-    const ids = [...new Set(chat.split("--").map((each) => this.id(each)!))].filter((id) => id !== this.me);
+    // A chat not begun yet is named by who it would be with.
+    const ids = [...new Set((newWith(chat) ?? chat).split("--").map((each) => this.id(each)!))].filter((id) => id !== this.me);
     return ids.map((id) => people[id] ?? { id, name: id, seat: "", kind: "bot" });
   }
   /** The chat that is between the reader and only this one, where a read has shown it. */

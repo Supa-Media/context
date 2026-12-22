@@ -7,7 +7,7 @@ import type { ComponentType } from "react";
 import type { BotRunRowsProps } from "../files/folderPage/areas/BotRunRows";
 import type { RunNow } from "../files/folderPage/areas/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
-import type { MailApi, MailLive, MailParty, PeopleMap, SavedPort } from "./data/types";
+import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
 import type { TexTile } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
 
@@ -50,6 +50,8 @@ export interface MailPorts {
   api: MailApi;
   live: MailLive | null;
   saved: SavedPort | null;
+  /** What is written offline, or null where it cannot be kept. */
+  outbox: OutboxPort | null;
   /** The key of the chat between the reader and someone. */
   chatWith: (id: string) => string;
   /** Who a chat is with: everyone in it but the reader. */

@@ -124,6 +124,20 @@ Writing it to `localStorage` would leave a copy on the device, which a browser
 does not keep. Tests: `agentMail/live.test.ts` ("the saved copy") and
 `offlineForget.test.ts` ("Agent Mail's first drawing").
 
+**Mail written offline is kept on the device and sent once** (SUPA-290,
+2026-12-22). It is the person's own typing, so it is filed as a draft is
+(`offline/mailOutbox.ts`, kind `mail` in `keys.ts`): never swept by age, counted
+before a sign-out, cleared by one. `useSendWaitingMail` sends it at launch and
+on reconnection, in order within a thread, whether or not Agent Mail is open,
+and one tab at a time. The gateway has no key that tells one message sent twice
+from two alike, so what the thread already held is written down before each
+send; when an answer is lost, the next pass looks for the message there before
+sending again. Retrying without looking would post it twice. What the server
+refuses stays, with its reason, for the person to send again or remove. Only
+mail sent while the device is known to be offline waits: a send that fails
+online still says "That didn't send. Your words are still here." Test:
+`agentMail/outbox.test.ts`.
+
 Search was already server-first online (`useDeviceSearch`). The phone app's
 Home still counts from its copy, which is the app's offline copy by design.
 

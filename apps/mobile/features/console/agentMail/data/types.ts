@@ -35,6 +35,8 @@ export interface ChatRow {
   /** Who a late chat waits on, by id. */
   waiting_on?: string | null;
   unread: boolean;
+  /** Something the reader wrote in it was refused. */
+  refused?: boolean;
 }
 export interface ChatsPage extends Paged {
   chats: ChatRow[];
@@ -59,6 +61,8 @@ export interface ThreadRow {
   unread: boolean;
   closed_by: string | null;
   reason: string | null;
+  /** Something the reader wrote in it was refused. */
+  refused?: boolean;
 }
 export interface ThreadsPage extends Paged {
   threads: ThreadRow[];
@@ -80,6 +84,8 @@ export interface MessageRow {
   to_seat?: string | null;
   /** The page a comment was left on. */
   comment_on?: string | null;
+  /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
+  unsent?: { id: string; problem: string | null };
 }
 export interface OneThread extends ThreadRow {
   chat: string;
@@ -136,7 +142,7 @@ export interface SearchPage extends Paged {
 }
 
 /** What a send answers: the thread it landed in, or why it did not go. */
-export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string };
+export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
 /** The five reads and the actions. A read that fails rejects. */
 export interface MailApi {
@@ -173,4 +179,28 @@ export interface SavedMail {
 export interface SavedPort {
   read(): SavedMail | null;
   keep(mail: SavedMail): void;
+}
+
+/** One message written while offline, until it has gone and the page has read it back. */
+export interface Outgoing {
+  id: string;
+  at: string;
+  chat: string;
+  /** The thread it answers, or null when it starts one. */
+  thread: string | null;
+  topic: string;
+  text: string;
+  problem: string | null;
+  /** Where it went. */
+  landed?: { thread: string; chat: string };
+}
+/** The messages waiting to go. Keeping one rejects when the device will not hold it. */
+export interface OutboxPort {
+  get(): readonly Outgoing[];
+  subscribe(listener: () => void): () => void;
+  add(mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">): Promise<string>;
+  retry(id: string): void;
+  drop(id: string): void;
+  /** The page has read back one that went. */
+  settle(id: string): void;
 }
