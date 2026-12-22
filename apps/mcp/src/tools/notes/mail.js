@@ -41,7 +41,7 @@ import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
-import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
+import { AGENT_MAIL_NOTE, fileLine, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
@@ -57,13 +57,10 @@ import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.j
 import { seatedBotVerdict } from "./mailSeatHint.js";
 import { joinedText } from "./mailJoinedText.js";
 export { CHECK_DEADLINE, CHECK_RHYTHM, DEVICE_MAIL_RHYTHM, JOB_MAIL_RHYTHM } from "./mailJoinedText.js";
-const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, newFor, pairCount, parseMail } = mail;
+const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
 export const MAX_ASK_WAIT_S = 120;
-
-/** How many entries one read returns at most, newest kept. */
-const READ_LIMIT = 100;
 
 /** The app a message is signed with: the connection's client name, and the `@handle` of the person whose it is. */
 export function appFor(actor) {
@@ -596,45 +593,4 @@ async function recordFiled(store, { path, from, outcome, unnamed = false, unboun
     }
   }
   await store.objectMail?.filed?.(path, { sender: from, client: typeof client === "string" ? client.slice(0, 120) : null, outcome, unnamed, unbound });
-}
-
-/** `read_note`'s `mail` argument: the note's mail instead of its text. */
-export async function toolReadMail(store, scope, rules, overrides, args) {
-  if (args.mail === "true") args = { ...args, mail: true };
-  if (args.mail !== true && args.mail !== "all" && args.mail !== "new") {
-    return toolError('mail must be true (new mail, or all of it without a mailbox), "new" or "all": pass one of those');
-  }
-  const read = await toolReadNote(store, scope, rules, overrides, args.path);
-  if (read?.isError) return read;
-  const parsed = parseRead(read);
-  if (!parsed || !parsed.fields.etag) return toolError("this note has no mail: read it without mail, or join its mail first with mail { join }");
-  const path = parsed.fields.path;
-  const found = await mailboxFor(store, args, path);
-  if (found.error) return toolError(found.error);
-  const { events } = parseMail(parsed.body);
-  const mailbox = found.mailbox;
-  const all = args.mail === "all" || !mailbox;
-  if (args.mail === "new" && !mailbox) return toolError('mail: "new" needs your mailbox; pass mailbox, or mail: "all"');
-  const chosen = all ? events : newFor(events, mailbox.name, mailbox.readThrough);
-  const shown = chosen.slice(-READ_LIMIT);
-  const lines = [`etag: ${parsed.fields.etag}`, `path: ${path}`];
-  const names = members(events);
-  lines.push(`mail: ${events.filter((event) => event.kind === "mail").length} messages; joined: ${names.length ? names.join(", ") : "nobody yet"}`);
-  if (mailbox) lines.push(`you: ${mailbox.name}`);
-  const heading = all
-    ? shown.length
-      ? `All mail${chosen.length > shown.length ? ` (the newest ${shown.length} of ${chosen.length})` : ""}:`
-      : "No mail on this note yet."
-    : shown.length
-      ? `New for you (${chosen.length}), by thread:`
-      : `Nothing new for you. Pass mail: "all" to read everything.`;
-  // New mail comes grouped by thread, each headed by how it stands (draft 3 §3); all of it stays in the note's order.
-  const body = all ? shown.map(describeThreaded).join("\n") : byThread(shown, events);
-  // Read through the newest entry this answer covered, so the footer goes
-  // quiet until somebody writes again.
-  if (mailbox && events.length) {
-    const newest = events.reduce((max, event) => (Date.parse(event.at) > Date.parse(max) ? event.at : max), events[0].at);
-    await store.mail.read(mailbox.mailboxId, newest).catch(() => {});
-  }
-  return toolText(`${lines.join("\n")}\n\n${heading}${body ? `\n${body}` : ""}`);
 }

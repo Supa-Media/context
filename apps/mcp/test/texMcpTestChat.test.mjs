@@ -18,6 +18,8 @@
  *     → "the same grant without the mark still writes" fails
  *   `testChatMayAct` ignoring the op (any op of a listed action)
  *     → "only a literal true marks a test chat, and only the listed actions pass it" fails
+ *   `TEST_CHAT_ACTIONS` without `tex_setup` (2026-12-22)
+ *     → "a test chat's turn reads Tex's setup as a real turn does, alone or in a batch" fails
  */
 
 import assert from "node:assert/strict";
@@ -34,6 +36,8 @@ import { texStoreNamespace } from "./texStoreFixture.mjs";
 const S3_ENDPOINT = "https://s3.example-test-chat-door.test";
 const TEXTS_TOKEN = `cat_tchat_texts_${"1".repeat(23)}`;
 const TODO = "# To do\n\n- Pay rent\n";
+const SETUP_PATH = "ai/production/texting-assistant.md";
+const SETUP = "---\nmodel: haiku\n---\nThe setup's words.\n";
 const MARK = { testChat: true, turn: "lab_turn_0001" };
 const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
 
@@ -96,8 +100,12 @@ before(async () => {
   mine = s3.bucketFor("tchat-mine");
   mine.set("privacy.md", { body: manifest(), etag: "p0" });
   mine.set("todo.md", { body: TODO, etag: "t0" });
+  controlPlane.addWorkspace("ws_tchat_pin", "context-lc", storage("tchat-pin"), { kind: "shared" });
+  const pin = s3.bucketFor("tchat-pin");
+  pin.set("privacy.md", { body: manifest(), etag: "p1" });
+  pin.set(SETUP_PATH, { body: SETUP, etag: "s0" });
   const scopes = ["context:read", "context:write", "context:private"];
-  await controlPlane.addGrant({ workspaceId: "ws_tchat_mine", role: "owner", userId: "user_tchat", accessToken: TEXTS_TOKEN, scopes, clientId: "context_texts" });
+  await controlPlane.addGrant({ workspaceId: "ws_tchat_mine", role: "owner", userId: "user_tchat", accessToken: TEXTS_TOKEN, scopes, clientId: "context_texts", alsoMemberOf: [{ workspaceId: "ws_tchat_pin", role: "member" }] });
 });
 after(() => {
   for (const undo of restore.reverse()) undo();
@@ -140,6 +148,17 @@ test("Tex's record-keeping actions are refused on a test chat's turn, alone or i
   assert.match(words(batched.answers[0].result), /keeps Tex's own records in the test chat/);
 });
 
+test("a test chat's turn reads Tex's setup as a real turn does, alone or in a batch", async () => {
+  // Refused until 2026-12-22, so every Lab test ran on the built-in words with none of Tex's skills.
+  const args = { op: "read", path: SETUP_PATH };
+  assert.equal((await action("tex_setup", args)).structuredContent?.text, SETUP, "a real turn's read");
+  assert.equal((await action("tex_setup", args, MARK)).structuredContent?.text, SETUP);
+  const batched = await batch([{ kind: "action", name: "tex_setup", arguments: args }], MARK);
+  assert.equal(batched.answers[0].result?.structuredContent?.text, SETUP, JSON.stringify(batched));
+  // The mark opens no other note: only one under `ai/`, as for a real turn.
+  assert.equal((await action("tex_setup", { op: "read", path: "todo.md" }, MARK)).isError, true);
+});
+
 test("the same grant without the mark still writes: the mark narrows, it never widens", async () => {
   const result = await call("write_note", { path: "notes/kept.md", content: "# Kept\n" }, { legacy: true, testChat: "yes" });
   assert.notEqual(result.isError, true, words(result));
@@ -159,8 +178,9 @@ test("only a literal true marks a test chat, and only the listed actions pass it
   }
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_notes", arguments: { do: "file_bytes", path: "a.pdf" } }, MARK)?.isError, true, "a file's bytes are not a read a test turn needs");
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_desk", arguments: { op: "read" } }, MARK), null);
+  assert.equal(texMcpTestChatActionRefusal({ name: "tex_setup", arguments: { op: "read", path: "ai/production/texting-assistant.md" } }, MARK), null);
   // The same actions' other ops write, and are refused.
-  for (const [name, args] of [["tex_turn", { op: "close" }], ["tex_turn", {}], ["tex_notes", { do: "write" }], ["tex_desk", { op: "learn" }], ["tex_desk", { op: ["read"] }]]) {
+  for (const [name, args] of [["tex_turn", { op: "close" }], ["tex_turn", {}], ["tex_notes", { do: "write" }], ["tex_desk", { op: "learn" }], ["tex_desk", { op: ["read"] }], ["tex_setup", {}], ["tex_setup", { op: "write" }]]) {
     assert.equal(texMcpTestChatActionRefusal({ name, arguments: args }, MARK)?.isError, true, `${name} ${JSON.stringify(args)}`);
   }
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_ledger" }, {}), null, "an unmarked action keeps its own checks");

@@ -212,9 +212,10 @@ describe("what an empty folder is told", () => {
    * them "this folder has nothing in it" is a false statement about somebody
    * else's context, of exactly the kind the visibility rules exist to avoid.
    */
-  test("a member sees 'nothing shared with you', not 'nothing here'", () => {
+  test("a member sees 'nothing shared', not 'nothing here'", () => {
     const view = mount({ listing: listing([]), canSetVisibility: false });
-    expect(view.container.textContent).toContain("Nothing in this folder is shared with you");
+    expect(view.container.textContent).toContain("Nothing shared");
+    expect(view.container.textContent).not.toContain("Nothing here");
     expect(view.container.textContent).not.toContain("nothing in it yet");
   });
 
@@ -257,7 +258,8 @@ describe("the folder's placeholder", () => {
    */
   test("a member is still told what they are not being shown", () => {
     const view = mount({ listing: listing([file("README.md")]), canSetVisibility: false });
-    expect(view.container.textContent).toContain("Nothing in this folder is shared with you");
+    expect(view.container.textContent).toContain("Nothing shared");
+    expect(view.container.textContent).not.toContain("Nothing here");
   });
 });
 

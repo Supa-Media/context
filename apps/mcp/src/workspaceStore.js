@@ -54,6 +54,9 @@ import { workspaceShareTokens } from "./workspaceStore/shareTokens.js";
 import { serveWorkspaceStore } from "./workspaceStore/serve.js";
 import { flushReach } from "./workspaceStore/serveMembers.js";
 import { treeSockets } from "./workspaceStore/treeSockets.js";
+import { workspaceMailRows } from "./workspaceStore/mailRows/index.js";
+import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
+import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
 import { createControlPlane } from "./controlPlane/index.js";
@@ -176,7 +179,10 @@ export class WorkspaceStore {
     // And the workspace board's mentions, and project stall alerts (`workspaceStore/boardWatch.js`, `projectStalls.js`).
     let board = null;
     let stalls = null;
+    // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
+    let mailRows = null;
     const objects = texObjects(sql, {
+      onDelete: (key) => mailRows?.removed(key),
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         botMail?.noted(key, change);
@@ -187,22 +193,12 @@ export class WorkspaceStore {
         board?.noted(key, change);
         stalls?.noted(key, change);
         formRows?.noted(key, change);
+        mailRows?.noted(key, change);
         // A save may open or answer an obligation, or land an ask a bot has not read: ask both again at the next arm.
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
-        if (change?.changed === true) {
-          const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1];
-          const path = noteId && this.store?.rows.byNoteId(noteId)?.path;
-          if (path?.endsWith("/about.md")) {
-            this.store.lifecycleAsks.treeChanged({ paths: [path] });
-            // A project's `assignee:` handed on, or its status done, is an obligation fulfilled (SUPA-255).
-            try {
-              this.store.projectHolders?.saved(path, noteId);
-            } catch {
-              console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
-            }
-          }
-        }
+        // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
+        if (change?.changed === true && this.store) aboutSaved(this.store, key);
       },
     });
     const rows = workspaceRows(sql);
@@ -316,6 +312,8 @@ export class WorkspaceStore {
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
+        // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
+        mailrows: { wake: () => store.mailRows?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -496,10 +494,16 @@ export class WorkspaceStore {
         return card === null ? null : botFolders.cardMailName(card) ?? null;
       },
     });
+    mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
+    store.mailRows = mailRows;
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
+    this.mailLive = mailSockets(this.state, sql, this.store);
+    mailRows?.changes.listen((change) => this.mailLive.changed(change));
     this.store.onTreeChange = (change) => {
       tree.changed(change);
+      mailRows?.treeChanged(change);
+      this.mailLive.recheck();
       routines.treeChanged(change);
       // A move may make routines or stalls read their folders again, which they mark without arming: ask both again.
       store.due.touch("routines");
@@ -513,16 +517,7 @@ export class WorkspaceStore {
       assigneeRoutes.treeChanged(change);
       store.lifecycleAsks.treeChanged(change);
       // A new project's row lands after its bytes, so its first holder is seen here, not on the save (SUPA-255).
-      for (const path of Array.isArray(change?.paths) ? change.paths : []) {
-        if (typeof path !== "string" || !path.endsWith("/about.md")) continue;
-        const noteId = rows.byPath?.(path)?.noteId;
-        if (!noteId) continue;
-        try {
-          store.projectHolders?.saved(path, noteId);
-        } catch {
-          console.log(JSON.stringify({ event: "project_holders_failed", noteId }));
-        }
-      }
+      aboutRowsChanged(store, change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);
@@ -559,6 +554,7 @@ export class WorkspaceStore {
     if ((request.headers.get("Upgrade") || "").toLowerCase() === "websocket") {
       const path = new URL(request.url).pathname;
       if (path === "/machine") return this.machines.accept(request);
+      if (path === MAIL_SOCKET_PATH) return this.mailLive.accept(request);
       return path === "/access" ? this.access.accept(request) : this.tree.accept(request);
     }
     // Whether this is the first call this instance answers: a woken object, for the gateway's log line.
@@ -569,7 +565,7 @@ export class WorkspaceStore {
     const served = await serveWorkspaceStore(store, request, { arrived, cold, alarm: this.alarmRunning === true, alarmsBefore, alarmsNow: () => this.alarmStarts ?? 0 });
     const response = opOf(request) === "ws.open" && served.ok ? Response.json({ ...(await served.json()), cold }) : served;
     // Where the tree is read from changed: watchers of a workspace switched back are told to read Convex.
-    if (opOf(request) === "ws.home" && response.ok) this.tree.notice({ all: true });
+    if (opOf(request) === "ws.home" && response.ok) (this.tree.notice({ all: true }), this.mailLive.recheck());
     // A build behind a search that left changes waiting: the alarm builds on (`workspaceStore/indexBuild.js`).
     if (INDEX_BUILDS.has(opOf(request)) && response.ok) {
       try {
@@ -646,6 +642,7 @@ export class WorkspaceStore {
     await runIfDue("stalls", "project_stalls_failed", () => store.projectStalls.run());
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
+    await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
     tex.arm();
@@ -668,6 +665,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return (countObjectCall(this.env, id, "frame.tex", "socket"), this.tex().message(ws, raw));
     if (this.access.owns(ws)) return (countObjectCall(this.env, id, "frame.access", "socket"), await this.access.message(ws, raw));
     if (this.machines.owns(ws)) return (countObjectCall(this.env, id, "frame.machine", "socket"), await this.machines.message(ws, raw));
+    if (this.mailLive.owns(ws)) return (countObjectCall(this.env, id, "frame.mail", "socket"), await this.mailLive.message(ws, raw));
     countObjectCall(this.env, id, "frame.tree", "socket");
     await this.tree.message(ws, raw);
   }
@@ -677,6 +675,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
 
@@ -685,6 +684,7 @@ export class WorkspaceStore {
     if (this.tex().owns(ws)) return closeQuietly(ws);
     if (this.access.owns(ws)) return this.access.closed(ws);
     if (this.machines.owns(ws)) return await this.machines.closed(ws);
+    if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
 }

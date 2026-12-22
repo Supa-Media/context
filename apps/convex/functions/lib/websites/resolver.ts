@@ -353,12 +353,14 @@ export async function resolveWebsitePageAs(
   ctx: ActionCtx,
   args: { handle: string; routePath: string },
   actorUserId: Id<"users"> | null,
+  /** What draws a page every check has passed; a link preview draws less of it. */
+  render: typeof renderWebsitePage = renderWebsitePage,
 ): Promise<ResolvedWebsitePage> {
   const plan = await ctx.runQuery(
     internal.functions.websites.websiteResolutionPlan,
     { ...args, actorUserId },
   );
-  if (plan.kind === "probe") return await resolveFromBucket(ctx, plan, args.handle);
+  if (plan.kind === "probe") return await resolveFromBucket(ctx, plan, args.handle, render);
   if (plan.kind !== "read") return plan;
   const sourceUnavailable = unavailable({
     siteName: plan.siteName,
@@ -389,7 +391,7 @@ export async function resolveWebsitePageAs(
     // The note could not be read: that says nothing about whether the page is
     // still published, so an answer without it is `incomplete`, never kept.
     return (
-      (await resolveReleasedPage(ctx, plan, args.handle).catch(() => null)) ??
+      (await resolveReleasedPage(ctx, plan, args.handle, render).catch(() => null)) ??
       { ...sourceUnavailable, incomplete: true }
     );
   }
@@ -399,7 +401,7 @@ export async function resolveWebsitePageAs(
       unsafe: true,
     });
     return (
-      (await resolveReleasedPage(ctx, plan, args.handle).catch(() => null)) ??
+      (await resolveReleasedPage(ctx, plan, args.handle, render).catch(() => null)) ??
       sourceUnavailable
     );
   }
@@ -461,7 +463,7 @@ export async function resolveWebsitePageAs(
       return restrictedUnavailable;
     }
     return (
-      (await resolveReleasedPage(ctx, plan, args.handle).catch(() => null)) ??
+      (await resolveReleasedPage(ctx, plan, args.handle, render).catch(() => null)) ??
       sourceUnavailable
     );
   }
@@ -469,11 +471,11 @@ export async function resolveWebsitePageAs(
   // The live bytes still publish this page. Unchanged since Publish, they are
   // the published copy; changed, the copy Publish kept is served instead.
   if (result.etag !== plan.sourceEtag) {
-    const released = await resolveReleasedPage(ctx, plan, args.handle, true).catch(() => "failed" as const);
+    const released = await resolveReleasedPage(ctx, plan, args.handle, render, true).catch(() => "failed" as const);
     if (released === "failed") return { ...sourceUnavailable, incomplete: true };
     return released ?? sourceUnavailable;
   }
-  return await renderWebsitePage(ctx, {
+  return await render(ctx, {
     workspaceId: plan.workspaceId,
     handle: args.handle,
     objectKey: plan.objectKey,
@@ -502,6 +504,7 @@ async function resolveReleasedPage(
   ctx: ActionCtx,
   plan: Extract<WebsiteResolutionPlan, { kind: "read" }>,
   handle: string,
+  render: typeof renderWebsitePage,
   /** The live bytes were read and still publish the page. */
   sourceVerified = false,
 ): Promise<ResolvedWebsitePage | null> {
@@ -550,7 +553,7 @@ async function resolveReleasedPage(
   ) {
     return null;
   }
-  return await renderWebsitePage(ctx, {
+  return await render(ctx, {
     workspaceId: plan.workspaceId,
     handle,
     objectKey: plan.objectKey,
@@ -579,6 +582,7 @@ async function resolveFromBucket(
   ctx: ActionCtx,
   plan: Extract<WebsiteResolutionPlan, { kind: "probe" }>,
   rawHandle: string,
+  render: typeof renderWebsitePage,
 ): Promise<ResolvedWebsitePage> {
   const shell = { siteName: plan.siteName, navigation: plan.navigation };
   const found = await probeWebsitePage(ctx, plan);
@@ -593,7 +597,7 @@ async function resolveFromBucket(
         }
       : unavailable(shell);
   }
-  return await renderWebsitePage(ctx, {
+  return await render(ctx, {
     workspaceId: plan.workspaceId,
     handle: rawHandle,
     objectKey: found.objectKey,
@@ -613,7 +617,7 @@ async function resolveFromBucket(
 }
 
 /** Lists, link rewriting and share checks: the same for every served page. */
-async function renderWebsitePage(
+export async function renderWebsitePage(
   ctx: ActionCtx,
   args: {
     workspaceId: Id<"workspaces">;

@@ -452,13 +452,12 @@ export function FolderView({
                 </Text>
               ) : rows.length === 0 ? (
                 /*
-                  "Nothing you can see", not "nothing here". A member reading a
+                  "Nothing shared", not "Nothing here yet". A member reading a
                   folder whose notes are all private would otherwise be told the
                   folder is empty, which is a different and untrue statement — and
                   the one the visibility rules exist to avoid making.
                 */
-                <EmptyState testID="folder-empty" headline={canSetVisibility ? "Nothing here yet" : "Nothing shared"}
-                  {...(canSetVisibility ? {} : { detail: "Nothing in this folder is shared with you." })} />
+                <EmptyState testID="folder-empty" headline={canSetVisibility ? "Nothing here yet" : "Nothing shared"} />
               ) : (
                 /*
                   ONE CARD, NOT EIGHT — AND NOT LOOSE ROWS EITHER.

@@ -1,6 +1,8 @@
 /** The Mail page in the document slot (`?mail=1`), or null when it is closed, for `BrowseDocument`. */
 
 import type { ReactNode } from "react";
+import { useFlagWhereConnected } from "../../flags/useFlag";
+import { AGENT_MAIL_APP_FLAG, AgentMailPage } from "../agentMail/AgentMailPage";
 import { MailPage } from "./MailPage";
 import { useMailRoute } from "./MailRouteContext";
 
@@ -13,15 +15,19 @@ export function useMailSlot(
   select: (path: string) => void,
 ): ReactNode | null {
   const route = useMailRoute();
+  // The new Agent Mail page for a person with its flag (`agentMail/AgentMailPage.tsx`); a fixture draws the older one.
+  const agentMail = useFlagWhereConnected(AGENT_MAIL_APP_FLAG);
   if (!route?.open) return null;
+  const leave = (path: string) => {
+    route.closeMail();
+    select(path);
+  };
+  if (agentMail && route.fixture === undefined) return <AgentMailPage route={route} compact={compact} onOpen={leave} onClose={route.closeMail} />;
   return (
     <MailPage
       route={route}
       compact={compact}
-      onOpen={(path) => {
-        route.closeMail();
-        select(path);
-      }}
+      onOpen={leave}
       onClose={route.closeMail}
       {...(route.fixture === undefined ? {} : { fixture: route.fixture })}
     />
