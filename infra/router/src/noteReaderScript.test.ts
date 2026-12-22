@@ -14,6 +14,8 @@ const SOURCE = readFileSync(join(__dirname, "..", "..", "..", "apps", "mobile", 
 interface ReaderApi {
   parseAddress(slug: string | null, path: string | null): { slug: string; path: string } | null;
   jwtKey(convexUrl: string): string;
+  refreshKey(convexUrl: string): string;
+  REFRESH_LOCK: string;
   usableJwt(jwt: unknown, nowMs: number, marginMs?: number): string | null;
   noteReadUrl(mcpEndpoint: string, slug: string | null): string | null;
   readNoteAnswer(body: unknown): Record<string, unknown> | null;
@@ -157,5 +159,12 @@ describe("the Markdown", () => {
 
   it("titles a note by its file name", () => {
     expect(reader.titleFor("1-projects/Plan.md")).toBe("Plan");
+  });
+});
+
+describe("refresh token key", () => {
+  it("sits beside the JWT under @convex-dev/auth's name, and the lock is that name unsuffixed", () => {
+    expect(reader.refreshKey("https://deployment.example.test")).toBe("__convexAuthRefreshToken_httpsdeploymentexampletest");
+    expect(reader.REFRESH_LOCK).toBe("__convexAuthRefreshToken");
   });
 });

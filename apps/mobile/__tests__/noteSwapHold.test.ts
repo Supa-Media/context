@@ -108,9 +108,11 @@ async function settle() {
 
 
 /**
- * **The page on screen stays until the next one is ready** (owner,
- * 2026-09-28: switching notes flashed a blank page with the editor's
- * placeholder in it before the note arrived).
+ * **A note is drawn as on its way, never as the page before it** (Dev,
+ * 2026-12-21, replacing the owner's 2026-09-28 hold: the last note or Notes
+ * home stayed up while the next note was read). The 2026-09-28 problem, the
+ * editor's placeholder over a note not yet read, stays solved by
+ * `NoteLoading`; folder pages still wait to arrive whole.
  *
  * Two halves. `shownEntry` decides what the region draws while an open is in
  * flight; `select` keeps the note in the editor until a folder it is leaving
@@ -122,16 +124,22 @@ describe("shownEntry", () => {
   const B = entry("1-projects/b.md", "file");
   const F = entry("2-areas", "folder");
 
-  test("while the next note is being read, the note on screen stays", () => {
-    expect(shownEntry({ target: B, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBe(A);
+  // Dev, 2026-12-21: no note is held for. The region moves to the note at once and draws its loading state.
+  test("while the next note is being read, the region is already on it, not on the last note", () => {
+    expect(shownEntry({ target: B, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBe(B);
   });
 
-  test("…even when no listing names the next note yet (a link, a phone)", () => {
-    expect(shownEntry({ target: null, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBe(A);
+  test("…and with no listing naming it yet (a link, a phone), it draws the note on its way, not the last page", () => {
+    expect(shownEntry({ target: null, held: A, selectedPath: B.path, opening: B.path, editorPath: A.path })).toBeNull();
   });
 
-  test("a folder page stays while a note from it is read", () => {
-    expect(shownEntry({ target: B, held: F, selectedPath: B.path, opening: B.path, editorPath: null })).toBe(F);
+  test("a note opened from a folder page or Home does not keep that page up", () => {
+    expect(shownEntry({ target: B, held: F, selectedPath: B.path, opening: B.path, editorPath: null })).toBe(B);
+    expect(shownEntry({ target: null, held: null, selectedPath: B.path, opening: B.path, editorPath: null })).toBeNull();
+  });
+
+  test("a folder page still waits to arrive whole", () => {
+    expect(shownEntry({ target: F, held: A, selectedPath: F.path, opening: null, editorPath: A.path, waiting: true })).toBe(A);
   });
 
   test("the swap happens the moment the read lands", () => {

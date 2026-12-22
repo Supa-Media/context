@@ -50,9 +50,16 @@ export function shownEntry({
    */
   waiting?: boolean;
 }): FileEntry | null {
+  /*
+    A note is never held for (Dev, 2026-12-21: "i hate the fact that it still renders the previous note for a split
+    second even though ive clicked on another note", and a link that showed Notes home for four seconds before the
+    note). The region moves to the note at once and draws `NoteLoading` until the editor holds it, which is the
+    empty-editor problem this was written for solved the other way. Folder pages still wait to arrive whole.
+  */
+  if (!waiting && opening !== null && opening === selectedPath) return target;
   const arriving = waiting || (opening !== null && opening === selectedPath && editorPath !== selectedPath);
   if (!arriving || held === undefined || selectedPath === null) return target;
-  // Home stays while the note or folder opened from it is read (owner, 2026-10-16).
+  // Home stays while the folder opened from it is read (owner, 2026-10-16).
   if (held === null) return null;
   if (held.path === selectedPath) return target;
   /*

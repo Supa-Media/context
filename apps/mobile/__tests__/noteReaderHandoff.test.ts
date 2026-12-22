@@ -278,3 +278,46 @@ describe("FileBrowser with the note reader's hand-off", () => {
     expect(browser.editor.draft).toBe("# from the app\n");
   });
 });
+
+describe("how the reader finished is counted once, as a fixed word", () => {
+  const { createNoteReaderHandoff: create, noteReaderOutcome: outcomeOf } =
+    require("../features/console/files/noteReaderHandoff") as typeof import("../features/console/files/noteReaderHandoff");
+  const hostWith = (outcome?: unknown) => {
+    const listeners: Record<string, () => void> = {};
+    const host = {
+      __noteReaderOutcome: outcome,
+      addEventListener: (type: string, listener: () => void) => void (listeners[type] = listener),
+      setTimeout: () => 0,
+    };
+    return { host, fire: (type: string) => listeners[type]?.() };
+  };
+
+  test("an outcome already on the page is reported when the hand-off starts", () => {
+    const seen: unknown[] = [];
+    create(hostWith({ outcome: "no-sign-in", ms: 12, renewed: false }).host, 10, (o) => seen.push(o));
+    expect(seen).toEqual([{ outcome: "no-sign-in", ms: 12, renewed: false }]);
+  });
+
+  test("one that lands later is reported on the reader's event, and only once", () => {
+    const seen: unknown[] = [];
+    const { host, fire } = hostWith();
+    create(host, 10, (o) => seen.push(o));
+    expect(seen).toEqual([]);
+    host.__noteReaderOutcome = { outcome: "shown", ms: 1700, renewed: true };
+    fire("note-reader:outcome");
+    fire("note-reader:outcome");
+    expect(seen).toEqual([{ outcome: "shown", ms: 1700, renewed: true }]);
+  });
+
+  test("anything but the fixed words is 'other', and nothing else rides along", () => {
+    expect(outcomeOf({ outcome: "projects/secret.md", ms: 5, renewed: "yes", path: "x" })).toEqual({ outcome: "other", ms: 5, renewed: false });
+    expect(outcomeOf({ outcome: "late", ms: -1 })).toEqual({ outcome: "late", ms: 0, renewed: false });
+    expect(outcomeOf(undefined)).toBeNull();
+  });
+
+  test("a page with no reader reports nothing", () => {
+    const seen: unknown[] = [];
+    create(hostWith().host, 10, (o) => seen.push(o));
+    expect(seen).toEqual([]);
+  });
+});
