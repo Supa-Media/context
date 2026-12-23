@@ -258,7 +258,7 @@ test("job page, list and acts: a stop reaches her inbox's job; her own settings 
     assert.equal(groupList.body.switches, undefined);
     // The by-text switches, for Settings in the app (`settingsTools.readHabits`): their defaults, and never a group's.
     const mine = await ask(world, "/tex/page/list", { token: T.alice, body: { handle: "alice", chat: "me", kind: "settings" } });
-    assert.deepEqual(mine.body.habits, { checkins: true, quietHours: "", pings: "strict", overnight: true, tidy: true });
+    assert.deepEqual(mine.body.habits, { checkins: true, checkinTimes: "10:00 AM, 2:00 PM, 6:00 PM", quietHours: "", pings: "strict", overnight: true, tidy: true });
     const groupSettings = await ask(world, "/tex/page/list", { token: T.alice, body: { handle: "alice", chat: GROUP, kind: "settings" } });
     assert.equal(groupSettings.body.habits, undefined);
     const groupSet = await ask(world, "/tex/page/act", { token: T.alice, body: { handle: "alice", chat: GROUP, action: { type: "setting.set", key: "checkins", value: false } } });

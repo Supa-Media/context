@@ -7,6 +7,7 @@
  */
 
 const { frontMatter } = require("../texShared/routines.cjs");
+const { CHECK_IN_TIMES_KEY, readCheckInTimes } = require("./checkInTimes.cjs");
 
 /** Switches off Tex's daily tidy of their workspace. */
 const HOUSEKEEPING_SETTINGS_PATH = "tex/housekeeping.md";
@@ -139,7 +140,7 @@ function withFrontKey(text, key, value) {
   return joinNote(setKey(note.front ?? [], key, value), note.body);
 }
 
-/** The check-in settings (`tex/heartbeat.md`): paused, looks at, quiet hours. Defaults when the note is missing. */
+/** The check-in settings (`tex/heartbeat.md`): paused, looks at, quiet hours, chosen times. Defaults when the note is missing. */
 async function readCheckinSettings(call) {
   const read = await readNote(call, HEARTBEAT_SETTINGS_PATH, null);
   if (read === null) return { looksAt: [], paused: false };
@@ -148,7 +149,8 @@ async function readCheckinSettings(call) {
   const looks = fields["looks-at"] ?? fields.looks ?? fields.looks_at;
   const looksAt = typeof looks === "string" ? looks.replace(/^\[|\]$/g, "").split(/\s*,\s*/).map((word) => word.trim()).filter(Boolean) : [];
   const quiet = fields["quiet-hours"] ?? fields.quiet ?? fields.quiet_hours;
-  return { looksAt, paused, ...(typeof quiet === "string" && quiet.trim() !== "" ? { quietHours: quiet.trim() } : {}) };
+  const times = readCheckInTimes(fields[CHECK_IN_TIMES_KEY]);
+  return { looksAt, paused, ...(typeof quiet === "string" && quiet.trim() !== "" ? { quietHours: quiet.trim() } : {}), ...(times === null ? {} : { times }) };
 }
 
 /**
