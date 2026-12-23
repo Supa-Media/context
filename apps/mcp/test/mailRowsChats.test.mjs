@@ -29,6 +29,7 @@
 // 18. `judge.sees` dropped from `otherDirects` → the same case fails.
 // 19. `seat.handle` left out of `describe` → the same case fails.
 // 28. `UNREAD_MOST` rows not limited, or `ctx.sees` dropped from the count → "more threads than" and "a chat is unread" fail.
+// 30. the `OPEN` range dropped from the count → "closed threads are never counted" fails.
 // 29. `seatOfBot` answering null for a bot with two seats → "a bot that takes a second position" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -222,11 +223,25 @@ test("a chat is unread for a new line in either place, and read once both are", 
   assert.deepEqual([moved.unread, moved.unread_count], [false, 0], "attack: an archive copy the reader may not see");
 });
 
-test("more threads than are counted stop at a hundred, and closed ones count", async () => {
-  const lines = Array.from({ length: 130 }, (_, n) => line(at(n % 60, OLD), "planner", "role:pos-1", `[topic: Round ${n}] Hello ${n}.`));
+test("more threads than are counted stop at a hundred", async () => {
+  const lines = Array.from({ length: 130 }, (_, n) => line(at(n % 60), "planner", "role:pos-1", `[topic: Round ${n}] Hello ${n}.`));
   const w = await office({ [PAIR_NOTE]: note(lines) });
   w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, '', ?)", ME, 1);
   assert.equal(w.list("inbox")[0].unread_count, 100);
+});
+
+test("closed threads are never counted as unread, whether somebody closed them or a quiet day did", async () => {
+  const ended = [line(at(1), "planner", "role:pos-1", "[topic: Ended] Which one?", { kind: "ask" }), line(at(2), "planner", "everyone", "Found it.", { re: at(1), kind: "close" })];
+  const quiet = line(at(1, OLD), "planner", "everyone", "[topic: Quiet] Done.");
+  const count = async (...lines) => {
+    const w = await office({ [PAIR_NOTE]: note(lines) });
+    w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, '', ?)", ME, 1);
+    assert.equal(w.ask({ ask: "threads", chat: "pos-1--pos-2" }).closed_count, 2);
+    const [chat] = w.list("inbox");
+    return [chat.unread, chat.unread_count];
+  };
+  assert.deepEqual(await count(quiet, ...ended), [false, 0]);
+  assert.deepEqual(await count(quiet, ...ended, line(at(3), "planner", "role:pos-1", "[topic: Week] Ready?")), [true, 1]);
 });
 
 test("a bot that takes a second position keeps its older mail in the chat it was in", async () => {

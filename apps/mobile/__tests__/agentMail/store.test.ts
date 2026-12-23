@@ -230,15 +230,17 @@ describe("answering", () => {
     expect(mail.asked.filter((each) => each === `seen:${FIRST}`)).toHaveLength(1);
     expect(store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!.unread).toBe(false);
   });
-  test("reading one of two threads leaves the chat at one, and reading a closed one counts too", async () => {
+  test("reading one of two open threads leaves the chat at one, and a closed one was never counted", async () => {
     const { store, mail } = await opened();
     await store.readThreads(MARLOW);
     const row = () => store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!;
     const other = mail.threads.find((each) => each.chat === MARLOW && each.thread !== FIRST)!;
-    Object.assign(other, { unread: true, closed: true });
+    const closed = { ...other, thread: "doc-shut:t_shut", unread: true, closed: true };
+    Object.assign(other, { unread: true, closed: false });
+    mail.threads.push(closed);
     await store.readChats("inbox", { live: true });
     expect([row().unread, row().unread_count]).toEqual([true, 2]);
-    for (const [thread, left] of [[FIRST, 1], [other.thread, 0]] as const) {
+    for (const [thread, left] of [[closed.thread, 2], [FIRST, 1], [other.thread, 0]] as const) {
       store.watch(thread);
       await settle();
       store.saw(thread);

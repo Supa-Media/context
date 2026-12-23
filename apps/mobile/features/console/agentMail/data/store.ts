@@ -24,7 +24,7 @@ const PLACES = 50;
 export const SLOW_MS = 1_000;
 
 const chatKey = (row: ChatRow) => row.chat;
-/** A chat with one of its threads read. */
+/** A chat with one of its open threads read. */
 const lessOne = (row: ChatRow, allRead: boolean): ChatRow => {
   if (row.unread_count === undefined) return allRead ? { ...row, unread: false } : row;
   const left = Math.max(0, row.unread_count - 1);
@@ -483,6 +483,8 @@ export class MailStore {
     const open = (rows?.open.rows ?? []).map(read);
     if (rows !== undefined && rows.open.rows !== null) this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, rows: open } }));
     if (rows !== undefined && rows.closed.rows !== null) this.setThreads(chat, (had) => ({ ...had, closed: { ...had.closed, rows: (had.closed.rows ?? []).map(read) } }));
+    // A closed thread was never counted.
+    if (held.thread.state === "closed") return;
     // Without a count, a chat is read once every open thread in it is.
     const allRead = rows !== undefined && rows.open.next === null && !open.some((each) => each.unread);
     for (const view of ["inbox", "team"] as const) {

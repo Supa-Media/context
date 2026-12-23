@@ -43,7 +43,7 @@ export interface ChatRow {
   /** Who a late chat waits on, by id. */
   waiting_on?: string | null;
   unread: boolean;
-  /** How many of its threads hold something not read, closed ones too; absent from a server that does not count. */
+  /** How many of its open threads hold something not read; absent from a server that does not count. */
   unread_count?: number;
   /** Something the reader wrote in it was refused. */
   refused?: boolean;

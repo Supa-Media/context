@@ -127,8 +127,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         waiting_on_you: held.some((each) => each.waiting_on === ME && each.closed !== true),
         overdue: view === "team" && late !== undefined,
         waiting_on: late?.waiting_on ?? null,
-        unread: held.some((each) => each.unread === true),
-        unread_count: held.filter((each) => each.unread === true).length,
+        unread: held.some((each) => each.unread === true && each.closed !== true),
+        unread_count: held.filter((each) => each.unread === true && each.closed !== true).length,
       };
     });
     const cut = page(rows, next, size);

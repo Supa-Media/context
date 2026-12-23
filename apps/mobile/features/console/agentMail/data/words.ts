@@ -73,15 +73,9 @@ export function appOf(app: string | null | undefined): string | null {
   return /^claude\b/i.test(first) ? "Claude" : first === "" ? null : first;
 }
 
-/** How many of a chat's threads are not read, as its row says it: "3", "99+", or null for none or a chat not counted. */
+/** How many of a chat's open threads are not read, as its row says it: "3", "99+", or null for none or a chat not counted. */
 export const unreadWords = (row: Pick<ChatRow, "unread" | "unread_count">): string | null =>
   !row.unread || !row.unread_count ? null : row.unread_count > 99 ? "99+" : String(row.unread_count);
-
-/** How many closed threads are not read: what the chat's count holds beyond its open ones, once all of those are known. */
-export function closedUnread(count: number | undefined, open: { rows: readonly ThreadRow[] | null; next: string | null }): number {
-  if (count === undefined || open.rows === null || open.next !== null) return 0;
-  return Math.max(0, count - open.rows.filter((each) => each.unread).length);
-}
 
 /** Waiting ones first, then the newest; the order inside each stays what the server sent when times tie. */
 export function orderChats(chats: readonly ChatRow[]): ChatRow[] {
