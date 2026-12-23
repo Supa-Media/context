@@ -43,7 +43,6 @@ import {
   type PremiumView,
 } from "../features/console/settings/panels/premium";
 import {
-  FOUNDING_NOTES_LINE,
   FOUNDING_PRICE_LINE,
   foundingAtNoCharge,
 } from "../features/console/settings/panels/founding";
