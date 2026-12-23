@@ -12,7 +12,7 @@ import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, shownSides } from "../data/names";
-import { orderAsks, orderThreads, rowTime, threadLine } from "../data/words";
+import { orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
 import { lookedWords } from "../data/looked";
 import { AskLine } from "./AskRow";
 import { DidNotLoad, Head, Working } from "./Bits";
@@ -147,7 +147,7 @@ export function AskRows({
     <>
       {mineHead(all("you"))}
       {first}
-      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderAsks(you).map((each) => line(each, true))}
+      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each) => line(each, true))}
       {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all("directs")} inset={narrow ? space.x3 : 0} />}
       {orderAsks(directs).map((each) => line(each, false))}
       {team.length === 0 ? null : <Head words="Waiting on your team" end={all("team")} inset={narrow ? space.x3 : 0} />}

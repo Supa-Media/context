@@ -54,7 +54,7 @@ export function workspaceMailRows(sql, env, deps = {}) {
 /** One `ws.mailrows.*` op answered, or `{served: false}` where the rows are off. */
 export function serveMailRows(store, op, fields, judge) {
   if (store.mailRows === null || store.mailRows === undefined) return { served: false };
-  if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge);
+  if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge, { leftFirst: true });
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
   if (op === MAIL_ROW_OPS.CHECK) return checkInShares((cursor) => store.mailRows.writer.check({ ...fields, cursor }), { cursor: fields?.cursor ?? null });
