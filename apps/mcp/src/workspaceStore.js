@@ -184,9 +184,11 @@ export class WorkspaceStore {
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     const objects = texObjects(sql, {
-      onDelete: (key) => mailRows?.removed(key),
+      // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
+      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key)),
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
+        if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);

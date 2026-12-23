@@ -366,6 +366,7 @@ test/datePropertiesWrite.test.mjs
 test/starterFill.test.mjs
 test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
+test/projectIndex.test.mjs
 test/projectIds.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
