@@ -138,3 +138,15 @@ test("LIFECYCLE_DARK_RELAY off sends nothing", { skip }, () => {
   assert.equal(w.relays().length, 0);
   assert.equal(w.lines("hermes").length, 0);
 });
+
+test("the relay line is one sentence naming the original ask thread, and is never signed by its addressee", { skip }, () => {
+  const w = world();
+  w.real.seen("grok-bot", NOW - DARK_AFTER_MS - 1000);
+  w.save();
+  const row = w.sql.exec("SELECT * FROM ws_bot_asks WHERE bot = 'hermes' AND thread_key LIKE 'lifecycle-relay:%'").toArray()[0];
+  const [shown] = w.watch.describe("hermes", [{ kind: "doc", note: SHEET, thread: row.thread_key }]);
+  assert.match(shown.relay, /^grok-bot .*lifecycle:code .*\.$/);
+  assert.equal((shown.relay.match(/\. /g) ?? []).length, 0);
+  // The sender is Hermes (the seat's manager) here: the line must not arrive signed with Hermes's own name.
+  assert.notEqual(row.sender, "hermes");
+});
