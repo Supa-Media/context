@@ -251,7 +251,7 @@ test("the backfill runs in bounded steps over a larger workspace", { skip }, asy
 });
 
 test("a first build over many pages finishes in a few reads, and a write's mark is not carried over read after read", { skip }, async () => {
-  // As production met it on 2026-12-23 (@seyi, @kingdomcity-nyc): an index added beside notes already stored, a few
+  // As production met it on 2026-12-23: an index added beside notes already stored, a few
   // keys marked by writes before the sweep came by. The sweep used to mark a full page while the drain applied one, so
   // those marks stayed dirty on every read and the build answered the old way until the last page.
   const { sql, ws } = world({ wired: false });
