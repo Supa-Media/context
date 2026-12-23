@@ -1,4 +1,4 @@
-import { BOT_INKS, EYE_WHITE, PUPIL } from "../../design/tokens/colors";
+import { BOT_INKS, darkColors, EYE_WHITE, lightColors, PUPIL } from "../../design/tokens/colors";
 
 export { EYE_WHITE, PUPIL };
 import { BOT_CHARACTERS, type CharacterShape } from "./botCharacterShapes";
@@ -65,12 +65,27 @@ export function inkOf(look: BotLook, scheme: "light" | "dark"): string {
   return (BOT_INKS[look.ink] ?? BOT_INKS[0]!)[scheme === "dark" ? 1 : 0];
 }
 
+/** Tex's #, in a 1 by 1 box, drawn as strokes (`TexFace.tsx`). */
+export const TEX_MARK = "M.4 .12L.3 .88M.7 .12L.6 .88M.14 .36h.74M.1 .66h.74";
+
+/** Whether a name is Tex, which is its own # and never one of the characters. */
+export function isTex(name: string): boolean {
+  return name.trim().toLowerCase() === "tex";
+}
+
+/** Tex's face as an image `src`. */
+export function texSrc(scheme: "light" | "dark"): string {
+  const { emptyMark, switchKnob } = scheme === "dark" ? darkColors : lightColors;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><circle cx="100" cy="100" r="100" fill="${emptyMark}"/><path transform="translate(52 52) scale(96)" d="${TEX_MARK}" fill="none" stroke="${switchKnob}" stroke-width=".13" stroke-linecap="round"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 /** The character as an image `src`, for the editor's DOM and the map's canvas. Drawn from our own data, never a name. */
 export function characterSrc(look: BotLook, ink: string): string {
   const { body, eyes } = shapeOf(look);
   const drawn = eyes
     .map(([x, y, rx, ry, px, py, r]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${EYE_WHITE}"/><circle cx="${px}" cy="${py}" r="${r}" fill="${PUPIL}"/>`)
     .join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 100 100"><path d="${body}" fill="${ink}" fill-rule="evenodd"/>${drawn}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><path d="${body}" fill="${ink}" fill-rule="evenodd"/>${drawn}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

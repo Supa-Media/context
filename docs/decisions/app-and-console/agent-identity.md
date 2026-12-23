@@ -46,7 +46,7 @@ The activity answer carries the bot's mail name (`bot`) beside its name and
 colour. The console draws its picture from the bot directory
 (`faces/botIdentity.ts`), which reads each card's logo through the card, so a
 viewer who cannot read a card is never told its path. A bot the directory has
-not read is its initial on a tile. An older gateway's "@jon's Claude" is drawn
+not read is its character (below). An older gateway's "@jon's Claude" is drawn
 as "@jon (unbound)".
 
 `activity.md` keeps the app in each line's machine copy (`via`), so lines
@@ -69,7 +69,7 @@ something follows the same rule.
 - **Helpers** show as their bot, "Grok Bot", with its picture, never "Claude
   via Grok Bot". Their mail name and the tool answers an agent reads still say
   which helper it is.
-- **The live map's canvas** draws a bot's own logo or its initial, else the
+- **The live map's canvas** draws a bot's own logo or its character, else the
   person's face; never a robot tinted by which AI it is. The phone's map web
   view is sent the bot directory (`type: "bots"`). The hub's agents come from
   who is at work, not from the list of connected apps.
@@ -80,9 +80,9 @@ something follows the same rule.
   is not built yet (the gateway's note writes are not in that trail at all).
 - **Agent Mail.** Read receipts say "Read by Finance" or "Read by @seyi",
   never "@seyi's Cursor". Faces ask the bot directory first, and a bot with no
-  logo is its initial. A line's subtitle names whose connection wrote it,
+  logo is its character. A line's subtitle names whose connection wrote it,
   never the app.
-- **Areas cards and folder faces** draw a bot with no logo by its initial.
+- **Areas cards and folder faces** draw a bot with no logo by its character.
 
 Lists of apps by name stay as they are: Connections and clients settings,
 consent, the vault's "AIs that can use it", and agent-facing tool text.

@@ -1,6 +1,6 @@
 import { defaultFace } from "../../faces/defaultFace";
 import type { ShownFace } from "../../faces/faceStore";
-import { botIdentityFor, botTileSrc } from "../../faces/botIdentity";
+import { agentShown, botTileSrc } from "../../faces/botIdentity";
 import { EYE_WHITE } from "../../faces/botCharacter";
 import type { FaceFor, Who } from "./engine/draw/primitives";
 
@@ -56,9 +56,11 @@ export function createFaceImages(onReady: () => void, lookup: FaceLookup, size =
 
   const fn = ((who: Who) => {
     if (who.kind !== "person") {
-      const bot = botIdentityFor(who.bot) ?? botIdentityFor(who.name);
+      const shown = agentShown(who.name, who.bot);
       // Only a picture already read into a data URI (`useBotDirectory`): the map never fetches a bot's logo itself.
-      if (bot === undefined) return null;
+      // One on a person's grant that no bot says it is stays unbound, as the panel beside the map draws it.
+      if (shown.kind === "unbound") return null;
+      const bot = shown.bot;
       // No logo: its own character, small enough to sit inside the tile, never a grey tile or a letter.
       if (bot.src === null || !bot.src.startsWith("data:image/")) {
         const drawn = botTileSrc(bot.name);

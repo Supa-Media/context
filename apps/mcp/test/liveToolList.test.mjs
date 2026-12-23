@@ -138,8 +138,8 @@ test("the full list stays compact", () => {
   // list stood at 20,910.
   // Raised to 21,300 on 2026-12-16 for mail_archive's `bot_pairs` (bot-to-bot mail in one note per pair, asked for
   // by Dev2) beside escalation.
-  // Raised to 21,400 on 2026-12-23 for a bot picture set with no area (manage area's character and color, asked for by
-  // Seyi): the list stood at 21,314.
+  // Raised to 21,400 on 2026-12-23 for a bot picture set with no area (manage area's character and color):
+  // the list stood at 21,314.
   assert.ok(baseline < 21_400);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.

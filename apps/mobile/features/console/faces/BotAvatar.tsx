@@ -10,8 +10,9 @@ import { useSyncExternalStore } from "react";
 import { Image, StyleSheet } from "react-native";
 import { Circle, Ellipse, Path, Svg } from "react-native-svg";
 import { useScheme, useThemedStyles } from "../../design/theme";
-import { EYE_WHITE, inkOf, PUPIL, shapeOf } from "./botCharacter";
+import { EYE_WHITE, inkOf, isTex, PUPIL, shapeOf } from "./botCharacter";
 import { botIdentityFor, botLookFor, botsVersion, subscribeBots, type BotIdentity } from "./botIdentity";
+import { TexFace } from "./TexFace";
 
 /** The bot a name is in this workspace, or undefined (a person, an app, or a workspace whose bots are not read yet). */
 export function useBotIdentity(name: string | null | undefined): BotIdentity | undefined {
@@ -24,6 +25,7 @@ export function BotAvatar({ bot, size }: { bot: BotIdentity; size: number; round
   // Round like every face (the approved mock); `round` is kept for callers and no longer changes the shape.
   const box = { width: size, height: size, borderRadius: size / 2 };
   if (bot.src !== null) return <Image source={{ uri: bot.src }} style={[styles.tile, box]} testID="bot-avatar-logo" aria-hidden />;
+  if (isTex(bot.name)) return <TexFace size={size} />;
   return <BotCharacter name={bot.name} size={size} />;
 }
 
@@ -33,7 +35,7 @@ function BotCharacter({ name, size }: { name: string; size: number }) {
   const look = botLookFor(name);
   const { body, eyes } = shapeOf(look);
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" style={drawn.character} testID="bot-avatar-drawn" aria-hidden>
+    <Svg width={size} height={size} viewBox="0 0 200 200" style={drawn.character} testID="bot-avatar-drawn" aria-hidden>
       <Path d={body} fill={inkOf(look, scheme)} fillRule="evenodd" />
       {eyes.map(([x, y, rx, ry]) => (
         <Ellipse key={`${x} ${y}`} cx={x} cy={y} rx={rx} ry={ry} fill={EYE_WHITE} />

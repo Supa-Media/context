@@ -14,7 +14,7 @@
  * before. A bot with no logo is drawn as its own character (`botCharacter.ts`), never as the generic robot.
  */
 
-import { characterSrc, dealLooks, inkOf, lookOf, type BotLook } from "./botCharacter";
+import { type BotLook, characterSrc, dealLooks, inkOf, isTex, lookOf, texSrc } from "./botCharacter";
 
 /** A bot as a surface draws it: its name, and its logo as a `src` once read (null until then, or when its card names none). */
 export interface BotIdentity {
@@ -115,12 +115,14 @@ export function botLookFor(name: string): BotLook {
 
 /** That character as an image `src`, in the ink for the screen's colours, for what is not drawn by React. */
 export function botCharacterSrc(name: string): string {
+  if (isTex(name)) return texSrc(scheme);
   const look = botLookFor(name);
   return characterSrc(look, index.get(botKey(name))?.tint ?? inkOf(look, scheme));
 }
 
 /** That character in its light ink, for a small tile of `EYE_WHITE` on a colour it did not choose (a caret's flag, the map). */
 export function botTileSrc(name: string): string {
+  if (isTex(name)) return texSrc("light");
   return characterSrc(botLookFor(name), inkOf(botLookFor(name), "light"));
 }
 
@@ -162,16 +164,10 @@ export function setBotFaceMap(map: BotFaceMap): void {
   announce();
 }
 
-/** The one letter a bot with no logo is drawn with. */
-export function botInitial(name: string): string {
-  const letter = name.replace(/^@+/, "").trim().charAt(0);
-  return letter === "" ? "?" : letter.toUpperCase();
-}
-
 /**
  * Who an agent's activity is drawn as (Seyi, 2026-12-03: every surface shows a bot's own name and picture, never the app
  * it runs in, never a generic robot or a colour square): the bot its key or its name is in this workspace; a bot the
- * gateway named that this directory has not read yet, by its initial; else **unbound**: the person whose grant it is
+ * gateway named that this directory has not read yet, by its character; else **unbound**: the person whose grant it is
  * on, by their face with the unbound mark and the words "@seyi (unbound)". An unbound agent is never drawn as the
  * person themselves (Seyi, 2026-12-05: "I'm not an agent"). An older gateway's "@jon's Claude" is @jon, unbound: the
  * app's name is never drawn.

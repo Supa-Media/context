@@ -93,6 +93,11 @@ describe("outside React", () => {
     expect(decodeURIComponent(botCharacterSrc("evil"))).not.toContain("script");
   });
 
+  test("Tex is its own #, never one of the characters", () => {
+    expect(decodeURIComponent(botCharacterSrc("Tex"))).toContain(lightColors.emptyMark);
+    expect(decodeURIComponent(botCharacterSrc("Tex"))).not.toContain("ellipse");
+  });
+
   test("a comment's character is whole, never cut round", () => {
     const node = botNode({ name: "Hermes", src: null }, "cm-cmt-av");
     expect(node.style.borderRadius).toMatch(/^0(px)?$/);
