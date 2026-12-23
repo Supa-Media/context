@@ -102,13 +102,13 @@ export function sameChats(store, known = {}) {
 
   /**
    * Whether a note is one side's mail with a bot, in that bot's own folder and named for that side
-   * (`bots/ada/scribe/mail/ada.md`): a chat of two, called by who it is with. `sides` are the names in it, and a name
+   * (`bots/ada/scribe/mail/ada.md`): a chat of two, called by who it is with. `sides()` are the names in it, and a name
    * that is no person's there and no bot's is an app's.
    */
   const isBetweenTwo = (noteId, sides) => {
     const at = botFolderMail(rows.byNoteId(noteId)?.path);
     if (at === null || !cards().cards.some((each) => each.folder === at.folder)) return false;
-    return cards().byMail.has(at.name) || sides.some((side) => side.startsWith("@") && mailName(side) === at.name);
+    return cards().byMail.has(at.name) || sides().some((side) => side.startsWith("@") && mailName(side) === at.name);
   };
 
   /** The chat of a note in a bot's own folder, or null: it is not one side's mail with that bot. */
