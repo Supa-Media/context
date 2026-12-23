@@ -14,7 +14,7 @@ import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
 import { workspaceMarks } from "../../mcp/src/workspaceStore/marks.js";
 import { texObjects } from "../../mcp/src/texStore/objects.js";
 import { createWorkspace, createUser, seedTreeRows } from "./fixtures.helpers";
-import { durableSql, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
+import { drain, durableSql, outbox, setFolder, setHome, world } from "./workspaceObjectWorld.helpers";
 
 /**
  * The object the door opens for a workspace, with the access rows the dry run asks (`ws.access.check` answers only
@@ -41,9 +41,12 @@ async function holdConvexSet(
   t: Awaited<ReturnType<typeof world>>["t"],
   stores: Map<string, unknown>,
   workspaceId: Id<"workspaces">,
-  change: (set: { rows: { base: string | null }[] }) => void = () => {},
+  change: (set: { version: number; rows: { base: string | null }[] }) => void = () => {},
 ) {
-  const set = structuredClone(await t.query(internal.functions.nodesPrivacy.accessSet, { workspaceId })) as { rows: { base: string | null }[] };
+  const set = structuredClone(await t.query(internal.functions.nodesPrivacy.accessSet, { workspaceId })) as {
+    version: number;
+    rows: { base: string | null }[];
+  };
   change(set);
   const store = stores.get(`workspace:${workspaceId}`) as HeldStore;
   store.transact(() => store.access.put(set));
@@ -103,6 +106,58 @@ describe("the workspace object's access dry run", () => {
 
     expect(result).toMatchObject({ checked: 1, equal: 0, differs: 0, skipped: 1, failed: 0 });
     expect(result.rows[0]).toMatchObject({ member: "equal", held: "skipped:none" });
+  });
+
+  test("a held set at another version says which way, and only an older one is pushed again", async () => {
+    for (const [shift, word] of [
+      [-1, "skipped:version-older"],
+      [1, "skipped:version-newer"],
+    ] as const) {
+      const { t, owner, workspaceId, stores } = await world();
+      objectWithAccess(stores, workspaceId);
+      await seedTreeRows(t, workspaceId, ["plans/a.md"]);
+      await setFolder(t, workspaceId, owner, "plans", "team");
+      await setHome(t, workspaceId, "object");
+      await holdConvexSet(t, stores, workspaceId, (set) => {
+        set.version += shift;
+      });
+      await t.run(async (ctx) => {
+        for (const entry of await ctx.db.query("workspaceObjectOutbox").collect()) await ctx.db.delete(entry._id);
+      });
+
+      const result = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, { resync: true });
+
+      expect(result).toMatchObject({ checked: 1, equal: 0, differs: 0, skipped: 1, failed: 0 });
+      expect(result.rows[0]).toMatchObject({ member: "equal", held: word });
+      expect(result.resynced).toBe(shift < 0 ? 1 : 0);
+      expect(await outbox(t, workspaceId)).toHaveLength(shift < 0 ? 1 : 0);
+    }
+  });
+
+  test("resync queues the ordinary access push for an object holding no set, and the next run is equal", async () => {
+    const { t, owner, workspaceId, stores } = await world();
+    objectWithAccess(stores, workspaceId);
+    await seedTreeRows(t, workspaceId, ["plans/a.md"]);
+    await setFolder(t, workspaceId, owner, "plans", "team");
+    await setHome(t, workspaceId, "object");
+    // The workspace's last access change was pushed before objects kept the set: nothing is waiting for it.
+    await t.run(async (ctx) => {
+      for (const entry of await ctx.db.query("workspaceObjectOutbox").collect()) await ctx.db.delete(entry._id);
+    });
+
+    const plain = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
+    expect(plain.rows[0]).toMatchObject({ held: "skipped:none" });
+    expect(plain.resynced).toBe(0);
+    expect(await outbox(t, workspaceId)).toHaveLength(0);
+
+    const resynced = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, { resync: true });
+    expect(resynced).toMatchObject({ skipped: 1, resynced: 1 });
+    expect(await outbox(t, workspaceId)).toHaveLength(1);
+
+    await drain(t, workspaceId);
+    const after = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
+    expect(after).toMatchObject({ checked: 1, equal: 1, differs: 0, skipped: 0, failed: 0 });
+    expect(after.rows[0]).toMatchObject({ held: "equal" });
   });
 
   test("a workspace whose object throws is counted failed by its error's name, and the next one is still checked", async () => {

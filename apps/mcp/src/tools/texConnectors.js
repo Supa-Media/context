@@ -96,7 +96,9 @@ const READS = Object.freeze({
         ? toolError(`${TEX_CONNECTORS_TOOL} asks only for the inbox's mail after a time: pass after:<seconds> in:inbox and a limit of at most ${MAX_NEW_MAIL}, then try again.`)
         : null,
     method: (store) => store?.email?.search,
-    call: (store, { query, limit }) => store.email.search({ query, limit, outsideSync: false }),
+    // all: every inbox message since the time, not the 10 newest, so a check-in sees all mail since it last looked
+    // (bug 52a2ae). An older control plane ignores it and answers the 10 newest, as before.
+    call: (store, { query, limit }) => store.email.search({ query, limit, outsideSync: false, all: true }),
   },
   calendar_day: {
     args: ["date"],

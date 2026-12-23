@@ -22,9 +22,13 @@
  * An apply always reads the object as it is now and stores the etag it read, in one synchronous run: no older applier
  * can land after a newer one, and a deleted key's row goes with it (a recreated key is a new put, marked dirty again).
  *
- * The sweep walks the object keys in order, `SWEEP_KEYS` per list read, marking any key whose stored etag differs from
- * the index's (or which the index lacks, or which no longer exists): this is the backfill on a new or rebuilt index, and
- * afterwards the scheduled reconciliation that catches a write no mark saw.
+ * The sweep walks the note keys (`notes/`) in order, marking any key whose stored etag differs from the index's (or which the
+ * index lacks, or which no longer exists): this is the backfill on a new or rebuilt index (up to `BACKFILL_KEYS` per list
+ * read), and afterwards the scheduled reconciliation that catches a write no mark saw (`SWEEP_KEYS` per read). It marks
+ * no more than the drain after it can apply (`DRAIN_KEYS` less what is already waiting), stopping at the last key it
+ * marked, so a list read ends with nothing dirty unless an apply failed or writes outran it. Before this bound the sweep
+ * marked a full page while the drain applied a page, so a key a write had marked was carried over on every read and the
+ * first build never answered in a workspace larger than a few pages (@seyi, @kingdomcity-nyc, 2026-12-23).
  *
  * A list is served from the index only when it is ready, no dirty key is left after the batch, none is uncertain, and
  * every returned row's etag still matches its object; otherwise `list` answers `null` and the caller uses the old path.
@@ -35,10 +39,17 @@ import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
-/** Dirty keys one list read applies at most. */
+/** Dirty keys one list read applies at most whose text it has to read again (their facts were behind). */
 export const APPLY_BUDGET = 500;
-/** Object keys one list read sweeps. */
+/** Dirty keys one list read applies at most in all; a key whose facts are current costs no text read. */
+export const DRAIN_KEYS = 2_000;
+/** Object keys one list read sweeps once the index is built: the reconciliation that catches a write no mark saw. */
 export const SWEEP_KEYS = 500;
+/**
+ * Object keys one list read sweeps at most while the first build is not finished. Comparing a key is two index reads, so
+ * this is cheap; what the build costs is reading the marked notes, which `APPLY_BUDGET` bounds on its own.
+ */
+export const BACKFILL_KEYS = 20_000;
 /** Failed applies before a key is uncertain. */
 export const MAX_TRIES = 10;
 /** Longest wait between retries. */
@@ -56,6 +67,19 @@ const SCHEMA = [
 ];
 
 const NOTE_KEY = /^notes\/(.+)\.md$/;
+/**
+ * The key range the index covers: a note's text, `notes/<id>.md`, the only key a note row names (`storageKey` is its
+ * id key). Shared-editing history (`.context/collaboration/`, a key per saved operation) holds no front matter; walking
+ * it made the first build of a busy workspace take hundreds of list reads (@seyi, 2026-12-23).
+ */
+const FROM = "notes/";
+const TO = "notes0";
+/** A key the index keeps: a workspace object key in the notes range. */
+const indexed = (key) => isWorkspaceObjectKey(key) && key >= FROM && key < TO;
+const COLLABORATION_FROM = ".context/collaboration/";
+const COLLABORATION_TO = ".context/collaboration0";
+/** Index rows left from before the range, dropped per list read. */
+const DROP_KEYS = 5_000;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const finite = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
 
@@ -84,7 +108,7 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
 
   /** A key whose text changed (or went): read again at the next list read. Never throws into a write. */
   function noted(key) {
-    if (!isWorkspaceObjectKey(key)) return;
+    if (!indexed(key)) return;
     try {
       schema();
       sql.exec("INSERT INTO ws_project_dirty (key, tries, next_at) VALUES (?, 0, 0) ON CONFLICT(key) DO UPDATE SET tries = 0, next_at = 0", key);
@@ -117,21 +141,31 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     }
   };
 
-  /** Read `key` as it is now and keep its id. Synchronous: nothing else runs between the read and the write. */
+  /**
+   * Read `key` as it is now and keep its id. Synchronous: nothing else runs between the read and the write. Whether its
+   * text was read: a live note whose facts are already at its etag (the old list path keeps them so) is copied from them.
+   */
   function apply(key) {
-    const object = all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0];
+    const object = indexed(key) ? all(sql.exec("SELECT etag FROM objects WHERE key = ?", key))[0] : undefined;
     if (object === undefined) {
       sql.exec("DELETE FROM ws_project_index WHERE key = ?", key);
-      return;
+      return false;
     }
     const note = liveNote(key);
     let id = null;
+    let readText = false;
     if (note !== null) {
-      // A live note: its facts read again as every facts ask reads them, and the id copied from them.
-      read({ key, path: note.path });
-      const facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
-      if (facts?.etag === object.etag && Number(facts.whole) === 1) id = idOf(facts.props);
+      // A live note: its facts, read again as every facts ask reads them when they are behind, and the id copied from them.
+      const current = (row) => row?.etag === object.etag;
+      let facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
+      if (!current(facts)) {
+        read({ key, path: note.path });
+        readText = true;
+        facts = all(sql.exec("SELECT etag, props, whole FROM ws_facts WHERE key = ?", key))[0];
+      }
+      if (current(facts) && Number(facts.whole) === 1) id = idOf(facts.props);
     } else if (NOTE_KEY.test(key)) {
+      readText = true;
       // Not listed now (trashed, or not a note row yet): kept, so a restore that writes no text finds its id.
       const found = objects.get(key, {});
       if (found === null || found.body === undefined) throw new Error("object unreadable");
@@ -145,16 +179,18 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
       id,
       object.etag,
     );
+    return readText;
   }
 
-  /** Apply up to `budget` dirty keys that are due. Whether none is left. */
-  function drain(budget = APPLY_BUDGET) {
+  /** Apply up to `keys` dirty keys that are due, `budget` of them read from their text at most. Whether none is left. */
+  function drain(budget = APPLY_BUDGET, keys = DRAIN_KEYS) {
     const at = now();
-    const due = all(sql.exec("SELECT key, tries FROM ws_project_dirty WHERE next_at <= ? ORDER BY next_at LIMIT ?", at, budget));
+    const due = all(sql.exec("SELECT key, tries FROM ws_project_dirty WHERE next_at <= ? AND tries < ? ORDER BY next_at LIMIT ?", at, MAX_TRIES, keys));
+    let reads = 0;
     for (const { key, tries } of due) {
-      if (Number(tries) >= MAX_TRIES) continue;
+      if (reads >= budget) break;
       try {
-        apply(key);
+        if (apply(key)) reads += 1;
         sql.exec("DELETE FROM ws_project_dirty WHERE key = ?", key);
       } catch (error) {
         const next = Number(tries) + 1;
@@ -166,36 +202,82 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     return all(sql.exec("SELECT key FROM ws_project_dirty WHERE next_at >= 0 LIMIT 1")).length === 0;
   }
 
-  /** One step of the sweep: `SWEEP_KEYS` object keys after the cursor, and the index rows between, marked when they differ. */
-  function sweep(keys = SWEEP_KEYS) {
-    const after = state("sweep") ?? "";
-    const stored = all(sql.exec("SELECT key, etag FROM objects WHERE key > ? ORDER BY key LIMIT ?", after, keys));
+  /**
+   * One page of the sweep: up to `keys` object keys after `after`, and the index rows between, the ones that differ
+   * marked in key order until `budget` are. `{cursor, marked}`: `cursor` is the last key looked at (every key up to it
+   * compared), or null when the page reached the end of the keys.
+   */
+  function sweepPage(after, keys, budget) {
+    const from = after < FROM ? FROM : after;
+    const stored = all(sql.exec("SELECT key, etag FROM objects WHERE key >= ? AND key > ? AND key < ? ORDER BY key LIMIT ?", from, after, TO, keys));
     const last = stored.length === keys ? stored[stored.length - 1].key : null;
-    const indexed = new Map(
+    const kept = new Map(
       all(
         last === null
-          ? sql.exec("SELECT key, etag FROM ws_project_index WHERE key > ? ORDER BY key", after)
-          : sql.exec("SELECT key, etag FROM ws_project_index WHERE key > ? AND key <= ? ORDER BY key", after, last),
+          ? sql.exec("SELECT key, etag FROM ws_project_index WHERE key >= ? AND key > ? AND key < ? ORDER BY key", from, after, TO)
+          : sql.exec("SELECT key, etag FROM ws_project_index WHERE key >= ? AND key > ? AND key <= ? ORDER BY key", from, after, last),
       ).map((row) => [row.key, row.etag]),
     );
+    const differ = [];
     for (const { key, etag } of stored) {
-      if (isWorkspaceObjectKey(key) && indexed.get(key) !== etag) noted(key);
-      indexed.delete(key);
+      if (indexed(key) && kept.get(key) !== etag) differ.push(key);
+      kept.delete(key);
     }
     // Index rows of keys no longer stored.
-    for (const key of indexed.keys()) noted(key);
-    if (last === null) {
-      setState("sweep", "");
-      if (state("ready") !== "1") setState("ready", "1");
-    } else {
-      setState("sweep", last);
+    for (const key of kept.keys()) if (indexed(key)) differ.push(key);
+    if (differ.length > budget) {
+      differ.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const marked = differ.slice(0, budget);
+      for (const key of marked) noted(key);
+      // Every key up to the last one marked is compared; the rest of the page is looked at again next read.
+      return { cursor: budget === 0 ? after : marked[marked.length - 1], marked: marked.length };
+    }
+    for (const key of differ) noted(key);
+    return { cursor: last, marked: differ.length };
+  }
+
+  /**
+   * One step of the sweep from the cursor: up to `keys` object keys, a page at a time, marking at most `budget`.
+   * Reaching the end of the keys finishes a full sweep: the first one makes the index `ready`.
+   */
+  function sweep(keys = SWEEP_KEYS, budget = DRAIN_KEYS) {
+    let after = state("sweep") ?? "";
+    let left = Math.max(0, budget);
+    for (let looked = 0; looked < keys && left > 0; looked += SWEEP_KEYS) {
+      const { cursor, marked } = sweepPage(after, Math.min(SWEEP_KEYS, keys - looked), left);
+      left -= marked;
+      if (cursor === null) {
+        setState("sweep", "");
+        if (state("ready") !== "1") setState("ready", "1");
+        return;
+      }
+      after = cursor;
+    }
+    setState("sweep", after);
+  }
+
+  /** Index rows and marks outside the notes range (kept before it was one), `DROP_KEYS` of each per call. */
+  function dropOutside() {
+    for (const table of ["ws_project_index", "ws_project_dirty"]) {
+      sql.exec(`DELETE FROM ${table} WHERE key IN (SELECT key FROM ${table} WHERE key < ? LIMIT ?)`, FROM, DROP_KEYS);
+      sql.exec(`DELETE FROM ${table} WHERE key IN (SELECT key FROM ${table} WHERE key >= ? LIMIT ?)`, TO, DROP_KEYS);
     }
   }
+
+  /**
+   * Whether a live note row names a shared-editing key, which the old way reads (`facts.js` `local`) and the index does
+   * not: the list then reads the old way. No writer names one today (a row's `storageKey` is its id key).
+   */
+  const outsideNote = () =>
+    all(sql.exec("SELECT 1 FROM ws_rows WHERE storage_key >= ? AND storage_key < ? AND gone = 0 AND kind = 'file' LIMIT 1", COLLABORATION_FROM, COLLABORATION_TO)).length > 0;
+
+  /** Dirty keys still waiting (due or backing off), uncertain ones too. */
+  const waiting = () => finite(all(sql.exec("SELECT count(*) AS c FROM ws_project_dirty WHERE next_at >= 0"))[0]?.c) ?? 0;
 
   /** `{dirty, uncertain, ready, parity}`: the health read, also returned with every list answer. */
   function health() {
     schema();
-    const dirty = finite(all(sql.exec("SELECT count(*) AS c FROM ws_project_dirty WHERE next_at >= 0"))[0]?.c) ?? 0;
+    const dirty = waiting();
     const uncertain = finite(all(sql.exec("SELECT count(*) AS c FROM ws_project_dirty WHERE tries >= ?", MAX_TRIES))[0]?.c) ?? 0;
     return {
       ready: state("ready") === "1",
@@ -212,9 +294,12 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
    */
   function holders() {
     schema();
-    sweep();
+    dropOutside();
+    // No more marked than this read's drain can apply, so what a write marked is not carried over read after read.
+    sweep(state("ready") === "1" ? SWEEP_KEYS : BACKFILL_KEYS, DRAIN_KEYS - waiting());
     if (!drain()) return null;
     if (state("ready") !== "1") return null;
+    if (outsideNote()) return null;
     if (all(sql.exec("SELECT key FROM ws_project_dirty WHERE tries >= ? LIMIT 1", MAX_TRIES)).length > 0) return null;
     const found = [];
     for (const { key, id, etag } of all(sql.exec("SELECT key, id, etag FROM ws_project_index WHERE id > '' ORDER BY id"))) {
