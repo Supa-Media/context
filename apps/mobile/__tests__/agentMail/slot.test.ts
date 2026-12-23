@@ -23,6 +23,7 @@ jest.mock("../../features/console/agentMail/live/LiveAgentMail", () => ({
 }));
 
 import { MailRouteProvider, type MailRoute } from "../../features/console/mailPage/MailRouteContext";
+import { useMailFillsWindow } from "../../features/console/agentMail/fillsWindow";
 import { useMailSlot } from "../../features/console/mailPage/MailSlot";
 
 const route = { open: true, workspaceId: "w1", me: "@ada", closeMail: () => {} } as unknown as MailRoute;
@@ -51,4 +52,17 @@ test("on, the new page is drawn with the open note's room", async () => {
   mockFlagged = true;
   expect(await drawn(route)).toBe("new page");
   expect(mockGiven[0]).toMatchObject({ route, presence });
+});
+
+test("it fills the window only while the new page is what is drawn", async () => {
+  const fills = async (of: MailRoute | undefined): Promise<string | null> => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const Ask = () => createElement("i", null, String(useMailFillsWindow(of)));
+    await act(async () => createRoot(host).render(createElement(Ask)));
+    return host.textContent;
+  };
+  mockFlagged = true;
+  expect([await fills(route), await fills({ ...route, open: false }), await fills({ ...route, fixture: {} as never }), await fills(undefined)]).toEqual(["true", "false", "false", "false"]);
+  mockFlagged = false;
+  expect(await fills(route)).toBe("false");
 });

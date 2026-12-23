@@ -13,6 +13,7 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { BotLimit } from "../../files/folderPage/areas/BotSpend";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
 import { baseName } from "../../files/paths";
+import { seatLine, shownName, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 import { Bar, Key, Working } from "./Bits";
@@ -60,11 +61,11 @@ export function Details({
       <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
         {one === null ? (
           <Section head="Between">
-            {parties.map((party) => (
-              <PressRow key={party.id} accessibilityLabel={[party.name, party.seat].filter(Boolean).join(", ")} onPress={() => onParty(party)} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-side-${party.id}`}>
+            {shownSides(parties).map((party) => (
+              <PressRow key={party.id} accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")} onPress={() => onParty(party)} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-side-${party.id}`}>
                 <MailFace party={party} size={24} />
-                <Text style={[styles.ink, { fontSize: look.compact ? look.row : look.sub }]}>{party.name}</Text>
-                <Text numberOfLines={1} style={[styles.muted, styles.value, { fontSize: look.sub }]}>{party.seat}</Text>
+                <Text style={[styles.ink, { fontSize: look.compact ? look.row : look.sub }]}>{shownName(party)}</Text>
+                <Text numberOfLines={1} style={[styles.muted, styles.value, { fontSize: look.sub }]}>{seatLine(party)}</Text>
               </PressRow>
             ))}
           </Section>
@@ -72,15 +73,15 @@ export function Details({
           <>
             <View style={styles.who}>
               <MailFace party={one} size={72} />
-              <Text role="heading" aria-level={2} style={styles.name}>{one.name}</Text>
-              {one.seat === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{one.seat}</Text>}
+              <Text role="heading" aria-level={2} style={styles.name}>{shownName(one)}</Text>
+              {seatLine(one) === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
             </View>
             {bot === undefined ? <View style={styles.pad}><Working words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
           </>
         )}
         {onBotPage === null && onNote === null ? null : (
           <Section head="Open">
-            {one === null || onBotPage === null ? null : <Open label={`${one.name}’s full page`} onPress={onBotPage} />}
+            {one === null || onBotPage === null ? null : <Open label={`${shownName(one)}’s full page`} onPress={onBotPage} />}
             {onNote === null ? null : <Open label="This mail as a note" onPress={onNote} />}
           </Section>
         )}

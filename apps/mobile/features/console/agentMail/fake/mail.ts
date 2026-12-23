@@ -19,11 +19,11 @@ export interface FakeThread {
 
 /** The clock the made-up mail is written against: a Tuesday, 1:40 PM. */
 export const FAKE_NOW = new Date(2026, 5, 16, 13, 40).getTime();
-const at = (hour: number, minute: number, daysBack = 0) => new Date(2026, 5, 16 - daysBack, hour, minute).toISOString();
+export const at = (hour: number, minute: number, daysBack = 0) => new Date(2026, 5, 16 - daysBack, hour, minute).toISOString();
 
 type Line = [from: string, at: string, text: string, more?: Partial<MessageRow>];
 let count = 0;
-function thread(a: string, b: string, topic: string, lines: Line[], more: Partial<FakeThread> = {}): FakeThread {
+export function thread(a: string, b: string, topic: string, lines: Line[], more: Partial<FakeThread> = {}): FakeThread {
   count += 1;
   const id = `doc-${count}:t_${count}`;
   return {
