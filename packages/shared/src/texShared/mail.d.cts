@@ -40,6 +40,8 @@ export declare const SILENT_KINDS: readonly ["ack", "close", "topic"];
 export declare const MAX_TOPIC: 80;
 export declare function threadIdOf(at: string, salt?: number): string;
 export declare function topicOf(text: string): string | null;
+/** Whether a message's text says it is an approval (`[approval]` after its topic). */
+export declare function approvalOf(text: string): boolean;
 export declare function alsoOf(text: string, to?: string | null): string[];
 export declare const MAX_ALSO: 8;
 export declare const MAX_ASK_DEPTH: 3;

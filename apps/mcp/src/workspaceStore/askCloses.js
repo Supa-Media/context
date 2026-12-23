@@ -14,7 +14,7 @@
  */
 
 import { hasLeft } from "./asks/list.js";
-import { askerOf } from "./mailRows/asks.js";
+import { askerOf, isApproval } from "./mailRows/asks.js";
 import { mailReader } from "./mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
 import { threadKeyOf } from "./mailRows/seen.js";
@@ -132,6 +132,7 @@ export function describe(ctx, ask) {
     // For the workspace's policy (`asks/askPolicy.js`). A person here is an account id, so neither leaves the gateway.
     owedBy: row?.owed_by ?? wait?.by ?? null,
     position: row === null ? (wait?.position ?? null) : (seatOfRow(ctx.reader.seats, row)?.id ?? null),
+    approval: source === "review" || (thread !== null && isApproval(ctx.sql, thread.id)),
     topic: thread?.topic ?? null,
     since: as.opened_at,
     due_at: Number.isSafeInteger(row?.due_at) ? row.due_at : null,

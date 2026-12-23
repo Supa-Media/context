@@ -163,6 +163,31 @@ owes or handles an obligation clears it, and the one above that a person closed 
 
 `apps/mcp/test/closeAsks.test.mjs` fails if any of this is reversed.
 
+## The asks policy is a note, and approvals are its own kind of ask (Seyi, 2026-12-22)
+
+Seyi: "we should make ask policies a first party thing as well with enforcable fields". The right to close stays the
+right to edit; what narrows it is the workspace's own note, `organization/policies/company/asks.md` (front matter
+`policy: asks`), read on every act as the mail policy is. Nothing about who may close is written in code.
+
+- **No note, no limits.** With no such note, or one whose `enforced` is anything but `true`, nothing is refused; an
+  unenforced one logs `ask_policy_would_refuse`. The write check on the ask's note holds under any setting.
+- **The settings.** `who_can_close`, `who_can_reopen` and `approvals_closed_by` each list `editors`, `asker`,
+  `person_asked`, `managers` or `assistants`. `reason_required` and `left_for_you_needs_reason` are true or false. A
+  misspelled `approvals_closed_by` falls back to the person asked and the asker, never to everyone.
+- **An approval** is an ask that wants a yes before something goes ahead. The sender marks it (`mail.approval: true`),
+  kept as `[approval]` at the start of its text, after the topic; a formal review is one with no marking. Nothing is
+  guessed from an ask's words, so an unmarked one is an ordinary ask. A comment on a page can't be marked.
+- **Closing one is never a yes**, and the line the asker reads says "Closed without an answer". An assistant's reply
+  would answer it for its person, so that is held to `approvals_closed_by` too. Anyone else's reply clears nothing and
+  is never judged.
+- **Both ways of closing are judged**: the one act, and a close or a reply sent as ordinary mail. Otherwise the policy
+  would be walked around by the older call.
+- **A read that fails** holds approvals and lets the rest through: a policy that can't be read is not "no policy".
+- **Not a person's rules for asks.** Those choose which asks to close; this says who may. A rule's close is judged like
+  any other, so the policy wins.
+
+`apps/mcp/test/askPolicy.test.mjs` and `apps/mcp/test/askPolicyActs.test.mjs` fail if any of this is reversed.
+
 ## Old threads leave by themselves (2026-12-22)
 
 The brief the owner approved says threads closed for a week move out of the live note, where before an owner had to run

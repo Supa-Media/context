@@ -49,6 +49,9 @@
  * still reads the line, addressed to its first position; the message is stored once and each position owes its own
  * answer (`apps/mcp/src/workspaceStore/positionMail.js`).
  *
+ * An ask that wants a yes before something goes ahead (Seyi, 2026-12-22) is an approval: `[approval]` after the topic
+ * and the other positions, `[topic: Launch] [approval] Can we…`. It is part of the text for the same reason.
+ *
  * ## Why append-only, and why here
  *
  * Every write is an insertion at the end of the block, which the collaborative
@@ -90,6 +93,9 @@ const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
 const MAX_TOPIC = 80;
 /** The other positions a line is owed by, after its topic (if any) at the start of its text. */
 const ALSO_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\] )?\\[also: (${POSITION}(?:, ${POSITION})*)\\](?: |$)`);
+/** An ask that is an approval, after its topic and other positions (if any) at the start of its text. */
+const APPROVAL_TAG = "[approval]";
+const APPROVAL_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\](?: |$))?(?:\\[also: ${POSITION}(?:, ${POSITION})*\\](?: |$))?\\[approval\\](?: |$)`);
 /** The most positions one line may name besides its `to`. */
 const MAX_ALSO = 8;
 const LINE_RE = new RegExp(
@@ -153,6 +159,7 @@ function parseMail(text) {
       // Only a line that names other positions carries `also`, so every other line reads exactly as before.
       const also = match[4] || !match[5].startsWith("role:") ? [] : alsoOf(match[9], match[5]);
       if (also.length) last.also = also;
+      if (!match[4] && approvalOf(match[9])) last.approval = true;
       events.push(last);
       continue;
     }
@@ -200,6 +207,11 @@ function alsoOf(text, to = null) {
   const out = [];
   for (const address of match[1].split(", ")) if (address !== to && !out.includes(address) && out.length < MAX_ALSO) out.push(address);
   return out;
+}
+
+/** Whether a message's text says it is an approval. */
+function approvalOf(text) {
+  return APPROVAL_RE.test(typeof text === "string" ? text : "");
 }
 
 /** `body` with `[also: …]` put after its topic, or at its start; `{error}` when an address is not a position. */
@@ -342,7 +354,12 @@ function appendMail(text, entry) {
     if (!formatted) return { error: "mail.text is empty" };
     // Only `also` names the other positions: a text that says `[also: …]` itself would owe them unchecked.
     if (ALSO_RE.test(formatted)) return { error: "mail.text may not start with [also: …]; pass the other positions in mail.also" };
-    const named = withAlso(formatted, entry?.also, to);
+    // Likewise the approval tag: it goes on an ask, and only `approval` puts it there.
+    if (approvalOf(formatted)) return { error: "mail.text may not start with [approval]; pass mail.approval: true" };
+    if (entry?.approval === true && mailKind !== "ask") return { error: 'mail.approval goes with kind "ask"' };
+    const topic = entry?.approval === true ? (TOPIC_RE.exec(formatted)?.[0] ?? "") : null;
+    const marked = topic === null ? formatted : `${topic}${topic === "" || topic.endsWith(" ") ? "" : " "}${APPROVAL_TAG} ${formatted.slice(topic.length)}`.trimEnd();
+    const named = withAlso(marked, entry?.also, to);
     if (named.error) return { error: named.error };
     const body = named.body;
     if (body.length > MAX_TEXT) return { error: `mail.text is too long; keep a message under ${MAX_TEXT} characters` };
@@ -522,6 +539,7 @@ module.exports = {
   threadIdOf,
   topicOf,
   alsoOf,
+  approvalOf,
   MAX_ALSO,
   MAIL_INFO,
   EVERYONE,
