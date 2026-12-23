@@ -255,6 +255,13 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
         "Change who holds it in the chart (manage project_authority), or pass seat: null to take the old line away.",
     );
   }
+  const seated = args.seat && String(args.seat).trim().toLowerCase() !== "tex" ? await texPositionOf(store, me) : null;
+  if (seated !== null) {
+    return toolError(
+      `refused: Tex holds ${seated.title ?? seated.id} (${seated.id}) in the organization chart, and that comes before this seat. ` +
+        `Give that position to ${String(args.seat).trim()} instead: change \`actor\` in ${seated.path}.`,
+    );
+  }
   if (!seatsOn(store, me)) return toolError(`refused: the delegate seat is not on for ${me} yet. Set an area's delegate with manage area { area, delegate } for now.`);
   if (args.area !== undefined && args.area !== null && args.area !== "") {
     return toolError("invalid: a delegate seat is the person's, for every area they own, so it takes no area. Leave area out, then try again.");
@@ -297,7 +304,5 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
   if (kind === undefined) changes.unshift(["kind", "person"]);
   const wrote = await change(store, scope, rules, overrides, path, changes, { create: true });
   if (wrote.error) return toolError(wrote.error);
-  const seated = args.seat && String(args.seat).trim().toLowerCase() !== "tex" ? await texPositionOf(store, me) : null;
-  const still = seated === null ? "" : ` Tex still holds ${seated.title ?? seated.id} (${seated.id}) in the org chart, which comes first: change \`actor\` in ${seated.path} for ${args.seat} to take over.`;
-  return toolText(`${me}'s delegate seat (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}.${String(args.seat ?? "").trim().toLowerCase() === "tex" ? "" : ` Every area ${me} owns now reaches it.`}${still}`);
+  return toolText(`${me}'s delegate seat (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}.${String(args.seat ?? "").trim().toLowerCase() === "tex" ? "" : ` Every area ${me} owns now reaches it.`}`);
 }

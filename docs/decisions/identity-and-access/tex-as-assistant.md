@@ -7,6 +7,7 @@ assistant: nobody was shown their asks, and mail to the position was refused.
 - **Two ways to give it, either is enough.** `delegate: Tex` on the person's card (`manage area { seat: "Tex" }`, or the
   bots page's "Your delegate"), or `actor: tex` in the note of a position that reports straight to one of theirs. The
   position wins over a bot the card still names, so one edit is enough; giving it to a bot again gives that bot the asks.
+  While Tex holds the position, the bots page shows Tex, and naming a bot on the card is refused with the note to change.
 - **Tex is the person's own app, not a bot that checks in.** It has no queue and no card, and it reaches only what its
   person does. So nothing is routed to it: their asks stay on them, their Tex goes through the same list, and closes or
   leaves each one as them, "Tex" named on it. A bot named before it is shown their asks no more.
@@ -19,5 +20,5 @@ assistant: nobody was shown their asks, and mail to the position was refused.
 - **No new power.** An edit to the chart by anyone who may edit it can seat Tex, and gives nobody anything: Tex acts for
   the person it already belongs to.
 
-Tests: `apps/mcp/test/asksForPerson.test.mjs`, `delegateSeat.test.mjs`, `mailRoleTo.test.mjs`, `assigneeRoutes.test.mjs`
+Tests: `apps/mcp/test/asksForPerson.test.mjs`, `delegateSeat.test.mjs`, `delegateBar.test.mjs`, `mailRoleTo.test.mjs`, `assigneeRoutes.test.mjs`
 and `lifecycleAsks.test.mjs`.

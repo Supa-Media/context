@@ -304,6 +304,6 @@ test("Tex in the position under yours comes before the bot you name, and the ans
   store.env.CONTEXT_ORG_CORE = "on";
   store.mailPositionChart = async () => ({ version: 1, authorityStale: false, issues: [], chart: { positions, links: [] } });
   assert.equal(await seatOfPerson(store, "@ana"), null);
-  const done = await manage(store, { seat: "Rex" });
-  assert.match(said(done), /Tex still holds Executive assistant \(pos-2\).*organization\/positions\/ea\/about\.md.*for Rex to take over/);
+  assert.match(said(await manage(store, { seat: "Rex" })), /^refused: Tex holds Executive assistant \(pos-2\).*to Rex instead: change `actor` in organization\/positions\/ea\/about\.md/);
+  assert.doesNotMatch(said(await manage(store, { dead_letter: "Rex" })), /refused/, "missed asks are still the card's to name");
 });
