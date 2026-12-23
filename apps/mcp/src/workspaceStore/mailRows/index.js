@@ -47,7 +47,7 @@ export function workspaceMailRows(sql, env, deps = {}) {
     current: (noteId) => writer.current(noteId),
     whole: (noteId) => writer.whole(noteId),
     /** Whether `judge`'s reader may see a mail note, by its id: made per call, so access is always judged live. */
-    visible: (judge) => visibleNotes((row) => judge.sees(row), (noteId) => deps.rows?.byNoteId?.(noteId) ?? null),
+    visible: (judge, rowOf = (noteId) => deps.rows?.byNoteId?.(noteId) ?? null) => visibleNotes((row) => judge.sees(row), rowOf),
   };
 }
 

@@ -11,15 +11,19 @@ import { all } from "./walk.js";
 
 const { noteTitleOf } = notePreview;
 
-/** A chat's notes this reader may see, newest first; [] for a chat that is not there or not theirs to see. */
-export function chatNotes(ctx, chat) {
+/** A chat's notes this reader may see, newest first; [] for a chat that is not there or not theirs to see. Found once an ask. */
+export const chatNotes = (ctx, chat) => ctx.notesOf(chat);
+/** The names in a note's mail. Read once an ask. */
+export const sidesOf = (ctx, noteId) => ctx.sidesOf(noteId);
+
+export function readNotes(ctx, chat) {
   return ctx.reader.chats
     .notesOf(chat)
     .filter((note) => ctx.sees(note))
     .sort((a, b) => b.last_at - a.last_at || (a.note_id < b.note_id ? 1 : -1));
 }
 
-export const sidesOf = (ctx, noteId) => all(ctx.sql.exec(`SELECT side FROM ${T.sides} WHERE note_id = ?`, noteId)).map((row) => row.side);
+export const readSides = (ctx, noteId) => all(ctx.sql.exec(`SELECT side FROM ${T.sides} WHERE note_id = ?`, noteId)).map((row) => row.side);
 
 /** The chat a caller named, as it is shown now: it may hold a key from before its notes were one (`sameChat.js`). */
 export function chatNamed(ctx, chat) {
