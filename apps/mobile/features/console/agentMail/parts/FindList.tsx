@@ -176,7 +176,7 @@ function HitLine({ hit, q, parties, now, onPress }: { hit: SearchHit; q: string;
         <View style={styles.line}>
           <Text numberOfLines={1} style={[styles.ink, styles.shrink, { fontSize: look.row, lineHeight: 20 }]}>{names}</Text>
           <View style={styles.grow} />
-          <Text style={[styles.muted, { fontSize: look.meta }]}>{rowTime(hit.at, now)}</Text>
+          <Text numberOfLines={1} style={[styles.muted, styles.whole, { fontSize: look.meta }]}>{rowTime(hit.at, now)}</Text>
         </View>
         <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>
           {words.before}
@@ -193,6 +193,7 @@ const makeStyles = (colors: Colors) =>
     column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
+    whole: { flexShrink: 0 },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
     field: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 36, flexShrink: 0, marginTop: space.x1, marginHorizontal: space.x4, marginBottom: space.x3, paddingLeft: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control },
     fieldTouch: { height: 44 },
