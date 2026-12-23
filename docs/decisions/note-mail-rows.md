@@ -145,6 +145,12 @@ owes or handles an obligation clears it, and the one above that a person closed 
 - **What a close is not.** A review still needs a decision, and a project's pinned step still clears only as its sheet
   moves on, so neither is closed here. Where somebody else still owes an answer in the same thread, the line written is a
   quiet one, and theirs stays open.
+- **A closed ask stays out of Asks.** That thread still says it waits, so the list matches each wait against the settled
+  asks of the same person or position in it; asked again, or opened again, it is back (`mailRows/asks.js` `settledIn`).
+- **A close is offered only where one would be taken.** `may_close` on a thread follows the right to edit its note, by the
+  check the act itself uses (`asks/mayEdit.js`), and is false once the thread is closed.
+- **On the page** each row has Answer and Close (`agentMail/parts/AskRow.tsx`): a close asks for its reason under the row
+  and says who reads it. A review and a pinned step have neither.
 - **One act** (`asks/closeAsks.js`) serves the page, a bot's tool and standing rules, for one ask or fifty. It writes the
   line first, through the tools a bot uses, and the receipt second, so a note that can't be written closes nothing.
 - **A workspace may narrow this with a policy of its own**, read and judged in one place (`asks/askPolicy.js`). With no

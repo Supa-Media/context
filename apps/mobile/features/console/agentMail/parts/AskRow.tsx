@@ -58,7 +58,9 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
   const time = rowTime(ask.since, now);
   const settles = ask.settles !== false;
   const pointer = !look.compact && pageOnComputer();
-  const box = acts.at?.ask === ask.ask ? acts.at.kind : null;
+  // Its thread is open beside the list, with a box of its own to answer in.
+  const beside = on && narrow && ask.thread !== null;
+  const box = acts.at?.ask !== ask.ask || (beside && acts.at.kind === "answer") ? null : acts.at.kind;
   const asker = ask.from === "" || ask.from === me ? null : nameOf(ask.from, people);
   const shown = pointer && box === null && (over || focused);
   const id = `agent-mail-ask-${ask.ask}`;
@@ -70,14 +72,13 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
     <View
       onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)}
       onPointerLeave={() => setOver(false)}
-      style={box === null ? null : styles.opened}
     >
       <View>
         <MailRow title={title} line={words} waiting={mine && late} note={note} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={settles && !pointer ? look.key - space.x2 : 0} face={face} label={[title, names, words === names ? null : words, note, time].filter(Boolean).join(". ")} onPress={onPress} testID={id} />
         {!settles || box !== null ? null : pointer ? (
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-            {key("answer", "Answer")}
+            {beside ? null : key("answer", "Answer")}
             {key("close", "Close")}
           </View>
         ) : (
@@ -89,7 +90,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       {menu === null ? null : (
         <Menu<AskKind>
           items={[
-            { id: "answer", label: "Answer", testID: `${id}-answer` },
+            ...(beside ? [] : [{ id: "answer" as const, label: "Answer", testID: `${id}-answer` }]),
             { id: "close", label: "Close", testID: `${id}-close` },
           ]}
           anchor={menu.anchor}
@@ -193,7 +194,6 @@ const makeStyles = (colors: Colors) =>
     away: { opacity: 0, pointerEvents: "none" },
     more: { position: "absolute", right: -space.x3, top: space.x1 },
     moreNarrow: { right: 0, top: 2 },
-    opened: { marginBottom: space.x3 },
     // In line with the row's words, past its face.
     box: { paddingLeft: 36 + space.x3, paddingBottom: space.x3, gap: space.x3 },
     boxNarrow: { paddingLeft: space.x3, paddingRight: space.x3 },

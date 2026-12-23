@@ -123,6 +123,14 @@ describe("with a pointer", () => {
     await press(`${ASK}-close`);
     expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("Half a rea");
   });
+  test("with its thread open beside the list there is one place to answer: the thread's own box", async () => {
+    await show(true);
+    await press(`${ASK}-answer`);
+    await press(ASK);
+    expect(document.querySelectorAll('[data-testid="agent-mail-words"]')).toHaveLength(1);
+    expect(find(`${ASK}-answer`)).toBeNull();
+    expect(find(`${ASK}-close`)).not.toBeNull();
+  });
   test("a review is opened, not closed: its row has neither action", async () => {
     const mail = fakeMail();
     const read = mail.api.asks;
