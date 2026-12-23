@@ -1,6 +1,7 @@
 /** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
 
 import type { MailApi } from "../data/types";
+import { NOT_REOPENED } from "../data/closed";
 import { NOT_CLOSED, NOT_SENT } from "../data/store";
 import { newWith, NotMail, Wire } from "./wire";
 
@@ -47,6 +48,15 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
     threads: async (chat, { closed = false, next } = {}) =>
       newWith(chat) !== null ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
+    several: async (chats) => {
+      try {
+        return wire.several(await read({ ask: "threads", chats }, null));
+      } catch (error) {
+        // A gateway from before this read refuses it: each chat is then asked for alone.
+        if (error instanceof NotMail && error.status === 400) return {};
+        throw error;
+      }
+    },
     thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
     asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
     search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),
@@ -59,6 +69,11 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     close: async (thread) => {
       const said = await act({ close: thread }, NOT_CLOSED);
       return said.ok ? null : said.problem;
+    },
+    closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
+    reopen: async (ref) => {
+      const answer = await ask({ reopen: [ref] });
+      return wire.reopened(answer?.status === 200 ? answer.body : null, ref, NOT_REOPENED);
     },
     closeAsks: (asks, reason) => settle({ closeAsks: { asks, reason } }, NOT_CLOSED),
     answerAsk: (one, text) => settle({ answerAsk: { ask: one, text } }, NOT_SENT),

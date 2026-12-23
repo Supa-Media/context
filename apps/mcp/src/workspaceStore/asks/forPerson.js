@@ -3,7 +3,7 @@
  * same way it gets through its ask, there is already a regular cadence it goes through its inbox ... but for my asks it
  * should stop showing in its inbox when it marks something as ready for me".
  *
- *   asksForPeople(store, bot, judge, { now }) → [{ person: "@ada", seen, asks: [{ ask, note, thread, topic, … }], more }]
+ *   asksForPeople(store, bot, judge, { now }) → [{ person: "@ada", whose, seen, asks: [{ ask, note, thread, topic, … }], more }]
  *
  * - **Whose**: the people whose card names this bot in `delegate:` (`principals.js`), the one place a person says which
  *   bot is their assistant. Nobody else's inbox shows them.
@@ -11,6 +11,7 @@
  *   ones first, then newest. Closing one or leaving it takes it off; a new message, or asking again, brings it back.
  * - **A view, never a handover.** Nothing is written: the ask stays the person's and on their page the whole time, takes
  *   no place in the bot's queue (`botInbox.js` `MAX_PER_BOT`), is not counted as owed by it and wakes nobody.
+ * - `whose` is their account, for the gateway to run their standing rules by (`asks/ruleRun.js`); no answer says it.
  * - Judged for the connection checking in, so an ask in a note it can't open is not here. Reviews are the person's to
  *   decide, and an ask the bot made itself or already holds for them is in neither place twice.
  */
@@ -65,6 +66,6 @@ export function asksForPeople(store, bot, judge, { now = Date.now() } = {}) {
     const asks = waiting.slice(0, MAX_FOR_PERSON).map(({ ask, source, note, thread, key, topic, from, since, due_at, overdue }) => ({
       ask, source, note, thread: thread === null ? key : thread.slice(thread.indexOf(":") + 1), topic, from, at: since, due: due_at, overdue,
     }));
-    return [{ person: person.handle, seen: now, asks, more: waiting.length - asks.length }];
+    return [{ person: person.handle, whose: person.account, seen: now, asks, more: waiting.length - asks.length }];
   });
 }

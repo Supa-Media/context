@@ -212,8 +212,8 @@ describe("on a desktop", () => {
     expect(find("agent-mail-subject")).not.toBeNull();
   });
   test("with nothing waiting anywhere it says so", async () => {
-    await show(1400, {}, fakeMail({ threads: FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) }));
-    expect(find("agent-mail-clear")!.textContent).toBe("All caught up");
+    await show(1400, {}, fakeMail({ threads: FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })), closed: [] }));
+    expect(find("agent-mail-clear")!.textContent).toBe("All caught upClosed for you");
   });
 });
 
@@ -246,12 +246,12 @@ describe("on a phone", () => {
   });
   test("the saved copy says it is updating, and a phone with no network says it is offline", async () => {
     const mail = fakeMail({ wait: 400 });
-    await show(390, { saved: { read: () => mail.saved(), keep: () => {} } }, mail);
+    await show(390, { saved: { read: () => mail.saved(), keep: () => {}, held: () => null, hold: () => {} } }, mail);
     expect(find("agent-mail-updating")!.textContent).toBe("Updating");
     await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
     expect(find("agent-mail-updating")).toBeNull();
     const wide = fakeMail({ wait: 400 });
-    await show(1400, { saved: { read: () => wide.saved(), keep: () => {} } }, wide);
+    await show(1400, { saved: { read: () => wide.saved(), keep: () => {}, held: () => null, hold: () => {} } }, wide);
     expect(find("agent-mail-foot")!.textContent).toBe("Saved copy, updating");
     await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
     expect(find("agent-mail-foot")).toBeNull();

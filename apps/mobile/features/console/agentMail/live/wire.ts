@@ -5,7 +5,7 @@
  */
 
 import { commentFromQuery } from "../../files/comments/wantedThread";
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -156,6 +156,17 @@ export class Wire {
     return { ...page, threads: list(answer.threads, this.thread), closed_count: count(answer.closed_count) };
   }
 
+  /** Several chats' first threads, by chat. One that is missing or not this reader's is left out. */
+  several(value: unknown): Record<string, ThreadsPage> {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.chats)) throw new NotMail("no chats");
+    const pages = list(answer.chats, (each) => {
+      const chat = word(each.chat);
+      return chat === null || !Array.isArray(each.threads) ? null : ([chat, { ...page, next: word(each.next), threads: list(each.threads, this.thread), closed_count: count(each.closed_count) }] as const);
+    });
+    return Object.fromEntries(pages);
+  }
+
   one(value: unknown): ThreadPage {
     const { answer, page } = this.begin(value);
     const held = raw(answer.thread);
@@ -209,11 +220,45 @@ export class Wire {
         since,
         due_at: timeOf(each.due_at),
         overdue: each.overdue === true,
+        approval: each.approval === true,
         source: each.source === "comment" || each.source === "review" ? each.source : "mail",
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team) } };
+    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+  }
+
+  closed(value: unknown): ClosedPage {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.closed)) throw new NotMail("no closed asks");
+    const row = (each: Raw): ClosedRow | null => {
+      const [ask, thread, chat, note, at] = [word(each.ask), word(each.thread), word(each.chat), word(each.note), timeOf(each.at)];
+      if (ask === null || at === null) return null;
+      const [rule, again] = [raw(each.rule), raw(each.reopened)];
+      return {
+        ...this.sidesOf(each, chat),
+        ask,
+        thread,
+        chat,
+        note,
+        comment: commentFromQuery(word(each.key) ?? undefined),
+        topic: word(each.topic) ?? "",
+        from: this.id(each.from) ?? "",
+        source: each.source === "comment" || each.source === "review" ? each.source : "mail",
+        at,
+        closed_by: this.id(each.closed_by) ?? "",
+        reason: word(each.reason),
+        rule: rule === null || word(rule.name) === null ? null : { name: word(rule.name)!, path: word(rule.path) },
+        reopened: again === null ? null : { by: this.id(again.by) ?? "", reason: word(again.reason) },
+      };
+    };
+    return { ...page, closed: list(answer.closed, row) };
+  }
+
+  /** How opening one ask again went: null, or why it did not. */
+  reopened(value: unknown, ref: string, otherwise: string): string | null {
+    const one = list(raw(value)?.results, (each) => each).find((each) => each.ask === ref);
+    return one?.outcome === "reopened" || one?.outcome === "already" ? null : (word(one?.problem) ?? otherwise);
   }
 
   search(value: unknown): SearchPage {

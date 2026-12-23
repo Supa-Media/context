@@ -16,6 +16,7 @@ import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
 import { knowPeople } from "../data/names";
+import { promptsOf } from "../data/prompts";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
 import { LivePage } from "./LivePage";
@@ -65,7 +66,8 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
 
   const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
   const target = data === null ? null : texChatTarget(data);
-  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersOnOpen: true });
+  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersOnOpen: true, ownWorkspaceId: target?.workspaceId ?? null });
+  const prompts = useMemo(() => (approvals.available ? promptsOf(approvals, workspaceId, target?.workspaceId ?? null) : null), [approvals, workspaceId, target?.workspaceId]);
   const held = useRef(approvals);
   held.current = approvals;
   const texId = target?.workspaceId;
@@ -90,7 +92,8 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, me: route.me, source: folderLists, canEdit }),
     Tex,
-    tex: { working: false, waiting: approvals.items.length > 0 },
+    tex: { working: false, waiting: approvals.items.length > 0 || approvals.texts.length > 0 },
+    prompts,
     offline: useReachability() === "offline",
   };
 }

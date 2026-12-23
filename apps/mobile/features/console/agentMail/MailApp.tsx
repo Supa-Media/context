@@ -16,7 +16,10 @@ import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { wantThreadIn } from "../files/comments/wantedThread";
+import { useClosedAsks } from "./data/closed";
+import { useClosedShown } from "./data/closedShown";
 import { waitingId } from "./data/outgoing";
+import type { Prompt } from "./data/prompts";
 import { pageName } from "./data/words";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
@@ -26,6 +29,7 @@ import { Bar, Key, Named, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
+import { ClosedBar, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatFace } from "./parts/Faces";
 import { FilePane } from "./parts/FilePane";
 import { FindList } from "./parts/FindList";
@@ -38,10 +42,11 @@ import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
+import { usePromptAsks } from "./parts/usePromptAsks";
 import type { MailPorts } from "./ports";
 
 /** What the middle holds. `null` is a phone's list, or a pointer's page before anything is chosen. */
-type Place = { kind: "asks" } | { kind: "tex" } | { kind: "chat"; chat: string; parties: MailParty[] } | null;
+type Place = { kind: "asks" } | { kind: "closed" } | { kind: "tex" } | { kind: "chat"; chat: string; parties: MailParty[] } | null;
 interface OpenThread {
   thread: string;
   chat: string;
@@ -68,15 +73,17 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
   const [view, setView] = useState<MailView>("inbox");
+  useEffect(() => store.show(view), [store, view]);
   const [place, setPlace] = useState<Place>(compact ? null : { kind: "asks" });
   const [mode, setMode] = useState<"find" | "new" | null>(null);
   const [page, setPage] = useState<PageLink | null>(null);
   /** The ask made on a page that is open, with its page, where a thread would be. */
   const [asked, setAsked] = useState<{ ask: string; page: PageLink } | null>(null);
+  const prompts = usePromptAsks(ports.prompts, now);
+  const closePrompt = prompts.close;
   const [info, setInfo] = useState(false);
   const [file, setFile] = useState<OpenFile | null>(null);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
-  const [closedShown, setClosedShown] = useState<Readonly<Record<string, boolean>>>({});
   const [open, setOpen] = useState<OpenThread | null>(null);
   const { state, start, reply, onUnsent } = useOutgoing(ports, store, held, open?.thread ?? null, (landed) => {
     if (landed === null) return hide();
@@ -94,24 +101,30 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     setOpen({ ...open, chat: readChat });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only a read that names another chat moves the page.
   }, [readChat, open?.chat]);
+  const fromAsks = place?.kind === "asks" || place?.kind === "closed";
   /** The chat whose only thread opens by itself, once its threads are known. */
   const lone = useRef<string | null>(null);
   const pressed = useRef({ thread: "", at: 0 });
 
   const chat = place?.kind === "chat" ? place.chat : null;
+  const { closed, read: readClosed, reopen } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
   const parties = place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
+  const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
 
   const see = useCallback(
     (next: OpenThread | null) => {
       setOpen(next);
       setPage(null);
       setAsked(null);
+      closePrompt();
       store.watch(next === null || waitingId(next.thread) !== null ? null : next.thread);
     },
-    [store],
+    [store, closePrompt],
   );
   const go = (next: Place) => {
+    // One answered in the Tex chat, or on another device, is gone from the list it comes back to.
+    if (next?.kind === "asks") ports.prompts?.relist();
     setPlace(next);
     see(null);
     setInfo(false);
@@ -121,7 +134,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const openChat = (key: string, with_: MailParty[]) => {
     go({ kind: "chat", chat: key, parties: with_ });
     lone.current = key;
-    void store.readThreads(key);
+    void store.openThreads(key);
   };
   const showThread = (next: OpenThread) => {
     lone.current = null;
@@ -137,7 +150,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     if (!stacked && (twice || open?.thread === next.thread)) return hide();
     showThread(next);
   };
-  const pressAsk = (ask: AskRow, parties: MailParty[]) => {
+  const pressAsk = (ask: Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic">, parties: MailParty[]) => {
     if (ask.thread !== null && ask.chat !== null) pressThread({ thread: ask.thread, chat: ask.chat, parties });
     else if (ask.note !== null) {
       const again = asked?.ask === ask.ask;
@@ -147,6 +160,16 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       if (ask.comment != null) wantThreadIn(ask.note, ask.comment);
       setAsked({ ask: ask.ask, page: { path: ask.note, href: "", title: ask.topic || pageName(ask.note) } });
     }
+  };
+  const pressPrompt = (next: Prompt) => {
+    // Tex's own is answered where Tex asked it.
+    if (next.approval === null) return go({ kind: "tex" });
+    see(null);
+    prompts.press(next, !stacked);
+  };
+  const openRule = (rule: PageLink) => {
+    see(null);
+    setAsked({ ask: "rule", page: rule });
   };
   const hide = () => {
     lone.current = null;
@@ -163,15 +186,9 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, threads, see]);
 
-  const wantsClosed = chat !== null && closedShown[chat] === true && threads !== undefined && threads.closedCount > 0 && threads.closed.rows === null && !threads.closed.loading && !threads.closed.failed;
-  useEffect(() => {
-    if (wantsClosed) void store.readClosed(chat!);
-  }, [wantsClosed, chat, store]);
-
   const changeView = (next: MailView) => {
     if (next === view) return;
     setView(next);
-    void store.readChats(next);
     if (compact) return;
     if (next === "inbox") return go({ kind: "asks" });
     const first = state.chats.team.rows?.find((each) => each.overdue !== true) ?? state.chats.team.rows?.[0];
@@ -211,7 +228,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     setFile(null);
     if (!info && !stacked) {
       // Both sit on the right, so one makes way; from Asks the panel comes with its chat.
-      if (place?.kind === "asks" && open !== null) {
+      if (fromAsks && open !== null) {
         setPlace({ kind: "chat", chat: open.chat, parties: open.parties });
         void store.readThreads(open.chat);
       }
@@ -220,6 +237,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     setInfo(!info);
   };
 
+  const opened = open !== null || asked !== null || prompts.opened;
   // Escape closes the topmost thing. The editor and any menu take it first, by preventing it.
   const escape = useRef<() => boolean>(() => false);
   escape.current = () => {
@@ -227,7 +245,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     else if (page !== null) setPage(null);
     else if (file !== null) setFile(null);
     else if (info) setInfo(false);
-    else if (open !== null || asked !== null) hide();
+    else if (opened) hide();
     else return false;
     return true;
   };
@@ -249,7 +267,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const note = shown.length > 1 ? reachWords(parties, viewOf(chat ?? open?.chat ?? "") === "team") : one !== null && bot?.paused === true ? `${shownName(one)} is paused. It reads this when you resume it.` : null;
 
   const status = ports.offline ? <Waiting words="Offline" size={look.sub} style={CENTRE} /> : state.updating ? <Text style={[styles.muted, { fontSize: look.sub }]} testID="agent-mail-updating">Updating</Text> : null;
-  const split = !stacked && width >= SPLIT_FROM && (open !== null || asked !== null);
+  const split = !stacked && width >= SPLIT_FROM && opened;
 
   const { columns, drag, step, keep } = useColumns();
   const fit = fitColumns(columns, width, width >= SPLIT_FROM, mode !== null);
@@ -268,15 +286,16 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         list={state.chats[view]}
         people={people}
         open={chat}
-        asksOpen={place?.kind === "asks"}
+        asksOpen={fromAsks}
         texOpen={place?.kind === "tex"}
-        asks={state.asks.counts?.you ?? null}
+        asks={state.asks.counts === null && prompts.count === 0 ? null : (state.asks.counts?.you ?? 0) + prompts.count}
         tex={ports.Tex === null ? null : ports.tex}
         status={status}
         onBack={onBack}
         onAsks={() => go({ kind: "asks" })}
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
+        onExpect={(row) => store.expect({ chat: row.chat })}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
@@ -286,10 +305,13 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     );
 
   const back = <Key icon="chevronLeft" label="Back to the list" onPress={() => go(null)} testID="agent-mail-to-list" />;
-  const allClear = place?.kind === "asks" && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
+  const promptRows = prompts.rows(split, pressPrompt);
+  const allClear = place?.kind === "asks" && promptRows === null && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
   const topics =
-    place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
+    place?.kind === "closed" ? (
+      <ClosedForYou closed={closed} me={ports.me} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} onAsk={pressAsk} onReopen={(ask) => void reopen(ask).then((done) => void (done && store.readAsks()))} onRule={openRule} onRetry={() => void readClosed()} />
+    ) : place?.kind === "asks" ? (
+      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} first={promptRows} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -301,6 +323,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
         narrow={split}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
+        onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {
           const was = closedShown[place.chat] === true;
           setClosedShown({ ...closedShown, [place.chat]: !was });
@@ -309,6 +332,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         onRetry={() => void store.readThreads(place.chat)}
       />
     ) : null;
+  const toClosed = <ToClosed fresh={state.asks.counts?.closed_new ?? 0} onPress={() => go({ kind: "closed" })} />;
   const middleBar =
     place?.kind === "chat" ? (
       <Bar style={styles.middleBar}>
@@ -328,8 +352,11 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         {stacked ? back : null}
         <Text role="heading" aria-level={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>Asks</Text>
         <View style={styles.grow} />
+        {toClosed}
         {compact ? status : null}
       </Bar>
+    ) : place?.kind === "closed" ? (
+      <ClosedBar onBack={() => go({ kind: "asks" })} status={compact ? status : null} />
     ) : null;
 
   const startKey = chat === null ? "" : `chat:${chat}`;
@@ -339,6 +366,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       <ScrollView style={styles.grow} contentContainerStyle={split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch]} scrollEventThrottle={64} onScroll={(event) => {
         if (!nearEnd(event.nativeEvent)) return;
         if (place?.kind === "asks") void store.readAsks(true);
+        else if (place?.kind === "closed") void readClosed(true);
         else if (chat !== null && threads?.open.next != null) void store.readThreads(chat, { more: true });
         else if (chat !== null && threads?.closed.rows != null) void store.readClosed(chat, { more: true });
       }}>
@@ -372,8 +400,8 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const threadPane =
-    asked !== null ? (
-      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back="Back to Asks" onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+    prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
+      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Back to Closed for you" : "Back to Asks"} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}
@@ -383,7 +411,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         people={people}
         now={now}
         /** From Asks the chat isn't in view, so its names lead the thread and open its details. */
-        names={place?.kind === "asks"}
+        names={fromAsks}
         page={page}
         Page={ports.Page}
         draft={draftOf(threadKey)}
@@ -438,8 +466,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       <FilePane file={file} Page={ports.Page} back={stacked ? `Back to ${namesOf(parties)}` : null} onFull={() => ports.openFull(file)} onClose={() => setFile(null)} />
     );
 
-  const Tex = ports.Tex;
-  const texPane = Tex === null ? null : <TexPane Tex={Tex} back={stacked ? back : null} status={status} />;
+  const texPane = ports.Tex === null ? null : <TexPane Tex={ports.Tex} back={stacked ? back : null} status={status} />;
   const middle =
     filePane ??
     (place?.kind === "tex" ? (
@@ -448,7 +475,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       <View style={styles.empty}>
         {stacked ? <Bar>{back}</Bar> : null}
         <View style={styles.centre}>
-          <EmptyState headline="All caught up" testID="agent-mail-clear" />
+          <EmptyState headline="All caught up" testID="agent-mail-clear">{toClosed}</EmptyState>
         </View>
       </View>
     ) : split ? (

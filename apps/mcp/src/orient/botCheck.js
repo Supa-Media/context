@@ -324,6 +324,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   } catch {
     answer = null;
   }
+  // Behind this answer, the asks in it that their person's standing rules fit are closed (`asks/ruleRun.js`).
+  hold.onForPeople?.(answer?.forPeople);
   if (work) {
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {

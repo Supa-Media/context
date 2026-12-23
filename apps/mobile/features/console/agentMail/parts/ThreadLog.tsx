@@ -15,7 +15,7 @@ import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../d
 import { DidNotLoad, Working } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
-import { Message } from "./Message";
+import { ClosedHere, Message } from "./Message";
 
 /** This close to the end is at the end. */
 const END_PX = 20;
@@ -54,7 +54,8 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
     } else if (top !== first.current && end?.message === last.current) {
       // Older ones came in above: what is being read stays where it is.
       log.current?.scrollTo({ y: seen.current.y + height - before, animated: false });
-    } else if (end !== null && end.message !== last.current && end.from === me) toEnd();
+      // Mine, or what came since this was last open: nobody has read past the end yet, so it stays at the end.
+    } else if (end !== null && end.message !== last.current && (end.from === me || fresh === null)) toEnd();
     first.current = top;
     last.current = end?.message ?? null;
   };
@@ -73,9 +74,11 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
   if (rows === null || thread === null) {
     return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Working words="Loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
   }
-  const talk = rows.filter((each) => each.kind !== "close" && each.kind !== "topic");
+  const lines = rows.filter((each) => each.kind !== "topic");
+  const talk = lines.filter((each) => each.kind !== "close");
   const waits = thread.state === "closed" ? null : waitedMessage(talk, thread.waiting_on);
-  const tail = tailWords(thread, me, people, now);
+  // Since the ask itself: one closed and opened again has waited since it was first asked, as Asks says.
+  const tail = tailWords(waits === null ? thread : { ...thread, since: waits.at }, me, people, now);
   const answers = answerWords(talk, me, now);
   const newWords = `${fresh?.count ?? 0} new`;
   return (
@@ -96,17 +99,17 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
       >
         {held?.loading && held.next !== null ? <Working words="Loading more" /> : null}
         {held?.failed ? <DidNotLoad what="The latest" retry={onRetry} /> : null}
-        {talk.map((message, i) => (
+        {lines.map((message) => message.kind === "close" ? <ClosedHere key={message.message} message={message} me={me} people={people} now={now} onOpenPage={onOpenPage} /> : (
           <View key={message.message}>
             {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
             {line(message, {
-              sentNow: message.from === me && i === talk.length - 1 && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? reach : nameOf(message.to, people)) : null,
-              wait: waits === message.message ? tail : null,
+              sentNow: message.from === me && message.to !== me && message === talk[talk.length - 1] && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? reach : nameOf(message.to, people)) : null,
+              wait: waits === message ? tail : null,
               answered: answers[message.message] ?? null,
             })}
           </View>
         ))}
-        {thread.state === "closed" ? <Text style={styles.day}>{closedWords(thread, me, people)}</Text> : null}
+        {thread.state === "closed" && lines[lines.length - 1]?.kind !== "close" ? <Text style={styles.day}>{closedWords(thread, me, people)}</Text> : null}
       </ScrollView>
       {fresh !== null && thread.unread ? <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={newWords} accessibilityLabel={`${newWords}. Go to the end`} onPress={toEnd} style={styles.jump} testID="agent-mail-jump" /> : null}
     </View>

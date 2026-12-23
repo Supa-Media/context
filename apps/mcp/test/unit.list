@@ -33,6 +33,7 @@ test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
 test/inlineTags.test.mjs
+test/laps.test.mjs
 test/linkScanCost.test.mjs
 test/listingProps.test.mjs
 test/liveGrantAccess.test.js
@@ -586,6 +587,8 @@ test/mailWakeWarning.test.mjs
 test/mailRoles.test.mjs
 test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
+test/askPolicy.test.mjs
+test/askPolicyActs.test.mjs
 test/mailReach.test.mjs
 test/positionMail.test.mjs
 test/positionMailRoute.test.mjs
@@ -696,7 +699,11 @@ test/mailRowsSeen.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/closeAsks.test.mjs
+test/mailRowsClosed.test.mjs
+test/reopenAsks.test.mjs
 test/mailRowsCheckTool.test.mjs
 test/askRuleNote.test.mjs
 test/askRulesObject.test.mjs
+test/ownPrompts.test.mjs
 test/askRulesReach.test.mjs
+test/askRuleRun.test.mjs
