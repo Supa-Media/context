@@ -221,9 +221,13 @@ export async function webSocketMessage(ws, raw) {
     ws.serializeAttachment({ ...attachment, seen: now });
     try {
       ws.send(JSON.stringify({ t: "pong" }));
-    } catch {
+    } catch (error) {
       // The client closed between its ping and our reply; its close event
-      // removes it. Nothing to answer, and not worth an error log.
+      // removes it. Nothing to answer, and not worth an error log. Any other
+      // failure is a real fault: log it, still don't throw.
+      if (!/send\(\) after close\(\)/.test(String(error?.message ?? error))) {
+        console.error("presence: pong send failed", error);
+      }
     }
     return;
   }
