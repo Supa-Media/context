@@ -13,6 +13,7 @@
 //  8. `sameChats` `of` answering the row's own key → "one bot is one row" and "two bots are one row" fail.
 //  9. The app filter dropped from `whoMatches` → "New message offers" fails.
 // 10. `idOf` leaving `bot-<name>` as it is → the same case fails.
+// 14. `isBetweenTwo` answering false → "a bot with no position" fails.
 // 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
 // 12. `headOf` left out of a search hit, and of an ask → "a hit, an ask and an open thread" fails for each.
 // 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
@@ -258,4 +259,14 @@ test("a reader who can't open the positions is offered each bot once, by its own
   const judge = { sees: (row) => !row.path?.startsWith("organization/") };
   const { found } = w.ask({ ask: "search", q: "" }, { who: { userId: "acct-reader-02", handles: ["@lin"] }, judge });
   assert.deepEqual(found.map(({ id, name, seat: title }) => [id, name, title]), [["@ada", "@ada", ""], ["bug-basher", "Bug Basher", ""], ["planner", "Planner", ""]]);
+});
+
+test("a bot with no position is called by its name, and any other note in its folder by its title", async () => {
+  const mail = note([line(at(1), "scribe", "role:pos-1", "[topic: Ink] Out of ink."), line(at(2), "@ada", "scribe", "Ordered.")]).replace("# Mail", "# Mail with Scribe");
+  const w = await office({ "bots/ada/scribe/mail/ada.md": mail, "bots/ada/scribe/mail/desk.md": mail.replace("Mail with Scribe", "Desk repairs"), "projects/ink.md": mail.replace("Mail with Scribe", "Ink plan") });
+  const titles = Object.fromEntries(w.list("inbox").map((chat) => [w.space.rows.byNoteId(chat.chat).path, [chat.title, ...chat.with.map((each) => each.name)]]));
+  assert.deepEqual(titles, { "bots/ada/scribe/mail/ada.md": [null, "Scribe"], "bots/ada/scribe/mail/desk.md": ["Desk repairs", "Scribe"], "projects/ink.md": ["Ink plan", "Scribe"] });
+  // Somebody who isn't in it is told who both sides are, with no title either.
+  const [other] = w.ask({ ask: "search", q: "from:scribe" }, { who: { userId: "acct-reader-02", handles: ["@lin"] } }).hits.filter((hit) => hit.note.endsWith("/ada.md"));
+  assert.deepEqual([other.title, other.with.map((each) => each.id)], [null, ["@ada", "pos-1", "scribe"]]);
 });

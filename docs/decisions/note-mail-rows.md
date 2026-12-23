@@ -79,6 +79,8 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   frame answers the shown key, and a key from before still opens the chat.
 - **Every answer that names a chat says who it is with and what it is called** (`mailRows/chatSides.js` `headOf`): a row of
   the list, a search hit, an ask and an open thread all carry `title` and `with`, so nothing is named from a chat's key.
+  A chat of two sides has no `title`: a pair, or the note a person or a bot keeps in one bot's own folder. A chat that
+  has one is called by it.
 - **Search names only who can be written to**: positions, people and bots with a card. An app, a one-off helper and a bot
   that is gone are left out, and `bot-<name>` in an older note is that bot. A reader who can't
   open a bot's position is offered the bot by its own name.
