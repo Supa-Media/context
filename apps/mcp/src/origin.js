@@ -127,6 +127,8 @@ export function isTransportPath(path) {
     path === "/files/tree" ||
     // The Mail page's notes (`live/mailNotesRoute.js`): it names notes and answers their newest message.
     path === "/files/mail" ||
+    // A file attached to a message (`live/attachmentRoute.js`): it stores bytes, and answers a note's own.
+    path === "/files/attachment" ||
     // The Areas page's metric readings (`live/metricsRoute.js`): it answers values worked out from the reader's sheets.
     path === "/files/metrics" ||
     // The bots page's delegate bar (`live/seatRoute.js`): it names the reader's bots and sets their seat.
