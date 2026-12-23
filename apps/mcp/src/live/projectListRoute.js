@@ -22,6 +22,12 @@
  * The object answers from its project index or by reading every note row, by `CONTEXT_PROJECT_INDEX`, read on every
  * request (`workspaceStore/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
  *
+ * Served from the index, a project also carries its lifecycle where the index can tell it for certain
+ * (`workspaceStore/projectSheets.js`): `{path, own, etag, steps}`, the sheet that governs it and its steps at the
+ * version the sheet row holds now. A project without one is read by the app as before. In shadow, the object hands over
+ * a few lifecycles it would have served (`lifecycleCheck`); each is read here from the sheet as stored and compared,
+ * and the result counted in the object (`projectIndexParity`). A sheet saved since is not compared.
+ *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
  * reader may see (`workspaceStore/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
  */
@@ -34,6 +40,8 @@ import { projectIdPrefix } from "../projects/projectPaths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { projectIndexMode } from "../workspaceStore/projectIndex.js";
+import { sheetSummary } from "../workspaceStore/projectSheets.js";
+import { isEncryptedNote } from "../encryption/format.js";
 import { onceMore } from "./mailNotesRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
@@ -73,6 +81,32 @@ async function numberUnnumbered(store, session, now) {
 /** For tests: forget which workspaces had a pass. */
 export const forgetProjectListFills = () => filledAt.clear();
 
+/**
+ * The shadow lifecycle check: each sheet read as stored and its steps compared with what the index would have served.
+ * Counted in the object; never fails or changes the List.
+ */
+async function checkLifecycles(store, client, judged, checks) {
+  if (checks.length === 0 || typeof store?.get !== "function") return;
+  try {
+    const results = await Promise.all(
+      checks.map(async ({ path, etag, steps, sealed }) => {
+        const found = await store.get(path).catch(() => null);
+        if (found === null || typeof found?.text !== "function" || found.etag !== etag) return null;
+        const text = await found.text().catch(() => null);
+        if (typeof text !== "string") return null;
+        if (isEncryptedNote(text) || sealed === true) return { path, same: isEncryptedNote(text) && sealed === true };
+        return { path, same: JSON.stringify(sheetSummary(text)) === JSON.stringify(steps) };
+      }),
+    );
+    const compared = results.filter((result) => result !== null);
+    if (compared.length === 0) return;
+    const differ = compared.filter((result) => !result.same).map((result) => result.path);
+    await client.facts({ ask: "projectIndexParity", same: differ.length === 0, paths: differ, ...judged });
+  } catch {
+    // A check never fails the List.
+  }
+}
+
 /** Serves the List's projects for `session` on `store`, the request's own store (`objectReading` names its object). */
 export async function handleProjectList(request, store, session, now = Date.now(), indexSwitch = undefined) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -89,6 +123,9 @@ export async function handleProjectList(request, store, session, now = Date.now(
   if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
   const { rules, overrides } = privacy;
 
+  const visible = (path) => typeof path === "string" && !isPlumbing(path) && canSee(path, session.scope, rules, overrides, session.grantedGroups);
+  const checked = checkLifecycles(store, client, judged, Array.isArray(listed.lifecycleCheck) ? listed.lifecycleCheck.filter((each) => visible(each?.path)) : []);
+  const lifecycles = new Map(listed.projects.filter((project) => project?.lifecycle && visible(project.lifecycle.path)).map((project) => [project.path, project.lifecycle]));
   const updated = new Map(listed.projects.filter((project) => Number.isFinite(project?.updatedAt)).map((project) => [project.path, project.updatedAt]));
   const paths = listed.projects
     .map((project) => project?.path)
@@ -107,8 +144,9 @@ export async function handleProjectList(request, store, session, now = Date.now(
     for (const row of answer.props) {
       // Sealed: its front matter is sealed too (no props), so it is left out, as a folder's sealed note is.
       if (!row || typeof row.path !== "string" || row.sealed === true || typeof row.props !== "string") continue;
-      notes.push({ path: row.path, ...(updated.has(row.path) ? { updatedAt: updated.get(row.path) } : {}), props: row.props });
+      notes.push({ path: row.path, ...(updated.has(row.path) ? { updatedAt: updated.get(row.path) } : {}), props: row.props, ...(lifecycles.has(row.path) ? { lifecycle: lifecycles.get(row.path) } : {}) });
     }
   }
+  await checked;
   return json({ kind: "projectNotes", notes });
 }

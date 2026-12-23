@@ -117,10 +117,10 @@ export function objectFirstBots(options) {
       }
     },
     /** One lifecycle sheet's text handed over: `{watched, open, added, dropped, unknown}`, or null where unserved. */
-    async lifecycleSaved(path, text) {
+    async lifecycleSaved(path, text, { etag = null, sealed = false } = {}) {
       if (typeof client.lifecycle?.saved !== "function") return null;
       try {
-        const answer = await client.lifecycle.saved({ ...judged, path, text });
+        const answer = await client.lifecycle.saved({ ...judged, path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}) });
         return answer?.served === true ? answer : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });

@@ -34,6 +34,10 @@
  *    note row as before; `shadow` (the default) does too and also asks the project index, counting and logging any
  *    difference while answering the old way; `serve` answers from the index, and the old way whenever the index cannot
  *    answer for certain. The answer's `index` is the index's health (`projectIndex.js` `health`) and which way answered.
+ *    Answered from the index, each project also carries its `lifecycle` where the index can tell it for certain
+ *    (`projectSheets.js` `lifecycleOf`); in shadow, `lifecycleCheck` names up to `LIFECYCLE_CHECKS` lifecycles it
+ *    would have served, for the gateway to compare with the sheets as stored.
+ *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
 import { projectIndexMode } from "./projectIndex.js";
@@ -50,6 +54,8 @@ const MAX_ROOTS = 8;
 const MAX_LABELS = 32;
 const LABEL_KEY = "label:";
 const PATH_LENGTH = 4096;
+/** Lifecycles one shadow List open hands the gateway to check against the sheets as stored. */
+export const LIFECYCLE_CHECKS = 2;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const finite = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
 
@@ -60,9 +66,10 @@ function rootsOf(value) {
 
 /**
  * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
- *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`).
+ *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
+ *   index's lifecycle part (`projectSheets.js`).
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, index = null }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null }) {
   sql.exec(SCHEMA);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
@@ -168,6 +175,41 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null })
     return top;
   }
 
+  /**
+   * Each project with its lifecycle where the index can tell it for certain (`projectSheets.js` `lifecycleOf`); the
+   * rest without, so the app reads those sheets itself. `{projects, lifecycles: {told, untold}}`.
+   */
+  function withLifecycles(projects, sees) {
+    if (sheets === null) return { projects, lifecycles: { told: 0, untold: projects.length } };
+    let told = 0;
+    const out = projects.map((project) => {
+      const lifecycle = sheets.lifecycleOf(project.path, sees);
+      if (lifecycle === null) return project;
+      told += 1;
+      return { ...project, lifecycle };
+    });
+    return { projects: out, lifecycles: { told, untold: projects.length - told } };
+  }
+
+  /** Up to `LIFECYCLE_CHECKS` told lifecycles held in a sheet, a different few each time: `[{path, etag, steps, sealed?}]`. */
+  function sampleOf(projects) {
+    const held = [];
+    const seen = new Set();
+    for (const { lifecycle } of projects) {
+      if (lifecycle === undefined || lifecycle.etag === null || seen.has(lifecycle.path)) continue;
+      seen.add(lifecycle.path);
+      held.push(lifecycle);
+    }
+    if (held.length === 0) return [];
+    const start = index.turn("lifecycle_turn") % held.length;
+    const out = [];
+    for (let at = 0; at < Math.min(LIFECYCLE_CHECKS, held.length); at += 1) {
+      const { path, etag, steps, sealed } = held[(start + at) % held.length];
+      out.push({ path, etag, steps, ...(sealed === true ? { sealed: true } : {}) });
+    }
+    return out;
+  }
+
   return {
     /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
     positionNext() {
@@ -237,7 +279,10 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null })
       if (mode === "off") return { served: true, projects: listed(idHolders()) };
       if (mode === "serve") {
         const indexed = index.holders();
-        if (indexed !== null) return { served: true, projects: listed(indexed), index: { ...index.health(), answered: "index" } };
+        if (indexed !== null) {
+          const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
+          return { served: true, projects, index: { ...index.health(), lifecycles, answered: "index" } };
+        }
         return { served: true, projects: listed(idHolders()), index: { ...index.health(), answered: "fallback" } };
       }
       const projects = listed(idHolders());
@@ -251,7 +296,29 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null })
         const extra = shadow.filter((row) => !old.has(key(row))).map(({ path }) => path).slice(0, 20);
         index.parity(missing.length === 0 && extra.length === 0, { listed: projects.length, indexed: shadow.length, missing, extra });
       }
-      return { served: true, projects, index: { ...index.health(), answered: indexed === null ? "old, index not ready" : "old, compared" } };
+      // The lifecycles the index would serve: counted, and a few handed to the gateway to check against the sheets as
+      // stored (`lifecycleCheck`), never returned as the answer's own.
+      let lifecycles;
+      let lifecycleCheck = [];
+      if (indexed !== null) {
+        const told = withLifecycles(listed(indexed), sees);
+        lifecycles = told.lifecycles;
+        lifecycleCheck = sampleOf(told.projects);
+      }
+      return {
+        served: true,
+        projects,
+        index: { ...index.health(), ...(lifecycles === undefined ? {} : { lifecycles }), answered: indexed === null ? "old, index not ready" : "old, compared" },
+        ...(lifecycleCheck.length > 0 ? { lifecycleCheck } : {}),
+      };
+    },
+
+    /** `{ask: "projectIndexParity", same, missing?, extra?, differ?}`: one lifecycle check's result, counted (`projectListRoute.js`). */
+    projectIndexParity({ same, paths } = {}) {
+      if (index === null) return { served: true };
+      const named = Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path.length <= PATH_LENGTH).slice(0, 20) : [];
+      index.parity(same === true, { differ: named }, "lifecycle");
+      return { served: true };
     },
   };
 }

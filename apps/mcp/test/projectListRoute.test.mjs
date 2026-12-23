@@ -284,3 +284,66 @@ test("the gateway judges the reader itself: a project its rules hold back is nev
   assert.deepEqual(body.notes, [{ path: "areas/a.md", updatedAt: 5, props: JSON.stringify({ properties: { id: "SUPA-1" } }) }]);
   assert.deepEqual(named, ["areas/a.md"], "facts were asked for a project this reader may not see");
 });
+
+// SUPA-310: lifecycles served from the index, and the shadow check of the ones it would serve.
+const RULES_STORE = (extra) => async (key) => (key === "privacy.md" ? { [PRE_PARSED_RULES]: { rules: [{ prefix: "areas", vis: "team" }], overrides: new PrivacyOverrides() } } : extra(key));
+const propsAnswer = (ask) => ({ served: true, props: ask.paths.map((path) => ({ path, version: "e", sealed: false, props: JSON.stringify({ properties: { id: "SUPA-1" } }) })) });
+
+test("served lifecycles reach the app only where the gateway lets the reader see the sheet", async () => {
+  const client = {
+    facts: async (ask) => {
+      if (ask.ask === "projectList") {
+        return {
+          served: true,
+          projects: [
+            { path: "areas/a.md", id: "SUPA-1", updatedAt: 5, lifecycle: { path: "areas/a.lifecycle.csv", own: true, etag: "x", steps: [] } },
+            { path: "areas/b.md", id: "SUPA-2", updatedAt: 6, lifecycle: { path: "private/lifecycle.csv", own: false, etag: "y", steps: [] } },
+          ],
+        };
+      }
+      return propsAnswer(ask);
+    },
+  };
+  const store = { objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" }, get: RULES_STORE(() => null) };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  const { notes } = await (await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() })).json();
+  assert.deepEqual(notes.find(({ path }) => path === "areas/a.md").lifecycle, { path: "areas/a.lifecycle.csv", own: true, etag: "x", steps: [] });
+  assert.equal(notes.find(({ path }) => path === "areas/b.md").lifecycle, undefined);
+});
+
+test("shadow: the gateway reads each handed-over sheet as stored, compares its steps, and counts the result; a sheet saved since is not compared", async () => {
+  const { sheetSummary } = await import("../src/workspaceStore/projectSheets.js");
+  const SHEET = "id,step,type,owner,state\nbrief,Write the brief,blocking,Forge,active\n";
+  const counted = [];
+  const client = {
+    facts: async (ask) => {
+      if (ask.ask === "projectList") {
+        return {
+          served: true,
+          projects: [{ path: "areas/a.md", id: "SUPA-1", updatedAt: 5 }],
+          lifecycleCheck: [
+            { path: "areas/a.lifecycle.csv", etag: "x", steps: sheetSummary(SHEET) },
+            { path: "areas/b.lifecycle.csv", etag: "y", steps: [] },
+            { path: "areas/c.lifecycle.csv", etag: "old", steps: [] },
+          ],
+        };
+      }
+      if (ask.ask === "projectIndexParity") {
+        counted.push({ same: ask.same, paths: ask.paths });
+        return { served: true };
+      }
+      return propsAnswer(ask);
+    },
+  };
+  const sheets = { "areas/a.lifecycle.csv": ["x", SHEET], "areas/b.lifecycle.csv": ["y", SHEET], "areas/c.lifecycle.csv": ["new", SHEET] };
+  const store = {
+    objectReading: { client, home: "object", behind: false, scope: "team", names: [], workspaceId: "w1" },
+    get: RULES_STORE((key) => (sheets[key] ? { etag: sheets[key][0], text: async () => sheets[key][1] } : null)),
+  };
+  const request = new Request(`https://gateway.test${PROJECT_LIST_PATH}`, { method: "POST", body: "{}" });
+  const response = await handleProjectList(request, store, { scope: "team", scopes: ["context:read"], grantedGroups: new Set() });
+  assert.equal(response.status, 200);
+  const { notes } = await response.json();
+  assert.equal(notes[0].lifecycle, undefined);
+  assert.deepEqual(counted, [{ same: false, paths: ["areas/b.lifecycle.csv"] }]);
+});
