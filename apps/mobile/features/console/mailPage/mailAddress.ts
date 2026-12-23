@@ -4,6 +4,7 @@
  * one word changed. The path is the note a chat's mail is kept in, or a page open beside the asks. Pure.
  */
 
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { normalizeWorkspaceSlug } from "../../urls/cleanUrls";
 import { noteFromPathSegments, safeNotePath, slugFromSegment } from "../nav";
 
@@ -51,7 +52,7 @@ export function mailAddressFrom(params: MailParams): MailAddress {
   const view = VIEWS.find((each) => each === one(params.view)) ?? "inbox";
   // The console's clean address leaves the ending off, and a chat is always a note.
   const named = noteFromPathSegments(params.note);
-  const note = named === null || /\.md$/i.test(named) ? named : `${named}.md`;
+  const note = named === null || isNotePath(named) ? named : `${named}.md`;
   const [thread, to, find] = [one(params.thread), one(params.to), one(params.q)];
   return {
     view,
