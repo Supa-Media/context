@@ -230,6 +230,21 @@ describe("answering", () => {
     expect(mail.asked.filter((each) => each === `seen:${FIRST}`)).toHaveLength(1);
     expect(store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!.unread).toBe(false);
   });
+  test("reading one of two threads leaves the chat at one, and reading a closed one counts too", async () => {
+    const { store, mail } = await opened();
+    await store.readThreads(MARLOW);
+    const row = () => store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!;
+    const other = mail.threads.find((each) => each.chat === MARLOW && each.thread !== FIRST)!;
+    Object.assign(other, { unread: true, closed: true });
+    await store.readChats("inbox", { live: true });
+    expect([row().unread, row().unread_count]).toEqual([true, 2]);
+    for (const [thread, left] of [[FIRST, 1], [other.thread, 0]] as const) {
+      store.watch(thread);
+      await settle();
+      store.saw(thread);
+      expect([row().unread, row().unread_count]).toEqual([left > 0, left]);
+    }
+  });
   test("an answer lands in the thread and takes the ask away", async () => {
     const { store } = await opened();
     const had = store.get().asks.counts!.you;

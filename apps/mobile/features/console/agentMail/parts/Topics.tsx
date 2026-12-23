@@ -12,7 +12,7 @@ import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, shownSides } from "../data/names";
-import { orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
+import { closedUnread, orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
 import { lookedWords } from "../data/looked";
 import { AskLine } from "./AskRow";
 import { DidNotLoad, Head, Working } from "./Bits";
@@ -33,6 +33,7 @@ export function TopicRows({
   now,
   open,
   closedShown,
+  unread,
   narrow,
   onThread,
   onExpect,
@@ -46,6 +47,8 @@ export function TopicRows({
   now: number;
   open: string | null;
   closedShown: boolean;
+  /** How many of the chat's threads are not read, as its row in the list says. */
+  unread?: number;
   onThread: (row: ThreadRow) => void;
   /** A pointer rests on this thread, or a finger is on it. */
   onExpect?: (thread: string) => void;
@@ -60,7 +63,7 @@ export function TopicRows({
   const line = (row: ThreadRow) => {
     const { words, waiting } = threadLine(row, me, people, two);
     const time = rowTime(row.last_at, now);
-    return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} narrow={narrow} label={[row.topic, words, time, row.unread ? "New mail" : null].filter(Boolean).join(". ")} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
+    return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!row.unread} narrow={narrow} label={[row.topic, words, time, row.unread ? "New mail" : null].filter(Boolean).join(". ")} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
   };
   if (threads === null) {
     return (
@@ -71,14 +74,16 @@ export function TopicRows({
     );
   }
   const count = chat?.closedCount ?? 0;
+  const fresh = Math.min(count, closedUnread(unread, chat!.open));
+  const closedWords = `${count} closed${fresh > 0 ? `, ${fresh} unread` : ""}`;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
   return (
     <>
       {threads.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
       {chat?.open.loading && chat.open.next !== null ? <Working words="Loading more" /> : null}
       {count === 0 ? null : (
-        <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
-          <Text style={[styles.muted, { fontSize: look.sub }]}>{`${count} closed`}</Text>
+        <PressRow accessibilityLabel={closedWords} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
+          <Text style={[styles.muted, fresh > 0 && styles.fresh, { fontSize: look.sub }]}>{closedWords}</Text>
           <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
         </PressRow>
       )}
@@ -161,6 +166,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     muted: { color: colors.muted },
     none: { textAlign: "center" },
+    fresh: { color: colors.text, fontWeight: "600" },
     inset: { paddingHorizontal: space.x3 },
     fold: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x1, height: 36, marginTop: space.x2 },
     foldTouch: { height: 48 },

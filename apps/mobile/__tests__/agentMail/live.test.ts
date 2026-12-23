@@ -27,7 +27,7 @@ const base = { me: ["ada", "pos-1"], people: { ada, "pos-1": adaSeat, "pos-3": m
 const chats = {
   ...base,
   chats: [
-    { chat: "pos-1--pos-3", with: [adaSeat, marlow], section: "directs", last_at: AT, waiting: "you", waiting_on: "pos-1", overdue: true, unread: true },
+    { chat: "pos-1--pos-3", with: [adaSeat, marlow], section: "directs", last_at: AT, waiting: "you", waiting_on: "pos-1", overdue: true, unread: true, unread_count: 4 },
     { chat: "pos-1--pos-9", with: [empty], section: "others", last_at: AT, waiting: "other", unread: false },
     { chat: "broken", with: [], section: "others", last_at: "never" },
   ],
@@ -40,6 +40,7 @@ describe("reading the gateway's answers", () => {
     const mine = { ...chats, me: ["@ada", "ada", "pos-1"] };
     const read = wire.chats(mine);
     expect(read.chats.map((each) => each.with.map((party) => party.name))).toEqual([["Marlow"], ["Net mender"]]);
+    expect(read.chats.map((each) => each.unread_count)).toEqual([4, undefined]);
     expect(read.chats[0]).toMatchObject({ waiting_on: "@ada", waiting_on_you: true, last_at: new Date(AT).toISOString() });
     const one = wire.one({ ...mine, thread: { ...row, chat: "pos-1--pos-3", note: "inbox/mail/a.md", may_close: true }, messages: [{ message: "m1", at: AT, from: "pos-1", to: "pos-3", kind: "ack", text: "Yes" }, { message: "m0", at: AT - 1 }] });
     expect(one.thread).toMatchObject({ waiting_on: "@ada", last_from: "pos-3", may_close: true });
