@@ -24,6 +24,11 @@ on:
         description: "Paths with optional steps, ';'-separated (see screenshots.mjs), e.g. /;/|click:frame-aside-toggle|wait:800"
         type: string
         default: "/"
+      color_scheme:
+        description: "Emulate the browser color scheme."
+        type: choice
+        options: [system, light, dark]
+        default: system
       matrix:
         description: "Also walk the panel matrix (uiMatrix.mjs): both panels open and closed, a note or none, Tex answering, every layout."
         type: boolean
@@ -147,6 +152,7 @@ jobs:
           PR: ${{ steps.target.outputs.pr }}
           PERSONA: ${{ inputs.persona || 'delta' }}
           SHOTS: ${{ inputs.shots || '/console' }}
+          COLOR_SCHEME: ${{ inputs.color_scheme == 'system' && '' || inputs.color_scheme }}
           MATRIX: ${{ steps.target.outputs.matrix }}
           OUT_DIR: screenshots
         run: |

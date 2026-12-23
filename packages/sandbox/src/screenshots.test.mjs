@@ -25,6 +25,11 @@ test("nothing but a same-origin path is visited", () => {
 
 test("steps are the four kinds, with bounded waits and plain testIDs", () => {
   assert.throws(() => parseShots("/|eval:alert(1)"), /is not a step/);
+  assert.deepEqual(parseShots(`/admin#usage|scroll:body|selector:button[data-act="win"]`)[0].steps, [
+    { kind: "scroll", value: "body" },
+    { kind: "selector", value: `button[data-act="win"]` },
+  ]);
+  assert.throws(() => parseShots(`/|selector:body\\;alert(1)`), /safe CSS selector/);
   assert.throws(() => parseShots("/|wait:60000"), /wait is 0 to/);
   assert.throws(() => parseShots('/|click:a"]'), /is not a testID/);
   assert.throws(() => parseShots(Array(21).fill("/").join(";")), /At most 20/);

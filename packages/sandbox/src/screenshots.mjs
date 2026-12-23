@@ -20,14 +20,17 @@
  * SHOTS is a `;`-separated list of shots. Each is a path, optionally followed
  * by `|`-separated steps run in order before the picture:
  *   click:<testID>   press the element with that testID
+ *   selector:<css>  press the first element matching a CSS selector
+ *   scroll:<css>    scroll the first matching element into view
  *   key:<keys>       press keys, as Playwright names them (key:Control+L)
  *   wait:<ms>        wait, at most 10 seconds
  *   type:<text>      type into whatever has focus
  * e.g. `/|click:frame-aside-toggle|wait:800`. Every shot is taken at every layout.
  *
  * MATRIX=1 also walks the panel matrix (uiMatrix.mjs) and fails on its problems.
+ * COLOR_SCHEME=dark emulates CSS prefers-color-scheme.
  *
- * Environment: PREVIEW_ROUTER_ORIGIN, PR, PERSONA, SHOTS (default "/"), MATRIX,
+ * Environment: PREVIEW_ROUTER_ORIGIN, PR, PERSONA, SHOTS (default "/"), MATRIX, COLOR_SCHEME,
  * CONVEX_DEPLOY_KEY (the preview deploy key), OUT_DIR (default "screenshots").
  */
 import { mkdirSync } from "node:fs";
@@ -48,7 +51,7 @@ export const LAYOUTS = [
 
 const MAX_SHOTS = 20;
 const MAX_WAIT_MS = 10_000;
-const STEP = /^(click|key|wait|type):(.+)$/;
+const STEP = /^(click|selector|scroll|key|wait|type):(.+)$/;
 
 /** Parses SHOTS into `{ path, steps, name }`, refusing anything that is not a same-origin path. */
 export function parseShots(spec) {
@@ -69,6 +72,7 @@ export function parseShots(spec) {
         return { kind, ms };
       }
       if (kind === "click" && !/^[\w.:-]+$/.test(value)) throw new Error(`Shot ${index + 1}: "${value}" is not a testID.`);
+      if (["selector", "scroll"].includes(kind) && (!/^[\w\s#.[\]="'():>-]+$/.test(value) || value.length > 200)) throw new Error(`Shot ${index + 1}: "${value}" is not a safe CSS selector.`);
       return { kind, value };
     });
     return { path, steps, name: `${String(index + 1).padStart(2, "0")}-${slug(path, steps)}` };
@@ -116,6 +120,8 @@ export function authStorage({ url, token, refreshToken }) {
 async function runSteps(page, steps) {
   for (const step of steps) {
     if (step.kind === "click") await page.locator(`[data-testid="${step.value}"]`).first().click({ timeout: 15_000 });
+    else if (step.kind === "selector") await page.locator(step.value).first().click({ timeout: 15_000 });
+    else if (step.kind === "scroll") await page.locator(step.value).first().scrollIntoViewIfNeeded({ timeout: 15_000 });
     else if (step.kind === "key") await page.keyboard.press(step.value);
     else if (step.kind === "type") await page.keyboard.type(step.value);
     else await page.waitForTimeout(step.ms);
@@ -129,6 +135,7 @@ export async function main(env = process.env, { log = console.log, signIn = sign
   const persona = String(env.PERSONA ?? "alpha");
   if (!PERSONAS.includes(persona)) throw new Error(`PERSONA must be one of ${PERSONAS.join(", ")}.`);
   const shots = parseShots(env.SHOTS);
+  const colorScheme = env.COLOR_SCHEME === "dark" ? "dark" : env.COLOR_SCHEME === "light" ? "light" : undefined;
   const out = env.OUT_DIR || "screenshots";
   mkdirSync(out, { recursive: true });
 
@@ -147,7 +154,7 @@ export async function main(env = process.env, { log = console.log, signIn = sign
     log(`signed in as ${persona}`);
 
     const signedIn = async ({ name: _name, width, height, ...rest }, scale = 2) => {
-      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, ...rest });
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, ...(colorScheme ? { colorScheme } : {}), ...rest });
       await context.addInitScript((items) => {
         // Only into an empty slot: this runs on every navigation, and the app rotates the refresh token as it goes.
         for (const [key, value] of Object.entries(items)) if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
