@@ -196,7 +196,8 @@ export async function runProtocolBasicsChecks() {
   // 74 with `manage_members`, an owner managing a shared workspace's members (`tools/members.js`).
   // 75 with `project_ids`, the owner's numbering of every project (`tools/projectIds.js`).
   // 76 with `manage_username`, the person changing their own username from their own chat with Tex (`tools/username.js`).
-  check("76 tools listed", fullTools.result?.tools.length === 76);
+  // 77 with `asks`, the asks waiting on someone with facts to sort them by (`tools/asks.js`).
+  check("77 tools listed", fullTools.result?.tools.length === 77);
   check(
     "Folder lists have an explicit read-only server evaluator",
     fullTools.result?.tools?.find((tool) => tool.name === "evaluate_lists")?.annotations?.readOnlyHint === true,

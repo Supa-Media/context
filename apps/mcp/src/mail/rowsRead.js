@@ -17,7 +17,7 @@ import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 const FIELDS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "path", "closed", "next"], thread: ["thread", "path", "next"], asks: ["next"], search: ["q", "next"], new: ["path", "name", "since"] });
 
 /** The reader's own words for themselves, from the session's actor (`actorFor`). */
-function readerOf(actor, workspaceId) {
+export function readerOf(actor, workspaceId) {
   const helper = actor?.helper?.workspaceId === workspaceId && typeof actor?.helper?.bot === "string" ? actor.helper.bot : null;
   const handles = [actor?.name, ...(Array.isArray(actor?.formerNames) ? actor.formerNames : [])].filter((name) => typeof name === "string" && name !== "");
   return { grantId: typeof actor?.grantId === "string" ? actor.grantId : null, helper, handles };

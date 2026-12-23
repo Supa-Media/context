@@ -142,6 +142,25 @@ has gone out (`live/mailTidy.js`): at most two notes, at most once a minute in a
 
 Held by `apps/mcp/test/mailTidy.test.mjs`.
 
+## An assistant goes through someone's asks (2026-12-22)
+
+Seyi: "out of all these asks, which one are stale, which one can be closed", then "my directs can still posts asks
+directly to me, this makes sense so im not crippled if my EA is offline, but in a way I want my assistant to go through
+my inbox first", with "an indicator to see if my EA has read something, and wants to leave it for me to decide".
+
+- **Asks still land with the person.** Nothing is held back for an assistant to pass on, so one that is offline stops
+  nothing. The assistant reads the same list the page shows (`manage asks { op: "list" }`, `asks/list.js`).
+- **Reading and leaving need no power.** Who may open an ask's note may list it, for whoever it waits on. Naming someone
+  never widens what is read: the caller is judged, not the person named. Another person's reviews are left out.
+- **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
+  are finished. The agent reads the thread and decides.
+- **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is
+  left, with a line saying why (`op: "leave"`, `asks/looks.js`, `ws_ask_looks`). Anything else is not looked at.
+- **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
+  was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
+
+The tests are `asksList.test.mjs` and the `manage asks` cases in `mailRowsReach.test.mjs`; each names what breaks it.
+
 ## Three switches, all off to begin with
 
 - `CONTEXT_MAIL_ROWS = "on"` on the gateway keeps the rows and serves from them (`switch.js`). Off, no table is made

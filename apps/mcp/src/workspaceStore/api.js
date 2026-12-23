@@ -297,6 +297,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // For an owner: the few mail notes whose old threads are next to leave (`mailRows/tidy.js`).
       tidy: async (fields) => await ask("ws.mailrows.tidy", fields),
     },
+    // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
+    // and left for the person (`asks/looks.js`).
+    asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {
       since: async (fields) => await ask("ws.mail.since", fields),

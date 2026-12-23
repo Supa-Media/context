@@ -1,0 +1,57 @@
+/**
+ * `manage asks` (SUPA-292): `{ op: "list", for?, next? }`, someone's asks with the facts to sort them by, and
+ * `{ op: "leave", asks, seen, why?, from? }`, those looked at and left for the person to decide. For Tex, a
+ * person's assistant or any other agent. The workspace object answers (`workspaceStore/asks/list.js`), judging every
+ * note for the caller; each note it drew on is judged again here by the rules this session reads, and where the two
+ * differ, which only a rule changing that moment can cause, the whole answer is refused, as `mail/rowsRead.js` does.
+ *
+ * Who is calling is the session's, never an argument. A group chat and a guest have no asks to read.
+ */
+
+import { readerOf } from "../mail/rowsRead.js";
+import { canSee } from "../privacy/engine.js";
+import { objectReader } from "../store/objectLookup.js";
+import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
+import { toolError, toolText } from "./results.js";
+
+const BUSY = "The workspace could not answer just now. Nothing was changed. Ask again in a moment.";
+const SAY = {
+  nobody: 'Nobody here goes by that name: pass for as "@handle", a position somebody holds ("pos-1") or a bot\'s mail name. Without for, the list is yours.',
+  next: "That next is no longer good: list again without it.",
+};
+
+const TEXTS_CLIENT_ID = "context_texts";
+const LEAVE_SAY = {
+  invalid: "leave takes asks (1 to 50 ids from the list) and seen (the at that list answered).",
+  why: "why is one line of at most 200 characters.",
+  from: "This connection is several bots, or not that one: pass from with the mail name of the bot that looked.",
+};
+
+/** The ask's fields each op takes; any other is refused, so nobody thinks a filter was applied. */
+const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"] };
+
+export async function toolAsks(store, scope, rules, overrides, args, session = null) {
+  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list" or "leave".');
+  const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
+  if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
+  if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
+  if (store?.actor?.groupChat === true) return toolError("A group chat has no asks of its own to list.");
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
+  const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
+  if (args.op === "leave") {
+    const { op: _op, ...given } = args;
+    const app = session?.actorClientId === TEXTS_CLIENT_ID ? "Tex" : (session?.actorClientName ?? undefined);
+    const left = await reader.client.asks.leave({ ...given, ...(app === undefined ? {} : { app }), ...who }).catch(() => null);
+    if (left === null || reader.settledBehind(left) || left.served !== true) return toolError(BUSY);
+    return left.ok === true ? toolText(JSON.stringify({ results: left.results })) : toolError(LEAVE_SAY[left.error] ?? BUSY);
+  }
+  const answer = await reader.client.asks
+    .list({ ...(args.for === undefined ? {} : { for: args.for }), ...(args.next === undefined ? {} : { next: args.next }), ...who })
+    .catch(() => null);
+  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return toolError(BUSY);
+  if (answer.ok !== true) return toolError(SAY[answer.error] ?? BUSY);
+  const { served: _served, behind: _behind, ok: _ok, notes, ...rest } = answer;
+  for (const path of Object.values(notes ?? {})) if (typeof path !== "string" || !canSee(path, scope, rules, overrides, store.objectReading?.names)) return toolError(BUSY);
+  return toolText(JSON.stringify(rest));
+}
