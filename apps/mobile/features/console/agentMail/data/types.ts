@@ -127,6 +127,8 @@ export interface AskRow extends ChatSides {
   comment?: string | null;
   /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
   by?: "line" | "assignee" | null;
+  /** The assistant looked and left it to the reader, or null where it has not since the last message; absent where nothing says. */
+  looked?: { name: string; why: string | null } | null;
   topic: string;
   from: string;
   waiting_on: string;
@@ -257,6 +259,13 @@ export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
   asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
   people: PeopleMap;
+  places?: Readonly<Record<string, MailPlace>>;
+}
+/** The chat one note's mail is shown in. `note_id` is known once a thread of it has been open. */
+export interface MailPlace {
+  chat: string;
+  with: MailParty[];
+  note_id: string | null;
 }
 export interface SavedPort {
   read(): SavedMail | null;

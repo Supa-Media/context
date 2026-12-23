@@ -14,6 +14,7 @@ export interface FakeThread {
   unread?: boolean;
   source?: AskRow["source"];
   approval?: boolean;
+  looked?: AskRow["looked"];
   /** Oldest first. */
   messages: MessageRow[];
 }
@@ -43,7 +44,7 @@ export const FAKE_THREADS: FakeThread[] = [
   thread("marlow", ME, "Which timber for the slipway?", [
     [ME, at(9, 5), "How is the slipway plan coming along?"],
     ["marlow", at(11, 52), PLAN, { kind: "ask" }],
-  ], { waiting_on: ME, due_at: at(12, 0), unread: true, approval: true }),
+  ], { waiting_on: ME, due_at: at(12, 0), unread: true, approval: true, looked: { name: "Juniper", why: "it moves the opening day" } }),
   thread("marlow", ME, "Winch parts arrived", [
     ["marlow", at(10, 20), "The winch parts came this morning and all of them fit. Bram starts on it tomorrow."],
     [ME, at(10, 31), "Good. Thank you."],
@@ -62,7 +63,7 @@ export const FAKE_THREADS: FakeThread[] = [
 
   thread("juniper", ME, "Who opens the regatta?", [
     ["juniper", at(13, 1), "The regatta program goes to the printer at four. Should I put you or Tansy down to open it?", { kind: "ask", to_seat: "Harbor lead" }],
-  ], { waiting_on: ME, unread: true }),
+  ], { waiting_on: ME, unread: true, looked: null }),
   thread("juniper", ME, "Your week", [["juniper", at(8, 0), "Two visits this week, both on Thursday. Everything else is clear."]]),
 
   thread("quill", ME, "The logbook’s first page", [

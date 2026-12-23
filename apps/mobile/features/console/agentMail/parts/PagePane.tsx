@@ -25,7 +25,7 @@ export function PagePane({ page, Page, onBack, back = "Back to the thread", onFu
           {head.title === undefined ? page.title : ""}
         </Text>
         {head.comment === undefined ? null : <TextLink label="Comment" onPress={() => setHint(!head.comment!())} style={{ fontSize: look.sub }} testID="agent-mail-page-comment" />}
-        <TextLink label="Full page" onPress={onFull} style={{ fontSize: look.sub }} testID="agent-mail-page-full" />
+        {head.missing === true ? null : <TextLink label="Full page" onPress={onFull} style={{ fontSize: look.sub }} testID="agent-mail-page-full" />}
         {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} testID="agent-mail-page-hide" />}
       </View>
       {hint ? <Text role="alert" style={[styles.hint, { fontSize: look.sub }]}>Select the words to comment on first.</Text> : null}
