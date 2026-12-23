@@ -20,8 +20,6 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
-import { internalMutation, flushRowChanges } from "./lib/rowWatch/mutations";
-import type { WorkspaceChange } from "./lib/rowWatch/watch";
 
 /** Workspaces per page when the caller names none. Each is one read and one door call. */
 const DEFAULT_LIMIT = 25;
@@ -179,7 +177,7 @@ export const dryRun = internalAction({
           ...(skipped !== undefined ? { skipped } : {}),
         });
         if (resync === true && skipped === undefined && needsResync(held)) {
-          await ctx.runMutation(internal.functions.workspaceObjectAccessParity.pushAccess, { workspaceId });
+          await ctx.runMutation(internal.functions.chatHomesPush.push, { workspaceId });
           result.resynced += 1;
         }
       } catch (error) {
@@ -197,17 +195,3 @@ export const dryRun = internalAction({
 export function needsResync(held: string): boolean {
   return held === "skipped:none" || held === "skipped:version-older" || held.startsWith("differs");
 }
-
-/**
- * Queue one workspace's access push, the same round an access change sends (`chatHomesPush.ts` does this for the
- * pinned workspace): the object takes Convex's set and rules unless it holds a later or self-minted version.
- */
-export const pushAccess = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId }) => {
-    const change: WorkspaceChange = { nodeIds: new Set(), access: true, narrows: false, binding: false, born: new Set(), bornPaths: new Set(), goneObjectIds: new Set() };
-    await flushRowChanges(ctx, new Map([[workspaceId, change]]), "workspaceObjectAccessParity");
-    return null;
-  },
-});
