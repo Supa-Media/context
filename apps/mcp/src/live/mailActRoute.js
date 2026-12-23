@@ -7,11 +7,14 @@
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all", at }            read up to `at`, in milliseconds, on every device of the person's
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
+ *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
+ *   { answerAsk: { ask, text } }            one ask answered where it sits
+ *     → { ok: true, results: [{ ask, outcome, ref, told, problem? }] }, one for each ask
  *
  * Nothing is written here. A line goes through the same `write mail` a bot uses (`tools/notes/mail.js`), so its rules
  * hold: it is urgent for the bot it reaches and marked as typed by the person (`tools/notes/urgentMail.js`), a new
- * thread has a subject and a message, the line is signed with the person's `@handle`, a thread between two
- * bots is not theirs to close, and a note they may only read refuses it. This route picks the note and the reader a line
+ * thread has a subject and a message, the line is signed with the person's `@handle`, only their own thread is
+ * theirs to rename, and a note they may only read refuses it. This route picks the note and the reader a line
  * is to, and says a refusal in a person's words. The answer's `thread` is where the line landed, which is a new one
  * when the thread replied to was already in the archive.
  *
@@ -21,6 +24,7 @@
 
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { actorFor } from "../context/identity.js";
+import { answerAsk, closeAsks } from "../asks/closeAsks.js";
 import { json } from "../http/responses.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { positionsOf } from "../mail/ownMail.js";
@@ -34,32 +38,19 @@ import { CONSOLE_CLIENT_ID, positionsHeld, sentLineOf } from "../tools/notes/mai
 import { listed } from "../tools/notes/mailRoleTo.js";
 import { AGENT_MAIL_NOTE } from "../tools/notes/mailThread.js";
 import { toolReadNote } from "../tools/notes/read.js";
+import { MAX_TEXT, SAY, sayRefusal } from "./mailSay.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { chatOf } from "../workspaceStore/mailRows/shapes.js";
 import { threadKeyOf } from "../workspaceStore/mailRows/seen.js";
 
 const { MAX_TOPIC, mailName, parseMail } = mail;
 
-/** The longest message a note's mail takes (`mail.cjs`). */
-const MAX_TEXT = 4000;
+export { sayRefusal };
 
-export const MAIL_ACTS = Object.freeze(["start", "reply", "close", "rename", "seen"]);
+
+export const MAIL_ACTS = Object.freeze(["start", "reply", "close", "rename", "seen", "closeAsks", "answerAsk"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
-
-const SAY = {
-  unreadable: "That didn't go through. Reload and try again.",
-  subject: "Add a subject.",
-  longSubject: `Keep the subject under ${MAX_TOPIC} characters.`,
-  message: "Write a message.",
-  longMessage: `Keep the message under ${MAX_TEXT} characters.`,
-  missing: "That conversation isn't here any more, or you can't open it.",
-  readOnly: "You can read this mail but not write in it.",
-  busy: "That didn't go through. Try again in a moment.",
-  nobody: "Pick a position or a bot to write to.",
-  noSeat: "You hold no position in the org chart, so write to the bot instead.",
-  notIn: "You aren't in this conversation. Start one with either side instead.",
-};
 
 /** A step that stops the act: what the page says, and its status. */
 class Problem extends Error {
@@ -98,20 +89,6 @@ function wordsOf(value, { none, long, max }) {
 }
 const messageOf = (text) => wordsOf(text, { none: SAY.message, long: SAY.longMessage, max: MAX_TEXT });
 const subjectOf = (topic) => wordsOf(topic, { none: SAY.subject, long: SAY.longSubject, max: MAX_TOPIC });
-
-/** The mail tool's refusal, as the page says it. Its own words are for an agent, and name arguments a page has none of. */
-export function sayRefusal(text) {
-  const first = String(text ?? "").split("\n")[0].trim();
-  if (/already open as/.test(first)) return ["There's already an open thread with that subject. Reply there, or pick another subject.", 409];
-  if (/not yours to|only the thread's opener/.test(first)) return [/opener/.test(first) ? "Only the person who started this thread can rename it." : "This thread isn't yours to change. You can close or rename mail you, or a position you hold, is in.", 403];
-  if (/^conflict/.test(first)) return [SAY.busy, 503];
-  if (/not found|names no thread|closed and was moved/i.test(first)) return [SAY.missing, 404];
-  if (/^permission denied|read-only|read only|insufficient/i.test(first)) return [SAY.readOnly, 403];
-  if (/in the last hour/.test(first)) return ["You've sent a lot here in the last hour. Try again later.", 429];
-  if (/no verified destination|no position in the org chart|no role here/.test(first)) return ["That position can't take mail right now. Check the org chart.", 409];
-  if (/left this note's mail|nobody joined/.test(first)) return ["They aren't in this conversation any more.", 409];
-  return [SAY.busy, 400];
-}
 
 /** One act's own context: the request's store, able to list the bots' cards, and the reader as the object judges them. */
 async function openAct(store, session) {
@@ -246,6 +223,24 @@ async function seen(store, { seen: thread, at }) {
   return answer.ok === true ? { ok: true, thread, chat: answer.chat, at: answer.at } : stop(SAY.missing, 404);
 }
 
+/** Several asks closed with one reason, or one answered, from the Asks list (`asks/closeAsks.js`). */
+async function settleAsks(store, session, act, value) {
+  if (act === "closeAsks") return await closeAsks(store, session, fieldsOf(value, ["asks", "reason"]));
+  const { ask, text } = fieldsOf(value, ["ask", "text"]);
+  if (typeof ask !== "string") return stop(SAY.unreadable);
+  const words = messageOf(text);
+  const open = await openAct(store, session);
+  const answer = async (thread, said) => {
+    try {
+      return { at: Date.parse((await reply(open, { thread, text: said }))?.at ?? "") };
+    } catch (error) {
+      if (error instanceof Problem) return { problem: error.message };
+      throw error;
+    }
+  };
+  return await answerAsk(store, session, { ask, text: words }, { reply: answer });
+}
+
 const LINES = { start, reply, close, rename };
 
 async function perform(store, session, act, body) {
@@ -253,6 +248,11 @@ async function perform(store, session, act, body) {
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
+  if (act === "closeAsks" || act === "answerAsk") {
+    store.actor = actorFor(session);
+    const answer = await settleAsks(store, session, act, body[act]);
+    return answer.problem === undefined ? { ok: true, ...answer } : stop(answer.problem);
+  }
   const open = await openAct(store, session);
   const line = await LINES[act](open, body[act]);
   // The line is saved by now: whatever is unknown about where it landed is left out, and never said to have failed.

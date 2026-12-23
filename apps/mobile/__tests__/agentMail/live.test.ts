@@ -169,6 +169,23 @@ describe("asking the gateway", () => {
     ]);
   });
 
+  test("asks settled from the list: what each came to, and the gateway's own words where nothing was", async () => {
+    answer = { status: 200, body: { ok: true, results: [{ ask: "ob-1", outcome: "closed", ref: "ob-1", told: true }, { ask: "ob-2", outcome: "refused", told: false, problem: "This one needs a decision." }, { outcome: "closed" }] } };
+    expect(await api().closeAsks(["ob-1", "ob-2"], "Old")).toEqual({
+      ok: true,
+      results: [
+        { ask: "ob-1", outcome: "closed", ref: "ob-1", told: true, problem: null },
+        { ask: "ob-2", outcome: "refused", ref: null, told: false, problem: "This one needs a decision." },
+      ],
+    });
+    await api().answerAsk("ob-1", "Yes");
+    expect(sent).toEqual([{ closeAsks: { asks: ["ob-1", "ob-2"], reason: "Old" } }, { answerAsk: { ask: "ob-1", text: "Yes" } }]);
+    answer = { status: 403, body: { problem: "You can read this note but not change it." } };
+    expect(await api().closeAsks(["ob-1"], "Old")).toEqual({ ok: false, problem: "You can read this note but not change it." });
+    answer = null;
+    expect(await api().closeAsks(["ob-1"], "Old")).toEqual({ ok: false, problem: "That didn’t close. Try again in a moment." });
+  });
+
   test("a chat with nobody yet has no threads, and nothing is asked", async () => {
     expect(await api().threads(newChatWith("pos-3"))).toMatchObject({ threads: [], closed_count: 0 });
     expect(sent).toEqual([]);

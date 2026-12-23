@@ -11,7 +11,7 @@
  *  4. the body's own keys accepted in `actOf` → "who is acting is never in the body";
  *  5. `to` left out of a reply → "a reply is to the other side";
  *  6. the switch not read in `handleMailAct` → "with the switch off";
- *  7. `personThreadRefusal` skipped in `mail.js` → "a thread between two bots is not theirs to close or rename";
+ *  7. `personThreadRefusal` skipped in `mail.js` → "a thread between two bots is not theirs to rename";
  *  9. `kind: "ask"` left out of a new thread → "what a person types reaches the bot as urgent and theirs";
  *  10. the `role:` rows not copied to the holder in `activateUrgency`, or `typed` not asked for in `mailOps.js` → "what
  *     a person types reaches the bot as urgent and theirs";
@@ -135,16 +135,18 @@ test("a person renames and closes their own thread by its id", async () => {
   assert.deepEqual([now.topic, now.state, now.closedBy], ["Pricing for teams", "closed", "@nora"]);
 });
 
-test("a thread between two bots is not theirs to close or rename", async () => {
+// Until 2026-12-22 closing was refused here too: whoever may edit the note may close a thread in it now (the owner).
+test("a thread between two bots is not theirs to rename, and is closed by whoever may edit the note", async () => {
   const w = await actWorld();
   const thread = `${w.idAt(BOTS)}:${w.lines(BOTS)[0].thread}`;
   const before = w.textAt(BOTS);
-  const closed = await w.act("nora", { close: thread });
-  assert.equal(closed.status, 403);
-  assert.match(closed.problem, /isn't yours to change/);
   const renamed = await w.act("nora", { rename: { thread, topic: "Mine now" } });
   assert.equal(renamed.status, 403);
+  assert.match(renamed.problem, /Only the person who started/);
+  assert.equal((await w.act("lee", { close: thread })).status, 403);
   assert.equal(w.textAt(BOTS), before);
+  assert.equal((await w.act("nora", { close: thread })).status, 200);
+  assert.equal(standing(w, BOTS)[0].state, "closed");
 });
 
 test("a reply to a thread in the archive opens a new one with its subject, and the answer names it", async () => {

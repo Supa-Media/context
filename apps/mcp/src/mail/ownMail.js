@@ -1,8 +1,8 @@
 /**
- * Whether a mail thread is a person's own (SUPA-292): the one rule behind who may close or rename a thread by its id,
- * and where Agent Mail shows Close thread. A person's own mail is mail one of their names is in: their `@handle` (a
- * former one too), the name this connection signs as, or a position they hold. A thread between two bots is theirs to
- * read, never to close.
+ * Whether a mail thread is a person's own (SUPA-292): the one rule behind who may rename a thread by its id, and
+ * where Agent Mail shows Close thread. A person's own mail is mail one of their names is in: their `@handle` (a
+ * former one too), the name this connection signs as, or a position they hold. Closing one takes only the
+ * right to edit its note (Seyi, 2026-12-22).
  *
  * Pure: who the person is comes in already resolved by the caller, never from a request.
  */
