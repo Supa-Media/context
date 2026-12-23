@@ -261,7 +261,7 @@ test("replaced and disconnected: explicit account replaces, omitting appends, an
   assert.equal((await startRun(store)).answer.skip, "no key");
   assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: false, removedAccounts: [] });
   const facts = await environmentSignInFacts(store, "web");
-  assert.deepEqual(facts.map((each) => [each.harness, each.connected]), [["claude-code", false], ["codex", false]]);
+  assert.deepEqual(facts.map((each) => [each.harness, each.connected]), [["claude-code", false], ["codex", false], ["antigravity", false]]);
   // Signing in again after a disconnect works.
   assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE), { ok: true, account: "account-1" });
   assert.equal(modelSecret((await startRun(store)).answer.run), `Bearer ${ENV_CLAUDE}`);
@@ -457,7 +457,7 @@ test("the operations sign an environment in, check it, replace it and disconnect
   assert.deepEqual(await run({ op: "environment-login-finish", harness: "codex", loginId: "b".repeat(32) }), [{ state: "pending" }, 200]);
   assert.deepEqual(await run({ op: "environment-login-finish", harness: "codex", loginId: "a".repeat(32) }), [{ state: "connected", account: "account-1" }, 200]);
   const [status] = await run({ op: "environment-status" });
-  assert.deepEqual(status.signIns.map((each) => [each.harness, each.connected]), [["claude-code", true], ["codex", true]]);
+  assert.deepEqual(status.signIns.map((each) => [each.harness, each.connected]), [["claude-code", true], ["codex", true], ["antigravity", false]]);
   assert.equal((await openEnvironmentClaude(store, "web")).token, ENV_CLAUDE);
   // The login boxes are the environment's, per person and harness, never the bot's own.
   const box = await loginBoxOf(store, "web", "claude-code");
@@ -480,7 +480,7 @@ test("the operations sign an environment in, check it, replace it and disconnect
   for (const value of [ENV_CLAUDE_2, ENV_CODEX.refresh_token]) assert.equal(stored.join("\n").includes(value), false);
 });
 
-test("the operations refuse another person's bot, an environment not in the bots folder, and Antigravity", async () => {
+test("the operations refuse another person's bot, an environment not in the bots folder, and unknown harnesses", async () => {
   const store = vaultStore();
   const env = runnerEnv({});
   const act = (ask, card = CARD, notes) => environmentSignInAct({ bot: "ledger", environment: "web", ...ask }, store, { scope: "private" }, env, card, { readNote: readNote(notes) });
@@ -492,9 +492,9 @@ test("the operations refuse another person's bot, an environment not in the bots
   await saveEnvironmentClaude(as(store, "user_lin"), "web", ENV_CLAUDE);
   const [status] = await act({ op: "environment-status" });
   assert.equal(status.signIns.find((each) => each.harness === "claude-code").connected, false);
-  // Shapes: Antigravity, unknown keys, a pasted token and a Codex code are refused at the door.
+  // Shapes: unknown harness, unknown keys, a pasted token and a Codex code are refused at the door.
   for (const ask of [
-    { op: "environment-login-start", bot: "ledger", environment: "web", harness: "antigravity" },
+    { op: "environment-login-start", bot: "ledger", environment: "web", harness: "gemini" },
     { op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex", secret: ENV_CLAUDE },
     { op: "environment-login-finish", bot: "ledger", environment: "web", harness: "codex", loginId: "a".repeat(32), code: "x1234" },
     { op: "environment-login-finish", bot: "ledger", environment: "web", harness: "claude-code", loginId: "abcd1234" },

@@ -1,5 +1,5 @@
 import { agyModels, agyQuota, googleLogin } from "./antigravity.js";
-import { freshOptions, AGY_HOME as HOME, BOT_USER, PATH, SYSTEM_BUNDLE } from "./container.js";
+import { freshOptions, AGY_HOME as HOME, AGY_LOGIN_DIR, AGY_USER, PATH, SYSTEM_BUNDLE } from "./container.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const expire = () => ({ state: "expired" });
@@ -9,7 +9,7 @@ const trust = { SSL_CERT_FILE: SYSTEM_BUNDLE, GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: 
 const auth = "/usr/local/lib/agy-profile.mjs";
 async function run(box, cmd, extra = {}) {
   const proc = await box.exec(["bash", "-c", cmd], {
-    user: BOT_USER,
+    user: AGY_USER,
     cwd: "/tmp",
     env: { ...env, ...extra },
     stderr: "ignore",
@@ -21,7 +21,7 @@ async function run(box, cmd, extra = {}) {
 export async function restoreProfile(box, { key, data }) {
   const restored = await run(
     box,
-    'umask 077; mkdir "$HOME" && node ' + auth + " restore && echo ready",
+    'umask 077; mkdir -m 700 "$HOME" && node ' + auth + " restore && echo ready",
     { PROFILE_KEY: key, PROFILE_DATA: data },
   );
   return restored === "ready";
@@ -90,12 +90,12 @@ export async function agyAction(runner, ctx, ask) {
       await box.setInactivityTimeout(320000);
       ctx.waitUntil(box.monitor().catch(() => null));
       const start = [
-        'umask 077; mkdir "$HOME" && mkfifo /tmp/answer || exit 1',
-        "(exec 3<>/tmp/answer; timeout -k 3 300 agy login --no-browser <&3 2>&1 | sed -un '/https:\\/\\/accounts.google.com\\//p' > /tmp/url; echo ${PIPESTATUS[0]} > /tmp/ended) </dev/null >/dev/null 2>&1 &",
+        `umask 077; mkdir -m 700 "$HOME" ${AGY_LOGIN_DIR} && mkfifo -m 600 ${AGY_LOGIN_DIR}/answer || exit 1`,
+        `(exec 3<>${AGY_LOGIN_DIR}/answer; timeout -k 3 300 agy login --no-browser <&3 2>&1 | sed -un '/https:\\/\\/accounts.google.com\\//p' > ${AGY_LOGIN_DIR}/url; echo ${PIPESTATUS[0]} > ${AGY_LOGIN_DIR}/ended) </dev/null >/dev/null 2>&1 &`,
       ].join("\n");
       await (
         await box.exec(["bash", "-c", start], {
-          user: BOT_USER,
+          user: AGY_USER,
           env,
           cwd: "/tmp",
           stdout: "ignore",
@@ -104,12 +104,12 @@ export async function agyAction(runner, ctx, ask) {
       ).exitCode;
       for (let n = 0; n < 40; n++) {
         await sleep(500);
-        const url = googleLogin(await run(box, "cat /tmp/url"));
+        const url = googleLogin(await run(box, `cat ${AGY_LOGIN_DIR}/url`));
         if (url) {
           keep = true;
           return { state: "pending", url, loginId, expires };
         }
-        if (await run(box, "cat /tmp/ended")) break;
+        if (await run(box, `cat ${AGY_LOGIN_DIR}/ended`)) break;
       }
       return fail("start");
     }
@@ -124,13 +124,13 @@ export async function agyAction(runner, ctx, ask) {
       if (ask.code) {
         const sent = await run(
           box,
-          'timeout 4 bash -c \'printf "%s\\n" "$ANSWER" > /tmp/answer\' && echo sent',
+          `timeout 4 bash -c 'printf "%s\\n" "$ANSWER" > ${AGY_LOGIN_DIR}/answer' && echo sent`,
           { ANSWER: ask.code },
         );
         if (!sent) return expire();
       }
       for (let n = 0; n < (ask.code ? 35 : 1); n++) {
-        const done = await run(box, "cat /tmp/ended");
+        const done = await run(box, `cat ${AGY_LOGIN_DIR}/ended`);
         if (done)
           return done === "0"
             ? await discover(box, key)

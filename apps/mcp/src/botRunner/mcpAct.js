@@ -40,7 +40,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code or codex) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -82,11 +82,13 @@ function environmentAnswerOf(ask, body) {
       ...body,
       next: ask.harness === "codex"
         ? `Show the person the OpenAI url and one-time code privately. After they approve, call environment-login-finish with this environment, harness codex${body.account ? `, account ${body.account}` : ""} and loginId only; repeat while pending. Never ask for a password or token.`
-        : `Give the person url privately. They sign in to Claude there and copy the code it shows; pass it back with environment-login-finish, harness claude-code${body.account ? `, account ${body.account}` : ""} and this loginId.`,
+        : ask.harness === "antigravity"
+          ? `Give the person Google's url privately. Never ask for a Google code in chat. Poll environment-login-finish with this environment, harness antigravity${body.account ? `, account ${body.account}` : ""} and loginId only (or pass the single-use code privately from Context).`
+          : `Give the person url privately. They sign in to Claude there and copy the code it shows; pass it back with environment-login-finish, harness claude-code${body.account ? `, account ${body.account}` : ""} and this loginId.`,
     };
   }
   if (ask.op === "environment-login-finish" && body.state === "connected") {
-    return { ...body, next: `Saved${body.account ? ` as ${body.account}` : ""} for the ${ask.environment} environment. Its bots with no ${ask.harness === "codex" ? "ChatGPT" : "Claude"} sign-in of their own share it. Nobody saw the token.` };
+    return { ...body, next: `Saved${body.account ? ` as ${body.account}` : ""} for the ${ask.environment} environment. Its bots with no ${ask.harness === "codex" ? "ChatGPT" : ask.harness === "antigravity" ? "Antigravity" : "Claude"} sign-in of their own share it. Nobody saw the credential.` };
   }
   if (ask.op === "environment-login-finish") return { ...body, next: "Wait for the person to approve, then repeat environment-login-finish with the same loginId." };
   return body;

@@ -327,7 +327,9 @@ test("Google snapshot runs the real profile cleanup and keeps the last clean han
     const store = storage(kept());
     const box = container({ running: true });
     let result;
-    box.exec = async ([, , script]) => {
+    box.exec = async ([, , script], options) => {
+      if (script.includes("agy-profile.mjs clean")) assert.equal(options?.user, "1001:1001");
+      else assert.equal(options?.user, "1000:1000");
       const safe = local(script, { home, run })
         .replaceAll("/tmp/agy-private", profile)
         .replaceAll("/usr/local/lib/agy-profile.mjs", fileURLToPath(new URL("../src/agy-profile.mjs", import.meta.url)))

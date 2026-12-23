@@ -180,9 +180,11 @@ function runsOnCloudflare(props) {
   // Never send a new client or a malformed harness through the Claude default.
   if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
   if (settings.harness === "antigravity") {
+    const hasOwnAccount = /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+    const hasEnvironment = typeof props.environment === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
     return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
-      /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+      (hasOwnAccount || hasEnvironment);
   }
   if (settings.harness === "codex" && (props.billing !== "subscription" || props.model !== settings.model)) return false;
   return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);

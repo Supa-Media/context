@@ -21,7 +21,7 @@
  * - `{op: "secrets", bot, environment}` → `{secrets: [{environment, host, header, scheme}]}`: never a value.
  * - `{op: "secret-remove", bot, environment, host}` → `{ok, removed}`.
  * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
- *   environment's own Claude and ChatGPT sign-ins, which its person's bots run on when they have none of their own
+ *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
  *   (SUPA-300, `environmentSignInAct.js`).
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
