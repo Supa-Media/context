@@ -150,6 +150,15 @@ export function sidesOf({ chat, noteId, joined, lines }) {
   return [...sides].sort();
 }
 
+/**
+ * Who left a note's mail and has not come back, sorted: their newest line of any kind is their leave (`mail.js` reads it
+ * the same way). A name that never joined, such as an app's, has not left.
+ */
+export function goneNames(events) {
+  const newest = new Map(events.map((event) => [event.from, event.kind]));
+  return [...newest].filter(([, kind]) => kind === "left").map(([name]) => name).sort();
+}
+
 const FENCE = new TextEncoder().encode("```mail");
 
 /** Whether a note's bytes can hold mail, without decoding them: most saves are notes with none. */
