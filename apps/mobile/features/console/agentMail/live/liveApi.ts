@@ -16,15 +16,43 @@ export const unsettled = (status: number | undefined): boolean => status === und
 const READ_AGAIN_MS = [1_000, 2_000];
 const noAnswer = (status: number | undefined): boolean => status === undefined || status >= 500;
 
+/**
+ * How long a read goes unanswered before it is asked a second time beside the first, whichever answers winning. One
+ * request can stall while the next is answered in a tenth of a second, and it then held the page until it timed out at
+ * eight. Once only, and late, so a busy server is not asked much more than it was.
+ */
+export const STALLED_MS = 3_000;
+type Answered = Awaited<ReturnType<AskMail>>;
+function unstalled(ask: () => Promise<Answered>): Promise<Answered> {
+  return new Promise((resolve) => {
+    let waiting = 0;
+    const once = () => {
+      waiting += 1;
+      const heard = (answer: Answered) => {
+        waiting -= 1;
+        // One that failed leaves the other its chance.
+        if (!noAnswer(answer?.status) || waiting === 0) finish(answer);
+      };
+      void ask().then(heard, () => heard(null));
+    };
+    const again = setTimeout(once, STALLED_MS);
+    const finish = (answer: Answered) => {
+      clearTimeout(again);
+      resolve(answer);
+    };
+    once();
+  });
+}
+
 export function liveApi(ask: AskMail, wire: Wire): MailApi {
   const read = async (body: Record<string, unknown>, next: string | null | undefined): Promise<unknown> => {
     const asked = next == null ? body : { ...body, next };
-    let answer = await ask(asked);
+    let answer = await unstalled(() => ask(asked));
     // Reading twice changes nothing, so a lost answer or two is not shown as "didn't load". A send is never repeated here.
     for (const wait of READ_AGAIN_MS) {
       if (!noAnswer(answer?.status)) break;
       await new Promise((done) => setTimeout(done, wait));
-      answer = await ask(asked);
+      answer = await unstalled(() => ask(asked));
     }
     if (answer?.status !== 200) throw new NotMail(`mail read ${answer?.status ?? "unanswered"}`, answer?.status);
     return answer.body;

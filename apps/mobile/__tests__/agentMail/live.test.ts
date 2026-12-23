@@ -7,7 +7,7 @@ import type { GrantRefresh } from "../../features/agent/consoleGrantCache";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailFrame } from "../../features/console/agentMail/data/types";
 import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/live/botFiles";
-import { liveApi } from "../../features/console/agentMail/live/liveApi";
+import { liveApi, STALLED_MS } from "../../features/console/agentMail/live/liveApi";
 import type { ListNote } from "../../features/console/files/listBlock/model";
 import { headingOf, workspaceOf } from "../../features/console/agentMail/live/pageLink";
 import { frameOf, liveMail, SPREAD_MS } from "../../features/console/agentMail/live/liveSocket";
@@ -129,6 +129,38 @@ describe("asking the gateway", () => {
   const api = () => liveApi(async (body) => (sent.push(body), answer), new Wire("ada"));
   beforeEach(() => void (sent.length = 0));
 
+  test("a read that stalls is asked once more beside it, and whichever answers first is the answer", async () => {
+    jest.useFakeTimers();
+    try {
+      const page = { status: 200, body: { ...base, chats: [], next: null } };
+      let asked = 0;
+      const hung = liveApi(() => ((asked += 1) === 1 ? new Promise(() => {}) : Promise.resolve(page)), new Wire("ada"));
+      const read = hung.chats("inbox");
+      await jest.advanceTimersByTimeAsync(STALLED_MS - 1);
+      expect(asked).toBe(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect((await read).chats).toEqual([]);
+      // One answered in time is asked once; a slow one still wins if it lands first.
+      asked = 0;
+      const slow = liveApi(() => ((asked += 1) === 1 ? new Promise((done) => setTimeout(() => done(page), STALLED_MS + 100)) : new Promise(() => {})), new Wire("ada"));
+      const late = slow.chats("inbox");
+      await jest.advanceTimersByTimeAsync(STALLED_MS + 100);
+      expect((await late).chats).toEqual([]);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(asked).toBe(2);
+      asked = 0;
+      await liveApi(async () => ((asked += 1), page), new Wire("ada")).chats("inbox");
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(asked).toBe(1);
+      // What is written is never asked twice.
+      asked = 0;
+      void liveApi(() => ((asked += 1), new Promise(() => {})), new Wire("ada")).reply({ thread: "n1:t1", text: "Yes" });
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(asked).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   test("a read that gets no answer, or a server in trouble, is asked again, twice at most; a refusal and a send are not", async () => {
     jest.useFakeTimers();
     try {

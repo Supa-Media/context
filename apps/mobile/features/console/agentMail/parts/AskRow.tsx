@@ -158,6 +158,7 @@ function AnswerBox({ ask, asker, acts }: BoxProps) {
         label={label}
         note={null}
         onEscape={acts.shut}
+        problem={acts.problem(ask.ask, "answer")}
         onSend={() => acts.send(ask, "answer", asker)}
       />
       <View style={styles.row}>
@@ -177,6 +178,7 @@ function CloseBox({ ask, asker, acts }: BoxProps) {
       action="Close ask"
       onClose={() => acts.send(ask, "close", asker)}
       onNotNow={acts.shut}
+      problem={acts.problem(ask.ask, "close")}
     />
   );
 }

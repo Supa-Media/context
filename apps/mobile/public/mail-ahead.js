@@ -4,8 +4,8 @@
   Starting the app, then waiting for its access token, then for the lists, one after another, took four to six seconds.
   The router adds `<div id="mail-ahead" hidden>`, `note-reader.js` (for its sign-in, `window.__readerSession`) and this
   script to the shell at Agent Mail's address (`infra/router/src/mailAhead.ts`). With a signed-in session on this
-  device it gets the workspace's token and asks for the two lists the page opens on, exactly as the page does, and
-  leaves the answers on `window.__mailAhead` as promises: the app takes them in place of asking
+  device it gets the workspace's token and asks for the two lists the page opens on and what the top chats open
+  on, exactly as the page does, and leaves the answers on `window.__mailAhead` as promises: the app takes them in place of asking
   (`features/console/mailPage/mailAhead.ts`), arrived or still on their way.
 
   It draws nothing. Whatever fails here answers null, and the app asks for itself as it always has. The token and the
@@ -82,13 +82,26 @@
       })
       .catch(none);
   }
+  /** What the top chats open on, in one read, as soon as the list says which they are: a press often comes right behind it. */
+  var AHEAD_ROWS = 8;
+  function threadsOf(listed) {
+    var all = listed && listed.status === 200 && listed.body && Array.isArray(listed.body.chats) ? listed.body.chats : [];
+    var chats = all
+      .map(function (each) { return each && each.chat; })
+      .filter(function (chat, at, every) { return typeof chat === "string" && chat !== "" && every.indexOf(chat) === at; })
+      .slice(0, AHEAD_ROWS);
+    if (chats.length === 0) return null;
+    return ask({ ask: "threads", chats: chats }).then(function (answer) { return { chats: chats, answer: answer }; });
+  }
+  var inbox = ask({ ask: "chats", view: "inbox" });
   window.__mailAhead = {
     startedAt: Date.now(),
     instanceId: instanceId,
     signedIn: signedIn,
     workspaceId: workspaceId,
     grant: grant,
-    inbox: ask({ ask: "chats", view: "inbox" }),
+    inbox: inbox,
     asks: ask({ ask: "asks" }),
+    threads: inbox.then(threadsOf).catch(none),
   };
 })();
