@@ -9,7 +9,7 @@ import { withAppLink } from "../notes/appLink.js";
 import { flagOn } from "../flags.js";
 import cleanUrlsModule from "../../../../packages/shared/src/cleanUrls.cjs";
 import "./texConnection.js"; // hands Tex the parts it takes from the gateway, this dispatcher among them, once it loads
-import { runAskRulesForPeople } from "../asks/ruleRun.js";
+import { settleAsksOfCheck } from "../asks/ruleRun.js";
 import { sandboxGateOf, toolAnswer } from "../labSandbox/policy.js";
 import { afterRead, sandboxNamedAlike } from "../labSandbox/sandboxTools.js";
 import { withMailFooter } from "../mail/footer.js";
@@ -734,8 +734,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
-    // A check-in's asks on the person its bot assists are run past their standing rules, as the routed session (`asks/ruleRun.js`).
-    : params?.name === "orient" ? { ...options, onForPeople: (people) => runAskRulesForPeople(targetStore, target, people) } : options;
+    // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
+    : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);

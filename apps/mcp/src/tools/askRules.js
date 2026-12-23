@@ -39,7 +39,7 @@ async function rulesNamed({ reader, who, scope, rules, overrides, store }, whose
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return { refused: BUSY };
   if (answer.error !== undefined) return { refused: answer.error === "nobody" ? NOBODY : BUSY };
   // Judged again by the rules this session reads, as every answer of the object's is.
-  if (!answer.rules.every(({ note }) => canSee(note, scope, rules, overrides, store.objectReading?.names))) return { refused: BUSY };
+  if (![...answer.rules, ...(answer.unanswered ? [answer.unanswered, ...answer.unanswered.asks] : [])].every(({ note }) => canSee(note, scope, rules, overrides, store.objectReading?.names))) return { refused: BUSY };
   return answer;
 }
 
@@ -132,5 +132,5 @@ export async function stopRule({ store, scope, rules, overrides }, rule, { now =
 export async function toolAskRules(ctx, args) {
   if (args.op === "teach") return await teach(ctx, args);
   const answer = await rulesNamed(ctx, args.for);
-  return answer.refused ? toolError(answer.refused) : toolText(JSON.stringify({ rules: answer.rules.map(shown), folders: answer.folders }));
+  return answer.refused ? toolError(answer.refused) : toolText(JSON.stringify({ rules: answer.rules.map(shown), folders: answer.folders, ...(answer.unanswered === undefined ? {} : { unanswered: answer.unanswered }) }));
 }

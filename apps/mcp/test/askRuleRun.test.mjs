@@ -8,7 +8,7 @@
 //  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
 //  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the list.
 //  6. `ruleApproval` dropped from `closeAsks.js` → the same case fails on the reason it says.
-//  7. `runAskRulesForPeople` never called by the check-in → "their assistant's own check-in" fails.
+//  7. `settleAsksOfCheck` never called by the check-in → "their assistant's own check-in" fails.
 //  9. The rule dropped from `closedByHand` in `mailRows/closedAsks.js`, for a close or for one opened again → "what a rule
 //     closed behind their own page" fails, each in its own line.
 // 10. `fought` read from the asks a rule fits, not from the rules → the same case fails on the note.

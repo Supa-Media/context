@@ -18,6 +18,7 @@
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import { ASK_POLICY_PATHS } from "../../asks/askPolicy.js";
 import { lastReopens, signerOf } from "../asks/reopens.js";
 import { obligations, OBLIGATIONS_KEPT_MS } from "../obligations.js";
 import { placeOf, seatOfRow } from "../owedList.js";
@@ -136,6 +137,8 @@ function threadsOnReader(ctx, since) {
 function ruleOf(ctx, { rule, ruleName }) {
   if (typeof rule !== "string" || rule === "") return null;
   const live = ctx.store.rows.byNoteId(rule);
+  // The workspace's own setting for asks nobody answers (`asks/unanswered.js`): the note is its policy, whose title says something else.
+  if (ASK_POLICY_PATHS.includes(live?.path)) return { name: ruleName ?? "", path: ctx.judge.sees(live) ? ctx.uses(rule) : null, company: true };
   if (live !== null && live !== undefined && ctx.judge.sees(live)) return { name: noteTitle(ctx, rule) ?? ruleName ?? "", path: ctx.uses(rule) };
   return typeof ruleName === "string" && ruleName !== "" ? { name: ruleName, path: null } : null;
 }

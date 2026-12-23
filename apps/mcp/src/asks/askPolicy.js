@@ -13,6 +13,9 @@
  *   review is never closed at all). An assistant's answer would clear one too, so it is held to the same list. Nothing
  *   is guessed from an ask's words. Left out, an approval closes like any other ask.
  * - `reason_required` for a close, `left_for_you_needs_reason` for an assistant leaving an ask to its person.
+ * - `closes_unanswered_after_days` (1 to 365): an ask on a person closes by itself once nobody has written in its thread
+ *   for that many days, whatever `enforced` says (`workspaceStore/asks/unanswered.js`). `closes_unanswered: preview`
+ *   lists what would close and closes nothing; `off`, or a word that is neither, stops it.
  *
  * A person's standing rules for their asks (`ask-rules/`) are another thing: they choose which asks to close, and this
  * says who may. A rule's close is judged here like any other, so the policy wins.
@@ -40,6 +43,14 @@ function listOf(value, allowed, fallback) {
   return list.every((each) => allowed.includes(each)) ? list : fallback;
 }
 
+/** Asks nobody answers closing by age: `{ days, on }`, or null where the policy asks for none or can't be read as said. */
+function unansweredOf({ closes_unanswered_after_days: after, closes_unanswered: how }) {
+  const days = Number(typeof after === "string" ? after.trim() || NaN : after);
+  const mode = how === undefined || how === true ? "on" : text(how).toLowerCase();
+  if (typeof after === "boolean" || !Number.isInteger(days) || days < 1 || days > 365 || !["on", "true", "preview"].includes(mode)) return null;
+  return { days, on: mode !== "preview" };
+}
+
 /** The policy from a note's front matter, or null when the note is not an asks policy. */
 export function askPolicyOf(properties) {
   if (!properties || typeof properties !== "object" || text(properties.policy) !== "asks") return null;
@@ -51,6 +62,7 @@ export function askPolicyOf(properties) {
     leaveReason: isTrue(properties.left_for_you_needs_reason),
     // A misspelled name leaves the two closest: a typo never opens an approval up.
     approvals: properties.approvals_closed_by === undefined ? ["editors"] : listOf(properties.approvals_closed_by, WHO, CLOSEST),
+    unanswered: unansweredOf(properties),
   };
 }
 

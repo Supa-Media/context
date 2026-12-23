@@ -75,22 +75,50 @@ export async function runAskRules(store, session, { person, asks }) {
   return done;
 }
 
-/** Starts a run behind an answer already made, and never holds it, fails it or changes it. */
-export function runAskRulesBehind(store, session, { person, asks }) {
-  if (!rulesOn(store?.env) || typeof store.defer !== "function" || !Array.isArray(asks) || asks.length === 0) return;
-  if (sandboxGateOf(store.env) !== null || session?.labSandbox) return;
-  if (typeof person !== "string" || person === "" || person !== session?.actorUserId || !hasScope(session, SCOPE_WRITE) || actorFor(session).groupChat === true) return;
-  const key = `${store.objectReading?.workspaceId}:${person}`;
+/** Whether anything may be closed behind this session's reads: never for a group chat, a test chat or a reader. */
+const mayRunBehind = (store, session) =>
+  rulesOn(store?.env) && typeof store.defer === "function" && sandboxGateOf(store.env) === null && !session?.labSandbox && hasScope(session, SCOPE_WRITE) && actorFor(session).groupChat !== true;
+
+/** Work begun behind an answer already made, once at a time for `whose`; it never holds the answer, fails it or changes it. */
+function behind(store, whose, event, work) {
+  const key = `${store.objectReading?.workspaceId}:${whose}`;
   if (running.has(key)) return;
   running.add(key);
-  const work = runAskRules(store, session, { person, asks })
-    .then((done) => done !== null && console.log(JSON.stringify({ event: "ask_rules", ...done })))
-    .catch((error) => console.error(JSON.stringify({ event: "ask_rules_failed", error: String(error?.name ?? "Error").slice(0, 40) })))
-    .finally(() => running.delete(key));
-  store.defer(work);
+  store.defer(
+    work()
+      .then((done) => done !== null && console.log(JSON.stringify({ event, ...done })))
+      .catch((error) => console.error(JSON.stringify({ event: `${event}_failed`, error: String(error?.name ?? "Error").slice(0, 40) })))
+      .finally(() => running.delete(key)),
+  );
 }
 
-/** The same behind an assistant's check-in, whose answer lists the asks of each person it assists (`workspaceStore/asks/forPerson.js`). */
-export function runAskRulesForPeople(store, session, forPeople) {
+/** The rules of the person this session is, over some asks waiting on them. */
+export function runAskRulesBehind(store, session, { person, asks }) {
+  if (!Array.isArray(asks) || asks.length === 0 || typeof person !== "string" || person === "" || person !== session?.actorUserId || !mayRunBehind(store, session)) return;
+  behind(store, person, "ask_rules", async () => await runAskRules(store, session, { person, asks }));
+}
+
+/**
+ * The same behind a bot's check-in: the asks of each person it assists (`workspaceStore/asks/forPerson.js`), by their
+ * rules, then what the bot itself asked that nobody answered for days (`workspaceStore/asks/unanswered.js`).
+ */
+export function settleAsksOfCheck(store, session, { forPeople, unanswered }, { bot, wake }) {
   for (const { whose, asks } of Array.isArray(forPeople) ? forPeople : []) runAskRulesBehind(store, session, { person: whose, asks });
+  if (Array.isArray(unanswered?.asks)) closeUnansweredBehind(store, session, unanswered, { bot, wake });
+}
+
+/** A bot's own unanswered asks, closed by it for want of a reply. `closeAsks` reads the workspace's setting and the ask again first. */
+function closeUnansweredBehind(store, session, { rule, asks }, { bot, wake }) {
+  if (!mayRunBehind(store, session) || typeof bot !== "string") return;
+  behind(store, `bot:${bot}`, "asks_unanswered", async () => {
+    const done = { closed: 0, refused: 0 };
+    const mine = asks.slice(0, RUN_MAX);
+    for (const person of new Set(mine.map((each) => each.whose))) {
+      const theirs = mine.filter((each) => each.whose === person).map((each) => each.ask);
+      const { results = [] } = await closeAsks(store, session, { asks: theirs, acting: { person, bot, rule }, wakeAsker: wake });
+      done.closed += results.filter((each) => each.outcome === "closed").length;
+      done.refused += theirs.length - results.filter((each) => each.outcome !== "refused").length;
+    }
+    return done;
+  });
 }

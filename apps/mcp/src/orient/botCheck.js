@@ -27,7 +27,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
 import { orgCheckIn } from "./orgGuide.js";
-import { forPeopleLines } from "./forPeople.js";
+import { forPeopleLines, unansweredLines } from "./forPeople.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -325,8 +325,9 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   } catch {
     answer = null;
   }
-  // Behind this answer, the asks in it that their person's standing rules fit are closed (`asks/ruleRun.js`).
-  hold.onForPeople?.(answer?.forPeople);
+  // Behind this answer, the asks in it that a standing rule or their age settles are closed (`asks/ruleRun.js`). A managed
+  // bot's work list has no lines to say so in, so it is woken for them instead.
+  if (answer) hold.onAsks?.(answer, { bot: boundMail, wake: work });
   if (work) {
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
@@ -365,7 +366,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   const forPeople = forPeopleLines(answer, now);
-  const owned = [...forPeople, ...ownedLines(answer, now)];
+  const owned = [...forPeople, ...unansweredLines(answer), ...ownedLines(answer, now)];
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
   const org = await orgCheckIn(store, boundMail, answer.previousAt ?? null, everything);
