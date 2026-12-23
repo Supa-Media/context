@@ -168,10 +168,25 @@ test("ATTACK: a reader the object holds no rules for is never told the object ju
   const first = await openedFromObject(stranger, w.env, w.controlPlane);
   assert.equal(first.reason, "not_a_member");
   assert.equal(first.rules, undefined, "a miss before the reader's rules carries none");
-  await openStore(w, stranger);
+  // The control plane answered `privacyFrom: "object"` anyway: refused, retryable, never a store built on null rules
+  // (which `withPrivacyAuthority` would read as `held.notes`) and never the member's.
+  await assert.rejects(openStore(w, stranger), (error) => error?.name === "StorageUnavailable" && /object rules not held/.test(error.message));
   assert.deepEqual(w.asks, [null], "no privacyFromObject ask without the object's rules in hand");
-  // The control plane answered `privacyFrom: "object"` anyway: the store holds no rules, never the member's.
-  assert.deepEqual(w.built, [null]);
+  assert.deepEqual(w.built, []);
+});
+
+test("ATTACK: a stopped copy with no object rules held is refused, never built on null rules", { skip }, async () => {
+  // The copy has stopped and the object holds no rules for this reader (behind): the control plane answers without
+  // privacy, and the store refuses rather than reading `held.notes` from null.
+  const w = await world({ mode: "object" });
+  w.controlPlane.getStorageBinding = async (_token, _workspace, _rotation, options) => {
+    w.asks.push(options ?? null);
+    return answerFor(w.workspaceId);
+  };
+  w.controlPlane.objectBehind = async () => true;
+  w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
+  await assert.rejects(openStore(w), (error) => error?.name === "StorageUnavailable" && /privacy rules not held/.test(error.message));
+  assert.deepEqual(w.built, [], "no store is built on missing rules");
 });
 
 test("ATTACK: a change still coming (behind) carries no rules, and the control plane renders them", { skip }, async () => {

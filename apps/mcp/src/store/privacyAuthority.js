@@ -20,6 +20,7 @@ import {
   visibilityOf,
 } from "../privacy/engine.js";
 import { ROW_TOKEN_PATTERN } from "../privacy/rowAccess.js";
+import { StorageUnavailable } from "./factory.js";
 import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
 
 /**
@@ -112,6 +113,9 @@ function inheritsTier(held, path, tier) {
  */
 export function withPrivacyAuthority(store, authority, { names } = {}) {
   if (!authority) return store;
+  // An authority with no rules (an object-home workspace whose copy has stopped, where the object held none for this
+  // reader) has nothing to judge by: refused, retryable, never a TypeError on the first read of `held.notes` (SUPA-93).
+  if (!authority.rules || typeof authority.rules !== "object") throw new StorageUnavailable("privacy rules not held");
   /** @type {HeldRules} */
   let held = authority.rules;
   const wrapped = Object.create(store);

@@ -102,6 +102,9 @@ async function openBinding(session, env, controlPlane, later = () => {}) {
   // object answered for this reader. It answers so only to a request that sent them, and with neither the store fails
   // closed as before.
   if (opened && typeof opened === "object" && opened.privacyFrom === "object") {
+    // Asked with the object's rules and none were held (behind, no rules, not a member): there is nothing to judge
+    // by, so the request is refused, retryable, never built on null rules (`withPrivacyAuthority` reads them).
+    if (rulesHeld === null) throw new StorageUnavailable("object rules not held");
     opened = { ...opened, privacy: rulesHeld };
     delete opened.privacyFrom;
   }
@@ -269,6 +272,11 @@ async function openSessionStore(session, env, controlPlane) {
 
   // `privacy.md` decided by the control plane's rules where they are the
   // authority, and every write of it reported there (`store/privacyAuthority.js`).
+  // An object-home workspace with no rules at all (its copy stopped, and the object held none for this reader) is a
+  // refusal, not an authority over null rules: the store reads `held.notes` and `held.folders` from them.
+  if (binding.notesHome === "object" && typeof controlPlane.privacyAuthority === "function" && (opened.privacy === null || opened.privacy === undefined)) {
+    throw new StorageUnavailable("privacy rules not held");
+  }
   const controlAuthority =
     typeof controlPlane.privacyAuthority === "function"
       ? controlPlane.privacyAuthority({ accessToken: session.accessToken }, session.workspaceId, opened.privacy ?? null)
