@@ -79,3 +79,9 @@ alone. `mail/rowsAhead.js` asks as soon as the session is known, for a member on
 opened store would have asked the same question for the same reader; every check of it by the store's own rules stays.
 Mail read timings counted from after the open until that day, and now counts the whole wait, so its numbers from before
 read about 0.2 seconds short. `test/mailRowsReach.test.mjs` holds the reuse and what never goes out ahead.
+
+**A page nobody can see reads nothing (2026-12-23).** Every open Agent Mail page asked for its lists again for each
+message that arrived, a tab behind another included, and each read takes the workspace object's time from the people who
+are looking. A hidden page now keeps its socket and the count on Asks, notes that something came, and reads what is on
+screen once when it is in front again (`MailStore.away`, called by `useMailStore.ts`). What it held is drawn meanwhile.
+`agentMail/away.test.ts` holds it.
