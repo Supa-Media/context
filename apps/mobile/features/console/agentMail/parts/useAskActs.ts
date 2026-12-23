@@ -3,12 +3,14 @@
  * to. Held by the page, so words half written are still there after a look at a chat.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { orderAsks } from "../data/words";
 import type { AskRow } from "../data/types";
-import { NOT_CLOSED, NOT_SENT, type MailStore } from "../data/store";
+import { NOT_CLOSED, NOT_SENT, type HeldAsks, type MailStore } from "../data/store";
 
 export type AskKind = "answer" | "close";
+/** Whose words the reason for all the picked ones is. */
+export const PICKED = "";
 /** How long the line that says what happened stays (UI guide, 6 motion). */
 const SAID_MS = 8_000;
 
@@ -25,6 +27,15 @@ export interface AskActs {
   write(ask: string, kind: AskKind, words: string): void;
   /** Does it; answers why not, in words, or null. `asker` is who is told, by name, or null. */
   send(ask: AskRow, kind: AskKind, asker: string | null): Promise<string | null>;
+  /** The rows picked that are still in the list. While any is, a press on a row picks it. */
+  picked: ReadonlySet<string>;
+  pick(ask: string): void;
+  pickAll(asks: readonly string[]): void;
+  clear(): void;
+  /** Close what is picked, for the words written for `PICKED`. The rows go at once; what would not close comes back, still picked. */
+  closePicked(): void;
+  /** Why some of the last ones closed together came back, or null. */
+  failed: string | null;
   /** What just happened, for a few seconds. */
   said: string | null;
 }
@@ -40,10 +51,13 @@ function rowAfter(store: MailStore, ask: string): string | null {
   return at === -1 ? null : (rows[at + 1] ?? rows[at - 1])?.ask ?? null;
 }
 
-export function useAskActs(store: MailStore): AskActs {
+export function useAskActs(store: MailStore, sections: HeldAsks["sections"]): AskActs {
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const picked = useMemo(() => new Set(marked.size === 0 || sections === null ? [] : [...sections.you, ...sections.directs, ...sections.team].map((each) => each.ask).filter((ask) => marked.has(ask))), [marked, sections]);
   const [at, setAt] = useState<AskActs["at"]>(null);
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
   const [next, setNext] = useState<AskActs["next"]>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [said, setSaid] = useState<{ words: string } | null>(null);
   useEffect(() => {
     if (said === null) return;
@@ -66,6 +80,41 @@ export function useAskActs(store: MailStore): AskActs {
     words: (ask, kind) => drafts[key(ask, kind)] ?? "",
     write,
     said: said?.words ?? null,
+    picked,
+    failed,
+    pick: (ask) => {
+      setAt(null);
+      setSaid(null);
+      setFailed(null);
+      setMarked(new Set(picked.has(ask) ? [...picked].filter((each) => each !== ask) : [...picked, ask]));
+    },
+    pickAll: (asks) => setMarked(new Set([...picked, ...asks])),
+    clear: () => {
+      setMarked(new Set());
+      setFailed(null);
+    },
+    closePicked: () => {
+      const asks = [...picked];
+      setMarked(new Set());
+      setFailed(null);
+      setSaid({ words: `Closing ${asks.length}.` });
+      const closing = store.closeAsks(asks, (drafts[key(PICKED, "close")] ?? "").trim(), { ahead: true });
+      const left = store.get().asks.sections;
+      const first = left === null ? undefined : [left.you, left.directs, left.team].flatMap(orderAsks)[0];
+      if (first !== undefined) setNext({ ask: first.ask, from: null });
+      void closing.then((done) => {
+        const results = done.ok ? done.results : [];
+        const refused = results.filter((each) => each.outcome === "refused");
+        const closed = results.length - refused.length;
+        if (refused.length > 0) {
+          setSaid(null);
+          setMarked((was) => new Set([...was, ...refused.map((each) => each.ask)]));
+          return setFailed(`${closed === 0 ? "" : `${closed} closed. `}${refused.length === 1 ? "One" : refused.length} didn’t: ${refused[0]!.problem ?? NOT_CLOSED}`);
+        }
+        write(PICKED, "close", "");
+        setSaid({ words: `Closed ${closed}. ${results.some((each) => each.told) ? "Whoever asked was told why." : ""}`.trim() });
+      });
+    },
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);
       const words = (drafts[key(ask.ask, kind)] ?? "").trim();

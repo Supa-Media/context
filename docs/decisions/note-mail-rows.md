@@ -25,7 +25,7 @@ notes and gained about 240 threads a day; the largest chat was over 500 KB.
 
 ## The parts, and the only places they meet
 
-`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads and
+`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads, the chat a note is in, and
 the ask counts), `live.js` and `seen.js` (the socket and what a person last saw), joined in `index.js`. They call each
 other only through `seams.js` (`changed`, `visibleNotes`) and `reads.js` `askCounts`. `seed.js` fills the rows with
 made-up mail at ten times today's size, which every part tests and times against. This repository is public: no real
@@ -144,6 +144,8 @@ owes or handles an obligation clears it, and the one above that a person closed 
   else, why, and the power or rule it says it acted under. A close with no reason is refused.
 - **The asker is told at once.** A mail ask gets a close line with the reason, and the bot that asked is woken once to
   read it. An ask in a page's comment gets the reason as a reply there, and the comment is not resolved.
+- **Many at once cost what one does.** Each note is read and saved once with every line it gets, the receipts are one call,
+  and an asking bot is woken once a note. One save a line took ten seconds for fifty asks in one note.
 - **A close can be fought.** The asker, or anyone else who may edit the note, can open it again.
 - **What a close is not.** A review still needs a decision, and a project's pinned step still clears only as its sheet
   moves on, so neither is closed here. Where somebody else still owes an answer in the same thread, the line written is a
@@ -268,7 +270,9 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
 
 - **The list** (`workspaceStore/mailRows/closedAsks.js`, the `closed` read): asks that were on the reader and were closed
   by somebody else in the last 30 days, with who, why and by which standing rule, and asks opened again that are still
-  open. An answer given for the reader is not a close and is not listed. It is judged as Asks is: an ask in a note the
+  open. An answer given for the reader is not a close and is not listed. A close by one of the reader's own standing
+  rules is listed even though a rule run behind their page signs as them: they pressed nothing, and this list is where
+  they see what the rule took and undo it. It is judged as Asks is: an ask in a note the
   reader may not open is left out and counted nowhere, a rule's note they may not open is named and never linked, and
   nobody is named by account id.
 - **Reopening** (`asks/reopenAsks.js`, `{ reopen: [asks], reason? }` on `POST /files/mail`) takes the same right as

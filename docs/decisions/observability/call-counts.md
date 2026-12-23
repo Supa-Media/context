@@ -92,3 +92,8 @@ minute's sum is exact and an op's median says which op reads them. Why: on 2026-
 million rows an hour at three quarters of a CPU, every open took 3 to 8 seconds, and the `object` counts could not say
 which op was scanning. Test: `test/callCounts.test.mjs` (drop the `costed` call in `workspaceStore.js` and the
 point-count assertion fails).
+
+**One stretch of time (2026-12-23).** Actions → Mail read timings takes a start and a length, and prints what the
+busiest object answered in it beside how long Agent Mail's reads took (`scripts/object-load.mjs`): op names, routes and
+numbers, never which object. Why: mail reads that cost milliseconds took up to 5 seconds one evening, and the daily
+report could not say what ran in those minutes.

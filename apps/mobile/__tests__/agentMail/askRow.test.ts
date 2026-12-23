@@ -23,6 +23,7 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
+import { MailStore } from "../../features/console/agentMail/data/store";
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
@@ -142,7 +143,7 @@ describe("with a pointer", () => {
   });
   test("the keyboard's place is kept: the key it pressed after Escape, the next row after a close", async () => {
     await show(true);
-    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|more|box)$/.test(id));
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|pick|more|box)$/.test(id));
     const after = rows()[rows().indexOf(ASK) + 1]!;
     find(`${ASK}-close`)!.focus();
     await key(`${ASK}-close`, "Enter");
@@ -176,6 +177,100 @@ describe("with a pointer", () => {
     await show(true, mail);
     expect(find(ASK)).not.toBeNull();
     expect(find(`${ASK}-close`)).toBeNull();
+  });
+});
+
+describe("several at once", () => {
+  const asks = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|pick|more|box)$/.test(id));
+  test("one mark starts picking, then a press on a row picks it, and one reason closes them all", async () => {
+    const mail = await show(true);
+    const [first, second] = asks().filter((id) => id !== ASK) as [string, string];
+    await press(`${ASK}-pick`);
+    await press(first);
+    expect(find("agent-mail-thread")).toBeNull();
+    await press(second);
+    await press(second);
+    expect(find("agent-mail-picking")!.textContent).toContain("2 selected");
+    await press("agent-mail-picking-close");
+    await type("agent-mail-ask-why", "All stale");
+    await press("agent-mail-ask-close");
+    expect(mail.asked.filter((each) => each === "closeAsks")).toHaveLength(1);
+    expect([find(ASK), find(first)]).toEqual([null, null]);
+    expect(find(second)).not.toBeNull();
+    expect(find("agent-mail-picking")).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed 2. Whoever asked was told why.");
+  });
+  test("one that would not close stays picked and says why; Escape lets them all go", async () => {
+    const mail = await show(true);
+    const real = mail.api.closeAsks;
+    mail.api.closeAsks = async (ids, reason) => {
+      const locked = `ob-${BRAM.thread}`;
+      const done = await real(ids.filter((id) => id !== locked), reason);
+      return done.ok ? { ok: true, results: [...done.results, { ask: locked, outcome: "refused", ref: null, told: false, problem: "This note is locked." }] } : done;
+    };
+    await press(`${ASK}-pick`);
+    await press("agent-mail-select-all");
+    const count = document.querySelectorAll('[role="checkbox"][aria-checked="true"]').length;
+    await press("agent-mail-picking-close");
+    await type("agent-mail-ask-why", "All stale");
+    await press("agent-mail-ask-close");
+    expect(find("agent-mail-picking-problem")!.textContent).toBe(`${count - 1} closed. One didn’t: This note is locked.`);
+    expect(find(`${ASK}-pick`)!.getAttribute("aria-checked")).toBe("true");
+    // Tried again with the words already written.
+    await press("agent-mail-picking-close");
+    expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("All stale");
+    await key("agent-mail-ask-why", "Escape");
+    await key("agent-mail", "Escape");
+    expect(find("agent-mail-picking")).toBeNull();
+  });
+  test("the rows are gone and the count is down before the server has answered, and a read meanwhile brings none back", async () => {
+    const mail = await show(true);
+    const real = mail.api.closeAsks;
+    let answer = () => {};
+    mail.api.closeAsks = async (ids, reason) => (await new Promise<void>((resolve) => (answer = resolve)), real(ids, reason));
+    const [first] = asks().filter((id) => id !== ASK) as [string];
+    await press(`${ASK}-pick`);
+    await press(first);
+    await press("agent-mail-picking-close");
+    await type("agent-mail-ask-why", "All stale");
+    await press("agent-mail-ask-close");
+    expect([find(ASK), find(first)]).toEqual([null, null]);
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Closing 2.");
+    await act(async () => mail.push({ t: "back" }));
+    expect([find(ASK), find(first)]).toEqual([null, null]);
+    await act(async () => answer());
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed 2. Whoever asked was told why.");
+  });
+  test("where nothing closed, every row is back, still picked, with the reason said", async () => {
+    const mail = await show(true);
+    mail.api.closeAsks = async () => ({ ok: false, problem: "Mail is busy. Try again in a moment." });
+    const before = asks();
+    const [first] = before.filter((id) => id !== ASK) as [string];
+    await press(`${ASK}-pick`);
+    await press(first);
+    await press("agent-mail-picking-close");
+    await type("agent-mail-ask-why", "All stale");
+    await press("agent-mail-ask-close");
+    expect(asks()).toEqual(before);
+    expect(find("agent-mail-picking")!.textContent).toContain("2 didn’t: Mail is busy. Try again in a moment.2 selected");
+  });
+  test("letting the last one go puts the reason box away, so the next pick starts at the bar", async () => {
+    await show(true);
+    await press(`${ASK}-pick`);
+    await press("agent-mail-picking-close");
+    await press(ASK);
+    expect(find("agent-mail-picking")).toBeNull();
+    await press(`${ASK}-pick`);
+    expect(find("agent-mail-ask-why")).toBeNull();
+    expect(find("agent-mail-picking-close")).not.toBeNull();
+  });
+  test("more than one call holds are closed fifty at a time", async () => {
+    const mail = fakeMail();
+    const sizes: number[] = [];
+    mail.api.closeAsks = async (ids) => (sizes.push(ids.length), { ok: true, results: ids.map((ask) => ({ ask, outcome: "closed", ref: ask, told: true, problem: null })) });
+    const done = await new MailStore(mail.api, null, null, "ada").closeAsks(Array.from({ length: 120 }, (_, n) => `ob-${n}`), "Old");
+    expect(sizes).toEqual([50, 50, 20]);
+    expect(done.ok && done.results.length).toBe(120);
   });
 });
 

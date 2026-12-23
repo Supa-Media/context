@@ -5,7 +5,7 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { join, keepOrder, orderChats } from "./words";
@@ -14,6 +14,13 @@ export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./hel
 
 /** How often the page asks when nothing pushes to it. */
 export const POLL_MS = 2 * 60_000;
+/** The most asks one call closes. */
+const AT_ONCE = 50;
+/** The parts of the Asks list. */
+type Section = "you" | "directs" | "team";
+const SECTIONS: readonly Section[] = ["you", "directs", "team"];
+const each = <T>(of: (section: Section) => T): Record<Section, T> => ({ you: of("you"), directs: of("directs"), team: of("team") });
+
 /** Lists held from earlier in the session are drawn as they are, and say so only when the current ones take this long. */
 export const SLOW_MS = 1_000;
 
@@ -30,6 +37,8 @@ export class MailStore {
   private poll: ReturnType<typeof setInterval> | null = null;
   /** The thread on screen, whose new messages land at its end. */
   private watching: string | null = null;
+  /** Asks taken out of the list while their close is on its way. */
+  private readonly leaving = new Set<string>();
   private view: MailView = "inbox";
   /** Someone's pointer or scroll is on the list, so its rows keep their places. */
   private held = false;
@@ -300,10 +309,12 @@ export class MailStore {
       const page = await this.api.asks(more ? had.next : null);
       if (!current()) return;
       const old = this.state.asks.sections;
-      const put = (key: "you" | "directs" | "team") => (more && old !== null ? join(old[key], page[key], askKey) : page[key]);
+      // One on its way out is still in what the server reads until its close lands.
+      const staying = each((of) => page[of].filter((row) => !this.leaving.has(row.ask)));
+      const put = (of: Section) => (more && old !== null ? join(old[of], staying[of], askKey) : staying[of]);
       this.set({
         people: this.meet(page.people),
-        asks: { ...this.state.asks, sections: { you: put("you"), directs: put("directs"), team: put("team") }, counts: page.counts, next: page.next, loading: false },
+        asks: { ...this.state.asks, sections: each(put), counts: { ...page.counts, ...each((of) => Math.max(0, page.counts[of] - (page[of].length - staying[of].length))) }, next: page.next, loading: false },
       });
       this.keep();
     } catch {
@@ -479,28 +490,49 @@ export class MailStore {
     return null;
   }
 
-  /** The asks that are settled leave the list at once; then what they changed is read again. */
-  private settled(done: AsksDone): AsksDone {
-    if (!done.ok) return done;
-    const gone = new Set(done.results.filter((each) => each.outcome !== "refused").map((each) => each.ask));
-    if (gone.size === 0) return done;
+  /** Rows out of the list, with its counts: answers the ones it took. */
+  private take(gone: ReadonlySet<string>): Record<Section, AskRow[]> {
     const { sections, counts } = this.state.asks;
-    if (sections !== null && counts !== null) {
-      const left = (rows: AskRow[]) => rows.filter((each) => !gone.has(each.ask));
-      const next = { you: left(sections.you), directs: left(sections.directs), team: left(sections.team) };
-      const fewer = (of: "you" | "directs" | "team") => Math.max(0, counts[of] - (sections[of].length - next[of].length));
-      this.set({ asks: { ...this.state.asks, sections: next, counts: { you: fewer("you"), directs: fewer("directs"), team: fewer("team") } } });
-      for (const { thread } of [...sections.you, ...sections.directs, ...sections.team].filter((each) => gone.has(each.ask))) {
-        if (thread === null || this.state.mail[thread] === undefined) continue;
-        void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
-      }
+    const taken = each((of) => sections?.[of].filter((row) => gone.has(row.ask)) ?? []);
+    if (sections !== null) this.set({ asks: { ...this.state.asks, sections: each((of) => sections[of].filter((row) => !gone.has(row.ask))), counts: counts && { ...counts, ...each((of) => Math.max(0, counts[of] - taken[of].length)) } } });
+    return taken;
+  }
+  /** Rows that did not close, back where they were: the list is drawn in its own order. */
+  private putBack(taken: Record<Section, AskRow[]>, stayed: ReadonlySet<string>): void {
+    const { sections, counts } = this.state.asks;
+    if (sections === null) return;
+    const back = each((of) => taken[of].filter((row) => stayed.has(row.ask) && !sections[of].some((had) => had.ask === row.ask)));
+    this.set({ asks: { ...this.state.asks, sections: each((of) => [...sections[of], ...back[of]]), counts: counts && { ...counts, ...each((of) => counts[of] + back[of].length) } } });
+  }
+  /** The asks that are settled leave the list at once; then what they changed is read again. `had`: rows taken out before. */
+  private settled(done: AsksDone, had: AskRow[] = []): AsksDone {
+    if (!done.ok) return done;
+    const gone = new Set(done.results.filter((one) => one.outcome !== "refused").map((one) => one.ask));
+    if (gone.size === 0) return done;
+    const taken = this.take(gone);
+    for (const { thread } of [...had.filter((row) => gone.has(row.ask)), ...SECTIONS.flatMap((of) => taken[of])]) {
+      if (thread === null || this.state.mail[thread] === undefined) continue;
+      void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
     }
     void this.readAsks();
     void this.readChats("inbox", { live: true });
     return done;
   }
-  async closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
-    return this.settled(await this.api.closeAsks(asks, reason).catch((): AsksDone => ({ ok: false, problem: NOT_CLOSED })));
+  /** Closed for one reason. `ahead`: the rows go as it is asked for, and one that would not close comes back. */
+  async closeAsks(asks: readonly string[], reason: string, { ahead = false } = {}): Promise<AsksDone> {
+    const taken = this.take(new Set(ahead ? asks : []));
+    for (const ask of ahead ? asks : []) this.leaving.add(ask);
+    const results: AskResult[] = [];
+    for (let from = 0; from < asks.length; from += AT_ONCE) {
+      const some = asks.slice(from, from + AT_ONCE);
+      const done = await this.api.closeAsks(some, reason).catch((): AsksDone => ({ ok: false, problem: NOT_CLOSED }));
+      // What was closed before a call that failed stays closed, so the rest are told apart from it.
+      const said = new Map(done.ok ? done.results.map((one) => [one.ask, one]) : []);
+      results.push(...some.map((ask): AskResult => said.get(ask) ?? { ask, outcome: "refused", ref: null, told: false, problem: done.ok ? NOT_CLOSED : done.problem }));
+    }
+    for (const ask of asks) this.leaving.delete(ask);
+    this.putBack(taken, new Set(results.filter((one) => one.outcome === "refused").map((one) => one.ask)));
+    return this.settled({ ok: true, results }, SECTIONS.flatMap((of) => taken[of]));
   }
   async answerAsk(ask: string, text: string): Promise<AsksDone> {
     return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));

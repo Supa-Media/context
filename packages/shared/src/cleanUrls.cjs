@@ -39,6 +39,7 @@ const PROTECTED_TOP_LEVEL_SEGMENTS = Object.freeze(
   new Set([
     // Core app & platform routes
     "console",
+    "mail",
     "s",
     "note",
     "p",
@@ -263,7 +264,7 @@ function cleanConsoleUrl(origin, workspace, notePath = null, anchor = null) {
 /**
  * Path segments at the console workspace root that belong to the app, not to
  * a note or folder: `/console/<ws>/settings` is the Settings redirect route
- * (`apps/mobile/app/(app)/console/[slug]/settings.tsx`), which Expo Router
+ * (`apps/mobile/app/(app)/(workspace)/console/[slug]/settings.tsx`), which Expo Router
  * matches ahead of the `[...note]` catch-all. A root note or folder whose
  * clean name would be one of these takes a suffix instead (`settings-2`).
  */

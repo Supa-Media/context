@@ -92,12 +92,12 @@ jest.mock("expo-router", () => {
       const path = mockUrl.pathname;
       const module =
         path === "/console/map"
-          ? (require("../app/(app)/console/map") as { default: () => unknown })
+          ? (require("../app/(app)/(workspace)/console/map") as { default: () => unknown })
           : path === "/console/connections"
-            ? (require("../app/(app)/console/connections") as { default: () => unknown })
+            ? (require("../app/(app)/(workspace)/console/connections") as { default: () => unknown })
             : path === "/console/search"
-              ? (require("../app/(app)/console/search") as { default: () => unknown })
-              : (require("../app/(app)/console/[slug]/index") as { default: () => unknown });
+              ? (require("../app/(app)/(workspace)/console/search") as { default: () => unknown })
+              : (require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => unknown });
       return h(module.default as never);
     },
     Redirect: () => null,
@@ -195,7 +195,7 @@ const { StyleSheet } = require("react-native") as {
   StyleSheet: { getSheet(): { textContent: string } };
 };
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 const { ThemeProvider } = require("../features/design/theme") as {
   ThemeProvider: (props: { scheme: "light" | "dark"; children: unknown }) => unknown;

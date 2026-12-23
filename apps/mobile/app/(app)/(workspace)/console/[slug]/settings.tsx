@@ -1,6 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { useCleanUrls } from "../../../../features/urls/cleanUrls";
-import { browseHref, settingsHref, slugFromSegment } from "../../../../features/console/nav";
+import { useCleanUrls } from "../../../../../features/urls/cleanUrls";
+import { browseHref, settingsHref, slugFromSegment } from "../../../../../features/console/nav";
 
 /**
  * `/console/@:slug/settings` — kept, and now a redirect.

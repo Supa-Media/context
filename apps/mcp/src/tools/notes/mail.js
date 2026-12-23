@@ -52,6 +52,7 @@ import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { mailAskRefusal } from "../../asks/askPolicy.js";
 import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
 import { archivedReply } from "./mailArchived.js";
+import { MORE, moreMail, stageMore, withLanded } from "./moreLines.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
@@ -516,6 +517,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const base = joinedFirst === null || joinedFirst.error ? text : comments.applyChanges(text, joinedFirst.changes);
     const outcome = appendMail(base, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
+    // The other threads a bulk close ends in this note, in the same save (`moreLines.js`).
+    const more = joining ? null : moreMail(base, args[MORE], { events, path, entry, at, bot: helper !== null || speakingBot !== null, tex: isTexOwnClient(store.actor?.clientId), subjects: mailRowsOn(store.env) });
+    const next = comments.applyChanges(base, [...outcome.changes, ...(more?.changes ?? [])]);
     // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
     // (`projects/context-mcp-memory`, 2026-12-05).
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
@@ -529,10 +533,11 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
       await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });
+      await stageMore(store, more, { path, bots, helper, speakingBot });
     }
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
-      content: comments.applyChanges(base, outcome.changes),
+      content: next,
       expected_etag: parsed.fields.etag,
       // The board just made here is team; this call's rules were read before it was, so say so rather than echo them.
       ...(boardMade ? { visibility: "team", confirm_team_publish: true } : {}),
@@ -575,7 +580,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       (autoJoin ? `\nmail: ${autoJoin.from} was not a member of this note's mail; this is its own inbox, so it was joined here` : "");
     if (!unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at, answer: sent }); // pending above
     if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
-    return withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => comments.applyChanges(base, outcome.changes) });
+    return withLanded(withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => next }), more);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
 }

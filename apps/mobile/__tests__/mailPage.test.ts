@@ -55,7 +55,7 @@ jest.mock("../features/console/files/useWriteNote", () => ({
 
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
-import { mailFromQuery, mailTabLabel, routeMail, wantThread, type MailRoute } from "../features/console/mailPage/MailRouteContext";
+import { mailFromQuery, mailTabLabel, routeMail, takeWantedThread, wantThread, type MailRoute } from "../features/console/mailPage/MailRouteContext";
 import { avatarOf, botCardOf, conversationsOf, groupsFor, messageLines, placeOf, SINCE, type MailNoteRow } from "../features/console/mailPage/model";
 import { END_SLACK, readingAtEnd, withMail } from "../features/console/mailPage/MailThread";
 import { MailPage } from "../features/console/mailPage/MailPage";
@@ -120,11 +120,21 @@ describe("the address", () => {
     expect(mailFromQuery(undefined)).toBe(false);
   });
 
-  test("one page in the slot at a time: Mail closes the map and the trash, and each of them closes Mail", () => {
+  test("opening it goes to its own address, and closing goes back to the note behind it", () => {
+    const router = { push: jest.fn(), replace: jest.fn() };
+    routeMail(router, false, "ws", "supa").toggle();
+    expect(router.push).toHaveBeenLastCalledWith("/mail/supa");
+    routeMail(router, true, "ws", "supa", { behind: "org/plan.md", cleanUrls: true }).toggle();
+    expect(router.push).toHaveBeenLastCalledWith("/console/supa/org/plan.md");
+    routeMail(router, true, "ws", "supa", { cleanUrls: true }).closeMail();
+    expect(router.push).toHaveBeenLastCalledWith("/console/supa");
+    routeMail(router, false, "ws", "supa").openThread("inbox/mail/direct/a.md");
+    expect(router.push).toHaveBeenLastCalledWith("/mail/supa/inbox/mail/direct/a.md");
+    expect(takeWantedThread()).toBe("inbox/mail/direct/a.md");
+  });
+
+  test("one page in the slot at a time: the map and the trash each clear the address Mail had before", () => {
     const setParams = jest.fn();
-    routeMail({ setParams }, false, "ws").openMail();
-    expect(setParams).toHaveBeenLastCalledWith(expect.objectContaining({ mail: "1" }));
-    expect(Object.keys(setParams.mock.lastCall![0] as object)).toEqual(expect.arrayContaining(["map", "trash", "settings"]));
     routeMap({ setParams, push: jest.fn() }, false).openMap();
     expect(Object.keys(setParams.mock.lastCall![0] as object)).toContain("mail");
     routeTrash({ setParams }, false, "ws").openTrash();

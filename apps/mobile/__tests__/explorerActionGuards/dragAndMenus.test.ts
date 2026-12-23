@@ -85,7 +85,7 @@ describe("a console that cannot edit cannot start the gestures that write", () =
  * onto the note in the first place.
  *
  * It is also more persistent. `<Explorer>` is mounted in
- * `app/(app)/console/_layout.tsx` **above `<Slot/>`**, so it survives a context
+ * `app/(app)/(workspace)/_layout.tsx` **above `<Slot/>`**, so it survives a context
  * switch more thoroughly than a pane does — and `dialog` was ordinary state
  * that nothing reset. Driven before the fix: the dialog stayed open titled
  * after the old context's note, and submitting called the new context's `share`
