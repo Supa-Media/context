@@ -97,18 +97,21 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, onPress, o
   const look = useMailLook();
   const size = narrow ? look.row : look.body;
   const sub = narrow ? look.sub : look.compact ? look.sub + 1 : look.row;
+  // Whole once its page is open: a thread shows where it was closed and why, a page does not.
   const why = closedLine(row, me, people);
   const rule = row.rule;
   const again = row.reopened ?? (how?.state === "open" ? { by: me, reason: null } : null);
   const openRule = rule?.path == null ? null : () => onRule({ path: rule.path!, href: "", title: rule.name });
   const small = { fontSize: sub, lineHeight: 21 };
+  // Words where a link was or beside one stand as tall as it, so the rows under them stay where they are.
+  const beside = [small, look.compact ? styles.touch : styles.beside];
   return (
     <View testID={`agent-mail-closed-ask-${row.ask}`}>
       <PressRow accessibilityLabel={[row.topic, why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `By your rule: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={onPress} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
         <View style={styles.face}><ChatFace parties={row.from === "" ? parties : [partyOf(row.from, people)]} size={36} ground={on ? colors.surface3 : colors.noteSheet} /></View>
         <View style={styles.words}>
           <Text numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: 23 }]}>{row.topic}</Text>
-          <Text numberOfLines={look.compact ? 3 : 2} style={[styles.muted, small]}>{why}</Text>
+          <Text numberOfLines={on && row.thread === null ? undefined : look.compact ? 3 : 2} style={[styles.muted, small]}>{why}</Text>
         </View>
         <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 23 }]}>{time}</Text>
       </PressRow>
@@ -120,9 +123,9 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, onPress, o
             {again.reason === null ? null : <Text numberOfLines={3} style={[styles.said, small]}>{again.reason}</Text>}
           </View>
         ) : again !== null ? (
-          <Text role="status" style={[styles.said, small]} testID={`agent-mail-reopened-${row.ask}`}>{reopenedLine(again, me, people)}</Text>
+          <Text role="status" style={[styles.said, beside]} testID={`agent-mail-reopened-${row.ask}`}>{reopenedLine(again, me, people)}</Text>
         ) : how?.state === "opening" ? (
-          <Text role="status" style={[styles.muted, small]}>Opening again</Text>
+          <Text role="status" style={[styles.muted, beside]}>Opening again</Text>
         ) : (
           <>
             {how?.state === "failed" ? <Waiting words={how.problem} size={sub} /> : null}
@@ -130,14 +133,14 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, onPress, o
           </>
         )}
         {rule === null ? null : openRule === null ? (
-          <Text numberOfLines={1} style={[styles.muted, styles.rule, small]}>{`By a rule since removed: ${rule.name}`}</Text>
+          <Text numberOfLines={1} style={[styles.muted, styles.rule, beside]}>{`By a rule since removed: ${rule.name}`}</Text>
         ) : again !== null ? (
           <TextLink label="Change the rule" accessibilityLabel={`Change the rule: ${rule.name}`} onPress={openRule} style={[small, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
         ) : (
-          <View style={styles.rule}>
-            <Text style={[styles.muted, small]}>By your rule </Text>
-            <TextLink label={rule.name} accessibilityLabel={`Open the rule: ${rule.name}`} onPress={openRule} style={[small, styles.shrink, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
-          </View>
+          <Text style={[styles.muted, styles.rule, beside]}>
+            {"By your rule "}
+            <TextLink label={rule.name} accessibilityLabel={`Open the rule: ${rule.name}`} onPress={openRule} style={small} testID={`agent-mail-closed-rule-${row.ask}`} />
+          </Text>
         )}
       </View>
     </View>
@@ -160,8 +163,8 @@ const makeStyles = (colors: Colors) =>
     under: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, paddingLeft: WORDS, marginBottom: space.x1 },
     underNarrow: { paddingLeft: WORDS + space.x3, paddingRight: space.x3 },
     back: { flexGrow: 1, flexShrink: 1, flexBasis: "100%", gap: space.x1, paddingTop: space.x1, paddingBottom: space.x3 },
-    rule: { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 },
-    shrink: { flexShrink: 1 },
+    rule: { flexShrink: 1, minWidth: 0 },
+    beside: { paddingVertical: 8 },
     touch: { paddingVertical: 11 },
     kept: { marginTop: space.x5, lineHeight: 18 },
   });

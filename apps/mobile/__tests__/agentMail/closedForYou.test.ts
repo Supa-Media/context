@@ -18,7 +18,8 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_CLOSED } from "../../features/console/agentMail/fake/closed";
-import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { at, FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { ME } from "../../features/console/agentMail/fake/people";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import { Wire } from "../../features/console/agentMail/live/wire";
@@ -60,7 +61,7 @@ test("each row says who closed it, why and by which rule, and nothing is asked f
   await press("agent-mail-to-closed");
   expect(find("agent-mail-closed-ask-ob-31")!.textContent).toContain("From Bram. Juniper closed it: Tansy has it free on Friday");
   expect(find("agent-mail-closed-ask-ob-19")!.textContent).toContain("Fennel closed their own ask");
-  expect(find("agent-mail-closed-rule-ob-30")!.textContent).toBe("Weekly updates need no answer");
+  expect(find("agent-mail-closed-rule-ob-30")!.textContent).toBe("Weekly updates that ask for nothing and repeat last week");
   // Its rule is gone: named as it was, with nothing to press.
   expect(find("agent-mail-closed-ask-ob-23")!.textContent).toContain("By a rule since removed: Weekly updates need no answer");
   expect(find("agent-mail-closed-rule-ob-23")).toBeNull();
@@ -73,6 +74,26 @@ test("each row says who closed it, why and by which rule, and nothing is asked f
   // What was listed is no longer new.
   await press("agent-mail-closed-back");
   expect(find("agent-mail-to-closed")!.textContent).toBe("Closed for you");
+});
+
+test("the whole reason can be read: in the thread where it was closed, and in the row that is open", async () => {
+  const why = `${"The cloth is ordered from the same mill. ".repeat(4)}It is on [[team/sails/about|the sails page]].`;
+  const threads = FAKE_THREADS.map((each) => {
+    if (each.topic !== "Which timber for the slipway?") return each;
+    const line = { reply_to: null, message: "", to: "marlow" };
+    return { ...each, messages: [...each.messages, { ...line, message: "c", at: at(12, 1), from: "juniper", kind: "close" as const, text: why }, { ...line, message: "r", at: at(12, 5), from: ME, to: ME, kind: "ask" as const, text: "Opened this ask again." }] };
+  });
+  const closed = FAKE_CLOSED.map((each) => (each.ask === "ob-29" ? { ...each, reason: why } : each));
+  await show(fakeMail({ threads, closed }));
+  await press("agent-mail-to-closed");
+  expect(find("agent-mail-closed-ask-ob-29")!.textContent).toContain("It is on the sails page.");
+  await press("agent-mail-closed-open-ob-29");
+  const here = find("agent-mail-closed-here")!.textContent!;
+  expect(here).toContain("Closed by Juniper · 12:01 PM");
+  expect(here).toContain("It is on the sails page.");
+  // It has waited since it was first asked, and what she wrote to herself was sent to nobody else.
+  expect(find("agent-mail-log")!.textContent).toContain("Waiting on you since 11:52 AM");
+  expect(find("agent-mail-log")!.textContent).not.toContain("Sent just now");
 });
 
 test("Reopen keeps the row in its place, says so, offers its rule, and reads Asks again", async () => {

@@ -3,6 +3,7 @@
 import { baseName, displayName } from "../../files/paths";
 import type { AskRow, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
+import { chatPlainText } from "../../../tex/chat/appChatMarkdown";
 
 const clockOf = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\u202f/g, " ");
 
@@ -123,12 +124,15 @@ export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: st
   return `Closed by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
 }
 
+/** What a close line says for its reason, or null: with none given, the line is the word "closed" (`mailThread.js`). */
+export const closeReason = (text: string): string | null => (/^(closed)?$/i.test(text.trim()) ? null : text.trim());
+
 /** Whose ask it was, who closed it and why: "From Bram. Juniper closed it: the berth is booked." */
 export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason">, me: string, people: PeopleMap): string {
   const closer = whoOf(row.closed_by, me, people);
   const own = row.from === row.closed_by;
   const by = own ? `${closer} closed their own ask` : `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}${closer} closed it`;
-  const why = row.reason?.trim() ?? "";
+  const why = chatPlainText(row.reason ?? "").replace(/\s+/g, " ").trim();
   return why === "" ? by : `${by}: ${why}`;
 }
 /** Who opened it again. What they said is drawn under it. */
@@ -166,12 +170,12 @@ export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "sinc
   return `Waiting on ${who}${thread.since === null ? "" : ` since ${messageTime(thread.since, now)}`}`;
 }
 
-/** The message a wait is about: the last ask to whoever it waits on. `messages` is oldest first. */
-export function waitedMessage(messages: readonly MessageRow[], waitingOn: string | null): string | null {
+/** The message a wait is about: the last ask to whoever it waits on, never their own line opening it again. `messages` is oldest first. */
+export function waitedMessage(messages: readonly MessageRow[], waitingOn: string | null): MessageRow | null {
   if (waitingOn === null) return null;
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const each = messages[i]!;
-    if (each.kind === "ask" && each.to === waitingOn) return each.message;
+    if (each.kind === "ask" && each.to === waitingOn && each.from !== waitingOn) return each;
   }
   return null;
 }
