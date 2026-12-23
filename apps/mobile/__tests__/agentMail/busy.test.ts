@@ -3,7 +3,7 @@
  */
 
 /**
- * Agent Mail over mail in a busy workspace's shape (`fake/busy.ts`), and what Seyi saw wrong on the live page
+ * Agent Mail over mail in a busy workspace's shape (`fake/busy.ts`), and what the owner saw wrong on the live page
  * (2026-12-22): raw lists of bot ids, group chats under "Your directs", closed threads filling a chat, and three lines
  * of ids under the box.
  */
