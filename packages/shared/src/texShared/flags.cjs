@@ -215,6 +215,7 @@ const FLAGS = Object.freeze({
     added: "2026-12-22",
     expires: "2026-12-29",
     defaultOn: false,
+    staff: true,
   },
 });
 
