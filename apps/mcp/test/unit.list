@@ -2,6 +2,7 @@ test/agentCallBudgets.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
+test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
 test/chatHomeWrite.test.mjs
