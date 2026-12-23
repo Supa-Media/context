@@ -1,6 +1,6 @@
 /** The first column: Tex and Asks pinned, then the chats of Inbox or Team. */
 
-import { useRef, type ReactNode } from "react";
+import { memo, useRef, type ReactNode } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
@@ -10,7 +10,9 @@ import { radii, space, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
-import { chatName, isDirect, namesOf, seatLine, sharedNames } from "../data/names";
+import { chatName, isDirect, namesOf, peopleKnown, seatLine, sharedNames, useBotCards } from "../data/names";
+import { useRows } from "../data/useRows";
+import { useSteady } from "../data/useSteady";
 import { nameOf, NOT_GONE, unreadWords } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Named, Waiting, Working } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
@@ -84,7 +86,12 @@ export function MailList({
   const resting = useRef(0);
   const rows = list.rows ?? [];
   const shared = sharedNames(rows);
-  const row = (each: ChatRow, seat = shared.has(each.chat)) => <ChatLine key={each.chat} faces={faces} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} onIntent={() => onExpect?.(each)} />;
+  const press = useSteady(onChat);
+  const expect = useSteady((each: ChatRow) => onExpect?.(each));
+  const known = peopleKnown();
+  const drawn = useRows();
+  const row = (each: ChatRow, at: number, seat = shared.has(each.chat)) =>
+    at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} on={open === each.chat} onChat={press} onExpect={expect} />;
   const directs = rows.filter(isDirect);
   const others = rows.filter((each) => !isDirect(each));
   const tile = look.compact ? 72 : 60;
@@ -156,14 +163,14 @@ export function MailList({
         testID="agent-mail-rows"
       >
         {view === "team" ? (
-          rows.map((each) => row(each))
+          rows.map((each, at) => row(each, at))
         ) : (
           <>
             {directs.length > 0 && !faces ? <Head words="Your directs" first inset={10} /> : null}
-            {directs.map((each) => row(each, true))}
+            {directs.map((each, at) => row(each, at, true))}
             {others.length > 0 && !faces ? <Head words="Other chats" first={directs.length === 0} inset={10} /> : null}
             {others.length > 0 && directs.length > 0 && faces ? <View style={styles.stripLine} /> : null}
-            {others.map((each) => row(each))}
+            {others.map((each, at) => row(each, directs.length + at))}
           </>
         )}
         {faces ? (
@@ -204,8 +211,25 @@ function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"
   );
 }
 
-/** One chat: a face and a name, marked when it waits and heavier when it holds something unread. */
-export function ChatLine({ row, people, seat, on, onPress, onIntent, faces = false }: { faces?: boolean; row: ChatRow; people: PeopleMap; seat: boolean; on: boolean; onPress: () => void; onIntent?: () => void }) {
+interface ChatLineProps {
+  faces?: boolean;
+  row: ChatRow;
+  people: PeopleMap;
+  /** `peopleKnown()`: the row's names can change when this does. */
+  known: unknown;
+  seat: boolean;
+  on: boolean;
+  onChat: (row: ChatRow) => void;
+  onExpect?: (row: ChatRow) => void;
+}
+
+/**
+ * One chat: a face and a name, marked when it waits and heavier when it holds something unread. Drawn again only when
+ * what it is given changes: pressing one chat draws that row and the one left, not the list.
+ */
+export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, onExpect, faces = false }: ChatLineProps) {
+  useBotCards();
+  const onPress = () => onChat(row);
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -226,7 +250,7 @@ export function ChatLine({ row, people, seat, on, onPress, onIntent, faces = fal
     <PressRow
       accessibilityLabel={label}
       onPress={onPress}
-      onIntent={onIntent}
+      onIntent={() => onExpect?.(row)}
       selected={on}
       radius={radii.card}
       style={[styles.row, { height: look.compact ? 68 : 56 }]}
@@ -250,7 +274,7 @@ export function ChatLine({ row, people, seat, on, onPress, onIntent, faces = fal
       {unread === null ? null : <Text style={[styles.ink, styles.bold, styles.unread, { fontSize: look.row, lineHeight: 20 }]} testID="agent-mail-unread">{unread}</Text>}
     </PressRow>
   );
-}
+});
 
 const bottom = StyleSheet.create({ key: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 48, paddingHorizontal: space.x6 }, state: { alignItems: "center", paddingVertical: space.x3 } });
 const makeStyles = (colors: Colors) =>

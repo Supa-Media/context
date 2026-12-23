@@ -4,7 +4,7 @@
  * ask is settled without leaving the list. A row can also be picked, to close several at once (`AskFoot.tsx`).
  */
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { pageOnComputer } from "../../../app/density";
 import { Button } from "../../../design/components/Button";
@@ -16,9 +16,9 @@ import { TextLink } from "../../../design/components/TextLink";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import type { lookedWords } from "../data/looked";
+import { lookedWords } from "../data/looked";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
-import { namesOf } from "../data/names";
+import { namesOf, sameSides, useBotCards } from "../data/names";
 import { dueWords, nameOf, pageName, rowTime } from "../data/words";
 import { Composer } from "./Composer";
 import { ChatFace } from "./Faces";
@@ -38,14 +38,21 @@ export interface AskLineProps {
   now: number;
   on: boolean;
   narrow: boolean;
-  /** One more line of plain grey words. */
-  note?: ReturnType<typeof lookedWords>;
+  /** `peopleKnown()`: the row's names can change when this does. */
+  known: unknown;
   acts: AskActs;
-  onPress: () => void;
-  onIntent?: () => void;
+  onAsk: (ask: AskRow, parties: MailParty[]) => void;
+  onExpect: (thread: string) => void;
 }
 
-export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note = null, acts, onPress, onIntent }: AskLineProps) {
+/** Drawn again only when what it is given changes: a press on one ask, or on a chat, leaves the others as they are. */
+export const AskLine = memo(AskLineRow, (was, is) =>
+  (Object.keys(is) as (keyof AskLineProps)[]).every((each) => (each === "parties" ? sameSides(was.parties, is.parties) : Object.is(was[each], is[each]))),
+);
+
+function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onAsk, onExpect }: AskLineProps) {
+  useBotCards();
+  const note = mine ? lookedWords(ask) : null;
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -98,7 +105,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={said} why={note?.why ?? null} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : onPress} onIntent={onIntent} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late} note={said} why={note?.why ?? null} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => acts.pick(ask.ask)} testID={`${id}-pick`} />

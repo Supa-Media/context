@@ -85,3 +85,12 @@ message that arrived, a tab behind another included, and each read takes the wor
 are looking. A hidden page now keeps its socket and the count on Asks, notes that something came, and reads what is on
 screen once when it is in front again (`MailStore.away`, called by `useMailStore.ts`). What it held is drawn meanwhile.
 `agentMail/away.test.ts` holds it.
+
+**A press draws only what it changes (2026-12-23).** With every read already held, Asks, an ask and the Inbox list still
+took about 0.3 seconds on a preview: each press drew every row of both lists again, and each row built a new date
+formatter for its time, a quarter of that work. A row is now a `memo` that is given steady functions
+(`data/useSteady.ts`), one `acts` until something in it changes, and one map of people until somebody in it does; row
+times are put together without `Intl`. A list draws its first 20 rows with the press and the rest straight after
+(`data/useRows.ts`), and rows past those narrow just after a thread opens beside them. What a memoized row reads from
+outside its props has to reach it: bot cards through `useBotCards`, account names through `peopleKnown`.
+`agentMail/draws.test.ts` counts the rows each press draws.
