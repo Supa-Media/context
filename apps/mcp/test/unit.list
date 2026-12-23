@@ -33,6 +33,7 @@ test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
 test/inlineTags.test.mjs
+test/laps.test.mjs
 test/linkScanCost.test.mjs
 test/listingProps.test.mjs
 test/liveGrantAccess.test.js

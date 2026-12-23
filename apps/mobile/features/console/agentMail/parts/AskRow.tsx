@@ -40,11 +40,12 @@ export interface AskLineProps {
   note?: string | null;
   acts: AskActs;
   onPress: () => void;
+  onIntent?: () => void;
 }
 
 const LONGEST = 200;
 
-export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note = null, acts, onPress }: AskLineProps) {
+export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note = null, acts, onPress, onIntent }: AskLineProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -93,7 +94,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={!settles ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={onPress} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={!settles ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={onPress} onIntent={onIntent} testID={id} />
         {!settles || box !== null ? null : pointer ? (
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>

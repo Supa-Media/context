@@ -23,6 +23,8 @@ export interface MailRowProps {
   /** What a screen reader says for the whole row. */
   label: string;
   onPress: () => void;
+  /** It is about to be pressed: a pointer rests on it (`PressRow`). */
+  onIntent?: () => void;
   /** Beside an open thread the rows are drawn tighter. */
   narrow: boolean;
   /** Room kept at the right for a key laid over the row. */
@@ -30,14 +32,14 @@ export interface MailRowProps {
   testID: string;
 }
 
-export function MailRow({ title, line, waiting = false, note = null, time, on, quiet = false, face, label, onPress, narrow, room = 0, testID }: MailRowProps) {
+export function MailRow({ title, line, waiting = false, note = null, time, on, quiet = false, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const size = narrow ? look.row : look.body;
   const sub = narrow ? look.sub : look.compact ? look.sub + 1 : look.row;
   const quietLine = [styles.muted, { fontSize: sub, lineHeight: 21 }];
   return (
-    <PressRow accessibilityLabel={label} onPress={onPress} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.narrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={testID}>
+    <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.narrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={testID}>
       {face === undefined ? null : <View style={styles.face}>{face}</View>}
       <View style={styles.words}>
         <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, { fontSize: size, lineHeight: 23 }]}>{title}</Text>
