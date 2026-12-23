@@ -20,10 +20,9 @@
 
 import { isFinished } from "../ownedProjects.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
-import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
+import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
-import { withLooks } from "./looks.js";
 import { readerNamed } from "./named.js";
 import { rulesFor } from "./rules.js";
 
@@ -147,8 +146,5 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
   }
   withFacts(store, judge, answer, now);
   withRules(store, judge, named, answer, now);
-  const reader = mailReader(store, caller, judge);
-  withLooks(store, reader, SECTIONS.flatMap((section) => answer[section]), { now });
-  for (const path of reader.titled) answer.notes[path] = path;
   return { ...answer, at: now, ok: true };
 }
