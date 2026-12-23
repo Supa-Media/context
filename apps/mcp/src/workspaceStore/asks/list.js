@@ -11,13 +11,15 @@
  * caller, never for whoever is named. For somebody else a position review is left out, since who may know of one is
  * decided by position and not by a note, and so are the counts, which would say one was left out.
  *
- * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `asker_waiting`,
+ * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `last_text`, the start
+ * of its newest message where that is not the ask itself, since an answer nobody closed on is what settles most; `asker_waiting`,
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
  * position or bot here; and `work`, the projects its subject, words or note name, with their status and whether that
  * says finished; beside them `looked`, whether an assistant left it for the person (`looks.js`, which takes `at` back as
  * `seen`), and `rule`, what one of the person's standing rules says of it, where one fits (`rules.js`). Null is not known. No fact is a verdict: the agent reads them, and the thread, and decides.
  */
 
+import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { isFinished } from "../ownedProjects.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
@@ -26,6 +28,7 @@ import { all } from "../mailRows/walk.js";
 import { readerNamed } from "./named.js";
 import { rulesFor } from "./rules.js";
 
+const { excerptOf } = mailThreads;
 export const ASKS_LIST_OP = "ws.asks.list";
 const SECTIONS = ["you", "directs", "team"];
 const DAY_MS = 86_400_000;
@@ -100,16 +103,17 @@ function withFacts(store, judge, answer, now) {
     const thread = threadOf(store, judge, ask);
     if (thread?.copy) answer.notes[thread.copy] = thread.copy;
     const said = thread === null ? [] : all(store.sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND archived IS ? ORDER BY seq DESC LIMIT ?`, thread.id, thread.archived, READ_MESSAGES)).map((row) => row.text);
-    return { thread, named: namedIn([ask.topic ?? "", ask.note, ...said].join("\n")) };
+    return { thread, said, named: namedIn([ask.topic ?? "", ask.note, ...said].join("\n")) };
   });
   const workOf = projectsFor(store, judge, read.map((each) => each.named), answer.notes);
   asks.forEach((ask, n) => {
-    const { thread, named } = read[n];
+    const { thread, said, named } = read[n];
     ask.facts = {
       age_days: Math.max(0, Math.floor((now - ask.since) / DAY_MS)),
       last_at: thread?.last_at ?? null,
       last_from: thread?.last_from ?? null,
       messages: thread?.count ?? null,
+      last_text: said.length > 1 ? excerptOf(said[0]) : null,
       asker_waiting: thread === null ? null : standing(thread, now).state === "waiting",
       asker_gone: ask.from === null ? null : answer.people[ask.from]?.kind === "app" || (thread !== null && hasLeft(store, thread.note_id, ask.from)),
       work: workOf(named),

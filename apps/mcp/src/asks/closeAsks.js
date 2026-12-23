@@ -34,7 +34,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { toolCommentNote } from "../tools/notes/comment.js";
 import { toolMailNote } from "../tools/notes/mail.js";
-import { sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
+import { appSigner, sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
 import { MAX_ASKS } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
@@ -84,6 +84,7 @@ export async function open(store, session, acting) {
   const bot = acting?.bot ?? null;
   if (bot !== null && store.actor.helper?.mail !== bot && !(await boundBotsOf(store)).some((each) => each.bot === bot)) return null;
   const able = wantsSentLine(listed(store));
+  const byHand = bot === null && appSigner(able, { bots: [], helper: null }) !== null;
   const { rules, overrides } = privacy;
   const at = [able, session.scope, rules, overrides];
   // Who is asking, as the reads take it (`mail/rowsRead.js`): a bot by its name, else the person and their handles.
@@ -110,9 +111,9 @@ export async function open(store, session, acting) {
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
-    /** One mail line, `{ at }` or `{ problem }`. A bot's line says what it used and who it is. */
+    /** One mail line, `{ at }` or `{ problem }`. An agent's line, a bot's or a person's own AI app's, says what it used; the Context app signs as the person and says nothing. */
     mail: async (path, line) => {
-      const result = await toolMailNote(...at, { path, mail: { ...line, ...(bot === null ? {} : { as: bot, used: 0 }) } }, session);
+      const result = await toolMailNote(...at, { path, mail: { ...line, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) } }, session);
       return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : { at: Date.parse(sentLineOf(result)?.at ?? "") };
     },
     comment: async (path, thread, words) => {
