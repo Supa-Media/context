@@ -74,6 +74,7 @@ export declare const DEFAULT_FALLBACK_MODEL: string;
 export declare const DEFAULT_CLAUDE_FALLBACK_MODEL: string;
 /** The settings (Codex, or Claude Code for a Codex card) a Cloudflare run falls back to when its own harness can't run, or null. */
 export declare function fallbackOf(props: Record<string, unknown> | null | undefined): RunSettings | null;
+export declare function fallbacksOf(props: Record<string, unknown> | null | undefined): RunSettings[];
 export declare function runsOnCloudflare(props: Record<string, unknown> | null | undefined): boolean;
 export declare function costOf(model: string, tokensIn: number, tokensOut: number): number;
 export declare function tokenWords(count: number): string;

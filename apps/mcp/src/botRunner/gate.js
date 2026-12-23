@@ -48,9 +48,10 @@ import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
 import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
+import { environmentSignInsOn, ownSignInPresent } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 
-const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbackOf } = botRunner;
+const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
@@ -108,7 +109,7 @@ function secretsOf(list) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
@@ -134,9 +135,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");
   const cloud = runsOnCloudflare(card.props);
-  // What the card's own harness can't run on falls back to (`fallbackOf`): Codex for Antigravity by default and for
-  // another harness when its card asks, or Claude Code for a Codex card that says `fallback: claude`.
-  const backup = cloud ? fallbackOf(card.props) : null;
+  // What the card's own harness can't run on falls back to, in its ranked order (`fallbacksOf`): the card's
+  // `fallbacks:` list, or else its one `fallback:` (Codex for Antigravity by default and for another harness when its
+  // card asks, or Claude Code for a Codex card that says `fallback: claude`).
+  const backups = cloud ? fallbacksOf(card.props) : [];
+  const backup = backups[0] ?? null;
   const ready = (adapter) => !adapter.preflight || adapter.preflight({ body, session, env, cloud });
   const primaryReady = ready(primaryAdapter);
   if (!primaryReady && !backup) return end(primaryAdapter.unavailable);
@@ -162,13 +165,15 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
   const environment = picked.environment;
 
-  // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: the backup goes
-  // first then, and the card's own harness is the backup's backup. Otherwise the card's own harness goes first.
-  const order = backup === null ? [primary] : body.fallback === true || !primaryReady ? [backup, ...(primaryReady ? [primary] : [])] : [primary, backup];
+  // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: it moves to the
+  // end, after the ranked fallbacks. Otherwise the card's own harness goes first, then the fallbacks in their order.
+  const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
+  const environmentSignIns = environment !== null && environmentSignInsOn(env);
   let settings = null;
   let adapter = null;
   let credential = null;
   let refused = null;
+  let signIn = null;
   const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
   // Nothing could start: the card's own harness's reason is the one its person sees.
   if (!primaryReady) refuse(primaryAdapter.unavailable);
@@ -187,12 +192,27 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       refuse(tried.unavailable ?? "no key", { limitUsd });
       continue;
     }
+    // SUPA-300: the environment's sign-in for this harness, only when the bot has none of its own. Its own one that
+    // did not open, expired or pays the wrong way is never stood in for: the run moves to the next harness instead. A
+    // vault that could not say counts as "it has one".
+    let source = "own";
+    if (!opened && environmentSignIns && tried.environmentCredential) {
+      const present = await Promise.resolve().then(() => ownPresent(store, body.bot, each.harness)).catch(() => true);
+      if (present === false) {
+        source = "environment";
+        authLog("started", "opening_environment_credential");
+        opened = await Promise.resolve()
+          .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, store, environment: environment.name, env, fetcher }))
+          .catch(() => null);
+      }
+    }
     if (!opened || opened.billing !== each.billing) {
       authLog("failed", opened ? "billing_mismatch" : "credential_unavailable");
       refuse(opened ? "no key" : tried.unavailable ?? "no key", { limitUsd });
       continue;
     }
-    authLog("ok", "credential_opened");
+    authLog("ok", source === "environment" ? "environment_credential_opened" : "credential_opened");
+    signIn = source;
     settings = each;
     adapter = tried;
     credential = opened;
@@ -217,7 +237,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
   const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.

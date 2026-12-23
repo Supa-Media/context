@@ -719,3 +719,18 @@ test("status carries observed parallel helper counts without container text", as
   assert.deepEqual((await read({...counts, report:"private"})).helpers,counts);
   assert.equal((await read({...counts, peak:11})).helpers,undefined);
 });
+
+test("an environment's sign-in steps go through the door: the handoff and status only, for the person's own environment", async () => {
+  const { store, call, calls } = await world({ runner: { "/codex/start": { code: "ABCD-EFGH", loginId: "a".repeat(32) } } });
+  await store.put("bots/nora/environments/web.md", "---\nnetwork: none\n---\n");
+  store.actor.userId = "user_nora";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+  const started = answer(await call({ op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" }));
+  assert.equal(started.code, "ABCD-EFGH");
+  assert.match(started.next, /loginId only/);
+  assert.match(calls.at(-1).body.bot, /^env-[a-f0-9]{32}$/);
+  const status = answer(await call({ op: "environment-status", bot: "ledger", environment: "web" }));
+  assert.deepEqual(status.signIns.map((each) => each.connected), [false, false]);
+  assert.match(said(await call({ op: "environment-status", bot: "ledger", environment: "api" })), /No api environment/);
+  assert.match(said(await call({ op: "environment-status", bot: "money", environment: "web" })), /refused/);
+});

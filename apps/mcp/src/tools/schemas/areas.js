@@ -16,7 +16,7 @@ export function areaToolDefinitions() {
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own executive assistant, on your person card: the one bot of yours that every area you own reaches (or \"Tex\", which goes through your asks as you), and the one that takes your missed asks (no area). " +
-        "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
+        "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), key (a link where the person pastes the API key; never take a key yourself), and environment-status, environment-login-start, environment-login-finish and environment-disconnect (an environment's own Claude or ChatGPT sign-in, which the person's bots on that environment use when they have none of their own). " +
         "area is needed for everything but a bot's picture, character and color, setup_bot, bind_bot, unbind_bot, bot_logins, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
@@ -157,11 +157,11 @@ export function areaToolDefinitions() {
             properties: {
               op: {
                 type: "string",
-                enum: ["status", "live", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume"],
+                enum: ["status", "live", "wake", "raise", "reset", "key", "login-start", "login-finish", "secrets", "secret-remove", "secret-link", "models", "test", "switch", "disconnect", "create", "login-cancel", "refresh", "select", "restore-account", "restore-paused", "pause", "resume", "environment-status", "environment-login-start", "environment-login-finish", "environment-disconnect"],
                 description:
-                  "live returns bounded mid-run logs, recent events, stderr/setup tails, helper stats, running processes and output idle time for an active run. wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one.",
+                  "live returns bounded mid-run logs, recent events, stderr/setup tails, helper stats, running processes and output idle time for an active run. wake asks your managed bot to check now without sending mail. Requires owner write access on an unbound connection. Acknowledges a request only. Check status for progress. Spending pauses apply. reset drops the bot's kept workspace so its next run starts fresh. key answers a link where the person pastes the bot's API key; the key never passes through you. secrets lists an environment's network secrets (hosts and headers, never values), secret-remove removes one by host, and secret-link answers a link that opens that environment's Add secret form, where the person pastes one. environment-status says which of an environment's sign-ins (claude-code, codex) are connected; environment-login-start and environment-login-finish sign one in, as login-start and login-finish do for a bot, and finishing again replaces it; environment-disconnect removes one. A bot uses its environment's sign-in for a harness only when it has none of its own.",
               },
-              environment: { type: "string", description: "secrets, secret-remove, secret-link: the environment's name." },
+              environment: { type: "string", description: "secrets, secret-remove, secret-link and the environment-* ops: the environment's name." },
               host: { type: "string", description: "secret-remove: the host whose secret goes." },
               bot: { type: "string", description: "The bot's mail name, like workhorse." },
               name: { type: "string", description:"For create, a new direct-mail bot name. Supply its mail name in bot." },
@@ -170,8 +170,8 @@ export function areaToolDefinitions() {
               model: { type: "string", description: "test: an eligible model from models or the previous Claude model from status." },
               testId: { type: "string", description: "switch: successful connection test, valid for five minutes." },
               revision: { type: "string", description: "switch or disconnect: revision from test or status." },
-              loginId: { type: "string", description: "login-finish: the loginId login-start answered." },
-              code: { type: "string", description: "Claude login-finish only: the code Claude showed the person after they signed in." },
+              loginId: { type: "string", description: "login-finish or environment-login-finish: the loginId its start answered." },
+              code: { type: "string", description: "Claude login-finish or environment-login-finish only: the code Claude showed the person after they signed in." },
             },
             required: ["op", "bot"],
             additionalProperties: false,
