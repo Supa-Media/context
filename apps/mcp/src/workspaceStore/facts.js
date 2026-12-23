@@ -349,7 +349,8 @@ export function workspaceFacts(sql, objects) {
      * (`jobsAnswer.js`, Convex's `gatewayFacts` `jobs` branch). `folderSees` is the reader's `folderVisibleAtScope`.
      */
     jobs(_fields, _sees, folderSees) {
-      const rows = all(sql.exec("SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND kind = 'folder'"));
+      // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
+      const rows = all(sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`));
       return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
     },
   };
