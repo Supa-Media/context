@@ -27,6 +27,7 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
 import { orgCheckIn } from "./orgGuide.js";
+import { forPeopleLines } from "./forPeople.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -360,7 +361,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
-  const owned = ownedLines(answer, now);
+  const forPeople = forPeopleLines(answer, now);
+  const owned = [...forPeople, ...ownedLines(answer, now)];
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
   const org = await orgCheckIn(store, boundMail, answer.previousAt ?? null, everything);
@@ -374,7 +376,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // A seat taken or the decision grants changed since the last check-in, in one line pointing at the full orient (`orgGuide.js`).
   if (org.line !== null) owned.unshift(org.line);
   if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
-    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 15 minutes.";
+    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : forPeople.length > 0 ? "Nothing new of your own. Check again in 15 minutes." : "Nothing new. Check again in 15 minutes.";
     return toolText([nothing, ...owned, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(

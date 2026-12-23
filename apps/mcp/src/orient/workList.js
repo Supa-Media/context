@@ -3,6 +3,7 @@
  * Identifiers are for reconciliation only. They never grant access to a note.
  */
 import { guidanceQuote } from "../projects/decisionGuidance.js";
+import { forPersonHow } from "./forPeople.js";
 import { shortWords } from "../workspaceStore/lifecycleAsks.js";
 import { toolError, toolText } from "../tools/results.js";
 
@@ -53,7 +54,8 @@ function disposition(kind, item, blocker) {
     return "actionable";
   }
   if (kind === "project") return blocker ? "waiting" : "review";
-  if (kind === "held" || item.via) return "review";
+  // An ask on the person it assists (`workspaceStore/asks/forPerson.js`): to close or leave for them, never its own.
+  if (kind === "held" || kind === "for_person" || item.via) return "review";
   const step = item.lifecycle;
   if (step?.roles?.includes("waiting")) return "actionable"; // another owner waits on this bot
   if (step?.state === "failed" && step.roles?.includes("owner") && blocker?.owner) return "actionable";
@@ -101,8 +103,11 @@ async function taskOf(bot, item, kind = item.kind) {
   ]) {
     if (item[field] != null) task[field] = item[field];
   }
+  if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
   if (step) Object.assign(task, { step: step.step, roles: step.roles, via: step.via, since: step.since, state: step.state ?? task.state });
-  return { ...task, version: await fingerprint([task, step?.unblock]) };
+  const version = await fingerprint([task, step?.unblock]);
+  // Told beside the version, not in it: `seen` moves on every check, and the ask has not.
+  return { ...task, version, ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}) };
 }
 
 async function decisionTask(bot, review) {
@@ -151,6 +156,9 @@ export async function workTasks(bot, answer, reviews = []) {
     ["handovers", "handover"],
   ]) {
     for (const entry of answer[source] ?? []) rows.push([entry, kind]);
+  }
+  for (const { person, seen, asks } of answer.forPeople ?? []) {
+    for (const { source, thread, ...entry } of asks) rows.push([{ ...entry, ...(source === "mail" ? { thread } : {}), person, seen, workKey: [person, entry.ask] }, "for_person"]);
   }
   const tasks = await Promise.all([
     ...rows.map(([item, kind]) => taskOf(bot, item, kind)),
