@@ -9,16 +9,18 @@
  * whenever the flag is off, the object stops serving, there is no personal workspace, or the one-shot ask fails.
  *
  * A query cannot ask an object, so the titles of notes that live in one come from `sharedTitles.now`, asked when the
- * list's notes change. The rows wait for that first answer, or `TITLE_WAIT_MS`, so a title does not flick from a file
+ * list's notes change. A failed list is a value here (`useQueries`), never a throw: `useQuery` would re-throw it during
+ * render and take the whole app down with it (2026-12-22). The rows wait for that first answer, or `TITLE_WAIT_MS`, so a title does not flick from a file
  * name to a heading under the reader's eye; a failed ask leaves the list's own titles.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAction, useConvex, useQuery } from "convex/react";
+import { useAction, useConvex, useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useFlag } from "../../flags/useFlag";
 import { useObjectAccess } from "../../access/useObjectAccess";
+import { retryShared, useSharedPaused } from "./sharedRetry";
 import { withObjectTitles, type ObjectTitle, type SharedItem } from "./sharedInbox";
 
 /** Longest the rows wait for their titles before showing the list's own. */
@@ -32,16 +34,32 @@ export function personalWorkspaceId(workspaces: readonly { workspaceId: string; 
   return own.length === 1 ? own[0].workspaceId : null;
 }
 
+const NO_QUERIES: RequestForQueries = {};
+const LIST_QUERY: RequestForQueries = { list: { query: api.functions.shares.listSharedWithMe, args: {} } };
+const WORKSPACES_QUERY: RequestForQueries = { workspaces: { query: api.functions.workspaces.listMyWorkspaces, args: {} } };
+const SEEN_QUERY: RequestForQueries = { seenAt: { query: api.functions.sharedInbox.sharedSeenAt, args: {} } };
+
+/** When the reader last opened @shared: `null` = never, `undefined` = not known (loading, or the read failed). */
+export function useSharedSeenAt(): number | null | undefined {
+  const answer: unknown = useQueries(useSharedPaused() ? NO_QUERIES : SEEN_QUERY).seenAt;
+  return answer instanceof Error ? undefined : (answer as number | null | undefined);
+}
+
+/** What the list answered: its rows, `undefined` while loading, or the failure. */
+type Listed = SharedItem[] | Error | undefined;
+
 /** The list's rows: the live query, or a one-shot ask per change of the person's object's `shared_to_me` rows. */
-export function useSharedItems(): SharedItem[] | undefined {
+function useListed(): Listed {
   const on = useFlag(SHARED_FROM_OBJECTS_FLAG);
-  const workspaces = useQuery(api.functions.workspaces.listMyWorkspaces, on ? {} : "skip");
+  const paused = useSharedPaused();
+  const asked: unknown = useQueries(on ? WORKSPACES_QUERY : NO_QUERIES).workspaces;
+  const workspaces = asked instanceof Error ? undefined : (asked as Parameters<typeof personalWorkspaceId>[0]);
   const personal = on ? personalWorkspaceId(workspaces) : null;
   const object = useObjectAccess<unknown[]>("person", personal as Id<"workspaces"> | null, "shared_to_me");
   const [failed, setFailed] = useState(false);
   const signal = on && personal !== null && object.served && !failed ? JSON.stringify(object.rows ?? []) : null;
   const [fetched, setFetched] = useState<SharedItem[] | null>(null);
-  const live = useQuery(api.functions.shares.listSharedWithMe, signal !== null && fetched !== null ? "skip" : {}) as SharedItem[] | undefined;
+  const live = useQueries(paused || (signal !== null && fetched !== null) ? NO_QUERIES : LIST_QUERY).list as Listed;
   // Held in a ref so the ask follows the rows, not the identity of the client handed back.
   const convex = useConvex();
   const client = useRef(convex);
@@ -75,8 +93,19 @@ export function useSharedItems(): SharedItem[] | undefined {
   return signal !== null && fetched !== null ? fetched : live;
 }
 
-export function useSharedWithMe(): SharedItem[] | undefined {
-  const items = useSharedItems();
+export interface SharedList {
+  /** The rows with their titles; `undefined` while they load, or when the list failed. */
+  items: SharedItem[] | undefined;
+  /** The rows before their titles are asked for, which is all the "something new" mark needs. */
+  listed: SharedItem[] | undefined;
+  failed: boolean;
+  retry: () => void;
+}
+
+export function useSharedWithMe(): SharedList {
+  const answer = useListed();
+  const failed = answer instanceof Error;
+  const items = failed ? undefined : answer;
   // Held in a ref so the ask follows the notes listed, not the identity of the function handed back.
   const ask = useRef(useAction(api.functions.sharedTitles.now));
   const [titles, setTitles] = useState<ObjectTitle[]>([]);
@@ -102,5 +131,6 @@ export function useSharedWithMe(): SharedItem[] | undefined {
     };
   }, [notes]);
 
-  return useMemo(() => (items === undefined || !settled ? undefined : withObjectTitles(items, titles)), [items, settled, titles]);
+  const titled = useMemo(() => (items === undefined || !settled ? undefined : withObjectTitles(items, titles)), [items, settled, titles]);
+  return { items: titled, listed: items, failed, retry: retryShared };
 }

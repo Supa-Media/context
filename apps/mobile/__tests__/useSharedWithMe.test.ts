@@ -36,11 +36,14 @@ function getName(reference: never): string {
 jest.mock("convex/react", () => {
   const { getFunctionName } = jest.requireActual<typeof import("convex/server")>("convex/server");
   return {
-    useQuery: (reference: never, args: unknown) => {
-      const name = getFunctionName(reference);
-      if (name === LIST) mockLiveArgs.push(args);
-      if (args === "skip") return undefined;
-      return mockAnswers.get(name);
+    // As convex/react's own `useQueries`: a failed query is an Error in the results, never a throw.
+    useQueries: (spec: Record<string, { query: never; args: unknown }>) => {
+      const out: Record<string, unknown> = {};
+      for (const [key, { query, args }] of Object.entries(spec)) {
+        if (getFunctionName(query) === LIST) mockLiveArgs.push(args);
+        out[key] = mockAnswers.get(getFunctionName(query));
+      }
+      return out;
     },
     useConvex: () => mockClient,
     useAction: (reference: never) => {
@@ -67,7 +70,8 @@ jest.mock("../features/access/useObjectAccess", () => ({
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { personalWorkspaceId, SHARED_FROM_OBJECTS_FLAG, TITLE_WAIT_MS, useSharedWithMe } from "../features/console/shared/useSharedWithMe";
+import { personalWorkspaceId, SHARED_FROM_OBJECTS_FLAG, TITLE_WAIT_MS, useSharedWithMe, type SharedList } from "../features/console/shared/useSharedWithMe";
+import { RETRY_GAP_MS } from "../features/console/shared/sharedRetry";
 import { withObjectTitles, type SharedItem } from "../features/console/shared/sharedInbox";
 
 const { FLAGS, flagProblems, todayOf } = require("../../../packages/shared/src/flags.cjs") as typeof import("../../../packages/shared/src/flags.cjs");
@@ -92,11 +96,14 @@ const share = (entryPath: string, title: string | null): SharedItem => ({
   createdAt: 1,
 });
 
+let mockLast: SharedList | null = null;
 let seen: SharedItem[] | undefined | "unset" = "unset";
 const unmounts: (() => void)[] = [];
 
 function Probe() {
-  seen = useSharedWithMe();
+  const list = useSharedWithMe();
+  seen = list.items;
+  mockLast = list;
   return null;
 }
 
@@ -168,6 +175,36 @@ describe("@shared's titles from the workspace objects", () => {
   });
 });
 
+describe("a list the server could not answer", () => {
+  test("is a value, not a throw: no rows, `failed`, and nothing above it is unmounted", async () => {
+    mockAnswers.set(LIST, new Error("[CONVEX Q(functions/shares:listSharedWithMe)] [Request ID: x] Server Error"));
+    mockAnswers.set(TITLES, []);
+    mount();
+    await settle();
+    expect(mockLast?.failed).toBe(true);
+    expect(seen).toBeUndefined();
+  });
+
+  test("Try again lets go of the failed answer, then asks afresh", async () => {
+    jest.useFakeTimers();
+    mockAnswers.set(LIST, new Error("Server Error"));
+    mockAnswers.set(TITLES, []);
+    mount();
+    await settle();
+    const asked = mockLiveArgs.length;
+    act(() => mockLast?.retry());
+    expect(mockLast?.failed).toBe(false);
+    expect(mockLiveArgs.length).toBe(asked);
+    mockAnswers.set(LIST, [share("plan.md", "Plan")]);
+    await act(async () => {
+      jest.advanceTimersByTime(RETRY_GAP_MS);
+      await Promise.resolve();
+    });
+    await settle();
+    expect(titlesOf()).toEqual(["Plan"]);
+  });
+});
+
 describe("Shared with me from the person's object (flag)", () => {
   /** Flag on, the person's object serving `shared_to_me`, the live list and its one-shot answer set. */
   function arrange(rows: unknown = ["r1"]) {
@@ -194,11 +231,14 @@ describe("Shared with me from the person's object (flag)", () => {
 
   test("flag on and served: rows come from the one-shot query, and the live list is then skipped", async () => {
     arrange();
-    mount();
+    const rerender = mount();
     await settle();
     expect(titlesOf()).toEqual(["Shot"]);
     expect(mockOneShots).toBe(1);
-    expect(mockLiveArgs[mockLiveArgs.length - 1]).toBe("skip");
+    // The live list is asked only until the one-shot answers.
+    const asked = mockLiveArgs.length;
+    rerender();
+    expect(mockLiveArgs.length).toBe(asked);
     expect(mockObjectIds).toContain("ws_me");
   });
 

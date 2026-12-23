@@ -101,11 +101,11 @@ describe("the root error boundary", () => {
     unmount(mounted);
   });
 
-  test("the thrown message is shown, so a screenshot is a bug report", () => {
+  test("the thrown message is never shown: it goes to us, not to the reader", () => {
     const mounted = mount(
       createElement(ErrorBoundary, null, createElement(flaky({ throws: true }))),
     );
-    expect(mounted.container.textContent).toContain("NOT_AUTHENTICATED");
+    expect(mounted.container.textContent).not.toContain("NOT_AUTHENTICATED");
     unmount(mounted);
   });
 
