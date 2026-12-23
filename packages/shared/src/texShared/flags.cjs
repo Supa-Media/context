@@ -180,6 +180,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-29",
     defaultOn: true,
   },
+  "mcp.authority-markdown-reads": {
+    label: "Org chart reads notes' Markdown only",
+    description: "The org chart and review pass that orient and a bot's check-in read in the background read position notes, area about.md notes and lifecycle sheets as stored Markdown, without replaying each note's editing history.",
+    added: "2026-12-22",
+    expires: "2026-12-29",
+    defaultOn: true,
+  },
   "mcp.orient-narrow-listing": {
     label: "Orient lists only the folders it reads",
     description: "Orient's area seats and a bot's check-in list only the areas, bots and policies folders, instead of every note in the workspace.",

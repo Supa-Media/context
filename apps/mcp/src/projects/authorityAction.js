@@ -183,13 +183,17 @@ async function flush(ctx, id, current, chart, guidance) {
   return present(id, current, guidance);
 }
 
-export async function authorityAction({ store, session, args }) {
+export async function authorityAction({ store, session, args, markdownReads = false }) {
   const { action, id } = args;
   const ctx = {
     store,
     session,
     args,
     now: Date.now(),
+    // The gateway's own read-only chart and review reads (orient's area seats, a check-in's mail routing, a runner's
+    // review pass) read notes' stored Markdown, no editing history (`markdownRead.js`). Never an argument's to set,
+    // and never for an action that writes or hands a note's etag to a client to write with.
+    markdownReads: markdownReads === true && (action === "chart" || action === "runner_reviews"),
     ...(await identify(session, store, action)),
   };
   const { client, principal, reader, now } = ctx;
