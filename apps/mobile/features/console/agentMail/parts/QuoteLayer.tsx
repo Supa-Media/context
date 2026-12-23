@@ -165,10 +165,12 @@ function QuoteBox({ holder, within, picked, onNote, onAdd }: { holder: React.Ref
     };
     settle();
     area.addEventListener("scroll", settle, true);
-    window.addEventListener("resize", settle);
+    // The thread changes size when the window does, and when a column beside it is dragged.
+    const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
+    sized?.observe(area);
     return () => {
       area.removeEventListener("scroll", settle, true);
-      window.removeEventListener("resize", settle);
+      sized?.disconnect();
     };
   }, [picked, within, holder, side, grown, heard === null]);
 
