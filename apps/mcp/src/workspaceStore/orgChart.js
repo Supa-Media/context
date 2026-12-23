@@ -17,6 +17,7 @@
 import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
 import { positionsFromNotes } from "../projects/positionsFromNotes.js";
 import { workspaceFacts } from "./facts.js";
+import { IS_ABOUT } from "./rows.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
@@ -97,9 +98,9 @@ export function seatsFromNotes(sql) {
   const textVersion = hasTable(sql, "objects")
     ? `COALESCE((SELECT o.etag FROM objects o WHERE o.key = ${NOTE_KEY}), r.etag)`
     : "r.etag";
-  const under = (prefix) =>
-    all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file' ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
-  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/").filter((row) => row.path.endsWith("/about.md"))];
+  const under = (prefix, only = "") =>
+    all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
+  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`)];
   const key = areasRoot + "\n" + rows.map((row) => `${row.path}\t${row.etag ?? ""}`).join("\n");
   const cached = lastRead.get(sql);
   if (cached?.key === key) return cached.seats;

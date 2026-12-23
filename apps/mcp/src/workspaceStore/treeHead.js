@@ -16,7 +16,7 @@
  */
 
 import { canSee } from "../privacy/engine.js";
-import { parsedRules } from "./serve.js";
+import { parsedRules } from "./parsedRules.js";
 
 /** Writes are gathered this long before heads are worked out again, so a burst of saves is one pass. */
 export const HEAD_GATHER_MS = 1_000;

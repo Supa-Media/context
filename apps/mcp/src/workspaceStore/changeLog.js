@@ -77,9 +77,9 @@ export function changeLog(sql, name) {
       return texReady;
     },
 
-    /** Look at every note row again, and at `heldIds` (the rows an index holds entries for). */
+    /** Look at every note row again, in the order they were made, and at `heldIds` (the rows an index holds entries for). */
     markAll(heldSelect = null) {
-      sql.exec(`INSERT OR IGNORE INTO ${rowsTable} (id) SELECT id FROM ws_rows WHERE kind = 'file' AND gone = 0`);
+      sql.exec(`INSERT OR IGNORE INTO ${rowsTable} (id) SELECT id FROM ws_rows WHERE kind = 'file' AND gone = 0 ORDER BY rowid`);
       if (heldSelect) sql.exec(`INSERT OR IGNORE INTO ${rowsTable} (id) ${heldSelect}`);
     },
 

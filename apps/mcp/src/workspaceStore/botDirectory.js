@@ -13,6 +13,7 @@ import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
+import { FILE_SHAPES } from "./rows.js";
 
 const { PEOPLE_FOLDER, botsHome, isBotCardPath, legacyBotsFolder } = areaRoutines;
 const { botCardsOf, cardByMailName, findBotCard, mailNameFor } = botFolders;
@@ -41,7 +42,7 @@ export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, 
     if (memo !== null && memo.root === root && at - memo.at < MEMO_MS) return memo.cards;
     const people = `${root}/${PEOPLE_FOLDER}/`;
     const paths = [botsHome(root), legacyBotsFolder(root), `${root}/${PEOPLE_FOLDER}`]
-      .flatMap((folder) => rows.filesUnder(`${folder}/`).map((row) => row.path))
+      .flatMap((folder) => rows.filesUnder(`${folder}/`, null, null, FILE_SHAPES.PATHS).map((row) => row.path))
       .filter((path) => typeof path === "string" && (isBotCardPath(path, root) || (path.startsWith(people) && !path.slice(people.length).includes("/"))))
       .slice(0, MAX_CARDS);
     const notes = [];

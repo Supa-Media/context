@@ -24,7 +24,7 @@ import { deleteStatements, FTS_TABLE, projectNote, upsertStatements } from "../s
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
 import { searchesArchive } from "../search/priors.js";
-import { parsedRules } from "./serve.js";
+import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
 import { changeLog, PERSON_TEX_KEY } from "./changeLog.js";
 

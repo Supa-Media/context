@@ -717,3 +717,4 @@ test/askUnanswered.test.mjs
 test/attachmentRoute.test.mjs
 test/mailWaitingOn.test.mjs
 test/checkInTimes.test.mjs
+test/objectReadCost.test.mjs
