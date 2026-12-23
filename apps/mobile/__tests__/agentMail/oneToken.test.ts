@@ -31,7 +31,7 @@ const mockMint = async ({ workspaceId }: { workspaceId: string }) => {
 jest.mock("convex/react", () => ({ useConvex: () => mockClient, useAction: () => mockMint }));
 jest.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => `h.${btoa(JSON.stringify({ sub: "k17person|k57session0", exp: mockExp }))}.s` }));
 jest.mock("../../features/console/placeholderData", () => ({ MCP_ENDPOINT: "https://mcp.context.test/mcp" }));
-jest.mock("../../features/console/ConsoleDataContext", () => ({ useOptionalConsoleData: () => ({ contexts: mockContexts, endpoint: mockMcp, files: { canEdit: true } }) }));
+jest.mock("../../features/console/ConsoleDataContext", () => ({ useOptionalConsoleData: () => ({ contexts: mockContexts, endpoint: mockMcp, files: { canEdit: true }, members: { members: [] } }) }));
 jest.mock("../../features/console/layout/slots", () => ({ texChatTarget: () => ({ workspaceId: "w-own", endpoint: mockMcp }) }));
 jest.mock("../../features/tex/chat/TexChatTab", () => ({ TexChatTab: () => null }));
 jest.mock("../../features/console/agentMail/live/LivePage", () => ({ LivePage: () => null }));

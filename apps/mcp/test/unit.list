@@ -698,3 +698,4 @@ test/mailRowsCheckTool.test.mjs
 test/askRuleNote.test.mjs
 test/askRulesObject.test.mjs
 test/ownPrompts.test.mjs
+test/askRulesReach.test.mjs

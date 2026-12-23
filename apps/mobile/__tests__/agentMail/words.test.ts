@@ -1,7 +1,8 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
-import { describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, test } from "@jest/globals";
 import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, orderAsks, orderChats, rowTime, threadLine, waitedMessage } from "../../features/console/agentMail/data/words";
+import { knowPeople, namesOf, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
 
@@ -87,4 +88,26 @@ test("a found word is marked, with a little before it", () => {
   expect(marked("The new slipway plan", "SLIP")).toEqual({ before: "The new ", hit: "slip", after: "way plan" });
   expect(marked("one two three four five six seven slipway", "slip").before.startsWith("… ")).toBe(true);
   expect(marked("nothing", "slip")).toEqual({ before: "nothing", hit: "", after: "" });
+});
+
+describe("a person's name", () => {
+  const ada = { id: "pos-1", name: "@ada", seat: "Harbor lead", kind: "person" as const };
+  const bram = { id: "@bram", name: "@bram", seat: "", kind: "person" as const };
+  afterEach(() => knowPeople([]));
+
+  test("is the one on their account, and their handle where it has none or they are not in the workspace", () => {
+    knowPeople([{ handle: "ada", name: " Ada Reyes " }, { handle: "bram" }, { name: "No Handle" }]);
+    expect([shownName(ada), shownName(bram), shownName({ ...bram, name: "@visitor" })]).toEqual(["Ada Reyes", "@bram", "@visitor"]);
+    expect(namesOf([ada, bram])).toBe("Ada Reyes and @bram");
+  });
+
+  test("is their handle where two people share a name, so neither is taken for the other", () => {
+    knowPeople([{ handle: "ada", name: "Ada" }, { handle: "bram", name: "ada" }]);
+    expect(namesOf([ada, bram])).toBe("@ada and @bram");
+  });
+
+  test("never names a bot that happens to answer to the same word", () => {
+    knowPeople([{ handle: "ada", name: "Ada Reyes" }]);
+    expect(shownName({ id: "@ada", name: "@ada", kind: "bot" })).toBe("@ada");
+  });
 });

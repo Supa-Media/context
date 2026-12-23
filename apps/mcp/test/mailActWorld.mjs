@@ -162,6 +162,15 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     await settle();
     return answer;
   };
+  /** One MCP tool call through the gateway's own door, as an AI client connected by `who` makes it, and its words. */
+  const tool = async (who, name, args) => {
+    const { ctx, settle } = createWorkerCtx();
+    const request = new Request("https://gateway.test/mcp", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
+    const response = await worker.fetch(request, env, ctx);
+    const answer = await response.json();
+    await settle();
+    return { isError: answer.result?.isError === true, text: answer.result?.content?.[0]?.text ?? JSON.stringify(answer) };
+  };
   const idAt = (path) => team.rows.byPath(path)?.noteId ?? null;
   const textAt = (path) => {
     const row = team.rows.byPath(path);
@@ -169,5 +178,5 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return held?.body ? new TextDecoder().decode(held.body) : null;
   };
   const lines = (path) => mail.parseMail(textAt(path) ?? "").events.filter((event) => event.kind === "mail");
-  return { env, team, put, act, page, idAt, textAt, lines };
+  return { env, team, put, act, page, tool, idAt, textAt, lines };
 }

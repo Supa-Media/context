@@ -227,7 +227,8 @@ export class MailStore {
       const fresh = orderChats(page.chats);
       // Rows past the first page were read by scrolling; the first page alone must not take them away.
       const deeper = had !== null && had.length > page.chats.length && page.next !== null;
-      const all = deeper ? join(fresh, had, chatKey) : fresh;
+      // Every report with no mail yet comes with the first page, so one that isn't there now has mail.
+      const all = deeper ? join(fresh, had.filter((each) => each.last_at !== ""), chatKey) : fresh;
       const rows = had === null || (live && !this.held) ? (live && deeper ? orderChats(all) : all) : keepOrder(had, all, chatKey);
       if (live && this.held) this.behind = true;
       this.set({ people: this.meet(page.people) });
