@@ -58,6 +58,7 @@ export function AskFace({
   replyTestID,
   fields,
   title,
+  under,
   body,
   actions,
   footer,
@@ -70,6 +71,8 @@ export function AskFace({
   fields?: FaceField[];
   /** A line under the head, in the card's own words (an ask that is not one email). */
   title?: string;
+  /** What the title means, in quiet words under it. */
+  under?: string;
   body?: FaceBody;
   /** The buttons or the sending line. `null` or absent leaves the row out. */
   actions?: ReactNode;
@@ -100,6 +103,11 @@ export function AskFace({
       {title !== undefined && title.length > 0 ? (
         <Text style={styles.title} selectable>
           {title}
+        </Text>
+      ) : null}
+      {under !== undefined ? (
+        <Text variant="foot" style={styles.under}>
+          {under}
         </Text>
       ) : null}
 
@@ -295,6 +303,7 @@ const makeStyles = (colors: Colors) =>
       fontWeight: "500",
       color: colors.text,
     },
+    under: { paddingTop: 2, paddingHorizontal: space.x3, color: colors.muted },
     bodyWrap: { marginVertical: space.x2, marginHorizontal: space.x3, position: "relative" },
     bodyBox: {
       marginVertical: space.x2,

@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { askSentence, noteOf, waitingHead } from "../../approvals/askWords";
+import { askSentence, linkShareLine, noteOf, waitingHead } from "../../approvals/askWords";
 import { askedLine, clientLine, expiryLine } from "../../approvals/copy";
 import type { Approval, DecisionAction } from "../../approvals/gateway";
 import type { ApprovalCardState } from "./approvalTimeline";
@@ -101,6 +101,7 @@ export function TexApprovalCard({
       head={head}
       fields={fields}
       title={email === null ? askSentence(approval) : undefined}
+      under={linkShareLine(approval.summary) ?? undefined}
       body={
         email !== null
           ? { value: email.body, testID: `tex-approval-body-${approval.id}`, label: "Email text" }

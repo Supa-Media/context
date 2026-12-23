@@ -97,6 +97,9 @@ test("one opens beside the list with what would happen, and its answer is the ap
   await show();
   await press("agent-mail-prompt-p2");
   const pane = find("agent-mail-prompt")!;
+  // The narrow list keeps whose it is and who asks.
+  expect(find("agent-mail-prompt-p2")!.textContent).toContain("Personal · ChatGPT");
+  expect(find("agent-mail-prompt-p2")!.getAttribute("aria-label")).toContain("Needs your OK");
   expect(pane.textContent).toContain("From your personal workspace. Only you can see this.");
   expect(pane.textContent).toContain("twelve larch boards");
   expect(decide).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 /** What a held call would do, in words (`features/approvals/askWords.ts`), from summaries as the gateway writes them. */
 
 import { expect, test } from "@jest/globals";
-import { askSentence, askTitle, noteOf, waitingHead } from "../features/approvals/askWords";
+import { askSentence, askTitle, linkShareLine, noteOf, waitingHead } from "../features/approvals/askWords";
 
 test.each([
   ['send an email to orla@example.com, "Timber for the ramp"', "Email to Orla: Timber for the ramp"],
@@ -27,3 +27,9 @@ test.each([
   ["let Claude use your Stripe key on api.example.com", "nothing happens"],
   ["move the folder a into @harbor", "nothing happens"],
 ])("the head over %s says %s", (summary, nothing) => expect(waitingHead(summary)).toBe(`Waiting for you · ${nothing} until you say so`));
+
+test("only a share to anyone with the link says how wide it is", () => {
+  expect(linkShareLine("share a.md with anyone who has the link, and take answers from them")).toBe("Anyone with the link will be able to open it.");
+  expect(linkShareLine("share a.md with every member by link")).toBeNull();
+  expect(linkShareLine('send an email to a@example.com, "share it with anyone who has the link"')).toBeNull();
+});

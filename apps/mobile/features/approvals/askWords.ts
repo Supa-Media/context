@@ -40,6 +40,9 @@ export function askSentence(ask: Pick<Approval, "summary" | "args">): string {
   return sentence(path === null ? ask.summary : ask.summary.replace(path, () => pageName(path)));
 }
 
+/** What a share to anyone with the link means, or null for any other call: it is the widest thing one can ask. */
+export const linkShareLine = (summary: string): string | null => (/^share .+ with anyone who has the link/s.test(summary) ? "Anyone with the link will be able to open it." : null);
+
 /** The head of a card that waits, said of what this call would do. */
 export function waitingHead(summary: string): string {
   const nothing = /^send /.test(summary) ? "nothing sends" : /^(share |make .+ visible |let .+ open )/s.test(summary) ? "nothing is shared" : "nothing happens";
