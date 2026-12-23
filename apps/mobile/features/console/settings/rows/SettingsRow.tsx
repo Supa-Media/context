@@ -83,6 +83,8 @@ export interface SettingsRowProps {
   /** The setting's value, one line: "3 people", never a sentence about the setting. */
   value?: string | null;
   icon?: SettingsIconName;
+  /** The icon in the value's grey: a row that differs from the ones around it (a time that is held). */
+  iconMuted?: boolean;
   /** An app's own mark, in place of the icon. */
   logo?: AppLogoName;
   /** Somebody's picture, or a workspace's, in place of the icon. */
@@ -101,6 +103,8 @@ export interface SettingsRowProps {
   chosen?: boolean;
   /** Wraps the value instead of cutting it, for a refusal or an error that must be read. */
   wrap?: boolean;
+  /** Greyed: the setting is kept and does nothing now. Its value says why, so that stays readable, and its control is off too. */
+  idle?: boolean;
   /** Indents a row under the one it belongs to. */
   nested?: boolean;
   testID?: string;
@@ -111,6 +115,7 @@ export function SettingsRow({
   title,
   value,
   icon,
+  iconMuted = false,
   logo,
   picture,
   control,
@@ -120,6 +125,7 @@ export function SettingsRow({
   strong = false,
   chosen = false,
   wrap = false,
+  idle = false,
   nested = false,
   testID,
   valueTestID,
@@ -127,10 +133,10 @@ export function SettingsRow({
   const colors = useColors();
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
-  const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} /> : null);
+  const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} color={iconMuted ? colors.muted : undefined} /> : null);
   const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />;
   const name = (
-    <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null]} numberOfLines={wrap ? undefined : 2}>
+    <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null, idle ? styles.idle : null]} numberOfLines={wrap ? undefined : 2}>
       {title}
     </Text>
   );
@@ -153,7 +159,7 @@ export function SettingsRow({
   const body = (
     <>
       {mark === null ? null : (
-        <View style={styles.mark} aria-hidden>
+        <View style={[styles.mark, idle ? styles.idle : null]} aria-hidden>
           {mark}
         </View>
       )}
@@ -204,11 +210,16 @@ export function SettingsRow({
 const InDetail = createContext(false);
 
 /** What a row opens in place, under it: a field, a short list, a confirm. */
-export function RowDetail({ children, testID }: { children: ReactNode; testID?: string }) {
+export function RowDetail({ children, attached = false, testID }: {
+  children: ReactNode;
+  /** A footnote to the row above, with no line between them, where a detail is something that row opened. */
+  attached?: boolean;
+  testID?: string;
+}) {
   const styles = useThemedStyles(makeStyles);
   return (
     <InDetail.Provider value>
-      <View style={styles.detail} testID={testID}>
+      <View style={[styles.detail, attached ? styles.attached : null]} testID={testID}>
         {children}
       </View>
     </InDetail.Provider>
@@ -238,11 +249,16 @@ export function RowControls({ children }: { children: ReactNode }) {
 }
 
 /** The words somebody has to read before a choice they are about to make. Never a description of a setting. */
-export function RowNote({ children, testID }: { children: ReactNode; testID?: string }) {
+export function RowNote({ children, small = false, testID }: {
+  children: ReactNode;
+  /** At a value's size and strength: a rule beside the settings it is about, with no choice waiting on it. */
+  small?: boolean;
+  testID?: string;
+}) {
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
-    <Text style={[styles.note, compact ? styles.noteTouch : null]} testID={testID}>
+    <Text style={small ? [styles.value, compact ? styles.valueTouch : null] : [styles.note, compact ? styles.noteTouch : null]} testID={testID}>
       {children}
     </Text>
   );
@@ -332,6 +348,8 @@ const makeStyles = (colors: Colors) =>
     nested: { paddingLeft: SETTINGS_ICON_SIZE + 14 },
     mark: { width: SETTINGS_ICON_SIZE, alignItems: "center", flexShrink: 0 },
     words: { flex: 1, minWidth: 0 },
+    /* The strength a switched-off button is drawn at (`Button.tsx`), so the row and its control grey together. */
+    idle: { opacity: 0.45 },
     opens: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     opensWords: { flexShrink: 1, minWidth: 0 },
     name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
@@ -351,6 +369,7 @@ const makeStyles = (colors: Colors) =>
       paddingLeft: SETTINGS_ICON_SIZE + 14,
       gap: space.x3,
     },
+    attached: { borderTopWidth: 0, paddingTop: 0 },
     note: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 22, color: colors.text },
     noteTouch: { fontSize: pointerType.body, lineHeight: 23 },
     problem: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.critText },
