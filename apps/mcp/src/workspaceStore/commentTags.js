@@ -109,7 +109,9 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, makers = null
     if (isPerson(who)) return;
     // Who, as the control plane takes a sender (`@seyi`, `Claude`); an agent's longer name as its mail name.
     const from = WHO.test(wrote) ? wrote : mailJoinName(wrote);
-    if (reason === "mention") tell({ type: "comment", bot: who, area: "", note: path, from, thread, comment: key });
+    // The comment's words ride along; `hookClearance.js` drops them unless the bot reads the note (GB-276).
+    const words = typeof event.text === "string" && event.text.trim() !== "" ? { text: event.text } : {};
+    if (reason === "mention") tell({ type: "comment", bot: who, area: "", note: path, from, thread, comment: key, ...words });
   }
 
   /**

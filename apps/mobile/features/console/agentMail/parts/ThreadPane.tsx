@@ -1,6 +1,6 @@
 /** One thread: its subject, its messages, and the box to answer it. A page it links to opens over the messages. */
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -13,10 +13,13 @@ import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
 import { Key } from "./Bits";
 import { Composer, type Draft } from "./Composer";
+import { NoteContext } from "./filesPort";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { PagePane } from "./PagePane";
+import { QuoteLayer } from "./QuoteLayer";
 import { ThreadLog } from "./ThreadLog";
+import { DROP_AREA } from "./useTakesFiles";
 
 export function ThreadPane({
   held,
@@ -82,13 +85,21 @@ export function ThreadPane({
   const who = namesOf(parties, held?.thread?.title ?? null);
   const closed = thread?.state === "closed";
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
+  /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
+  const [added, setAdded] = useState(0);
+  const latest = useRef(draft);
+  latest.current = draft;
+  const quote = (words: string, note: string) => {
+    onDraft({ ...latest.current, quotes: [...(latest.current.quotes ?? []), { id: `quote-${Date.now()}`, words, note }] });
+    setAdded(added + 1);
+  };
   const close = async () => {
     setClosing(true);
     setProblem(await onClose());
     setClosing(false);
   };
   return (
-    <View style={styles.pane} accessibilityLabel={thread?.topic} testID="agent-mail-thread">
+    <View {...DROP_AREA} style={styles.pane} accessibilityLabel={thread?.topic} testID="agent-mail-thread">
       <View style={styles.pane}>
       {/*
         The messages stay mounted, at their place, under a page opened from them: Back finds the same spot. Hidden from
@@ -110,7 +121,11 @@ export function ThreadPane({
           {alone ? null : <View style={styles.hide}><Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
-        <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+        <NoteContext.Provider value={thread?.note ?? null}>
+          <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
+            <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+          </QuoteLayer>
+        </NoteContext.Provider>
       </View>
       {page === null ? null : (
         <View style={styles.over}>
@@ -120,7 +135,7 @@ export function ThreadPane({
       </View>
       {onSend === null ? null : (
         <WriteBox start={!alone}>
-          <Composer subject={false} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
+          <Composer subject={false} attach taken={added} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
         </WriteBox>
       )}
     </View>

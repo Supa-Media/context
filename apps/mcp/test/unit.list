@@ -1,3 +1,4 @@
+test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
 test/orientBatchedReads.test.mjs
@@ -709,3 +710,4 @@ test/askRulesObject.test.mjs
 test/ownPrompts.test.mjs
 test/askRulesReach.test.mjs
 test/askRuleRun.test.mjs
+test/attachmentRoute.test.mjs

@@ -36,6 +36,7 @@ import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
+import { FilesContext } from "./parts/filesPort";
 import { FilePane } from "./parts/FilePane";
 import { AllClear, Finding } from "./parts/Finding";
 import { FindList } from "./parts/FindList";
@@ -49,6 +50,7 @@ import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
 import { usePromptAsks } from "./parts/usePromptAsks";
+import { DROP_AREA } from "./parts/useTakesFiles";
 import type { MailPorts } from "./ports";
 
 /** Narrower than this a thread takes the middle whole, its topics a step back. */
@@ -56,7 +58,15 @@ const SPLIT_FROM = 900;
 /** Narrower than this the page is one column at a time, as on a phone. A computer's narrow window can be. */
 const ACROSS_FROM = 620;
 
-export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
+export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
+  return (
+    <FilesContext.Provider value={props.ports.files ?? null}>
+      <Mail {...props} />
+    </FilesContext.Provider>
+  );
+}
+
+function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const { compact } = look;
@@ -350,7 +360,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const startKey = chat === null ? "" : `chat:${chat}`;
   const topicColumn = (
-    <View style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
+    <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
       <ScrollView style={styles.grow} contentContainerStyle={split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch]} scrollEventThrottle={64} onScroll={(event) => {
         if (!nearEnd(event.nativeEvent)) return;
@@ -367,6 +377,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
           <WriteBox.Composer
             key={startKey}
             subject
+            attach
             draft={draftOf(startKey)}
             onDraft={(draft) => setDraft(startKey, draft)}
             placeholder={`Message ${namesOf(place.parties)}`}

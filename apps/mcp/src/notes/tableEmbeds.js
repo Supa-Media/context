@@ -25,6 +25,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { probeWithLegacyFallback } from "./storage.js";
 import { openStoredNote } from "./sealing.js";
 import { isSheetPath } from "../sheets/csv.js";
+import { noteFileKind } from "../../../../packages/shared/src/noteFiles.cjs";
 import { CSV_EMBED_ROWS, csvEmbedPath, csvPreview } from "../../../../packages/shared/src/csvEmbeds.cjs";
 
 /** The most embedded tables one read describes; any past it are named as gaps, so a note cannot fan one read out. */
@@ -37,7 +38,8 @@ export function csvEmbedTargets(text) {
   for (const link of parseLinks(text)) {
     if (!link.embed) continue;
     const target = link.target.trim().split("#")[0];
-    if (isSheetPath(target)) seen.add(target);
+    // A sheet attached to a message is not a table of the note's: it opens as a file (`notes/noteFiles.js`).
+    if (isSheetPath(target) && noteFileKind(target) === null) seen.add(target);
   }
   return [...seen];
 }

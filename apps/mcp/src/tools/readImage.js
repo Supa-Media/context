@@ -6,6 +6,7 @@
  */
 
 import { base64FromBytes, noteReferencesImage } from "../notes/embeds.js";
+import { noteFileRefFor, noteFileWords } from "../notes/noteFiles.js";
 import { embeddedUploadLeaf } from "../notes/uploadedImages.js";
 import { canSee } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
@@ -115,15 +116,13 @@ export function imageRefFor(value) {
  * connection *through the team note*. That is correct — the team note has to
  * display it — and it is asserted out loud in the suite.
  *
- * Every refusal below is the same three bytes. "no such image", "no such note",
+ * Every refusal is null here, and the same three bytes to the caller. "no such image", "no such note",
  * "you cannot see that note" and "that note does not reference this image" are
  * indistinguishable, for the reason every other refusal in this gateway is.
  */
-export async function toolReadImage(store, scope, rules, overrides, args) {
-  const notFound = toolError("not found");
-  const notePath = normalizePath(args.note);
-  let image = imageRefFor(args.image);
-  if (!notePath || !notePath.endsWith(".md") || !image) return notFound;
+export async function openEmbedded(store, scope, rules, overrides, notePath, asked) {
+  if (!notePath.endsWith(".md")) return null;
+  let image = asked;
   /*
     **THE SECOND DOOR TO THE SAME FACT, AND IT COSTS WHAT THE FIRST DOES.**
 
@@ -143,19 +142,33 @@ export async function toolReadImage(store, scope, rules, overrides, args) {
   */
   const seen = canSee(notePath, scope, rules, overrides);
   const present = await probeWithLegacyFallback(store, notePath);
-  if (!seen || !present) return notFound;
+  if (!seen || !present) return null;
   const note = await getWithLegacyFallback(store, notePath);
-  if (!note) return notFound;
+  if (!note) return null;
   const noteText = await note.text();
   if (!noteReferencesImage(noteText, image)) {
     // The same upload kept under its compressed name (`embeddedUploadLeaf`): answered only when this note embeds that one.
     const stored = imageRefFor(embeddedUploadLeaf(noteText, image.leaf));
-    if (!stored || !noteReferencesImage(noteText, stored)) return notFound;
+    if (!stored || !noteReferencesImage(noteText, stored)) return null;
     image = stored;
   }
   const object = await getWithLegacyFallback(store, image.key);
-  if (!object) return notFound;
+  return object ? { ref: image, object } : null;
+}
+
+/** `read_image`: one picture, or the words of one attached file, through a note that embeds it (`openEmbedded`). */
+export async function toolReadImage(store, scope, rules, overrides, args) {
+  const notFound = toolError("not found");
+  const notePath = normalizePath(args.note);
+  // A file attached to a message is asked for the same way and passes the same gate (`notes/noteFiles.js`).
+  const file = noteFileRefFor(args.image);
+  const asked = file ?? imageRefFor(args.image);
+  if (!notePath || !asked) return notFound;
+  const found = await openEmbedded(store, scope, rules, overrides, notePath, asked);
+  if (found === null) return notFound;
+  const { ref: image, object } = found;
   const bytes = new Uint8Array(await object.arrayBuffer());
+  if (file !== null) return await noteFileWords(store, notePath, file, bytes);
   // Past this point the caller has already proved they can see a note that
   // references this image, so there is nothing left to conceal and a size
   // refusal can say what it is.
