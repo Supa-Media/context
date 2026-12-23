@@ -7,19 +7,19 @@
  *   connectedCount, healthyCount, resting, accounts: [{account, connected, connectedAt, updatedAt, resting,
  *   restingUntil}]}]}`: the check. Never a token or a provider account id.
  * - `{op: "environment-login-start", bot, environment, harness, account?}` → Claude (`claude-code`): `{loginId, url,
- *   account?}`; Codex: `{code, loginId, url, expires?, account?}`, the OpenAI device code. The provider's private
- *   handoff, for the person alone.
+ *   account?}`; Codex: `{code, loginId, url, expires?, account?}`, the OpenAI device code; Antigravity: `{state:
+ *   "pending", loginId, url, expires?, account?}`. The provider's private handoff, for the person alone.
  * - `{op: "environment-login-finish", bot, environment, harness, account?, loginId, code?}` → `{state: "connected",
- *   account}` or `{state: "pending"}` (Codex, until the person approves). Claude takes the `code` its page showed the
- *   person; Codex takes `loginId` only. Omitting `account` appends the next free slot (`account-1`, `account-2`, ...);
- *   passing an existing `account` replaces/re-auths that slot.
+ *   account, models?, quota?}` or `{state: "pending"}` (Codex or Antigravity, until approved). Claude takes the `code`
+ *   its page showed the person; Codex takes `loginId` only; Antigravity takes `loginId` and optional single-use `code`.
+ *   Omitting `account` appends the next free slot (`account-1`, `account-2`, ...); passing an existing `account`
+ *   replaces/re-auths that slot.
  * - `{op: "environment-disconnect", bot, environment, harness, account?}` → `{ok, removed, account?, removedAccounts}`.
  *   Passing `account` disconnects only that slot; omitting it disconnects all live slots for that harness.
  *
  * Only the environment's owner, in the workspace whose vault holds it: the bot must be the caller's own, and the
  * environment's note must be there in that person's bots folder for the session to read
- * (`bots/<owner>/environments/<name>.md`). Every vault step then matches the caller's own entries only. Antigravity is
- * refused: an environment holds no Google sign-in (`environmentSignIns.js`). With
+ * (`bots/<owner>/environments/<name>.md`). Every vault step then matches the caller's own entries only. With
  * `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` every operation is refused.
  */
 
@@ -30,7 +30,9 @@ import {
   disconnectEnvironmentSignIn,
   environmentSignInFacts,
   environmentSignInsOn,
+  findEnvironmentAntigravityByLoginId,
   loginBoxOf,
+  saveEnvironmentAntigravity,
   saveEnvironmentClaude,
   saveEnvironmentCodex,
   validAccount,
@@ -47,6 +49,8 @@ const FIELDS = {
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CLAUDE_LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODEX_LOGIN_ID = /^[a-f0-9]{32}$/;
+const AGY_LOGIN_ID = /^[a-f0-9]{32}$/;
+const AGY_CODE = /^[A-Za-z0-9/_.+~=-]{12,300}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
 const DEVICE_CODE = /^[A-Z0-9]{4,6}-[A-Z0-9]{4,6}$/;
 
@@ -65,6 +69,13 @@ export function validEnvironmentSignInAsk(ask) {
   if (ask.account !== undefined && !validAccount(ask.account)) return false;
   if (ask.op !== "environment-login-finish") return true;
   if (ask.harness === "codex") return ask.code === undefined && typeof ask.loginId === "string" && CODEX_LOGIN_ID.test(ask.loginId);
+  if (ask.harness === "antigravity") {
+    return (
+      typeof ask.loginId === "string" &&
+      AGY_LOGIN_ID.test(ask.loginId) &&
+      (ask.code === undefined || (typeof ask.code === "string" && AGY_CODE.test(ask.code.trim())))
+    );
+  }
   return typeof ask.loginId === "string" && CLAUDE_LOGIN_ID.test(ask.loginId) && typeof ask.code === "string" && CODE.test(ask.code.trim());
 }
 
@@ -96,6 +107,35 @@ export async function environmentSignInAct(ask, store, session, env, card, { rea
   if (box === null) return refused("Sign in again, then try again.");
   const where = { workspaceId, bot: box };
   const echoAccount = ask.account !== undefined ? { account: ask.account } : {};
+  if (ask.harness === "antigravity") {
+    const call = (body) => callRunner(env, "/antigravity", { ...where, owner: userId, ...body }, { timeoutMs: 140_000 });
+    if (ask.op === "environment-login-start") {
+      const loginId = crypto.randomUUID().replaceAll("-", "");
+      const result = await call({ op: "login-start", loginId });
+      if (result?.state !== "pending" || typeof result.url !== "string") {
+        return refused("Google sign-in couldn't be started. Try again.");
+      }
+      return ok({
+        state: "pending",
+        loginId,
+        url: result.url,
+        ...(Number.isFinite(result.expires) ? { expires: result.expires } : {}),
+        ...echoAccount,
+      });
+    }
+    const trimmedCode = typeof ask.code === "string" ? ask.code.trim() : undefined;
+    if (!trimmedCode) {
+      const saved = await findEnvironmentAntigravityByLoginId(store, environment, ask.loginId).catch(() => null);
+      if (saved) return ok({ state: "connected", account: saved.account, models: saved.models, quota: saved.quota });
+    }
+    const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    const result = await call({ op: "login-finish", loginId: ask.loginId, key, ...(trimmedCode ? { code: trimmedCode } : {}) });
+    if (result?.state === "pending") return ok({ state: "pending" });
+    if (["expired", "denied", "cancelled"].includes(result?.state)) return ok({ state: result.state });
+    if (result?.state !== "connected") return refused("Google sign-in failed. Start a new sign-in.");
+    const saved = await saveEnvironmentAntigravity(store, environment, key, result, { account: ask.account, loginId: ask.loginId }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
+    return saved.error ? refused(saved.error) : ok({ state: "connected", account: saved.account, models: saved.models, quota: saved.quota });
+  }
   if (ask.harness === "codex") {
     if (ask.op === "environment-login-start") {
       const started = await callRunner(env, "/codex/start", { ...where, owner: userId }, { timeoutMs: 65_000 });

@@ -104,6 +104,8 @@ const MODELS = Object.freeze([
   { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", provider: "openai", inPerM: 1, outPerM: 5 },
   { id: "gpt-6-luna", label: "GPT-6 Luna", provider: "openai", inPerM: 0.1, outPerM: 0.5 },
   { id: "gpt-5.5", label: "GPT-5.5", provider: "openai", inPerM: 5, outPerM: 30 },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", provider: "anthropic", inPerM: 4, outPerM: 20 },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "anthropic", inPerM: 2, outPerM: 10 },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", inPerM: 4, outPerM: 20 },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", inPerM: 2, outPerM: 10 },
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", provider: "anthropic", inPerM: 0.1, outPerM: 0.5 },
@@ -180,9 +182,11 @@ function runsOnCloudflare(props) {
   // Never send a new client or a malformed harness through the Claude default.
   if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
   if (settings.harness === "antigravity") {
+    const hasOwnAccount = /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+    const hasEnvironment = typeof props.environment === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
     return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
-      /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
+      (hasOwnAccount || hasEnvironment);
   }
   if (settings.harness === "codex" && (props.billing !== "subscription" || props.model !== settings.model)) return false;
   return settings.runsOn === "cloudflare" && CLOUD_HARNESSES.includes(settings.harness);

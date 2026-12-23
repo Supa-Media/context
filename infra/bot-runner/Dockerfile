@@ -4,7 +4,7 @@
 FROM public.ecr.aws/docker/library/node:24-trixie-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux \
+  && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux sudo \
   && rm -rf /var/lib/apt/lists/*
 # GitHub's CLI, from its official apt repository. It starts with a placeholder token (GH_TOKEN); the runner's outbound
 # intercept puts the run's own installation token on each request, so the container never holds it.
@@ -30,8 +30,11 @@ RUN npm install -g playwright@1.66.0 \
   && rm -rf /var/lib/apt/lists/*
 # The base image's `node` user holds uid 1000; the bot takes its place.
 RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
+  && useradd --system --uid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy \
   && mkdir -p /home/bot/work \
-  && chown -R bot:bot /home/bot
+  && chown -R bot:bot /home/bot \
+  && chmod 0750 /home/bot \
+  && chmod 2775 /home/bot/work
 
 ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
@@ -62,6 +65,30 @@ RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cl
   && chmod 755 /usr/local/bin/antigravity \
   && ln -s /usr/local/bin/antigravity /usr/local/bin/agy \
   && rm /tmp/agy.tar.gz
+# Isolate Antigravity's restored Google profile (AGY_HOME, 0700 agy:agy) from BOT_USER (uid 1000).
+# Only the fixed wrapper below can run as agy, and sudo resets the environment except for the explicit allowlist.
+RUN printf '%s\n' \
+      '#!/bin/sh' \
+      'set -eu' \
+      'case "${1:-}" in' \
+      '  ""|probe|helper) ;;' \
+      '  *) echo "agy-run: disallowed argument" >&2; exit 2 ;;' \
+      'esac' \
+      'if [ "$#" -gt 1 ]; then echo "agy-run: too many arguments" >&2; exit 2; fi' \
+      'export HOME="/tmp/agy-private"' \
+      'exec /usr/local/bin/node /usr/local/lib/agy-headless.mjs "$@"' \
+      > /usr/local/bin/agy-run \
+  && chmod 0755 /usr/local/bin/agy-run \
+  && chown root:root /usr/local/bin/agy-run \
+  && printf '%s\n' \
+      'Defaults!/usr/local/bin/agy-run env_reset' \
+      'Defaults!/usr/local/bin/agy-run env_keep += "MODEL SSL_CERT_FILE GRPC_DEFAULT_SSL_ROOTS_FILE_PATH HTTPS_PROXY HTTP_PROXY NO_PROXY INBOX_BOT INBOX_HELPER_LIMIT SLOW_INBOX_READ NODE_EXTRA_CA_CERTS"' \
+      'bot ALL=(agy) NOPASSWD: /usr/local/bin/agy-run' \
+      > /etc/sudoers.d/agy-run \
+  && chmod 0440 /etc/sudoers.d/agy-run \
+  && chown root:root /etc/sudoers.d/agy-run \
+  && visudo -cf /etc/sudoers.d/agy-run \
+  && su -s /bin/sh agy -c 'test -x /usr/local/bin/agy && test -x /usr/local/bin/agy-run'
 COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
 # SUPA-309: pnpm, npm, npx and yarn go through the box-wide build lock, so heavy commands (install, test, typecheck,

@@ -730,7 +730,7 @@ test("an environment's sign-in steps go through the door: the handoff and status
   assert.match(started.next, /loginId only/);
   assert.match(calls.at(-1).body.bot, /^env-[a-f0-9]{32}$/);
   const status = answer(await call({ op: "environment-status", bot: "ledger", environment: "web" }));
-  assert.deepEqual(status.signIns.map((each) => each.connected), [false, false]);
+  assert.deepEqual(status.signIns.map((each) => each.connected), [false, false, false]);
   assert.match(said(await call({ op: "environment-status", bot: "ledger", environment: "api" })), /No api environment/);
   assert.match(said(await call({ op: "environment-status", bot: "money", environment: "web" })), /refused/);
 });

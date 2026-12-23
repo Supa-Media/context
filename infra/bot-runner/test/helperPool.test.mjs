@@ -104,8 +104,8 @@ for (const [name, adapter] of Object.entries(harnesses)) {
               dir + "/helperPool.mjs",
             )
             .replaceAll(
-              "/usr/local/lib/agy-headless.mjs",
-              dir + "/agy-headless.mjs",
+              "sudo -n -u agy /usr/local/bin/agy-run",
+              "node " + dir + "/agy-headless.mjs",
             );
         for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs"])
           writeFileSync(
@@ -208,8 +208,8 @@ for (const [name, adapter] of Object.entries(harnesses))
               dir + "/helperPool.mjs",
             )
             .replaceAll(
-              "/usr/local/lib/agy-headless.mjs",
-              dir + "/agy-headless.mjs",
+              "sudo -n -u agy /usr/local/bin/agy-run",
+              "node " + dir + "/agy-headless.mjs",
             );
         for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs"])
           writeFileSync(
