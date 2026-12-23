@@ -49,6 +49,8 @@ export async function persona(file, slug) {
     account: session.account,
     origin: session.origin,
     workspaceId: workspace.workspaceId,
+    /** The name of the person's own workspace. */
+    own: all.find((each) => each.kind === "personal" && each.role === "owner")?.slug ?? null,
     /** Says yes to an AI client's request, for this workspace or their own personal one. */
     approve: (requestId, personal = false) =>
       client.action(ref("functions/authorizations:approveAuthorization"), { requestId, workspaceId: personal ? all.find((each) => each.kind === "personal" && each.role === "owner").workspaceId : workspace.workspaceId }),
@@ -101,7 +103,7 @@ export async function pressTime(page, press, { shows, gone = false, kept = null 
 }
 
 /** Agent Mail in a browser as `who`: its page, what it read, and the page's own requests asked again. */
-export async function openMail(who, slug, { phone = false, dark = false } = {}) {
+export async function openMail(who, slug, { phone = false, dark = false, empty = false } = {}) {
   const { chromium } = createRequire(new URL("../../../apps/mobile/package.json", import.meta.url))("@playwright/test");
   // A container that keeps its own Chromium names it here.
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
@@ -122,7 +124,8 @@ export async function openMail(who, slug, { phone = false, dark = false } = {}) 
   await page.goto(`${who.origin}/console/${slug}?mail=1`, { waitUntil: "domcontentloaded" });
   // The Asks key is there once the first list is.
   await id("agent-mail-asks").waitFor({ timeout: 45_000 });
-  await page.locator('[data-testid^="agent-mail-chat-"]').first().waitFor({ timeout: 45_000 });
+  // `empty`: a workspace that may have no mail at all.
+  if (!empty) await page.locator('[data-testid^="agent-mail-chat-"]').first().waitFor({ timeout: 45_000 });
   const firstList = Date.now() - start;
   if (!(await until(async () => seen.request, 20_000))) throw new Error("The page never read its mail.");
   const ask = async (body) => {
