@@ -88,9 +88,13 @@ function openAsks(ctx, now) {
   // Who is asked in each mail thread already found, so a thread with an obligation is not listed again for its wait.
   const asked = new Set();
   // A mail ask whose wait ended by itself is out, as its thread is closed: an old one with no subject, quiet a day.
-  const open = `SELECT rowid AS ref, source, note_id, thread, position, owed_by, handled_by, opened_at, due_at FROM ws_obligations o INDEXED BY ws_obligations_asks WHERE receipt IS NULL
+  const open = `SELECT rowid AS ref, source, note_id, thread, position, owed_by, handled_by, opened_at, due_at,
+    (source = 'mail' AND NOT EXISTS (SELECT 1 FROM ${T.threads} t WHERE t.id = o.note_id || ':' || o.thread)) AS lost
+    FROM ws_obligations o INDEXED BY ws_obligations_asks WHERE receipt IS NULL
     AND NOT (source = 'mail' AND EXISTS (SELECT 1 FROM ${T.threads} t WHERE t.id = o.note_id || ':' || o.thread AND t.state = 'waiting' AND t.closes_at <= ?)) ORDER BY opened_at`;
   for (const row of all(sql.exec(open, now))) {
+    // Its lines were taken out of the note, or moved to another, where the thread waits on its own: nothing is left to ask.
+    if (row.lost && store.mailRows.whole(row.note_id)) continue;
     const seat = seatOfRow(reader.seats, row);
     const yours = reader.actors.includes(row.owed_by) || reader.actors.includes(row.handled_by) || (seat !== null && reader.mine.has(seat.id));
     const section = yours ? 0 : seat === null || !reader.team.has(seat.id) ? -1 : reader.directs.has(seat.id) ? 1 : 2;
