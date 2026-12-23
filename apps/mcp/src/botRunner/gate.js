@@ -157,8 +157,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null);
-    return end("limit", { paused: true, limitUsd, mailed: true });
+    const sent = body.pausedMailed !== true ? await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null) : null;
+    // `mailed` is true once the person's mail landed (or went out earlier today), so the runner retries a failed one.
+    return end("limit", { paused: true, limitUsd, mailed: body.pausedMailed === true || sent?.person === true });
   }
 
   // Resolve the authorized environment before choosing a harness credential.
@@ -351,13 +352,41 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
   return saved ? json({ ok: true, path }) : skip("not saved");
 }
 
-/** The bot tells its person, in their own mail with it, that it stopped at its limit. Once a day; best effort. */
+/**
+ * The bot tells its person, in their own mail with it, that it stopped at its limit, and tells its manager (the card's
+ * `reports_to`) in a direct note (SUPA-313). Once a day; best effort, but the answer says whether the person's mail
+ * landed: `callTool` answers `isError` instead of throwing, which used to read as sent. Returns `{ person, manager }`.
+ */
 async function mailPause(store, session, card, { bot, spent, limitUsd, owner }, { callTool, bind }) {
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
-  if (folder === null) return;
-  await bind(store, { bot, name: card.name }).catch(() => null);
+  const out = { person: false, manager: null };
+  if (folder === null) return out;
+  const bound = await bind(store, { bot, name: card.name }).catch(() => ({ error: "unbound" }));
+  if (bound?.ok !== true) {
+    log({ event: "pause_mail", bot, person: false, why: "unbound" });
+    return out;
+  }
   const text = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today. Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
-  await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
+  const send = async (arguments_) => {
+    try {
+      return (await callTool({ name: "write", arguments: arguments_ }, store, session))?.isError !== true;
+    } catch {
+      return false;
+    }
+  };
+  out.person = await send({ action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic: "Paused at my daily limit" } });
+  const manager = managerOf(card.props?.reports_to, bot);
+  if (manager !== null) {
+    out.manager = await send({ action: "mail", path: "inbox/mail/direct", args: { to: manager, kind: "note", topic: `${card.name} paused at its daily limit`, text: `${card.name} is paused: it spent ${money(spent)} of its ${money(limitUsd)} daily limit. Its person can press Raise for today on the Bots page; otherwise it starts again after midnight ET.` } });
+  }
+  log({ event: "pause_mail", bot, person: out.person, manager: out.manager });
+  return out;
+}
+
+/** The mail name of the bot a card reports to, or null when it names none (or itself). */
+function managerOf(value, bot) {
+  const name = typeof value === "string" ? value.trim().replace(/^@/, "").toLowerCase().replace(/\s+/g, "-") : "";
+  return /^[a-z0-9][a-z0-9-]{0,40}$/.test(name) && name !== bot ? name : null;
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */

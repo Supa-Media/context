@@ -318,3 +318,26 @@ test("the card's warm_minutes reaches the run, capped at an hour", async () => {
     assert.equal(answer.run.warmMinutes, minutes, String(line));
   }
 });
+
+test("SUPA-313: the pause also reaches the bot's manager, and a refused mail to the person is not counted as sent", async () => {
+  const card = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Torvalds" }, name: "Ledger", owner: "@nora", mine: true };
+  const both = harness({ card });
+  const sent = await (await serveRunnerGate(start({ spentUsd: 10 }), env, both.deps)).json();
+  assert.equal(sent.mailed, true);
+  assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "inbox/mail/direct"]);
+  assert.equal(both.calls.mailed[1].arguments.args.to, "torvalds");
+
+  const refused = harness({ card });
+  refused.deps.callTool = async (params) => {
+    refused.calls.mailed.push(params);
+    return { isError: true, content: [] };
+  };
+  const failed = await (await serveRunnerGate(start({ spentUsd: 10 }), env, refused.deps)).json();
+  assert.equal(failed.paused, true);
+  assert.equal(failed.mailed, false);
+  assert.equal(refused.calls.mailed.length, 2);
+
+  const unbound = harness({ card, bound: { error: "no" } });
+  assert.equal((await (await serveRunnerGate(start({ spentUsd: 10 }), env, unbound.deps)).json()).mailed, false);
+  assert.equal(unbound.calls.mailed.length, 0);
+});
