@@ -23,7 +23,7 @@ test('outcome retains only a fixed reason, never a report or stderr', () => {
 import { helperFolder, helperNotes } from '../src/managedHelperNote.mjs';
 
 test('helper folder sits beside the card and rejects odd paths', () => {
-  assert.equal(helperFolder('bots/seyi/forge/about.md'), 'bots/seyi/forge/helpers/');
+  assert.equal(helperFolder('bots/owner/example-bot/about.md'), 'bots/owner/example-bot/helpers/');
   assert.equal(helperFolder('../x/about.md'), null);
   assert.equal(helperFolder(''), null);
 });
