@@ -153,7 +153,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null);
+    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
@@ -327,13 +327,39 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
   return saved ? json({ ok: true, path }) : skip("not saved");
 }
 
-/** The bot tells its person, in their own mail with it, that it stopped at its limit. Once a day; best effort. */
-async function mailPause(store, session, card, { bot, spent, limitUsd, owner }, { callTool, bind }) {
+/**
+ * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, only while `CONTEXT_PAUSE_NOTICE_MANAGER`
+ * is `on`, and never the owner twice. Null when there is none to tell.
+ */
+export function pauseManager(card, owner, env = {}) {
+  if (env?.CONTEXT_PAUSE_NOTICE_MANAGER !== "on") return null;
+  const raw = card?.props?.reports_to;
+  const name = typeof raw === "string" ? raw.trim().replace(/^@/, "").toLowerCase() : "";
+  return HANDLE.test(name) && name !== owner ? name : null;
+}
+
+/** Cloud bot cards with no `daily_limit`, for a person to follow up. Reads only; changes no card. */
+export function cardsWithoutLimit(cards) {
+  return cards.filter((card) => card?.props?.runs_on === "cloudflare" && !String(card.props.daily_limit ?? "").trim()).map((card) => card.path);
+}
+
+/** The bot tells its person (and, with the flag on, its manager), in their own mail with it, that it stopped at its limit. Once a day; best effort. */
+async function mailPause(store, session, card, { bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
   if (folder === null) return;
   await bind(store, { bot, name: card.name }).catch(() => null);
   const text = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today. Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
-  await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
+  const failed = [];
+  for (const to of manager === null ? [owner] : [owner, manager]) {
+    // One failed write never stops the other; failures are reported to the caller, which logs them.
+    try {
+      const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${to}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
+      if (answer?.isError === true) failed.push(to);
+    } catch {
+      failed.push(to);
+    }
+  }
+  if (failed.length > 0) throw new Error(`pause mail not delivered to ${failed.join(", ")}`);
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */
