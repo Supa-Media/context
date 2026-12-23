@@ -264,6 +264,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
       helperNotes: card.props?.helper_notes === "on",
+      // SUPA-317: light helpers and heavy slots in the box, unless the `runner.helper-classes` flag is off for the person.
+      helperClasses: flagOn(session, "runner.helper-classes"),
       // Minutes the box stays running after the run for the next one (the card's warm_minutes; 0 is off).
       warmMinutes: settings.warmMinutes,
       // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.

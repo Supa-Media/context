@@ -1,6 +1,7 @@
 // One supervisor per managed run. Only the adapter supplies the command.
 // Assignment data travels on stdin, never in a shell expression or a log.
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
+import { helperSpawnOf } from "./budget.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
@@ -132,7 +133,8 @@ function stop(child) {
 
 async function execute(command, input, children, usage, stats, save, model, detail, extraEnv = {}) {
   const began = Date.now();
-  const child = spawn("bash", ["-c", "exec " + command], {
+  const [program, args] = helperSpawnOf(command, detail.group);
+  const child = spawn(program, args, {
     detached: true,
     stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, ...extraEnv, MODEL: model },

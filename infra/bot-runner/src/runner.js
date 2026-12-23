@@ -399,7 +399,7 @@ export class BotRunner extends DurableObject {
       const container = this.ctx.container;
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
-      opened = await openBox(container, this.storage, this.ctx.exports, plan, boxFor(Number(env.INBOX_HELPER_LIMIT)));
+      opened = await openBox(container, this.storage, this.ctx.exports, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -437,7 +437,7 @@ export class BotRunner extends DurableObject {
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
     const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
-      warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT))), ...(scope ? { scope } : {}) };
+      warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.

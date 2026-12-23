@@ -1,5 +1,7 @@
 // SUPA-309: heavy commands take turns through the box's lock (`heavy-lock.sh`), so the cap on code steps a dispatch
 // may hold at once (SUPA-241) is 3, not 1. Kept apart from unified.test.mjs, which is at the file-size limit.
+// SUPA-317 lifts that cap while helper classes are on (helperClasses.test.mjs); these hold it with HELPER_CLASSES=0,
+// the rollback, and with the lock off (HEAVY_LOCK=0), which keeps one code step at a time either way.
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +9,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { buildLimit, correctiveHint, orient, work } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 process.env.WORK_HELPERS_HOLD_MS = "0";
 
@@ -46,7 +50,7 @@ function withEnv(t, values) {
 }
 
 test("two code steps dispatched together both start, up to three at once (SUPA-309)", async t => {
-  withEnv(t, { INBOX_BUILD_LIMIT: undefined, HEAVY_LOCK: undefined });
+  withEnv(t, { INBOX_BUILD_LIMIT: undefined, HEAVY_LOCK: undefined, HELPER_CLASSES: "0" });
   const { dir, invoke, claims } = codeRows(t, 4);
   const { code: [c1, c2, c3, c4], mail } = await claims();
   assert.deepEqual(await invoke("dispatch", c1, "+", c2), { dispatched: [1, 2] });
@@ -58,8 +62,8 @@ test("two code steps dispatched together both start, up to three at once (SUPA-3
   await invoke("dispatch", c4);
 });
 
-test("with the lock off, code steps go one at a time again (HEAVY_LOCK=0)", async t => {
-  withEnv(t, { INBOX_BUILD_LIMIT: undefined, HEAVY_LOCK: "0" });
+for (const classes of ["0", "1"]) test(`with the lock off, code steps go one at a time again (HEAVY_LOCK=0, HELPER_CLASSES=${classes})`, async t => {
+  withEnv(t, { INBOX_BUILD_LIMIT: undefined, HEAVY_LOCK: "0", HELPER_CLASSES: classes });
   const { dir, invoke, claims } = codeRows(t, 2);
   const { code: [c1, c2], mail } = await claims();
   await assert.rejects(invoke("dispatch", c1, "+", c2), /Build limit/);
@@ -71,7 +75,7 @@ test("with the lock off, code steps go one at a time again (HEAVY_LOCK=0)", asyn
 });
 
 test("INBOX_BUILD_LIMIT overrides the default, lower or higher", async t => {
-  withEnv(t, { INBOX_BUILD_LIMIT: "1", HEAVY_LOCK: undefined });
+  withEnv(t, { INBOX_BUILD_LIMIT: "1", HEAVY_LOCK: undefined, HELPER_CLASSES: "0" });
   const low = codeRows(t, 2);
   const { code: [a1, a2] } = await low.claims();
   await assert.rejects(low.invoke("dispatch", a1, "+", a2), /Build limit/);

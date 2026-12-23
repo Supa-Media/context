@@ -357,3 +357,10 @@ test("the limit inventory lists cloud cards without daily_limit and changes noth
   assert.deepEqual(cardsWithoutLimit(cards), ["a/about.md"]);
   assert.equal(JSON.stringify(cards), before);
 });
+
+test("a run carries the person's runner.helper-classes flag, so turning it off puts their bots back on one heavy lock (SUPA-317)", async () => {
+  const on = harness({ flags: ["bots.runner", "runner.helper-classes"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, on.deps)).json()).run.helperClasses, true);
+  const off = harness({ flags: ["bots.runner"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, off.deps)).json()).run.helperClasses, false);
+});

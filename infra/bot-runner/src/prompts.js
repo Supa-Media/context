@@ -44,9 +44,12 @@ export const GITHUB_ACCESS =
 export const NODE_22 =
   "Node: the default `node` is Node 24. Node 22 (what CI and Supa-Media/tex scripts/local-check.sh need) is installed too: `node22 --version`, or `with-node22 <command>` runs a command with Node 22 first on PATH, e.g. `with-node22 scripts/local-check.sh`. Check `node22` before recording Node 22 as missing.";
 
-/** SUPA-309: several helpers on code steps at once, each in its own worktree, with heavy commands taking turns. */
+/**
+ * SUPA-309 and SUPA-317: several helpers on code steps at once, each in its own worktree. Every helper is light; a heavy
+ * command takes one of the box's heavy slots while it runs, and waits for a slot and free memory.
+ */
 export const BUILDS =
-  "Builds: several helpers can be on code steps at once. Each code step works in its own git worktree (`git worktree add`), never in a checkout another helper may be using. Heavy commands (install, full test runs, typecheck, build, app export) take turns on this box through one lock: run them by name with pnpm, npm, npx or yarn, never by a path into node_modules/.bin. When one prints `heavy-lock: waiting for another build`, let it wait; it gives up by itself at the run's deadline. Never stop another helper's build. Prefer targeted tests that prove the change to a full run.";
+  "Builds: every helper is light, and code steps are no longer capped at 3: how many helpers run is set by the box's memory. Light = reading or editing code, docs, reviews, directing, analysis, mail. Heavy = builds, typechecks, full test runs, installs, exports. Each code step works in its own git worktree (`git worktree add`), never in a checkout another helper may use. A heavy command (pnpm, npm, npx, yarn, tsc, vitest, jest, expo export) takes one of this box's heavy slots while it runs; run it by name, never by a path into node_modules/.bin. When it prints `heavy-lock: waiting`, it is waiting for a slot and enough free memory: keep editing, do not start another build, and let it wait; it gives up by itself at the run's deadline. Never stop another helper's build. Prefer targeted tests (one test file stays light) to a full run. Run `/tmp/botrun/work budget` to see the box's live memory and how many light helpers and heavy slots are free now.";
 
 export const TRY_FIRST =
   "A blocker is the last resort, never the outcome of a run. Before recording one, try the step yourself with the access you have: run the check on production or a preview, push the branch, open the pull request, run the test. Record a blocker only after an attempt failed, or when a written rule names someone else who must decide, and cite that attempt or rule (command, run link, error, rule path) as the reference. \"Needs a preview\", \"needs a yes\" or \"needs credentials\" is not a blocker until you've tried the path you have. Never re-record a blocker that hasn't changed.";

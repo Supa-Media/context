@@ -584,6 +584,51 @@ off, the wrappers pass every command straight through and the code-step cap is 1
 dev server (`expo start`) or a browser is not a heavy command, and the 256 MiB per code step is an estimate, not a
 measurement; the session note's `memory_peak` and `helper_memory_peak` are where to check it.
 
+## Light helpers and heavy slots (SUPA-317, Seyi, 2026-12-23)
+
+Approved spec: `projects/helper-classes-and-budgets/brief.md` in `@supa` (Grok Bot and Torvalds). Every helper counted
+about 0.5 GiB and code steps were held to 3 on every box, but a helper that reads or edits code measures about
+0.16 GiB; memory only spikes while a build, typecheck, full test run, install or export runs (1.375 GiB for one
+export). So a helper is light, and a heavy command takes a heavy slot only while it runs:
+
+- **The bound.** `1 GiB + 0.5 GiB x live light processes + 1.5 GiB x held heavy slots <= box memory`, kept before every
+  start, never by stopping something after it started. A light process (the main run, `light.main`, taken by the run
+  script, and each helper, `light.helper-<group>`, taken by `light-run`, which `helperPool.mjs` starts every helper
+  through) holds a flock on its own file for its life. Helper starts and heavy starts decide under one short
+  `admission.lock`. A waiting heavy command holds `heavy.wait.<pid>`; while one waits and no slot is held, helpers
+  start only if a slot would still fit, so they drain until it can start. All locks are dropped by the kernel when
+  their holder dies.
+- **Heavy slots.** `heavy.slot.1..N`: 1 on 4 and 6 GiB, 2 on 8 GiB, 4 on 12 GiB (about one per vCPU), or
+  `HEAVY_SLOTS`, or `INBOX_BUILD_LIMIT` (1 to 6). The box is read from the lower of `/proc/meminfo` MemTotal and the
+  cgroup's limit (v2 `memory.max`, v1 `memory.limit_in_bytes`), rounded to the Cloudflare size it is.
+- **Live memory too.** A heavy start also needs the live free memory, the lower of MemAvailable and the cgroup's
+  limit minus its use, to hold 1.5 GiB and a 128 MiB margin, plus what each slot already held may still grow to (its
+  process tree's resident memory against 1.5 GiB). Otherwise it waits and says so: `heavy-lock: waiting; only 0.9 GiB
+  memory free, a heavy command needs about 1.6 GiB. Keep editing; do not start another build.`
+- **Which commands.** pnpm, npm, npx and yarn as before, and now `tsc`, `vitest`, `jest` and `expo` by their own names
+  (wrappers in `/usr/local/bin` that find the repository's `node_modules/.bin`): `tsc` is heavy unless it prints a
+  version or help, `vitest`/`jest` are heavy unless they name test files, `expo` only for `export`, `prebuild` and
+  `run:*`. Other tools (`cargo`) still run outside the lock: the rollback rule in the brief covers them.
+- **The single lock stays coordinated.** Every heavy command holds a shared flock on `heavy.lock` while it runs, so an
+  exclusive holder (the rollback path or an older script) never overlaps a slot holder, either way.
+- **Fail closed.** In a run's box, a lock file that cannot be opened is exit 75, `heavy-lock: cannot open the lock
+  files; <command> did not run.`; a dispatch is refused the same way. A box with no `/tmp/botrun` runs unlocked.
+- **Dispatch.** With helper classes on, `isBuild` no longer gates dispatch (no `BUILD_LIMIT`); a wave is refused past
+  the light count the bound allows now ("Light helpers full (10 of 10 while a heavy command runs). Wait for a helper to
+  finish, then dispatch."). `HEAVY_LOCK=0` still means one code step at a time.
+- **What bots see.** `/tmp/botrun/work budget`, and the same lines at the top of `work overview`: the box, live memory
+  and the five largest processes, light helpers running and free, heavy slots in use and free, and the two
+  definitions (`budget.mjs`). The prompt's `BUILDS` paragraph says the same.
+- **Box per `helper_limit`.** `boxFor` picks the smallest box whose beside-one-heavy count fits: up to 2 on
+  Standard-1, 3 to 6 on Standard-2, 7 to 10 on Standard-3, 11 to 20 on Standard-4 (`BOXES[].besideHeavy`). This moves
+  limits 3 to 6 from Standard-1 to Standard-2, 7 to 9 from Standard-2 to Standard-3, and 11 to 14 from Standard-3 to
+  Standard-4; with helper classes off the runner picks by the flat count of before.
+
+Off switches: the runner Worker's `HELPER_CLASSES` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or
+`0`, and the `runner.helper-classes` flag (the gateway sends `helperClasses` with each run). Off, the box goes back to
+one exclusive `heavy.lock`, `BUILD_LIMIT = 3` and the flat box table, exactly as before. Reversing it:
+`infra/bot-runner/test/heavySlots.test.mjs` and `test/helperClasses.test.mjs` fail. Remove the flag by 2026-12-30.
+
 ## Bots share their environment's model sign-ins (SUPA-300, 2026-12-23)
 
 Approved spec: `projects/environment-model-signins/brief.md` in `@supa` (Torvalds and Bug Basher). An environment

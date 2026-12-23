@@ -6,6 +6,8 @@ import test from "node:test";
 import { orient, work, refresh } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { helperAgentsOf, promptOf, runCommand } from "../src/scripts.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 // `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
 process.env.WORK_HELPERS_HOLD_MS = "0";

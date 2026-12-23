@@ -61,6 +61,16 @@ export function restartRetryOf(value) {
   return value === "0" || value === "off" ? "0" : "1";
 }
 
+/**
+ * SUPA-317's switch for one run: on unless the runner Worker's HELPER_CLASSES is "0" or "off" (the fast rollback), or
+ * the gateway sent `helperClasses: false` (the `runner.helper-classes` flag off for the bot's person). A payload from an
+ * older gateway, with no field, is on. Only "1" or "0" reaches the box.
+ */
+export function helperClassesOf(worker, run) {
+  if (restartRetryOf(worker?.HELPER_CLASSES) === "0") return "0";
+  return run?.helperClasses === false ? "0" : "1";
+}
+
 const INBOX = `${RUN_DIR}/inbox`;
 /** The longest an environment's setup script runs before the bot starts anyway. */
 export const SETUP_SECONDS = 600;
@@ -197,6 +207,8 @@ export function runEnvOf(run, extra, worker) {
     // SUPA-309's box-wide build lock (`heavy-lock.sh`) and the code steps it lets run at once (`work.mjs` `buildLimit`):
     // the runner Worker's HEAVY_LOCK, on unless "0" or "off". Only "1" or "0" reaches the box.
     HEAVY_LOCK: restartRetryOf(worker?.HEAVY_LOCK),
+    // SUPA-317's helper classes (`heavy-lock.sh`, `budget.mjs`): light helpers and heavy slots, "1" or "0".
+    HELPER_CLASSES: helperClassesOf(worker, run),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
@@ -253,6 +265,8 @@ export function runCommand(harness = "claude-code") {
     `  chmod +x ${RUN_DIR}/work`,
     "fi",
     "(",
+    // SUPA-317: the main run is one light process, counted by its held lock on light.main for as long as it lives.
+    `  if [ "\${HELPER_CLASSES:-1}" != 0 ]; then { : >> ${RUN_DIR}/light.main && exec 7< ${RUN_DIR}/light.main && flock -n 7; } 2>/dev/null; fi`,
     '  status=pending',
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/botrun/work start) || status=failed; fi',
     '  if [ "$status" = pending ]; then',

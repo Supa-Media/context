@@ -50,12 +50,16 @@ export interface Box {
   vcpu: number;
   memoryGiB: number;
   helpers: number;
+  /** Helpers that fit beside the main run and one heavy command (SUPA-317). */
+  besideHeavy: number;
+  /** Heavy commands that may run at once (SUPA-317). */
+  heavySlots: number;
   /** US dollars per running hour. */
   perHour: number;
 }
 export declare const BOXES: readonly Box[];
 export declare const BOX_SCALING: boolean;
-export declare function boxFor(helperLimit: number, scaling?: boolean): Box;
+export declare function boxFor(helperLimit: number, scaling?: boolean, classes?: boolean): Box;
 export declare function boxParts(box: Box, helperLimit: number): string[];
 export declare const MIN_BATCH_MINUTES: number;
 export declare const MAX_BATCH_MINUTES: number;
