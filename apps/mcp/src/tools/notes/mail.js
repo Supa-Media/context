@@ -521,9 +521,11 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     if (!joining) {
-      // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2).
-      const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && !entry.to.startsWith("role:") && typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string";
-      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person });
+      // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2). So is what they type
+      // in the app to a position, for whichever bot holds it when the line lands (`mailUrgency.js`).
+      const typed = appSigner(store, { bots, helper }) === entry.from;
+      const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && (entry.to.startsWith("role:") ? typed : typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string");
+      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person, typed });
       if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
       await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });

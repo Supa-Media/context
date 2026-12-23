@@ -24,6 +24,9 @@
 // 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
 // 12. `headOf` left out of a search hit, and of an ask → "a hit, an ask and an open thread" fails for each.
 // 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
+// 17. `otherDirects` answering [] → "everyone who reports to the reader is listed" fails.
+// 18. `judge.sees` dropped from `otherDirects` → the same case fails.
+// 19. `seat.handle` left out of `describe` → the same case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -57,11 +60,12 @@ async function office(notes) {
   const side = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
   const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows: side, facts: workspaceFacts(space.sql, space.objects), areaRoutines: { bots: { cards: () => CARDS } } };
   const ask = (fields, { who = PERSON, judge = everything } = {}) => serveMailRowAsk(store, { ...who, ...fields }, judge, { now: space.clock.now });
+  /** Every chat with mail in it; a report there is none with yet is its own case, below. */
   const list = (view, options) => {
     const chats = [];
     for (let next; next !== null; ) {
       const answer = ask({ ask: "chats", view, ...(next === undefined ? {} : { next }) }, options);
-      chats.push(...answer.chats);
+      chats.push(...answer.chats.filter((chat) => chat.last_at !== null));
       next = answer.next;
     }
     return chats;
@@ -302,6 +306,26 @@ test("an ask from a page says the page's title, and who wrote it when it was a c
   // A page the reader may not open is neither listed nor counted, so its title and writer are never said.
   const hidden = w.ask({ ask: "asks" }, { judge: { sees: (row) => !row.path?.startsWith("projects/fence/") } });
   assert.deepEqual([hidden.directs, hidden.counts.directs, JSON.stringify(hidden).includes("@lin")], [[], 0, false]);
+});
+
+test("everyone who reports to the reader is listed once, with old mail or none, and a position they can't open is not said", async () => {
+  const w = await office({ "bots/ada/scribe/mail/desk.md": note([line(at(2), "scribe", "role:pos-1", "[topic: Ink] Out of ink.")]) });
+  const chief = "acct-other-02";
+  seedSeats(w.space.sql, [...SEATS, { ...seat("pos-4", "human", chief, "pos-1", "Head of growth"), handle: "@cho" }, seat("pos-5", "bot", null, "pos-1", "Nobody yet")]);
+  const direct = () => w.ask({ ask: "chats", view: "inbox" }).chats.filter((chat) => chat.section === "directs");
+  assert.deepEqual(direct().map((chat) => [chat.chat, ids(chat), chat.last_at]), [["pos-1--pos-2", ["pos-2"], null], ["pos-1--pos-4", ["pos-4"], null]], "the empty position is nobody to write to");
+  assert.deepEqual([direct()[1].with[0].name, direct()[1].with[0].seat], ["@cho", "Head of growth"], "a person who never wrote is named as their position names them");
+  assert.ok(!JSON.stringify(direct()).includes(chief), "no account id is said");
+  assert.deepEqual(w.ask({ ask: "chats", view: "team" }).chats.filter((chat) => chat.last_at === null), []);
+  const hidden = w.ask({ ask: "chats", view: "inbox" }, { judge: { sees: (row) => row?.path !== "organization/positions/pos-4.md" } });
+  assert.ok(!JSON.stringify(hidden).includes("pos-4"));
+  // Mail makes the row an ordinary one, however far down the pages it is.
+  await w.space.make(idOf(40), "inbox/mail/direct/pos-1--pos-4.md", note([line(at(1, OLD), "@ada", "role:pos-4", "[topic: Fair] Coming?", { kind: "ask" })]));
+  for (let n = 0; n < 60; n += 1) await w.space.make(idOf(n + 41), `bots/ada/scribe/mail/n${n}.md`, note([line(at(3), "scribe", "role:pos-1", `[topic: N${n}] Hello.`)]));
+  const first = w.ask({ ask: "chats", view: "inbox" });
+  assert.notEqual(first.next, null);
+  assert.ok(first.chats.find((chat) => chat.chat === "pos-1--pos-4").last_at > 0);
+  assert.deepEqual(first.chats.filter((chat) => chat.section === "directs").map((chat) => chat.chat).sort(), ["pos-1--pos-2", "pos-1--pos-4"]);
 });
 
 /** Threads waiting on the reader, a direct and someone below, by position, by name and by slug; and two that wait on nobody now. */
