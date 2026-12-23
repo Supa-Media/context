@@ -1,5 +1,6 @@
 /**
- * Agent Mail's asks (SUPA-292): every open obligation the reader owes, then their directs', then everyone's below them,
+ * Agent Mail's asks (SUPA-292): everything that waits on the reader, then on their directs, then on everyone below them:
+ * each open obligation, and each mail thread that says it waits (`waits.js`) and has none, so Asks and the threads agree,
  * past-due ones first in each and then the newest. The rows and the rules are the unified inbox's (`owedList.js`): an
  * ask whose note the reader cannot open is left out and counted nowhere, a handle never names its debtor, no message's
  * words are said, and a person is never named by account id. A mail ask carries its thread's id, chat and topic from
@@ -17,6 +18,7 @@ import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
+import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
 const { parseComments } = comments;
@@ -54,19 +56,40 @@ function openAsks(ctx, now) {
     return places.get(key);
   };
   const found = [];
-  for (const row of all(sql.exec("SELECT rowid AS ref, source, note_id, position, owed_by, handled_by, opened_at, due_at FROM ws_obligations INDEXED BY ws_obligations_asks WHERE receipt IS NULL ORDER BY opened_at"))) {
+  // Who is asked in each mail thread already found, so a thread with an obligation is not listed again for its wait.
+  const asked = new Set();
+  // A mail ask whose wait ended by itself is out, as its thread is closed: an old one with no subject, quiet a day.
+  const open = `SELECT rowid AS ref, source, note_id, thread, position, owed_by, handled_by, opened_at, due_at FROM ws_obligations o INDEXED BY ws_obligations_asks WHERE receipt IS NULL
+    AND NOT (source = 'mail' AND EXISTS (SELECT 1 FROM ${T.threads} t WHERE t.id = o.note_id || ':' || o.thread AND t.state = 'waiting' AND t.closes_at <= ?)) ORDER BY opened_at`;
+  for (const row of all(sql.exec(open, now))) {
     const seat = seatOfRow(reader.seats, row);
     const yours = reader.actors.includes(row.owed_by) || reader.actors.includes(row.handled_by) || (seat !== null && reader.mine.has(seat.id));
     const section = yours ? 0 : seat === null || !reader.team.has(seat.id) ? -1 : reader.directs.has(seat.id) ? 1 : 2;
     if (section === -1) continue;
     const path = place(row);
     if (path === null) continue;
+    if (row.source === "mail") {
+      const thread = `${row.note_id}:${row.thread}`;
+      if (section === 0) asked.add(`${thread}|you`);
+      if (seat !== null) asked.add(`${thread}|${seat.id}`);
+    }
     found.push({ ref: row.ref, section, path, seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
+  }
+  for (const wait of openWaits(ctx, now)) {
+    if (wait.section === 0 && asked.has(`${wait.id}|you`)) continue;
+    if (wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)) continue;
+    const path = store.rows.byNoteId(wait.noteId)?.path ?? null;
+    if (path !== null) found.push({ ref: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
   }
   return found;
 }
 
-const ordered = (a, b) => a.section - b.section || a.late - b.late || b.at - a.at || b.ref - a.ref;
+/** An obligation's row number, newest first, then a thread's id. */
+const byRef = (a, b) => (typeof a === "number" && typeof b === "number" ? b - a : typeof a === typeof b ? (a < b ? 1 : a > b ? -1 : 0) : typeof a === "number" ? -1 : 1);
+const ordered = (a, b) => a.section - b.section || a.late - b.late || b.at - a.at || byRef(a.ref, b.ref);
+
+/** A wait with no obligation, as an obligation's row reads. */
+const rowOfWait = ({ id, noteId, waitingOn, at }) => ({ ref: id, source: "mail", note_id: noteId, thread: id.slice(noteId.length + 1), owed_by: waitingOn.replace(/^role:/, ""), power: null, via: null, opened_at: at, due_at: null });
 
 function countsOf(found) {
   const counts = { you: 0, directs: 0, team: 0 };
@@ -124,7 +147,7 @@ function askOf(ctx, found, row, now) {
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   return {
-    ask: refOf(row.ref),
+    ask: typeof row.ref === "number" ? refOf(row.ref) : `wait-${row.ref}`,
     source: row.source,
     // Where it opens: a mail thread by its id, anything else by its note and its key there.
     thread: mail,
@@ -145,16 +168,17 @@ function askOf(ctx, found, row, now) {
 export function readAsks(ctx, { next }) {
   const from = cursorOf(next);
   const pinned = from !== null && from !== START;
-  if (from === null || (pinned && !(Number.isSafeInteger(from.ref) && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late)))) return { served: true, error: "invalid_request" };
+  if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
   const now = pinned ? from.now : ctx.now;
   const found = openAsks(ctx, now);
   const rest = found.sort(ordered).filter((each) => !pinned || ordered(from, each) < 0);
   const { items, last, more } = pageOf(rest, (each) => each);
   const rows = new Map(
-    all(ctx.sql.exec("SELECT rowid AS ref, source, note_id, thread, owed_by, power, via, opened_at, due_at FROM ws_obligations WHERE rowid IN (SELECT value FROM json_each(?))", JSON.stringify(items.map((each) => each.ref)))).map((row) => [row.ref, row]),
+    all(ctx.sql.exec("SELECT rowid AS ref, source, note_id, thread, owed_by, power, via, opened_at, due_at FROM ws_obligations WHERE rowid IN (SELECT value FROM json_each(?))", JSON.stringify(items.filter((each) => each.wait === undefined).map((each) => each.ref)))).map((row) => [row.ref, row]),
   );
   const answer = { you: [], directs: [], team: [] };
+  for (const { ref, wait } of items) if (wait !== undefined) rows.set(ref, rowOfWait(wait));
   for (const each of items) if (rows.has(each.ref)) answer[SECTIONS[each.section]].push(askOf(ctx, each, rows.get(each.ref), now));
   return { ...answer, counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, now }) : null };
 }
