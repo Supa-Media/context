@@ -58,7 +58,7 @@ function nameOf(ctx, { by: who, signed = null }) {
   return who.startsWith("@") || mailName(who) === who || /^(role:)?pos-\d+$/.test(who) ? ctx.id(who) : null;
 }
 
-const OWED = "SELECT rowid AS ref, id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt FROM ws_obligations";
+const OWED = "rowid AS ref, id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt";
 
 /** Whether an ask is on the reader: they owe it, or a position they hold does. */
 function onReader(ctx, row, seat) {
@@ -81,7 +81,7 @@ function closes(ctx, since) {
 
   for (const receipt of all(sql.exec("SELECT * FROM ws_obligation_receipts WHERE at > ? AND kind IN ('close', 'resolve')", since))) {
     if (isReader(ctx, receipt.by)) continue;
-    const row = all(sql.exec(`${OWED} WHERE id = ? AND receipt = ?`, receipt.obligation, receipt.id))[0];
+    const row = all(sql.exec(`SELECT ${OWED} FROM ws_obligations WHERE id = ? AND receipt = ?`, receipt.obligation, receipt.id))[0];
     if (row === undefined || !onReader(ctx, row, seatOfRow(reader.seats, row))) continue;
     add(row, { by: receipt.by, signed: signerOf(sql, row.note_id, receipt), at: receipt.at, reason: receipt.reason ?? null, rule: receipt.rule ?? null, ruleName: receipt.rule_name ?? null });
   }
@@ -92,7 +92,7 @@ function closes(ctx, since) {
   }
 
   for (const again of lastReopens(sql, since)) {
-    const row = all(sql.exec(`${OWED} WHERE id = ? AND receipt IS NULL`, again.obligation))[0];
+    const row = all(sql.exec(`SELECT ${OWED} FROM ws_obligations WHERE id = ? AND receipt IS NULL`, again.obligation))[0];
     if (row === undefined) continue;
     const mine = isReader(ctx, again.closed_by);
     // The reader's own close, opened again by the reader, is nobody's business but theirs.
