@@ -13,7 +13,12 @@
  *  5. nothing put back in the queue (`putWaiting`) → "an ask on a page";
  *  6. the closer not woken → "the bot that asked opens it again";
  *  7. every ask of a thread written as its first → "several at once";
- *  8. the line refused by an unknown position not sent to everyone → "an ask to a position the org chart no longer has".
+ *  8. the line refused by an unknown position not sent to everyone → "an ask to a position the org chart no longer has";
+ *  9. an ask not let ride in `moreMail` (`tools/notes/moreLines.js`) → "thirty closed together open together";
+ * 10. `sends` left out of `mailGuard` (`tools/notes/mail.js`) → the same, where nora still writes to them;
+ * 11. `SETTLES` not asked in `mailBotGroup.js` → "a bot outside a group";
+ * 12. `settles` not passed to `mailGuard` → "someone who wrote twenty lines this hour";
+ * 13. `readOnlyFor` left out of either act → "a bot that may only read".
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +28,8 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { reopenAsks } from "../src/asks/reopenAsks.js";
+import { groupNoteText } from "../src/mail/botGroups.js";
+import { mailGuard } from "../src/tools/notes/mail.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
@@ -227,4 +234,64 @@ test("what was answered, reviewed or is a project's own step is not opened again
   assert.deepEqual(results.map((each) => each.outcome), ["refused", "refused", "refused"]);
   assert.match(results[0].problem, /answered/);
   assert.equal(receipts(w).length, kept);
+});
+
+test("thirty closed together open together: one save, each thread waiting again, the asker woken once, and the reader still free to write", async () => {
+  const w = await world();
+  const lines = Array.from({ length: 30 }, (_, index) => ({ at: ago(100 - index), from: "atlas", to: "role:pos-1", text: `[topic: Item ${index}] Ok?`, mailKind: "ask" }));
+  await w.put(PAIR, mailNote("Founder and Builder", lines));
+  const before = (await asksOf(w, "nora")).map((each) => each.since).sort();
+  const refs = (await close(w, "nora", lines.map((_, index) => waitOf(w, PAIR, index)))).results.map((each) => each.ref);
+  const woken = wakes(w);
+  let saved = 0;
+  const put = w.team.objects.put.bind(w.team.objects);
+  w.team.objects.put = (key, ...rest) => (key === `notes/${w.idAt(PAIR)}.md` && (saved += 1), put(key, ...rest));
+  const answer = await reopen(w, "kim", refs, "Too soon");
+  assert.deepEqual([...new Set(answer.results.map((each) => `${each.outcome} ${each.told}`))], ["reopened true"], JSON.stringify(answer.results.find((each) => each.problem)));
+  assert.deepEqual([saved, woken], [1, ["atlas"]]);
+  assert.deepEqual([...new Set(threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events).map((each) => `${each.state} ${each.waitingOn}`))], ["waiting role:pos-1"]);
+  assert.deepEqual((await asksOf(w, "nora")).map((each) => each.since).sort(), before);
+  assert.deepEqual(receipts(w), []);
+  // Thirty lines of one save are one message to the limit on how many go to one reader in an hour.
+  const { events } = mail.parseMail(w.textAt(PAIR));
+  assert.equal(mailGuard({ events, from: "@kim", to: "role:pos-1", mailKind: "note", role: null, now: Date.now() }), null);
+  // Twenty sent one by one still reach it.
+  const sent = events.slice(-20).map((event, index) => ({ ...event, at: new Date(Date.now() - 1000 * (20 - index)).toISOString() }));
+  assert.match(mailGuard({ events: sent, from: "@kim", to: "role:pos-1", mailKind: "note", role: null, now: Date.now() }), /in the last hour/);
+});
+
+test("a bot outside a group whose note it may edit closes an ask there and opens it again; its ordinary mail there is still refused", async () => {
+  const w = await world();
+  const path = "inbox/mail/groups/launch.md";
+  await w.put("bots/nora/cedar/about.md", "---\nholder: Cedar\nkind: agent\nbot: cedar\nbelongs_to: \"@nora\"\nreach: webhook\n---\n\n# Cedar\n");
+  await w.put(path, groupNoteText({ id: "g_launch", name: "Launch", members: ["atlas", "cedar"] }) + mailNote("x", [{ at: ago(9), from: "atlas", to: "cedar", text: "[topic: Day] Friday?", mailKind: "ask" }]).slice("# x\n".length));
+  const [{ outcome, ref, problem }] = (await w.closeAs("nora", "birch", { asks: [waitOf(w, path)], reason: "Settled in a call" })).results;
+  assert.deepEqual([outcome, problem], ["closed", undefined]);
+  assert.equal(threadOf(w, path).state, "closed");
+  const again = await w.closeAs("nora", "birch", { asks: [ref], reason: "It was not" }, reopenAsks);
+  assert.deepEqual(again.results.map((each) => [each.outcome, each.problem]), [["reopened", undefined]]);
+  assert.deepEqual([threadOf(w, path).state, threadOf(w, path).waitingOn], ["waiting", "cedar"]);
+  const count = w.lines(path).length;
+  const said = await w.tool("noraAi", "write", { action: "mail", path, args: { text: "Hello", reply_to: threadOf(w, path).id, used: 0, as: "birch" } });
+  assert.match(said.text, /not in this group/);
+  assert.equal(w.lines(path).length, count);
+});
+
+test("a bot that may only read a note is told so, and whom to mail, for a close and a reopen", async () => {
+  const w = await world();
+  await askNora(w);
+  const ask = waitOf(w, PAIR);
+  const [closing] = (await w.closeAs("lee", "birch", { asks: [ask], reason: "Old" })).results;
+  assert.equal(closing.problem, "You can read this note but not edit it, so you can't close its asks, and trying again won't change that. Mail atlas, who asked, and ask them to close it.");
+  const [{ ref }] = (await close(w, "nora", [ask])).results;
+  const [opening] = (await w.closeAs("lee", "birch", { asks: [ref] }, reopenAsks)).results;
+  assert.match(opening.problem, /can't reopen its asks.*Mail atlas, who asked, and ask them to reopen it\.$/);
+  assert.equal(threadOf(w, PAIR).state, "closed");
+});
+
+test("someone who wrote twenty lines this hour can still open an ask again", async () => {
+  const w = await world();
+  await askNora(w, Array.from({ length: 20 }, (_, index) => ({ at: ago(30 - index), from: "@kim", to: "role:pos-1", text: `[topic: Note ${index}] For you` })));
+  const [{ ref }] = (await close(w, "kim", [waitOf(w, PAIR)])).results;
+  assert.deepEqual((await reopen(w, "kim", [ref])).results.map((each) => [each.outcome, each.problem]), [["reopened", undefined]]);
 });

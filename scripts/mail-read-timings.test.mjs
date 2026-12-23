@@ -1,7 +1,7 @@
 /** `mail-read-timings.mjs`: what it reads, and that nothing but numbers can leave it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineOf, readLines, table, windowOf } from "./mail-read-timings.mjs";
+import { lineOf, readLines, stepOf, table, windowOf } from "./mail-read-timings.mjs";
 
 const from = Date.parse("2026-12-23T03:30:00Z");
 const event = (more = {}, at = from) => ({ timestamp: at, $metadata: { id: "e1" }, source: { event: "mail_notes", outcome: "served", ms: 120, parts: { object: 90, secret: 5 }, ...more } });
@@ -22,6 +22,12 @@ test("each ten minutes has its own row, with the slow and the refused counted", 
   assert.equal(rows[1], "| 03:40 | 2 | 30 | 4000 | 4000 | 1 | 1 |");
   assert.equal(rows[2], "| all | 3 | 120 | 4000 | 4000 | 1 | 1 |");
   assert.equal(rows[3], "| part: object | 2 | 90 | 90 | 90 | 0 |  |");
+});
+
+test("a row can be one minute", () => {
+  const rows = table([event(), event({ ms: 4_000 }, from + 60_000)].map(lineOf), { from, to: from + 120_000 }, stepOf(1)).split("\n").slice(2);
+  assert.deepEqual(rows.slice(0, 2), ["| 03:30 | 1 | 120 | 120 | 120 | 0 | 0 |", "| 03:31 | 1 | 4000 | 4000 | 4000 | 1 | 0 |"]);
+  for (const minutes of [0, 5, NaN]) assert.throws(() => stepOf(minutes));
 });
 
 test("the stretch is bounded", () => {

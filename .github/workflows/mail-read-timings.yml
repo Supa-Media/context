@@ -1,4 +1,4 @@
-# How long the production gateway took to answer Agent Mail's reads over one stretch of time, in ten-minute steps
+# How long the production gateway took to answer Agent Mail's reads over one stretch of time, in steps of ten minutes or one
 # (`scripts/mail-read-timings.mjs`, SUPA-292). Counts and milliseconds only: these logs are public, so no workspace,
 # person or chat is printed. Read-only and manual only, and only from main, where the production environment's keys are.
 name: Mail read timings
@@ -13,6 +13,11 @@ on:
         description: "How many minutes from there (10 to 360)."
         required: true
         default: "60"
+      step:
+        description: "Minutes in each row."
+        type: choice
+        options: ["10", "1"]
+        default: "10"
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FROM: ${{ inputs.from }}
           MINUTES: ${{ inputs.minutes }}
+          STEP: ${{ inputs.step }}
         run: node scripts/mail-read-timings.mjs
       # What else the busiest workspace object was answering in the same minutes, since a read waits for it.
       - name: Read what the object was doing
@@ -43,4 +49,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FROM: ${{ inputs.from }}
           MINUTES: ${{ inputs.minutes }}
+          STEP: ${{ inputs.step }}
         run: node scripts/object-load.mjs

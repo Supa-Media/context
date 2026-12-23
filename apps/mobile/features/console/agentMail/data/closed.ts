@@ -36,8 +36,8 @@ export interface ClosedPicks {
   said: string | null;
 }
 
-/** Few to a call, so a long list opens row by row and not all at its end. */
-const AT_ONCE = 10;
+/** The most one call opens (`closeAsks.js` `MAX_ASKS`). */
+const AT_ONCE = 50;
 /** How long the line that says what happened stays (UI guide, 6 motion). */
 const SAID_MS = 8_000;
 

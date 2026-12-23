@@ -14,7 +14,7 @@
  */
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { windowOf } from "./mail-read-timings.mjs";
+import { stepOf, windowOf } from "./mail-read-timings.mjs";
 
 export const TOP = 15;
 const OBJECT = /^[0-9a-f]{64}$/;
@@ -28,12 +28,13 @@ const COSTS = `SUM(_sample_interval) AS calls, SUM(double3 * _sample_interval) A
 /** The object that answered most calls in the stretch. */
 export const busiestQuery = (stretch) => `SELECT index1 AS object, SUM(_sample_interval) AS calls FROM context_calls WHERE blob1 = 'cost' AND ${within(stretch)} GROUP BY object ORDER BY calls DESC LIMIT 1 FORMAT JSON`;
 
-/** What it did, by ten minutes or by op and caller. */
-export function costQuery(stretch, object, by) {
+/** What it did, by step or by op and caller. */
+export function costQuery(stretch, object, by, minutes = 10) {
+  stepOf(minutes);
   if (!OBJECT.test(object)) throw new Error("not an object's id");
   const [columns, group, order] =
-    by === "step" ? ["toStartOfInterval(timestamp, INTERVAL '10' MINUTE) AS step", "step", "step"] : ["blob2 AS op, blob3 AS caller", "op, caller", by === "rows" ? "rows_read DESC" : "total_ms DESC"];
-  return `SELECT ${columns}, ${COSTS} FROM context_calls WHERE blob1 = 'cost' AND index1 = '${object}' AND ${within(stretch)} GROUP BY ${group} ORDER BY ${order} LIMIT ${by === "step" ? 40 : TOP} FORMAT JSON`;
+    by === "step" ? [`toStartOfInterval(timestamp, INTERVAL '${minutes}' MINUTE) AS step`, "step", "step"] : ["blob2 AS op, blob3 AS caller", "op, caller", by === "rows" ? "rows_read DESC" : "total_ms DESC"];
+  return `SELECT ${columns}, ${COSTS} FROM context_calls WHERE blob1 = 'cost' AND index1 = '${object}' AND ${within(stretch)} GROUP BY ${group} ORDER BY ${order} LIMIT ${by === "step" ? 360 : TOP} FORMAT JSON`;
 }
 
 /** The gateway's requests in the stretch, by route and the client's kind. */
@@ -82,7 +83,7 @@ async function main(env) {
   };
   const object = (await ask(busiestQuery(stretch)))[0]?.object;
   if (object === undefined) throw new Error("no object calls were recorded in that time");
-  const [steps, byTime, byRows, routes] = await Promise.all([...["step", "time", "rows"].map((by) => ask(costQuery(stretch, object, by))), ask(routeQuery(stretch))]);
+  const [steps, byTime, byRows, routes] = await Promise.all([...["step", "time", "rows"].map((by) => ask(costQuery(stretch, object, by, Number(env.STEP || 10)))), ask(routeQuery(stretch))]);
   const out = `${report({ steps, byTime, byRows, routes })}\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);

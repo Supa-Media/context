@@ -305,7 +305,7 @@ test.describe("at a pointer width", () => {
  * of defect this directory exists for, and the reason the two examples in this
  * file's header shipped past a green suite.
  *
- * The fixture reads `?checkout=` exactly as `(app)/console/_layout.tsx` does,
+ * The fixture reads `?checkout=` exactly as `(app)/(workspace)/_layout.tsx` does,
  * and hands it to the same overlay. Context is free now (2026-10-20), so the
  * Plan row is listed only for such a return, from a checkout opened before the
  * switch; the rest of the priced path is dormant.

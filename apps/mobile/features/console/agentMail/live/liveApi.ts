@@ -59,6 +59,14 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
     asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
     search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),
+    chat: async (at) => {
+      try {
+        return wire.chatAt(await read({ ask: "chat", at }, null));
+      } catch (error) {
+        if (error instanceof NotMail && error.status === 404) return null;
+        throw error;
+      }
+    },
     seen: async (thread, at) => void (await ask({ seen: thread, at: Date.parse(at) })),
     start: ({ chat, topic, text }) => {
       const to = newWith(chat);

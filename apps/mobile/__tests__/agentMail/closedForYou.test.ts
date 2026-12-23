@@ -24,6 +24,7 @@ import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import { Wire } from "../../features/console/agentMail/live/wire";
 import { NOT_REOPENED } from "../../features/console/agentMail/data/store";
+import { closedLine } from "../../features/console/agentMail/data/words";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;
@@ -54,6 +55,12 @@ async function show(mail: FakeMail = fakeMail(), width = 1440) {
   await settle();
   return mail;
 }
+
+test("a close by the reader's own rule is said as the rule, though it is signed as them", () => {
+  const by = { from: "", closed_by: ME, reason: "No reply needed." };
+  expect(closedLine({ ...by, rule: { name: "Weekly status", path: null } }, ME, {})).toBe("Your rule closed it: No reply needed.");
+  expect(closedLine({ ...by, rule: null }, ME, {})).toBe("You closed it: No reply needed.");
+});
 
 test("each row says who closed it, why and by which rule, and nothing is asked for before the list opens", async () => {
   const mail = await show();
@@ -127,7 +134,7 @@ test("a Reopen that fails says why beside it and can be tried again", async () =
   expect(find("agent-mail-reopened-ob-31")).not.toBeNull();
 });
 
-test("several are picked and opened together, ten to a call, and one that would not says why in its row", async () => {
+test("several are picked and opened together, and one that would not says why in its row", async () => {
   const many = Array.from({ length: 12 }, (_, i) => ({ ...FAKE_CLOSED[0]!, ask: `ob-${100 + i}`, topic: `Ask ${i}` }));
   const mail = fakeMail({ closed: [...many, { ...FAKE_CLOSED[1]! }] });
   const works = mail.api.reopenAsks;
@@ -153,7 +160,7 @@ test("several are picked and opened together, ten to a call, and one that would 
   await press("agent-mail-closed-select-all");
   await press("agent-mail-picking-reopen");
   await settle();
-  expect(calls).toEqual([10, 2]);
+  expect(calls).toEqual([12]);
   expect(find("agent-mail-picking")).toBeNull();
   expect(find("agent-mail-closed-said")!.textContent).toContain("11 open again, back in Asks. 1 stayed closed. Its row says why.");
   expect(find("agent-mail-closed-ask-ob-111")!.textContent).toContain("This one was answered.Try again");

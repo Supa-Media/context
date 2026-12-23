@@ -65,7 +65,7 @@ jest.mock("../features/console/ConsoleDataContext", () => ({
 }));
 
 const ConsoleLanding = (
-  require("../app/(app)/console/index") as { default: () => unknown }
+  require("../app/(app)/(workspace)/console/index") as { default: () => unknown }
 ).default;
 
 function dataWith(contexts: ConsoleData["contexts"]): ConsoleData {

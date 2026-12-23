@@ -73,6 +73,8 @@ test("it is the page's own list, each ask with its facts", async () => {
   const tent = mine.you.find((ask) => ask.topic === "Tent");
   assert.equal(tent.facts.messages, 2);
   assert.equal(tent.facts.last_at, Date.parse(at(9)));
+  assert.equal(tent.facts.last_text, "Still waiting.");
+  assert.equal(mine.you.find((ask) => ask !== tent).facts.last_text, null, "an ask nobody wrote under says its words once");
   assert.equal(tent.facts.asker_waiting, true);
   assert.equal(tent.facts.asker_gone, false);
   assert.equal(tent.facts.age_days, 0);

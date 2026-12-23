@@ -93,7 +93,7 @@ test("inbox is every chat with the reader in it, once, newest first; team is eve
   const first = inbox[0];
   assert.equal(first.with.length, 1);
   assert.notEqual(first.with[0].id, "ada");
-  assert.deepEqual(Object.keys(first).sort(), ["chat", "last_at", "overdue", "section", "title", "unread", "waiting", "waiting_on", "waiting_on_you", "with"]);
+  assert.deepEqual(Object.keys(first).sort(), ["chat", "last_at", "note", "overdue", "section", "title", "unread", "waiting", "waiting_on", "waiting_on_you", "with"]);
 });
 
 test("a chat waits on the reader, on somebody else, or on nobody, as its open asks say now", () => {
@@ -236,6 +236,17 @@ test("each read walks an index: no statement scans or sorts a mail table", () =>
   }
 });
 
+test("a page of chats asks few questions: each runs on the one thread every reader of the workspace waits for", () => {
+  // Every statement counts, however few rows it gives: 447 for Inbox and 384 for Team before each note was looked up once.
+  for (const name of ["inbox", "team"]) {
+    const { asked, items } = costOf(big, READS(big)[name]);
+    assert.equal(items, PAGE);
+    assert.ok(asked.length <= PAGE * 6 + 10, `${name}: ${asked.length} statements for ${items} chats`);
+    const twice = asked.map(({ query, binds }) => JSON.stringify([query, binds])).filter((each, at, every) => /ws_mail_sides|FROM ws_rows WHERE note_id/.test(each) && every.indexOf(each) !== at);
+    assert.deepEqual(twice, [], `${name}: a note, or who is in it, looked up again`);
+  }
+});
+
 test("each read costs about its page, and no more at ten times the mail", () => {
   for (const name of Object.keys(READS(big))) {
     const [one, ten] = [costOf(small, READS(small)[name]), costOf(big, READS(big)[name])];
@@ -272,6 +283,23 @@ test("attack: a reader with no access lists, counts, opens and finds nothing", (
   const search = ask(big, { ask: "search", q: "merged" }, options);
   assert.deepEqual([search.hits, search.found, search.next], [[], [], null]);
   assert.deepEqual(ask(big, { ask: "search", q: "" }, options).found, [], "nobody is named from mail they may not see");
+});
+
+test("a note's path gives the chat its mail is shown in, and that chat's threads open by the note's id", () => {
+  const { path, noteId, chat } = big.made.notes[0];
+  const there = ask(big, { ask: "chat", at: path });
+  assert.deepEqual([there.chat, there.note_id, there.note], [chat, noteId, path]);
+  assert.ok(there.with.length > 0);
+  assert.equal(ask(big, { ask: "thread", thread: `${there.note_id}:t_000` }).thread.note, path);
+  for (const at of [undefined, "", 3, "x".repeat(600)]) assert.equal(ask(big, { ask: "chat", at }).chat, undefined);
+});
+
+test("attack: a path tells nothing of a note held back: it is the answer for one that isn't there", () => {
+  const { path } = big.made.notes[0];
+  const missing = { served: true, found: false };
+  assert.deepEqual(ask(big, { ask: "chat", at: "inbox/mail/none.md" }), missing);
+  assert.deepEqual(ask(big, { ask: "chat", at: path }, { judge: nothing }), missing);
+  assert.deepEqual(ask(big, { ask: "chat", at: path }, { judge: without(new Set([path])) }), missing);
 });
 
 test("attack: hidden notes leave no gap: pages stay full, counts and cursors name only what is shown", () => {

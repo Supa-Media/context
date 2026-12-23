@@ -90,7 +90,7 @@ jest.mock("expo-router", () => {
   return {
     Slot: () => {
       const { createElement: h } = require("react") as typeof import("react");
-      const module = require("../app/(app)/console/[slug]/index") as { default: () => unknown };
+      const module = require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => unknown };
       return h(module.default as never);
     },
     Redirect: () => null,
@@ -186,7 +186,7 @@ const { StyleSheet } = require("react-native") as {
 };
 const { View } = require("react-native") as typeof import("react-native");
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 const { WelcomeChrome } = require("../features/onboarding/WelcomeScreen") as {
   WelcomeChrome: (props: { step: string; shape: unknown; children: unknown }) => unknown;

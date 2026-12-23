@@ -345,6 +345,19 @@ test("manage asks opens one again for the bot that asked: whoever it was on is a
   assert.deepEqual(woken.map((each) => [each.bot, each.from]), [["birch", "atlas"]]);
 });
 
+test("a person's own AI app bound to no bot closes one, with what it used on its line", async () => {
+  const w = await world();
+  await askNora(w);
+  const woken = wakes(w);
+  const answer = await w.tool("noraAi", "manage", { action: "asks", args: { op: "close", asks: [waitOf(w, PAIR)], reason: "Already paid" } });
+  assert.match(answer.text, /"outcome":"closed"/, answer.text);
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.mailKind, line.text], ["close", "Already paid"]);
+  assert.equal(threadOf(w, PAIR).state, "closed");
+  assert.deepEqual(receipts(w).map((each) => [each.by, each.signed]), [["unora", "@nora"]]);
+  assert.deepEqual(woken.map((each) => each.bot), ["atlas"]);
+});
+
 test("a rule closes nothing on its caller's word", async () => {
   const w = await world();
   await askNora(w);

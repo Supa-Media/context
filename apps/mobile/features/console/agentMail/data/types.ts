@@ -33,6 +33,8 @@ export interface ChatRow {
   /** The note's own title, for a chat kept on one; null or absent for one between two sides. */
   title?: string | null;
   section: "directs" | "others";
+  /** The path of its newest mail's note, which its address is written with; null where there is no mail yet. */
+  note?: string | null;
   /** "" for a direct report there is no mail with yet. */
   last_at: string;
   waiting_on_you: boolean;
@@ -54,6 +56,8 @@ export type ThreadState = "open" | "waiting" | "answered" | "closed";
 
 export interface ThreadRow {
   thread: string;
+  /** The path of the note it lives in. */
+  note?: string | null;
   topic: string;
   state: ThreadState;
   waiting_on: string | null;
@@ -123,6 +127,8 @@ export interface AskRow extends ChatSides {
   comment?: string | null;
   /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
   by?: "line" | "assignee" | null;
+  /** The assistant looked and left it to the reader, or null where it has not since the last message; absent where nothing says. */
+  looked?: { name: string; why: string | null } | null;
   topic: string;
   from: string;
   waiting_on: string;
@@ -188,6 +194,13 @@ export interface SearchPage extends Paged {
   hits: SearchHit[];
 }
 
+/** The chat a note's mail is shown in, for an address that names the note. */
+export interface ChatAt {
+  chat: string;
+  note_id: string;
+  with: MailParty[];
+}
+
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
@@ -212,6 +225,8 @@ export interface MailApi {
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
   asks(next?: string | null): Promise<AsksPage>;
   search(q: string, next?: string | null): Promise<SearchPage>;
+  /** Null for a note that isn't mail, isn't there or isn't this reader's: the server says only that. */
+  chat(at: string): Promise<ChatAt | null>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
@@ -244,6 +259,13 @@ export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
   asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
   people: PeopleMap;
+  places?: Readonly<Record<string, MailPlace>>;
+}
+/** The chat one note's mail is shown in. `note_id` is known once a thread of it has been open. */
+export interface MailPlace {
+  chat: string;
+  with: MailParty[];
+  note_id: string | null;
 }
 export interface SavedPort {
   read(): SavedMail | null;

@@ -25,7 +25,7 @@ notes and gained about 240 threads a day; the largest chat was over 500 KB.
 
 ## The parts, and the only places they meet
 
-`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads and
+`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads, the chat a note is in, and
 the ask counts), `live.js` and `seen.js` (the socket and what a person last saw), joined in `index.js`. They call each
 other only through `seams.js` (`changed`, `visibleNotes`) and `reads.js` `askCounts`. `seed.js` fills the rows with
 made-up mail at ten times today's size, which every part tests and times against. This repository is public: no real
@@ -66,6 +66,13 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **A page of chats looks each note up once.** A workspace object does one thing at a time, so what a list costs is what
+  every other reader waits. On mail shaped like a real workspace's (1,200 notes, 33,000 messages) one Inbox read ran 2,411
+  statements, mostly the same few hundred notes found again; it runs 1,021. What was found is kept for that one answer
+  and never for the next: an answer kept longer could outlive a change to who may see a note.
+- **An ask goes with its line.** A mail ask whose thread is no longer in its note is left out of Asks and its counts,
+  and is back if the line is. Its ledger row stays open: the read decides, so an undo loses nothing. Only where the
+  note's rows are whole (`writer.js` `whole`): while they are filled or behind, a missing thread proves nothing.
 - **Several chats' threads can be read at once**, `threads { chats: [up to ten] }`, for what the page fetches ahead: each
   entry is that chat's first page as its own ask answers it, and costs the same rows. What it saves is the trips to a
   busy object. A hidden chat and a missing one are both `found: false`.
@@ -233,6 +240,12 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
 - **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
   it says why, and the bot that closed it is woken.
+- **Many open again as many close: in one save.** Undo after closing 30 was 30 saves and ran out of time. A line that says
+  something to somebody may ride with the first only where it goes to the same reader in the same way, since only the
+  first was checked. One save counts as one send to the hourly limit, and opening an ask again is not held to it.
+- **A group's asks are settled by whoever may edit its note**, a bot outside the group included: it can't write there
+  otherwise, but the right to close is the right to edit (`SETTLES` in `tools/notes/moreLines.js`, a symbol no request can
+  send). A bot that may only read is told to mail whoever asked, since trying again never helps.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 
@@ -272,7 +285,9 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
 
 - **The list** (`workspaceStore/mailRows/closedAsks.js`, the `closed` read): asks that were on the reader and were closed
   by somebody else in the last 30 days, with who, why and by which standing rule, and asks opened again that are still
-  open. An answer given for the reader is not a close and is not listed. It is judged as Asks is: an ask in a note the
+  open. An answer given for the reader is not a close and is not listed. A close by one of the reader's own standing
+  rules is listed even though a rule run behind their page signs as them: they pressed nothing, and this list is where
+  they see what the rule took and undo it. It is judged as Asks is: an ask in a note the
   reader may not open is left out and counted nowhere, a rule's note they may not open is named and never linked, and
   nobody is named by account id.
 - **Reopening** (`asks/reopenAsks.js`, `{ reopen: [asks], reason? }` on `POST /files/mail`) takes the same right as
@@ -286,6 +301,6 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
   the ask was opened again since it was asked.
 - **What is new** is counted from the person's own last look at the list (`ws_mail_seen`, under `closed`), and is said in
   words beside the way in. Nothing is new to someone who has never opened Agent Mail.
-- **Several are reopened ten to a call**, so a long pick opens row by row, and one that would not says why in its own row.
+- **Several are reopened together**, up to fifty to a call, and one that would not says why in its own row.
 
 Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.

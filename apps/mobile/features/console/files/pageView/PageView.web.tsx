@@ -27,8 +27,8 @@ export const PAGE_VIEW_AVAILABLE = true;
  */
 export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadImage, scrolls = false, topInset = 0 }: PageViewProps) {
   const scheme = useScheme();
-  // The workspace in the address (`/console/<slug>/…`), read from the location rather than the router so this stays a leaf.
-  const rawSlug = typeof window === "undefined" ? undefined : /^\/console\/([^/]+)/.exec(window.location.pathname)?.[1];
+  // The workspace in the address (`/console/<slug>/…`, or Agent Mail's `/mail/<slug>/…`), read from the location rather than the router so this stays a leaf.
+  const rawSlug = typeof window === "undefined" ? undefined : /^\/(?:console|mail)\/([^/]+)/.exec(window.location.pathname)?.[1];
   const slug = typeof rawSlug === "string" ? rawSlug.replace(/^@/, "").toLowerCase() : null;
   const [urls] = useState(() =>
     typeof window === "undefined" ? [] : pageFrameUrls({ hostname: window.location.hostname, origin: window.location.origin }, slug),

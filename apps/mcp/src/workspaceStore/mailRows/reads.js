@@ -8,6 +8,7 @@
  *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
  *     threads { chats: [up to 10], closed? } → { chats }          each chat's first page of threads, in one ask
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
+ *     chat    { at: path }                → { chat, note_id, note, title, with }   the chat a note's mail is shown in
  *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
  *     asks    {}                          → { you, directs, team, counts }   (`asks.js`)
  *     closed  {}                          → { closed }   what others closed for the reader (`closedAsks.js`)
@@ -27,7 +28,7 @@ import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
 import { readChats } from "./chats.js";
-import { chatNamed, chatNotes, headOf } from "./chatSides.js";
+import { chatNamed, chatNotes, headOf, readNotes, readSides } from "./chatSides.js";
 import { countAsks, readAsks } from "./asks.js";
 import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
@@ -36,20 +37,32 @@ import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
 
-export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "closed", "search", "new"]);
+export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "closed", "search", "chat", "new"]);
 
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 512;
 export const NOT_FOUND = Object.freeze({ served: true, found: false });
 export const BAD_ASK = Object.freeze({ served: true, error: "invalid_request" });
 
+/** `make(key)` once for each key. For one ask only: it runs without a pause, so nothing it reads can change under it. */
+function once(make) {
+  const kept = new Map();
+  return (key) => {
+    if (!kept.has(key)) kept.set(key, make(key));
+    return kept.get(key);
+  };
+}
+
 /** What every read works from, made once an ask: the reader, what they may see, and the names and notes used. */
-function contextOf(store, fields, judge, now) {
-  const { sql } = store;
-  const visible = store.mailRows.visible(judge);
+function contextOf(whole, fields, judge, now) {
+  const { sql } = whole;
+  // A page of chats asks about the same few hundred notes many times over: each note's row is found once.
+  const store = { ...whole, rows: { ...whole.rows, byNoteId: once((noteId) => whole.rows.byNoteId(noteId)) } };
+  const visible = store.mailRows.visible(judge, store.rows.byNoteId);
   const reader = mailReader(store, fields, judge);
+  whole.mailBots ??= store.mailBots;
   const named = peopleOf(reader);
   const notes = {};
-  return {
+  const ctx = {
     sql,
     store,
     judge,
@@ -83,21 +96,27 @@ function contextOf(store, fields, judge, now) {
       return unreadOf(this, row);
     },
   };
+  /** A chat's notes, and a note's sides, as `chatSides.js` finds them. */
+  ctx.notesOf = once((chat) => readNotes(ctx, chat));
+  ctx.sidesOf = once((noteId) => readSides(ctx, noteId));
+  return ctx;
 }
 
 /** When this person last saw a thread, or null where nothing is known (then nothing is called unread); `known` is whether they have ever marked everything read. */
 function seenBy(sql, person) {
-  if (person === null) return Object.assign(() => null, { known: false });
+  if (person === null) return Object.assign(() => null, { known: false, everything: null });
   const at = (thread) => all(sql.exec(`SELECT seen_at FROM ${T.seen} WHERE who = ? AND thread = ?`, person, thread))[0]?.seen_at ?? null;
   const everything = at(SEEN_ALL);
   const seen = (thread) => {
     const one = at(thread);
     return one === null ? everything : everything === null ? one : Math.max(one, everything);
   };
-  return Object.assign(seen, { known: everything !== null });
+  return Object.assign(seen, { known: everything !== null, everything });
 }
 
 function unreadOf(ctx, row) {
+  // Read already, with everything up to then: the common case, and nothing is looked up for it.
+  if (ctx.seen.everything !== null && row.last_at <= ctx.seen.everything) return false;
   if (ctx.reader.isMe(row.last_from)) return false;
   const seen = ctx.seen(row.id);
   return seen !== null && row.last_at > seen;
@@ -155,6 +174,7 @@ function threadOf(ctx, row) {
   const stands = standing(row, ctx.now);
   return {
     thread: row.id,
+    note: ctx.uses(row.note_id),
     topic: row.topic,
     opened_by: ctx.id(row.opened_by),
     ...stands,
@@ -236,7 +256,21 @@ function readAsksCounted(ctx, fields) {
   return answer.error === undefined ? { ...answer, counts: withCloses(ctx, answer.counts) } : answer;
 }
 
-const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsksCounted, closed: readClosed, search: readSearch, new: readNew };
+/**
+ * The chat one note's mail is shown in, for an address that names the note (`context.lc/mail/…`). A note that isn't there,
+ * one held back from this reader and one with no mail in it are the same answer.
+ */
+function readChat(ctx, { at }) {
+  if (!text(at)) return BAD_ASK;
+  const noteId = ctx.store.rows.byPath?.(at)?.noteId;
+  if (typeof noteId !== "string" || !ctx.sees({ note_id: noteId })) return NOT_FOUND;
+  const row = all(ctx.sql.exec(`SELECT chat FROM ${T.notes} WHERE note_id = ?`, noteId))[0];
+  if (row === undefined) return NOT_FOUND;
+  const chat = ctx.reader.chats.of(noteId, row.chat);
+  return { chat, note_id: noteId, note: ctx.uses(noteId), ...headOf(ctx, chat) };
+}
+
+const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsksCounted, closed: readClosed, search: readSearch, chat: readChat, new: readNew };
 
 /** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
 export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {}) {

@@ -81,7 +81,7 @@ function mount() {
   function Probe() {
     browser = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true });
     useTabs(browser, "w1");
-    // As `app/(app)/console/[slug]/index.tsx` passes it.
+    // As `app/(app)/(workspace)/console/[slug]/index.tsx` passes it.
     room = useNoteRoom({
       workspaceId: "w1",
       endpoint: "https://gateway.example/mcp",

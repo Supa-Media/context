@@ -8,6 +8,7 @@ import type { BotRunRowsProps } from "../files/folderPage/areas/BotRunRows";
 import type { RunNow } from "../files/folderPage/areas/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
+import type { AddressPort } from "./data/useMailAddress";
 import type { PromptsPort } from "./data/prompts";
 import type { TexTile } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
@@ -17,6 +18,8 @@ export interface PageHead {
   title?: string;
   /** Starts a comment on the words selected; false when none are. Absent where the reader may not comment. */
   comment?: () => boolean;
+  /** There is no page to show, so none to open whole. */
+  missing?: boolean;
 }
 export type PageBody = ComponentType<{ page: PageLink; onHead: (head: PageHead) => void }>;
 
@@ -57,6 +60,8 @@ export interface MailPorts {
   chatWith: (id: string) => string;
   /** Who a chat is with: everyone in it but the reader. */
   sides: (chat: string, people: PeopleMap) => MailParty[];
+  /** The page's own address, or undefined where it has none. */
+  address?: AddressPort;
   Page: PageBody;
   /** Opens a page in the note's place, leaving mail. */
   openFull: (page: { path: string; href?: string }) => void;
