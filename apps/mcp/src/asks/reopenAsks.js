@@ -18,7 +18,8 @@
  */
 
 import { SAY } from "../live/mailSay.js";
-import { MAX_ASKS, MAX_REASON, open as openAct } from "./closeAsks.js";
+import { MAX_ASKS, MAX_REASON } from "../workspaceStore/askCloses.js";
+import { open as openAct, readOnlyFor } from "./closeAsks.js";
 
 const SAID = {
   asks: `Pick between 1 and ${MAX_ASKS} asks.`,
@@ -30,8 +31,8 @@ const SAID = {
   answered: "This one was answered. Reply in its conversation instead.",
   archived: "This conversation is in the archive. Start a new one instead.",
 };
-/** How many notes are written at once; the asks in one note go in turn, since each line is a save of it. */
-const NOTES_AT_ONCE = 4;
+/** How many notes are written at once, as many as a close writes (`closeAsks.js`). */
+const NOTES_AT_ONCE = 6;
 
 const text = (value, max = 256) => typeof value === "string" && value.trim() !== "" && value.length <= max;
 
@@ -39,42 +40,91 @@ function refusalOf(act, said, reason) {
   if (said.found !== true) return SAID.missing;
   if (said.source === "review") return SAID.review;
   if (said.step) return SAID.step;
-  if (!act.mayEdit(said.path)) return SAID.readOnly;
+  if (!act.mayEdit(said.path)) return readOnlyFor(act, said, "reopen", SAID.readOnly);
   if (said.open) return null;
   if (said.closed === null) return SAID.answered;
   if (said.wait !== null && !said.live) return SAID.archived;
   return act.policy(said, { op: "reopen", reason });
 }
 
-/** The line or comment that says it is open again: `{}`, or `{ problem }`. */
-async function tell(act, said, reason) {
+/** The line or comment that says one is open again, `{ mail }` or `{ comment }`, or `{}` where there is nobody to tell. */
+function lineOf(act, said, reason) {
   const words = reason === null ? "Opened this ask again." : `Opened this ask again: ${reason}`;
-  if (said.source === "comment") return said.comment === null ? {} : await act.comment(said.path, said.comment, words);
+  if (said.source === "comment") return said.comment === null ? {} : { comment: { thread: said.comment, text: words } };
   if (!said.live) return {};
+  const line = { text: words, reply_to: said.thread };
   // Somebody else is waited on there now, or whoever it was on is the one opening it: a line that moves nothing.
-  if (!said.ended) return await act.mail(said.path, { text: words, reply_to: said.thread, kind: "ack" });
-  if (said.to === null || act.names.has(said.to)) return await act.mail(said.path, { text: words, reply_to: said.thread, to: "everyone" });
-  const asked = await act.mail(said.path, { text: words, reply_to: said.thread, to: said.to, kind: "ask" });
-  // A position the org chart no longer has can't be written to; that must not leave its ask shut.
-  return asked.problem === SAY.badSeat ? await act.mail(said.path, { text: words, reply_to: said.thread, to: "everyone" }) : asked;
+  if (!said.ended) return { mail: { ...line, kind: "ack" } };
+  return { mail: said.to === null || act.names.has(said.to) ? { ...line, to: "everyone" } : { ...line, to: said.to, kind: "ask" } };
 }
 
-async function reopenOne(act, said, reason) {
-  const written = await tell(act, said, reason);
-  if (written.problem !== undefined) return { ask: said.ask, outcome: "refused", told: false, problem: written.problem };
-  const bots = new Set([said.askerIsBot ? said.asker : null, said.closerIsBot ? said.closed.by : null].filter((bot) => bot !== null && !act.names.has(bot)));
+/**
+ * Every line of one note, those to one reader in one save: `[{ said, problem? }]`. The lines that open their threads go
+ * before the ones that only say so, which may be in the same thread.
+ */
+async function writeNote(act, group, reason) {
+  const threads = new Set();
+  const lines = group.map((said) => {
+    // The first ask back in a thread opens it: the next ones only say so.
+    const again = threads.has(said.thread) ? { ...said, ended: false } : said;
+    threads.add(said.thread);
+    return { said, ...lineOf(act, again, reason) };
+  });
+  const { path } = group[0];
+  const saves = new Map();
+  for (const line of lines.filter((each) => each.mail !== undefined)) {
+    const key = `${line.mail.kind ?? "note"} ${line.mail.to ?? ""}`;
+    saves.set(key, [...(saves.get(key) ?? []), line]);
+  }
+  const written = (these, results) => these.forEach((line, index) => Object.assign(line, { problem: results[index].problem }));
+  for (const these of [...saves.values()].sort((a, b) => Number(a[0].mail.kind === "ack") - Number(b[0].mail.kind === "ack"))) {
+    written(these, await act.mailAll(path, these.map((line) => line.mail)));
+    // A position the org chart no longer has can't be written to; that must not leave its asks shut.
+    const unseated = these.filter((line) => line.mail.to !== undefined && line.problem === SAY.badSeat);
+    if (unseated.length > 0) written(unseated, await act.mailAll(path, unseated.map(({ mail: { kind: _ask, ...line } }) => ({ ...line, to: "everyone" }))));
+  }
+  const replies = lines.filter((line) => line.comment !== undefined);
+  if (replies.length > 0) written(replies, await act.commentAll(path, replies.map((line) => line.comment)));
+  return lines;
+}
+
+/** The bots that asked and closed, each woken once for a note: of its thread, or of the note where it has several. */
+function wakesOf(act, opened) {
+  const wakes = new Map();
+  for (const { said } of opened) {
+    for (const bot of new Set([said.askerIsBot ? said.asker : null, said.closerIsBot ? said.closed.by : null])) {
+      if (bot === null || act.names.has(bot)) continue;
+      const key = `${bot} ${said.noteId}`;
+      const one = { bot, noteId: said.noteId, thread: said.source === "mail" ? said.thread : null, topic: said.topic, from: act.signed };
+      wakes.set(key, wakes.has(key) ? { ...one, thread: null, topic: null } : one);
+    }
+  }
+  return [...wakes.values()];
+}
+
+/** What each came to, once its line is written: all of them put back in one call. */
+async function putBack(act, lines, reason) {
+  const refused = lines.filter((line) => line.problem !== undefined).map(({ said, problem }) => ({ ask: said.ask, outcome: "refused", told: false, problem }));
+  const opened = lines.filter((line) => line.problem === undefined);
+  if (opened.length === 0) return refused;
   const fields = {
-    items: [{ ask: said.ask, known: said.known, since: said.wait?.since ?? said.since, due: said.due_at, closed: said.closed, wait: said.wait, asker: said.asker }],
+    items: opened.map(({ said }) => ({ ask: said.ask, known: said.known, since: said.wait?.since ?? said.since, due: said.due_at, closed: said.closed, wait: said.wait, asker: said.asker })),
     by: act.by,
     signed: act.signed,
     reason,
-    wake: [...bots].map((bot) => ({ bot, noteId: said.noteId, thread: said.source === "mail" ? said.thread : null, topic: said.topic, from: act.signed })),
+    wake: wakesOf(act, opened),
   };
-  // The line is saved by now, so a lost answer is asked for once more: a second time it answers "already".
+  // The lines are saved by now, so a lost answer is asked for once more: a second time it answers "already".
   const answer = (await act.ask("reopen", fields)) ?? (await act.ask("reopen", { ...fields, wake: [] }));
-  const { outcome, ref } = answer?.results?.[0] ?? {};
-  if (outcome === "reopened" || outcome === "already") return { ask: said.ask, outcome: "reopened", ref, told: said.askerIsBot && bots.has(said.asker) };
-  return { ask: said.ask, outcome: "refused", told: false, problem: outcome === "missing" ? SAID.missing : SAY.busy };
+  const results = new Map((answer?.results ?? []).map((each) => [each.ask, each]));
+  return [
+    ...refused,
+    ...opened.map(({ said }) => {
+      const { outcome, ref } = results.get(said.ask) ?? {};
+      if (outcome === "reopened" || outcome === "already") return { ask: said.ask, outcome: "reopened", ref, told: said.askerIsBot && !act.names.has(said.asker) };
+      return { ask: said.ask, outcome: "refused", told: false, problem: outcome === "missing" ? SAID.missing : SAY.busy };
+    }),
+  ];
 }
 
 export async function reopenAsks(store, session, { asks, reason = null, acting = null } = {}) {
@@ -96,22 +146,18 @@ export async function reopenAsks(store, session, { asks, reason = null, acting =
     else notes.set(said.noteId, [...(notes.get(said.noteId) ?? []), said]);
   }
   const waiting = [...notes.values()];
+  const lines = [];
   const work = async () => {
     for (let group = waiting.shift(); group !== undefined; group = waiting.shift()) {
-      const threads = new Set();
-      for (const said of group) {
-        // The first ask back in a thread opened it: the next ones only say so.
-        const again = threads.has(said.thread) ? { ...said, ended: false } : said;
-        threads.add(said.thread);
-        const result = await reopenOne(act, again, why?.trim() ?? null).catch((error) => {
-          console.error(JSON.stringify({ event: "ask_reopen_failed", error: String(error?.name ?? "Error").slice(0, 40) }));
-          return { ask: said.ask, outcome: "refused", told: false, problem: SAY.busy };
-        });
-        results.set(said.ask, result);
-      }
+      const mine = group;
+      lines.push(...(await writeNote(act, mine, why?.trim() ?? null).catch((error) => {
+        console.error(JSON.stringify({ event: "ask_reopen_failed", error: String(error?.name ?? "Error").slice(0, 40) }));
+        return mine.map((said) => ({ said, problem: SAY.busy }));
+      })));
     }
   };
   await Promise.all(Array.from({ length: Math.min(NOTES_AT_ONCE, waiting.length) }, work));
+  for (const result of await putBack(act, lines, why?.trim() ?? null)) results.set(result.ask, result);
   const answered = asks.map((ask) => results.get(ask) ?? { ask, outcome: "refused", told: false, problem: SAY.busy });
   const count = (outcome) => answered.filter((each) => each.outcome === outcome).length;
   console.log(JSON.stringify({ event: "asks_reopened", bot: acting !== null, reopened: count("reopened"), already: count("already"), refused: count("refused") }));

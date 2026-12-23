@@ -90,7 +90,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     see({ ...open!, ...landed });
   });
   const { people } = state;
-  const acts = useAskActs(store, state.asks.sections);
+  const acts = useAskActs(store, state.asks);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {

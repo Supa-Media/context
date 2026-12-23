@@ -23,8 +23,8 @@ import { ME } from "../../features/console/agentMail/fake/people";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import { Wire } from "../../features/console/agentMail/live/wire";
+import { NOT_REOPENED } from "../../features/console/agentMail/data/store";
 import { closedLine } from "../../features/console/agentMail/data/words";
-import { NOT_REOPENED } from "../../features/console/agentMail/data/closed";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;

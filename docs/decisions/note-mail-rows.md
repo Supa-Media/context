@@ -241,6 +241,14 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   keep late ones first: it is there for the asks nobody has looked at.
 - **Closing one is `op: "close"`** (`tools/asks.js`), which only names who acts: `closeAsks` decides, tells whoever asked and
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
+- **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
+  it says why, and the bot that closed it is woken.
+- **Many open again as many close: in one save.** Undo after closing 30 was 30 saves and ran out of time. A line that says
+  something to somebody may ride with the first only where it goes to the same reader in the same way, since only the
+  first was checked. One save counts as one send to the hourly limit, and opening an ask again is not held to it.
+- **A group's asks are settled by whoever may edit its note**, a bot outside the group included: it can't write there
+  otherwise, but the right to close is the right to edit (`SETTLES` in `tools/notes/moreLines.js`, a symbol no request can
+  send). A bot that may only read is told to mail whoever asked, since trying again never helps.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 

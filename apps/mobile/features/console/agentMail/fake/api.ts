@@ -95,11 +95,14 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     each.messages.push({ ...message, message: `${each.thread.split(":")[0]}:${message.at}:${each.messages.length}` });
   };
   const sentAt = () => new Date(now()).toISOString();
+  /** Who each settled ask was on, for opening it again. */
+  const owed = new Map<string, string | null>();
   /** One ask ended by `end`, as the gateway answers it. */
   const settled = (ask: string, end: (held: FakeThread) => void): AskResult => {
     const held = threads.find((each) => `ob-${each.thread}` === ask);
     if (held === undefined) return { ask, outcome: "refused", ref: null, told: false, problem: "That ask isn't here any more, or you can't open it." };
     if (held.waiting_on === null) return { ask, outcome: "already", ref: ask, told: false, problem: null };
+    owed.set(ask, held.waiting_on);
     held.waiting_on = null;
     end(held);
     return { ask, outcome: "closed", ref: ask, told: true, problem: null };
@@ -232,6 +235,15 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         held.reopened = { by: ME, reason: null };
         return null;
       }),
+    reopenAsks: (asks) =>
+      answer("reopenAsks", (): AsksDone => ({
+        ok: true,
+        results: asks.map((ask) => {
+          const held = threads.find((each) => `ob-${each.thread}` === ask);
+          if (held !== undefined) Object.assign(held, { closed: false, closed_by: null, waiting_on: owed.get(ask) ?? ME });
+          return { ask, outcome: held === undefined ? "refused" : "reopened", ref: ask, told: held !== undefined, problem: held === undefined ? "That ask isn’t here any more." : null };
+        }),
+      })),
     closeAsks: (asks, reason) =>
       answer("closeAsks", (): AsksDone => ({
         ok: true,

@@ -8,6 +8,7 @@ import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, shownSides } from "../data/names";
@@ -138,18 +139,18 @@ export function AskRows({
     const on = open !== null && (open === ask.thread || open === ask.ask);
     return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={narrow} note={mine ? lookedWords(ask) : null} acts={acts} onPress={() => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect?.(ask.thread)} />;
   };
-  const all = (rows: readonly AskRow[]) => {
-    const left = rows.filter((each) => each.settles !== false && !acts.picked.has(each.ask)).map((each) => each.ask);
-    return acts.picked.size === 0 || left.length === 0 ? null : <TextLink label="Select all" onPress={() => acts.pickAll(left)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
+  const all = (of: Section) => {
+    const left = asks.next !== null || asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask));
+    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => acts.pickAll(of)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
   };
   return (
     <>
-      {mineHead(all(you))}
+      {mineHead(all("you"))}
       {first}
       {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each) => line(each, true))}
-      {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all(directs)} inset={narrow ? space.x3 : 0} />}
+      {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all("directs")} inset={narrow ? space.x3 : 0} />}
       {orderAsks(directs).map((each) => line(each, false))}
-      {team.length === 0 ? null : <Head words="Waiting on your team" end={all(team)} inset={narrow ? space.x3 : 0} />}
+      {team.length === 0 ? null : <Head words="Waiting on your team" end={all("team")} inset={narrow ? space.x3 : 0} />}
       {orderAsks(team).map((each) => line(each, false))}
       {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Working words="Loading more" /> : null}
     </>

@@ -25,7 +25,7 @@ import { namesOf, seatOf } from "./positionMail.js";
 
 /** The most asks one act takes. */
 export const MAX_ASKS = 50;
-const MAX_REASON = 200;
+export const MAX_REASON = 200;
 /** How long ago a page's own receipt may be to have come from the comment this act just wrote. */
 const OWN_LINE_MS = 30_000;
 const KINDS = Object.freeze(["close", "reply"]);
