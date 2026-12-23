@@ -34,7 +34,7 @@ export interface StorePrivacyAuthority {
  */
 function renderedOnly<T extends object>(answer: T | { fromObject: true }): T {
   if ("fromObject" in answer) throw new Error("rules were not rendered");
-  return answer;
+  return answer as T;
 }
 
 /** `audience` is the caller's (`audienceOfNames`): a pin reader holds the rules a guest is judged by. */
