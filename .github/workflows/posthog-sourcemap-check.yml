@@ -1,0 +1,53 @@
+# Can the existing PostHog personal API key upload web source maps, and does
+# PostHog resolve an error's stack with them? The gate that opens slice 1 of
+# moving web errors from Sentry to PostHog (SUPA-256). See
+# scripts/posthog-sourcemap-check.mjs.
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG. The script sends
+# one made-up error from a made-up bundle, prints only statuses and pass or
+# fail, and strips the request URL (it holds the project id) from the CLI's
+# refusal before printing it. No key, answer body or event is printed.
+#
+# Manual only, and only from main: the keys live in the `production`
+# environment, whose branch policy is `main` and `prod-deploy/*`. It uploads
+# one tiny symbol set and stores one `$exception` event tagged
+# `app_env: ci-check`; it deploys nothing and changes no setting. $0: well
+# inside PostHog's free error tracking.
+#
+# No monorepo install: esbuild and posthog-cli are installed, pinned, into
+# the runner's temp folder.
+name: PostHog source map check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Upload a made-up source map and read the error back
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: The check's own tests
+        run: node --test scripts/posthog-sourcemap-check.test.mjs
+      - name: Install esbuild and posthog-cli (pinned)
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          npm install --prefix "$RUNNER_TEMP/tools" --no-save --no-audit --no-fund esbuild@0.25.12 @posthog/cli@0.20.3
+          echo "CHECK_TOOLS=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+          echo "POSTHOG_CLI=$RUNNER_TEMP/tools/node_modules/.bin/posthog-cli" >> "$GITHUB_ENV"
+      - name: Upload, send one made-up error, read it back
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          EXPO_PUBLIC_POSTHOG_KEY: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
+          EXPO_PUBLIC_POSTHOG_HOST: ${{ vars.EXPO_PUBLIC_POSTHOG_HOST || secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+        run: node scripts/posthog-sourcemap-check.mjs
