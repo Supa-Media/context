@@ -62,12 +62,14 @@ function askNow(store, ask, now) {
     return { noteId: row.note_id, askedAt: row.since, saidAt: row.last_at, asker: row.last_from };
   }
   const ref = OBLIGATION.exec(ask);
-  const row = ref && all(sql.exec("SELECT source, note_id, thread, owed_by, opened_at FROM ws_obligations WHERE rowid = ? AND receipt IS NULL", Number(ref[1])))[0];
+  const row = ref && all(sql.exec("SELECT * FROM ws_obligations WHERE rowid = ? AND receipt IS NULL", Number(ref[1])))[0];
   if (!row || row.source === "review") return null;
-  if (row.source !== "mail") return { noteId: row.note_id, askedAt: row.opened_at, saidAt: lastComment(store, row), asker: null };
+  // Reopened is asked again: a look from before the close no longer stands (`reopened_at`, set by the reopen).
+  const askedAt = Math.max(row.opened_at, Number(row.reopened_at ?? 0));
+  if (row.source !== "mail") return { noteId: row.note_id, askedAt, saidAt: lastComment(store, row), asker: null };
   const said = thread(`${row.note_id}:${row.thread}`);
   const asker = all(sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? said?.last_from ?? null;
-  return { noteId: row.note_id, askedAt: row.opened_at, saidAt: said?.last_at ?? null, asker };
+  return { noteId: row.note_id, askedAt, saidAt: said?.last_at ?? null, asker };
 }
 
 /**

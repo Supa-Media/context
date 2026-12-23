@@ -47,7 +47,7 @@ test("opening Asks closes what a rule fits: the asker is told, the receipt names
 
 test("their assistant's list closes them signed as the assistant, for the person", async () => {
   const w = await office();
-  await w.bindBot("nora", "birch");
+  await w.bind("nora", "birch");
   const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
   const answer = JSON.parse(listed.text.split("\n")[0]);
   assert.equal(answer.you.find((ask) => ask.topic === "Weekly status").rule.then, "close");
@@ -94,7 +94,7 @@ test("a rule reopened three times is turned off in its own note, which says why"
 test("attack: somebody else's page or list runs nobody's rules", async () => {
   const w = await office();
   await w.opened("kim");
-  await w.bindBot("kim", "birch");
+  await w.bind("kim", "birch");
   await w.tool("kimAi", "manage", { action: "asks", args: { op: "list", for: "pos-1" }, context: "@team" });
   assert.equal(w.states()["Weekly status"], "waiting");
   assert.deepEqual(w.receipts(), []);
@@ -112,7 +112,7 @@ test("attack: a rule never closes an approval, with no asks policy in place, who
   const w = await office({ topics: ["Weekly status"], approval: true });
   const [ask] = (await w.opened()).you;
   assert.equal(ask.approval, true);
-  await w.bindBot("nora", "birch");
+  await w.bind("nora", "birch");
   const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
   const [said] = JSON.parse(listed.text.split("\n")[0]).you;
   assert.deepEqual([said.approval, "rule" in said], [true, false], "their assistant is told of no rule for it");
