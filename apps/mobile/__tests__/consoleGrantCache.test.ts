@@ -1,5 +1,5 @@
 import { describe, expect, jest, test } from "@jest/globals";
-import { ConsoleGrantCache, GrantLimitedError, grantRetryAfterMs, GrantTimeoutError, isDefinitiveGrantRefusal } from "../features/agent/consoleGrantCache";
+import { ConsoleGrantCache, forgetHeldGrants, GrantLimitedError, grantRetryAfterMs, GrantTimeoutError, isDefinitiveGrantRefusal } from "../features/agent/consoleGrantCache";
 
 test("editor, presence and subsequent notes share one in-flight grant", async () => {
   const cache = new ConsoleGrantCache("browser-a");
@@ -146,5 +146,29 @@ describe("the hourly limit", () => {
     for (const other of [refusal("soon"), refusal(undefined), new Error("offline"), { data: { code: "FORBIDDEN", retryAfterMs: 5 } }, null, "no"]) {
       expect(grantRetryAfterMs(other)).toBeNull();
     }
+  });
+});
+
+describe("signing out", () => {
+  const grant = (accessToken: string) => ({ accessToken, expiresAt: Date.now() + 3_600_000, scopes: [] });
+
+  test("every cache drops what it holds", async () => {
+    const [one, two] = [new ConsoleGrantCache("page-a"), new ConsoleGrantCache("page-b")];
+    await one.get("alpha", async () => grant("old"));
+    two.seed("lumio", grant("handed"));
+    forgetHeldGrants();
+    expect(JSON.stringify([...Object.values(one), ...Object.values(two)].map((each) => (each instanceof Map ? [...each] : each)))).not.toMatch(/old|handed/);
+    expect((await one.get("alpha", async () => grant("new"))).accessToken).toBe("new");
+    expect((await two.get("lumio", async () => grant("new"))).accessToken).toBe("new");
+  });
+
+  test("a token asked for before it and answered after is given to nobody and not kept", async () => {
+    const cache = new ConsoleGrantCache("page-a");
+    let late!: (value: ReturnType<typeof grant>) => void;
+    const waiting = cache.get("alpha", () => new Promise((resolve) => (late = resolve)));
+    forgetHeldGrants();
+    late(grant("late"));
+    await expect(waiting).rejects.toThrow("Not authenticated");
+    expect((await cache.get("alpha", async () => grant("next"))).accessToken).toBe("next");
   });
 });

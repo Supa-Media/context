@@ -77,6 +77,14 @@ export function isDefinitiveGrantRefusal(error: unknown): boolean {
   return typeof code === "string" && DEFINITIVE_REFUSALS.has(code);
 }
 
+/** Every cache holding grants on this page: one for each signed-in client. */
+const caches = new Set<ConsoleGrantCache>();
+
+/** Drop every grant every cache holds or is waiting for (`forgetConsoleGrants.ts`). */
+export function forgetHeldGrants(): void {
+  for (const cache of [...caches]) cache.forget();
+}
+
 /** One in-memory grant per workspace, shared by editor, presence and agent. */
 export class ConsoleGrantCache {
   private grants = new Map<string, ConsoleGrant>();
@@ -84,8 +92,18 @@ export class ConsoleGrantCache {
   private tickets = 0;
   /** When the hourly limit ends, once it has been reached; nothing is minted before. */
   private limitedUntil = 0;
+  /** How many times this was emptied: a mint asked for before then is not kept when it answers. */
+  private emptied = 0;
 
   constructor(readonly instanceId: string, private readonly timeoutMs = GRANT_MINT_TIMEOUT_MS) {}
+
+  /** Signed out: hold nothing, and keep nothing still on its way. */
+  forget(): void {
+    this.emptied += 1;
+    this.grants.clear();
+    this.pending.clear();
+    caches.delete(this);
+  }
 
   /**
    * Hold a grant minted elsewhere for this instance (the note reader's, before the app booted), unless one is held or
@@ -94,6 +112,7 @@ export class ConsoleGrantCache {
   seed(workspaceId: string, grant: ConsoleGrant): void {
     if (this.pending.has(workspaceId) || this.grants.has(workspaceId)) return;
     this.grants.set(workspaceId, grant);
+    caches.add(this);
   }
 
   get(workspaceId: string, mint: () => Promise<ConsoleGrant>, refresh: GrantRefresh = false): Promise<ConsoleGrant> {
@@ -108,6 +127,8 @@ export class ConsoleGrantCache {
     if (wait > 0) return Promise.reject(new GrantLimitedError(wait));
 
     const ticket = ++this.tickets;
+    const emptied = this.emptied;
+    caches.add(this);
     const release = () => {
       if (this.pending.get(workspaceId)?.ticket === ticket) this.pending.delete(workspaceId);
     };
@@ -124,6 +145,7 @@ export class ConsoleGrantCache {
         // newer mint may already be held, and the callers have moved on.
         if (settled) return;
         settled = true;
+        if (this.emptied !== emptied) return reject(new Error("Not authenticated"));
         this.grants.set(workspaceId, grant);
         release();
         resolve(grant);

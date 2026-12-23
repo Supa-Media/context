@@ -169,7 +169,14 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
       return seat === null ? each : { ...each, seat };
     }) };
     if (op === MAIL_OPS.UNBIND) return { served: true, ...bots.unbind(fields.grantId, { bots: fields.bots }) };
-    return { served: true, ...bots.bind(fields.grantId, { bot: fields.bot, name: fields.name, drop: fields.drop }) };
+    const bind = () => bots.bind(fields.grantId, { bot: fields.bot, name: fields.name, drop: fields.drop });
+    let bound = bind();
+    // Full: the logins of connections that have ended go first (`botLogins.js`), then it is tried once more.
+    if (bound.full === true && store.botLogins) {
+      await store.botLogins.makeRoom();
+      bound = bind();
+    }
+    return { served: true, ...bound };
   }
   // The open threads in some mail folders, for an area's view and the org view (`mailThreadsOp.js`).
   if (op === MAIL_OPS.THREADS) {

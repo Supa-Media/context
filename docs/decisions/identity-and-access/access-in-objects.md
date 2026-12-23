@@ -173,6 +173,33 @@ named on a home holds its names"), `apps/mcp/test/personObject.test.mjs` ("the
 app's own client holds the names its grants on rows give it"),
 `apps/convex/__tests__/accessHandOff.test.ts`. Each was sabotage-checked.
 
+## A bot's login goes with its connection (2026-12-23)
+
+Which bot a connection is lives in the workspace's object, and the connection
+in its person's, so neither knows alone that a login is over. A login used to
+go only when its own connection unbound itself; the rest stayed, and at 200 a
+bot signing in on a new connection was refused (SUPA-292). Now
+(`apps/mcp/src/workspaceStore/botLogins.js`):
+
+- **Revoked**: the person's object tells every workspace in its `reach` at
+  once, whichever door revoked it. The call is best effort.
+- **Expired or gone**: the workspace asks its members' objects about the
+  connections it holds logins for, once a day, and at once when a bot would be
+  refused for want of room. The first run cleared what had piled up.
+- **An access token past its time is not an ended connection**, because an AI
+  client refreshes it. Only the app's own client and a managed bot run never
+  do.
+- **Nothing is guessed.** A connection nobody names is cleared only when every
+  member's object is the one copy of their connections, answered, and does not
+  hold it.
+- **The count is an owner's**: `manage area { bot_logins: true }` answers
+  counts and never a name or an id, judged in the gateway and again in the
+  object.
+
+Test: `apps/mcp/test/botLoginsEnd.test.mjs`, sabotage-checked: clearing by
+expiry alone, clearing on a silent member, and dropping the object's own owner
+check each fail it.
+
 ## What a simplification would cost
 
 - Keeping a second copy in Convex "for safety" is two answers to who may read,

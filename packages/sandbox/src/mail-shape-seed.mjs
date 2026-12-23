@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BOTS, facePng, mailNotes, peopleNotes } from "./mail-shape.mjs";
+import { BOTS, facePng, mailNotes, pageNotes, peopleNotes } from "./mail-shape.mjs";
 
 const SLUG = "lumio";
 const AT_ONCE = 16;
@@ -81,7 +81,8 @@ async function main(args) {
   })));
   const people = await saveAll(peopleNotes({ ...reader, account: session.account, faces }), write);
   const saved = await saveAll(mail, write, { log: console.log });
-  console.log(`People: ${people.written} written, ${people.there} already there. Mail as of ${new Date(now).toISOString()}: ${saved.written} notes written, ${saved.there} already there, ${mail.reduce((sum, note) => sum + note.messages, 0)} messages in ${mail.reduce((sum, note) => sum + note.threads, 0)} threads.`);
+  const pages = await saveAll(pageNotes(reader), write);
+  console.log(`People: ${people.written} written, ${people.there} already there. Pages that ask: ${pages.written} written, ${pages.there} already there. Mail as of ${new Date(now).toISOString()}: ${saved.written} notes written, ${saved.there} already there, ${mail.reduce((sum, note) => sum + note.messages, 0)} messages in ${mail.reduce((sum, note) => sum + note.threads, 0)} threads.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
