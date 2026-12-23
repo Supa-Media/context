@@ -127,7 +127,12 @@ as Convex holds it. A writer still on Convex can change the same row before the 
 object's list would bring back a grant that writer took away. Convex's version goes to the object's when Convex had
 seen nothing the object had not (`baseVersion`), else one above it with an access push queued, so the object takes
 the merged set. The object never takes rules or a set at or below a version it minted, so a push read before its
-own write landed cannot undo it.
+own write landed cannot undo it. The same holds when the row comes out of the mirror other than the object's record (2026-12-23, SUPA-93 step
+1): Convex's access set sends a share link's named reader as one of the row's grantees, an object write that sets the
+list (or inherit) takes it off, and Convex leaves a share as it is. Taking the object's version there left the two
+judging that row differently with no push able to level them; the mirror now goes one above with a push. The access
+parity run's `resync` does the same for a set an object already holds that way (`heldDetail` `minted:same`).
+Tests: `objectAccessMirror.test.ts` ("a share grant Convex keeps"), `workspaceObjectAccessParity.test.ts`.
 
 **A narrowing answers before the mirror lands** (`WAIT_FOR_MIRROR` false), for the owner's bar of 0.1 s for every
 read and write (2026-11-03; asked on the thread's card, recommended, reversible by the constant). Every gateway read
