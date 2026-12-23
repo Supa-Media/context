@@ -21,10 +21,10 @@ const { HELPER_AUTHORITY, helperAgentsOf, promptOf } = await import("../src/prom
 
 const NOTE = "inbox/mail/direct/pos-1--pos-3.md";
 const row = (id, extra = {}) => ({ id, version: "v1", kind: "mail", note: NOTE, disposition: "actionable", ...extra });
-const PERSON_ROW = row("seyi", { thread: "t_seyi", from: "@nora" });
+const PERSON_ROW = row("nora", { thread: "t_nora", from: "@nora" });
 const BOT_ROW = row("bot", { thread: "t_bot1", from: "workhorse", note: "inbox/mail/direct/pos-2--pos-1.md" });
 const STEP_ROW = row("step", { kind: "lifecycle", step: "code", thread: "lifecycle:code", note: "projects/p/about.md" });
-const PERSON_MAIL = { type: "mail", note: NOTE, thread: "t_seyi", from: "@nora", unified: "1" };
+const PERSON_MAIL = { type: "mail", note: NOTE, thread: "t_nora", from: "@nora", unified: "1" };
 const BOT_MAIL = { type: "mail", note: BOT_ROW.note, thread: "t_bot1", from: "workhorse", unified: "1" };
 
 function box(t, env = {}) {
@@ -97,7 +97,7 @@ test("person mail arriving during a held work helpers returns at once, naming wh
   assert.ok(Date.now() - started < 5_000, "the hold broke on the person's mail");
   assert.equal(answer[0].status, "running");
   const notice = noticeOf(answer);
-  assert.deepEqual(notice?.personWaiting, [{ from: "@nora", note: NOTE, thread: "t_seyi" }]);
+  assert.deepEqual(notice?.personWaiting, [{ from: "@nora", note: NOTE, thread: "t_nora" }]);
   assert.match(notice.answerFirst, /answer this in its thread before anything else/);
   assert.doesNotMatch(JSON.stringify(answer), /text|body/, "no message text: the signal carries none");
 });
@@ -112,7 +112,7 @@ test("person mail arriving during a held work wait returns at once, with the not
   const answer = await work(b.dir, b.call, ["wait"]);
   assert.ok(Date.now() - started < 5_000);
   assert.match(answer, /^refresh\n/);
-  assert.deepEqual(noticeOf(answer).personWaiting, [{ from: "@nora", note: NOTE, thread: "t_seyi" }]);
+  assert.deepEqual(noticeOf(answer).personWaiting, [{ from: "@nora", note: NOTE, thread: "t_nora" }]);
 });
 
 test("the notice is on every work answer until a reply or a close takes the row out of the work list", async (t) => {
@@ -125,19 +125,19 @@ test("the notice is on every work answer until a reply or a close takes the row 
   assert.ok(noticeOf(await work(b.dir, b.call, ["claimed"])), "before the read: from the signal");
   await work(b.dir, b.call, ["refresh"]);
   for (const args of [["list"], ["overview"], ["claimed"]]) {
-    assert.deepEqual(noticeOf(await work(b.dir, b.call, args))?.personWaiting, [{ from: "@nora", note: NOTE, thread: "t_seyi" }], args[0]);
+    assert.deepEqual(noticeOf(await work(b.dir, b.call, args))?.personWaiting, [{ from: "@nora", note: NOTE, thread: "t_nora" }], args[0]);
   }
   // Recording it without a reply clears nothing: the row is still waiting in Context.
-  await work(b.dir, b.call, ["claim", "seyi:v1"]);
-  assert.ok(noticeOf(await work(b.dir, b.call, ["verified", "seyi:v1", "read the thread, will follow up"])));
+  await work(b.dir, b.call, ["claim", "nora:v1"]);
+  assert.ok(noticeOf(await work(b.dir, b.call, ["verified", "nora:v1", "read the thread, will follow up"])));
   // The reply took the row out of the work list.
   b.set([BOT_ROW]);
   assert.equal(noticeOf(await work(b.dir, b.call, ["refresh"])), null);
   assert.equal(noticeOf(await work(b.dir, b.call, ["list"])), null);
   // An acknowledgement marks it accepted, which clears it too.
-  b.set([{ ...PERSON_ROW, id: "seyi2", thread: "t_two" }, BOT_ROW]);
+  b.set([{ ...PERSON_ROW, id: "nora2", thread: "t_two" }, BOT_ROW]);
   assert.ok(noticeOf(await work(b.dir, b.call, ["refresh"])));
-  b.set([{ ...PERSON_ROW, id: "seyi2", thread: "t_two", version: "v2", state: "accepted" }, BOT_ROW]);
+  b.set([{ ...PERSON_ROW, id: "nora2", thread: "t_two", version: "v2", state: "accepted" }, BOT_ROW]);
   assert.equal(noticeOf(await work(b.dir, b.call, ["refresh"])), null);
 });
 
@@ -181,8 +181,8 @@ test("person mail arriving at minute 16 is still taken", async (t) => {
   b.signal(PERSON_MAIL);
   b.set([BOT_ROW, PERSON_ROW]);
   const listed = await work(b.dir, b.call, ["refresh"]);
-  assert.deepEqual(listed.filter((each) => each.claim).map((each) => each.claim), ["seyi:v1"]);
-  assert.equal((await work(b.dir, b.call, ["claim", "seyi:v1"])).id, "seyi");
+  assert.deepEqual(listed.filter((each) => each.claim).map((each) => each.claim), ["nora:v1"]);
+  assert.equal((await work(b.dir, b.call, ["claim", "nora:v1"])).id, "nora");
 });
 
 test("a helper still running at the cutoff finishes and is recorded; nothing is dropped", async (t) => {

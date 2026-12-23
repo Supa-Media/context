@@ -1,5 +1,5 @@
-// A new ask on a person wakes their executive assistant (`src/workspaceStore/asks/personWake.js`, SUPA-254; Seyi,
-// 2026-12-23: "ok, lets have a new ask wake my EA whoever it is, thats important"). Made-up people and mail only.
+// A new ask on a person wakes their executive assistant (`src/workspaceStore/asks/personWake.js`, SUPA-254).
+// Seyi, 2026-12-23: "ok, lets have a new ask wake my EA whoever it is, thats important". Made-up people and mail only.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `personWake.noted()` dropped from the object's `onPut` (`workspaceStore.js`) → "the object wires it" fails; the
