@@ -24,10 +24,11 @@ import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { harnessOf } from "./harnesses.js";
 export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
 import { helperAgentsOf } from "./prompts.js";
+import { reliableAsksOf } from "./reliableAsks.js";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
-export function orchestrationEnv(adapter, who, run, unified) {
+export function orchestrationEnv(adapter, who, run, unified, scope = null) {
   const botName = run.botName ?? who.botName;
   const cardPath = run.cardPath ?? "";
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
@@ -37,7 +38,9 @@ export function orchestrationEnv(adapter, who, run, unified) {
     // The small, medium and large models a helper starts on (`modelClasses.cjs`); none, and every helper runs MODEL.
     HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
-    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath }),
+    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope }),
+    // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
+    RUN_SCOPE: scope ? JSON.stringify(scope) : "",
     AGENTS: helperAgentsOf(botName, unified, cardPath),
   };
 }
@@ -114,7 +117,7 @@ export function inboxCommand() {
 
 /** Prints the asks nobody took, one JSON line each, so the next run gets them. */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi`];
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi`];
 }
 
 /**
@@ -174,6 +177,8 @@ export function runEnvOf(run, extra, worker) {
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     SLOW_INBOX_READ: "1",
     RESTART_RETRY: restartRetryOf(worker?.RESTART_RETRY),
+    // SUPA-309's kill switch, the runner Worker's RELIABLE_ASKS: only "1" or "0" reaches the box (`reliableAsks.js`).
+    RELIABLE_ASKS: reliableAsksOf(worker),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
