@@ -232,13 +232,11 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   function prune(bot, at) {
     // What the age and size limits drop unanswered is logged `stale`, before it goes; one already fulfilled is not
     // open in the log, so it is never marked stale (SUPA-255).
-    if (owedLog.on()) {
-      const going = [
-        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
-        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT)),
-      ];
-      for (const row of going) logLeft("stale", row, at, { by: "queue" });
-    }
+    const going = [
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT)),
+    ];
+    for (const row of going) logLeft("stale", row, at, { by: "queue" });
     sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS);
     sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT);
   }
