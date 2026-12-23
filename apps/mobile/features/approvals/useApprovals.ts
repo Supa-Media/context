@@ -127,11 +127,10 @@ export function useApprovals(options: {
   /** False where there is no panel to show this in, or nothing to ask about. */
   enabled: boolean;
   /**
-   * How long the workspaces other than the shown one wait for their first listing. Each needs a grant of its own, and a
-   * person may mint only so many an hour, so a page that is opened and reloaded often asks for the shown one at once
-   * and the rest when it has stayed open. Opening the Tex chat (`refresh`) asks for all of them at once.
+   * List the workspaces other than the shown one only once the Tex chat is opened (`refresh`). Each needs a grant of
+   * its own, and a person may mint only so many an hour, so a page about one workspace asks for that one alone.
    */
-  othersAfterMs?: number;
+  othersOnOpen?: boolean;
 }): ApprovalsView {
   const mint = useConsoleGrant();
   const route = options.endpoint === null ? null : approvalsEndpoint(options.endpoint);
@@ -142,7 +141,7 @@ export function useApprovals(options: {
   const every = useMemo(() => (everyKey === "" ? [] : everyKey.split("\n")), [everyKey]);
   /** Which workspace holds each listed approval, so its decision goes back to the same one. */
   const heldIn = useRef(new Map<string, string>());
-  /** Whether the other workspaces are listed yet (`othersAfterMs`). */
+  /** Whether the other workspaces are listed yet (`othersOnOpen`). */
   const othersDue = useRef(false);
   const [state, setState] = useState<State>(EMPTY);
 
@@ -269,7 +268,7 @@ export function useApprovals(options: {
     listRef.current = list;
   }, [list]);
 
-  const othersAfterMs = options.othersAfterMs ?? 0;
+  const othersOnOpen = options.othersOnOpen === true;
   const scope = live ? `${everyKey}\n${route}` : null;
   useEffect(() => {
     epoch.current += 1;
@@ -282,7 +281,7 @@ export function useApprovals(options: {
         epoch.current += 1;
       };
     }
-    othersDue.current = othersAfterMs === 0;
+    othersDue.current = !othersOnOpen;
     void listRef.current();
     /*
       Asked again when somebody comes back to the app, and every minute while
@@ -304,15 +303,12 @@ export function useApprovals(options: {
     };
   }, [scope]);
 
-  // The other workspaces' turn: once the page has stayed open, or at once where it no longer waits.
+  // The other workspaces' turn, once this is no longer a page about one of them.
   useEffect(() => {
-    if (scope === null || othersDue.current) return;
-    const timer = setTimeout(() => {
-      othersDue.current = true;
-      void listRef.current(true);
-    }, othersAfterMs);
-    return () => clearTimeout(timer);
-  }, [scope, othersAfterMs]);
+    if (scope === null || othersOnOpen || othersDue.current) return;
+    othersDue.current = true;
+    void listRef.current(true);
+  }, [scope, othersOnOpen]);
 
   const decide = useCallback(
     async (id: string, action: DecisionAction) => {
