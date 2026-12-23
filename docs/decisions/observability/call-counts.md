@@ -97,3 +97,9 @@ point-count assertion fails).
 busiest object answered in it beside how long Agent Mail's reads took (`scripts/object-load.mjs`): op names, routes and
 numbers, never which object. Why: mail reads that cost milliseconds took up to 5 seconds one evening, and the daily
 report could not say what ran in those minutes.
+
+**What it computes (2026-12-23).** Actions → Workspace object profile samples the busiest object with Cloudflare's own
+profiler for up to 50 seconds, and prints function names and milliseconds (`scripts/object-profile.mjs`), never which
+object. Why: an object's clock stands still while it computes, so `cost`'s milliseconds are only its waits. That morning
+half of Agent Mail's reads waited over half a second for the object while every op it ran said 0 ms, and rows read did
+not follow the slow minutes.
