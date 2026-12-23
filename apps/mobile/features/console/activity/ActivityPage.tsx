@@ -4,9 +4,9 @@ import { noteColumnWidth } from "../../app/frame";
 import { writeClipboard } from "../../design/clipboard";
 import { layout, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { RowButton, SettingsGroup, SettingsPage, SettingsRow } from "../settings/rows/SettingsRow";
+import { PaperContext, RowButton, SettingsGroup, SettingsPage, SettingsRow } from "../settings/rows/SettingsRow";
 import { ActivityRows } from "./ActivityRows";
-import { ACTIVITY_PATH, emptyLine, repairPrompt, strayRows, type ActivityView } from "./activity";
+import { ACTIVITY_PATH, emptyValue, repairPrompt, strayRows, type ActivityView } from "./activity";
 
 /**
  * `activity.md`, opened.
@@ -70,11 +70,12 @@ export function ActivityPage({
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <View style={styles.column}>
-        <SettingsPage title="Activity" titleTestID="activity-title">
-          <ActivityRows entries={activity.entries} now={now} me={activity.me} empty={emptyLine(shared)} onOpen={onOpen} />
-          <SettingsGroup>
-            {stray > 0 ? (
-              /*
+        <PaperContext.Provider value="noteSheet">
+          <SettingsPage title="Activity" titleTestID="activity-title">
+            <ActivityRows entries={activity.entries} now={now} me={activity.me} empty={emptyValue(shared)} onOpen={onOpen} />
+            <SettingsGroup>
+              {stray > 0 ? (
+                /*
                 SOMEBODY EDITED THE MACHINE'S HALF, AND IS TOLD RATHER THAN STOPPED.
 
                 These lines are still in the file; what they are not is rows,
@@ -88,27 +89,28 @@ export function ActivityPage({
                 the file back. So it hands over the words to ask an AI client
                 for, and the person decides.
               */
-              <SettingsRow
-                icon="pencil"
-                title={stray === 1 ? "1 line here can't be read" : `${stray} lines here can't be read`}
-                value={`${stray === 1 ? "Its comment is" : "Their comments are"} gone, so the next change drops ${stray === 1 ? "it" : "them"}. Your AI app can put ${stray === 1 ? "it" : "them"} back`}
-                wrap
-                testID="activity-stray"
-                control={
-                  <RowButton
-                    label={copied ? "Copied" : "Copy fix"}
-                    accessibilityLabel="Copy a prompt for your AI app"
-                    onPress={() => {
-                      void writeClipboard(repairPrompt()).then((ok) => setCopied(ok));
-                    }}
-                    testID="activity-stray-copy"
-                  />
-                }
-              />
-            ) : null}
-            <SettingsRow icon="note" title="This page is a note too" value={`${ACTIVITY_PATH}, in your own storage`} />
-          </SettingsGroup>
-        </SettingsPage>
+                <SettingsRow
+                  icon="pencil"
+                  title={stray === 1 ? "1 line here can't be read" : `${stray} lines here can't be read`}
+                  value={`${stray === 1 ? "Its comment is" : "Their comments are"} gone, so the next change drops ${stray === 1 ? "it" : "them"}. Your AI app can put ${stray === 1 ? "it" : "them"} back`}
+                  wrap
+                  testID="activity-stray"
+                  control={
+                    <RowButton
+                      label={copied ? "Copied" : "Copy fix"}
+                      accessibilityLabel="Copy a prompt for your AI app"
+                      onPress={() => {
+                        void writeClipboard(repairPrompt()).then((ok) => setCopied(ok));
+                      }}
+                      testID="activity-stray-copy"
+                    />
+                  }
+                />
+              ) : null}
+              <SettingsRow icon="note" title="This page is a note too" value={`${ACTIVITY_PATH}, in your own storage`} />
+            </SettingsGroup>
+          </SettingsPage>
+        </PaperContext.Provider>
       </View>
     </ScrollView>
   );

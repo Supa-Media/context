@@ -488,9 +488,12 @@ export interface ActivityView {
 
 /** What the list says when there is nothing in it. Never an empty box. */
 export function emptyLine(shared: boolean): string {
-  return shared
-    ? "Nothing yet. This fills in as people and their AI clients work in this context."
-    : "Nothing yet. This fills in as you and your AI clients work — every client that writes a note leaves a line here.";
+  return `Nothing yet. ${emptyValue(shared)}`;
+}
+
+/** The same, under a row that says "Nothing yet". */
+export function emptyValue(shared: boolean): string {
+  return shared ? "What people and their AI apps change shows up here" : "What you and your AI apps change shows up here";
 }
 
 /** A row's own name, for the accessibility label that has to say what it opens. */

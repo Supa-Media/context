@@ -96,7 +96,7 @@ export function ManagedSettling({
         </FlowGroup>
         {state.failure.canRetry ? (
           <FlowFoot>
-            <FlowButton label="Try again" onPress={onRetry} testID="managed-settling-retry" />
+            <FlowButton kind="primary" label="Try again" onPress={onRetry} testID="managed-settling-retry" />
           </FlowFoot>
         ) : null}
         {uncharged ? <FlowNote>If it fails twice, get in touch</FlowNote> : null}

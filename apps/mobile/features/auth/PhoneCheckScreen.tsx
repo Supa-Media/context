@@ -39,6 +39,8 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** When the last code really went, for "just now". */
+  const [sentAt, setSentAt] = useState(0);
   const [joined, setJoined] = useState(false);
 
   const send = async () => {
@@ -50,6 +52,7 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
       setError(sendError(result.status));
       if (result.status === "sent" && result.phone !== undefined) {
         setSentTo(result.phone);
+        setSentAt(Date.now());
         setCode("");
       }
     } catch {
@@ -96,6 +99,7 @@ export function PhoneCheckScreen({ initialSentTo, canSkip = false }: { initialSe
       <CodeStep
         way="phone"
         sentTo={sentTo}
+        sentAt={sentAt}
         code={code}
         onCode={setCode}
         onCheck={(value) => void confirm(value)}

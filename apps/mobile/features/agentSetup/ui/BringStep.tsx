@@ -223,8 +223,12 @@ export function BringStep({
         )}
       </FlowGroup>
       <FlowGroup title="So far" testID="agent-setup-bring">
-        {[signedInRow, readRow, writeRow].map((item) => (
-          <CheckRow key={item.title} item={item} />
+        {[
+          { ...signedInRow, icon: "person" as const },
+          { ...readRow, icon: "note" as const },
+          { ...writeRow, icon: "pencil" as const },
+        ].map((item) => (
+          <CheckRow key={item.icon} item={item} />
         ))}
       </FlowGroup>
       <WrittenList notes={written} onOpen={onOpenNote} testID="agent-setup-written" />

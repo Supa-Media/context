@@ -6,7 +6,7 @@ import { FlowButton, FlowFoot } from "../../../flow/Flow";
 import { BACK_LABEL, NOT_FOUND_TITLE, SIMILAR_HEADING, nearestFolder, quotedWords, searchWords, similarNotes } from "../../files/notFound";
 import { baseName, displayName, folderLabel, parentPath } from "../../files/paths";
 import type { FolderListing } from "../../files/types";
-import { RowButton, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
+import { PaperContext, RowButton, SettingsGroup, SettingsPage, SettingsRow } from "../../settings/rows/SettingsRow";
 import { DocumentPage } from "./DocumentPage";
 
 /**
@@ -66,60 +66,48 @@ export function NotFoundNote({
     <DocumentPage measure="note">
       {notices}
       <View style={styles.page} testID="note-not-found">
-        <SettingsPage title={NOT_FOUND_TITLE}>
-          <SettingsGroup>
-            <SettingsRow icon="note" title={displayName(baseName(path))} value={where === "" ? null : where} wrap testID="note-not-found-address" />
-            {onSearch === undefined || words === "" ? null : (
-              <SettingsRow
-                icon="search"
-                title="Search for it"
-                value={quotedWords(words)}
-                control={
-                  <RowButton
-                    label="Search"
-                    accessibilityLabel={`Search for ${words}`}
-                    onPress={() => onSearch(words)}
-                    testID="note-not-found-search"
-                  />
-                }
-              />
-            )}
-            <SettingsRow
-              icon={nearest === "" ? "home" : "folder"}
-              title={folderName}
-              value="Its notes"
-              control={
-                <RowButton
-                  label="Open"
-                  accessibilityLabel={`Open ${folderName}`}
-                  onPress={() => onOpen(nearest)}
-                  testID="note-not-found-folder"
+        <PaperContext.Provider value="noteSheet">
+          <SettingsPage title={NOT_FOUND_TITLE}>
+            <SettingsGroup>
+              <SettingsRow icon="note" title={displayName(baseName(path))} value={where === "" ? null : where} wrap testID="note-not-found-address" />
+              {onSearch === undefined || words === "" ? null : (
+                <SettingsRow
+                  icon="search"
+                  title="Search for it"
+                  value={quotedWords(words)}
+                  control={<RowButton label="Search" accessibilityLabel={`Search for ${words}`} onPress={() => onSearch(words)} testID="note-not-found-search" />}
                 />
-              }
-            />
-          </SettingsGroup>
-          {suggestions.length === 0 ? null : (
-            <SettingsGroup title={SIMILAR_HEADING} testID="note-not-found-similar">
-              {suggestions.map((entry, index) => {
-                const name = displayName(entry.name);
-                return (
-                  <SettingsRow
-                    key={entry.path}
-                    icon="note"
-                    title={name}
-                    value={entry.updatedAt === undefined ? folderName : `${folderName} · ${editedLabel(entry.updatedAt)}`}
-                    opens={{ label: `Open ${name}`, onPress: () => onOpen(entry.path), testID: `note-not-found-similar-${index}` }}
-                  />
-                );
-              })}
+              )}
+              <SettingsRow
+                icon={nearest === "" ? "home" : "folder"}
+                title={folderName}
+                value="Its notes"
+                control={<RowButton label="Open" accessibilityLabel={`Open ${folderName}`} onPress={() => onOpen(nearest)} testID="note-not-found-folder" />}
+              />
             </SettingsGroup>
-          )}
-          {onBack === undefined ? null : (
-            <FlowFoot>
-              <FlowButton label={BACK_LABEL} onPress={onBack} testID="note-not-found-back" />
-            </FlowFoot>
-          )}
-        </SettingsPage>
+            {suggestions.length === 0 ? null : (
+              <SettingsGroup title={SIMILAR_HEADING} testID="note-not-found-similar">
+                {suggestions.map((entry, index) => {
+                  const name = displayName(entry.name);
+                  return (
+                    <SettingsRow
+                      key={entry.path}
+                      icon="note"
+                      title={name}
+                      value={entry.updatedAt === undefined ? folderName : `${folderName} · ${editedLabel(entry.updatedAt)}`}
+                      opens={{ label: `Open ${name}`, onPress: () => onOpen(entry.path), testID: `note-not-found-similar-${index}` }}
+                    />
+                  );
+                })}
+              </SettingsGroup>
+            )}
+            {onBack === undefined ? null : (
+              <FlowFoot>
+                <FlowButton label={BACK_LABEL} onPress={onBack} testID="note-not-found-back" />
+              </FlowFoot>
+            )}
+          </SettingsPage>
+        </PaperContext.Provider>
       </View>
     </DocumentPage>
   );

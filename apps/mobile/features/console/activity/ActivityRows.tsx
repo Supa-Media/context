@@ -34,6 +34,7 @@ export function ActivityRows({
   entries: readonly ActivityEntry[];
   now: number;
   me?: string | null;
+  /** What fills the page, said while nothing has. */
   empty: string;
   /** Open the note a row is about. Rows about folders do not call it. */
   onOpen: (path: string) => void;
@@ -41,7 +42,7 @@ export function ActivityRows({
   if (entries.length === 0) {
     return (
       <SettingsGroup>
-        <SettingsRow icon="clock" title={empty} wrap />
+        <SettingsRow icon="clock" title="Nothing yet" value={empty} wrap />
       </SettingsGroup>
     );
   }

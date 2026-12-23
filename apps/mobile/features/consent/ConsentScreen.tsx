@@ -9,7 +9,7 @@ import { Switch } from "../design/components/Switch";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { atName } from "../console/format";
 import { EMPTY_QUERY_SPEC } from "../console/querySpec";
-import { logoFor } from "../console/settings/rows/appLogos";
+import { logoForHost } from "../console/settings/rows/appLogos";
 import { RowPick, SettingsRow } from "../console/settings/rows/SettingsRow";
 import type { SettingsIconName } from "../console/settings/rows/settingsDrawings";
 import { WorkspaceMark } from "../console/WorkspaceMark";
@@ -336,7 +336,7 @@ function ReadyBody({
   ) => void;
 }) {
   const selected = view.contexts.find((context) => context.id === view.selectedContextId) ?? null;
-  const logo = logoFor(view.clientName);
+  const logo = logoForHost(view.clientName, view.redirectHost);
   const busy = view.busy !== null;
 
   return (

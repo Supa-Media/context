@@ -34,6 +34,8 @@ interface StepBody {
   /** What is being waited for, over "See each step". */
   rows?: ReactNode;
   note?: ReactNode;
+  /** Rows for a wait that has gone on too long. */
+  help?: ReactNode;
   /** The other app's own page, opened beside this one. */
   link?: { label: string; accessibilityLabel: string; url: string; testID: string };
   /** `null` where nothing is pressed: the grant arriving moves the page on. */
@@ -72,6 +74,7 @@ export function ConnectStep(props: StepProps & { signin: SigninState }) {
     >
       <FlowGroup>{body.steps}</FlowGroup>
       {body.copy}
+      {body.help === undefined ? null : <FlowGroup title="Still waiting?">{body.help}</FlowGroup>}
       {body.note === undefined ? null : <FlowNote>{body.note}</FlowNote>}
     </GuideFrame>
   );
@@ -183,10 +186,17 @@ function bodyOf(key: StepKey, { agent, slug, signin, onSwitchAgent }: StepProps 
         // Tips only once a try has failed (the text cut, Dev, 2026-12-22).
         ...(signin === "slow"
           ? {
-              note:
-                agent === "claude"
-                  ? "No window? Allow pop-ups for claude.ai and press Connect again. Signed in to the wrong Context account? Sign out in the window first."
-                  : "No window? On chatgpt.com/plugins, open the Personal tab, choose Context and press Connect.",
+              help: (
+                <>
+                  <SettingsRow
+                    icon="search"
+                    title="No window?"
+                    value={agent === "claude" ? "Allow pop-ups for claude.ai, then press Connect again" : "On chatgpt.com/plugins, open Personal, choose Context, press Connect"}
+                    wrap
+                  />
+                  {agent === "claude" ? <SettingsRow icon="person" title="Wrong Context account?" value="Sign out in that window first" wrap /> : null}
+                </>
+              ),
             }
           : {}),
       };

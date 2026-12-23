@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FormError } from "../../design/components/Input";
 import { RowButton, RowDetail, RowNote, SettingsRow } from "../../console/settings/rows/SettingsRow";
-import { FOUNDING_NOTES_LINE, FOUNDING_PRICE_LINE } from "../../console/settings/panels/founding";
+import { FOUNDING_NOTES_LINE, FOUNDING_ROW_LINE } from "../../console/settings/panels/founding";
 import { FlowButton, FlowFoot, FlowGroup } from "../../flow/Flow";
 
 /**
@@ -53,7 +53,7 @@ export function ForkStep({
               offer.kind === "free"
                 ? "Run for you"
                 : offer.founding === true
-                  ? `${FOUNDING_PRICE_LINE} ${FOUNDING_NOTES_LINE}`
+                  ? FOUNDING_ROW_LINE
                   : `50 GB · ${offer.price}`
             }
             wrap
@@ -93,7 +93,11 @@ export function ForkStep({
             {explaining ? (
               <RowDetail testID="welcome-fork-explained">
                 <RowNote>
-                  {offer.kind === "free" ? "With Context, we run the storage. " : "With Context, we run the storage and bill for it. "}
+                  {offer.kind === "free"
+                    ? "With Context, we run the storage. "
+                    : offer.founding === true
+                      ? `With Context, we run the storage. ${FOUNDING_NOTES_LINE} `
+                      : "With Context, we run the storage and bill for it. "}
                   Your own bucket is storage you already have. Either way your notes are plain Markdown files, and you can download them all at
                   any time.
                 </RowNote>

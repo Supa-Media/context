@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Platform, View } from "react-native";
-import { FOUNDING_NOTES_LINE } from "../settings/panels/founding";
+import { FOUNDING_ROW_LINE } from "../settings/panels/founding";
 import { RowButton, SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
 import { ConnectForm } from "./ConnectForm";
 import type { ConnectFormValues } from "./connect";
@@ -57,7 +57,7 @@ export function StorageChoice({
               managed.stagingFreeStorage
                 ? "50 GB · Free on staging"
                 : managed.founding === true
-                  ? `Included. ${FOUNDING_NOTES_LINE}`
+                  ? FOUNDING_ROW_LINE
                   : `50 GB · ${managed.price}`
             }
             wrap

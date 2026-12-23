@@ -308,10 +308,7 @@ export function VaultImportBody({
         stage: failureStage,
         completed,
         total,
-        message:
-          failureStage !== "uploading"
-            ? "Resume, or choose the same folder later: it carries on from here."
-            : "Resume, or choose the same folder later: it carries on from here.",
+        message: "Resume, or choose the same folder later: it carries on from here.",
       });
     }
   };

@@ -73,3 +73,21 @@ export function logoFor(name: string): AppLogoName | undefined {
   if (lower.includes("google") || lower.includes("gmail")) return "google";
   return undefined;
 }
+
+/** Where each company's own apps come back to. */
+const VENDOR_HOSTS: Partial<Record<AppLogoName, readonly string[]>> = {
+  claude: ["claude.ai", "claude.com", "anthropic.com"],
+  openai: ["chatgpt.com", "openai.com"],
+};
+
+/**
+ * A company's mark for an app that named itself, only where it is sent back to
+ * that company. An app picks its own name, and on the page that hands over
+ * somebody's notes a borrowed logo is the lie that works.
+ */
+export function logoForHost(name: string, host: string): AppLogoName | undefined {
+  const logo = logoFor(name);
+  if (logo === undefined) return undefined;
+  const at = host.toLowerCase();
+  return VENDOR_HOSTS[logo]?.some((own) => at === own || at.endsWith(`.${own}`)) ? logo : undefined;
+}

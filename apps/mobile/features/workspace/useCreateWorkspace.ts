@@ -476,7 +476,6 @@ export function useCreateWorkspace(): CreateWorkspaceController {
     setSendResult((before) => ({ sent: [...(before?.sent ?? []), ...sent], failed }));
     setSending(false);
     if (failed.length === 0) setStep("done");
-    if (failed.length === 0) setStep("done");
   }, [created, inviteMutation, queued, sending]);
 
   const skipInvites = useCallback(() => setStep("done"), []);

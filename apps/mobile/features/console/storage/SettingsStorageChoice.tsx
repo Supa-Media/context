@@ -110,6 +110,15 @@ export function SettingsVaultImport({ workspaceId }: { workspaceId: string }) {
   return client === undefined ? null : <VaultImportRow workspaceId={workspaceId as Id<"workspaces">} />;
 }
 
+/** How far an unfinished import got, and whether it is still going. Replacing deletes first, and says so. */
+export function progressLine(job: { status: string; completedFiles: number; totalFiles: number; replacement?: { phase: string; totalObjects: number; deletedObjects: number } }): string {
+  const { replacement } = job;
+  const clearing = replacement !== undefined && replacement.phase !== "uploading";
+  if (clearing && replacement.phase === "counting") return job.status === "paused" ? "Stopped while counting files" : "Counting files";
+  const count = clearing ? `${replacement.deletedObjects} of ${replacement.totalObjects} files deleted` : `${job.completedFiles} of ${job.totalFiles} files`;
+  return job.status === "paused" ? `Stopped at ${count}` : `${count} so far`;
+}
+
 function VaultImportRow({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
   const job = useQuery(api.functions.files.latestVaultImportJob, { workspaceId });
   // One under way, or one that stopped partway, says how far it got on the row that opens it.
@@ -120,7 +129,7 @@ function VaultImportRow({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
       <SettingsRow
         icon="folder"
         title="Obsidian vault"
-        value={unfinished ? `${job.completedFiles} of ${job.totalFiles} files so far` : "Bring your notes in"}
+        value={unfinished ? progressLine(job) : "Bring your notes in"}
         control={
           <RowButton
             label={unfinished ? "Open" : "Import"}

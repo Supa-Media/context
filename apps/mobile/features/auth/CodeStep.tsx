@@ -15,6 +15,7 @@ const SENT_NOTE_MS = 60_000;
 export function CodeStep({
   way,
   sentTo,
+  sentAt,
   code,
   onCode,
   onCheck,
@@ -26,6 +27,8 @@ export function CodeStep({
 }: {
   way: "phone" | "email";
   sentTo: string;
+  /** When the last code went. It changes only when one did, so a refused resend never reads "just now". */
+  sentAt: number;
   /** Digits only. */
   code: string;
   onCode: (digits: string) => void;
@@ -39,10 +42,10 @@ export function CodeStep({
 }) {
   const [fresh, setFresh] = useState(true);
   useEffect(() => {
-    if (!fresh) return;
+    setFresh(true);
     const timer = setTimeout(() => setFresh(false), SENT_NOTE_MS);
     return () => clearTimeout(timer);
-  }, [fresh]);
+  }, [sentAt]);
   const sent = way === "phone" ? "Texted" : "Emailed";
 
   return (
@@ -72,10 +75,7 @@ export function CodeStep({
               label="Resend"
               accessibilityLabel="Send a new code"
               disabled={busy}
-              onPress={() => {
-                setFresh(true);
-                onResend();
-              }}
+              onPress={onResend}
               testID={`${testID}-resend`}
             />
           }

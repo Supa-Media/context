@@ -8,7 +8,7 @@ import { FlowBody, FlowGroup, FlowTop } from "../../flow/Flow";
 import { ReportLink } from "../../report/ReportLink";
 import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
-import { SettingsRow } from "../settings/rows/SettingsRow";
+import { PaperContext, SettingsRow } from "../settings/rows/SettingsRow";
 import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
 import { useSharedWithMe } from "./useSharedWithMe";
@@ -121,20 +121,22 @@ export function SharedList({
     <ScreenScroll chrome={phone ? undefined : POINTER_GUTTER} testID="shared-pane">
       {/* A pointer has the sidebar to leave by. */}
       {phone ? <FlowTop back={{ label: "Notes", onPress: onBack, testID: "shared-back" }} /> : null}
-      <FlowBody title="Shared with me">
-        {items?.length === 0 ? (
-          <FlowGroup testID="shared-empty">
-            <SettingsRow icon="people" title="Nothing shared with you yet" value={`Notes shared with ${me ?? "you"} show up here, from any workspace`} wrap />
-          </FlowGroup>
-        ) : null}
-        {groups.map((group) => (
-          <FlowGroup key={group.heading} title={group.heading}>
-            {group.items.map((item) => (
-              <SharedRow key={sharedItemKey(item)} item={item} now={now} fresh={isNew(item)} onOpen={onOpen} />
-            ))}
-          </FlowGroup>
-        ))}
-      </FlowBody>
+      <PaperContext.Provider value="noteSheet">
+        <FlowBody title="Shared with me">
+          {items?.length === 0 ? (
+            <FlowGroup testID="shared-empty">
+              <SettingsRow icon="people" title="Nothing shared with you yet" value={`Notes shared with ${me ?? "you"} show up here, from any workspace`} wrap />
+            </FlowGroup>
+          ) : null}
+          {groups.map((group) => (
+            <FlowGroup key={group.heading} title={group.heading}>
+              {group.items.map((item) => (
+                <SharedRow key={sharedItemKey(item)} item={item} now={now} fresh={isNew(item)} onOpen={onOpen} />
+              ))}
+            </FlowGroup>
+          ))}
+        </FlowBody>
+      </PaperContext.Provider>
     </ScreenScroll>
   );
 }
@@ -151,6 +153,7 @@ function SharedRow({ item, now, fresh, onOpen }: { item: SharedItem; now: number
       title={title}
       // Every share reads for now: editing somebody else's note is not built yet.
       value={[who, when, "can read", place === null ? null : `in ${place}`].filter(Boolean).join(" · ")}
+      wrap
       strong={fresh}
       testID={fresh ? `shared-new-${key}` : undefined}
       opens={{

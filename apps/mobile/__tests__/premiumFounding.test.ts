@@ -245,8 +245,8 @@ describe("the storage cards a founder chooses from", () => {
       }),
     );
     const card = screen.querySelector('[data-testid="storage-managed"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_NOTES_LINE);
-    expect(card).toContain("Included");
+    expect(card).toContain("No charge");
+    expect(card).toContain("1,000 notes");
     expect(card).not.toContain("$5");
   });
 
@@ -259,7 +259,8 @@ describe("the storage cards a founder chooses from", () => {
       }),
     );
     const card = screen.querySelector('[data-testid="welcome-fork-fresh"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_PRICE_LINE);
+    expect(card).toContain("No charge");
+    expect(card).toContain("1,000 notes");
     expect(card).not.toMatch(/\$5|before anything is charged/);
   });
 });
@@ -309,7 +310,7 @@ describe("the founders' deal keeps the 1,000-note cap", () => {
       }),
     );
     const card = screen.querySelector('[data-testid="storage-managed"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_NOTES_LINE);
+    expect(card).toContain("1,000 notes");
     expect(card).not.toContain("50 GB");
   });
 });

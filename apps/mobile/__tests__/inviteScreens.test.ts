@@ -341,9 +341,9 @@ describe("the bare /invite list", () => {
     }
     expect(screen.text).toContain("@ignite");
     expect(screen.text).toContain("@harbor-choir");
-    for (const token of ["a", "b"]) {
-      expectDeclineThenLitAccept(screen.q(`invite-decline-${token}`), screen.q(`invite-accept-${token}`));
-    }
+    // One solid button to a page: several invitations are several equal answers, so none is lit.
+    const fill = (testID: string) => window.getComputedStyle(screen.q(testID) as HTMLElement).backgroundColor;
+    for (const token of ["a", "b"]) expect(fill(`invite-accept-${token}`)).toBe(fill(`invite-decline-${token}`));
     screen.unmount();
   });
 

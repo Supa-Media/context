@@ -51,7 +51,7 @@ export function WorkspaceDoneStep({
         <SettingsRow
           icon="link"
           title="Connect an AI app"
-          value={endpoint.replace(/^https?:\/\//, "")}
+          value={endpoint.replace(/^https?:\/\//, "").replace(/\/mcp$/, "")}
           valueTestID="workspace-done-endpoint"
           control={<RowButton label={copy.label} accessibilityLabel="Copy the MCP endpoint" onPress={copy.copy} testID="workspace-done-endpoint-copy" />}
         />

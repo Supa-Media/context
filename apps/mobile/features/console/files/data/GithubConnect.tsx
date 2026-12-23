@@ -11,7 +11,7 @@ import { StatusWords } from "../../../design/components/StatusWords";
 import { FlowGroup } from "../../../flow/Flow";
 import { RowButton, SettingsRow } from "../../settings/rows/SettingsRow";
 import { Foot, Problem } from "./connectParts";
-import { GITHUB_COLUMNS, GITHUB_DATASETS, type GithubRepo } from "./githubSync";
+import { GITHUB_DATASETS, type GithubRepo } from "./githubSync";
 
 /** What the dialog hands GitHub's steps: each resolves to null once done, or the sentence saying why not. */
 export interface GithubFlow {
@@ -23,6 +23,13 @@ export interface GithubFlow {
   readonly repos: () => Promise<{ repos: GithubRepo[]; picked: string[] | null } | string>;
   readonly pick: (names: readonly string[]) => Promise<string | null>;
 }
+
+/** What each one holds, in words; the full columns are the folder's own. */
+const GITHUB_SAYS: Readonly<Record<(typeof GITHUB_DATASETS)[number], string>> = {
+  "pull-requests": "Who, when, and whether it merged",
+  deploys: "Where, when, and how it went",
+  "workflow-runs": "Which branch, when, and how it ended",
+};
 
 /** Board 02b. */
 export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; onConnected: () => void; onClose: () => void }) {
@@ -46,7 +53,7 @@ export function GithubForm({ flow, onConnected, onClose }: { flow: GithubFlow; o
       </FlowGroup>
       <FlowGroup title="What it fills">
         {GITHUB_DATASETS.map((dataset) => (
-          <SettingsRow key={dataset} icon="grid" title={sentence(dataset)} value={sentence(GITHUB_COLUMNS[dataset].join(", "))} testID={`github-set-${dataset}`} />
+          <SettingsRow key={dataset} icon="grid" title={sentence(dataset)} value={GITHUB_SAYS[dataset]} testID={`github-set-${dataset}`} />
         ))}
         <Problem text={problem} />
       </FlowGroup>

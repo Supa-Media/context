@@ -29,6 +29,13 @@ export function useCompactSettings(): boolean {
   return densityFor(useWindowDimensions().width) === "compact";
 }
 
+/**
+ * What a group is drawn on, so the first row's hairline is covered in the same
+ * colour. The console's own pages (Activity, Shared with me, Not found) sit on
+ * the note's sheet; everything else is on the ground.
+ */
+export const PaperContext = createContext<"ground" | "noteSheet">("ground");
+
 /** A settings page: its title, then its groups, the same distance apart on every page. */
 export function SettingsPage({ title, children, titleTestID }: { title: ReactNode; children: ReactNode; titleTestID?: string }) {
   const compact = useCompactSettings();
@@ -49,6 +56,8 @@ export function SettingsPage({ title, children, titleTestID }: { title: ReactNod
  * one, so a row that decides on its own to draw nothing leaves no stray line.
  */
 export function SettingsGroup({ title, aside, children, testID }: { title?: string; aside?: string; children: ReactNode; testID?: string }) {
+  const colors = useColors();
+  const paper = useContext(PaperContext);
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   return (
@@ -63,7 +72,7 @@ export function SettingsGroup({ title, aside, children, testID }: { title?: stri
       )}
       <View>
         {children}
-        <View style={styles.firstLine} pointerEvents="none" />
+        <View style={[styles.firstLine, { backgroundColor: colors[paper] }]} pointerEvents="none" />
       </View>
     </View>
   );
@@ -309,7 +318,7 @@ const makeStyles = (colors: Colors) =>
     groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "700", color: colors.text, flexShrink: 1 },
     groupNameTouch: { fontSize: pointerType.body, lineHeight: 22 },
     aside: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "500", color: colors.muted },
-    firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1, backgroundColor: colors.ground },
+    firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1 },
     row: {
       flexDirection: "row",
       alignItems: "center",

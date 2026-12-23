@@ -160,6 +160,8 @@ export function InviteListBody({
               // flight would race one `decision`, and the second answer would
               // silently overwrite the first one's outcome.
               disabled={view.busy !== null}
+              // One solid button to a page: several invitations are several equal answers.
+              only={view.invitations.length === 1}
               onDecide={onDecide}
             />
           ))}
@@ -174,12 +176,14 @@ function InvitationGroup({
   now,
   busy,
   disabled,
+  only,
   onDecide,
 }: {
   invitation: PendingInvitation;
   now: number;
   busy: null | "accept" | "decline";
   disabled: boolean;
+  only: boolean;
   onDecide: (token: string, choice: "accept" | "decline") => void;
 }) {
   const label = contextLabel(invitation);
@@ -199,7 +203,7 @@ function InvitationGroup({
               testID={`invite-decline-${invitation.token}`}
             />
             <RowButton
-              kind="primary"
+              {...(only ? { kind: "primary" as const } : {})}
               label={busy === "accept" ? "Joining…" : "Join"}
               disabled={disabled}
               accessibilityLabel={`Accept the invitation to ${label}`}

@@ -3,7 +3,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { TextField } from "../design/components/Input";
 import { RowButton, RowButtons, RowDetail, RowProblem, SettingsRow } from "../console/settings/rows/SettingsRow";
-import { FlowButton, FlowField, FlowGroup, FlowPage } from "../flow/Flow";
+import { FlowButton, FlowField, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
 import { OTP_LENGTH } from "./CodeBoxes";
 import { CodeStep } from "./CodeStep";
 import { PhoneNumberField } from "./PhoneNumberField";
@@ -60,6 +60,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
 
   const phoneDone = phoneConfirmed || phoneAlreadyDone(check);
 
+  /** When the last code really went, for "just now". */
+  const [sentAt, setSentAt] = useState(0);
+
   const close = () => {
     setAdding(null);
     setChecking(null);
@@ -83,6 +86,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
       setPhoneError(sendError(result.status));
       if (result.status === "sent" && result.phone !== undefined) {
         setPhoneSentTo(result.phone);
+        setSentAt(Date.now());
         setPhoneCode("");
         setChecking("phone");
       }
@@ -113,6 +117,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
       setEmailError(startError(result.status));
       if (result.status === "sent" && result.email !== undefined) {
         setEmailSentTo(result.email);
+        setSentAt(Date.now());
         setEmailCode("");
         setChecking("email");
       }
@@ -146,6 +151,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
       <CodeStep
         way="phone"
         sentTo={phoneSentTo}
+        sentAt={sentAt}
         code={phoneCode}
         onCode={setPhoneCode}
         onCheck={(value) => void confirmPhone(value)}
@@ -166,6 +172,7 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
       <CodeStep
         way="email"
         sentTo={emailSentTo}
+        sentAt={sentAt}
         code={emailCode}
         onCode={setEmailCode}
         onCheck={(value) => void confirmEmail(value)}
@@ -250,14 +257,14 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
             </RowButtons>
           </RowDetail>
         ) : null}
-        {check === undefined && !phoneDone ? null : (
+        {(
           <SettingsRow
             icon="phone"
             title={phoneDone ? (check?.phone ?? phoneSentTo ?? "Phone") : "Phone"}
-            value={phoneDone ? "Phone · checked" : "We text you a code"}
+            value={phoneDone ? "Phone · checked" : check === undefined ? null : "We text you a code"}
             testID={phoneDone ? "account-setup-phone-done" : undefined}
             control={
-              phoneDone || adding === "phone" ? null : (
+              phoneDone || check === undefined || adding === "phone" ? null : (
                 <RowButton label="Add" accessibilityLabel="Add your phone" disabled={busy} onPress={() => setAdding("phone")} testID="account-setup-phone-add" />
               )
             }
@@ -274,6 +281,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
           </RowDetail>
         ) : null}
       </FlowGroup>
+      {adding === null && check !== undefined && !(phoneDone && emailConfirmed) ? (
+        <FlowNote testID="account-setup-needs">{phoneDone ? "Add a personal email to continue" : emailConfirmed ? "Add your phone to continue" : "Add both to continue"}</FlowNote>
+      ) : null}
       {finishError ? <RowProblem>{finishError}</RowProblem> : null}
     </FlowPage>
   );

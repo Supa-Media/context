@@ -9,6 +9,7 @@ import { EMPTY_QUERY_SPEC } from "../console/querySpec";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { WELCOME_ROUTE } from "../onboarding/route";
 import { FlowButton, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
+import { SettingsRow } from "../console/settings/rows/SettingsRow";
 import { InvitationRows } from "./InvitationRows";
 import {
   contextLabel,
@@ -241,7 +242,9 @@ export function DeadEnd({
         </>
       }
     >
-      <FlowNote>{detail}</FlowNote>
+      <FlowGroup>
+        <SettingsRow icon="link" title={detail} wrap />
+      </FlowGroup>
     </FlowPage>
   );
 }

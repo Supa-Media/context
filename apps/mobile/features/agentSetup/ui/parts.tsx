@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
-import { Text as Inline } from "react-native";
+import { Text as Inline, View } from "react-native";
+import type { SettingsIconName } from "../../console/settings/rows/settingsDrawings";
 import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import { Switch } from "../../design/components/Switch";
 import { useCopy } from "../../design/useCopy";
@@ -42,9 +43,7 @@ const BOLD = { fontWeight: "600" } as const;
 /** One value for a box in the other app, with its own Copy. */
 export function CopyRow({ label, value, icon = "link", testID }: { label: string; value: string; icon?: "link" | "pencil"; testID?: string }) {
   const copy = useCopy(value);
-  return (
-    <SettingsRow icon={icon} title={label} value={value} control={<RowButton label={copy.label} accessibilityLabel={`Copy ${label}`} onPress={copy.copy} testID={testID} />} />
-  );
+  return <SettingsRow icon={icon} title={label} value={value} control={<RowButton label={copy.label} accessibilityLabel={`Copy ${label}`} onPress={copy.copy} testID={testID} />} />;
 }
 
 /** A paragraph to paste somewhere, in full, under the row that copies it. */
@@ -66,6 +65,7 @@ export interface CheckItem {
   tone: CheckTone;
   title: string;
   sub?: string;
+  icon?: SettingsIconName;
 }
 
 const CHECK_WORDS: Record<Exclude<CheckTone, "todo">, { tone: StatusTone; word: string }> = {
@@ -78,14 +78,16 @@ const CHECK_WORDS: Record<Exclude<CheckTone, "todo">, { tone: StatusTone; word: 
 /** What the guide has seen for itself. Announced as it changes. */
 export function CheckRow({ item, agent, testID }: { item: CheckItem; agent?: "claude" | "openai"; testID?: string }) {
   return (
-    <SettingsRow
-      {...(agent === undefined ? { icon: "clock" as const } : { logo: agent })}
-      title={item.title}
-      value={item.sub}
-      wrap
-      testID={testID}
-      control={item.tone === "todo" ? null : <StatusWords tone={CHECK_WORDS[item.tone].tone}>{CHECK_WORDS[item.tone].word}</StatusWords>}
-    />
+    <View role="status" aria-live="polite">
+      <SettingsRow
+        {...(agent === undefined ? { icon: item.icon ?? "clock" } : { logo: agent })}
+        title={item.title}
+        value={item.sub}
+        wrap
+        testID={testID}
+        control={item.tone === "todo" ? null : <StatusWords tone={CHECK_WORDS[item.tone].tone}>{CHECK_WORDS[item.tone].word}</StatusWords>}
+      />
+    </View>
   );
 }
 
