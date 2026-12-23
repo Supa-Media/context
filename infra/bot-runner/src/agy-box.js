@@ -91,9 +91,9 @@ export async function agyAction(runner, ctx, ask) {
       ctx.waitUntil(box.monitor().catch(() => null));
       const start = [
         `umask 077; mkdir -m 700 "$HOME" ${AGY_LOGIN_DIR} && mkfifo -m 600 ${AGY_LOGIN_DIR}/answer || exit 1`,
-        `(exec 3<>${AGY_LOGIN_DIR}/answer; timeout -k 3 300 agy login --no-browser <&3 2>&1 | sed -un '/https:\\/\\/accounts.google.com\\//p' > ${AGY_LOGIN_DIR}/url; echo ${PIPESTATUS[0]} > ${AGY_LOGIN_DIR}/ended) </dev/null >/dev/null 2>&1 &`,
+        `(exec 3<>${AGY_LOGIN_DIR}/answer; timeout -k 3 300 agy login --no-browser <&3 2>&1 | sed -un '/https:\\/\\/accounts.google.com\\//p' > ${AGY_LOGIN_DIR}/url; echo \${PIPESTATUS[0]} > ${AGY_LOGIN_DIR}/ended) </dev/null >/dev/null 2>&1 &`,
       ].join("\n");
-      await (
+      const startExit = await (
         await box.exec(["bash", "-c", start], {
           user: AGY_USER,
           env,
@@ -102,15 +102,25 @@ export async function agyAction(runner, ctx, ask) {
           stderr: "ignore",
         })
       ).exitCode;
+      let ended = "";
+      let rawUrlBytes = 0;
+      let polls = 0;
       for (let n = 0; n < 40; n++) {
+        polls = n + 1;
         await sleep(500);
-        const url = googleLogin(await run(box, `cat ${AGY_LOGIN_DIR}/url`));
+        const rawUrl = await run(box, `cat ${AGY_LOGIN_DIR}/url`);
+        rawUrlBytes = rawUrl.length;
+        const url = googleLogin(rawUrl);
         if (url) {
           keep = true;
           return { state: "pending", url, loginId, expires };
         }
-        if (await run(box, `cat ${AGY_LOGIN_DIR}/ended`)) break;
+        ended = await run(box, `cat ${AGY_LOGIN_DIR}/ended`);
+        if (ended) break;
       }
+      const safeEnded = /^\d{1,3}$/.test(ended) ? Number(ended) : ended ? "non_numeric" : null;
+      const safeStart = Number.isInteger(startExit) ? startExit : null;
+      console.log(JSON.stringify({ event: "agy_login_start_failed", startExit: safeStart, ended: safeEnded, rawUrlBytes, polls }));
       return fail("start");
     }
     if (op === "login-finish" || op === "login-cancel") {
@@ -146,7 +156,11 @@ export async function agyAction(runner, ctx, ask) {
     await box.setInactivityTimeout(150000);
     if (!(await restoreProfile(box, ask))) return fail("restore");
     return await discover(box, key, ask.model);
-  } catch {
+  } catch (error) {
+    const safeName = typeof error?.name === "string" ? error.name.slice(0, 40) : "Error";
+    const safeCode = typeof error?.code === "string" || typeof error?.code === "number" ? error.code : null;
+    const safeMsg = typeof error?.message === "string" ? error.message.replace(/https?:\/\/\S+/g, "[url]").slice(0, 140) : "";
+    console.log(JSON.stringify({ event: "agy_error", op, stage: "container", name: safeName, code: safeCode, msg: safeMsg }));
     return fail("container");
   } finally {
     if (!keep) await runner.endLogin();

@@ -10,6 +10,8 @@
 // - Serving with an uncertain key left failed "an uncertain key keeps the list on the old path".
 // - Dropping a listed path at read time failed "a move, a delete and a restore".
 // - Letting an older row keep its path over a newer one failed "a newer row at the same path wins it".
+// - Sweeping every workspace object key, shared-editing history included (before 2026-12-23 22:00Z), failed "shared-
+//   editing history is not swept" and "a note row naming a key outside the notes range".
 // - The sweep marking a full page while the drain applied one (before 2026-12-23 evening) failed "a first build over
 //   many pages finishes in a few reads"; reading every marked note's text again failed "the backfill reads at most
 //   APPLY_BUDGET notes' text".
@@ -251,7 +253,7 @@ test("the backfill runs in bounded steps over a larger workspace", { skip }, asy
 });
 
 test("a first build over many pages finishes in a few reads, and a write's mark is not carried over read after read", { skip }, async () => {
-  // As production met it on 2026-12-23 (@seyi, @kingdomcity-nyc): an index added beside notes already stored, a few
+  // As production met it on 2026-12-23: an index added beside notes already stored, a few
   // keys marked by writes before the sweep came by. The sweep used to mark a full page while the drain applied one, so
   // those marks stayed dirty on every read and the build answered the old way until the last page.
   const { sql, ws } = world({ wired: false });
@@ -292,4 +294,31 @@ test("the backfill reads at most APPLY_BUDGET notes' text per list read; the res
   assert.ok(first.index.dirty > 0);
   assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_index").toArray()[0].c), APPLY_BUDGET);
   await same(ws);
+});
+
+test("shared-editing history is not swept: a workspace with many saved operations is built in one read", { skip }, async () => {
+  // @seyi, 2026-12-23: a key per saved operation under .context/collaboration/ made the first build walk hundreds of
+  // thousands of keys that never hold front matter, 2,000 per list read.
+  const { sql, ws } = await seeded();
+  for (let i = 0; i < 25_000; i++) await ws.bodies.put(`.context/collaboration/v1/operations/doc${i % 50}/${String(i).padStart(8, "0")}.json`, "{}");
+  // Rows the index kept for them before it covered only notes go too.
+  sql.exec("INSERT INTO ws_project_index (key, id, etag) VALUES ('.context/collaboration/v1/documents/old.json', NULL, 'e')");
+  sql.exec("INSERT INTO ws_project_dirty (key) VALUES ('.context/collaboration/v1/documents/old.json')");
+  sql.exec("DELETE FROM ws_project_index_state");
+  const first = await list(ws, "serve");
+  assert.equal(first.index.answered, "index", JSON.stringify(first.index));
+  assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_index WHERE key NOT LIKE 'notes/%'").toArray()[0].c), 0);
+  assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_dirty").toArray()[0].c), 0);
+  await same(ws);
+});
+
+test("a note row naming a key outside the notes range is listed the old way", { skip }, async () => {
+  const { ws } = await seeded();
+  await same(ws);
+  const key = ".context/collaboration/v1/documents/odd.json";
+  await ws.bodies.put(key, "---\nid: SUPA-40\n---\n# Kept elsewhere\n");
+  await ws.rows.put([{ id: "odd", noteId: ID(40), path: "projects/odd.md", kind: "file", storageKey: key, created: 500, at: 500 }]);
+  const answer = await list(ws, "serve");
+  assert.equal(answer.index.answered, "fallback");
+  assert.deepEqual(answer.projects, (await list(ws, "off")).projects);
 });
