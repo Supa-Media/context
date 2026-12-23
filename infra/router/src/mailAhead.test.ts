@@ -55,23 +55,26 @@ const jwt = (seconds: number) => `h.${Buffer.from(JSON.stringify({ exp: Math.flo
 type Left = Record<"signedIn" | "workspaceId" | "grant" | "inbox" | "asks", Promise<unknown>> & { instanceId: string };
 
 /** Both scripts in a fake page, as `slug`'s mail. */
-function run({ token = jwt(3600), slug = "harbor", refuse = "" }: { token?: string | null; slug?: string; refuse?: string } = {}) {
+function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null }: { token?: string | null; slug?: string; refuse?: string; refresh?: string | null } = {}) {
+  const kept = new Map<string, string>(Object.entries({ [`__convexAuthJWT_${NS}`]: token, [`__convexAuthRefreshToken_${NS}`]: refresh }).filter((each): each is [string, string] => each[1] !== null));
+  const fresh = { token: jwt(3600), refreshToken: "refresh-2" };
   const calls: { url: string; body: Record<string, unknown>; auth?: string }[] = [];
   const fetch = async (url: string, init: { body: string; headers: Record<string, string> }) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
     calls.push({ url, body, auth: init.headers.authorization });
     if (refuse !== "" && body.path === refuse) return { status: 500, json: async () => null };
-    const value = body.path === "functions/workspaces:listMyWorkspaces" ? [{ slug: "other", workspaceId: "w0" }, { slug: "harbor", workspaceId: "w1" }] : { accessToken: "grant", expiresAt: 1, scopes: [] };
+    const value = body.path === "functions/workspaces:listMyWorkspaces" ? [{ slug: "other", workspaceId: "w0" }, { slug: "harbor", workspaceId: "w1" }] : body.path === "auth:signIn" ? { tokens: fresh } : { accessToken: "grant", expiresAt: 1, scopes: [] };
     return { status: 200, json: async () => (body.path === undefined ? { ask: body.ask } : { status: "success", value }) };
   };
   const attributes: Record<string, string> = { "data-convex-url": CONVEX, "data-mcp-endpoint": "https://gateway.example.test/mcp", "data-slug": slug };
   const window: Record<string, unknown> = { location: { pathname: `/mail/${slug}` }, dispatchEvent: () => true };
   const document = { getElementById: (id: string) => (id === "mail-ahead" ? { getAttribute: (name: string) => attributes[name] ?? null } : null), documentElement: { setAttribute: () => {} } };
-  const localStorage = { getItem: (key: string) => (key === `__convexAuthJWT_${NS}` ? token : null), setItem: () => {} };
+  const localStorage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
+  const navigator = { locks: { request: (_name: string, run: () => unknown) => Promise.resolve(run()) } };
   for (const source of SCRIPTS) {
-    new Function("module", "window", "document", "localStorage", "navigator", "fetch", "setTimeout", "clearTimeout", "Event", "AbortController", "URL", "atob", source)(undefined, window, document, localStorage, {}, fetch, setTimeout, clearTimeout, Event, AbortController, URL, atob);
+    new Function("module", "window", "document", "localStorage", "navigator", "fetch", "setTimeout", "clearTimeout", "Event", "AbortController", "URL", "atob", source)(undefined, window, document, localStorage, navigator, fetch, setTimeout, clearTimeout, Event, AbortController, URL, atob);
   }
-  return { calls, left: window.__mailAhead as Left };
+  return { calls, kept, fresh, left: window.__mailAhead as Left };
 }
 
 describe("the script", () => {
@@ -90,6 +93,13 @@ describe("the script", () => {
     const stranger = run({ slug: "elsewhere" });
     expect([await stranger.left.grant, await stranger.left.asks]).toEqual([null, null]);
     expect(stranger.calls).toHaveLength(1);
+  });
+  it("renews a sign-in that has run out, once, and leaves the new one for the app", async () => {
+    const { calls, left, kept, fresh } = run({ token: jwt(-60), refresh: "refresh-1" });
+    expect(await left.inbox).toEqual({ status: 200, body: { ask: "chats" } });
+    expect(await left.signedIn).toBe(fresh.token);
+    expect([...kept.values()]).toEqual([fresh.token, "refresh-2"]);
+    expect(calls.filter((call) => call.body.path === "auth:signIn")).toHaveLength(1);
   });
   it("answers null for whatever fails, never throws", async () => {
     for (const refuse of ["functions/workspaces:listMyWorkspaces", "functions/agentGrant:mintConsoleGrant"]) {
