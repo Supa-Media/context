@@ -37,7 +37,7 @@ no mailed code and no workflow to run. Production sign-in is untouched.
 
 **Bots (2026-12-22).** Seyi decided, at 5:12 PM ET on Dec 22, that bots may sign
 in to test copies (staging and pull request previews) as the made-up personas,
-"from now on": test copies only, never production, a real workspace or a real
+"from now on" ([Seyi’s decision](https://context.lc/console/supa/projects/context-managed-cto/about.md)): test copies only, never production, a real workspace or a real
 person's account. A bot holds a Cloudflare Access service token; Access adds
 the same signed `Cf-Access-Jwt-Assertion`, with a `common_name` client id and
 no email. The control plane accepts it only when that client id is listed in
