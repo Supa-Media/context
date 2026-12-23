@@ -15,6 +15,7 @@ import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
+import { knowPeople } from "../data/names";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
 import { LivePage } from "./LivePage";
@@ -29,6 +30,9 @@ const NO_CONTEXTS: never[] = [];
 
 export function useLivePorts({ route, presence, folderLists, onOpen }: { route: MailRoute; presence: Presence | undefined; folderLists: FolderListSource | undefined; onOpen: (path: string) => void }): MailPorts {
   const data = useOptionalConsoleData();
+  // Known before anything below is drawn: a person is called what their account says.
+  const members = data?.members.members;
+  useMemo(() => knowPeople(members ?? []), [members]);
   const { workspaceId } = route;
   const me = route.me ?? "";
   const mint = useConsoleGrant();

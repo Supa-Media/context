@@ -362,10 +362,16 @@ export const authorizeObjectMail = internalMutation({
     const folder = args.type === "routine" ? "routines" : "mail";
     // A bot's helper's note (`bots/<bot>/helpers/…`) is mail to that bot too: its helper reports there (`botHelpers.ts`).
     const helperNote = args.type !== "routine" && (args.area === `bots/${args.bot}` || args.area.endsWith(`/bots/${args.bot}`)) && args.note.startsWith(`${args.area}/helpers/`);
-    if (args.area.length > 512 || !(args.note.startsWith(`${args.area}/${folder}/`) || helperNote) || args.note.includes("/../") || args.note.length > 512) return null;
+    // A conversation between positions or bots, or a named group (`apps/mcp/src/mail/botPairs.js`, `botGroups.js`), is a
+    // note in the one folder its kind has, with no area above it.
+    const directNote = args.type !== "routine" && DIRECT_FOLDERS.includes(args.area) && args.note.startsWith(`${args.area}/`) && /^[a-z0-9][a-z0-9-]*\.md$/.test(args.note.slice(args.area.length + 1));
+    if (args.area.length > 512 || !(args.note.startsWith(`${args.area}/${folder}/`) || helperNote || directNote) || args.note.includes("/../") || args.note.length > 512) return null;
     return await clearHookCall(ctx, workspaceId, args.bot);
   },
 });
+
+/** Where conversations with no area are kept: the gateway's `DIRECT_FOLDER` and `GROUP_FOLDER`. */
+const DIRECT_FOLDERS = ["inbox/mail/direct", "inbox/mail/groups"];
 
 /** A comments thread id (`packages/shared/src/texShared/comments.cjs` `ID`). */
 const COMMENT_THREAD = /^[a-z0-9]{4,12}$/;
@@ -481,6 +487,9 @@ export const callBotHook = internalAction({
       answer_in: v.optional(v.string()),
       thread: v.optional(v.string()),
       topic: v.optional(v.string()),
+      /** A person's mail is urgent, and `human` when they typed it in the Context app themselves. */
+      urgent: v.optional(v.boolean()),
+      sender_type: v.optional(v.literal("human")),
       /** A comment call's comment key, sent again as `Idempotency-Key` on every attempt of this call. */
       comment_id: v.optional(v.string()),
       /** A form call's form note, answers sheet, row ids and how each arrived; never a value. */

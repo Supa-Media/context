@@ -37,6 +37,15 @@ function commentIdOf(body: Record<string, unknown>): { comment_id?: string } {
   return comment !== null && comment.length <= 200 && !/[\u0000-\u001f]/.test(comment) ? { comment_id: comment } : {};
 }
 
+/**
+ * How a person's line is marked, as the workspace object staged it from the session behind the send: urgent, and typed
+ * in the Context app by the person `from` names. Only mail, and `typed` only with a person's `@handle`.
+ */
+function markedOf(body: Record<string, unknown>, type: string, from: string): { urgent?: true; sender_type?: "human" } {
+  if (type !== "mail") return {};
+  return { ...(body.urgent === true ? { urgent: true as const } : {}), ...(body.typed === true && from.startsWith("@") ? { sender_type: "human" as const } : {}) };
+}
+
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
   // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
@@ -64,7 +73,7 @@ export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string,
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
-    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread, ...commentIdOf(body) } : threadOf(body, type)) },
+    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread, ...commentIdOf(body) } : { ...threadOf(body, type), ...markedOf(body, type, from) }) },
   });
   return json(result);
 }

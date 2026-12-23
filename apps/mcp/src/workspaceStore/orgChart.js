@@ -143,11 +143,11 @@ function sinceOf(sql, seats, legacy, now) {
 
 /**
  * `{version, seats, links}`: `seats` read from the notes now (id, kind, actor, path, parent, areas, aliases, title,
- * since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
+ * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
 export function orgChart(sql, now = Date.now()) {
   const { version, record } = grantsRow(sql);
-  const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, since }) => ({
+  const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,
     kind,
     actor,
@@ -157,6 +157,7 @@ export function orgChart(sql, now = Date.now()) {
     since,
     ...(aliases?.length ? { aliases } : {}),
     ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+    ...(handle ? { handle } : {}),
   }));
   return { version, seats, links: Array.isArray(record.links) ? record.links : [] };
 }

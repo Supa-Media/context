@@ -9,7 +9,9 @@
  *  - send a close with no reason and "needs a reason" fails;
  *  - leave the settled ask in `settled` (`data/store.ts`) and "closes with a reason" fails;
  *  - drop the drafts from `useAskActs` and "words half written" fails;
- *  - ignore `settles` and "a review" fails.
+ *  - ignore `settles` and "a review" fails;
+ *  - offer Answer whatever `by` says and "a page given to somebody" fails;
+ *  - drop `next` from `useAskActs` and "the keyboard's place" fails.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -128,6 +130,32 @@ describe("with a pointer", () => {
     await press(`${ASK}-answer`);
     await press(ASK);
     expect(document.querySelectorAll('[data-testid="agent-mail-words"]')).toHaveLength(1);
+    expect(find(`${ASK}-answer`)).toBeNull();
+    expect(find(`${ASK}-close`)).not.toBeNull();
+  });
+  test("the keyboard's place is kept: the key it pressed after Escape, the next row after a close", async () => {
+    await show(true);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"]')].map((each) => each.dataset.testid!).filter((id) => !/-(answer|close|more|box)$/.test(id));
+    const after = rows()[rows().indexOf(ASK) + 1]!;
+    find(`${ASK}-close`)!.focus();
+    await key(`${ASK}-close`, "Enter");
+    await press(`${ASK}-close`);
+    await key("agent-mail-ask-why", "Escape");
+    await settle();
+    expect(document.activeElement).toBe(find(`${ASK}-close`));
+    await press(`${ASK}-close`);
+    await type("agent-mail-ask-why", "Old");
+    await press("agent-mail-ask-close");
+    expect(document.activeElement).toBe(find(after));
+  });
+  test("a page given to somebody is closed from its row, and answered on the page", async () => {
+    const mail = fakeMail();
+    const read = mail.api.asks;
+    mail.api.asks = async (next) => {
+      const had = await read(next);
+      return { ...had, you: had.you.map((each) => ({ ...each, by: "assignee" as const })) };
+    };
+    await show(true, mail);
     expect(find(`${ASK}-answer`)).toBeNull();
     expect(find(`${ASK}-close`)).not.toBeNull();
   });
