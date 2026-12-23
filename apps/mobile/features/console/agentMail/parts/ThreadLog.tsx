@@ -24,7 +24,7 @@ const TOP_PX = 120;
 /** For a minute a message sent from here says so. */
 const JUST_NOW_MS = 60_000;
 
-export function ThreadLog({ held, me, people, two, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
+export function ThreadLog({ held, me, people, two, reach = "both", now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const log = useRef<ScrollView>(null);
@@ -100,7 +100,7 @@ export function ThreadLog({ held, me, people, two, now, wide, offline, onUnsent,
           <View key={message.message}>
             {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
             {line(message, {
-              sentNow: message.from === me && i === talk.length - 1 && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? "both" : nameOf(message.to, people)) : null,
+              sentNow: message.from === me && i === talk.length - 1 && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? reach : nameOf(message.to, people)) : null,
               wait: waits === message.message ? tail : null,
               answered: answers[message.message] ?? null,
             })}

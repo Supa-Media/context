@@ -89,6 +89,7 @@ import { ChaosProvider, useConsoleChaos } from "../chaos/ChaosContext";
 import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
+import { useMailFillsWindow } from "./agentMail/fillsWindow";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
@@ -320,6 +321,7 @@ export function ConsoleFrame({
   });
   const mailFacts = mailRouteFacts(data, visitor);
   const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
+  const mailWhole = useMailFillsWindow(mailRoute) && !phone; // Agent Mail leaves only the right rail and the bottom bar.
   const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 
   const { selectedEntry } = noteTargetsFor({ data });
@@ -529,7 +531,7 @@ export function ConsoleFrame({
           slot rather than an empty one.
         */
         tabs={
-          browsing && !phone && tabs.state.tabs.length > 0 ? (
+          browsing && !phone && !mailWhole && tabs.state.tabs.length > 0 ? (
             <TabStrip
               state={tabs.state}
               onActivate={tabs.activate}
@@ -541,7 +543,8 @@ export function ConsoleFrame({
             />
           ) : undefined
         }
-        topTrailing={consoleTopTrailing({
+        wholePage={mailWhole}
+        topTrailing={mailWhole ? undefined : consoleTopTrailing({
           phone, showMeetings, data, insideContext, current, router,
           onOpenActions: actionsEntry === null ? undefined : () => {
             actionsButton.measure(setActionsAt);
@@ -576,8 +579,8 @@ export function ConsoleFrame({
         */
         aside={aside}
         {...(sharedHere ? sharedFrameSlots(sharedEntry, router, <SwitcherMenu {...switcherProps} />) : {
-          explorer: consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
-          status: <Status data={data} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
+          explorer: mailWhole ? undefined : consoleExplorer({ browsing, data, contextLabel, treePick, setTreePick, tabs, setTreeOverlay, switcherProps, router, setBarDialog }),
+          status: <Status data={data} aboutNote={!mailWhole} onOpenSync={browsing ? () => setSyncOpen(true) : undefined} />,
         })}
         bottomBar={consoleBottomBar({
           browsing, data, setPaletteOpen, setSearchScope, canCreate, setBarDialog, mapOpen: mapRoute?.open === true,

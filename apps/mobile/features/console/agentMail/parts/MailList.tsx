@@ -10,8 +10,9 @@ import { radii, space, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
-import { nameOf, namesOf, NOT_GONE } from "../data/words";
-import { Bar, DidNotLoad, Head, Key, Waiting, Working } from "./Bits";
+import { chatName, isDirect, namesOf } from "../data/names";
+import { nameOf, NOT_GONE } from "../data/words";
+import { Bar, DidNotLoad, Head, Key, Named, Waiting, Working } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
 
@@ -76,8 +77,8 @@ export function MailList({
   const resting = useRef(0);
   const rows = list.rows ?? [];
   const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} />;
-  const directs = rows.filter((each) => each.section === "directs");
-  const others = rows.filter((each) => each.section !== "directs");
+  const directs = rows.filter(isDirect);
+  const others = rows.filter((each) => !isDirect(each));
   const tile = look.compact ? 72 : 60;
   return (
     <View
@@ -173,7 +174,8 @@ export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; peo
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  const name = namesOf(row.with);
+  const shown = chatName(row.with, row.title);
+  const name = row.title ?? namesOf(row.with);
   const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
   const title = row.with[0]?.seat ?? "";
   return (
@@ -190,11 +192,9 @@ export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; peo
       <ChatFace parties={row.with} size={look.compact ? 48 : 40} ground={on ? colors.surface3 : colors.surface} />
       <View style={styles.words}>
         {waits !== null ? (
-          <Waiting words={name} size={look.row} bold />
+          <Waiting {...shown} size={look.row} bold />
         ) : (
-          <Text numberOfLines={1} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]}>
-            {name}
-          </Text>
+          <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]} />
         )}
         {seat && title !== "" ? (
           <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>

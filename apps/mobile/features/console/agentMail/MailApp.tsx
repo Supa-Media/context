@@ -17,9 +17,9 @@ import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/typ
 import { waitingId } from "./data/outgoing";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
-import { namesOf } from "./data/words";
+import { chatName, namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
 import { makeStyles } from "./parts/appStyles";
-import { Bar, Key, Waiting } from "./parts/Bits";
+import { Bar, Key, Named, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ChatFace, TexFace } from "./parts/Faces";
 import { FindList } from "./parts/FindList";
@@ -51,6 +51,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const colors = useColors();
   const look = useMailLook();
   const { compact } = look;
+  useBotCards();
   const { store, state: held } = useMailStore(ports.api, ports.live, ports.saved, ports.me);
   const now = (ports.now ?? Date.now)();
   const [width, setWidth] = useState(ACROSS_FROM + SPLIT_FROM);
@@ -124,24 +125,17 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     see(null);
   };
 
-  // A chat holding one thread opens on it: the list between would hold one row.
+  // A chat holding one open thread opens on it: the list between would hold one row.
   useEffect(() => {
     if (chat === null || lone.current !== chat || threads?.open.rows == null) return;
     const rows = threads.open.rows;
-    if (rows.length + threads.closedCount !== 1) {
-      lone.current = null;
-      return;
-    }
-    const only = rows[0] ?? threads.closed.rows?.[0];
-    if (only === undefined) return;
     lone.current = null;
-    see({ thread: only.thread, chat, parties });
+    if (rows.length === 1 && threads.closedCount === 0) see({ thread: rows[0]!.thread, chat, parties });
     // `parties` belongs to `chat`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, threads, see]);
 
-  // With nothing open the closed ones are the chat, so they are read without a press.
-  const wantsClosed = chat !== null && threads?.open.rows != null && threads.closedCount > 0 && threads.closed.rows === null && !threads.closed.loading && !threads.closed.failed && (threads.open.rows.length === 0 || closedShown[chat] === true);
+  const wantsClosed = chat !== null && closedShown[chat] === true && threads !== undefined && threads.closedCount > 0 && threads.closed.rows === null && !threads.closed.loading && !threads.closed.failed;
   useEffect(() => {
     if (wantsClosed) void store.readClosed(chat!);
   }, [wantsClosed, chat, store]);
@@ -167,6 +161,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const closeMode = () => setMode(null);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
+  const titleOf = (key: string): string | null => [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? [])].find((each) => each.chat === key)?.title ?? null;
   const toHit = (hit: SearchHit, with_: MailParty[]) => {
     closeMode();
     setView(viewOf(hit.chat));
@@ -218,11 +213,12 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const one = parties.length === 1 && parties[0]!.kind === "bot" ? parties[0]! : null;
+  const shown = shownSides(parties);
+  const one = shown.length === 1 && shown[0]!.kind === "bot" ? shown[0]! : null;
   const bot = ports.useBot(one);
   const draftOf = (key: string) => drafts[key] ?? NO_DRAFT;
   const setDraft = (key: string, draft: Draft) => setDrafts((was) => ({ ...was, [key]: draft }));
-  const note = parties.length > 1 ? `You’re reading along. ${namesOf(parties)} both get what you send.` : one !== null && bot?.paused === true ? `${one.name} is paused. It reads this when you resume it.` : null;
+  const note = shown.length > 1 ? reachWords(parties, viewOf(chat ?? open?.chat ?? "") === "team") : one !== null && bot?.paused === true ? `${shownName(one)} is paused. It reads this when you resume it.` : null;
 
   const status = ports.offline ? <Waiting words="Offline" size={look.sub} style={CENTRE} /> : state.updating ? <Text style={[styles.muted, { fontSize: look.sub }]} testID="agent-mail-updating">Updating</Text> : null;
   const split = !stacked && width >= SPLIT_FROM && open !== null;
@@ -282,11 +278,11 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     place?.kind === "chat" ? (
       <Bar style={styles.middleBar}>
         {stacked ? back : null}
-        <PressRow accessibilityLabel={`${namesOf(place.parties)}, details`} ariaExpanded={info} onPress={toggleInfo} radius={radii.card} style={[styles.who, compact && styles.whoTouch]} hoverStyle={styles.hover} testID="agent-mail-who">
+        <PressRow accessibilityLabel={`${titleOf(place.chat) ?? namesOf(place.parties)}, details`} ariaExpanded={info} onPress={toggleInfo} radius={radii.card} style={[styles.who, compact && styles.whoTouch]} hoverStyle={styles.hover} testID="agent-mail-who">
           <ChatFace parties={place.parties} size={compact ? 32 : 26} ground={colors.noteSheet} />
           <View style={compact ? styles.whoStack : styles.whoLine}>
-            <Text numberOfLines={1} style={[styles.name, { fontSize: look.row }]}>{namesOf(place.parties)}</Text>
-            {place.parties.length > 1 || place.parties[0]!.seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: compact ? pointerType.meta : look.row }]}>{place.parties[0]!.seat}</Text>}
+            <Named {...chatName(place.parties, titleOf(place.chat))} style={[styles.name, { fontSize: look.row }]} />
+            {shown.length > 1 || shown[0]!.seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: compact ? pointerType.meta : look.row }]}>{shown[0]!.seat}</Text>}
           </View>
         </PressRow>
         <View style={styles.grow} />
@@ -360,7 +356,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         onNames={toggleInfo}
         onBack={() => {
           const held = open === null ? undefined : state.threads[open.chat];
-          const only = place?.kind === "chat" && held?.open.rows != null && held.open.rows.length + held.closedCount === 1;
+          const only = place?.kind === "chat" && held?.open.rows != null && held.open.rows.length === 1 && held.closedCount === 0;
           if (only) go(null);
           else hide();
         }}

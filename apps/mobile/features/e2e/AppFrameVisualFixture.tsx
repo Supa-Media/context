@@ -121,10 +121,13 @@ export function AppFrameVisualFixture({
   aside: asideOverride,
   nextMeeting = false,
   main,
+  wholePage = false,
 }: {
   panel?: boolean;
   /** The window's main area, instead of `BrowsePane`: a whole page (members, the bots list) drawn in the real frame. */
   main?: ReactNode;
+  /** `main` fills the window but for the right rail and the bottom bar, as `ConsoleFrame` gives Agent Mail. */
+  wholePage?: boolean;
   /**
    * `?panel=meetings-list`: the Meetings panel open beside the note on today's
    * list, with New meeting and Resume at its top, instead of a meeting running.
@@ -286,8 +289,9 @@ export function AppFrameVisualFixture({
           The presses are no-ops here; what this board is for is the geometry
           and the marks.
         */
+        wholePage={wholePage && !phone}
         topTrailing={
-          phone ? (
+          wholePage ? undefined : phone ? (
             <>
               <FrameIconButton label="Read this note" icon="eye" grouped onPress={() => {}} />
               <FrameIconButton
@@ -326,7 +330,7 @@ export function AppFrameVisualFixture({
           it was empty. Copying `console/_layout`'s own wiring is the point of a
           fixture meant to answer "does this look like the design".
         */
-        explorer={
+        explorer={wholePage ? undefined :
           <Explorer
             files={data.files}
             contextLabel={current === null ? "Your context" : atName(current.slug)}
@@ -365,7 +369,7 @@ export function AppFrameVisualFixture({
           the pane above it are.
         */
         status={
-          <Status data={data} />
+          <Status data={data} aboutNote={!wholePage} />
         }
         /*
           THE REAL SEVEN KEYS, NOT THE WORD "TOOLBAR".
@@ -400,7 +404,7 @@ export function AppFrameVisualFixture({
           layout and needs a `FileBrowser` behind it. Every rule about which tab
           a close lands on is `tabs.ts`'s and is tested there.
         */
-        tabs={
+        tabs={wholePage ? undefined :
           <TabStrip
             state={tabs}
             onActivate={() => {}}

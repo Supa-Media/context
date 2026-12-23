@@ -178,6 +178,12 @@ export interface AppFrameProps {
    * button, rather than a 260px empty strip and a button that opens nothing.
    */
   explorer?: ReactNode;
+  /**
+   * The page is an app of its own that fills the window (Agent Mail): no tab row over it at a pointer density, so with
+   * no `explorer` all that is left of the frame is the right rail and the bottom bar. A window whose own buttons sit in
+   * that row keeps it, empty, to be dragged by.
+   */
+  wholePage?: boolean;
   /** Counts and save state, on the bottom edge of a pointer layout. */
   status?: ReactNode;
   /**
@@ -207,6 +213,7 @@ export function AppFrame({
   paperBar = false,
   onSearch,
   explorer,
+  wholePage = false,
   aside,
   status,
   bottomBar,
@@ -241,7 +248,7 @@ export function AppFrame({
   const fillsParent = useContext(FrameFillsParent);
   const asideOutside = !compact && regions.aside === "column";
 
-  const topBar = bare && compact ? null : frameTopBar({
+  const topBar = (bare && compact) || (wholePage && !compact && !holdsLights) ? null : frameTopBar({
     styles,
     compact,
     insets,

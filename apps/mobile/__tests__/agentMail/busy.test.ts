@@ -1,0 +1,120 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * Agent Mail over mail in a busy workspace's shape (`fake/busy.ts`), and what Seyi saw wrong on the live page
+ * (2026-12-22): raw lists of bot ids, group chats under "Your directs", closed threads filling a chat, and three lines
+ * of ids under the box.
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
+jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
+
+import { namesOf, reachWords, shownName, shownSides } from "../../features/console/agentMail/data/names";
+import type { MailParty } from "../../features/console/agentMail/data/types";
+import { nameOf } from "../../features/console/agentMail/data/words";
+import { fakeMail } from "../../features/console/agentMail/fake/api";
+import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES, CLOSED, CROWD } from "../../features/console/agentMail/fake/busy";
+import { sidesOf } from "../../features/console/agentMail/fake/people";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import { clearBots, setBots } from "../../features/console/faces/botIdentity";
+import { ThemeProvider } from "../../features/design/theme";
+
+const sides = (...ids: string[]): MailParty[] => ids.map((id) => BUSY_PEOPLE[id]!);
+beforeEach(() => setBots(BUSY_CARDS));
+afterEach(() => {
+  act(() => clearBots());
+});
+
+describe("names", () => {
+  test("a bot is called what its card says; one with no card has its id spelled out", () => {
+    expect([shownName(sides("buoy-bot")[0]!), shownName(sides("night-owl")[0]!), shownName(sides("chatgpt")[0]!), nameOf("tide-keeper", BUSY_PEOPLE)]).toEqual(["Buoy", "Night Owl", "ChatGPT", "Tide Keeper"]);
+    expect(shownName({ id: "x", name: "Ada Van-Dyke", kind: "person" })).toBe("Ada Van-Dyke");
+  });
+  test("two are joined, more are the first two and a count, with no apps among them", () => {
+    expect(namesOf(sides("claude", "deckhand"))).toBe("Deckhand and Claude");
+    expect(namesOf(sides("chatgpt", "claude", "night-owl", "tide-keeper", "ledger"))).toBe("Tide Keeper, Ledger +1");
+  });
+  test("a bot's helper is the bot, once", () => {
+    expect(shownSides(sides("staging-via-deckhand-ee06", "deckhand")).map(shownName)).toEqual(["Deckhand"]);
+    expect(shownName(sides("staging-via-deckhand-ee06")[0]!)).toBe("Deckhand");
+  });
+  test("the line under the box is one line, whatever the list", () => {
+    const crowd = sidesOf(CROWD).slice(1).flatMap((id) => sides(id));
+    expect(reachWords(crowd, true)).toBe("You’re reading along. All 9 get what you send.");
+    expect(reachWords(sides("ledger", "deckhand"), false)).toBe("Ledger and Deckhand both get what you send.");
+    expect(reachWords(sides("ledger"), true)).toBeNull();
+  });
+});
+
+describe("the page", () => {
+  let root: Root;
+  let host: HTMLElement;
+  // Compared here, not in the selector: jsdom does not come back from one holding a chat's long key.
+  const find = (id: string) => [...host.querySelectorAll<HTMLElement>("[data-testid]")].find((each) => each.dataset.testid === id) ?? null;
+  const text = (id: string) => find(id)?.textContent ?? "";
+  const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+  const press = async (id: string) => {
+    await act(async () => void find(id)!.click());
+    await settle();
+  };
+  const mail = () => fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES });
+  let asked: string[];
+  beforeEach(async () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1400 });
+    Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    const made = mail();
+    asked = made.asked;
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+      root.render(createElement(ThemeProvider, null, createElement(MailApp, { ports: fakePorts(made), onBack: () => {} })));
+    });
+    await settle();
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  test("Your directs holds the three one-to-one chats and nothing else", () => {
+    const [, directs, others] = /Your directs(.*)Other chats(.*)/.exec(text("agent-mail-rows"))!;
+    expect(directs).toBe("Tide KeeperTide leadLog KeeperLogbook leadBuoyYour assistant");
+    expect(others).toContain("Tide gauge");
+    expect(others).not.toContain("Ledger and Tide Keeper");
+    expect(others).toContain("Knot Checker and Tide KeeperDeckhand and ClaudeBuoy and Claude");
+  });
+  test("no id is drawn anywhere", async () => {
+    await press(`agent-mail-chat-${CROWD}`);
+    await press("agent-mail-closed");
+    await press("agent-mail-who");
+    const ids = Object.keys(BUSY_PEOPLE).filter((id) => id.includes("-"));
+    for (const id of ids) expect(text("agent-mail")).not.toContain(id);
+    await press("agent-mail-view-team");
+    for (const id of ids) expect(text("agent-mail")).not.toContain(id);
+  });
+  test("a chat with nothing open says so, over its closed threads folded and unread", async () => {
+    await press(`agent-mail-chat-${CROWD}`);
+    expect(text("agent-mail-none-open")).toBe("Nothing open");
+    expect(text("agent-mail-closed")).toBe(`${CLOSED} closed`);
+    expect(find("agent-mail-closed")!.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(0);
+    expect(asked.some((each) => each.endsWith(":closed"))).toBe(false);
+    await press("agent-mail-closed");
+    expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(50);
+  });
+  test("the box names the chat as the list does", async () => {
+    await press(`agent-mail-chat-${CROWD}`);
+    expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Buoy, Deckhand +7");
+    expect(text("agent-mail-topics")).toContain("All 9 get what you send.");
+    expect(text("agent-mail-topics")).not.toContain("reading along");
+  });
+});

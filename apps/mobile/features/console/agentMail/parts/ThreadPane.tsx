@@ -9,7 +9,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
-import { namesOf } from "../data/words";
+import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
 import { Key } from "./Bits";
 import { Composer, type Draft } from "./Composer";
@@ -110,7 +110,7 @@ export function ThreadPane({
           {alone ? null : <Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" />}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
-        <ThreadLog held={held} me={me} people={people} two={parties.length > 1} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+        <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
       </View>
       {page === null ? null : (
         <View style={styles.over}>

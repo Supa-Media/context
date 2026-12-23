@@ -8,7 +8,8 @@ import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
-import { dueWords, nameOf, namesOf, orderAsks, orderThreads, rowTime, threadLine } from "../data/words";
+import { namesOf, shownSides } from "../data/names";
+import { dueWords, nameOf, orderAsks, orderThreads, rowTime, threadLine } from "../data/words";
 import { DidNotLoad, Head, Waiting, Working } from "./Bits";
 import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -63,7 +64,7 @@ export function TopicRows({
   const colors = useColors();
   const look = useMailLook();
   const threads = chat?.open.rows ?? null;
-  const two = parties.length > 1;
+  const two = shownSides(parties).length > 1;
   const line = (row: ThreadRow) => {
     const { words, waiting } = threadLine(row, me, people, two);
     const time = rowTime(row.last_at, now);
@@ -79,18 +80,17 @@ export function TopicRows({
   }
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]}>{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
-  const shown = closedShown || threads.length === 0;
   return (
     <>
-      {orderThreads(threads).map(line)}
+      {threads.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
       {chat?.open.loading && chat.open.next !== null ? <Working words="Loading more" /> : null}
       {count === 0 ? null : (
-        <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={shown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
+        <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
           <Text style={[styles.muted, { fontSize: look.sub }]}>{`${count} closed`}</Text>
-          <Icon name={shown ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+          <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
         </PressRow>
       )}
-      {shown ? (
+      {closedShown ? (
         <>
           {[...(chat?.closed.rows ?? [])].map(line)}
           {chat?.closed.failed ? <DidNotLoad what="Closed threads" retry={onRetry} /> : chat?.closed.loading ? <Working words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}

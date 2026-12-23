@@ -1,7 +1,7 @@
 /** The small pieces the page's columns share. */
 
 import type { ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon, type IconName } from "../../../design/components/Icon";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
@@ -32,16 +32,24 @@ export function Bar({ children, style }: { children: ReactNode; style?: ViewStyl
   return <View style={[bits.bar, look.compact ? bits.barTouch : null, style]}>{children}</View>;
 }
 
-/** Words with the waiting mark behind them, at the size of the words around them. */
-export function Waiting({ words, size, bold = false, style }: { words: string; size: number; bold?: boolean; style?: ViewStyle }) {
+/** Words with the waiting line drawn under them, at the size of the words around them. `more` is never cut short. */
+export function Waiting({ words, more = null, size, bold = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; style?: ViewStyle }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   return (
-    <SketchBox look="swipe" color={colors.warnSwipe} seed={`mail:${words}`} style={[bits.waiting, style]}>
-      <Text numberOfLines={1} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]}>
-        {words}
-      </Text>
+    <SketchBox look="statusLine" color={colors.warn} seed={`mail:${words}`} style={[bits.waiting, style]}>
+      <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} />
     </SketchBox>
+  );
+}
+
+/** A chat's name on one line: a long one is cut before its "+9", which stays. */
+export function Named({ words, more, style }: { words: string; more: string | null; style: StyleProp<TextStyle> }) {
+  return (
+    <View style={bits.named}>
+      <Text numberOfLines={1} style={[style, bits.shrink]}>{words}</Text>
+      {more === null ? null : <Text style={[style, bits.more]}>{more}</Text>}
+    </View>
   );
 }
 
@@ -85,6 +93,9 @@ const bits = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", height: 48, flexShrink: 0, paddingHorizontal: space.x3, gap: space.x1 },
   barTouch: { height: 52, paddingLeft: space.x1, paddingRight: 6 },
   waiting: { alignSelf: "flex-start", maxWidth: "100%", flexShrink: 1 },
+  named: { flexDirection: "row", flexShrink: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  more: { flexShrink: 0, marginLeft: 5 },
   bold: { fontWeight: "600" },
   firstHead: { marginTop: 0 },
   working: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: space.x3, paddingHorizontal: 10 },

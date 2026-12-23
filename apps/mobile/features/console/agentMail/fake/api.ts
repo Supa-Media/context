@@ -3,7 +3,7 @@
 import type { AskRow, AsksPage, ChatRow, ChatsPage, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
 import { orderChats } from "../data/words";
 import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
-import { DIRECTS, ME, PARTIES, PEOPLE, sidesOf } from "./people";
+import { DIRECTS, ME, PEOPLE, sidesOf } from "./people";
 
 export interface FakeMail {
   api: MailApi;
@@ -25,13 +25,13 @@ const page = <T>(rows: readonly T[], next: string | null | undefined, size: numb
   return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
 };
 
-export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number } = {}): FakeMail {
+export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, titles = {} }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; titles?: Readonly<Record<string, string>> } = {}): FakeMail {
   const threads = given.map((each) => ({ ...each, messages: [...each.messages] }));
   const ears = new Set<(frame: MailFrame) => void>();
   const asked: string[] = [];
   const people: PeopleMap = {
-    ...PEOPLE,
-    ...Object.fromEntries(threads.flatMap((each) => sidesOf(each.chat)).filter((id) => PEOPLE[id] === undefined).map((id) => [id, { id, name: `Guest ${Number(id.replace(/\D/g, "")) + 1}`, seat: "Visitor", kind: "bot" as const }])),
+    ...named,
+    ...Object.fromEntries(threads.flatMap((each) => sidesOf(each.chat)).filter((id) => named[id] === undefined).map((id) => [id, { id, name: `Guest ${Number(id.replace(/\D/g, "")) + 1}`, seat: "Visitor", kind: "bot" as const }])),
   };
   const push = (frame: MailFrame) => ears.forEach((ear) => ear(frame));
   const answer = async <T>(name: string, value: () => T): Promise<T> => {
@@ -78,7 +78,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const counts = () => {
     const all = asks();
     const you = all.filter((each) => each.waiting_on === ME).length;
-    const directs = all.filter((each) => DIRECTS.includes(each.waiting_on!)).length;
+    const directs = all.filter((each) => mine.includes(each.waiting_on!)).length;
     return { you, directs, team: all.length - you - directs };
   };
   const put = (each: FakeThread, message: Omit<MessageRow, "message">) => {
@@ -98,7 +98,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
       return {
         chat,
         with: sides.map((id) => people[id]!),
-        section: DIRECTS.includes(sides[0]!) ? "directs" : "others",
+        title: titles[chat] ?? null,
+        section: sides.some((id) => mine.includes(id)) ? "directs" : "others",
         last_at: last(held[0]!).at,
         waiting_on_you: held.some((each) => each.waiting_on === ME && each.closed !== true),
         overdue: view === "team" && late !== undefined,
@@ -112,8 +113,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const asksNow = (): AsksPage => {
     const all = asks();
     const you = all.filter((each) => each.waiting_on === ME).map(askOf);
-    const directs = all.filter((each) => DIRECTS.includes(each.waiting_on!)).map(askOf);
-    const team = all.filter((each) => each.waiting_on !== ME && !DIRECTS.includes(each.waiting_on!)).map(askOf);
+    const directs = all.filter((each) => mine.includes(each.waiting_on!)).map(askOf);
+    const team = all.filter((each) => each.waiting_on !== ME && !mine.includes(each.waiting_on!)).map(askOf);
     return { you, directs, team, counts: counts(), next: null, people };
   };
   const api: MailApi = {
@@ -135,7 +136,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     search: (q) =>
       answer(`search:${q}`, () => {
         const want = q.trim().toLowerCase();
-        const found = PARTIES.filter((each) => each.id !== ME && `${each.name} ${each.seat}`.toLowerCase().includes(want)).sort((a, b) => a.name.localeCompare(b.name));
+        const found = Object.values(named).filter((each) => each.id !== ME && `${each.name} ${each.seat}`.toLowerCase().includes(want)).sort((a, b) => a.name.localeCompare(b.name));
         const hits =
           want.length < 2
             ? []

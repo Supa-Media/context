@@ -1,6 +1,7 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
-import type { AskRow, ChatRow, MailParty, MessageRow, PeopleMap, ThreadRow } from "./types";
+import type { AskRow, ChatRow, MessageRow, PeopleMap, ThreadRow } from "./types";
+import { shownName } from "./names";
 
 const clockOf = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\u202f/g, " ");
 
@@ -39,10 +40,11 @@ export function dueWords(at: string, now: number): string {
   return `Was due at ${clock === "12:00 PM" ? "noon" : clock.replace(":00", "")}`;
 }
 
-export const namesOf = (parties: readonly MailParty[]): string => parties.map((each) => each.name).join(" and ");
-
 /** The name an id has, or "someone" when the answer did not name it. Never the id itself. */
-export const nameOf = (id: string | null | undefined, people: PeopleMap): string => (id ? (people[id]?.name ?? "someone") : "someone");
+export const nameOf = (id: string | null | undefined, people: PeopleMap): string => {
+  const party = id ? people[id] : undefined;
+  return party === undefined ? "someone" : shownName(party);
+};
 
 /** Whether a message was written by an app for its person: "Claude · @ada" is Claude's. */
 export function appOf(app: string | null | undefined): string | null {
