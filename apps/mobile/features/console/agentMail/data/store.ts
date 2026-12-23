@@ -5,8 +5,12 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedPort, Sent, ThreadRow } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
+import { everyone, nextReads, ReadAhead, resting } from "./ahead";
+import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { join, keepOrder, orderChats } from "./words";
+
+export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
 
 /** How often the page asks when nothing pushes to it. */
 export const POLL_MS = 2 * 60_000;
@@ -17,41 +21,8 @@ type Section = "you" | "directs" | "team";
 const SECTIONS: readonly Section[] = ["you", "directs", "team"];
 const each = <T>(of: (section: Section) => T): Record<Section, T> => ({ you: of("you"), directs: of("directs"), team: of("team") });
 
-/** One list, as far as it has been read. `rows` is null until something is known. */
-export interface Listed<T> {
-  rows: T[] | null;
-  next: string | null;
-  loading: boolean;
-  /** The last read of it did not answer. What was there stays. */
-  failed: boolean;
-}
-const nothing = <T>(): Listed<T> => ({ rows: null, next: null, loading: false, failed: false });
-
-export interface ChatThreads {
-  open: Listed<ThreadRow>;
-  closed: Listed<ThreadRow>;
-  closedCount: number;
-  /** Threads begun offline, where the open ones have not been read (`outgoing.ts`). */
-  unsent?: ThreadRow[];
-}
-export interface HeldThread extends Listed<MessageRow> {
-  thread: OneThread | null;
-  /** The first message that arrived while it was open, and how many. */
-  fresh: { from: string; count: number } | null;
-  /** What was written offline, where the thread has not been read (`outgoing.ts`). */
-  unsent?: MessageRow[];
-}
-export type HeldAsks = Listed<AskRow> & { sections: Pick<AsksPage, "you" | "directs" | "team"> | null; counts: AsksPage["counts"] | null };
-
-export interface MailState {
-  people: PeopleMap;
-  chats: Record<MailView, Listed<ChatRow>>;
-  asks: HeldAsks;
-  threads: Readonly<Record<string, ChatThreads>>;
-  mail: Readonly<Record<string, HeldThread>>;
-  /** The saved copy is showing and the current one is on its way. */
-  updating: boolean;
-}
+/** Lists held from earlier in the session are drawn as they are, and say so only when the current ones take this long. */
+export const SLOW_MS = 1_000;
 
 const chatKey = (row: ChatRow) => row.chat;
 const threadKey = (row: ThreadRow) => row.thread;
@@ -68,6 +39,7 @@ export class MailStore {
   private watching: string | null = null;
   /** Asks taken out of the list while their close is on its way. */
   private readonly leaving = new Set<string>();
+  private view: MailView = "inbox";
   /** Someone's pointer or scroll is on the list, so its rows keep their places. */
   private held = false;
   /** Something arrived while it was held, so the order is behind. */
@@ -76,6 +48,9 @@ export class MailStore {
   private readonly turn = new Map<string, number>();
   /** The reads a live frame has started and not had back, and whether another frame has come since (`joined`). */
   private readonly running = new Map<string, boolean>();
+  /** First pages on their way for an opening, asked ahead or by the press itself: the second takes the first's answer. */
+  private readonly opening = new Map<string, Promise<void>>();
+  private readonly ahead = new ReadAhead();
 
   constructor(
     private readonly api: MailApi,
@@ -83,6 +58,11 @@ export class MailStore {
     private readonly saved: SavedPort | null,
     private readonly me: string,
   ) {
+    const held = saved?.held() ?? null;
+    if (held !== null) {
+      this.state = resting(held);
+      return;
+    }
     const kept = saved?.read() ?? null;
     const from = <T>(rows: T[] | undefined): Listed<T> => ({ ...nothing<T>(), rows: rows ?? null });
     this.state = {
@@ -121,13 +101,22 @@ export class MailStore {
   /** Read what the page opens on, and listen. Answers how to stop. */
   open(): () => void {
     const opened = new Date().toISOString();
+    let going = true;
+    const slow = setTimeout(() => this.set({ updating: this.state.chats.inbox.rows !== null }), SLOW_MS);
     void Promise.all([this.readChats("inbox", { opened }), this.readAsks()]).then(() => {
+      clearTimeout(slow);
+      if (!going) return;
       this.set({ updating: false });
-      this.keep();
+      this.readAhead();
     });
     this.stopLive = this.live?.((frame) => this.hear(frame)) ?? null;
     if (this.live === null) this.pollInstead();
     return () => {
+      going = false;
+      clearTimeout(slow);
+      this.ahead.stop();
+      this.opening.clear();
+      this.saved?.hold(this.state);
       this.stopLive?.();
       this.stopLive = null;
       this.stopPoll();
@@ -139,12 +128,57 @@ export class MailStore {
 
   private keep(): void {
     const { chats, asks, people } = this.state;
-    if (chats.inbox.failed || asks.failed) return;
+    if (chats.inbox.failed || chats.inbox.loading || asks.failed || asks.loading) return;
     this.saved?.keep({
       chats: { inbox: chats.inbox.rows ?? undefined, team: chats.team.rows ?? undefined },
       asks: asks.sections === null || asks.counts === null ? undefined : { ...asks.sections, counts: asks.counts },
       people,
     });
+  }
+
+  /** What is likely to be pressed next, read while nobody waits: Team, then what the top rows open on. */
+  private readAhead(): void {
+    if (this.state.chats.team.rows === null) this.ahead.ask("team", () => this.readChats("team"));
+    const next = nextReads(this.state);
+    const chats = next.chats.filter((chat) => this.state.threads[chat]?.open.rows == null);
+    if (chats.length > 0) this.ahead.ask("chats", () => this.openSeveral(chats));
+    for (const thread of next.threads) this.expect({ thread }, false);
+    if (everyone.held(this.api) === null) this.ahead.ask("names", () => this.api.search("").then((page) => everyone.keep(this.api, page)));
+  }
+  /** The row for this is about to be pressed, so what it opens on is on its way first. */
+  expect({ chat, thread }: { chat?: string; thread?: string }, soon = true): void {
+    if (thread !== undefined && this.state.mail[thread]?.rows == null) this.ahead.ask(`thread:${thread}`, () => this.openThread(thread), soon);
+    if (chat === undefined) return;
+    if (this.state.threads[chat]?.open.rows == null) this.ahead.ask(`threads:${chat}`, () => this.openThreads(chat).then(() => this.expectLone(chat, soon)), soon);
+    else this.expectLone(chat, soon);
+  }
+  /** A chat of one open thread opens on that thread (`MailApp`). */
+  private expectLone(chat: string, soon: boolean): void {
+    const held = this.state.threads[chat];
+    if (held?.open.rows?.length === 1 && held.closedCount === 0) this.expect({ thread: held.open.rows[0]!.thread }, soon);
+  }
+  private once(name: string, read: () => Promise<void>): Promise<void> {
+    const going = this.opening.get(name);
+    if (going !== undefined) return going;
+    const mine = read().finally(() => {
+      if (this.opening.get(name) === mine) this.opening.delete(name);
+    });
+    this.opening.set(name, mine);
+    return mine;
+  }
+  /** A chat's threads for opening it: what is held shows, and this is what replaces it. */
+  openThreads(chat: string): Promise<void> {
+    return this.once(`threads:${chat}`, () => this.readThreads(chat));
+  }
+  /** The same for several chats in one read. A press on one of them meanwhile waits for this answer. */
+  private async openSeveral(chats: readonly string[]): Promise<void> {
+    const all = this.api.several(chats);
+    const page = (chat: string) => all.then((pages) => pages[chat] ?? this.api.threads(chat));
+    await Promise.all(chats.map((chat) => this.once(`threads:${chat}`, () => this.readThreads(chat, { page: () => page(chat) }))));
+    for (const chat of chats) this.expectLone(chat, false);
+  }
+  private openThread(thread: string): Promise<void> {
+    return this.once(`thread:${thread}`, () => this.readThread(thread, false));
   }
 
   private stopPoll(): void {
@@ -158,7 +192,7 @@ export class MailStore {
   /** Everything on screen, asked for again: after a dropped connection, or on a poll. */
   refresh(): void {
     void this.readChats("inbox", { live: true });
-    if (this.state.chats.team.rows !== null) void this.readChats("team", { live: true });
+    if (this.view === "team") void this.readChats("team", { live: true });
     void this.readAsks();
     if (this.watching !== null) {
       const held = this.state.mail[this.watching];
@@ -195,16 +229,13 @@ export class MailStore {
     else {
       const { chat, thread } = frame;
       void this.joined("inbox", () => this.readChats("inbox", { live: true }));
-      if (this.state.chats.team.rows !== null) void this.joined("team", () => this.readChats("team", { live: true }));
+      // Team off screen is read again when it is turned to.
+      if (this.view === "team") void this.joined("team", () => this.readChats("team", { live: true }));
       if (this.state.threads[chat] !== undefined) void this.joined(`threads:${chat}`, () => this.readThreads(chat));
       if (thread === this.watching) void this.joined(`thread:${thread}`, () => this.readThread(thread, true));
-      // A thread read earlier and changed since is read again when it is opened.
-      else if (this.state.mail[thread] !== undefined) this.forget(thread);
+      // One read earlier takes what is new now, so opening it again has nothing to wait for.
+      else if (frame.what !== "seen" && this.state.mail[thread] !== undefined) void this.joined(`thread:${thread}`, () => this.readThread(thread, false));
     }
-  }
-  private forget(thread: string): void {
-    const { [thread]: _gone, ...mail } = this.state.mail;
-    this.set({ mail });
   }
 
   /** `true` while a pointer or a scroll is on the list; letting go puts the rows in order. */
@@ -221,6 +252,13 @@ export class MailStore {
 
   private setChats(view: MailView, change: Partial<Listed<ChatRow>>): void {
     this.set({ chats: { ...this.state.chats, [view]: { ...this.state.chats[view], ...change } } });
+  }
+
+  /** The list on screen: what is held of it shows, and is read again behind. */
+  show(view: MailView): void {
+    if (this.view === view) return;
+    this.view = view;
+    void this.readChats(view);
   }
 
   async readChats(view: MailView, { live = false, opened }: { live?: boolean; opened?: string } = {}): Promise<void> {
@@ -241,6 +279,7 @@ export class MailStore {
       if (live && this.held) this.behind = true;
       this.set({ people: this.meet(page.people) });
       this.setChats(view, { rows, next: deeper ? this.state.chats[view].next : page.next, loading: false });
+      this.keep();
     } catch {
       if (current()) this.setChats(view, { loading: false, failed: true });
     }
@@ -277,6 +316,7 @@ export class MailStore {
         people: this.meet(page.people),
         asks: { ...this.state.asks, sections: each(put), counts: { ...page.counts, ...each((of) => Math.max(0, page.counts[of] - (page[of].length - staying[of].length))) }, next: page.next, loading: false },
       });
+      this.keep();
     } catch {
       if (current()) this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
     }
@@ -287,13 +327,13 @@ export class MailStore {
     this.set({ threads: { ...this.state.threads, [chat]: change(had) } });
   }
 
-  async readThreads(chat: string, { more = false }: { more?: boolean } = {}): Promise<void> {
+  async readThreads(chat: string, { more = false, page: read }: { more?: boolean; page?: () => Promise<ThreadsPage> } = {}): Promise<void> {
     const list = this.state.threads[chat]?.open;
     if (more && (list === undefined || list.loading || list.next === null)) return;
     const current = this.asking(`threads:${chat}`);
     this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, loading: true, failed: false } }));
     try {
-      const page = await this.api.threads(chat, { next: more ? list!.next : null });
+      const page = await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null }));
       if (!current()) return;
       this.set({ people: this.meet(page.people) });
       this.setThreads(chat, (had) => ({
@@ -303,8 +343,8 @@ export class MailStore {
       }));
       // The closed ones on screen changed with them: one just closed, or a reply opened one again.
       if (!more && this.state.threads[chat]?.closed.rows != null) void this.readClosed(chat);
-    } catch {
-      if (current()) this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, loading: false, failed: true } }));
+    } catch (error) {
+      if (current()) this.setThreads(chat, (had) => ({ ...(notTheirs(error) ? { closed: nothing<ThreadRow>(), closedCount: 0 } : had), open: { ...(notTheirs(error) ? nothing<ThreadRow>() : had.open), loading: false, failed: true } }));
     }
   }
 
@@ -337,7 +377,11 @@ export class MailStore {
     this.watching = thread;
     if (thread === null) return;
     if (this.state.mail[thread]?.fresh) this.setMail(thread, (had) => ({ ...had, fresh: null }));
-    void this.readThread(thread, false);
+    // What is held is on screen now, so it is read now; what the read adds is read when it lands.
+    this.saw(thread);
+    void this.openThread(thread).then(() => {
+      if (this.watching === thread) this.saw(thread);
+    });
   }
 
   /** `arriving`: it is on screen, so what is new is counted. */
@@ -365,13 +409,13 @@ export class MailStore {
           fresh: gap ? null : fresh,
         };
       });
-      if (!arriving) this.saw(thread);
-    } catch {
-      if (current()) this.setMail(thread, (had) => ({ ...had, loading: false, failed: true }));
+    } catch (error) {
+      // Gone, or not this reader's any more: what was held of it goes too.
+      if (current()) this.setMail(thread, (had) => (notTheirs(error) ? { ...nothing<MessageRow>(), thread: null, fresh: null, failed: true } : { ...had, loading: false, failed: true }));
     }
   }
   retryThread(thread: string): void {
-    void this.readThread(thread, false);
+    void this.readThread(thread, false).then(() => this.watching === thread && this.saw(thread));
   }
 
   /** The older messages above the ones shown. */
@@ -468,8 +512,7 @@ export class MailStore {
     const taken = this.take(gone);
     for (const { thread } of [...had.filter((row) => gone.has(row.ask)), ...SECTIONS.flatMap((of) => taken[of])]) {
       if (thread === null || this.state.mail[thread] === undefined) continue;
-      if (thread === this.watching) void this.readThread(thread, true);
-      else this.forget(thread);
+      void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
     }
     void this.readAsks();
     void this.readChats("inbox", { live: true });
@@ -495,6 +538,9 @@ export class MailStore {
     return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));
   }
 }
+
+/** Whether a read was refused because there is no such thing for this reader (`NotMail`), not because it was not answered. */
+const notTheirs = (error: unknown): boolean => [403, 404].includes((error as { status?: number } | null)?.status ?? 0);
 
 export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 export const NOT_SENT = "That didn’t send. Your words are still here.";

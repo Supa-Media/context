@@ -10,6 +10,7 @@ import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/port
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
+import { useFakePrompts } from "../console/agentMail/fake/prompts";
 import { AppFrameVisualFixture } from "./AppFrameVisualFixture";
 import { LOGOS } from "./BotsPageFixture";
 import { useFakeTexChat } from "./TexChatFixture";
@@ -18,7 +19,7 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages. `busy` is the whole app window over mail in the
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
@@ -44,6 +45,7 @@ function BusyWindow() {
 }
 
 function OnePage({ at }: { at?: string }) {
+  const prompts = useFakePrompts();
   const ports = useMemo(() => {
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
@@ -56,7 +58,7 @@ function OnePage({ at }: { at?: string }) {
   }, [at]);
   return (
     <View style={styles.page}>
-      <MailApp ports={ports} onBack={() => {}} />
+      <MailApp ports={at === "prompts" ? { ...ports, prompts } : ports} onBack={() => {}} />
     </View>
   );
 }

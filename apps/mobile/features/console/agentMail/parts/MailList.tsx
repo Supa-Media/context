@@ -44,6 +44,7 @@ export function MailList({
   onAsks,
   onTex,
   onChat,
+  onExpect,
   onMore,
   onRetry,
   onHold,
@@ -69,6 +70,8 @@ export function MailList({
   onAsks: () => void;
   onTex: () => void;
   onChat: (row: ChatRow) => void;
+  /** A pointer rests on this row, or a finger is on it: it is probably next. */
+  onExpect?: (row: ChatRow) => void;
   onMore: () => void;
   onRetry: () => void;
   onHold: (held: boolean) => void;
@@ -80,7 +83,7 @@ export function MailList({
   const look = useMailLook();
   const resting = useRef(0);
   const rows = list.rows ?? [];
-  const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} faces={faces} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} />;
+  const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} faces={faces} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} onIntent={() => onExpect?.(each)} />;
   const directs = rows.filter(isDirect);
   const others = rows.filter((each) => !isDirect(each));
   const tile = look.compact ? 72 : 60;
@@ -201,7 +204,7 @@ function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"
 }
 
 /** One chat: a face and a name, marked when it waits and heavier when it holds something unread. */
-export function ChatLine({ row, people, seat, on, onPress, faces = false }: { faces?: boolean; row: ChatRow; people: PeopleMap; seat: boolean; on: boolean; onPress: () => void }) {
+export function ChatLine({ row, people, seat, on, onPress, onIntent, faces = false }: { faces?: boolean; row: ChatRow; people: PeopleMap; seat: boolean; on: boolean; onPress: () => void; onIntent?: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -221,6 +224,7 @@ export function ChatLine({ row, people, seat, on, onPress, faces = false }: { fa
     <PressRow
       accessibilityLabel={label}
       onPress={onPress}
+      onIntent={onIntent}
       selected={on}
       radius={radii.card}
       style={[styles.row, { height: look.compact ? 68 : 56 }]}

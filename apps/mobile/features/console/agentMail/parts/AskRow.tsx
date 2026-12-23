@@ -41,9 +41,10 @@ export interface AskLineProps {
   note?: string | null;
   acts: AskActs;
   onPress: () => void;
+  onIntent?: () => void;
 }
 
-export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note = null, acts, onPress }: AskLineProps) {
+export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note = null, acts, onPress, onIntent }: AskLineProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -96,7 +97,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : onPress} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : onPress} onIntent={onIntent} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => acts.pick(ask.ask)} testID={`${id}-pick`} />

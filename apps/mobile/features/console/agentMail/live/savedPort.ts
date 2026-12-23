@@ -2,6 +2,7 @@
 
 import type { CacheScope } from "../../../offline/keys";
 import { savedMailCopy } from "../../../offline/savedMail";
+import type { MailState } from "../data/held";
 import type { SavedMail, SavedPort } from "../data/types";
 import type { Wire } from "./wire";
 
@@ -18,12 +19,19 @@ function whole(mail: SavedMail | null): mail is SavedMail {
 }
 
 export function savedFor(workspaceId: string, scope: CacheScope, me: string, wire: Wire): SavedPort {
-  const copy = savedMailCopy<SavedMail>(workspaceId, scope, me);
+  const copy = savedMailCopy<SavedMail, MailState>(workspaceId, scope, me);
+  const known = (chats: SavedMail["chats"]) => wire.recall([...(chats.inbox ?? []), ...(chats.team ?? [])]);
   return {
+    held: () => {
+      const page = copy.held();
+      if (page !== null) known({ inbox: page.chats.inbox.rows ?? [], team: page.chats.team.rows ?? [] });
+      return page;
+    },
+    hold: (page) => copy.hold(page),
     read: () => {
       const mail = copy.read();
       if (!whole(mail)) return null;
-      wire.recall([...(mail.chats.inbox ?? []), ...(mail.chats.team ?? [])]);
+      known(mail.chats);
       return mail;
     },
     keep: ({ chats, asks, people }) =>

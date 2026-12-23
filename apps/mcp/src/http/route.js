@@ -66,6 +66,7 @@ import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { startLaps } from "../live/laps.js";
 import { tidyMailBehind } from "../live/mailTidy.js";
 import { MAIL_SOCKET_PATH, handleMailSocket } from "../live/mailSocketRoute.js";
 import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
@@ -354,9 +355,11 @@ export async function route(request, env, ctx) {
       const backupRead = messagesBackupRoute && isMessagesBackupRead(path, request.method);
       if (!meetingRoute && !appRoute && !backupRead && request.method !== "POST") return new Response(null, { status: 405 });
       const controlPlane = createControlPlane(env);
+      const laps = startLaps();
       let session;
       try {
         session = await resolvePresentedSession(request, { pathToken: null, path, slug, controlPlane });
+        laps.lap("session");
       } catch (error) {
         if (!(error instanceof SessionRefusal)) throw error;
         // A 403 from workspace selection deliberately drops the slug from its
@@ -424,6 +427,7 @@ export async function route(request, env, ctx) {
       let store;
       try {
         store = await storeForSession(session, env, controlPlane);
+        laps.lap("store");
       } catch (error) {
         if (!(error instanceof StorageUnavailable)) throw error;
         // Authenticated, but this workspace has no bucket we can reach. A
@@ -472,7 +476,7 @@ export async function route(request, env, ctx) {
       if (trashListRoute) return handleTrashList(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
       if (mailNotesRoute) {
-        const answer = handleMailNotes(request, store, session);
+        const answer = handleMailNotes(request, store, session, laps);
         // Behind an owner's page, a few old threads leave their notes (off unless its switch is on).
         tidyMailBehind(answer, store, session);
         return answer;

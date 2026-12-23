@@ -36,6 +36,7 @@ import { actorFor, personalNameFor } from "../context/identity.js";
 import { handleMailAct } from "./mailActRoute.js";
 import { mayEditNote } from "../asks/mayEdit.js";
 import { askMailRows } from "../mail/rowsRead.js";
+import { startLaps, timed } from "./laps.js";
 import { runAskRulesBehind } from "../asks/ruleRun.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
@@ -63,10 +64,12 @@ function rowsAskOf(body, keys) {
 const REFUSED = Object.freeze({ not_served: ["not_object", 409], behind: ["unavailable", 503], failed: ["unavailable", 503], invalid: ["invalid_request", 400], not_found: ["not_found", 404] });
 
 /** One read from the mail rows, for the person this session is. */
-async function rowsRead(asked, store, session) {
+async function rowsRead(asked, store, session, laps) {
   const privacy = await loadPrivacyState(store);
+  laps.lap("rules");
   if (privacy.error) return json({ error: "unavailable" }, 503);
   const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore });
+  laps.lap("object");
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
   // A close is offered only where one would be taken: to whoever may edit the note the thread is in.
   if (answer.thread?.may_close === true) answer.thread.may_close = mayEditNote(store, session, privacy, answer.thread.note);
@@ -173,19 +176,20 @@ function rowOf(row) {
  * and how long it took, never a path or a name. Agent Mail went blank for some minutes on 2026-11-27 with nothing in
  * the gateway's logs to say whether the object refused, failed or was slow; this line says which next time.
  */
-export async function handleMailNotes(request, store, session) {
+export async function handleMailNotes(request, store, session, laps = startLaps()) {
   const started = Date.now();
-  const response = await serveMailNotes(request, store, session);
+  const response = await serveMailNotes(request, store, session, laps);
+  laps.lap("answer");
   if (response.status !== 200) {
     const reason = await response.clone().json().then((body) => (typeof body?.error === "string" ? body.error : null)).catch(() => null);
-    console.log(JSON.stringify({ event: "mail_notes", outcome: "refused", status: response.status, reason, ms: Date.now() - started }));
+    console.log(JSON.stringify({ event: "mail_notes", outcome: "refused", status: response.status, reason, ms: Date.now() - started, parts: laps.parts() }));
   } else {
-    console.log(JSON.stringify({ event: "mail_notes", outcome: "served", status: 200, ms: Date.now() - started }));
+    console.log(JSON.stringify({ event: "mail_notes", outcome: "served", status: 200, ms: Date.now() - started, parts: laps.parts() }));
   }
-  return response;
+  return timed(response, laps);
 }
 
-async function serveMailNotes(request, store, session) {
+async function serveMailNotes(request, store, session, laps) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   // What a person does on the page: start, reply, close, rename, seen. It answers null for anything else.
@@ -193,7 +197,7 @@ async function serveMailNotes(request, store, session) {
   if (acted !== null) return acted;
   const asked = await askOf(request);
   if (asked === null) return json({ error: "invalid_request" }, 400);
-  if (asked.rows !== undefined) return rowsRead(asked.rows, store, session);
+  if (asked.rows !== undefined) return rowsRead(asked.rows, store, session, laps);
   if (asked.read !== undefined) return receipts(asked.read, store, session);
 
   const reader = objectReader(store?.objectReading ?? {});

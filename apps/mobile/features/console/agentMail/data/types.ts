@@ -3,6 +3,8 @@
  * through `MailPorts`, so what answers (the gateway, or the made-up mail in `fake/`) is chosen by whoever mounts it.
  */
 
+import type { MailState } from "./held";
+
 /** One side of a chat: a bot or a person, and the position they hold. */
 export interface MailParty {
   id: string;
@@ -205,6 +207,8 @@ export type AsksDone = { ok: true; results: AskResult[] } | { ok: false; problem
 export interface MailApi {
   chats(view: MailView, next?: string | null): Promise<ChatsPage>;
   threads(chat: string, options?: { closed?: boolean; next?: string | null }): Promise<ThreadsPage>;
+  /** The first threads of several chats in one read, by chat; one left out has to be asked for alone. */
+  several(chats: readonly string[]): Promise<Readonly<Record<string, ThreadsPage>>>;
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
   asks(next?: string | null): Promise<AsksPage>;
   search(q: string, next?: string | null): Promise<SearchPage>;
@@ -244,6 +248,9 @@ export interface SavedMail {
 export interface SavedPort {
   read(): SavedMail | null;
   keep(mail: SavedMail): void;
+  /** Everything the page held when it was last closed, messages too: in memory only, gone with the tab or at sign-out. */
+  held(): MailState | null;
+  hold(state: MailState): void;
 }
 
 /** One message written while offline, until it has gone and the page has read it back. */
