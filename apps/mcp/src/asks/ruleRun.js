@@ -1,6 +1,7 @@
 /**
  * A person's standing rules run over the asks waiting on them (SUPA-292, `docs/decisions/ask-rules.md`): behind the
- * Asks page once it has its answer, and behind the list their assistant reads (`tools/asks.js`). An ask a rule fits is
+ * Asks page once it has its answer, behind the list their assistant reads (`tools/asks.js`), and behind the assistant's
+ * own check-in, where those asks are in its inbox (`orient/botCheck.js`). An ask a rule fits is
  * closed through the one close act (`closeAsks.js`), so its asker is told, its receipt names the rule, and it is
  * reopened as any close is.
  *
@@ -10,10 +11,13 @@
  *
  * A rule whose closes were reopened `FOUGHT` times is turned off in its note, which says so in plain words.
  *
+ * A Lab test chat reads the real list and closes nothing, so no rule runs behind one.
+ *
  * `CONTEXT_ASK_RULES` set to `off` stops every rule from closing; they are still listed and matched.
  */
 
 import { actorFor } from "../context/identity.js";
+import { sandboxGateOf } from "../labSandbox/policy.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
@@ -71,6 +75,7 @@ export async function runAskRules(store, session, { person, asks }) {
 /** Starts a run behind an answer already made, and never holds it, fails it or changes it. */
 export function runAskRulesBehind(store, session, { person, asks }) {
   if (!rulesOn(store?.env) || typeof store.defer !== "function" || !Array.isArray(asks) || asks.length === 0) return;
+  if (sandboxGateOf(store.env) !== null || session?.labSandbox) return;
   if (typeof person !== "string" || person === "" || person !== session?.actorUserId || !hasScope(session, SCOPE_WRITE) || actorFor(session).groupChat === true) return;
   const key = `${store.objectReading?.workspaceId}:${person}`;
   if (running.has(key)) return;
@@ -80,4 +85,9 @@ export function runAskRulesBehind(store, session, { person, asks }) {
     .catch((error) => console.error(JSON.stringify({ event: "ask_rules_failed", error: String(error?.name ?? "Error").slice(0, 40) })))
     .finally(() => running.delete(key));
   store.defer(work);
+}
+
+/** The same behind an assistant's check-in, whose answer lists the asks of each person it assists (`workspaceStore/asks/forPerson.js`). */
+export function runAskRulesForPeople(store, session, forPeople) {
+  for (const { whose, asks } of Array.isArray(forPeople) ? forPeople : []) runAskRulesBehind(store, session, { person: whose, asks });
 }

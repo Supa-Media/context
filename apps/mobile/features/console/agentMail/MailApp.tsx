@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { Text } from "../../design/components/Text";
-import { UndoLine } from "../../design/components/UndoLine";
 import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
@@ -29,6 +28,7 @@ import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
 import { namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
 import { makeStyles } from "./parts/appStyles";
+import { AskFoot } from "./parts/AskFoot";
 import { Key, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
@@ -89,7 +89,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     see({ ...open!, ...landed });
   });
   const { people } = state;
-  const acts = useAskActs(store);
+  const acts = useAskActs(store, state.asks.sections);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {
@@ -258,6 +258,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     else if (file !== null) setFile(null);
     else if (info) setInfo(false);
     else if (opened) hide();
+    else if (place?.kind === "asks" && acts.picked.size > 0) acts.clear();
     else return false;
     return true;
   });
@@ -357,7 +358,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       }}>
         {topics}
       </ScrollView>
-      {place?.kind === "asks" && acts.said !== null ? <UndoLine message={acts.said} touch={compact} style={styles.said} testID="agent-mail-ask-said" /> : null}
+      {place?.kind === "asks" ? <AskFoot acts={acts} /> : null}
       {split || place?.kind !== "chat" ? null : (
         <WriteBox>
           <WriteBox.Composer

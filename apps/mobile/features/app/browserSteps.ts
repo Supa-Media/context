@@ -40,5 +40,6 @@ export function mended<T extends Steps>(make: () => T): () => T {
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- its export is replaced, which an import does not allow.
 const router = require("expo-router/build/fork/createMemoryHistory") as { createMemoryHistory: () => Steps };
 router.createMemoryHistory = mended(router.createMemoryHistory);

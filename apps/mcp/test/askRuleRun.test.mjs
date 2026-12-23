@@ -8,10 +8,15 @@
 //  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
 //  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the list.
 //  6. `ruleApproval` dropped from `closeAsks.js` → the same case fails on the reason it says.
+//  7. `runAskRulesForPeople` never called by the check-in → "their assistant's own check-in" fails.
+//  8. The test-chat line dropped from `runAskRulesBehind` → "a Lab test chat" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
+import { LAB_SANDBOX_KEY } from "../src/labSandbox/policy.js";
+import { runAskRulesBehind } from "../src/asks/ruleRun.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { noteReopen } from "../src/workspaceStore/asks/reopens.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
@@ -55,6 +60,52 @@ test("their assistant's list closes them signed as the assistant, for the person
   assert.equal("whose" in answer, false, "whose account it is stays in the gateway");
   assert.equal(w.lines(PAIR).at(-1).from, "birch");
   assert.deepEqual(w.receipts().map((each) => [each.by, each.for_whom, each.rule_name]), [["birch", "unora", "Weekly status"]]);
+});
+
+/** Nora's person card names `delegate` as her assistant, and she is known here by her handle. */
+async function assists(w, delegate) {
+  await w.put("areas/people/nora.md", `---\nkind: person\nholder: "@nora"\ndelegate: ${delegate}\n---\n\n# Nora\n`);
+  commentPings(w.team.sql).learn("@nora", "unora");
+}
+const checkIn = async (w, who, bot) => await w.tool(who, "orient", { for: bot, check: true, context: "@team" });
+
+test("their assistant's own check-in closes them too, signed as the assistant, and the next one no longer lists them", async () => {
+  const w = await office();
+  await assists(w, "birch");
+  await w.bind("nora", "birch");
+  const first = await checkIn(w, "noraAi", "birch");
+  assert.match(first.text, /Asks on @nora, not on you \(2\)/);
+  assert.doesNotMatch(first.text, /unora/, "whose account it is stays in the gateway");
+  assert.deepEqual(w.states(), { "Weekly status": "closed", Budget: "waiting" });
+  assert.equal(w.lines(PAIR).at(-1).from, "birch");
+  assert.deepEqual(w.receipts().map((each) => [each.by, each.for_whom, each.rule_name]), [["birch", "unora", "Weekly status"]]);
+  const next = await checkIn(w, "noraAi", "birch");
+  assert.match(next.text, /Asks on @nora, not on you \(1\)/);
+});
+
+test("attack: a check-in on somebody else's account runs nobody's rules, though it lists the ask", async () => {
+  const w = await office();
+  await assists(w, "birch");
+  await w.bind("kim", "birch");
+  assert.match((await checkIn(w, "kimAi", "birch")).text, /Asks on @nora, not on you \(2\)/);
+  assert.equal(w.states()["Weekly status"], "waiting");
+  assert.deepEqual(w.receipts(), []);
+});
+
+test("a Lab test chat reads the list and no rule closes anything behind it", async () => {
+  const w = await office();
+  const ran = [];
+  const asks = [{ ask: "ob-1", from: "atlas", topic: "Weekly status" }];
+  const run = async (env, session = {}) =>
+    await w.closeDirect("nora", {}, async (store, own) => {
+      const before = ran.length;
+      runAskRulesBehind({ ...store, env: { ...store.env, ...env }, defer: (work) => ran.push(work) }, { ...own, ...session }, { person: own.actorUserId, asks });
+      await Promise.all(ran);
+      return ran.length - before;
+    });
+  assert.equal(await run({ [LAB_SANDBOX_KEY]: { record() {} } }), 0);
+  assert.equal(await run({}, { labSandbox: { record() {} } }), 0);
+  assert.equal(await run({}), 1, "and the same read outside one does run");
 });
 
 test("an ask-me rule, two that disagree, one switched off and the switch itself each close nothing", async () => {
