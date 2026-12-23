@@ -1,7 +1,7 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
 import { baseName, displayName } from "../../files/paths";
-import type { AskRow, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
+import type { AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
 import { chatPlainText } from "../../../tex/chat/appChatMarkdown";
 
@@ -107,6 +107,15 @@ export function orderThreads(threads: readonly ThreadRow[]): ThreadRow[] {
 /** Late first, then the newest. */
 export const orderAsks = (asks: readonly AskRow[]): AskRow[] =>
   [...asks].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.since.localeCompare(a.since));
+
+/** The reader's own: what their assistant left for them first, since it was sorted and only they can answer it. The server pages them the same way. */
+export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
+  const rows = orderAsks(asks);
+  return [...rows.filter((each) => each.looked != null), ...rows.filter((each) => each.looked == null)];
+};
+
+/** Every ask as the page lists them. */
+export const asksInOrder = ({ you, directs, team }: Pick<AsksPage, "you" | "directs" | "team">): AskRow[] => [...orderMine(you), ...orderAsks(directs), ...orderAsks(team)];
 
 /** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {

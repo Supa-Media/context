@@ -93,6 +93,11 @@ describe("with a pointer", () => {
     const row = (looked: (each: FakeThread) => boolean) => find(`agent-mail-ask-ob-${FAKE_THREADS.find(looked)!.thread}`)!;
     const left = row((each) => each.looked != null);
     expect(left.textContent).toContain("Left for you by Juniper: it moves the opening day");
+    // The reason reads stronger than what leads it, at the same size.
+    const lead = [...left.querySelectorAll<HTMLElement>("*")].filter((each) => each.textContent!.includes("Left for you by")).at(-1)!;
+    const why = [...left.querySelectorAll<HTMLElement>("*")].filter((each) => each.textContent!.startsWith("it moves the opening day")).at(-1)!;
+    expect(getComputedStyle(why).color).not.toBe(getComputedStyle(lead).color);
+    expect(getComputedStyle(why).fontSize).toBe(getComputedStyle(lead).fontSize);
     expect(left.getAttribute("aria-label")).toContain("Left for you by Juniper: it moves the opening day");
     expect(row((each) => each.looked === null).textContent).toContain("Assistant hasn’t looked yet");
     expect(host.textContent!.match(/hasn’t looked/g)).toHaveLength(1);

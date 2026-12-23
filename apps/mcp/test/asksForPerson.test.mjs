@@ -7,6 +7,7 @@
 //  3. `each.from !== bot` dropped → "its own ask to them is not here" fails.
 //  4. `judge` replaced by one that sees all → "a note it can't open" fails.
 //  5. `reopened_at` dropped from `askNow` in `looks.js` → "reopening it brings it back" fails.
+//  7. `a.left - b.left` dropped from `ordered` in `mailRows/asks.js` → "what was left for them first" fails.
 //  6. `looksFor` made plain `withLooks` → "names no assistant" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,7 @@ import { asksForPeople, MAX_FOR_PERSON } from "../src/workspaceStore/asks/forPer
 import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
-import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
+import { MAIL_ROW_OPS, serveMailRows, workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
@@ -86,6 +87,33 @@ test("their own list says it isn't looked at yet, and nothing of the sort to som
   w.props["areas/people/ada.md"] = { kind: "person" };
   assert.equal(looks()["Stall colours"], undefined, "no assistant, so nobody is late to look");
   assert.equal(looks().Tent.why, "Yours", "what was said stands");
+});
+
+test("the page lists what was left for them first, across its pages; an agent's list keeps its own order", async () => {
+  const w = await office({ asks: Array.from({ length: 60 }, (_, n) => [n % 59, `Ask ${n}`]) });
+  const read = (page, next) => {
+    const fields = { ask: "asks", userId: "acct-ada", handles: ["@ada"], ...(next ? { next } : {}) };
+    return page ? serveMailRows(w.store, MAIL_ROW_OPS.ASK, fields, SEES) : serveMailRowAsk(w.store, fields, SEES);
+  };
+  const all = (page) => {
+    const found = [];
+    for (let next; ; ) {
+      const answer = read(page, next);
+      found.push(...answer.you);
+      if (answer.next === null) return found;
+      next = answer.next;
+    }
+  };
+  const before = all(true).map((each) => each.ask);
+  assert.equal(new Set(before).size, 60);
+  assert.ok(read(true).you.length < 60, "more than one page");
+  const last = before.at(-1);
+  w.leave(last);
+  assert.deepEqual(all(true).map((each) => each.ask), [last, ...before.slice(0, -1)]);
+  assert.deepEqual(all(false).map((each) => each.ask), before);
+  // A place in the list from before `left` was in it still reads on.
+  const { left: _, ...old } = JSON.parse(read(true).next);
+  assert.equal(read(true, JSON.stringify(old)).error, undefined);
 });
 
 test("reopening it brings it back", async () => {

@@ -11,7 +11,7 @@
 export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/faces/botCharacter.ts": "1bf581cf5532f6e1a7860dcd520c68dc5c6d0bde9abd8ae5661751ea60455391",
   "apps/mobile/features/console/faces/botCharacterShapes.ts": "a628b2d9ebe3fe39f893af1fb785fa974b62b054627f82601c4ecc52d2a86c10",
-  "apps/mobile/features/console/faces/botIdentity.ts": "631de3843a859a42b61a79157ff0d6b844fd9b80c17932a771fe8f091cc8ee0a",
+  "apps/mobile/features/console/faces/botIdentity.ts": "9283215bfb910404bf016485fba6c3b0122e9d89e92478ae3124f4c78994a464",
   "apps/mobile/features/console/faces/defaultFace.ts": "061ae3a17653ccb3a0b23dc1f7cbfedb51ee79abed908be6e545e08d6f6f6451",
   "apps/mobile/features/console/faces/faceLogo.ts": "cebe3d642ae8b0be944765770d2c743cb0449b2cb6cf773d1c33f408b5275762",
   "apps/mobile/features/console/map/live/agentKind.ts": "02221f69fbb96dd1dacb29ae11066c365fc30e8f9d7784d2ca5a2a433f385374",

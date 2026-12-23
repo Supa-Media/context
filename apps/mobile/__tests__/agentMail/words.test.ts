@@ -1,7 +1,7 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, orderAsks, orderChats, rowTime, threadLine, waitedMessage } from "../../features/console/agentMail/data/words";
+import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, waitedMessage } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -32,6 +32,14 @@ describe("order", () => {
   test("late asks lead, then the newest", () => {
     const ask = (id: string, since: string, overdue = false) => ({ ask: id, since, overdue }) as AskRow;
     expect(orderAsks([ask("a", at(9)), ask("b", at(13)), ask("late", at(2), true)]).map((each) => each.ask)).toEqual(["late", "b", "a"]);
+  });
+  test("of the reader's own asks, what their assistant left for them leads, late or not", () => {
+    const ask = (id: string, since: string, looked: AskRow["looked"], overdue = false) => ({ ask: id, since, overdue, looked }) as AskRow;
+    const left = { name: "Pip", why: null };
+    const you = [ask("new", at(13), null), ask("left", at(9), left), ask("late", at(2), null, true), ask("left late", at(3), left, true)];
+    expect(orderMine(you).map((each) => each.ask)).toEqual(["left late", "left", "late", "new"]);
+    // Somebody else's assistant sorted theirs, which changes nothing about where they stand here.
+    expect(asksInOrder({ you: [], directs: you, team: [] }).map((each) => each.ask)).toEqual(["left late", "late", "new", "left"]);
   });
   test("rows on screen keep their places when the current ones land", () => {
     const shown = ["a", "b", "c"];

@@ -232,6 +232,19 @@ test("an old refresh token finds its person object through the index the person 
   assert.ok(env.WORKSPACE_STORE.names().includes(`token:${legacy}`));
 });
 
+// Sabotage, confirmed to fail here: index the app's own connection again; index no connection in a mixed put.
+test("the app's own connection is kept with no index, for nobody holds its refresh token", { skip }, async () => {
+  const env = { WORKSPACE_STORE: namespace() };
+  const { client } = await person(env, { pwid: "pH", userId: "uH", grantId: "gH", secret: SECRET("h") });
+  const row = (await client.connections.list()).rows[0];
+  const app = { ...row, grantId: "gApp", clientId: "context_console", tokenHash: "a".repeat(64), refreshHash: "b".repeat(64), previousRefreshHash: null, at: 41 };
+  const other = { ...row, grantId: "gOther", tokenHash: "c".repeat(64), refreshHash: "d".repeat(64), previousRefreshHash: null, at: 41 };
+  const before = new Set(env.WORKSPACE_STORE.names());
+  await client.connections.put([app, other]);
+  assert.deepEqual(env.WORKSPACE_STORE.names().filter((name) => !before.has(name)), [`token:${"d".repeat(64)}`], "one object, for the connection that can be refreshed");
+  assert.equal((await client.session("a".repeat(64))).grantId, "gApp", "the app's token opens its session all the same");
+});
+
 test("the app's own client and every AI connection carry the names the person answers to; Context's own background clients only the pin's", { skip }, async () => {
   const env = { WORKSPACE_STORE: namespace() };
   const { client, token } = await person(env, { pwid: "pH", userId: "uH", grantId: "gH", secret: SECRET("h"), clientId: "context_console", shared: ["wsH"] });

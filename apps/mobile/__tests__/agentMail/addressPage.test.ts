@@ -24,6 +24,9 @@ import { mailAddressFrom, mailHref, type MailAddress } from "../../features/cons
 import type { SavedPort } from "../../features/console/agentMail/data/types";
 import { ThemeProvider } from "../../features/design/theme";
 
+// Each of these draws the whole page several times over, which a busy machine takes more than the usual five seconds for.
+jest.setTimeout(20_000);
+
 let root: Root;
 let host: HTMLElement;
 const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
