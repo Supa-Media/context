@@ -5,7 +5,7 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { join, keepOrder, orderChats } from "./words";
@@ -16,6 +16,8 @@ export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./hel
 export const POLL_MS = 2 * 60_000;
 /** The most asks one call closes. */
 const AT_ONCE = 50;
+/** Notes whose chat is remembered. */
+const PLACES = 50;
 /** The parts of the Asks list. */
 type Section = "you" | "directs" | "team";
 const SECTIONS: readonly Section[] = ["you", "directs", "team"];
@@ -75,6 +77,7 @@ export class MailStore {
       },
       threads: {},
       mail: {},
+      places: kept?.places ?? {},
       updating: kept !== null,
     };
   }
@@ -126,13 +129,24 @@ export class MailStore {
     };
   }
 
+  /** A chat is open on the note at `path`: kept, so its address opens at once the next time. */
+  place(path: string, at: MailPlace): void {
+    const was = this.state.places[path];
+    const note_id = at.note_id ?? was?.note_id ?? null;
+    if (was !== undefined && was.chat === at.chat && was.note_id === note_id) return;
+    const { [path]: _, ...rest } = this.state.places;
+    this.set({ places: Object.fromEntries([[path, { ...at, note_id }], ...Object.entries(rest)].slice(0, PLACES)) });
+    this.keep();
+  }
+
   private keep(): void {
-    const { chats, asks, people } = this.state;
+    const { chats, asks, people, places } = this.state;
     if (chats.inbox.failed || chats.inbox.loading || asks.failed || asks.loading) return;
     this.saved?.keep({
       chats: { inbox: chats.inbox.rows ?? undefined, team: chats.team.rows ?? undefined },
       asks: asks.sections === null || asks.counts === null ? undefined : { ...asks.sections, counts: asks.counts },
       people,
+      places,
     });
   }
 

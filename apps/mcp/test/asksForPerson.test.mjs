@@ -81,6 +81,8 @@ test("their own list says it isn't looked at yet, and nothing of the sort to som
   assert.deepEqual(looks(), { "Stall colours": null, Tent: null });
   w.leave(listed().find((each) => each.topic === "Tent").ask);
   assert.equal(looks().Tent.why, "Yours");
+  w.props["areas/people/ada.md"] = { kind: "person", delegate: "planner" };
+  assert.equal(looks()["Stall colours"], undefined, "the assistant asked it, so it has nothing to look at");
   w.props["areas/people/ada.md"] = { kind: "person" };
   assert.equal(looks()["Stall colours"], undefined, "no assistant, so nobody is late to look");
   assert.equal(looks().Tent.why, "Yours", "what was said stands");

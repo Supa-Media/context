@@ -98,12 +98,16 @@ export function cardsIn(store) {
   return !where.bots || !where.facts || where.areasRoot === null ? null : where;
 }
 
-/** `withLooks` for a page of asks going to `reader`: a person with no assistant hears only of looks somebody took. */
+/**
+ * `withLooks` for a page of asks going to `reader`: a person with no assistant hears only of looks somebody took, and
+ * nobody hears that their assistant hasn't looked at what it asked them itself, which it never can (`outcomeOf`).
+ */
 export function looksFor(store, reader, asks, options) {
   withLooks(store, reader, asks, options);
   const cards = reader.person === null ? null : cardsIn(store);
-  if (cards === null || reader.handlesOf(reader.person).some((handle) => delegateOfPrincipal(cards, handle) !== null)) return;
-  for (const each of asks) if (each.looked === null) delete each.looked;
+  if (cards === null) return;
+  const assistants = new Set(reader.handlesOf(reader.person).map((handle) => delegateOfPrincipal(cards, handle)).filter((name) => name !== null));
+  for (const each of asks) if (each.looked === null && (assistants.size === 0 || assistants.has(each.from))) delete each.looked;
 }
 
 /** One line, as the page shows it: runs of space folded, or null for nothing said. */

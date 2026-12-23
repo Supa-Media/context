@@ -7,7 +7,7 @@ import { MAIL_HOME, type MailAddress } from "../../mailPage/mailAddress";
 import type { PageLink } from "../parts/MailWords";
 import { waitingId } from "./outgoing";
 import type { MailState } from "./store";
-import type { AskRow, MailParty, MailView } from "./types";
+import type { AskRow, MailParty, MailView, PeopleMap } from "./types";
 import { pageName } from "./words";
 
 /** What the middle holds. `null` is a phone's list, or a pointer's page before anything is chosen. */
@@ -98,24 +98,15 @@ export interface Found {
   thread: string | null;
 }
 
-/** The chat an address names, where a list already read says so, or null where only the server can. */
-export function listedAt({ note, thread, to }: MailAddress, state: MailState): Found | null {
+/** The chat an address names, where what is already here says so, or null where only the server can. */
+export function placedAt({ note, thread, to }: MailAddress, state: MailState, sides: (chat: string, people: PeopleMap) => MailParty[]): Found | null {
   if (note === null || to !== null) return null;
-  const rows = [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? [])];
-  if (thread === null) {
-    const row = rows.find((each) => each.note === note);
-    return row === undefined ? null : { chat: row.chat, with: row.with, thread: null };
-  }
-  const ends = `:${thread}`;
+  const kept = state.places[note];
+  if (kept !== undefined && (thread === null || kept.note_id !== null)) return { chat: kept.chat, with: kept.with, thread: thread === null ? null : `${kept.note_id}:${thread}` };
   const { sections } = state.asks;
-  const ask = sections === null ? undefined : [...sections.you, ...sections.directs, ...sections.team].find((each) => each.note === note && each.thread?.endsWith(ends) === true);
-  if (ask !== undefined && ask.thread !== null && ask.chat !== null && ask.with !== undefined) return { chat: ask.chat, with: ask.with, thread: ask.thread };
-  for (const row of rows) {
-    const held = state.threads[row.chat];
-    const found = [...(held?.open.rows ?? []), ...(held?.closed.rows ?? [])].find((each) => each.note === note && each.thread.endsWith(ends));
-    if (found !== undefined) return { chat: row.chat, with: row.with, thread: found.thread };
-  }
-  return null;
+  if (thread === null || sections === null) return null;
+  const ask = [...sections.you, ...sections.directs, ...sections.team].find((each) => each.note === note && each.thread?.endsWith(`:${thread}`) === true);
+  return ask === undefined || ask.chat === null ? null : { chat: ask.chat, with: ask.with ?? sides(ask.chat, state.people), thread: ask.thread };
 }
 
 /** What an address shows once its chat is found. `first` is what it showed before. */

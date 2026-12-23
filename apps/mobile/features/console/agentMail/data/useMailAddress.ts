@@ -10,8 +10,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAIL_HOME, readBack, sameAddress, type MailAddress } from "../../mailPage/mailAddress";
 import type { MailPorts } from "../ports";
-import { addressOf, askedAt, foundAt, listedAt, showingOf, type Showing } from "./address";
-import type { MailState } from "./store";
+import { addressOf, askedAt, foundAt, placedAt, showingOf, type Showing } from "./address";
+import type { MailState, MailStore } from "./store";
 
 /** How many steps of this visit are kept to go back to without asking. */
 const KEEP = 60;
@@ -32,14 +32,15 @@ export interface Following {
 }
 
 export function useMailAddress(
-  ports: Pick<MailPorts, "address" | "api" | "chatWith">,
+  ports: Pick<MailPorts, "address" | "api" | "chatWith" | "sides">,
+  store: Pick<MailStore, "place">,
   state: MailState,
   showing: Showing,
   list: boolean,
   /** Draw this. `lone`: a chat just opened, so its only thread opens by itself. */
   show: (next: Showing, lone: boolean) => void,
 ): Following {
-  const { address, api, chatWith } = ports;
+  const { address, api, chatWith, sides } = ports;
   const [finding, setFinding] = useState<Following["finding"]>(() => (address !== undefined && showingOf(address.current, list).chat ? "looking" : null));
   const quiet = useRef(true);
   /** A step was taken before its address could be said. */
@@ -51,6 +52,8 @@ export function useMailAddress(
   const turn = useRef(0);
   const drawing = useRef(show);
   drawing.current = show;
+  const known = useRef({ state, sides });
+  known.current = { state, sides };
 
   const open = useCallback(
     async (to: MailAddress) => {
@@ -61,7 +64,13 @@ export function useMailAddress(
         drawing.current(next, lone);
       };
       const { chat, ...first } = showingOf(to, list);
-      setFinding(chat ? "looking" : null);
+      // What is already here (the copy saved from last time, most often) says which chat it is before the server does.
+      const here = chat ? placedAt(to, known.current.state, known.current.sides) : null;
+      setFinding(chat && here === null ? "looking" : null);
+      if (here !== null) {
+        const next = foundAt(to, first, here);
+        return draw(next, next.open === null);
+      }
       draw(first);
       if (!chat) return;
       try {
@@ -86,8 +95,8 @@ export function useMailAddress(
     [api, chatWith, list],
   );
 
-  // A list already here (the copy saved from last time, most often) says which chat it is before the server does.
-  const listed = finding === "looking" ? listedAt(at.current, state) : null;
+  // A list that lands while the server is still being asked can say it first.
+  const listed = finding === "looking" ? placedAt(at.current, state, sides) : null;
   useEffect(() => {
     if (listed === null) return;
     turn.current += 1;
@@ -122,6 +131,9 @@ export function useMailAddress(
       return;
     }
     owed.current = false;
+    const { open: thread, place } = showing;
+    if (now.note !== null && thread !== null) store.place(now.note, { chat: thread.chat, with: thread.parties, note_id: thread.thread.slice(0, thread.thread.lastIndexOf(":")) });
+    else if (now.note !== null && place?.kind === "chat") store.place(now.note, { chat: place.chat, with: place.parties, note_id: null });
     before.current.delete(words!);
     before.current.set(words!, showing);
     if (before.current.size > KEEP) before.current.delete(before.current.keys().next().value!);

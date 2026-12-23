@@ -94,8 +94,8 @@ describe("with a pointer", () => {
     const left = row((each) => each.looked != null);
     expect(left.textContent).toContain("Left for you by Juniper: it moves the opening day");
     expect(left.getAttribute("aria-label")).toContain("Left for you by Juniper: it moves the opening day");
-    expect(row((each) => each.looked === null).textContent).toContain("Not looked at by your assistant yet");
-    expect(host.textContent!.match(/Not looked at/g)).toHaveLength(1);
+    expect(row((each) => each.looked === null).textContent).toContain("Assistant hasn’t looked yet");
+    expect(host.textContent!.match(/hasn’t looked/g)).toHaveLength(1);
   });
   test("an approval says so on its row and to a screen reader, and an ordinary ask does not", async () => {
     await show(true);

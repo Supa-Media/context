@@ -134,7 +134,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     lone.current = key;
     void store.openThreads(key);
   };
-  const follow = useMailAddress(ports, state, { view, place, open, asked, page, find: mode === "find" ? words : null }, compact, (next, alone) => {
+  const follow = useMailAddress(ports, store, state, { view, place, open, asked, page, find: mode === "find" ? words : null }, compact, (next, alone) => {
     setView(next.view);
     if (next.view === "team") void store.readChats("team");
     go(next.place);

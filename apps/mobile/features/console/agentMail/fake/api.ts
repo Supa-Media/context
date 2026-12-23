@@ -70,7 +70,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   });
   const sidesIn = (chat: string) => ({ title: titles[chat] ?? null, with: sidesOf(chat).filter((id) => id !== ME).map((id) => people[id]!) });
   const askOf = (each: FakeThread): AskRow => ({
-    note: null,
+    note: noteOf(each),
     ask: `ob-${each.thread}`,
     thread: each.thread,
     chat: each.chat,
