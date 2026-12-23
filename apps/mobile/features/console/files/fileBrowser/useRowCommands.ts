@@ -26,7 +26,6 @@ import {
   describeNameProblem,
   displayName,
   ensureMarkdown,
-  isMarkdown,
   joinPath,
   parentPath,
 } from "../paths";
@@ -108,8 +107,8 @@ export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
     duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
-    queueRemovalOf, readNote, readNotesAction, renamingRef, restoreTrashEntry, run, select, selectedPath, selectedPathRef,
-    setClipboard, setNotice, setSelectedPath, trashEntry, viaQueue, workspaceId,
+    queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
+    setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
     writeNote, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
   } = deps;
 
