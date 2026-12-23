@@ -270,6 +270,7 @@ test/textsHear.test.mjs
 test/textsSession.test.mjs
 test/workspaceMembersAccess.test.mjs
 test/accessTopics.test.mjs
+test/accessParityTex.test.mjs
 test/accessMirror.test.mjs
 test/objectGrants.test.mjs
 test/personTopics.test.mjs
