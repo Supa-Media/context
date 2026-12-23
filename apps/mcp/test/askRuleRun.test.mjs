@@ -210,3 +210,11 @@ test("attack: a rule never closes an approval, with no asks policy in place, who
   assert.equal(w.states()["Weekly status"], "waiting");
   assert.deepEqual(w.receipts(), []);
 });
+
+test("an empty list names the other shared workspaces to look in, and one with asks doesn't", async () => {
+  const w = await office();
+  const list = async (args) => JSON.parse((await w.tool("noraAi", "manage", { action: "asks", args: { op: "list" }, ...args })).text.split("\n")[0]);
+  const own = await list({});
+  assert.deepEqual([own.counts, own.elsewhere], [{ you: 0, directs: 0, team: 0 }, ["@team"]]);
+  assert.equal("elsewhere" in (await list({ context: "@team" })), false);
+});
