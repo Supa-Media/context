@@ -1,3 +1,4 @@
+import { flagOn } from "../flags.js";
 /**
  * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
  * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
@@ -331,6 +332,7 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
     endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
     exit: Number.isInteger(body.exit) ? body.exit : null,
     diagnostics: body.diagnostics,
+    sessionDiagnostics: flagOn(session, "runner.session-diagnostics"),
     asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
     events: Array.isArray(body.events) ? body.events : [],
   });
