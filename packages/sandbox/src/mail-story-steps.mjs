@@ -325,7 +325,15 @@ export const STEPS = [
       const count = async () => Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]) - (await mail.ask({ ask: "asks" })).counts.you;
       for (const what of ["yes", "no", "late"]) must(/needs your ok/i.test(await row(what).innerText({ timeout: 20_000 })), `the ${what} row doesn't say it needs an OK`);
       must(/personal/i.test(await row("no").innerText()), "one held in the person's own workspace isn't marked Personal");
-      const before = await count();
+      // The page draws its saved count first, so the number is taken once it has held for a while.
+      let before = await count();
+      await until(async () => {
+        await wait(1_500);
+        const now = await count();
+        const held = now === before;
+        before = now;
+        return held;
+      });
       const wrong = [];
       for (const [what, key] of [["no", "decline"], ["yes", "approve"]]) {
         await row(what).click();
@@ -452,7 +460,7 @@ export const STEPS = [
       await put(owner, path, fence(`Odd ${tag}`, lines));
       must(await gone(stage, "Moved away"), "an ask moved out of its note is still in Asks");
       const listed = (await stage.mail.asks()).you.filter((each) => each.note === path).map((each) => named(each).replace(` ${tag}`, ""));
-      must(JSON.stringify(listed.sort()) === JSON.stringify(["", "Asked twice", "Asker left"]), `it lists ${short(listed)}`);
+      must(JSON.stringify(listed.sort()) === JSON.stringify(["Asked twice", "Asker left", "No subject here, please answer."]), `it lists ${short(listed)}`);
     },
   },
   {
