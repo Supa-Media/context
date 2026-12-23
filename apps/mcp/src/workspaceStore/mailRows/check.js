@@ -6,7 +6,7 @@
 
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import { MESSAGE_FIELDS, THREAD_FIELDS, differingFields, linesOf, rowsOf, sidesOf, stateAt } from "./shapes.js";
+import { MESSAGE_FIELDS, THREAD_FIELDS, differingFields, goneNames, linesOf, rowsOf, sidesOf, stateAt } from "./shapes.js";
 import { countsOf, linesFor } from "./keep.js";
 import { mailNotesAfter } from "./scan.js";
 
@@ -33,6 +33,7 @@ function summaryOff(sql, noteId, live) {
   const off = Object.keys(counts).filter((field) => row[field] !== counts[field]);
   if (live !== null) off.push(...["chat", "etag"].filter((field) => row[field] !== live[field]));
   if (live !== null && row.joined !== JSON.stringify(live.joined)) off.push("joined");
+  if (live !== null && row.gone !== null && row.gone !== JSON.stringify(live.gone)) off.push("gone");
   const sides = all(sql.exec("SELECT side, last_at FROM ws_mail_sides WHERE note_id = ? ORDER BY side", noteId));
   const wanted = sidesOf({ chat: row.chat, noteId, joined: JSON.parse(row.joined), lines: linesFor(sql, noteId) });
   if (JSON.stringify(sides.map(({ side }) => side)) !== JSON.stringify(wanted) || sides.some((side) => side.last_at !== counts.last_at)) off.push("sides");
@@ -87,7 +88,7 @@ export function checkMailRows(sql, { objects, placeOf, copyRows, now }, { cursor
       }
       for (const id of stored.keys()) differ({ note_id: noteId, id, what: "extra" });
     }
-    const summary = summaryOff(sql, place.home, live ? { chat: place.chat, etag: found.etag, joined: joinedNames(lines.events) } : null);
+    const summary = summaryOff(sql, place.home, live ? { chat: place.chat, etag: found.etag, joined: joinedNames(lines.events), gone: goneNames(lines.events) } : null);
     if (summary.length > 0) differ({ note_id: place.home, what: "summary", fields: summary });
     // And as a reader sees it now: a row and its `closes_at` must say what `threadsOf` says with the clock running.
     if (!live) continue;

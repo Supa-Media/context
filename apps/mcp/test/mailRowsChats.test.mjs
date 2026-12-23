@@ -1,0 +1,157 @@
+// What Agent Mail's list of chats says of mail shaped like a real workspace's (`src/workspaceStore/mailRows/chats.js`,
+// SUPA-292): notes a dozen names wrote in, bots writing to bots, hundreds of closed threads, old mail with no subject,
+// apps and one-off helpers beside bots with cards. Rows made by the writer from notes. Made-up mail only.
+//
+// Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. `section` asking any party rather than the only one → "a group is nobody's direct report" fails.
+//  2. The app filter dropped from `withOf` → "apps and helpers are marked" fails.
+//  3. `callsReader` answering no → "a group comes to Inbox only while" fails.
+//  4. `callsReader` answering yes → the same case fails.
+//  5. `judge.sees` dropped from `cardName` → "attack: a card the reader may not see" fails.
+//  6. `readGone` leaving `gone` null → "rows from before" fails.
+//  7. The leavers not told apart in `withOf` → "whoever left is dropped" fails.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { seedSeats } from "./orgSeats.mjs";
+import { at, line, note, workspace } from "./mailRowsFixture.mjs";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
+import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
+
+const ME = "acct-reader-01";
+const PERSON = { userId: ME, handles: ["@ada"] };
+const seat = (id, kind, actor, parent, title) => ({ id, kind, actor, parent, title, areas: [], path: `organization/positions/${id}.md` });
+const SEATS = [seat("pos-1", "human", ME, null, "Lead"), seat("pos-2", "bot", "planner", "pos-1", "Head of plans"), seat("pos-3", "bot", "bug-basher", "pos-2", "Bugs")];
+const card = (slug, holder) => ({ path: `bots/ada/${slug}/about.md`, folder: `bots/ada/${slug}`, slug, ownerFolder: "ada", props: { bot: slug, holder } });
+const BOTS = ["planner", "bug-basher", "scribe", "courier", "gardener", "tester", "archivist", "painter"];
+const CARDS = [card("planner", "Planner"), card("bug-basher", "Bug Basher"), ...BOTS.slice(2).map((name) => card(name, name[0].toUpperCase() + name.slice(1)))];
+/** A note's id by its place, shaped as real ones are: only those hold facts. */
+const idOf = (n) => `0199a000-0000-7000-8000-0000000000${String(n).padStart(2, "0")}`;
+const everything = { sees: () => true };
+/** The fixture's now is Dec 21, 09:00 UTC: mail of day 1 is long closed, and of day 20 after 09:00 is open. */
+const OLD = 1;
+
+async function office(notes) {
+  const space = workspace();
+  seedSeats(space.sql, SEATS);
+  let n = 0;
+  for (const [path, text] of Object.entries(notes)) await space.make(idOf((n += 1)), path, text);
+  const side = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
+  const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows: side, facts: workspaceFacts(space.sql, space.objects), areaRoutines: { bots: { cards: () => CARDS } } };
+  const ask = (fields, { who = PERSON, judge = everything } = {}) => serveMailRowAsk(store, { ...who, ...fields }, judge, { now: space.clock.now });
+  const list = (view, options) => {
+    const chats = [];
+    for (let next; next !== null; ) {
+      const answer = ask({ ask: "chats", view, ...(next === undefined ? {} : { next }) }, options);
+      chats.push(...answer.chats);
+      next = answer.next;
+    }
+    return chats;
+  };
+  return { space, store, side, ask, list };
+}
+const ids = (chat) => chat.with.map((each) => each.id);
+
+/** A note everyone wrote in long ago, ada and two apps among them, with `more` added. */
+const crowd = (more = []) =>
+  note([...BOTS.map((name, n) => line(at(n, OLD), name, "everyone", `[topic: Round ${n}] Hello from ${name}.`)), line(at(20, OLD), "@ada", "planner", "[topic: Hi] Hi all.", { kind: "ask" }), line(at(21, OLD), "claude", "everyone", "Filed."), line(at(22, OLD), "sweeper-via-planner", "everyone", "Swept."), ...more]);
+
+test("a group is nobody's direct report, and one bot that is one stays under directs", async () => {
+  const w = await office({
+    "projects/fair/mail.md": crowd([line(at(1), "planner", "role:pos-1", "[topic: Stalls] Which one?", { kind: "ask" })]),
+    "bots/ada/planner/mail/desk.md": note([line(at(2), "planner", "role:pos-1", "[topic: Desk] Done."), line(at(3), "claude", "planner", "Noted.")]),
+    "bots/ada/scribe/mail/desk.md": note([line(at(2), "scribe", "role:pos-1", "[topic: Ink] Out of ink.")]),
+    "inbox/mail/direct/pos-1--pos-2.md": note([line(at(4), "planner", "role:pos-1", "[topic: Week] Ready?", { kind: "ask" })]),
+  });
+  const inbox = w.list("inbox");
+  const section = Object.fromEntries(inbox.map((chat) => [w.space.rows.byNoteId(chat.chat)?.path ?? chat.chat, chat.section]));
+  assert.deepEqual(section, { "projects/fair/mail.md": "others", "bots/ada/planner/mail/desk.md": "directs", "bots/ada/scribe/mail/desk.md": "others", "pos-1--pos-2": "directs" });
+});
+
+test("apps and helpers are marked, counted as nobody and listed last", async () => {
+  const w = await office({ "bots/ada/scribe/mail/desk.md": note([line(at(1), "scribe", "role:pos-1", "[topic: Ink] Out of ink."), ...["claude", "chatgpt", "staging-via-scribe", "red-box-runner"].map((app, n) => line(at(2 + n), app, "everyone", "Looking."))]) });
+  const [chat] = w.list("inbox");
+  assert.deepEqual(chat.with.map((each) => [each.id, each.kind]), [["scribe", "bot"], ["chatgpt", "app"], ["claude", "app"], ["red-box-runner", "app"], ["staging-via-scribe", "app"]]);
+});
+
+test("a group comes to Inbox only while something open in it is the reader's to answer", async () => {
+  const open = (text, to = "role:pos-1") => [line(at(1), "planner", to, text, { kind: "ask" })];
+  const w = await office({
+    "projects/a/mail.md": crowd(),
+    "projects/b/mail.md": crowd(open("[topic: Yours] Which one?")),
+    "projects/c/mail.md": crowd([...open("[topic: Theirs] Which one?", "scribe"), line(at(2), "scribe", "planner", "This one.", { re: at(1) })]),
+    "projects/d/mail.md": crowd(open("[topic: Seats] [also: role:pos-1] Which one?", "role:pos-3")),
+    "projects/e/mail.md": crowd([...open("[topic: Answered] Which one?"), line(at(2), "@ada", "planner", "The red one.", { re: at(1) })]),
+    "projects/f/mail.md": crowd([...open("[topic: Closed] Which one?"), line(at(2), "planner", "everyone", "Found it.", { re: at(1), kind: "close" })]),
+    "projects/g/mail.md": crowd([line(at(1), "scribe", "everyone", "[topic: Minutes] Filed.")]),
+  });
+  const paths = (view) => w.list(view).map((chat) => w.space.rows.byNoteId(chat.chat).path[9]).sort();
+  assert.deepEqual(paths("inbox"), ["b", "d", "e"]);
+  assert.deepEqual(paths("team"), ["a", "c", "f", "g"], "each chat is in one view");
+});
+
+test("two bots' own chat is Team's, even where the reader once wrote in it", async () => {
+  const w = await office({ "inbox/mail/direct/pos-2--pos-3.md": note([line(at(1), "planner", "role:pos-3", "[topic: Fix] Please fix.", { kind: "ask" }), line(at(2), "@ada", "planner", "Good."), line(at(3), "claude", "everyone", "Done.")]) });
+  assert.deepEqual(w.list("inbox"), []);
+  const [chat] = w.list("team");
+  assert.deepEqual(chat.with.map(({ id, name, seat: title, kind }) => [id, name, title, kind]), [["pos-2", "Planner", "Head of plans", "bot"], ["pos-3", "Bug Basher", "Bugs", "bot"]]);
+  assert.equal(chat.title, null, "a pair is called by its sides");
+});
+
+test("a note is called by its title, its heading or its file, on the list and on the open thread", async () => {
+  const mail = "```mail\n" + line(at(1), "scribe", "role:pos-1", "[topic: Ink] Out of ink.") + "\n```\n";
+  const w = await office({
+    "a/one.md": `---\ntitle: The fair\n---\n# Something else\n\n${mail}`,
+    "a/two.md": `# Paint plan\n\n${mail}`,
+    "a/old-shed-list.md": `Tools and paint.\n\n${mail}`,
+  });
+  assert.deepEqual(w.list("inbox").map((chat) => chat.title).sort(), ["Old Shed List", "Paint plan", "The fair"]);
+  const thread = w.space.threads(idOf(2))[0].id;
+  assert.equal(w.ask({ ask: "thread", thread }).thread.title, "Paint plan");
+});
+
+test("whoever left is dropped, and where everyone left they are still who it was with", async () => {
+  const left = (name, minute) => `- ${at(minute)} ${name} (Codex) left`;
+  const group = [line(at(1), "scribe", "role:pos-1", "[topic: Ink] Out of ink."), line(at(2), "courier", "role:pos-1", "Me too.")];
+  const w = await office({
+    "a/one.md": note([...group, left("courier", 3)]),
+    "a/two.md": note([...group, left("courier", 3), left("scribe", 4)]),
+    "a/three.md": note([...group, left("courier", 3), line(at(5), "courier", "role:pos-1", "Back.")]),
+  });
+  const chats = w.list("inbox");
+  const by = (id) => ids(chats.find((chat) => chat.chat === id));
+  assert.deepEqual([by(idOf(1)), by(idOf(2)), by(idOf(3))], [["scribe"], ["courier", "scribe"], ["courier", "scribe"]]);
+  assert.deepEqual(w.space.check(), []);
+});
+
+test("rows from before leaves were kept are read once for them on the alarm", async () => {
+  const w = await office({ "a/one.md": note([line(at(1), "scribe", "role:pos-1", "[topic: Ink] Out."), line(at(2), "courier", "role:pos-1", "Me too."), `- ${at(3)} courier (Codex) left`]) });
+  while (w.space.mail.wake() !== null) w.space.mail.run();
+  w.space.sql.exec("UPDATE ws_mail_notes SET gone = NULL");
+  assert.deepEqual(ids(w.list("inbox")[0]), ["courier", "scribe"], "nobody is said to have left on a guess");
+  w.space.open();
+  assert.notEqual(w.space.mail.wake(), null);
+  w.space.mail.run();
+  assert.equal(w.space.mail.wake(), null);
+  assert.deepEqual(ids(w.list("inbox")[0]), ["scribe"]);
+});
+
+test("hundreds of closed threads and old mail with no subject: listed, counted and named without them", async () => {
+  const lines = Array.from({ length: 240 }, (_, n) => line(at(n, OLD), n % 2 ? "scribe" : "@ada", n % 2 ? "role:pos-1" : "scribe", `Old words ${n}, no subject.`, { kind: "ask" }));
+  const w = await office({ "a/one.md": note([...lines, line(at(5), "scribe", "role:pos-1", "[topic: Ink] Out of ink.")]) });
+  const [chat] = w.list("inbox");
+  assert.deepEqual([chat.waiting_on_you, chat.title, ids(chat)], [1, "Mail", ["scribe"]]);
+  const threads = w.ask({ ask: "threads", chat: chat.chat });
+  assert.deepEqual([threads.threads.map((thread) => thread.topic), threads.closed_count], [["Ink"], 240]);
+  assert.match(w.ask({ ask: "threads", chat: chat.chat, closed: true }).threads[0].topic, /^Old words 239/);
+});
+
+test("attack: a card the reader may not see gives no name, and the cards that did are judged again", async () => {
+  const w = await office({ "a/one.md": note([line(at(1), "bug-basher", "role:pos-1", "[topic: Bug] Found."), line(at(2), "scribe", "role:pos-1", "Same.")]) });
+  const hidden = "bots/ada/scribe/about.md";
+  const answer = w.ask({ ask: "chats", view: "team" }, { judge: { sees: (row) => row.path !== hidden } });
+  const inbox = w.ask({ ask: "chats", view: "inbox" }, { judge: { sees: (row) => row.path !== hidden } });
+  const said = JSON.stringify([answer, inbox]);
+  assert.ok(said.includes("Bug Basher") && !said.includes("Scribe") && !said.includes(hidden));
+  assert.equal(inbox.notes["bots/ada/bug-basher/about.md"], "bots/ada/bug-basher/about.md");
+});

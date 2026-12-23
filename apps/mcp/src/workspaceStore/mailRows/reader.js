@@ -7,6 +7,7 @@
  * (`role:pos-3`, `pos-3`, or the slug it had). `idOf` folds a position's ways into one id, its permanent one.
  */
 
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { chart, seatOf } from "../positionMail.js";
 import { mailBots } from "../mailBots.js";
 import { reach } from "../owedList.js";
@@ -14,6 +15,25 @@ import { all } from "./walk.js";
 
 const text = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
 const MAX_HANDLES = 32;
+const { botShownName, cardMailName } = botFolders;
+/** Tex signs mail in its own name and has no card. */
+const TEX = "tex";
+
+/** Each bot's card by the name its mail is signed with (`botDirectory.js`), an owner folder's before an older flat one. */
+function cardsOf(store) {
+  let cards = [];
+  try {
+    cards = store.areaRoutines?.bots?.cards?.() ?? [];
+  } catch {
+    // Nobody is named by a card that can't be read.
+  }
+  const byMail = new Map();
+  for (const card of cards) {
+    const name = cardMailName(card);
+    if (!byMail.has(name) || (byMail.get(name).ownerFolder === null && card.ownerFolder !== null)) byMail.set(name, card);
+  }
+  return { cards, byMail };
+}
 
 function seatsOf(sql) {
   try {
@@ -54,7 +74,7 @@ export function mailReader(store, fields, judge) {
     const role = name.startsWith("role:") ? name.slice(5) : name;
     return seatOf(seats, role)?.id ?? role;
   };
-  /** The position notes whose titles were read for this answer: judged again by the gateway with the mail notes. */
+  /** The position notes and bot cards this answer took a name from: judged again by the gateway with the mail notes. */
   const titled = new Set();
   const names = new Set([...(person === null ? bots : handles), ...held.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])])]);
   /** Every way a mail line writes this reader, for a lookup by index. */
@@ -69,9 +89,21 @@ export function mailReader(store, fields, judge) {
     const holding = seats.filter((each) => each.actor && each.actor === id);
     return holding.length === 1 ? holding[0] : null;
   };
+  let known = null;
+  /** The name on a bot's card, or null: it has none, or none this reader may see. */
+  const cardName = (name) => {
+    known ??= cardsOf(store);
+    const card = known.byMail.get(name);
+    if (card === undefined || !judge.sees({ path: card.path })) return null;
+    titled.add(card.path);
+    return botShownName(known.cards, card) || null;
+  };
+  const botName = (name) => cardName(name) ?? (name === TEX ? "Tex" : null);
+  /** Whether a side is an app or a one-off helper: nobody's handle, no position, and no bot with a card. */
+  const isApp = (id) => !id.startsWith("@") && seatFor(id) === null && botName(id) === null;
   /**
-   * `{id, name, seat, kind}` for an id: a position by its holder and title, never by an account id. `seat` is "" for a
-   * side that holds none and for a position nobody holds, which is named by its title.
+   * `{id, name, seat, kind}` for an id: a bot by the name on its card, a position by its holder and title, never by an
+   * account id. `seat` is "" for a side that holds none and for a position nobody holds, which is named by its title.
    */
   const describe = (id) => {
     const seat = seatFor(id);
@@ -79,13 +111,13 @@ export function mailReader(store, fields, judge) {
     if (title !== null) titled.add(seat.path);
     const isSeat = seat !== null && (seat.id === id || seat.aliases?.includes(id));
     const human = id.startsWith("@") || (isSeat && seat.kind === "human");
-    const holder = !isSeat ? id : human ? personOf(seat.actor) : text(seat.actor) ? seat.actor : null;
+    const holder = !isSeat ? (human ? id : (botName(id) ?? id)) : human ? personOf(seat.actor) : text(seat.actor) ? (botName(seat.actor) ?? seat.actor) : null;
     const vacant = isSeat && !text(seat.actor);
-    return { id, name: holder ?? title ?? id, seat: vacant ? "" : (title ?? ""), kind: human ? "person" : "bot" };
+    return { id, name: holder ?? title ?? id, seat: vacant ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot" };
   };
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
-  return { person, actors, seats, mine, team, directs, forms, me, titled, isMe, idOf, seatFor, describe };
+  return { person, actors, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */

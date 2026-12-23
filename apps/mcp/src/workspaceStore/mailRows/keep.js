@@ -69,10 +69,10 @@ export function mailRowTables(sql) {
     },
 
     /**
-     * The note's own row and its sides, from its thread rows. `joined` is who is in its mail now (kept as it was when
-     * left out), and `added` the only lines a save put in, when that is all it did.
+     * The note's own row and its sides, from its thread rows. `joined` is who is in its mail now and `gone` who
+     * left it (each kept as it was when left out), and `added` the only lines a save put in, when that is all it did.
      */
-    refresh(noteId, { chat, etag, joined, added = null }) {
+    refresh(noteId, { chat, etag, joined, gone, added = null }) {
       const counts = countsOf(sql, noteId);
       const was = one("SELECT * FROM ws_mail_notes WHERE note_id = ?", noteId);
       const wasSides = new Map(all(sql.exec("SELECT side, last_at FROM ws_mail_sides WHERE note_id = ?", noteId)).map((row) => [row.side, row.last_at]));
@@ -84,9 +84,9 @@ export function mailRowTables(sql) {
       }
       const names = joined ?? JSON.parse(was?.joined ?? "[]");
       sql.exec(
-        `INSERT INTO ws_mail_notes (note_id, chat, last_at, threads, open, joined, etag) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(note_id) DO UPDATE SET chat = excluded.chat, last_at = excluded.last_at, threads = excluded.threads, open = excluded.open, joined = excluded.joined, etag = excluded.etag`,
-        noteId, chat, counts.last_at, counts.threads, counts.open, JSON.stringify(names), etag,
+        `INSERT INTO ws_mail_notes (note_id, chat, last_at, threads, open, joined, etag, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(note_id) DO UPDATE SET chat = excluded.chat, last_at = excluded.last_at, threads = excluded.threads, open = excluded.open, joined = excluded.joined, etag = excluded.etag, gone = excluded.gone`,
+        noteId, chat, counts.last_at, counts.threads, counts.open, JSON.stringify(names), etag, gone === undefined ? (was?.gone ?? null) : JSON.stringify(gone),
       );
       const same = added !== null && was !== null && was.joined === JSON.stringify(names);
       const sides = new Set(sidesOf({ chat, noteId, joined: names, lines: same ? added : linesFor(sql, noteId) }));
