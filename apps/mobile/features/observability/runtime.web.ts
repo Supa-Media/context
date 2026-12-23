@@ -92,11 +92,46 @@ function cleanVendorProperties(value: unknown): unknown {
   return clean;
 }
 
+/** Exception messages, function names and context may contain arbitrary note text. */
+function cleanExceptionProperties(properties: Record<string, unknown>, projectKey: string): Record<string, unknown> {
+  const types = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError"]);
+  const list = Array.isArray(properties.$exception_list) ? properties.$exception_list.slice(0, 10) : [];
+  const exceptions = list.flatMap((item: unknown) => {
+    if (!item || typeof item !== "object") return [];
+    const source = item as Record<string, unknown>;
+    const stack = source.stacktrace && typeof source.stacktrace === "object" ? source.stacktrace as Record<string, unknown> : {};
+    const frames = Array.isArray(stack.frames) ? stack.frames.slice(0, 100).flatMap((item: unknown) => {
+      if (!item || typeof item !== "object") return [];
+      const frame = item as Record<string, unknown>;
+      if (typeof frame.filename !== "string") return [];
+      try {
+        const url = new URL(frame.filename);
+        if (url.protocol !== "https:" || !FIRST_PARTY_HOSTS.has(url.hostname) || url.port ||
+            !/^\/_expo\/static\/js\/web\/[\w-]+-[a-f0-9]{8,64}\.js$/.test(url.pathname)) return [];
+        const clean: Record<string, unknown> = { platform: "web:javascript", filename: `${url.origin}${url.pathname}` };
+        for (const key of ["lineno", "colno"]) {
+          if (typeof frame[key] === "number" && Number.isSafeInteger(frame[key]) && (frame[key] as number) >= 0) clean[key] = frame[key];
+        }
+        if (typeof frame.chunk_id === "string" && /^[a-f0-9-]{36}$/i.test(frame.chunk_id)) clean.chunk_id = frame.chunk_id;
+        return [clean];
+      } catch { return []; }
+    }) : [];
+    return [{ type: typeof source.type === "string" && types.has(source.type) ? source.type : "Error", value: "[redacted]", stacktrace: { type: "raw", frames } }];
+  });
+  const distinctId = properties.distinct_id;
+  return {
+    $exception_list: exceptions,
+    ...(typeof distinctId === "string" && /^[a-z0-9-]{20,64}$/.test(distinctId) ? { distinct_id: distinctId } : {}),
+    token: projectKey,
+  };
+}
+
 export function cleanPostHogProperties(
   properties: Record<string, unknown>,
   projectKey: string,
   eventName?: string,
 ): Record<string, unknown> {
+  if (eventName === "$exception") return cleanExceptionProperties(properties, projectKey);
   // rrweb's snapshot payload is already protected by the recorder-level text,
   // element-attribute and URL masks below. Walking/rebuilding it here would be
   // expensive and can corrupt the replay format.
