@@ -54,7 +54,9 @@ async function tell(act, said, reason) {
   // Somebody else is waited on there now, or whoever it was on is the one opening it: a line that moves nothing.
   if (!said.ended) return await act.mail(said.path, { text: words, reply_to: said.thread, kind: "ack" });
   if (said.to === null || act.names.has(said.to)) return await act.mail(said.path, { text: words, reply_to: said.thread, to: "everyone" });
-  return await act.mail(said.path, { text: words, reply_to: said.thread, to: said.to, kind: "ask" });
+  const asked = await act.mail(said.path, { text: words, reply_to: said.thread, to: said.to, kind: "ask" });
+  // A position the org chart no longer has can't be written to; that must not leave its ask shut.
+  return asked.problem === SAY.badSeat ? await act.mail(said.path, { text: words, reply_to: said.thread, to: "everyone" }) : asked;
 }
 
 async function reopenOne(act, said, reason) {

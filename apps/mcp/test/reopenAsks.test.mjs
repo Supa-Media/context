@@ -12,7 +12,8 @@
  *  4. `reopened_at` not asked in `obligations.js` `open` → "an ask closed for the reader is put back as it was";
  *  5. nothing put back in the queue (`putWaiting`) → "an ask on a page";
  *  6. the closer not woken → "the bot that asked opens it again";
- *  7. every ask of a thread written as its first → "several at once".
+ *  7. every ask of a thread written as its first → "several at once";
+ *  8. the line refused by an unknown position not sent to everyone → "an ask to a position the org chart no longer has".
  */
 
 import assert from "node:assert/strict";
@@ -83,6 +84,22 @@ test("an ask closed for the reader is put back as it was: in Asks with its own t
   const next = Date.now() + 60_000;
   obligations(w.team.sql).open({ source: "mail", noteId: w.idAt(PAIR), thread: threadOf(w, PAIR).id, position: "pos-1", owedBy: "unora", at: next });
   assert.deepEqual([rows(w)[0].opened_at, rows(w)[0].reopened_at], [next, null]);
+});
+
+test("an ask to a position the org chart no longer has is still opened again, on whoever it was on", async () => {
+  const w = await world();
+  await askNora(w);
+  const [before] = await asksOf(w, "nora");
+  // Its obligation names her, so it is hers whatever becomes of the position.
+  obligations(w.team.sql).open({ source: "mail", noteId: w.idAt(PAIR), thread: threadOf(w, PAIR).id, position: "pos-1", owedBy: "unora", at: Date.parse(before.since) });
+  const [ask] = await asksOf(w, "nora");
+  const [{ ref }] = (await close(w, "kim", [ask.ask])).results;
+  await w.put("organization/positions/founder/about.md", "---\nstatus: retired\n---\n\n# Founder\n");
+  const answer = await reopen(w, "nora", [ref], "Still mine");
+  assert.deepEqual(answer.results?.map((each) => [each.outcome, each.problem]), [["reopened", undefined]], JSON.stringify(answer));
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.to, line.text], ["everyone", "Opened this ask again: Still mine"]);
+  assert.deepEqual((await asksOf(w, "nora")).map((each) => each.since), [before.since]);
 });
 
 test("the bot that asked opens it again: whoever closed it is woken, and the reader sees who pushed back and why", async () => {
