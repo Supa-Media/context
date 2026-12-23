@@ -13,6 +13,7 @@
  * owes the ask or holds which power (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
  */
 
+import { hasLeft } from "./asks/list.js";
 import { askerOf, isApproval } from "./mailRows/asks.js";
 import { mailReader } from "./mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
@@ -126,6 +127,8 @@ export function describe(ctx, ask) {
     comment: source === "comment" ? commentOf(ctx.sql, row) : null,
     asker: askerOf(ctx, as, thread),
     askerIsBot: false,
+    // The line is written all the same; only nobody is said to have been told by it.
+    askerGone: false,
     // For the workspace's policy (`asks/askPolicy.js`). A person here is an account id, so neither leaves the gateway.
     owedBy: row?.owed_by ?? wait?.by ?? null,
     position: row === null ? (wait?.position ?? null) : (seatOfRow(ctx.reader.seats, row)?.id ?? null),
@@ -149,7 +152,7 @@ export function lookAtAsks(store, fields, judge) {
     served: true,
     asks: asks.map((ask) => {
       const said = describe(ctx, ask);
-      return said.found && said.asker !== null ? { ...said, askerIsBot: ctx.reader.botNamed(said.asker) !== null } : said;
+      return said.found && said.asker !== null ? { ...said, askerIsBot: ctx.reader.botNamed(said.asker) !== null, askerGone: ctx.reader.describe(said.asker).kind === "app" || (said.source === "mail" && hasLeft(store, said.noteId, said.asker)) } : said;
     }),
   };
 }

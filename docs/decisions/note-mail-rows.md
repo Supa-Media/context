@@ -144,6 +144,8 @@ owes or handles an obligation clears it, and the one above that a person closed 
   else, why, and the power or rule it says it acted under. A close with no reason is refused.
 - **The asker is told at once.** A mail ask gets a close line with the reason, and the bot that asked is woken once to
   read it. An ask in a page's comment gets the reason as a reply there, and the comment is not resolved.
+- **Many at once cost what one does.** Each note is read and saved once with every line it gets, the receipts are one call,
+  and an asking bot is woken once a note. One save a line took ten seconds for fifty asks in one note.
 - **A close can be fought.** The asker, or anyone else who may edit the note, can open it again.
 - **What a close is not.** A review still needs a decision, and a project's pinned step still clears only as its sheet
   moves on, so neither is closed here. Where somebody else still owes an answer in the same thread, the line written is a
