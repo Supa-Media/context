@@ -10,11 +10,13 @@
  * 2. The stale check skipped (`stale` forced false): "a section changed since it was read is refused" fails.
  * 3. Multiple matches allowed: "an edit that matches twice is refused, naming both lines" fails.
  * 4. The comment-anchor check removed: "an edit that would remove a comment's anchor is refused" fails.
+ * 5. Everything from the first machine block on treated as the block: the "comments in the middle" tests fail.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { callTool } from "../src/tools/dispatch.js";
+import { shrinkRefusal } from "../src/tools/partialEtag.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -120,6 +122,50 @@ test("an edit never reaches the comments block, and may not remove a comment's a
   assert.match(text(anchor), /comment's anchor/);
   const inside = await callTool("write_note", { path: "projects/plan.md", edits: [{ old: "Friday<!--/c", new: "Monday<!--/c" }] }, store, "team");
   assert.notEqual(inside.isError, true, text(inside));
+});
+
+// Text added after a note's comments leaves the block in the middle (Dev, 2026-12-22: two links below one would not change).
+const BLOCK = ["```comments", 'k7f2 "Friday"', "- 2026-09-27T07:30:12Z Codex: sure? old-link", "```"].join("\n");
+const MAIL = ["```mail", "- 2026-09-27T07:30:12Z Codex -> everyone: old-link", "```"].join("\n");
+const MIDDLE = `# Plan\n\nWe chose <!--c:k7f2-->Friday<!--/c:k7f2-->.\n\n${BLOCK}\n\nSee old-link here.\n\n## Later\n\nAnd old-link again.\n\n${MAIL}\n`;
+const write = (store, args) => callTool("write_note", { path: "projects/plan.md", ...args }, store, "team");
+
+test("comments in the middle: an edit reaches the text below them, and never the block itself", async () => {
+  const store = await storeWith({ "projects/plan.md": MIDDLE });
+  const twice = await write(store, { edits: [{ old: "old-link", new: "x" }] });
+  assert.match(text(twice), /2 matches in the note, at L10, L14/);
+  const one = await write(store, { edits: [{ old: "See old-link here", new: "See new-link here" }] });
+  assert.notEqual(one.isError, true, text(one));
+  const all = await write(store, { edits: [{ old: "Friday<", new: "Monday<" }, { old: "old-link", new: "new-link", replace_all: true }] });
+  assert.notEqual(all.isError, true, text(all));
+  assert.equal(await bodyNow(store), MIDDLE.replace("Friday<", "Monday<").replace("See old-link", "See new-link").replace("And old-link", "And new-link"));
+  assert.match(text(await write(store, { edits: [{ old: "Codex: sure?", new: "gone" }] })), /0 matches/);
+  assert.match(text(await write(store, { edits: [{ old: "```\n\nSee", new: "See" }] })), /0 matches/, "a match never runs out of the block");
+});
+
+test("comments in the middle: a section goes on below them for an edit and an append, and a replace takes no block", async () => {
+  const store = await storeWith({ "projects/plan.md": MIDDLE });
+  const inSection = await write(store, { section: "Plan", edits: [{ old: "See old-link", new: "See new-link" }] });
+  assert.notEqual(inSection.isError, true, text(inSection));
+  assert.notEqual((await write(store, { section: "Later", insert: "append", content: "Last words." })).isError, true);
+  const read = await callTool("read_note", { path: "projects/plan.md", section: "Plan" }, store, "team");
+  assert.match(text(read), /^more: lines: "4-15" /m, text(read));
+  const later = await callTool("read_note", { path: "projects/plan.md", section: "Later" }, store, "team");
+  const replaced = await write(store, { section: "Later", content: "## Later\n\nDone.", expected_etag: etagOf(later) });
+  assert.notEqual(replaced.isError, true, text(replaced));
+  assert.equal(await bodyNow(store), MIDDLE.replace("See old-link", "See new-link").replace("And old-link again.", "Done."));
+});
+
+test("comments in the middle: an append lands after the text below them, before the mail that ends the note", async () => {
+  const store = await storeWith({ "projects/plan.md": MIDDLE });
+  const added = await write(store, { insert: "append", content: "The end." });
+  assert.notEqual(added.isError, true, text(added));
+  assert.equal(await bodyNow(store), MIDDLE.replace("again.\n", "again.\nThe end.\n"));
+});
+
+test("comments in the middle: the shrink guard counts the text below them", () => {
+  const below = Array.from({ length: 10 }, (_, at) => `Line ${at}.`).join("\n");
+  assert.match(shrinkRefusal("plan.md", `# Plan\n\n${BLOCK}\n\n${below}\n`, "# Plan\n", {}) ?? "", /would remove 10 of 11 lines/);
 });
 
 test("a part write to a note the caller cannot see is refused as a whole write would be", async () => {
