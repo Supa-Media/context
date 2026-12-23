@@ -51,6 +51,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
  * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
  */
 export function restartRetryOf(value) {
+  // The same on-unless-"0"-or-"off" reading serves HEAVY_LOCK.
   return value === "0" || value === "off" ? "0" : "1";
 }
 
@@ -185,6 +186,9 @@ export function runEnvOf(run, extra, worker) {
     RELIABLE_ASKS: reliableAsksOf(worker),
     // The person-first switch, the runner Worker's PERSON_FIRST: only "1" or "0" reaches the box (`personFirst.mjs`).
     PERSON_FIRST: personFirstOn(worker?.PERSON_FIRST) ? "1" : "0",
+    // SUPA-309's box-wide build lock (`heavy-lock.sh`) and the code steps it lets run at once (`work.mjs` `buildLimit`):
+    // the runner Worker's HEAVY_LOCK, on unless "0" or "off". Only "1" or "0" reaches the box.
+    HEAVY_LOCK: restartRetryOf(worker?.HEAVY_LOCK),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

@@ -49,7 +49,7 @@ RUN curl -fsSL "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz"
 # still finds it: `node22 --version`, or `with-node22 <command>` to run a command with Node 22 first on PATH
 # (`with-node22 scripts/local-check.sh` in Supa-Media/tex). Default `node` stays Node 24. Linus (CTO), 2026-12-17.
 RUN ln -s /opt/node22/bin/node /usr/local/bin/node22 \
-  && printf '%s\n' '#!/bin/sh' '# Run a command with the bot runner'\''s Node 22 (/opt/node22) first on PATH.' 'PATH="/opt/node22/bin:$PATH"' 'export PATH' 'exec "$@"' > /usr/local/bin/with-node22 \
+  && printf '%s\n' '#!/bin/sh' '# Run a command with the bot runner'\''s Node 22 (/opt/node22) first on PATH.' 'PATH="/usr/local/lib/heavy-lock/bin:/opt/node22/bin:$PATH"' 'export PATH' 'exec "$@"' > /usr/local/bin/with-node22 \
   && chmod 755 /usr/local/bin/with-node22 \
   && node22 --version | grep -q '^v22\.' \
   && with-node22 node --version | grep -q '^v22\.' \
@@ -64,6 +64,21 @@ RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cl
   && rm /tmp/agy.tar.gz
 COPY src/helperPool.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
+# SUPA-309: pnpm, npm, npx and yarn go through the box-wide build lock, so heavy commands (install, test, typecheck,
+# build, export) take turns while several helpers are on code steps. The lock takes the commands' own names in
+# /usr/local/bin, which is first on the box's PATH and on the PATH a login shell sets (`bash -lc`, as Codex runs
+# commands); the real ones move to /usr/local/lib/heavy-lock/real. `with-node22` puts heavy-lock/bin first, so Node 22's
+# npm goes through it too.
+COPY src/heavy-lock.sh /usr/local/lib/heavy-lock/heavy-lock.sh
+RUN chmod 755 /usr/local/lib/heavy-lock/heavy-lock.sh \
+  && mkdir -p /usr/local/lib/heavy-lock/real /usr/local/lib/heavy-lock/bin \
+  && for name in pnpm npm npx yarn; do \
+       if [ -e /usr/local/bin/$name ]; then ln -s "$(readlink -f /usr/local/bin/$name)" /usr/local/lib/heavy-lock/real/$name && rm /usr/local/bin/$name; fi; \
+       ln -s /usr/local/lib/heavy-lock/heavy-lock.sh /usr/local/bin/$name; \
+       ln -s /usr/local/lib/heavy-lock/heavy-lock.sh /usr/local/lib/heavy-lock/bin/$name; \
+     done \
+  && npm --version > /dev/null && npx --version > /dev/null \
+  && with-node22 npm --version | grep -q '^1[01]\.'
 USER bot
 WORKDIR /home/bot/work
 # The Durable Object runs each command with exec(); the container itself only stays up.

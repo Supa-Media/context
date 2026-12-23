@@ -66,11 +66,18 @@ export function helperLimit() {
   return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
 }
 
-// A build (an app export, a test run) is what fills a standard-1 box, not the helper count: with six Claude processes
-// plus one `expo export`, memory.peak hit 4.29 GB of 4 GiB (SUPA-241, 2026-12-19). So at most this many helper groups
-// holding a code step run at once; the rest wait for a slot. INBOX_BUILD_LIMIT raises it on a bigger box.
-export function buildLimit(value = process.env.INBOX_BUILD_LIMIT) {
-  return /^[1-6]$/.test(value ?? "") ? Number(value) : 1;
+// A heavy command (an app export, a full test run) is what fills a standard-1 box, not the helper count or a helper
+// editing code: with six Claude processes plus one `expo export`, memory.peak hit 4.29 GB of 4 GiB (SUPA-241,
+// 2026-12-19). Heavy commands take turns through the box-wide lock (`heavy-lock.sh`, SUPA-309), so several helper
+// groups may hold a code step at once. The default, in MiB of a 4096 MiB box: seven Claude processes (the
+// orchestrator and six helpers, about 154 each) are 1075, and the one heavy command the lock lets run is 1408, which
+// leaves 1613. Keep 1024 of that free for the page cache and the kernel, and give each code step not holding the lock
+// 256 for what it runs outside it (git, a single test file, a script): 589 / 256 is 2, plus the holder makes 3. With
+// the lock off (HEAVY_LOCK=0), one code step at a time, as before. INBOX_BUILD_LIMIT overrides either.
+export const BUILD_LIMIT = 3;
+export function buildLimit(value = process.env.INBOX_BUILD_LIMIT, lock = process.env.HEAVY_LOCK) {
+  if (/^[1-6]$/.test(value ?? "")) return Number(value);
+  return lock === "0" ? 1 : BUILD_LIMIT;
 }
 const isBuild = (task) => task?.step === "code" || task?.thread === "lifecycle:code";
 
@@ -93,7 +100,7 @@ const hints = new Map([
   ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
   ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
   ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
-  ["Build limit", "A helper is already on a code step and the box's memory fits one build at a time. Dispatch the code step after that helper's outcome is recorded, and dispatch other work now."],
+  ["Build limit", "As many helpers are on code steps as this box allows at once. Dispatch that code step after one of their outcomes is recorded, and dispatch other work now."],
   ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
   ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
