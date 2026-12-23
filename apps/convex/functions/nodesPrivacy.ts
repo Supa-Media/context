@@ -7,7 +7,7 @@
  * person's token first.
  */
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery } from "../_generated/server";
@@ -69,15 +69,17 @@ export const authority = internalQuery({
     /** Tex's setup read (`lib/texSetupRead.ts`): a member's rules narrowed to the setup's folders. */
     setupOnly: v.optional(v.literal(true)),
     /**
-     * Passed only by `/gateway/binding` (SUPA-93): answer `null` for a workspace on its object whose tree copy has
-     * stopped (`copyStale`), because the rows are then the stale side and must not be judged by. The route leaves
+     * Passed only by `/gateway/binding` (SUPA-93): throw for a workspace on its object whose tree copy has
+     * stopped (`copyStale`), because the rows are then the stale side and must not be judged by. The route's `.catch` then leaves
      * `privacy` out and the gateway fails closed until the object's own rules serve the request. Absent: unchanged.
      */
-    nullWhenCopyStopped: v.optional(v.literal(true)),
+    failWhenCopyStopped: v.optional(v.literal(true)),
   },
-  returns: v.union(v.null(), heldValidator),
-  handler: async (ctx, { workspaceId, audience, chatNames, setupOnly, nullWhenCopyStopped }) => {
-    if (nullWhenCopyStopped === true && (await copyStale(ctx, workspaceId))) return null;
+  returns: heldValidator,
+  handler: async (ctx, { workspaceId, audience, chatNames, setupOnly, failWhenCopyStopped }) => {
+    if (failWhenCopyStopped === true && (await copyStale(ctx, workspaceId))) {
+      throw new ConvexError({ code: "COPY_STOPPED" });
+    }
     return await heldFor(ctx, workspaceId, audience ?? "member", chatNames, setupOnly === true);
   },
 });

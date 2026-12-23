@@ -391,7 +391,7 @@ that is all; after, the reverse transfer comes first.
 
 Decided by Seyi (yes on 2026-12-22, context#1174). `/gateway/binding` asked `nodesPrivacy.authority` on every open. For a
 workspace on its object whose copy of the tree has stopped (`copyStale`, flag `files.tree-copy-stopped`), those rows are
-the stale side, so `nodesPrivacy.authority` (called with `nullWhenCopyStopped`) answers `null` and the route leaves `privacy` out. The gateway then
+the stale side, so `nodesPrivacy.authority` (called with `failWhenCopyStopped`) throws and the route leaves `privacy` out. The gateway then
 treats everything as private (fail closed) until the object's own rules serve the request (`store/objectBinding.js`).
 With the flag off, or a workspace not on its object, `authority` without that argument is unchanged. The pushes to the object
 (`rowWatch/drain.ts`, `workspaceObjects.ts`) keep calling `authority`. Rollback: turn the flag off. Before the flag goes
