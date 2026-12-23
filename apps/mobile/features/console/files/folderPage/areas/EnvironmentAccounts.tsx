@@ -23,7 +23,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
   const refresh = useCallback(async () => {
     if (!managed || !bot || !environment) return;
     const answer = await managed({ op: "environment-status", bot, environment });
-    if ("error" in answer) setProblem(answer.error);
+    if ("error" in answer) setProblem(answer.error ?? "Couldn’t load account status. Try again.");
     else { setSignIns(Array.isArray(answer.signIns) ? answer.signIns as SignIn[] : []); setProblem(null); }
   }, [managed, bot, environment]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -31,7 +31,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
     if (!managed || !bot || !environment) return;
     setBusy(key); setProblem(null); setStatus(null);
     const answer = await managed({ ...body, bot, environment });
-    if ("error" in answer) setProblem(answer.error);
+    if ("error" in answer) setProblem(answer.error ?? "Couldn’t complete that account action. Try again.");
     else if (body.op === "environment-login-start" && typeof answer.url === "string" && typeof answer.loginId === "string") {
       setLogin({ harness: body.harness!, loginId: answer.loginId, ...(typeof answer.account === "string" ? { account: answer.account } : {}), ...(typeof answer.code === "string" ? { deviceCode: answer.code } : {}), url: answer.url });
       void Linking.openURL(answer.url).catch(() => undefined);
@@ -43,7 +43,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
     if (login.harness === "claude-code" && !login.code?.trim()) return setProblem("Paste the code shown by Claude first.");
     setBusy(login.harness);
     const answer = await managed({ op: "environment-login-finish", bot, environment, harness: login.harness, loginId: login.loginId, ...(login.account ? { account: login.account } : {}), ...(login.code ? { code: login.code.trim() } : {}) });
-    if ("error" in answer) setProblem(answer.error);
+    if ("error" in answer) setProblem(answer.error ?? "Couldn’t complete sign-in. Try again.");
     else if (answer.state === "connected") { setLogin(null); setProblem(null); setStatus("Account connected."); }
     else setProblem(answer.state === "pending" ? "Sign-in is still pending. Check again shortly." : "Sign-in ended. Start again.");
     await refresh(); setBusy(null);
