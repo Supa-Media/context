@@ -184,9 +184,12 @@ export function scopeFrom(value = process.env.RUN_SCOPE) {
 /** A row from a person (`@handle`), not from a bot, a routine or a project: the one definition (`personFirst.mjs`). */
 export { fromPerson };
 
-/** Whether a row belongs to this run: every row in an ordinary run, only the scope's people and threads in a fast one. */
+const scopedThread = (scope, t) => !!scope && scope.threads.some(([note, thread]) => t.note === note && !!thread && t.thread === thread);
+
+/** Whether a row belongs to this run: every row in an ordinary run, only the scope's people and triggering threads in a fast one. */
 export function inScope(scope, t) {
   if (!scope) return true;
+  if (scopedThread(scope, t)) return true;
   if (!fromPerson(t)) return false;
   if (!scope.people.length && !scope.threads.length) return true;
   return scope.people.includes(t.from.toLowerCase()) || scope.threads.some(([note, thread]) => t.note === note && (!thread || (t.thread ?? "") === thread));
@@ -200,7 +203,7 @@ export function inScope(scope, t) {
  */
 export function owedOf(state) {
   // An ack is a disposition too: the check-in marks the ask accepted (`workspaceStore/askStates.js` `check`).
-  return state.view.tasks.filter((t) => t.disposition === "actionable" && t.state !== "accepted" && fromPerson(t) && inScope(state.scope, t))
+  return state.view.tasks.filter((t) => t.disposition === "actionable" && t.state !== "accepted" && (fromPerson(t) || scopedThread(state.scope, t)) && inScope(state.scope, t))
     .slice(0, 10).map((t) => ({ type: "owed", note: t.note, ...(t.thread ? { thread: t.thread } : {}), from: t.from, version: t.version,
       ...(state.asked?.[t.id] ? { dropped: "1" } : {}) }));
 }
@@ -438,7 +441,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     // Every person ask handed to this run, by task id (SUPA-309): one still listed at the end was read and dropped.
     if (reliable() && action !== "end") {
       state.asked ??= {};
-      for (const t of state.view.tasks) if (t.disposition === "actionable" && fromPerson(t) && inScope(state.scope, t)) state.asked[t.id] = true;
+      for (const t of state.view.tasks) if (t.disposition === "actionable" && (fromPerson(t) || scopedThread(state.scope, t)) && inScope(state.scope, t)) state.asked[t.id] = true;
     }
     save();
     if (action === "end" && reliable()) {
