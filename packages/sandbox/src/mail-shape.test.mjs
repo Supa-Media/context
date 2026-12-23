@@ -79,10 +79,13 @@ test("a bot's picture is a PNG of its own, named on its card, and a bot without 
   assert.doesNotMatch(cards.get("bots/alpha/otto/about.md"), /avatar/);
 });
 
-test("one report has eight threads waiting on the reader, one of them sent as an ask, and the newest report has no mail", () => {
+// Seven of the eight were the bot's plain lines to the reader, which no longer wait on a person (Seyi, 2026-12-23,
+// t_iih2): only the one sent as an ask waits on them now.
+test("one report has eight threads from the bot to the reader, and only the one sent as an ask waits on them", () => {
   const path = `inbox/mail/direct/pos-1--${MANY_WAITING}.md`;
   const waiting = rows.get(path).threads.filter((thread) => isOpen(thread) && ["pos-1", "role:pos-1"].includes(thread.waiting_on));
-  assert.equal(waiting.length, WAITING_IN_ONE);
+  assert.equal(WAITING_IN_ONE, 8);
+  assert.equal(waiting.length, 1);
   const text = notes.find((note) => note.path === path).text;
   const asked = text.split("\n").filter((line) => / to role:pos-1 \[ask\]/.test(line)).map((line) => /\[topic: ([^\]]+)\]/.exec(line)?.[1]);
   assert.deepEqual(waiting.map((thread) => thread.topic).filter((topic) => asked.includes(topic)), ["Sign the night log"]);
