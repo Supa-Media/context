@@ -13,6 +13,8 @@
  *   progress: Opened PR, CI running
  *   usage: 2                           percent of the bot's week, when it said
  *   mail: claude-via-grok-bot-a3f1     the mail name it signs with, so a person's line can be addressed to it
+ *   harness: claude-code               a managed run's helper: the app it runs in (SUPA-273)
+ *   seen: 2026-12-23T12:00:00Z         the newest message its live hook handed it, or none (Claude Code only)
  *
  * A helper is shown as its bot, "Grok Bot", never as the app it runs in ("Claude via Grok Bot"; Seyi, 2026-12-05):
  * `helperName`. Its task line says which helper a row is.
@@ -38,6 +40,14 @@ export interface Helper {
   readonly usage: number | null;
   /** The mail name it signs with (`claude-via-grok-bot-a3f1`), or null when its note doesn't say. */
   readonly mail: string | null;
+  /**
+   * Whether a message reaches it while it works (SUPA-273): a managed Claude Code helper's hook hands it new mail at
+   * its next step; a managed Codex or Antigravity helper reads it only after it finishes, when its bot wakes. Absent
+   * for a `start_helper` helper, which checks its note's mail itself.
+   */
+  readonly live?: boolean;
+  /** When the newest message it was handed was written (`seen:`), or null. */
+  readonly seenAt?: number | null;
 }
 
 /** "Grok Bot": the one way a helper is named, anywhere it shows, its bot's own name (Seyi, 2026-12-05). */
@@ -83,6 +93,8 @@ export function helpersOf(bot: { name: string; card: { path: string } }, notes: 
       progress: text(p.progress),
       usage: Number.isFinite(usage) ? usage : null,
       mail: text(p.mail),
+      ...(typeof p.harness === "string" ? { live: p.harness === "claude-code" } : {}),
+      seenAt: time(p.seen),
     });
   }
   const live = (each: Helper) => each.status === "working" || each.status === "waiting";

@@ -39,6 +39,9 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     // The small, medium and large models a helper starts on (`modelClasses.cjs`); none, and every helper runs MODEL.
     HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
+    HELPER_NOTES_CARD: cardPath,
+    HELPER_NOTES: run.helperNotes === true ? "1" : "0",
+    HELPER_HARNESS: run.harness ?? "claude-code",
     PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
