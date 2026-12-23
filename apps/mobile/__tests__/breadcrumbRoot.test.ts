@@ -120,7 +120,7 @@ const { browseHref, noteHref } =
   require("../features/console/nav") as typeof import("../features/console/nav");
 
 const ContextBrowseRoute = (
-  require("../app/(app)/console/[slug]/index") as { default: () => ReactNode }
+  require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => ReactNode }
 ).default;
 
 const CONTEXTS = [

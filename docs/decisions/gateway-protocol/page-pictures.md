@@ -25,7 +25,7 @@ How it stays narrow:
   context; three minutes later the control plane deletes any session of that person begun in the pass's few seconds
   (`purgeSession`).
 - **The browser stays on the app, and the page is ours.** The app path is built in the gateway from the workspace
-  name the control plane answers and a checked note path: the console with `?note=`, `?map=1` or `?mail=1`, never a
+  name the control plane answers and a checked note path: the console with `?note=` or `?map=1`, or Agent Mail's `/mail/<workspace>`, never a
   settings or vault address and never one the caller wrote. A navigation off the app's origin is stopped.
 - **`/render` goes on to the page by a real page load.** The router's jump right after sign-in drops the query, so
   every picture showed the workspace's front page (measured in production, 2026-11-29; the same defect

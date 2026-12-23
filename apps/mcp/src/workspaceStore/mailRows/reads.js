@@ -8,6 +8,7 @@
  *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
  *     threads { chats: [up to 10], closed? } → { chats }          each chat's first page of threads, in one ask
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
+ *     chat    { at: path }                → { chat, note_id, note, title, with }   the chat a note's mail is shown in
  *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
  *     asks    {}                          → { you, directs, team, counts }   (`asks.js`)
  *     search  { q }                       → { found, hits }        `found` are people, on the first page (`search.js`)
@@ -34,7 +35,7 @@ import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
 
-export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "new"]);
+export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "chat", "new"]);
 
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 512;
 export const NOT_FOUND = Object.freeze({ served: true, found: false });
@@ -153,6 +154,7 @@ function threadOf(ctx, row) {
   const stands = standing(row, ctx.now);
   return {
     thread: row.id,
+    note: ctx.uses(row.note_id),
     topic: row.topic,
     opened_by: ctx.id(row.opened_by),
     ...stands,
@@ -224,7 +226,21 @@ function readThread(ctx, { thread, next }) {
   };
 }
 
-const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsks, search: readSearch, new: readNew };
+/**
+ * The chat one note's mail is shown in, for an address that names the note (`context.lc/mail/…`). A note that isn't there,
+ * one held back from this reader and one with no mail in it are the same answer.
+ */
+function readChat(ctx, { at }) {
+  if (!text(at)) return BAD_ASK;
+  const noteId = ctx.store.rows.byPath?.(at)?.noteId;
+  if (typeof noteId !== "string" || !ctx.sees({ note_id: noteId })) return NOT_FOUND;
+  const row = all(ctx.sql.exec(`SELECT chat FROM ${T.notes} WHERE note_id = ?`, noteId))[0];
+  if (row === undefined) return NOT_FOUND;
+  const chat = ctx.reader.chats.of(noteId, row.chat);
+  return { chat, note_id: noteId, note: ctx.uses(noteId), ...headOf(ctx, chat) };
+}
+
+const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsks, search: readSearch, chat: readChat, new: readNew };
 
 /** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
 export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {}) {

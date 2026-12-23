@@ -1,0 +1,243 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * Agent Mail and its address (Seyi, 2026-12-22: "refreshing keeps you in the mail view"): what is opened is a step Back
+ * returns from, a refresh and a pasted link show the same thing, and an address someone may not read says only that.
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement, useReducer } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
+jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
+
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import { fakeMail, noteOf, type FakeMail } from "../../features/console/agentMail/fake/api";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { mailAddressFrom, mailHref, type MailAddress } from "../../features/console/mailPage/mailAddress";
+import { ThemeProvider } from "../../features/design/theme";
+
+let root: Root;
+let host: HTMLElement;
+const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const starting = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid^="${id}"]`)];
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 15))));
+async function press(target: HTMLElement | string | null | undefined) {
+  const node = typeof target === "string" ? find(target) : target;
+  if (!node) throw new Error(`nothing to press: ${String(target)}`);
+  await act(async () => void node.click());
+  await settle();
+}
+const chatRow = (words: string) => starting("agent-mail-chat-").find((each) => each.textContent!.includes(words));
+const topic = (words: string) => [...starting("agent-mail-topic-"), ...starting("agent-mail-ask-")].find((each) => each.textContent!.includes(words));
+async function type(id: string, value: string) {
+  const field = find(id) as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+}
+
+/** A browser's bar and its Back, holding addresses as text so each is read back from the text. */
+class Bar {
+  steps: string[];
+  at = 0;
+  drawn: () => void = () => {};
+  /** What the router last told the page, which can be a step behind what the page last asked. */
+  said: string;
+  constructor(first: string) {
+    this.steps = [first];
+    this.said = first;
+  }
+  get url() {
+    return this.steps[this.at]!;
+  }
+  get address(): MailAddress {
+    const [path, query = ""] = this.said.split("?") as [string, string?];
+    return mailAddressFrom({ ...Object.fromEntries(new URLSearchParams(query)), note: path.split("/").slice(3).map(decodeURIComponent) });
+  }
+  go = (to: MailAddress, how: "push" | "replace") => {
+    if (how === "push") this.steps = [...this.steps.slice(0, (this.at += 1)), mailHref("harbor", to)];
+    else this.steps[this.at] = mailHref("harbor", to);
+    const url = this.url;
+    // A router answers later, not in the same breath.
+    setTimeout(() => act(() => void ((this.said = url), this.drawn())), 3);
+  };
+  async step(by: number) {
+    this.at += by;
+    this.said = this.url;
+    await act(async () => this.drawn());
+    await settle();
+  }
+}
+function Page({ bar, mail }: { bar: Bar; mail: FakeMail }) {
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  bar.drawn = draw;
+  return createElement(MailApp, { ports: { ...fakePorts(mail, { Tex: () => null }), address: { current: bar.address, go: bar.go } }, onBack: () => {} });
+}
+async function show(url: string, { width = 1400, mail = fakeMail() }: { width?: number; mail?: FakeMail } = {}) {
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
+  act(() => void window.dispatchEvent(new Event("resize")));
+  const bar = new Bar(url);
+  await act(async () => root.render(createElement(ThemeProvider, null, createElement(Page, { bar, mail, key: Math.random() }))));
+  await settle();
+  return { bar, mail };
+}
+/** The same address in a page that has never been open: what a refresh shows. */
+const refresh = (bar: Bar, width?: number) => show(bar.url, { width });
+const noteWith = (mail: FakeMail, topicWords: string) => noteOf(mail.threads.find((each) => each.topic.includes(topicWords))!);
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("what is opened is in the address", () => {
+  test("a chat, then a thread, each a step; Back takes them one at a time and Forward puts them back", async () => {
+    const { bar, mail } = await show("/mail/harbor");
+    expect(bar.steps).toEqual(["/mail/harbor"]);
+    await press(chatRow("Marlow"));
+    await press(topic("Winch parts"));
+    expect(bar.steps).toHaveLength(3);
+    expect(bar.steps[1]).toMatch(/^\/mail\/harbor\/inbox\/mail\/direct\/ada--marlow\/doc-\d+\.md$/);
+    expect(bar.steps[2]).toMatch(new RegExp(`^/mail/harbor/${noteWith(mail, "Winch parts")}\\?thread=t_\\d+$`));
+    await bar.step(-1);
+    expect(find("agent-mail-thread")).toBeNull();
+    expect(topic("Winch parts")).toBeDefined();
+    await bar.step(-1);
+    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    await bar.step(2);
+    expect(find("agent-mail-log")!.textContent).toContain("The winch parts came this morning");
+    expect(bar.steps).toHaveLength(3);
+  });
+
+  test("what the page does by itself is not a step: a chat's only thread opens on the chat's own", async () => {
+    const { bar } = await show("/mail/harbor");
+    await press(chatRow("Bram"));
+    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+    expect(bar.steps).toHaveLength(2);
+    expect(bar.url).toContain("?thread=");
+    await bar.step(-1);
+    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+  });
+
+  test("the press after one of those is a step again", async () => {
+    const { bar } = await show("/mail/harbor");
+    await press(chatRow("Bram"));
+    await press(chatRow("Odette"));
+    await press("agent-mail-tex");
+    expect(bar.steps).toHaveLength(4);
+    expect(bar.url).toBe("/mail/harbor?view=tex");
+  });
+
+  test("two steps before the router answers the first: the page stays on the second", async () => {
+    const { bar } = await show("/mail/harbor");
+    act(() => void chatRow("Marlow")!.click());
+    act(() => void find("agent-mail-tex")!.click());
+    await settle();
+    expect(bar.steps.at(-1)).toBe("/mail/harbor?view=tex");
+    expect(bar.steps).toHaveLength(3);
+    expect(find("agent-mail-topics")).toBeNull();
+  });
+
+  test("a search is one step however long it is typed, and Back closes it", async () => {
+    const { bar } = await show("/mail/harbor");
+    await press("agent-mail-find");
+    await type("agent-mail-q", "win");
+    await type("agent-mail-q", "winch");
+    expect(bar.steps).toEqual(["/mail/harbor", "/mail/harbor?q=winch"]);
+    await bar.step(-1);
+    expect(find("agent-mail-q")).toBeNull();
+  });
+});
+
+describe("a refresh, or a link", () => {
+  test.each([1400, 390])("shows the same thread at %i wide", async (width) => {
+    const { bar } = await show("/mail/harbor", { width });
+    await press(chatRow("Marlow"));
+    await press(topic("Winch parts"));
+    const after = await refresh(bar, width);
+    expect(find("agent-mail-log")!.textContent).toContain("The winch parts came this morning");
+    expect(after.bar.steps).toEqual([bar.url]);
+  });
+
+  test("shows a thread opened from Asks beside the asks", async () => {
+    const { bar } = await show("/mail/harbor");
+    await press(topic("Which timber"));
+    expect(bar.url).toMatch(/\?view=asks&thread=/);
+    await refresh(bar);
+    expect(find("agent-mail-log")!.textContent).toContain("slipway plan is ready");
+    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+  });
+
+  test("shows Team, Tex, a search and an empty chat", async () => {
+    const { bar } = await show("/mail/harbor?view=team");
+    expect(find("agent-mail-rows")!.textContent).toContain("Bram and Marlow");
+    // Its first chat opened by itself, so the address says which without a step.
+    expect(bar.steps).toHaveLength(1);
+    expect(bar.url).toMatch(/view=team/);
+    await show("/mail/harbor?view=tex");
+    expect(find("agent-mail-tex")).not.toBeNull();
+    const search = await show("/mail/harbor?q=winch");
+    await act(async () => void (await new Promise((done) => setTimeout(done, 200))));
+    expect((find("agent-mail-q") as HTMLInputElement).value).toBe("winch");
+    expect(search.bar.steps).toEqual(["/mail/harbor?q=winch"]);
+    const mail = fakeMail();
+    await show("/mail/harbor?to=wren", { mail });
+    expect(find("agent-mail-who")!.textContent).toContain("Wren");
+  });
+
+  test("on a phone, Asks and its list are two addresses", async () => {
+    const { bar } = await show("/mail/harbor", { width: 390 });
+    expect(find("agent-mail-rows")).not.toBeNull();
+    await press("agent-mail-asks");
+    expect(bar.url).toBe("/mail/harbor?view=asks");
+    await refresh(bar, 390);
+    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+  });
+
+  test("a page that isn't mail opens beside the asks, and one that isn't theirs is the same answer", async () => {
+    const mail = fakeMail();
+    const page = await show("/mail/harbor/projects/slipway/plan.md", { mail });
+    expect(page.bar.url).toBe("/mail/harbor/projects/slipway/plan.md?view=asks");
+    expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
+    const theirs = await show("/mail/harbor/inbox/mail/direct/someone-else.md?thread=t_1", { mail });
+    expect(theirs.bar.url).toBe("/mail/harbor/inbox/mail/direct/someone-else.md?view=asks");
+    expect(find("agent-mail-log")).toBeNull();
+    // Only the note was asked about, and no thread was read by an id made from the address.
+    expect(mail.asked.filter((each) => each.startsWith("thread:"))).toEqual([]);
+  });
+
+  test("one that can't be looked up says so and asks again; pressing another chat meanwhile wins", async () => {
+    const mail = fakeMail();
+    const real = mail.api.chat;
+    mail.api.chat = async () => Promise.reject(new Error("no answer"));
+    const url = `/mail/harbor/${noteWith(mail, "Winch parts")}`;
+    const { bar } = await show(url, { mail });
+    expect(host.textContent).toContain("This chat didn’t load.");
+    expect(bar.steps).toEqual([url]);
+    mail.api.chat = real;
+    await press([...host.querySelectorAll<HTMLElement>("[role=link],[role=button],a,button")].find((each) => each.textContent === "Try again"));
+    expect(topic("Winch parts")).toBeDefined();
+
+    const slow = fakeMail();
+    let answer = () => {};
+    slow.api.chat = (at) => new Promise((done) => (answer = () => void real(at).then(done)));
+    const late = await show(url, { mail: slow });
+    await press(chatRow("Odette"));
+    await act(async () => answer());
+    await settle();
+    expect(find("agent-mail-log")!.textContent).toContain("Red sails");
+    expect(late.bar.steps).toHaveLength(2);
+  });
+});

@@ -84,6 +84,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
     sides: (chat, people) => mail.wire.sides(chat, people),
+    ...(route.address === undefined || route.go === undefined ? {} : { address: { current: route.address, go: route.go } }),
     Page,
     openFull: ({ path }) => onOpen(path),
     // A hook, called once by the page on every render.

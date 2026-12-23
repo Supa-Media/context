@@ -5,7 +5,7 @@
  */
 
 import { commentFromQuery } from "../../files/comments/wantedThread";
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -120,6 +120,7 @@ export class Wire {
         with: sides,
         title: word(each.title),
         section: each.section === "directs" ? "directs" : "others",
+        note: none ? null : word(each.note),
         last_at: last_at ?? "",
         waiting_on_you: each.waiting === "you",
         overdue: each.overdue === true,
@@ -136,6 +137,7 @@ export class Wire {
     if (thread === null || last_at === null) return null;
     return {
       thread,
+      note: word(each.note),
       topic: word(each.topic) ?? "",
       state: STATES.includes(each.state as ThreadState) ? (each.state as ThreadState) : "open",
       waiting_on: this.id(each.waiting_on),
@@ -225,6 +227,13 @@ export class Wire {
       return { ...this.sidesOf(each, chat), thread, chat, message, at, from: this.id(each.from) ?? "", topic: word(each.topic) ?? "", snippet: word(each.snippet) ?? "" };
     });
     return { ...page, found: list(answer.found, this.party).filter((party) => party.id !== this.me), hits };
+  }
+
+  chatAt(value: unknown): ChatAt {
+    const { answer, page } = this.begin(value);
+    const [chat, note_id] = [word(answer.chat), word(answer.note_id)];
+    if (chat === null || note_id === null) throw new NotMail("no chat");
+    return { chat, note_id, with: this.sidesOf(answer, chat).with ?? this.sides(chat, page.people) };
   }
 
   /** What closing or answering asks came to, each for itself. */

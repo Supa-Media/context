@@ -21,6 +21,8 @@ export const SEARCH_WAIT_MS = 150;
 
 export function FindList({
   mode,
+  q,
+  onQ,
   api,
   recent,
   people,
@@ -33,6 +35,9 @@ export function FindList({
   onChat,
 }: {
   mode: "find" | "new";
+  /** The words typed, which the page's address carries for a search. */
+  q: string;
+  onQ: (q: string) => void;
   api: MailApi;
   /** The newest chats, before anything is typed. */
   recent: readonly ChatRow[];
@@ -51,7 +56,6 @@ export function FindList({
   const colors = useColors();
   const look = useMailLook();
   const fieldFont = useFieldFont(areasType.value);
-  const [q, setQ] = useState("");
   const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(null);
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
@@ -108,7 +112,7 @@ export function FindList({
         {mode === "find" ? <Icon name="search" size={16} color={colors.muted} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
         <TextInput
           value={q}
-          onChangeText={setQ}
+          onChangeText={onQ}
           // The field keeps its keys from the page, so the page's own Escape never hears this one.
           onKeyPress={(event) => event.nativeEvent.key === "Escape" && onClose()}
           autoFocus

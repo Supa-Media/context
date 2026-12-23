@@ -11,7 +11,7 @@
  * and what anybody looking at this product in a real browser is looking at.
  *
  * It was the phone console at every width. `E2EFixtureScreen` wires
- * `BrowsePane` under a `NavBandProvider` exactly as `app/(app)/console/_layout`
+ * `BrowsePane` under a `NavBandProvider` exactly as `app/(app)/(workspace)/_layout`
  * does, and `BrowsePane` draws that band **at compact only** — the pointer
  * layouts have the rail instead, which this screen did not mount. So at
  * 1440×900 the fixture had no context switcher at all: measured in Chromium,

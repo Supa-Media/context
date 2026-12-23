@@ -262,6 +262,7 @@ function documentClass(value: unknown): string {
   if (path.startsWith(DIAGRAM_PATH_PREFIX)) return "diagram";
   if (path.startsWith("/drawing-assets/")) return "drawing-assets";
   if (path === "/console" || path.startsWith("/console/")) return "console";
+  if (path === "/mail" || path.startsWith("/mail/")) return "mail";
   if (path === "/note" || path.startsWith("/note/")) return "shared-note";
   return "shell";
 }

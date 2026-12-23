@@ -158,7 +158,7 @@ test("the page's own acts go to their route before a read is looked for, and onl
 test("a body that is not one of the five is refused, and an ask for what is not there says so", async () => {
   const w = await world();
   const s = w.session("private");
-  for (const body of [{ ask: "new" }, { ask: "constructor" }, { ask: 3 }, { ask: "chats" }, { ask: "chats", view: "inbox", q: "x" }, { ask: "search", q: "x", read: PLAN }]) assert.equal((await page(s, body)).status, 400, JSON.stringify(body));
+  for (const body of [{ ask: "new" }, { ask: "constructor" }, { ask: 3 }, { ask: "chats" }, { ask: "chats", view: "inbox", q: "x" }, { ask: "search", q: "x", read: PLAN }, { ask: "chat" }, { ask: "chat", at: PLAN, userId: "u-boss" }]) assert.equal((await page(s, body)).status, 400, JSON.stringify(body));
   assert.equal((await page(s, { ask: "threads", chat: "no--such" })).status, 404);
   assert.equal((await page({ ...s, who: { ...s.who, scopes: [] } }, { ask: "asks" })).status, 403);
 });
@@ -186,6 +186,10 @@ test("attack: a member is never shown, told of or counted a private note's mail"
   const text = JSON.stringify(answers);
   for (const word of ["Zebra", "boss", "owners", SECRET, idOf(2)]) assert.ok(!text.includes(word), `${word} in ${text}`);
   assert.equal(answers[0].body.chats.length, 1);
+  // An address naming the note (`/mail/…`) says what one that isn't there says.
+  const named = await page(member, { ask: "chat", at: SECRET });
+  assert.deepEqual([named, await page(member, { ask: "chat", at: "private/mail/none.md" })], [{ status: 404, body: { error: "not_found" } }, named]);
+  assert.equal((await page(w.session("private", { helper: HELPER }), { ask: "chat", at: SECRET })).body.note, SECRET);
   for (const body of [{ ask: "threads", chat: idOf(2) }, { ask: "thread", thread: `${idOf(2)}:t_0000` }]) assert.deepEqual(await page(member, body), { status: 404, body: { error: "not_found" } });
 });
 
@@ -193,13 +197,14 @@ test("attack: where the gateway's rules hold a note back that the object showed,
   const w = await world();
   // This session's rules have just made the folder private; the object has not heard yet.
   const member = w.session("team", { helper: HELPER, rules: { ...RULES, folders: [] } });
-  for (const body of [{ ask: "chats", view: "inbox" }, { ask: "threads", chat: idOf(1) }, { ask: "search", q: "numbers" }]) assert.deepEqual(await page(member, body), { status: 503, body: { error: "unavailable" } });
+  for (const body of [{ ask: "chats", view: "inbox" }, { ask: "threads", chat: idOf(1) }, { ask: "chat", at: PLAN }, { ask: "search", q: "numbers" }]) assert.deepEqual(await page(member, body), { status: 503, body: { error: "unavailable" } });
 });
 
 test("attack: another workspace's session reads its own object, where none of this mail is", async () => {
   const other = await world({ workspaceId: "ws_other", notes: { "areas/x.md": note([line(at(1), "eve", "sam", "[topic: Theirs] Hello", { kind: "ask" })]) } });
   const eve = other.session("private", { name: "@eve", userId: "u-eve" });
   assert.equal((await page(eve, { ask: "threads", chat: "planner" })).status, 404);
+  assert.equal((await page(eve, { ask: "chat", at: PLAN })).status, 404);
   const everything = JSON.stringify([await page(eve, { ask: "chats", view: "team" }), await page(eve, { ask: "search", q: "numbers" })]);
   assert.ok(everything.includes("Theirs") === false && !everything.includes("Budget") && !everything.includes("planner"));
   // A helper of a bot in another workspace is nobody's bot here.
