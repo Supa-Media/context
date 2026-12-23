@@ -65,7 +65,7 @@ export function areaToolDefinitions() {
               },
               helper_limit: {
                 type: ["integer", "null"],
-                description: "Maximum concurrent helpers for this Cloudflare bot, 1 to 6. Pass null to restore the default of 6. Only the bot's owner may change it.",
+                description: "Maximum concurrent helpers for this Cloudflare bot, 1 to 10. Pass null to restore the default of 6. Only the bot's owner may change it.",
               },
               batch_minutes: {
                 type: ["integer", "null"],

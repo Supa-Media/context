@@ -63,7 +63,8 @@ export function reliable(value = process.env.RELIABLE_ASKS) {
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
   const value = process.env.INBOX_HELPER_LIMIT;
-  return /^[1-6]$/.test(value ?? "") ? Number(value) : 6;
+  // 1 to 10, the card's range (MAX_HELPER_LIMIT, SUPA-241); anything else gets the default of 6.
+  return /^(?:[1-9]|10)$/.test(value ?? "") ? Number(value) : 6;
 }
 
 // A heavy command (an app export, a full test run) is what fills a standard-1 box, not the helper count or a helper
