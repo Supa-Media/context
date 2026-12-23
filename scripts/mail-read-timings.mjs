@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * How long production's gateway took to answer Agent Mail's reads, in ten-minute steps, for one stretch of time
+ * How long production's gateway took to answer Agent Mail's reads, in steps of ten minutes or one, for one stretch of time
  * (SUPA-292; `docs/decisions/app-and-console/agent-mail-speed.md`). It reads the `mail_notes` lines the gateway logs
  * (`apps/mcp/src/live/mailNotesRoute.js`) from Workers Observability and prints counts and milliseconds only: the run
  * page of this public repository is read by anyone, so no line, workspace, person or chat is ever printed. Read-only.
@@ -10,7 +10,6 @@
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const STEP_MS = 10 * 60_000;
 const PAGE = 500;
 const PAGES = 40;
 /** The laps a line may carry (`live/laps.js`); any other key is dropped unread. */
@@ -23,6 +22,12 @@ export function windowOf(from, minutes, now = Date.now()) {
   if (start > now || start < now - 7 * 86_400_000) throw new Error("FROM must be in the last 7 days");
   if (!Number.isInteger(minutes) || minutes < 10 || minutes > 360) throw new Error("MINUTES must be 10 to 360");
   return { from: start, to: Math.min(now, start + minutes * 60_000) };
+}
+
+/** How long each row covers, in ms: ten minutes, or one to see a minute's spike beside a deploy. */
+export function stepOf(minutes) {
+  if (minutes !== 10 && minutes !== 1) throw new Error("STEP must be 10 or 1");
+  return minutes * 60_000;
 }
 
 const number = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
@@ -50,16 +55,16 @@ const spread = (times) => {
   return { n: sorted.length, p50: at(sorted, 0.5), p95: at(sorted, 0.95), most: at(sorted, 1) };
 };
 
-/** The lines as a table: each ten minutes, the whole stretch, then each part where the lines carry them. */
-export function table(lines, { from, to }) {
+/** The lines as a table: each step, the whole stretch, then each part where the lines carry them. */
+export function table(lines, { from, to }, step = stepOf(10)) {
   const rows = [];
   const add = (name, times, refused = "") => {
     const { n, p50, p95, most } = spread(times);
     rows.push(`| ${name} | ${n} | ${p50 ?? "-"} | ${p95 ?? "-"} | ${most ?? "-"} | ${times.filter((ms) => ms > 1000).length} | ${refused} |`);
   };
   const refusals = (some) => some.filter((line) => !line.served).length;
-  for (let start = from; start < to; start += STEP_MS) {
-    const some = lines.filter((line) => line.at >= start && line.at < start + STEP_MS);
+  for (let start = from; start < to; start += step) {
+    const some = lines.filter((line) => line.at >= start && line.at < start + step);
     add(new Date(start).toISOString().slice(11, 16), some.map((line) => line.ms), refusals(some));
   }
   add("all", lines.map((line) => line.ms), refusals(lines));
@@ -107,7 +112,7 @@ export async function readLines({ from, to, accountId, token, fetchImpl = fetch 
 async function main(env) {
   const stretch = windowOf(env.FROM, Number(env.MINUTES));
   const { lines, whole } = await readLines({ ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN });
-  const out = `### Agent Mail's reads at the gateway${whole ? "" : " (cut short: too many lines)"}\n\n${table(lines, stretch)}\n`;
+  const out = `### Agent Mail's reads at the gateway${whole ? "" : " (cut short: too many lines)"}\n\n${table(lines, stretch, stepOf(Number(env.STEP || 10)))}\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);
 }
