@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
+import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -43,6 +44,17 @@ const RESTART_CODES = new Set(["network", "unavailable", "http-500", "http-502",
 export function restartRetryOn(value = process.env.RESTART_RETRY) {
   return value !== "0";
 }
+/** The person-first switch inside the box (`personFirst.mjs`): on unless the runner sets PERSON_FIRST to 0. */
+export function personFirst(value = process.env.PERSON_FIRST) {
+  return personFirstOn(value);
+}
+/**
+ * Said after every work answer while a person's message waits on the bot (`waitingOf`). The row leaves the work list
+ * only on a reply or a close (an acknowledgement marks it accepted), so a refresh after the reply clears it.
+ */
+export const ANSWER_FIRST = "A person's message is waiting on you: answer this in its thread before anything else (claim it, reply, record it), then run work refresh.";
+/** Said by work list, wait and helpers once a run is past `SHORT_RUN_MS` and it has held back background work. */
+export const SHORT_RUN = "short run: this run is past 15 minutes, so it takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes the rest. Helpers still running finish on their own.";
 /** SUPA-309's switch inside the box: on unless the runner sets RELIABLE_ASKS to 0 (`reliableAsks.js`). */
 export function reliable(value = process.env.RELIABLE_ASKS) {
   return value !== "0";
@@ -87,6 +99,7 @@ const hints = new Map([
   ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
   ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
   ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
+  ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
   ["Late", "No new helper groups this late in the run. Keep waiting with work helpers until it says wrap up, record every finished outcome, save MEMORY.md and end your turn; the next run picks up the rest."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
@@ -161,8 +174,8 @@ export function scopeFrom(value = process.env.RUN_SCOPE) {
   }
 }
 
-/** A row from a person (`@handle`), not from a bot, a routine or a project. */
-export const fromPerson = (t) => typeof t?.from === "string" && /^@[a-z0-9]/i.test(t.from);
+/** A row from a person (`@handle`), not from a bot, a routine or a project: the one definition (`personFirst.mjs`). */
+export { fromPerson };
 
 /** Whether a row belongs to this run: every row in an ordinary run, only the scope's people and threads in a fast one. */
 export function inScope(scope, t) {
@@ -208,7 +221,56 @@ function windowOf(rows, limit) {
   }));
 }
 
+/** Past the short-run cutoff: an ordinary run (not a fast one) more than `SHORT_RUN_MS` old, with the switch on. */
+const cutoff = (state) => personFirst() && !state.scope && Number.isFinite(state.startedAt) && Date.now() - state.startedAt > SHORT_RUN_MS;
+/** Background work a run past its cutoff no longer takes: every unclaimed row that is not a person's message. */
+const background = (state, t) => !fromPerson(t) && state.jobs[key(t)]?.status !== "claimed";
+
+/** What this run still has to do, in order. Past the cutoff, background work waits for the next run (`heldBack`). */
 function ordered(state) {
+  const all = candidates(state);
+  return cutoff(state) ? all.filter((t) => !background(state, t)) : all;
+}
+
+/** The rows a run past its cutoff left for the next run. */
+export function heldBack(state) {
+  return cutoff(state) ? candidates(state).filter((t) => background(state, t)) : [];
+}
+
+/**
+ * The person's messages waiting on the bot, at most three, by who, note and thread, never a line of text: signals in
+ * the inbox not yet read, and actionable rows from people that Context still lists as unanswered (`owedOf`'s test,
+ * minus blocked ones). Null with the switch off or with none waiting.
+ */
+export function waitingOf(dir, state = null) {
+  if (!personFirst()) return null;
+  const seen = new Map();
+  const add = (t) => {
+    if (!fromPerson(t) || typeof t.note !== "string") return;
+    const at = t.note + "#" + (t.thread ?? "");
+    if (!seen.has(at)) seen.set(at, { from: typeof t.from === "string" ? t.from : "a person", note: t.note, ...(t.thread ? { thread: t.thread } : {}) });
+  };
+  const inbox = join(dir, "inbox");
+  for (const name of existsSync(inbox) ? readdirSync(inbox).filter((n) => n.endsWith(".json")).sort() : []) {
+    try { add(read(join(inbox, name))); } catch { /* a signal being written: the next answer has it */ }
+  }
+  for (const t of state?.view?.tasks ?? []) {
+    if (t.disposition === "actionable" && t.state !== "accepted" && !t.blocker && state.jobs?.[key(t)]?.status !== "blocked" && inScope(state.scope, t)) add(t);
+  }
+  if (!seen.size) return null;
+  const all = [...seen.values()];
+  return { personWaiting: all.slice(0, 3), ...(all.length > 3 ? { more: all.length - 3 } : {}), answerFirst: ANSWER_FIRST };
+}
+
+/** An answer with the waiting notice on it: a last row of a list, fields of an object, a JSON line after a string. */
+function withNotice(answer, notice) {
+  if (!notice) return answer;
+  if (Array.isArray(answer)) return [...answer, notice];
+  if (answer && typeof answer === "object") return { ...answer, ...notice };
+  return String(answer) + "\n" + JSON.stringify(notice);
+}
+
+function candidates(state) {
   const build = task => task.disposition === "actionable" && (task.step === "code" || task.thread === "lifecycle:code");
   // A lifecycle step the bot owes (code, QA, UX, live) comes before mail, and an overdue one before everything but
   // urgent work (Dev2, 2026-12-16: steps sat for days while runs answered mail one thread at a time).
@@ -244,7 +306,20 @@ export function dispatchedGroups(dir) {
   return groups;
 }
 
-export async function work(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+/**
+ * One work command. Every answer in a run, except the start and end reads the run script parses, carries the waiting
+ * notice when a person's message is waiting (`waitingOf`).
+ */
+export async function work(dir, call, args, options) {
+  const answer = await step(dir, call, args, options);
+  if (args[0] === "start" || args[0] === "end") return answer;
+  const file = join(dir, "tasks.json");
+  let state = null;
+  try { state = existsSync(file) ? read(file) : null; } catch { state = null; }
+  return withNotice(answer, waitingOf(dir, state));
+}
+
+async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
   const overview = action === "overview" || (action === "refresh" && id === "--overview" && !words.length);
   let limit;
   if (!overview && ["list", "refresh"].includes(action) && id !== undefined) {
@@ -257,6 +332,11 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
   if (action === "wait") {
     if (existsSync(file) && wrappingUp(read(file).startedAt)) return WRAP_UP;
     const hasSignal = () => readdirSync(inbox).some((name) => name.endsWith(".json"));
+    // Past the cutoff with nothing of its own left (nothing claimed, no person's row), the run ends now.
+    if (existsSync(file) && !hasSignal()) {
+      const now = read(file);
+      if (heldBack(now).length && !ordered(now).length && !Object.values(now.jobs).some((job) => job.status === "claimed")) return SHORT_RUN;
+    }
     const until = Date.now() + 30000;
     while (!hasSignal() && Date.now() < until) {
       const ready = Object.values(read(file).jobs).some(job =>
@@ -272,8 +352,9 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     const unclaimed = ordered(latest).filter((task) => latest.jobs[key(task)]?.status !== "claimed");
     const reviews = unclaimed.filter((task) => task.disposition === "review").length;
     const held = Object.values(latest.jobs).filter((job) => job.status === "claimed").length;
-    if (!unclaimed.length && !held) return "quiet";
-    return `pending: ${unclaimed.length - reviews} actionable, ${reviews} review unclaimed; ${held} held claim${held === 1 ? "" : "s"}`;
+    const short = heldBack(latest).length > 0;
+    if (!unclaimed.length && !held) return short ? SHORT_RUN : "quiet";
+    return `pending: ${unclaimed.length - reviews} actionable, ${reviews} review unclaimed; ${held} held claim${held === 1 ? "" : "s"}` + (short ? "; " + SHORT_RUN : "");
   }
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
   state.helperLimit ??= helperLimit();
@@ -364,7 +445,12 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
       renameSync(join(inbox, name), join(dir, "taken", name));
     }
     if (action === "end" || action === "start") {
-      const pending = ordered(state).length || Object.values(state.jobs).some((j) => j.status === "claimed");
+      // Background work held back past the cutoff is left for the next run, which starts at once and counts toward
+      // no park (`runner.js`, the `cutoff` line in `leftoverCommand`).
+      const held = action === "end" ? heldBack(state).length : 0;
+      if (held) writeFileSync(join(dir, "cutoff"), "");
+      else if (action === "end") rmSync(join(dir, "cutoff"), { force: true });
+      const pending = ordered(state).length || held || Object.values(state.jobs).some((j) => j.status === "claimed");
       if (!pending) rmSync(resume, { force: true });
       return pending ? "pending" : "idle";
     }
@@ -378,12 +464,13 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     return held.map(([claim, job]) => ({ claim, group: job.group ?? claim, stale: !current.has(claim), ...job.route }));
   }
   const claimed = new Set(held.map(([k]) => k.split(":")[0]));
+  const later = new Set(heldBack(state).map(key));
   if (overview) {
     // Include every disposition. Full task metadata is returned when a group is claimed.
     const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)) && inScope(state.scope, t));
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
-      status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
+      status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : later.has(key(t)) ? "next run" : undefined), priority: t.priority, due: t.due,
       urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
       from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
       deliveryReview: t.deliveryReview, blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
@@ -408,7 +495,7 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     const answer = Array.from(groups, ([group, keys]) => ({
       group, keys, ...(existsSync(resultFile(group)) ? read(resultFile(group)) : { status: "running" }),
     }));
-    return late ? [...answer, { note: WRAP_UP }] : answer;
+    return late ? [...answer, { note: WRAP_UP }] : later.size ? [...answer, { note: SHORT_RUN }] : answer;
   }
   if (action === "claim" || action === "dispatch") {
     if (action === "dispatch" && Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
@@ -432,6 +519,7 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
         continue;
       }
       const task = byKey.get(claim);
+      if (!task && later.has(claim)) throw Error("Short run");
       if (!task) throw Error("Stale");
       if (claimed.has(task.id)) throw Error("Unavailable");
       claimed.add(task.id);
@@ -527,7 +615,8 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     return action + saved;
   }
   if (!["list", "refresh"].includes(action)) throw Error("Unknown command");
-  return windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
+  const rows = windowOf(pending.filter((t) => !claimed.has(t.id)), limit);
+  return later.size ? [...rows, { note: SHORT_RUN, heldBack: later.size }] : rows;
 }
 
 export function inboxCode(error) {

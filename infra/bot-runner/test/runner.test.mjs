@@ -346,10 +346,12 @@ test("a helper acts with its bot's seats: it assigns work and merges, but starts
   assert.doesNotMatch(prompt, /Never delegate further/);
 });
 
-test("the orchestrator judges what to do itself, and runs its own positions' routines", () => {
+test("the orchestrator judges what to do itself, keeps its positions' decisions and gives their routines to a helper", () => {
   const prompt = promptOf({ botName: "Torvalds", bot: "torvalds", cardPath: "bots/ada/torvalds/about.md", unified: true });
   assert.match(prompt, /Use your judgement on what to do yourself/);
-  assert.match(prompt, /A routine of a position you hold is that position's standing order, so work through it yourself/);
+  // SUPA-309: the sweep's checks go to a helper, so a person who writes mid-run is not waiting on it (`personFirst.test.mjs`).
+  assert.match(prompt, /A routine of a position you hold goes to a helper/);
+  assert.match(prompt, /You keep the decisions/);
   assert.match(prompt, /do it yourself instead of sending it out again/);
   assert.match(prompt, /never do work a running helper holds/);
   assert.doesNotMatch(prompt, /do their implementation yourself/);

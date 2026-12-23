@@ -17,8 +17,10 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   of the bot, the orchestrator: it owns the bot's memory and mail, takes each ask, and hands every ask to a
   short-lived helper (Claude Code's `--agents`), starting them all before it waits on any, so asks run in parallel.
   It first did no leg work itself; now it judges what to do itself and what to hand on (Dev, 2026-12-21: "it should also
-  use its judgement on when to handle work itself", `OWN_JUDGEMENT`), and runs its positions' routines. Mail that arrives mid-run goes to the running orchestrator's inbox, which hands it to
-  a new helper in the same run; only what is left when the run ends waits for the next one.
+  use its judgement on when to handle work itself", `OWN_JUDGEMENT`). Its positions' routines go to a helper, which does
+  their checks and legwork, while the orchestrator keeps the decisions (SUPA-309, below). Mail that arrives mid-run goes
+  to the running orchestrator's inbox, which hands it to a new helper in the same run, until the run's short-run cutoff;
+  only what is left when the run ends waits for the next one.
   **A person's message is the exception** (Dev, 2026-12-21: "No bot should never hand my message to a helper",
   "unless it needs to dig deeper"): the orchestrator claims it, replies in its thread itself before any dispatch, and
   hands a helper only the digging that follows, after that reply (`ANSWER_PEOPLE`, `infra/bot-runner/src/prompts.js`).
@@ -519,3 +521,30 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
 Off switch: the runner Worker's `RELIABLE_ASKS` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, runs start and end as before. Reversing it: `infra/bot-runner/test/reliableAsks.test.mjs` fails, including the
 Dec 23 replay.
+
+## A person first, and short runs (SUPA-309, Seyi, 2026-12-23)
+
+On Dec 23 Torvalds' 13:40Z run lasted 105 minutes (18 items, 20 helpers), and in the next one Seyi wrote at 16:28Z and
+had his first answer at 16:40Z, after a separate nudge: the fast path above only helps a bot that is free, and mail
+arriving mid-run joined a run busy with the CTO sweep. Three changes (`infra/bot-runner/src/personFirst.mjs`):
+
+- **Waiting notice.** While a run is going, every `/tmp/botrun/work` answer (`work helpers` and `work wait` included)
+  ends with `personWaiting` (who, note, thread, never a line of text) and "answer this in its thread before anything
+  else" while a person's message waits on the bot: a signal not yet read, or a row from a person Context still lists
+  as unanswered. A held answer returns at once when one arrives. It clears when a reply or a close takes the row out
+  of the work list, or an acknowledgement marks it accepted (`work.mjs` `waitingOf`). One definition of a person's
+  message serves this, the fast path and the owed check (`fromPerson`).
+- **Short runs.** From 15 minutes into a run (`SHORT_RUN_MS`) it takes no new background work: the runner keeps bot
+  mail and routines queued instead of handing them to the box (`runner.js` `#forward`), and the box holds back every
+  unclaimed row that is not a person's (`work.mjs` `heldBack`; `work claim` and `work dispatch` refuse it as "Short
+  run"). The run finishes what it claimed, helpers still running finish and are recorded, nothing is killed, and the
+  run ends. The next run starts at once; a clean run cut short after making progress counts toward no park or failure
+  (`continuation.js` `cutShort`). A person's message is taken at any point.
+- **Sweeps go to a helper.** `OWN_JUDGEMENT` no longer has the orchestrator work through its position's routine: a
+  helper does the checks and legwork and the steps the routine settles (handoffs, merging green pull requests whose
+  gates are clear, `HELPER_AUTHORITY` unchanged), and reports each call the routine leaves open as a decision to make,
+  not a refusal (`ROUTINE_HELPER`). The orchestrator keeps the decisions: owner, approve or reject, merge or hold.
+
+Off switch: the runner Worker's `PERSON_FIRST` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
+off, runs take mail and routines for their whole length and the prompts are as before. Reversing it:
+`infra/bot-runner/test/personFirst.test.mjs` fails.

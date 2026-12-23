@@ -25,10 +25,11 @@ import { harnessOf } from "./harnesses.js";
 export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
 import { helperAgentsOf } from "./prompts.js";
 import { reliableAsksOf } from "./reliableAsks.js";
+import { personFirstOn } from "./personFirst.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
-export function orchestrationEnv(adapter, who, run, unified, scope = null) {
+export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true) {
   const botName = run.botName ?? who.botName;
   const cardPath = run.cardPath ?? "";
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
@@ -38,10 +39,10 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null) {
     // The small, medium and large models a helper starts on (`modelClasses.cjs`); none, and every helper runs MODEL.
     HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
-    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope }),
+    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
-    AGENTS: helperAgentsOf(botName, unified, cardPath),
+    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
 
@@ -115,9 +116,12 @@ export function inboxCommand() {
   return ["bash", "-c", `mkdir -p ${INBOX} && f=${INBOX}/$(date +%s%N)-$RANDOM && printf '%s' "$ITEM" > "$f.tmp" && mv "$f.tmp" "$f.json"`];
 }
 
-/** Prints the asks nobody took, one JSON line each, so the next run gets them. */
+/**
+ * Prints the asks nobody took, one JSON line each, so the next run gets them, and a `cutoff` line when a run past its
+ * short-run cutoff held background work back for the next run (`personFirst.mjs`).
+ */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi`];
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
 }
 
 /**
@@ -179,6 +183,8 @@ export function runEnvOf(run, extra, worker) {
     RESTART_RETRY: restartRetryOf(worker?.RESTART_RETRY),
     // SUPA-309's kill switch, the runner Worker's RELIABLE_ASKS: only "1" or "0" reaches the box (`reliableAsks.js`).
     RELIABLE_ASKS: reliableAsksOf(worker),
+    // The person-first switch, the runner Worker's PERSON_FIRST: only "1" or "0" reaches the box (`personFirst.mjs`).
+    PERSON_FIRST: personFirstOn(worker?.PERSON_FIRST) ? "1" : "0",
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

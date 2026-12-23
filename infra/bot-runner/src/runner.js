@@ -45,8 +45,9 @@ import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
-import { countsTowardPark, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
+import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, reliableAsksOn, settleOwed } from "./reliableAsks.js";
+import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -134,8 +135,14 @@ export class BotRunner extends DurableObject {
     if (run.scope) return false;
     let asks = run.asks ?? [];
     const pending = [];
+    // Past its short-run cutoff a run takes only a person's message; the rest starts the next run (`personFirst.mjs`).
+    const short = personFirstOn(this.env.PERSON_FIRST) && Date.now() > (Number(run.startedAt) || Infinity) + SHORT_RUN_MS;
     for (const item of queue) {
       if (item.version && coversSignal(asks, item)) continue;
+      if (short && !fromPerson(item)) {
+        pending.push(item);
+        continue;
+      }
       try {
         const process = await this.ctx.container.exec(inboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
         if ((await process.exitCode) === 0) {
@@ -356,7 +363,7 @@ export class BotRunner extends DurableObject {
       HOME,
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-      ...orchestrationEnv(adapter, who, run, unified, scope),
+      ...orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST)),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
@@ -475,11 +482,15 @@ export class BotRunner extends DurableObject {
     });
     let leftover = [];
     let unreadable = true;
+    let cut = false;
     if (container.running) {
       try {
         const out = await within(container.exec(leftoverCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "leftover");
         leftover = itemsOf(decode(out.stdout));
         unreadable = out.exitCode !== undefined && out.exitCode !== 0;
+        // A short run held background work back (`personFirst.mjs`): not an item, but how the run ended.
+        cut = leftover.some((item) => item.type === "cutoff");
+        leftover = leftover.filter((item) => item.type !== "cutoff");
       } catch {
         leftover = [];
       }
@@ -554,7 +565,9 @@ export class BotRunner extends DurableObject {
         const verified = run.asks.filter((item) => item.version);
         await this.storage.put("receipts", verified.reduce(enqueue, await this.read("receipts", [])));
       }
-      const counted = countsTowardPark({ unreadable, exit, result, leftover });
+      // A clean run that ended at its short-run cutoff, after progress, left the rest on purpose: not counted.
+      const short = cutShort({ cut, unreadable, exit, result });
+      const counted = countsTowardPark({ unreadable, exit, result, leftover }) && !short;
       const retries = nextContinuations({ unfinished, pending: pending.length, counted, previous: await this.read("continuations", 0) });
       const parked = retries > 3;
       // A clean model run whose last inbox read failed did its work: the continuation reconciles it, uncounted.
@@ -579,7 +592,7 @@ export class BotRunner extends DurableObject {
         const urgent = waiting.some((item) => item.urgency === "urgent");
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
-        await this.storage.setAlarm(result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || (urgent && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
+        await this.storage.setAlarm(result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || ((short || urgent) && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
       }
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });
