@@ -237,3 +237,120 @@ test("Tex's setup read still says it is one, beside the rules it holds", () => {
     assert.deepEqual(plain.privacy, CONVEX_RULES);
   });
 });
+
+// Linus's review of #1345 (SUPA-93): every miss that carries the object's rules (none_kept, stale, seal_refused,
+// kept_not_usable) builds the store on them for a member, a guest, a Tex guest chat and Tex's setup read; and with the
+// copy stopped, a reader the object holds no rules for is refused, retryable, never a store built on null rules.
+// Sabotage: drop `rules: held.rules` from any miss in `objectBinding.js` and that reason's row fails; drop the null
+// check in `withPrivacyAuthority` and the last test fails.
+import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
+import { READS_AS_CHAT, READS_AS_GUEST } from "../src/privacy/engine.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { createPrivacyMethods } from "../src/controlPlane/privacy.js";
+
+const GUEST_RULES = { etag: "g.1", accessVersion: 1, folders: [{ prefix: "", visibility: "private" }, { prefix: "open", visibility: "team" }, { prefix: "crew", visibility: "@#crew-home" }], notes: [] };
+
+const AUDIENCES = {
+  member: (s) => s,
+  guest: (s) => ({ ...s, grantedGroups: [READS_AS_GUEST] }),
+  "Tex chat": (s) => ({ ...s, grantedGroups: [READS_AS_CHAT, "#crew-home"], chatNames: ["#crew-home"] }),
+  "Tex setup": (s) => ({ ...s, workspaceSlug: "context-lc", actorClientId: "context_texts", role: "member", scope: "team", grantedGroups: [], setupRead: true }),
+};
+
+/** Puts the object's kept binding in the state each miss reason names; none_kept keeps nothing. */
+const MISSES = {
+  none_kept: async () => {},
+  stale: async (w, epoch) => {
+    const sealed = await sealBinding(answerFor(w.workspaceId), { secret: SECRET, workspaceId: w.workspaceId });
+    w.object.store.binding.put({ sealed, at: Date.now() + 10 * 60 * 1000, epoch });
+  },
+  seal_refused: async (w, epoch) => {
+    const sealed = await sealBinding(answerFor(w.workspaceId), { secret: "another-secret-entirely-0123456789", workspaceId: w.workspaceId });
+    w.object.store.binding.put({ sealed, at: Date.now(), epoch });
+  },
+  kept_not_usable: async (w, epoch) => {
+    const sealed = await sealBinding(answerFor("ws_two"), { secret: SECRET, workspaceId: w.workspaceId });
+    w.object.store.binding.put({ sealed, at: Date.now(), epoch });
+  },
+};
+
+/** A world whose object holds guest rules too, with the given miss in place (an epoch from one kept member open). */
+async function missWorld(reason, mode = "object") {
+  const w = await world({ mode });
+  await w.client.rules.put(GUEST_RULES, "guest");
+  if (reason !== "none_kept") {
+    await openStore(w);
+    const { epoch } = w.object.store.binding.get();
+    await MISSES[reason](w, epoch);
+    w.asks.length = 0;
+    w.built.length = 0;
+  }
+  return w;
+}
+
+for (const reason of Object.keys(MISSES)) {
+  for (const [audience, as] of Object.entries(AUDIENCES)) {
+    test(`a ${reason} miss for a ${audience} builds the store on the object's rules for that reader`, { skip }, async () => {
+      const w = await missWorld(reason);
+      const session = as(w.session);
+      const first = await openedFromObject(session, w.env, w.controlPlane);
+      assert.equal(first.reason, reason);
+      assert.ok(first.rules && typeof first.rules === "object", "the miss carries the object's rules");
+      const store = await openStore(w, session);
+      assert.equal(store.bindingFrom.reason, reason);
+      assert.equal(w.asks.length, 1);
+      assert.equal(w.asks[0].privacyFromObject, true);
+      assert.deepEqual(w.built, [first.rules], "judged by the object's rules for this reader, never the control plane's");
+      assert.notDeepEqual(w.built[0], CONVEX_RULES);
+    });
+  }
+}
+
+test("ATTACK: with the copy stopped, a reader the object holds no rules for is refused for every audience", { skip }, async () => {
+  // The control plane renders nothing once the copy has stopped: no privacy, and `privacyFrom` only when asked.
+  const cases = [
+    ["member, not a member", (s) => ({ ...s, actorUserId: "user_b" }), "not_a_member", false],
+    ["guest, no guest rules", AUDIENCES.guest, "reader_refused", true],
+    ["Tex chat, no guest rules", AUDIENCES["Tex chat"], "reader_refused", true],
+    ["member, behind", AUDIENCES.member, "behind", false],
+    ["guest, behind", AUDIENCES.guest, "behind", false],
+    ["Tex chat, behind", AUDIENCES["Tex chat"], "behind", false],
+    ["Tex setup, behind", AUDIENCES["Tex setup"], "behind", false],
+  ];
+  for (const [label, as, reason, noGuestRules] of cases) {
+    const w = await world({ mode: "object" });
+    if (!noGuestRules) await w.client.rules.put(GUEST_RULES, "guest");
+    w.controlPlane.getStorageBinding = async (_token, _workspace, _rotation, options) => {
+      w.asks.push(options ?? null);
+      return options?.privacyFromObject === true ? { ...answerFor(w.workspaceId), privacyFrom: "object" } : answerFor(w.workspaceId);
+    };
+    if (reason === "behind") {
+      w.controlPlane.objectBehind = async () => true;
+      w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
+    }
+    const session = as(w.session);
+    const first = await openedFromObject(session, w.env, w.controlPlane);
+    assert.equal(first.reason, reason, label);
+    assert.equal(first.rules, undefined, label);
+    await assert.rejects(openStore(w, session), (error) => error?.name === "StorageUnavailable", label);
+    assert.deepEqual(w.built, [], `${label}: no store is built on missing rules`);
+  }
+});
+
+test("ATTACK: a note read through the real withPrivacyAuthority with no rules is refused, never a TypeError", async () => {
+  const reads = [];
+  const store = { get: async (key) => (reads.push(key), { body: "secret", etag: "e1" }), head: async () => ({ etag: "e1" }) };
+  const authority = createPrivacyMethods({ post: async () => ({ ok: true }) }).privacyAuthority({ accessToken: "token" }, "ws_one", null);
+  assert.equal(authority.rules, null);
+  let wrapped = null;
+  await assert.rejects(
+    (async () => {
+      wrapped = withPrivacyAuthority(store, authority);
+      await wrapped.get("notes/plan.md");
+      await wrapped.get(".context/privacy.md");
+    })(),
+    (error) => error?.name === "StorageUnavailable" && /privacy rules not held/.test(error.message),
+  );
+  assert.equal(wrapped, null, "no store is handed out");
+  assert.deepEqual(reads, [], "no note was read");
+});
