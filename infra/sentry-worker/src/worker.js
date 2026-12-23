@@ -14,15 +14,38 @@ const ENVIRONMENTS = new Set(["development", "preview", "staging", "production"]
 const LEVELS = new Set(["debug", "info", "warning", "error", "fatal"]);
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       return await route(request, env);
     } catch (error) {
       console.error("sentry_inbox_failed", error instanceof Error ? error.name : "unknown");
+      // Report a fixed description only: exception messages, stacks and request
+      // details may contain private Context data. Leave the existing response
+      // and Sentry webhook in place during the migration's dual run.
+      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env));
       return json({ error: "unavailable" }, 503);
     }
   },
 };
+
+async function captureFailure(env) {
+  if (env.POSTHOG_ERRORS_ENABLED !== "true" || !/^phc_[A-Za-z0-9]+$/.test(env.POSTHOG_PROJECT_TOKEN || "")) return;
+  try {
+    await fetch("https://us.i.posthog.com/capture/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: env.POSTHOG_PROJECT_TOKEN,
+        event: "$exception",
+        distinct_id: "context-incident-inbox",
+        properties: { $exception_list: [{ type: "Error", value: "[redacted]" }], $exception_source: "incident-inbox" },
+      }),
+      signal: AbortSignal.timeout(3_000),
+    });
+  } catch {
+    // Telemetry must never interfere with webhook retries.
+  }
+}
 
 /**
  * A single Durable Object owns the rotating OAuth grant. Context rotates a

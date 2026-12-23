@@ -326,6 +326,21 @@ const firstToken = await broker.fetch(new Request("https://internal/token"));
 const secondToken = await broker.fetch(new Request("https://internal/token"));
 check("the rotating grant is persisted and reused", (await firstToken.json()).accessToken === "cat_rotated" && (await secondToken.json()).accessToken === "cat_rotated" && refreshes === 1 && tokenState.get("oauth")?.refreshToken === "crt_rotated");
 
+// Unexpected worker failures are reported only with fixed, scrubbed metadata.
+const captured = [];
+globalThis.fetch = async (url, init) => { captured.push({ url, body: JSON.parse(init.body) }); return new Response("ok"); };
+const pending = [];
+const badRequest = { get url() { throw new Error("Fictional private note title"); } };
+const failed = await worker.fetch(badRequest, { POSTHOG_ERRORS_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitUntil: (promise) => pending.push(promise) });
+await Promise.all(pending);
+check("worker failures retain their retryable response", failed.status === 503);
+check("enabled worker telemetry reaches the fixed PostHog endpoint", captured.length === 1 && captured[0].url === "https://us.i.posthog.com/capture/" && captured[0].body.event === "$exception");
+check("worker telemetry excludes exception messages", !JSON.stringify(captured).includes("Fictional private note title"));
+const disabled = [];
+await worker.fetch(badRequest, { POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitUntil: (promise) => disabled.push(promise) });
+await Promise.all(disabled);
+check("worker telemetry is disabled by default", captured.length === 1);
+
 if (failures) {
   console.error(`\n${failures} FAILURES`);
   process.exit(1);
