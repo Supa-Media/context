@@ -1,3 +1,4 @@
+test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
 test/orientBatchedReads.test.mjs
 test/agentMakeLogin.test.mjs
