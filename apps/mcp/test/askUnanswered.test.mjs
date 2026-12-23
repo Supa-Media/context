@@ -84,6 +84,13 @@ test("never by age: an approval, money, safety, access, held or failed work, whe
   assert.equal(keepsOpen("Which day works for the picnic?"), false);
 });
 
+test("what keeps an ask open is said in everyday words too, and a plain pick still closes", () => {
+  const kept = `Good to go?|Ready to ship. Yes or no?|Please confirm I should send the letter.|Do you want me to publish the page?|Is it fine if I delete the old list?|Please sign the lease.|Send Rowan 40 bucks for the paint.|The deposit is due Friday.|Should Rowan wire the 400?|Our card was declined.|The rent is due.|Someone got hurt on the ladder.|There is a gas smell in the shed.|Fern said they want to hurt themselves.|We were hacked.|Can you add me to the shared drive?|I need the login for the shop.|Send me the 2FA code.|I am locked out.|The deploy is broken, what now?|The import errored out.|The site is down.|I am blocked until you pick.|Is that okay?|I can't open it.|I can’t open it.`.split("|");
+  assert.deepEqual(kept.filter((text) => !keepsOpen(text)), []);
+  const closes = ["Which day works for the picnic?", "What colour should the banner be?", "Who is bringing the tables?", "Which of the two logos do you prefer?", "Any thoughts on the draft agenda?", "How many chairs were there last year?"];
+  assert.deepEqual(closes.filter(keepsOpen), []);
+});
+
 test("opened again it never closes by age, whoever opened it", async () => {
   const w = await office([ask("Stall colours")]);
   await w.opened();

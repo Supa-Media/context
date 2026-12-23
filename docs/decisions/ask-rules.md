@@ -65,7 +65,8 @@ the company's rule, and whoever asked reads why. There is no "stale" label: that
 - **Only an ask in mail that waits on a person.** What bots ask each other is theirs to settle.
 - **Never**: an approval; anything whose words speak of a yes, a review, money, safety, privacy, access, or held or
   failed work; a thread opened again once; one over 50 lines; a review, a project's step or a page's comment. The words
-  are matched by a fixed list (`asks/keepOpen.js`) that only ever keeps an ask open, so it is wide on purpose.
+  are matched by a fixed list (`asks/keepOpen.js`) that only ever keeps an ask open, so it is wide on purpose. It takes
+  everyday words ("Good to go?", "The rent is due.") because formal ones alone missed almost every plainly said one.
 - **A person's own rule is asked first**, so `then: ask me` keeps an ask past the days, even where the bot closing it
   can't open that rule.
 - **It runs where somebody already is**: behind the person's Asks and their assistant's check-in, as a standing rule
