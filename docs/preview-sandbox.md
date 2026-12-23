@@ -150,7 +150,14 @@ A preview is the quick way to iterate on a code change: open the pull request as
    the Gmail step on that preview (`scripts/staging-about-you-live.mjs`). It
    replaces the staging run for new numbers: since tex#445 staging Tex answers
    only the staff test persona.
-7. See Clean URLs (SUPA-233) on a preview. They are off by default on every
+7. Look at Agent Mail on mail shaped like a real workspace's. Sign in as `alpha`
+   (step 5), then run `node packages/sandbox/src/mail-shape-seed.mjs`: it fills
+   Lumio with about 1,200 made-up mail notes and 33,000 messages (notes a dozen
+   names wrote in, two bots' own chats, 208 closed threads in one chat, old mail
+   with no subject, apps, helpers and leavers), the bots' cards and an org chart
+   with Alpha at its top (`packages/sandbox/src/mail-shape.mjs`). Tidy fixtures
+   hid eight faults that the first real mailbox showed at once (2026-12-22).
+8. See Clean URLs (SUPA-233) on a preview. They are off by default on every
    preview, as in production. Add the label `preview: clean-urls` to the pull
    request before a push (or run Actions → Preview build on its branch): that
    build exports the web app with `EXPO_PUBLIC_CLEAN_URLS=on`, and its deploy
