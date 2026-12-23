@@ -3,11 +3,12 @@
  */
 
 /**
- * The router's record of the browser's steps, as patched (`patches/expo-router.patch`): a page gone back to must
+ * The router's record of the browser's steps, as `features/app/browserSteps.ts` mends it: a page gone back to must
  * not be written over the one ahead of it, or Forward can't find that one and remakes the whole console.
  */
 
 import { expect, test } from "@jest/globals";
+import "../features/app/browserSteps";
 
 const { createMemoryHistory } = require("expo-router/build/fork/createMemoryHistory");
 

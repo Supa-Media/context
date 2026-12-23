@@ -20,7 +20,7 @@ but just a different UI on top of it".
 - **`mail` is a reserved name**, for a workspace and for the site at the top of the address.
 - **The page is drawn by the workspace layout**, not by the route, which draws nothing. The router remakes a route's
   screen on every step, and Agent Mail would lose its drafts, its place in the list and its socket each time.
-- **The router's record of steps is patched** (`patches/expo-router.patch`). After the browser's Back it wrote the
+- **The router's record of steps is mended** (`features/app/browserSteps.ts`). After the browser's Back it wrote the
   page gone back to over the one ahead of it, so Forward found nothing and remade the whole console.
   `__tests__/browserSteps.test.ts` fails without it.
 
