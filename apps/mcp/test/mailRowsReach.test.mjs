@@ -128,11 +128,17 @@ test("the page's reads come from the rows, for the person the session is, whatev
   assert.equal(chat.waiting, "you");
   const threads = (await page(owner, { ask: "threads", chat: chat.chat, next: null })).body;
   assert.deepEqual(threads.threads.map((thread) => thread.topic), ["Notes", "Launch", "Budget"]);
+  const several = (await page(owner, { ask: "threads", chats: [chat.chat, "pos-7--pos-8"], next: null })).body;
+  assert.deepEqual(several.chats, [{ chat: chat.chat, threads: threads.threads, closed_count: threads.closed_count, next: threads.next }, { chat: "pos-7--pos-8", found: false }]);
   const one = (await page(owner, { ask: "thread", thread: threads.threads[2].thread })).body;
   assert.deepEqual(one.messages.map((message) => [message.from, message.text]), [["planner", "They add up."], ["ada", "Can you check the numbers?"]]);
   assert.equal(one.thread.state, "answered");
   assert.equal((await page(owner, { ask: "search", q: "minutes" })).body.hits.length, 1);
-  assert.deepEqual((await page(owner, { ask: "asks" })).body.counts, { you: 0, directs: 0, team: 0 });
+  // Every thread that says it waits on the reader is in Asks, with no obligation opened for any here.
+  const waiting = [];
+  for (const { chat: key } of body.chats) for (const each of (await page(owner, { ask: "threads", chat: key })).body.threads) if (each.waiting_on === "ada") waiting.push(each.thread);
+  const asks = (await page(owner, { ask: "asks" })).body;
+  assert.deepEqual([asks.you.map((each) => each.thread).sort(), asks.counts], [waiting.sort(), { you: 2, directs: 0, team: 0 }]);
   // Who is asking can't be said in the request.
   for (const lie of [{ userId: "u-boss" }, { helper: "planner" }, { grantId: "g-2" }, { handles: ["@boss"] }, { scope: "private" }, { path: PLAN }]) assert.equal((await page(owner, { ask: "chats", view: "inbox", ...lie })).status, 400);
 });

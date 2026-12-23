@@ -221,13 +221,13 @@ const READS = (w) => ({
 });
 
 test("each read walks an index: no statement scans or sorts a mail table", () => {
-  for (const [name, fields] of Object.entries(READS(big))) {
+  for (const [name, fields] of Object.entries({ ...READS(big), asks: { ask: "asks" } })) {
     for (const { query, binds } of costOf(big, fields).asked) {
       if (!/ws_mail_|ws_obligations/.test(query) || /sqlite_master/.test(query)) continue;
       const plan = all(big.sql.exec(`EXPLAIN QUERY PLAN ${query}`, ...binds)).map((row) => row.detail);
       for (const step of plan) {
         // The team list's own index, read from its end, and the words table's own match, are the two walks.
-        const walks = /^SCAN (ws_mail_notes USING (COVERING )?INDEX ws_mail_notes_last|w VIRTUAL TABLE INDEX|json_each)/.test(step);
+        const walks = /^SCAN (ws_mail_notes USING (COVERING )?INDEX ws_mail_notes_last|w VIRTUAL TABLE INDEX|json_each|o USING (COVERING )?INDEX ws_obligations_asks)/.test(step);
         assert.ok(walks || !/^SCAN /.test(step), `${name}: ${step}\n${query}`);
         // Reading back from a time through everybody's messages is a scan by another name.
         assert.ok(!/^SEARCH (m|ws_mail_messages) USING INTEGER PRIMARY KEY \(rowid<\?\)/.test(step), `${name}: ${step}\n${query}`);
@@ -413,7 +413,8 @@ function asksWorld(count) {
 
 test("asks: every one of them, a page at a time, late first; counted once, by the seat as much as by name", () => {
   const w = asksWorld(230);
-  const counts = { you: 230, directs: 1, team: 1 };
+  // One more: a thread of the made-up mail waits on the reader, with no obligation of its own.
+  const counts = { you: 231, directs: 1, team: 1 };
   assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.now }), counts);
   const got = { you: [], directs: [], team: [] };
   for (let next = undefined; next !== null; ) {
@@ -423,9 +424,9 @@ test("asks: every one of them, a page at a time, late first; counted once, by th
     for (const key of Object.keys(got)) got[key].push(...answer[key]);
     next = answer.next;
   }
-  assert.deepEqual([got.you.length, got.directs.length, got.team.length], [230, 1, 1]);
-  assert.ok(unique(got.you.map((each) => each.ask)) && got.you.every((each) => /^ob-\d+$/.test(each.ask)));
-  assert.deepEqual(got.you.map((each) => each.overdue), [...Array(23).fill(true), ...Array(207).fill(false)]);
+  assert.deepEqual([got.you.length, got.directs.length, got.team.length], [231, 1, 1]);
+  assert.ok(unique(got.you.map((each) => each.ask)) && got.you.filter((each) => /^ob-\d+$/.test(each.ask)).length === 230);
+  assert.deepEqual(got.you.map((each) => each.overdue), [...Array(23).fill(true), ...Array(208).fill(false)]);
   assert.equal(got.team[0].topic, all(w.sql.exec(`SELECT topic FROM ${T.threads} WHERE id = ?`, got.team[0].thread))[0].topic);
   assert.ok(!JSON.stringify(got).includes("acct-"), "no account id");
   // The holder of nothing, and a reader who may not open the notes, owe and learn nothing.
