@@ -144,6 +144,8 @@ test("several are picked and opened together, ten to a call, and one that would 
   expect(find("agent-mail-closed-pick-ob-29")).toBeNull();
   await press("agent-mail-closed-pick-ob-100");
   expect(find("agent-mail-picking")!.textContent).toContain("1 selected");
+  // One way to reopen while picking: no row offers its own.
+  expect(host.querySelector('[data-testid^="agent-mail-reopen-"]')).toBeNull();
   // While picking, a press on a row picks it and opens nothing.
   await press("agent-mail-closed-open-ob-101");
   expect(find("agent-mail-log")).toBeNull();

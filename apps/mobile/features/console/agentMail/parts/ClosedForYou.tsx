@@ -134,6 +134,7 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, picks, onP
   const beside = [small, look.compact ? styles.touch : styles.beside];
   return (
     <View onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)} onPointerLeave={() => setOver(false)} testID={`agent-mail-closed-ask-${row.ask}`}>
+      {picked ? <View pointerEvents="none" style={[styles.whole, narrow && styles.wholeNarrow]} /> : null}
       <PressRow accessibilityLabel={[row.topic, why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `By your rule: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={picks.picking && can ? () => picks.pick(row.ask) : onPress} selected={lit} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
         <View style={styles.face}><ChatFace parties={row.from === "" ? parties : [partyOf(row.from, people)]} size={36} ground={lit ? colors.surface3 : colors.noteSheet} /></View>
         <View style={styles.words}>
@@ -161,7 +162,12 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, picks, onP
         ) : (
           <>
             {how?.state === "failed" ? <Waiting words={how.problem} size={sub} /> : null}
-            <TextLink label={how?.state === "failed" ? "Try again" : "Reopen"} accessibilityLabel={`Reopen ${row.topic}`} onPress={onReopen} style={[small, look.compact && styles.touch]} testID={`agent-mail-reopen-${row.ask}`} />
+            {picks.picking ? (
+              // The bar below reopens what is picked; the link's place is kept, so no row moves.
+              <Text aria-hidden style={[beside, styles.away]}>{how?.state === "failed" ? "Try again" : "Reopen"}</Text>
+            ) : (
+              <TextLink label={how?.state === "failed" ? "Try again" : "Reopen"} accessibilityLabel={`Reopen ${row.topic}`} onPress={onReopen} style={[small, look.compact && styles.touch]} testID={`agent-mail-reopen-${row.ask}`} />
+            )}
           </>
         )}
         {rule === null ? null : openRule === null ? (
@@ -200,6 +206,9 @@ const makeStyles = (colors: Colors) =>
     touch: { paddingVertical: 11 },
     mark: { position: "absolute", left: 0, top: space.x3 + 3 },
     markNarrow: { left: space.x3, top: 13 },
+    whole: { position: "absolute", top: 0, bottom: 0, left: -space.x4, right: -space.x4, borderRadius: radii.tile, backgroundColor: colors.surface3 },
+    wholeNarrow: { left: 0, right: 0 },
+    away: { opacity: 0 },
     footSaid: { alignSelf: "center", paddingHorizontal: space.x4, paddingVertical: space.x2 },
     kept: { marginTop: space.x5, lineHeight: 18 },
   });
