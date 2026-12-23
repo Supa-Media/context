@@ -8,7 +8,6 @@
  *   sockets  the live update, made by the object   (`live.js`)
  */
 
-import { serveReopen } from "../asks/reopenAsks.js";
 import { dropMailRows, ensureMailRows } from "./schema.js";
 import { mailRowsOn, mailTidyOn, setMailRows } from "./switch.js";
 import { mailChanges, visibleNotes } from "./seams.js";
@@ -17,6 +16,7 @@ import { serveMailRowAsk } from "./reads.js";
 import { serveMailSeen } from "./seen.js";
 import { checkInShares } from "./check.js";
 import { lookAtAsks, settleAsks } from "../askCloses.js";
+import { serveReopen } from "../asks/reopenAsks.js";
 import { nextToTidy } from "./tidy.js";
 import { serveAskRules } from "../asks/rules.js";
 
