@@ -95,6 +95,8 @@ async function main(args) {
     await wait(200);
   }
   await mail.close();
+  // A workspace holds 200 bot logins and never lets go of an old one by itself, so this run's are given back.
+  await Promise.all(Object.values(bots).map(async (each) => (await each).manage("area", { unbind_bot: true }).catch(() => {})));
   for (const line of report(results, times)) console.log(line);
   if (results.some((each) => each.state === "FAIL")) process.exitCode = 1;
 }

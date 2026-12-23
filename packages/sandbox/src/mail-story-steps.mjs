@@ -389,13 +389,13 @@ export const STEPS = [
   {
     name: "Two rules that disagree close nothing",
     run: async (stage) => {
-      const teach = (name, more) => stage.app.manage("asks", { op: "teach", name: `${name} ${stage.tag}`, from: "compost", about: `heap turned ${stage.tag}`, ...more });
+      const teach = (name, more) => stage.app.manage("asks", { op: "teach", name: `${name} ${stage.tag}`, from: "otto", about: `heap turned ${stage.tag}`, ...more });
       const one = await teach("Heap is fine", { then: "close", say: "Thanks." });
       if (!one.ok && unknown(one.text)) throw new stage.NotBuilt("a rule can't be taught");
       must(one.ok, one.text.slice(0, 200));
       const two = await teach("Heap needs a look", { then: "close", say: "Turn it again on Friday." });
       must(two.ok, two.text.slice(0, 200));
-      await sendAsk(stage, "compost", `Heap turned ${stage.tag}`, { only: true });
+      await sendAsk(stage, "otto", `Heap turned ${stage.tag}`, { only: true });
       await stage.again();
       await stage.mail.toAsks();
       await wait(5_000);
