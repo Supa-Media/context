@@ -624,28 +624,3 @@ none of its own for that harness:
 On for everyone. `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` on the gateway restores runs on each bot's own sign-ins only and
 refuses the operations; nothing migrates or writes a bot's own sign-in either way. Reversing it:
 `apps/mcp/test/botEnvironmentSignIns.test.mjs` fails.
-
-## Reserved human-reply slot (2026-12-23)
-
-When a person sends Context mail while a bot is already busy inside an ordinary background run, `inboxCommand()` only
-appends the signal to `/tmp/botrun/inbox/`, leaving the person waiting until the running orchestrator finishes its
-current turn and polls. `PERSON_FIRST` (#1349) stops runs past 15 minutes from taking new background work, but it does
-not launch a parallel reply while the main process is busy.
-
-- **Single reserved slot.** For Claude Code and Codex runs, `humanReply.mjs` runs beside `helperPool.mjs` under an
-  exclusive kernel lock (`/tmp/botrun/human-reply.lock`), outside `helper_limit`. Rapid bursts from people queue in
-  FIFO order in `/tmp/botrun/human-inbox/` instead of spawning many concurrent reply processes.
-- **Fast model, minimal prompt.** Uses the harness's `small` model class from `HELPER_MODELS` (e.g.
-  `claude-haiku-5-5` or `gpt-6-luna`, falling back to `MODEL`). Skips `orient`, inbox sweeps, shell commands,
-  file edits, and helper dispatch; reads only the named note/thread (and the bot card if needed for voice), checks
-  existing replies to avoid duplicates, replies concisely in-thread, and exits.
-- **No double-delivery, guaranteed fallback.** When the slot daemon is alive and accepts the signal, the runner does not
-  also drop it into `/tmp/botrun/inbox/`. If the daemon is absent, stopping, or fails (non-zero exit, timeout,
-  `is_error`, `error_max_turns`, or missing terminal result), the item falls back atomically to `/tmp/botrun/inbox/`
-  and `leftoverCommand()` also recovers `human-inbox/*.json` and `human-active/*.json`, so no human message is lost.
-- **Antigravity and fast runs.** Antigravity continues using the main inbox only (single `AGY_HOME` profile). Scoped
-  fast runs (`run.scope`) keep deferring mid-run arrivals so they never double-reply their own active thread.
-
-Off switch: the runner Worker's `HUMAN_REPLY_SLOT` variable (`infra/bot-runner/wrangler.jsonc`), on by default in
-production and staging; `"0"` or `"off"` restores main-inbox-only delivery. Reversing it:
-`infra/bot-runner/test/humanReplySlot.test.mjs` fails.
