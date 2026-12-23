@@ -127,9 +127,9 @@ export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: st
 /** What a close line says for its reason, or null: with none given, the line is the word "closed" (`mailThread.js`). */
 export const closeReason = (text: string): string | null => (/^(closed)?$/i.test(text.trim()) ? null : text.trim());
 
-/** Whose ask it was, who closed it and why: "From Bram. Juniper closed it: the berth is booked." */
-export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason">, me: string, people: PeopleMap): string {
-  const closer = whoOf(row.closed_by, me, people);
+/** Whose ask it was, who closed it and why: "From Bram. Juniper closed it: the berth is booked." A rule of theirs signs as them, and is said as the rule. */
+export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason" | "rule">, me: string, people: PeopleMap): string {
+  const closer = row.rule !== null && row.closed_by === me ? "Your rule" : whoOf(row.closed_by, me, people);
   const own = row.from === row.closed_by;
   const by = own ? `${closer} closed their own ask` : `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}${closer} closed it`;
   const why = chatPlainText(row.reason ?? "").replace(/\s+/g, " ").trim();

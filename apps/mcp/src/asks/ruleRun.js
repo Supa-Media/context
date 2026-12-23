@@ -26,6 +26,8 @@ import { CONSOLE_CLIENT_ID } from "../tools/notes/mailPerson.js";
 import { stopRule } from "../tools/askRules.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { closeAsks } from "./closeAsks.js";
+import { FOUGHT } from "./ruleMatch.js";
+import { usable } from "./ruleNote.js";
 
 export const RUN_MAX = 10;
 const MAX_ASKS = 50;
@@ -51,7 +53,8 @@ export async function runAskRules(store, session, { person, asks }) {
   if (reader.settledBehind(answer) || answer?.served !== true || answer.error !== undefined) return null;
   const said = Object.entries(answer.said);
   const closing = said.filter(([, each]) => each.then === "close").slice(0, RUN_MAX);
-  const fought = [...new Set(said.filter(([, each]) => each.fought === true).map(([, each]) => each.rule.id))];
+  // By the rule, not by an ask it fits: the asks it was reopened on are left alone, so it may fit none of those open now.
+  const fought = answer.rules.filter((rule) => usable(rule) && rule.then === "close" && rule.reopened >= FOUGHT);
   if (closing.length === 0 && fought.length === 0) return null;
   store.actor ??= actorFor(session);
   const bot = await signerOf(store, session);
@@ -67,7 +70,7 @@ export async function runAskRules(store, session, { person, asks }) {
   if (fought.length > 0) {
     const privacy = await loadPrivacyState(store);
     const access = { store, scope: session.scope, rules: privacy.rules, overrides: privacy.overrides };
-    for (const rule of privacy.error ? [] : answer.rules.filter(({ id }) => fought.includes(id))) if (await stopRule(access, rule)) done.stopped += 1;
+    for (const rule of privacy.error ? [] : fought) if (await stopRule(access, rule)) done.stopped += 1;
   }
   return done;
 }

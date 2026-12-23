@@ -23,6 +23,7 @@ import { ME } from "../../features/console/agentMail/fake/people";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import { Wire } from "../../features/console/agentMail/live/wire";
+import { closedLine } from "../../features/console/agentMail/data/words";
 import { NOT_REOPENED } from "../../features/console/agentMail/data/closed";
 import { ThemeProvider } from "../../features/design/theme";
 
@@ -53,6 +54,12 @@ async function show(mail: FakeMail = fakeMail(), width = 1440) {
   await settle();
   return mail;
 }
+
+test("a close by the reader's own rule is said as the rule, though it is signed as them", () => {
+  const by = { from: "", closed_by: ME, reason: "No reply needed." };
+  expect(closedLine({ ...by, rule: { name: "Weekly status", path: null } }, ME, {})).toBe("Your rule closed it: No reply needed.");
+  expect(closedLine({ ...by, rule: null }, ME, {})).toBe("You closed it: No reply needed.");
+});
 
 test("each row says who closed it, why and by which rule, and nothing is asked for before the list opens", async () => {
   const mail = await show();
