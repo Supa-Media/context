@@ -22,6 +22,7 @@ import { chatRules } from "./lib/nodes/chatFolders";
 import { setupRules } from "./lib/texSetupRead";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { objectAccessSet } from "./lib/nodes/accessSet";
+import { copyStale } from "./lib/nodes/treeCopyStop";
 
 const folders = v.array(v.object({ prefix: v.string(), visibility: v.string() }));
 const notes = v.array(v.object({ path: v.string(), visibility: v.string() }));
@@ -71,6 +72,27 @@ export const authority = internalQuery({
   returns: heldValidator,
   handler: async (ctx, { workspaceId, audience, chatNames, setupOnly }) =>
     await heldFor(ctx, workspaceId, audience ?? "member", chatNames, setupOnly === true),
+});
+
+/**
+ * The rules `/gateway/binding` sends beside a binding (SUPA-93). Exactly `authority` while Convex's copy of the tree is
+ * kept; `null` once the copy has stopped for a workspace on its object (`copyStale`), because the rows are then the
+ * stale side and must not be judged by. The route leaves `privacy` out of its answer and the gateway fails closed
+ * (everything private) until the object's own rules serve the request (`apps/mcp/src/store/objectBinding.js`).
+ * Flag off: always `authority`. Not used by the pushes to the object, which need the rows as they are.
+ */
+export const bindingAuthority = internalQuery({
+  args: {
+    workspaceId: v.id("workspaces"),
+    audience: v.optional(audienceValidator),
+    chatNames: v.optional(v.array(v.string())),
+    setupOnly: v.optional(v.literal(true)),
+  },
+  returns: v.union(v.null(), heldValidator),
+  handler: async (ctx, { workspaceId, audience, chatNames, setupOnly }) => {
+    if (await copyStale(ctx, workspaceId)) return null;
+    return await heldFor(ctx, workspaceId, audience ?? "member", chatNames, setupOnly === true);
+  },
 });
 
 /**

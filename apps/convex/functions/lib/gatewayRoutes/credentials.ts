@@ -85,7 +85,7 @@ export async function gatewayBindingHandler(
   // the request named.
   const [privacy, ownerTimeZone] = await Promise.all([
     ctx
-      .runQuery(internal.functions.nodesPrivacy.authority, {
+      .runQuery(internal.functions.nodesPrivacy.bindingAuthority, {
         workspaceId: opened.binding.workspaceId as Id<"workspaces">,
         // A pin reader holds the rows as a guest sees them (`lib/pinnedReaders.ts`), so every read the gateway
         // judges by these rules, listing and search included, gives them the notes open to All Context users only.
