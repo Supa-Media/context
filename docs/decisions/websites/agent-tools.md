@@ -32,7 +32,9 @@ fails if the gateway sends a draft the agent did not pass.
 
 _Decided by Dev, 2026-12-11: "publishing should be as easy as editing, just a
 tool call"._ This changes the two sections above in what an agent has to
-pass, not in who may publish or what Publish releases.
+pass, not in who may publish or what Publish releases. In a group chat with Tex
+it is the asker's own call, at their role in the workspace (Seyi, 2026-12-22;
+[tex-service](../texting-assistant/tex-service.md)).
 
 - **No draft to copy.** `site: { action: "publish" }` with no `draft` reads
   the status itself, refuses on any page that stops Publish, and publishes the
