@@ -1,6 +1,6 @@
 # 7. Patterns and states
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: the same job is done the same way everywhere. Reversible things happen at once with Undo; irreversible things ask once, naming the action. Every screen has a designed empty, loading, error and offline state, and never claims "nothing here" before it knows.** **Open call 1 for Sayo** (the status line), redrawn without pills below. **Call 7 picked** (Sayo, Dec 8): empty pages show the # mark and three words at most.
 

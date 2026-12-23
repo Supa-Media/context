@@ -1,6 +1,6 @@
 # 2. Icons and pencil marks
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: icons come only from the app's own set (`features/design/components/Icon.tsx`, 95 icons). Hand-drawn marks come only from `SketchMark`, and each mark has one job.** No icon library, no icon font, no emoji standing in for an icon.
 

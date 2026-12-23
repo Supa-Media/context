@@ -1,6 +1,6 @@
 # 3. Components
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: build every screen from the shared components in `apps/mobile/features/design/components`. Before drawing anything, find the row below for what you need. If none fits, stop: a missing component is a finding for Urkel (and a look call for Sayo), never a one-off.** Sayo picked the look of buttons, fields, the view switch, the on/off switch, the Undo line and phone menus on Dec 8; the mock below is drawn to those picks for him to check. Bot picker: Sayo picked A (call 2).
 

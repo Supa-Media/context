@@ -1,6 +1,6 @@
 # 8. Words on screen
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: Context talks like a capable colleague writing a short note: plain words, sentence case, the answer first, no jargon and no exclamation marks. A word is chosen once and used everywhere.**
 
