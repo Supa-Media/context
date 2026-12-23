@@ -228,7 +228,7 @@ const ACTIONS = {
     },
     asks: {
       tool: "asks",
-      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one.",
+      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one, and teach a standing rule for a kind of ask.",
       take: plain,
     },
     data_sync: {
