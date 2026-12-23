@@ -56,7 +56,7 @@ describe("reading the gateway's answers", () => {
     const ask = { note: "team/logbook.md", thread: null, chat: null, source: "comment", topic: "", from: null, waiting_on: "@ada", since: AT, due_at: null, overdue: false };
     const you = [{ ...ask, ask: "a1", looked: null }, { ...ask, ask: "a2", looked: { by: "pip", name: "Pip", at: AT, why: "it moves the opening day" } }, { ...ask, ask: "a3", looked: { by: "pip", name: "Pip", at: AT, why: null } }, { ...ask, ask: "a4" }];
     const read = new Wire("ada").asks({ ...chats, you, directs: [], team: [], counts: { you: 4, directs: 0, team: 0 } });
-    expect(read.you.map(lookedWords)).toEqual(["Assistant hasn’t looked yet", "Left for you by Pip: it moves the opening day", "Left for you by Pip", null]);
+    expect(read.you.map(lookedWords)).toEqual([{ words: "Assistant hasn’t looked yet", why: null }, { words: "Left for you by Pip", why: "it moves the opening day" }, { words: "Left for you by Pip", why: null }, null]);
   });
 
   test("a direct report there is no mail with yet is a row that opens an empty chat and can be written to", async () => {
@@ -265,6 +265,14 @@ describe("the live socket", () => {
     expect(heard).toEqual([]);
     stop();
     expect(socket.closed).toBe(true);
+  });
+
+  test("lists asked for before the page opened are asked for again as soon as this is up", async () => {
+    const stop = liveMail({ gatewayOrigin: "https://gateway.test", token: async () => "secret-token", ticket: async () => "once", askedEarlier: () => true, open: (url, protocols) => new Socket(url, protocols) })((frame) => void heard.push(frame));
+    await tick();
+    Socket.all[0]!.onopen!({});
+    expect(heard).toEqual([{ t: "back" }]);
+    stop();
   });
 
   test("a grant to check again reconnects at once, and what was missed is asked for", async () => {

@@ -16,6 +16,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import type { lookedWords } from "../data/looked";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
 import { namesOf } from "../data/names";
 import { dueWords, nameOf, pageName, rowTime } from "../data/words";
@@ -38,7 +39,7 @@ export interface AskLineProps {
   on: boolean;
   narrow: boolean;
   /** One more line of plain grey words. */
-  note?: string | null;
+  note?: ReturnType<typeof lookedWords>;
   acts: AskActs;
   onPress: () => void;
   onIntent?: () => void;
@@ -60,7 +61,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
   const late = ask.overdue && ask.due_at !== null;
   const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : late ? dueWords(ask.due_at!, now) : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
   // What kind of ask it is comes first: an approval holds something up until it is answered.
-  const said = [ask.approval ? "Approval" : null, note].filter(Boolean).join(". ") || null;
+  const said = [ask.approval ? "Approval" : null, note?.words].filter(Boolean).join(". ") || null;
   const time = rowTime(ask.since, now);
   const settles = ask.settles !== false;
   const pointer = !look.compact && pageOnComputer();
@@ -97,7 +98,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : onPress} onIntent={onIntent} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late} note={said} why={note?.why ?? null} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : onPress} onIntent={onIntent} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => acts.pick(ask.ask)} testID={`${id}-pick`} />

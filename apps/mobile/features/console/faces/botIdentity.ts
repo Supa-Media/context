@@ -27,6 +27,8 @@ export interface BotEntry {
   readonly name: string;
   readonly keys: readonly string[];
   readonly src: string | null;
+  /** Its card names a logo that is not here yet, so nothing else is drawn for it meanwhile (`botWaiting`). */
+  readonly waiting?: boolean;
   /** The character it is drawn as with no logo, its own in this workspace. */
   readonly look: BotLook;
   /** In a web view, the ink the app sent for the screen it is on: a web view is told values, never a scheme. */
@@ -47,6 +49,7 @@ export function botKey(name: string): string {
 let bots: readonly BotEntry[] = [];
 let index = new Map<string, BotEntry>();
 let version = 0;
+let pending = false;
 let scheme: "light" | "dark" = "light";
 const listeners = new Set<() => void>();
 
@@ -82,23 +85,42 @@ export interface BotCard {
   readonly created?: string;
 }
 
-/** The workspace's bots, as its cards say; each keeps the logo already read for it. */
+/** The workspace's bots, as its cards say; each keeps the logo already read for it, unless its card names none now. */
 export function setBots(next: readonly BotCard[]): void {
   const looks = dealLooks(next);
   const held = new Map(bots.map((bot) => [bot.keys[0] ?? bot.name, bot.src] as const));
-  bots = next.map((bot, at) => ({ look: looks[at]!, name: bot.name, keys: [...new Set(bot.keys.map(botKey).filter((key) => key !== ""))], src: bot.src ?? held.get(botKey(bot.keys[0] ?? bot.name)) ?? null }));
+  bots = next.map((bot, at) => {
+    const src = bot.src ?? (bot.pictured === false ? null : held.get(botKey(bot.keys[0] ?? bot.name))) ?? null;
+    return { look: looks[at]!, name: bot.name, keys: [...new Set(bot.keys.map(botKey).filter((key) => key !== ""))], src, waiting: src === null && bot.pictured === true };
+  });
   index = indexOf(bots);
   announce();
 }
 
-/** A bot's logo, once read: `key` is any word the bot answers to. */
+/** A bot's logo, once read, or null where it could not be: `key` is any word the bot answers to. */
 export function setBotSrc(key: string, src: string | null): void {
   const found = index.get(botKey(key));
-  if (found === undefined || found.src === src) return;
-  const swapped: BotEntry = { ...found, src };
+  if (found === undefined || (found.src === src && found.waiting !== true)) return;
+  const swapped: BotEntry = { ...found, src, waiting: false };
   bots = bots.map((bot) => (bot === found ? swapped : bot));
   index = indexOf(bots);
   announce();
+}
+
+/** Whether the workspace's bots are still being read for the first time, so a name found nowhere may yet be one. */
+export function setBotsPending(next: boolean): void {
+  if (next === pending) return;
+  pending = next;
+  announce();
+}
+
+/**
+ * Whether `name`'s picture is still on its way. It is drawn as a plain circle until then: a character drawn first would
+ * turn into the picture a second later, one bot with two faces (SUPA-290).
+ */
+export function botWaiting(name: string): boolean {
+  const found = index.get(botKey(name));
+  return found === undefined ? pending : found.waiting === true;
 }
 
 /** The bot `name` is, or undefined where no bot of this workspace answers to it. */
@@ -137,6 +159,7 @@ export function setBotScheme(next: "light" | "dark"): void {
 export function clearBots(): void {
   bots = [];
   index = new Map();
+  pending = false;
   announce();
 }
 

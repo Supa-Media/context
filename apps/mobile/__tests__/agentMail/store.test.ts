@@ -34,6 +34,17 @@ afterEach(() => {
 });
 const names = (store: MailStore) => store.get().chats.inbox.rows!.map((each) => each.chat);
 
+test("lists asked for before the page opened mark read only what came before they were asked for", async () => {
+  const mail = fakeMail();
+  const { chats } = mail.api;
+  const marked: string[] = [];
+  mail.api.chats = async (view, next) => ({ ...(await chats(view, next)), first: true });
+  mail.api.seen = async (_thread, at) => void marked.push(at);
+  mail.api.askedAt = () => "2026-12-23T05:00:00.000Z";
+  await opened(mail);
+  expect(marked).toEqual(["2026-12-23T05:00:00.000Z"]);
+});
+
 test("a person's first opening ever marks what came before it read, once; any other marks nothing", async () => {
   const mail = fakeMail();
   const { chats, seen } = mail.api;

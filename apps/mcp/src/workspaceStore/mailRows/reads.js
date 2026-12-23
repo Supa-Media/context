@@ -273,9 +273,10 @@ function readChat(ctx, { at }) {
 const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsksCounted, closed: readClosed, search: readSearch, chat: readChat, new: readNew };
 
 /** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
-export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {}) {
+export function serveMailRowAsk(store, fields, judge, { now = Date.now(), leftFirst = false } = {}) {
   if (!store?.mailRows || !store.sql || !judge || !MAIL_ROW_ASKS.includes(fields?.ask)) return { served: false };
   const ctx = contextOf(store, fields, judge, now);
+  ctx.leftFirst = leftFirst;
   // A read of one note by its path is a bot's, and has the note itself to fall back on: it is answered only from rows
   // made from the note as it is now. A note that is not there and one held back both fall back, and are refused there.
   if (fields.path !== undefined) {
