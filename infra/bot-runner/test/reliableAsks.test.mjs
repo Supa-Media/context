@@ -335,8 +335,8 @@ test("a person's waking line starts a fast run; the sweep and bot mail run right
 });
 
 test("fast-run triggering thread remains scoped and owed for a human proxy", async (t) => {
-  const note = "bots/seyi/steve-jobs/mail/seyis-driver.md";
-  const item = { type: "mail", note, thread: "t_fnmz", from: "seyis-driver", human: "1", urgency: "urgent", unified: "1" };
+  const note = "bots/nora/steve-jobs/mail/noras-driver.md";
+  const item = { type: "mail", note, thread: "t_fnmz", from: "noras-driver", human: "1", urgency: "urgent", unified: "1" };
   const { scope } = fastPath([item], { on: true, unified: true });
   const task = row("proxy", { note, thread: item.thread, from: item.from });
   assert.equal(inScope(scope, task), true);
