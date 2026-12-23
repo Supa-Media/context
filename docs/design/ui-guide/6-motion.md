@@ -1,6 +1,6 @@
 # 6. Motion
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: motion only explains a change: something making room, a page arriving from the direction you went, a sheet rising from where it lives. One curve and two durations serve the whole app (`tokens/motion.ts`). Nothing moves for decoration, and reduced motion turns all of it off.** **Call 6, picked by Sayo (Dec 8): B, quiet, plus the pencil draws itself.**
 

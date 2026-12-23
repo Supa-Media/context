@@ -1,6 +1,6 @@
 /**
  * A project's Status section in the side panel (Seyi, 2026-12-07; doc projects/project-lifecycle/about.md
- * in @supa), on for everyone. Drawn to the UI/UX guide (projects/context-ui-ux-guide, sections 2 and 7): no pill,
+ * in @supa), on for everyone. Drawn to the UI/UX guide (resources/design/ui-guide, sections 2 and 7): no pill,
  * badge, tinted box or coloured dot; a status is plain words with its pencil mark (`StatusWords`), and an open
  * step says when it is due, or "overdue". One line that says what holds the project up, with
  * Approve on it for a waiting approver and the open step's file to open in a new tab, then every step of
