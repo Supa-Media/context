@@ -46,7 +46,7 @@ export function MailRow({ title, line, waiting = false, note = null, why = null,
       <View style={styles.words}>
         <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, { fontSize: size, lineHeight: 23 }]}>{title}</Text>
         {waiting ? <Waiting words={line} size={sub} /> : <Text numberOfLines={1} style={quietLine}>{line}</Text>}
-        {note === null ? null : <Text numberOfLines={2} style={quietLine}>{note}{why === null ? null : <>: <Text style={styles.why}>{why}</Text></>}</Text>}
+        {note === null ? null : <Text numberOfLines={2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, styles.why]}>{why}</Text></>}</Text>}
       </View>
       <Text style={[styles.muted, styles.time, { fontSize: look.meta, marginRight: room }]}>{time}</Text>
     </PressRow>
