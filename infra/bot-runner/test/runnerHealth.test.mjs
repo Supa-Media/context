@@ -696,3 +696,32 @@ test("an own harness that can't launch rests, so the retry asks for the fallback
   const plain = await harnessStart({ launchExit: 1 });
   assert.equal(plain.data.has("fallbackUntil"), false);
 });
+
+test("stop destroys the container of the run going now, keeps the queue and workspace, and polls at once", async () => {
+  const bot = fake();
+  bot.data.set("state", "running");
+  bot.data.set("run", { startedAt: Date.now(), model: "m" });
+  bot.data.set("queue", [{ type: "mail", note: "a/mail/ada.md" }]);
+  bot.data.set("workspace", { snapshot: { id: "snap" }, image: "img", at: 1 });
+  bot.container.running = true;
+  let destroyed = 0;
+  const destroy = bot.container.destroy;
+  bot.container.destroy = async function () { destroyed++; return destroy.call(this); };
+  const before = Date.now();
+  assert.deepEqual(await bot.runner.stop(), { ok: true, stopped: true, state: "running" });
+  assert.equal(destroyed, 1);
+  assert.equal(bot.container.running, false);
+  assert.ok(bot.alarm() >= before && bot.alarm() <= Date.now(), "the next poll runs now");
+  assert.equal(bot.data.get("queue").length, 1, "queued mail is kept for the next run");
+  assert.deepEqual(bot.data.get("workspace"), { snapshot: { id: "snap" }, image: "img", at: 1 }, "unlike reset, the kept workspace stays");
+});
+
+test("stop with no run going changes nothing", async () => {
+  const bot = fake();
+  bot.data.set("state", "waiting");
+  bot.data.set("queue", [{ type: "mail", note: "a/mail/ada.md" }]);
+  bot.setAlarm(123);
+  assert.deepEqual(await bot.runner.stop(), { ok: true, stopped: false, state: "waiting" });
+  assert.equal(bot.alarm(), 123);
+  assert.equal(bot.data.get("queue").length, 1);
+});
