@@ -11,7 +11,7 @@
  * three ways, and a record is a destination rather than a claim — and it proves
  * them about a pure function nothing in the app had to be wired to.
  *
- * The wiring is one line in `app/(app)/console/_layout.tsx`:
+ * The wiring is one line in `app/(app)/(workspace)/_layout.tsx`:
  *
  *     onOpen={(slug) => router.replace(contextHrefFrom(slug))}
  *
@@ -241,7 +241,7 @@ const { recallPlaces } =
   require("../features/console/lastPlace") as typeof import("../features/console/lastPlace");
 
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 /* -------------------------------------------------------------------------- */

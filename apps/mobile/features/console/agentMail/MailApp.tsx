@@ -7,19 +7,24 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, ScrollView, View, type LayoutChangeEvent } from "react-native";
-import { EmptyState } from "../../design/components/EmptyState";
+import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { PressRow } from "../../design/components/PressRow";
 import { Text } from "../../design/components/Text";
 import { UndoLine } from "../../design/components/UndoLine";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
+import { MAIL_HOME } from "../mailPage/mailAddress";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import { useClosedAsks } from "./data/closed";
 import { useClosedShown } from "./data/closedShown";
+import { askOpen, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
 import { waitingId } from "./data/outgoing";
 import { pageName } from "./data/words";
+import { useDoublePress } from "./data/useDoublePress";
+import { useDrafts } from "./data/useDrafts";
+import { useEscape } from "./data/useEscape";
+import { useMailAddress } from "./data/useMailAddress";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
 import { chatName, namesOf, reachWords, seatLine, shownName, shownSides, useBotCards } from "./data/names";
@@ -31,28 +36,19 @@ import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { ChatFace } from "./parts/Faces";
 import { FilePane } from "./parts/FilePane";
+import { AllClear, Finding } from "./parts/Finding";
 import { FindList } from "./parts/FindList";
 import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
 import { PagePane } from "./parts/PagePane";
-import { NO_DRAFT, type Draft } from "./parts/Composer";
+import { NO_DRAFT } from "./parts/Composer";
 import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
 import type { MailPorts } from "./ports";
 
-/** What the middle holds. `null` is a phone's list, or a pointer's page before anything is chosen. */
-type Place = { kind: "asks" } | { kind: "closed" } | { kind: "tex" } | { kind: "chat"; chat: string; parties: MailParty[] } | null;
-interface OpenThread {
-  thread: string;
-  chat: string;
-  parties: MailParty[];
-}
-
-/** Two presses this close are one double press. */
-const DOUBLE_MS = 400;
 /** Narrower than this a thread takes the middle whole, its topics a step back. */
 const SPLIT_FROM = 900;
 /** Narrower than this the page is one column at a time, as on a phone. A computer's narrow window can be. */
@@ -70,17 +66,20 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const stacked = compact || width < ACROSS_FROM;
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
-  const [view, setView] = useState<MailView>("inbox");
-  const [place, setPlace] = useState<Place>(compact ? null : { kind: "asks" });
-  const [mode, setMode] = useState<"find" | "new" | null>(null);
+  const [first] = useState(() => showingOf(ports.address?.current ?? MAIL_HOME, compact));
+  const [view, setView] = useState<MailView>(first.view);
+  const [place, setPlace] = useState<Place>(first.place);
+  const [mode, setMode] = useState<"find" | "new" | null>(first.find === null ? null : "find");
+  const [words, setWords] = useState(first.find ?? "");
   const [page, setPage] = useState<PageLink | null>(null);
   /** The ask made on a page that is open, with its page, where a thread would be. */
-  const [asked, setAsked] = useState<{ ask: string; page: PageLink } | null>(null);
+  const [asked, setAsked] = useState<AskedPage | null>(first.asked);
   const [info, setInfo] = useState(false);
   const [file, setFile] = useState<OpenFile | null>(null);
-  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
+  const { draftOf, setDraft } = useDrafts();
   const [open, setOpen] = useState<OpenThread | null>(null);
   const { state, start, reply, onUnsent } = useOutgoing(ports, store, held, open?.thread ?? null, (landed) => {
+    follow.quietly();
     if (landed === null) return hide();
     // A thread begun offline has its own id now, and its chat may have its first.
     if (place?.kind === "chat" && place.chat === open!.chat && place.chat !== landed.chat) setPlace({ ...place, chat: landed.chat });
@@ -92,6 +91,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {
     if (open === null || readChat === undefined || readChat === open.chat) return;
+    follow.quietly();
     if (place?.kind === "chat" && place.chat === open.chat) setPlace({ ...place, chat: readChat });
     setOpen({ ...open, chat: readChat });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only a read that names another chat moves the page.
@@ -99,7 +99,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const fromAsks = place?.kind === "asks" || place?.kind === "closed";
   /** The chat whose only thread opens by itself, once its threads are known. */
   const lone = useRef<string | null>(null);
-  const pressed = useRef({ thread: "", at: 0 });
+  const twiceOn = useDoublePress();
 
   const chat = place?.kind === "chat" ? place.chat : null;
   const { closed, read: readClosed, reopen } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
@@ -128,6 +128,19 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     lone.current = key;
     void store.readThreads(key);
   };
+  const follow = useMailAddress(ports, state, { view, place, open, asked, page, find: mode === "find" ? words : null }, compact, (next, alone) => {
+    setView(next.view);
+    if (next.view === "team") void store.readChats("team");
+    go(next.place);
+    see(next.open);
+    setPage(next.page);
+    setAsked(next.asked);
+    setMode(next.find === null ? null : "find");
+    setWords(next.find ?? "");
+    if (next.place?.kind !== "chat") return;
+    if (alone) lone.current = next.place.chat;
+    void store.readThreads(next.place.chat);
+  });
   const showThread = (next: OpenThread) => {
     lone.current = null;
     setInfo(false);
@@ -136,9 +149,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   };
   /** A pointer's second press on the open thread hides it, wherever the first one left the row. */
   const pressThread = (next: OpenThread) => {
-    const at = Date.now();
-    const twice = pressed.current.thread === next.thread && at - pressed.current.at < DOUBLE_MS;
-    pressed.current = { thread: next.thread, at };
+    const twice = twiceOn(next.thread);
     if (!stacked && (twice || open?.thread === next.thread)) return hide();
     showThread(next);
   };
@@ -167,6 +178,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     if (chat === null || lone.current !== chat || threads?.open.rows == null) return;
     const rows = threads.open.rows;
     lone.current = null;
+    follow.quietly();
     if (rows.length === 1 && threads.closedCount === 0) see({ thread: rows[0]!.thread, chat, parties });
     // `parties` belongs to `chat`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,11 +198,16 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   useEffect(() => {
     if (compact || view !== "team" || teamRows === null || teamRows.length === 0 || place?.kind !== "asks" || open !== null) return;
     const first = teamRows.find((each) => each.overdue !== true) ?? teamRows[0]!;
+    follow.quietly();
     openChat(first.chat, first.with);
     // Only the list landing opens it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamRows === null]);
 
+  const openMode = (next: "find" | "new") => {
+    setWords("");
+    setMode(next);
+  };
   const closeMode = () => setMode(null);
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? [])].find((each) => each.chat === key)?.title ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
@@ -225,8 +242,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   };
 
   // Escape closes the topmost thing. The editor and any menu take it first, by preventing it.
-  const escape = useRef<() => boolean>(() => false);
-  escape.current = () => {
+  useEscape(() => {
     if (mode !== null) closeMode();
     else if (page !== null) setPage(null);
     else if (file !== null) setFile(null);
@@ -234,22 +250,11 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     else if (open !== null || asked !== null) hide();
     else return false;
     return true;
-  };
-  useEffect(() => {
-    if (Platform.OS !== "web" || typeof document === "undefined") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      if (escape.current()) event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  });
 
   const shown = shownSides(parties);
   const one = shown.length === 1 && shown[0]!.kind === "bot" ? shown[0]! : null;
   const bot = ports.useBot(one);
-  const draftOf = (key: string) => drafts[key] ?? NO_DRAFT;
-  const setDraft = (key: string, draft: Draft) => setDrafts((was) => ({ ...was, [key]: draft }));
   const note = shown.length > 1 ? reachWords(parties, viewOf(chat ?? open?.chat ?? "") === "team") : one !== null && bot?.paused === true ? `${shownName(one)} is paused. It reads this when you resume it.` : null;
 
   const status = ports.offline ? <Waiting words="Offline" size={look.sub} style={CENTRE} /> : state.updating ? <Text style={[styles.muted, { fontSize: look.sub }]} testID="agent-mail-updating">Updating</Text> : null;
@@ -263,7 +268,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const listColumn =
     mode !== null ? (
-      <FindList mode={mode} api={ports.api} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onPerson={toPerson} onHit={toHit} onChat={toChat} />
+      <FindList mode={mode} q={words} onQ={setWords} api={ports.api} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onPerson={toPerson} onHit={toHit} onChat={toChat} />
     ) : (
       <MailList
         faces={!stacked && fit.faces}
@@ -284,18 +289,19 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
-        onFind={() => setMode("find")}
-        onNew={() => setMode("new")}
+        onFind={() => openMode("find")}
+        onNew={() => openMode("new")}
       />
     );
 
   const back = <Key icon="chevronLeft" label="Back to the list" onPress={() => go(null)} testID="agent-mail-to-list" />;
   const allClear = place?.kind === "asks" && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
+  const rowOpen = (rows: Parameters<typeof askOpen>[0]) => (asked === null ? (open?.thread ?? null) : askOpen(rows, asked));
   const topics =
     place?.kind === "closed" ? (
-      <ClosedForYou closed={closed} me={ports.me} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} onAsk={pressAsk} onReopen={(ask) => void reopen(ask).then((done) => void (done && store.readAsks()))} onRule={openRule} onRetry={() => void readClosed()} />
+      <ClosedForYou closed={closed} me={ports.me} now={now} open={rowOpen(closed.rows ?? [])} narrow={split} onAsk={pressAsk} onReopen={(ask) => void reopen(ask).then((done) => void (done && store.readAsks()))} onRule={openRule} onRetry={() => void readClosed()} />
     ) : place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
+      <AskRows asks={state.asks} people={people} now={now} open={rowOpen(Object.values(state.asks.sections ?? {}).flat())} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -451,16 +457,13 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const texPane = ports.Tex === null ? null : <TexPane Tex={ports.Tex} back={stacked ? back : null} status={status} />;
   const middle =
-    filePane ??
+    follow.finding !== null ? (
+      <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />
+    ) : filePane ??
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
-      <View style={styles.empty}>
-        {stacked ? <Bar>{back}</Bar> : null}
-        <View style={styles.centre}>
-          <EmptyState headline="All caught up" testID="agent-mail-clear">{toClosed}</EmptyState>
-        </View>
-      </View>
+      <AllClear back={stacked ? back : null}>{toClosed}</AllClear>
     ) : split ? (
       <View style={styles.split}>
         {topicColumn}
@@ -475,8 +478,8 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   if (stacked) {
     return (
-      <View onLayout={measure} style={[styles.page, place === null || mode !== null ? null : styles.sheet]} testID="agent-mail">
-        {mode !== null || place === null ? listColumn : filePane ?? details ?? middle}
+      <View onLayout={measure} style={[styles.page, (place === null && follow.finding === null) || mode !== null ? null : styles.sheet]} testID="agent-mail">
+        {mode !== null || (place === null && follow.finding === null) ? listColumn : filePane ?? details ?? middle}
       </View>
     );
   }

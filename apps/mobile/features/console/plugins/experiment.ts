@@ -4,7 +4,7 @@
  * Owner's call (2026-09-18, with Sayo): the Plugins section comes off the
  * settings list. Nothing else goes. The gateway still scans `.obsidian/`, the
  * control plane still stores the built-in switches, the sandbox host is still
- * mounted at console scope in `app/(app)/console/_layout.tsx`, and every grant
+ * mounted at console scope in `app/(app)/(workspace)/_layout.tsx`, and every grant
  * already given still holds — so a context with plugins running keeps them
  * running, which is the whole difference between this and deleting the
  * feature. The argument is in `docs/decisions/plugins.md`, *the section is

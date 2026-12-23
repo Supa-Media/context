@@ -260,7 +260,7 @@ describe("the guard can see", () => {
     // And the derivation itself, on the two shapes that are easy to get wrong:
     // a group segment is not in the URL, and `index` is its folder.
     expect(routeFromFile("(app)/meetings/index.tsx")).toBe("/meetings");
-    expect(routeFromFile("(app)/console/[slug]/settings.tsx")).toBe(
+    expect(routeFromFile("(app)/(workspace)/console/[slug]/settings.tsx")).toBe(
       "/console/[slug]/settings",
     );
     expect(routeFromFile("index.tsx")).toBe("/");

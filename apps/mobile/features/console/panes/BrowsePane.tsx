@@ -526,7 +526,7 @@ export function BrowsePane({
         The dialog is pinned to the note it names, and to the capability that
         opened it, because neither of those holds still while it is on screen.
 
-        `<Slot/>` in `app/(app)/console/_layout.tsx` reconciles this pane by
+        `<Slot/>` in `app/(app)/(workspace)/_layout.tsx` reconciles this pane by
         component type with **no `key`**, so `sharing` survives
         `/console/@a` → `/console/@b` — the same mechanism `Explorer.tsx`
         documents for its own callbacks. Left unchecked, the dialog stayed open

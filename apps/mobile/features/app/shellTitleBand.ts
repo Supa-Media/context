@@ -11,7 +11,7 @@
  * `@context/desktop-bridge`'s `SHELL_TITLE_BAND_PX`.
  *
  * A pure function rather than logic inside `ShellTitleBand.tsx`, for the
- * reason `apps/mobile/app/(app)/console/_layout.tsx` already states about
+ * reason `apps/mobile/app/(app)/(workspace)/_layout.tsx` already states about
  * `files/scope.ts`: *"in a sabotage sweep of this codebase, every guard
  * written as a pure module held and every guard written inside a component did
  * not."* This one composes a platform check with a value read off a bridge

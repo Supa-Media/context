@@ -25,7 +25,7 @@ notes and gained about 240 threads a day; the largest chat was over 500 KB.
 
 ## The parts, and the only places they meet
 
-`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads and
+`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads, the chat a note is in, and
 the ask counts), `live.js` and `seen.js` (the socket and what a person last saw), joined in `index.js`. They call each
 other only through `seams.js` (`changed`, `visibleNotes`) and `reads.js` `askCounts`. `seed.js` fills the rows with
 made-up mail at ten times today's size, which every part tests and times against. This repository is public: no real

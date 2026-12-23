@@ -259,7 +259,7 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       // UI confirms before dispatching. For a long time nothing did: the × and
       // ⌘W both reached this case directly, and this
       // paragraph described a guard that was never written. See
-      // `app/(app)/console/_layout.tsx`, which now asks. A reducer that refused would also be undoable only
+      // `app/(app)/(workspace)/_layout.tsx`, which now asks. A reducer that refused would also be undoable only
       // by a second, differently-named action, which is how "close anyway"
       // buttons end up bypassing the check entirely.
       const { tabs, activePath } = without(state, action.path);
