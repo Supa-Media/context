@@ -21,7 +21,7 @@ export interface RunSettings {
   dailyLimit: number;
   /** Minutes a Cloudflare bot's mail waits before a run, 1 to 30. */
   batchMinutes: number;
-  /** Maximum concurrent helpers per run, 1 to 10. */
+  /** Maximum concurrent helpers per run, 1 to 20. */
   helperLimit: number;
   warmMinutes: number;
 }
