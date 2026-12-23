@@ -1,0 +1,110 @@
+/**
+ * The app's side of Agent Mail's early start (web only): `public/mail-ahead.js` asks for the workspace's token and the
+ * two lists the page opens on before the app has started, and leaves them on `window.__mailAhead` as promises. Here the
+ * app takes each once, in place of asking, whether it has arrived or is still on its way.
+ *
+ * - **The token** goes into the console's grant cache (`agent/useConsoleGrant.ts`), for the session it was minted for and
+ *   no other, and the app goes on under the same console instance: a second mint would cancel the first's token while the
+ *   lists are being read with it.
+ * - **The lists** are given only for that workspace, only after its token was taken by the same session, and only while
+ *   the page is still opening. Later the same ask is a new question.
+ *
+ * Everything is held in this closure, never stored and never logged. Off the web, or where the script did not run, every
+ * answer is `null` and the app asks as it always has.
+ */
+
+import { sessionOfToken } from "../../auth/sessionOfToken";
+import type { ConsoleGrant } from "../../agent/consoleGrantCache";
+
+/** An answer older than this is not the page opening any more. */
+export const MAIL_AHEAD_MS = 20_000;
+
+type Answer = { status: number; body: unknown } | null;
+interface Left {
+  startedAt: number;
+  instanceId: string;
+  signedIn: Promise<unknown>;
+  workspaceId: Promise<unknown>;
+  grant: Promise<unknown>;
+  inbox: Promise<unknown>;
+  asks: Promise<unknown>;
+}
+
+export interface MailAhead {
+  /** The console instance the token was asked for as, or undefined. */
+  instanceId(): string | undefined;
+  /** The token asked for ahead, once, when it is this session's and this workspace's. */
+  grant(workspaceId: string, session: string | null): Promise<ConsoleGrant | null>;
+  /** The answer to this ask of `/files/mail`, once. */
+  answer(workspaceId: string, body: Readonly<Record<string, unknown>>): Promise<Answer>;
+}
+
+/** Fields are read by name and never spread. Anything of another shape was not left by the script. */
+function leftBy(value: unknown): Left | null {
+  if (value === null || typeof value !== "object") return null;
+  const { startedAt, instanceId, signedIn, workspaceId, grant, inbox, asks } = value as Record<string, unknown>;
+  const promises = [signedIn, workspaceId, grant, inbox, asks];
+  if (typeof startedAt !== "number" || typeof instanceId !== "string" || !/^[a-zA-Z0-9-]{1,64}$/.test(instanceId)) return null;
+  if (!promises.every((each) => each instanceof Promise)) return null;
+  return { startedAt, instanceId, signedIn, workspaceId, grant, inbox, asks } as Left;
+}
+
+function grantOf(value: unknown): ConsoleGrant | null {
+  if (value === null || typeof value !== "object") return null;
+  const { accessToken, expiresAt, scopes } = value as Record<string, unknown>;
+  if (typeof accessToken !== "string" || accessToken === "" || typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) return null;
+  if (!Array.isArray(scopes) || !scopes.every((scope) => typeof scope === "string")) return null;
+  return { accessToken, expiresAt, scopes: [...scopes] };
+}
+
+const kindOf = (body: Readonly<Record<string, unknown>>): "inbox" | "asks" | null => {
+  const keys = Object.keys(body).length;
+  if (body.ask === "asks" && keys === 1) return "asks";
+  return body.ask === "chats" && body.view === "inbox" && keys === 2 ? "inbox" : null;
+};
+
+export function createMailAhead(host: { __mailAhead?: unknown }, now: () => number = Date.now): MailAhead {
+  let left = leftBy(host.__mailAhead);
+  // Off the page at once: only this closure can hand it out.
+  if (host.__mailAhead !== undefined) host.__mailAhead = undefined;
+  const instance = left?.instanceId;
+  let grantLeft = left !== null;
+  /** The workspace whose token was taken, which is whose lists may be. */
+  let taken: string | null = null;
+  const lists = new Map<string, Promise<unknown>>(left === null ? [] : [["inbox", left.inbox], ["asks", left.asks]]);
+  const opening = () => left !== null && now() - left.startedAt < MAIL_AHEAD_MS;
+  return {
+    instanceId: () => instance,
+    async grant(workspaceId, session) {
+      const from = left;
+      if (from === null || !grantLeft || !opening()) return null;
+      const [jwt, of] = await Promise.all([from.signedIn, from.workspaceId]);
+      if (!grantLeft || of !== workspaceId || session === null || sessionOfToken(typeof jwt === "string" ? jwt : null) !== session) return null;
+      grantLeft = false;
+      const grant = grantOf(await from.grant);
+      if (grant === null) left = null;
+      else taken = workspaceId;
+      return grant;
+    },
+    async answer(workspaceId, body) {
+      const kind = kindOf(body);
+      const answer = kind === null ? undefined : lists.get(kind);
+      if (kind === null || answer === undefined || taken !== workspaceId || !opening()) return null;
+      lists.delete(kind);
+      const value = (await answer) as { status?: unknown; body?: unknown } | null;
+      // Anything but an answer is asked for again, with the page's own way of trying twice.
+      return value?.status === 200 ? { status: 200, body: value.body } : null;
+    },
+  };
+}
+
+let bound: MailAhead | null = null;
+/** The one for this page. */
+export function mailAhead(): MailAhead {
+  bound ??= createMailAhead(globalThis as { __mailAhead?: unknown });
+  return bound;
+}
+/** Tests only: the next use reads the page again. */
+export function resetMailAheadForTests(): void {
+  bound = null;
+}
