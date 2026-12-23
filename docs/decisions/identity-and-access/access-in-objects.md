@@ -68,6 +68,15 @@ person object, the row is written behind with the mint's usual checks, the
 object keeps the connection, and if it does not the row is revoked and the
 mint fails, so no token goes out that the authority does not hold.
 
+Every read in the app waits for its own sign-in, so that mint makes as few
+trips as those checks allow (2026-12-23): one read answers who has a live
+session and where their connections are decided, the mutation that writes the
+grant answers the row the object keeps, and the door's ticket is made while
+the grant is. The order that matters is kept: the door is called only after
+the grant is answered, the ticket opens only the signed-in person's own
+object, and a refused grant leaves a ticket nobody holds, which expires.
+Attacked in `apps/convex/__tests__/consoleMintDoor.test.ts`.
+
 Some grants stay decided by the control plane, never held by an object: the
 texting grants, and the ones the texting assistant's own scheduled turns run
 under. Each job grant is minted for one run after the same questions the

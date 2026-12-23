@@ -30,7 +30,17 @@ const TICKET_MARGIN_MS = 60_000;
 
 export type WorkspaceObjectClient = NonNullable<ReturnType<typeof workspaceClient>>;
 
-type Options = { fetchImpl?: typeof fetch; env?: Record<string, string | undefined>; caller?: string };
+type Options = {
+  fetchImpl?: typeof fetch;
+  env?: Record<string, string | undefined>;
+  caller?: string;
+  /**
+   * Mint the ticket now rather than at the first call, for a caller with something else to wait for meanwhile. It is
+   * handed the ticket's promise, settled either way and holding nothing, to wait on before the action ends. An unused
+   * ticket expires.
+   */
+  ticketAhead?: (settled: Promise<void>) => void;
+};
 /** Who in the control plane is calling, a fixed label the gateway counts (`apps/mcp/src/observability/callCounts.js`). */
 const callerLabel = (caller: string | undefined) => (typeof caller === "string" && /^[a-z][a-zA-Z0-9:._-]{0,47}$/.test(caller) ? caller : "convex");
 
@@ -63,6 +73,7 @@ export function consoleWorkspaceClient(ctx: ActionCtx, workspaceId: Id<"workspac
     }
     return await ticket.value;
   };
+  if (options.ticketAhead !== undefined) options.ticketAhead(ticketNow().then(() => {}, () => {}));
   const stub = {
     async fetch(request: Request): Promise<Response> {
       const controller = new AbortController();
