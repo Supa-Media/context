@@ -24,7 +24,6 @@ export function PromptPane({ prompt, last, port, now, onBack, onClose }: { promp
         {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} testID="agent-mail-prompt-hide" />}
       </View>
       <ScrollView style={styles.pane} contentContainerStyle={[styles.body, look.compact && styles.bodyTouch]}>
-        {shown.personal ? <Text style={[styles.muted, { fontSize: look.sub }]}>From your personal workspace. Only you can see this.</Text> : null}
         {shown.approval === null ? null : <TexApprovalCard approval={shown.approval} state={state} note={settled?.note ?? null} now={now} onDecide={port.decide} />}
         {prompt === null || port.problem === null ? null : <Text role="alert" style={[styles.problem, { fontSize: look.sub }]}>{port.problem}</Text>}
       </ScrollView>
@@ -40,6 +39,5 @@ const makeStyles = (colors: Colors) =>
     title: { flex: 1, minWidth: 0, color: colors.text, fontWeight: "600" },
     body: { width: "100%", maxWidth: 688, paddingHorizontal: space.x6, paddingBottom: space.x6, gap: space.x3 },
     bodyTouch: { paddingHorizontal: space.x4 },
-    muted: { color: colors.muted },
     problem: { color: colors.warnText },
   });

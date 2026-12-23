@@ -2,6 +2,7 @@
  * Permission prompts in Asks (SUPA-292): what an AI may not do until the person says yes, such as an email Tex wants to
  * send. They are no mail and no row of the workspace: the page joins them to Asks from what `/approvals` answers, which
  * only this app may read, so no bot, rule or other person is ever shown one or can close one. Never kept on the device.
+ * Only the shown workspace's are here, as everything on this page is; the person's own others wait in the Tex chat.
  */
 
 import { useEffect, useMemo, useReducer } from "react";
@@ -16,8 +17,6 @@ export interface Prompt {
   title: string;
   /** Who asks: the app's name, or "Tex". */
   asker: string;
-  /** Held in the person's own workspace while another is open. */
-  personal: boolean;
   createdAt: number;
   expiresAt: number;
   /** What is answered beside the list; null for one Tex asked in its chat, which is answered there. */
@@ -43,22 +42,25 @@ export interface PromptsPort {
 
 export const isTex = (asker: string) => asker === "Tex" || asker === "Texts (iMessage)";
 
-const ofApproval = (approval: Approval, personal: boolean): Prompt => ({ id: approval.id, title: askTitle(approval), asker: approval.client ?? "An app you connected", personal, createdAt: approval.createdAt, expiresAt: approval.expiresAt, approval });
-const ofText = (text: TexText, personal: boolean): Prompt => ({ id: text.id, title: askTitle(text), asker: "Tex", personal, createdAt: text.createdAt, expiresAt: text.expiresAt, approval: null });
+const ofApproval = (approval: Approval): Prompt => ({ id: approval.id, title: askTitle(approval), asker: approval.client ?? "An app you connected", createdAt: approval.createdAt, expiresAt: approval.expiresAt, approval });
+const ofText = (text: TexText): Prompt => ({ id: text.id, title: askTitle(text), asker: "Tex", createdAt: text.createdAt, expiresAt: text.expiresAt, approval: null });
 
-/** The prompts of the workspace shown and of the person's own; any other workspace's stay in the Tex chat. */
+/**
+ * The prompts held in the workspace shown (Dev, 2026-12-23: "scoped to just the workspace we are in"). `view` may hold
+ * others too, because the Tex chat shows them wherever the person is. What Tex asked in their chat is held in `own`.
+ */
 export function promptsOf(view: ApprovalsView, shown: string, own: string | null): PromptsPort {
-  const personal = own !== null && own !== shown;
-  const here = (id: string) => view.heldIn(id) === shown || (own !== null && view.heldIn(id) === own);
+  const isOwn = own === shown;
+  const here = (id: string) => view.heldIn(id) === shown;
   return {
-    waiting: [...view.items.filter((each) => here(each.id)).map((each) => ofApproval(each, personal && view.heldIn(each.id) === own)), ...view.texts.map((each) => ofText(each, personal))],
+    waiting: [...view.items.filter((each) => here(each.id)).map(ofApproval), ...(isOwn ? view.texts.map(ofText) : [])],
     busyId: view.busyId,
     problem: view.notice?.tone === "warn" ? view.notice.text : null,
-    failed: view.phase === "failed" || (view.phase === "listed" && view.ownFailed),
+    failed: view.phase === "failed" || (isOwn && view.ownFailed),
     decide: view.decide,
     settled: (id) => {
       const found = view.decided.find((each) => each.approval.id === id);
-      return found === undefined ? null : { prompt: ofApproval(found.approval, personal && view.heldIn(id) !== shown), state: found.outcome, note: found.note };
+      return found === undefined || !here(id) ? null : { prompt: ofApproval(found.approval), state: found.outcome, note: found.note };
     },
     relist: view.relist,
     retry: view.relist,

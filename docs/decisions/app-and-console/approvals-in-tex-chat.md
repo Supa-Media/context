@@ -65,10 +65,14 @@ way to answer:
 - an AI client's held call opens beside the list as the Tex chat's own card, and a press is the same `POST /approvals`
   to the workspace that holds it. What Tex asked in the person's chat opens that chat, where its yes is given; the
   gateway still refuses it here (`askedByText`);
-- it lists the shown workspace's and the person's own, marked "Personal" where another is open, because most prompts,
-  and every email's, are held in their own. A prompt held in any third workspace waits in the Tex chat;
-- `GET /approvals?own=1` reads their own on the shown workspace's token, so the page still mints one. That read is
-  given four seconds, and `own: null` when it does not answer: the rest of Asks never waits on it;
+- **it lists the shown workspace's and no other's**, as everything in Agent Mail does (Dev, 2026-12-23: "The agent mail
+  view is supposed to be scoped to just the workspace we are in"). This reverses its first hours, when the person's own
+  were listed in every workspace, marked "Personal". Those are in Asks in their own workspace, with what Tex asked in
+  their chat, and the Tex chat shows them from any workspace (Dev, the same day: "Its fine for Tex to show personal
+  asks"), so its tile still has a dot for them;
+- `GET /approvals?own=1` reads the person's own on the shown workspace's token, for that dot and the Tex chat, so the
+  page still mints one. That read is given four seconds, and `own: null` when it does not answer: Asks never waits on
+  it, and says nothing of it in another workspace;
 - **prompts are joined on the page and are no part of the mail's asks read.** So no bot, rule or teammate reads one or
   the count, `closeAsks` cannot reach one, and nothing of them is written to the shown workspace or the saved copy;
 - one that ran out, or was answered elsewhere, leaves the list and the count.

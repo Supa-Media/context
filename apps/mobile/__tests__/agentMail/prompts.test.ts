@@ -62,28 +62,35 @@ afterEach(() => {
   host.remove();
 });
 
-test("they come first under Waiting on you, in plain words, the person's own marked, and are counted", async () => {
+test("they come first under Waiting on you, in plain words, and are counted: only the shown workspace's", async () => {
   await show();
   expect(rows()).toEqual([
-    expect.stringMatching(/^Email to Harbor Office: Mooring fees for June\. Needs your OK · Personal · Tex\. /),
     expect.stringMatching(/^Share Slipway plan with anyone who has the link\. Needs your OK · Claude Desktop\. /),
-    expect.stringMatching(/^Email to Orla: Timber for the ramp\. Needs your OK · Personal · ChatGPT\. /),
+    expect.stringMatching(/^Email to Orla: Timber for the ramp\. Needs your OK · ChatGPT\. /),
   ]);
   const text = find("agent-mail-topics")!.textContent!;
-  expect(text.indexOf("Waiting on you")).toBeLessThan(text.indexOf("Email to"));
+  expect(text.indexOf("Waiting on you")).toBeLessThan(text.indexOf("Share Slipway plan"));
+  expect(text).not.toContain("Mooring fees");
   expect(text.indexOf("Email to Orla")).toBeLessThan(text.indexOf("Which timber"));
-  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 6 waiting on you");
+  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 5 waiting on you");
 });
 
-test("in the person's own workspace nothing is marked as from elsewhere", async () => {
+test("in the person's own workspace are its own and what Tex asked in their chat, and none of the team's", async () => {
   await show({ shown: "w-own" });
-  expect(rows()).toHaveLength(2);
-  expect(rows().join()).not.toContain("Personal");
+  expect(rows()).toEqual([expect.stringMatching(/^Email to Harbor Office: Mooring fees for June\. Needs your OK · Tex\. /), expect.stringMatching(/Garden shed.*Needs your OK · Claude Desktop\. /)]);
+  expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 5 waiting on you");
+});
+
+test("one answered in the Tex chat for another workspace is not this page's, and their own not answering is not said here", () => {
+  const decided = [{ approval: FAKE_APPROVALS[2]!, outcome: "approved" as const, note: null }];
+  const view = { ...VIEW, decided, ownFailed: true };
+  expect([promptsOf(view, "w-team", "w-own").settled("p3"), promptsOf(view, "w-team", "w-own").failed]).toEqual([null, false]);
+  expect([promptsOf(view, "w-own", "w-own").settled("p3")?.state, promptsOf(view, "w-own", "w-own").failed]).toEqual(["approved", true]);
 });
 
 test("one from any other workspace is not listed", () => {
   const port = promptsOf({ ...VIEW, heldIn: () => "w-third" }, "w-team", "w-own");
-  expect(port.waiting.map((each) => each.id)).toEqual(["t1"]);
+  expect(port.waiting).toEqual([]);
 });
 
 test("one that ran out is not listed or counted", async () => {
@@ -97,10 +104,8 @@ test("one opens beside the list with what would happen, and its answer is the ap
   await show();
   await press("agent-mail-prompt-p2");
   const pane = find("agent-mail-prompt")!;
-  // The narrow list keeps whose it is and who asks.
-  expect(find("agent-mail-prompt-p2")!.textContent).toContain("Personal · ChatGPT");
+  expect(find("agent-mail-prompt-p2")!.textContent).toContain("ChatGPT");
   expect(find("agent-mail-prompt-p2")!.getAttribute("aria-label")).toContain("Needs your OK");
-  expect(pane.textContent).toContain("From your personal workspace. Only you can see this.");
   expect(pane.textContent).toContain("twelve larch boards");
   expect(decide).not.toHaveBeenCalled();
   await press("tex-approval-approve-p2");
@@ -111,14 +116,14 @@ test("one answered elsewhere leaves the list, and what is open says it is no lon
   await show();
   await press("agent-mail-prompt-p2");
   await show({ view: { ...VIEW, items: [FAKE_APPROVALS[0]!] } });
-  expect(rows()).toHaveLength(2);
+  expect(rows()).toHaveLength(1);
   expect(find("agent-mail-prompt")!.textContent).toContain("No longer waiting");
   expect(find("agent-mail-prompt")!.textContent).not.toContain("needs your OK");
   expect(find("tex-approval-approve-p2")).toBeNull();
 });
 
 test("what Tex asked opens Tex's chat, where it is answered, and coming back asks again", async () => {
-  await show({ Tex: () => createElement("div", { "data-testid": "tex-chat" }) });
+  await show({ shown: "w-own", Tex: () => createElement("div", { "data-testid": "tex-chat" }) });
   await press("agent-mail-prompt-t1");
   expect(find("tex-chat")).not.toBeNull();
   expect(decide).not.toHaveBeenCalled();
@@ -128,10 +133,10 @@ test("what Tex asked opens Tex's chat, where it is answered, and coming back ask
 
 test("they show while the asks load and when they fail, and a failed read of them leaves the asks", async () => {
   await show({ mail: fakeMail({ wait: 60_000 }) });
-  expect(rows()).toHaveLength(3);
+  expect(rows()).toHaveLength(2);
   act(() => root.unmount());
   root = createRoot(host);
-  await show({ view: { ...VIEW, items: [], texts: [], ownFailed: true } });
+  await show({ view: { ...VIEW, phase: "failed", items: [], texts: [] } });
   const text = find("agent-mail-topics")!.textContent!;
   expect(text).toContain("Some permission prompts");
   expect(text).toContain("Which timber");
