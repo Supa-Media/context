@@ -2,7 +2,8 @@ import { BOT_EVENT } from "@context/shared";
 import type { CaptureResult, CapturedNetworkRequest, PostHog } from "posthog-js";
 import { redactTelemetryValue, telemetryRoute } from "./privacy";
 import type { AnalyticsClient } from "./types";
-import { preferences } from "./preferences";
+import { onPreferencesChange, preferences } from "./preferences";
+import type { TelemetryPreferences } from "./preferences";
 
 /** Sentry remains the native crash reporter; web exceptions use PostHog. */
 export function hasSentryNativeRuntime(): boolean {
@@ -13,6 +14,37 @@ export function hasSentryNativeRuntime(): boolean {
 export function hasPostHogReplayRuntime(): boolean {
   return false;
 }
+
+/** Keep each captured event tied to the consent under which it was created. */
+export function createQueuedEventGuard() {
+  let errors = 0;
+  let usage = 0;
+  let recordings = 0;
+  const captured = new WeakMap<object, { category: "error" | "usage" | "recording"; generation: number }>();
+  return {
+    remember(event: CaptureResult) {
+      const category = event.event === "$exception" ? "error" : event.event === "$snapshot" ? "recording" : "usage";
+      captured.set(event, { category, generation: category === "error" ? errors : category === "recording" ? recordings : usage });
+    },
+    changed(next: TelemetryPreferences) {
+      if (!next.crashReports) errors++;
+      if (!next.screenCounts) usage++;
+      if (!next.recordings || !next.screenCounts) recordings++;
+    },
+    filter(events: unknown[]) {
+      return events.filter((event) => {
+        if (!event || typeof event !== "object") return false;
+        const entry = captured.get(event);
+        return entry !== undefined && (entry.category === "error"
+          ? entry.generation === errors && preferences().crashReports
+          : entry.category === "recording"
+            ? entry.generation === recordings && preferences().screenCounts && preferences().recordings
+            : entry.generation === usage && preferences().screenCounts);
+      });
+    },
+  };
+}
+type QueuedEventGuard = ReturnType<typeof createQueuedEventGuard>;
 
 /**
  * The app's own hosts, where the router forwards `/ingest` to PostHog
@@ -197,6 +229,7 @@ export function postHogWebOptions({
   pageOrigin,
   pagePath,
   isBot = () => false,
+  queuedEventGuard,
 }: {
   apiKey: string;
   host: string;
@@ -206,6 +239,7 @@ export function postHogWebOptions({
   pagePath?: string;
   /** Whether the SDK takes this browser for a bot. */
   isBot?: () => boolean;
+  queuedEventGuard?: QueuedEventGuard;
 }) {
   // Only the public homepage. The signed-in editor never gets DOM autocapture.
   const marketing = pagePath === "/";
@@ -236,11 +270,14 @@ export function postHogWebOptions({
       if (event === null) return null;
       if (event.event !== BOT_EVENT && isBot()) return null;
       // Crash reporting and usage counting are independent privacy choices.
-      if (event.event === "$exception" ? !preferences().crashReports : !preferences().screenCounts) return null;
-      return {
+      if (event.event === "$exception" ? !preferences().crashReports : !preferences().screenCounts ||
+          (event.event === "$snapshot" && !preferences().recordings)) return null;
+      const clean = {
         ...event,
         properties: cleanPostHogProperties(event.properties, apiKey, event.event) as typeof event.properties,
       };
+      queuedEventGuard?.remember(clean);
+      return clean;
     },
     session_recording: {
       // Text includes rendered note bodies, not only inputs, so mask the whole DOM.
@@ -289,7 +326,22 @@ export function forgetAccount(client: Pick<PostHog, "get_property" | "reset">): 
 
 /** Starts the SDK it is given, so a test can start the real one. */
 export function startPostHog(posthog: PostHog, options: Omit<Parameters<typeof postHogWebOptions>[0], "isBot">): PostHog {
-  return posthog.init(options.apiKey, postHogWebOptions({ ...options, isBot: () => posthog._is_bot() === true })) as PostHog;
+  const guard = createQueuedEventGuard();
+  onPreferencesChange(guard.changed);
+  const send = posthog._send_request.bind(posthog);
+  posthog._send_request = (request) => {
+    const data = request.data;
+    // Leave feature-flag and other non-event SDK requests alone.
+    if (Array.isArray(data) && data.some((item) => item && typeof item === "object" && "event" in item)) {
+      const allowed = guard.filter(data);
+      if (allowed.length === 0) return;
+      request = { ...request, data: allowed as typeof data };
+    } else if (data && typeof data === "object" && "event" in data && guard.filter([data]).length === 0) {
+      return;
+    }
+    send(request);
+  };
+  return posthog.init(options.apiKey, postHogWebOptions({ ...options, queuedEventGuard: guard, isBot: () => posthog._is_bot() === true })) as PostHog;
 }
 
 export async function createAnalyticsClient({
