@@ -202,6 +202,7 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
       dirty,
       uncertain,
       parity: { same: finite(state("parity_same")) ?? 0, differ: finite(state("parity_differ")) ?? 0 },
+      lifecycleParity: { same: finite(state("lifecycle_parity_same")) ?? 0, differ: finite(state("lifecycle_parity_differ")) ?? 0 },
     };
   }
 
@@ -230,11 +231,24 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 
-  /** Count one shadow comparison; log what differed, never the notes' text. */
-  function parity(same, detail) {
-    const k = same ? "parity_same" : "parity_differ";
+  /**
+   * Count one shadow comparison; log what differed, never the notes' text. `kind` is `list` (which notes hold an id) or
+   * `lifecycle` (a project's steps, checked by the gateway against the sheet as stored, `live/projectListRoute.js`).
+   */
+  function parity(same, detail, kind = "list") {
+    schema();
+    const prefix = kind === "lifecycle" ? "lifecycle_parity" : "parity";
+    const k = same ? `${prefix}_same` : `${prefix}_differ`;
     setState(k, (finite(state(k)) ?? 0) + 1);
-    if (!same) console.log(JSON.stringify({ event: "project_index_parity", ...detail }));
+    if (!same) console.log(JSON.stringify({ event: kind === "lifecycle" ? "project_index_lifecycle_parity" : "project_index_parity", ...detail }));
+  }
+
+  /** A number kept with the index's state (the lifecycle check's turn), raised by one. */
+  function turn(k) {
+    schema();
+    const next = (finite(state(k)) ?? 0) + 1;
+    setState(k, next);
+    return next;
   }
 
   /** Drop the index: the next list read starts the backfill again. */
@@ -245,5 +259,5 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     sql.exec("DELETE FROM ws_project_index_state");
   }
 
-  return { noted, holders, health, parity, forget };
+  return { noted, holders, health, parity, turn, forget };
 }

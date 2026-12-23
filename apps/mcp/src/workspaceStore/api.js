@@ -198,7 +198,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
       stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
-      saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
+      saved: async ({ path, text, etag = null, sealed = false, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
       unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
       unreached: async ({ names = [] } = {}) => await ask("ws.lifecycle.unreached", { names }),
     },

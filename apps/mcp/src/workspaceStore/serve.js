@@ -63,6 +63,15 @@ const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
 const SCOPES = new Set(["private", "team"]);
+/** A sheet's save handed over is also the project index's (`projectSheets.js`, SUPA-310); never fails the hand-over. */
+function sheetHandedOver(store, fields) {
+  try {
+    store.facts?.projectSheetSaved?.({ path: fields.path, text: fields.text, etag: typeof fields.etag === "string" ? fields.etag : null, sealed: fields.sealed === true });
+  } catch {
+    // The index is derived: a missed save leaves that sheet behind, and the List reads it the old way.
+  }
+}
+
 function opOf(request) {
   try {
     return JSON.parse(decodeURIComponent(request.headers.get(CALL) ?? "null"))?.op ?? null;
@@ -435,9 +444,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });
+      sheetHandedOver(store, fields);
       return Response.json({ served: true, ...store.lifecycleAsks.saved({ path, text: fields.text }) });
     }
     // A sheet's save is also a lifecycle's (`lifecycleAsks.js`), whatever the form watch makes of it; never fails it.
+    if (op === "ws.form.saved" && rows.home() === HOMES.OBJECT) sheetHandedOver(store, fields);
     if (op === "ws.form.saved" && store.lifecycleAsks !== undefined && rows.home() === HOMES.OBJECT) {
       try {
         store.lifecycleAsks.saved({ path: fields.path, text: fields.text });

@@ -13,17 +13,21 @@ import { isEncryptedNote } from "../encryption.js";
 /** How long one sweep may take before the check-in goes on without the rest. */
 export const SWEEP_BUDGET_MS = 3000;
 
-/** A sheet's text as stored, or `null` where it cannot be read now (it is left for the next sweep). */
+/**
+ * A sheet's text as stored, with the etag it was read at (the project index keeps its steps only at that version,
+ * `workspaceStore/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
+ */
 async function sheetText(store, path) {
   const found = await store.get(path).catch(() => null);
   if (found === null || typeof found?.text !== "function") return null;
   const text = await found.text().catch(() => null);
-  return typeof text === "string" ? text : null;
+  return typeof text === "string" ? { text, etag: typeof found.etag === "string" ? found.etag : null } : null;
 }
 
 /** Hand one sheet's text over; 1 when the object took it. A sealed sheet's steps are not read here: handed over empty. */
-async function handOver(bots, path, text) {
-  return (await bots.lifecycleSaved(path, isEncryptedNote(text) ? "" : text)) !== null ? 1 : 0;
+async function handOver(bots, path, { text, etag }) {
+  const sealed = isEncryptedNote(text);
+  return (await bots.lifecycleSaved(path, sealed ? "" : text, { etag, sealed })) !== null ? 1 : 0;
 }
 
 /**

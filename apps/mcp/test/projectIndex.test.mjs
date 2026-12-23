@@ -93,8 +93,10 @@ async function same(ws, reader = owner) {
   const old = await list(ws, "off", reader);
   const indexed = await list(ws, "serve", reader);
   assert.equal(indexed.index.answered, "index", JSON.stringify(indexed.index));
-  assert.deepEqual(indexed.projects, old.projects);
-  return indexed.projects;
+  // Lifecycles are the index's own addition (projectSheets.test.mjs); the rows are what the old way names.
+  const rows = indexed.projects.map(({ lifecycle, ...row }) => row);
+  assert.deepEqual(rows, old.projects);
+  return rows;
 }
 
 test("the switch: off and serve are named, anything else is shadow", () => {
@@ -227,7 +229,7 @@ test("losing the index loses nothing: it is built again and answers the old way 
   for (const table of ["ws_project_index", "ws_project_dirty", "ws_project_index_state"]) sql.exec(`DELETE FROM ${table}`);
   const meanwhile = await list(ws, "serve");
   // The sweep ran within this read; a small workspace is built again at once.
-  assert.deepEqual(meanwhile.projects, before);
+  assert.deepEqual(meanwhile.projects.map(({ lifecycle, ...row }) => row), before);
   assert.deepEqual(await same(ws), before);
 });
 
