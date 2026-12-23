@@ -71,4 +71,5 @@ export declare function pairCount(
 ): number;
 export declare function askDepth(events: MailEvent[], from: string): number;
 /** The newest ask still waiting for an answer, or null. */
-export declare function openAsk(events: readonly MailEvent[]): { at: string; from: string; to: string } | null;
+/** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
+export declare function openAsk(events: readonly MailEvent[], place?: string | null): { at: string; from: string; to: string } | null;

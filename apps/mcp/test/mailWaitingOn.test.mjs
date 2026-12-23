@@ -1,7 +1,7 @@
 // A bot replying to a person in their position conversation (`inbox/mail/direct/pos-1--pos-9.md`), and who the thread
-// then waits on (Seyi, 2026-12-23, thread t_iyr6 between @seyi and grok-bot). Made-up mail only.
+// then waits on (Seyi, 2026-12-23, thread t_iyr6 between the person and grok-bot). Made-up mail only.
 //
-// Before: `to: "@seyi"` / `to: "seyi"` was refused ("nobody joined this note's mail as"), `role:pos-1` was refused as
+// Before: `to: "@ana"` / `to: "ana"` was refused ("nobody joined this note's mail as"), `role:pos-1` was refused as
 // "pos-1 is no role here" on a store with no chart reader, and a reply `kind: "ask"` to everyone left the thread
 // "Waiting on Grok Bot", because grok-bot is never `role:pos-9` by name.
 import assert from "node:assert/strict";
@@ -146,7 +146,7 @@ const NOW = Date.parse("2026-12-23T11:10:00Z");
 
 test("lines already written: the bot's ask to everyone in the thread waits on the person's side", () => {
   const events = noteOf([
-    line(O, "@seyi", "role:pos-9", "ask"),
+    line(O, "@ana", "role:pos-9", "ask"),
     line("2026-12-23T09:34:51.436Z", "grok-bot", "everyone", null, O),
     line("2026-12-23T10:05:41.406Z", "grok-bot", "everyone", "ask", O),
   ]);
@@ -158,12 +158,12 @@ test("lines already written: the bot's ask to everyone in the thread waits on th
 });
 
 test("lines already written: the bot's plain reply to everyone answers, and the person's next line waits on the bot again", () => {
-  const answered = noteOf([line(O, "@seyi", "role:pos-9", "ask"), line("2026-12-23T09:34:51.436Z", "grok-bot", "everyone", null, O)]);
+  const answered = noteOf([line(O, "@ana", "role:pos-9", "ask"), line("2026-12-23T09:34:51.436Z", "grok-bot", "everyone", null, O)]);
   assert.deepEqual(threads.threadsOf(answered, NOW, PAIR).map((t) => [t.state, t.waitingOn]), [["answered", null]]);
   const again = noteOf([
-    line(O, "@seyi", "role:pos-9", "ask"),
+    line(O, "@ana", "role:pos-9", "ask"),
     line("2026-12-23T10:05:41.406Z", "grok-bot", "everyone", "ask", O),
-    line("2026-12-23T11:00:48.509Z", "@seyi", "role:pos-9", null, O),
+    line("2026-12-23T11:00:48.509Z", "@ana", "role:pos-9", null, O),
   ]);
   assert.deepEqual(threads.threadsOf(again, NOW, PAIR).map((t) => [t.state, t.waitingOn]), [["waiting", "role:pos-9"]]);
 });
@@ -177,8 +177,8 @@ test("outside a position conversation nothing changes", () => {
 test("a conversation's sides are read from its lines", () => {
   assert.deepEqual(conversationPair(PAIR), ["pos-1", "pos-9"]);
   assert.equal(conversationPair("inbox/mail/direct/bot-a--bot-b.md"), null);
-  const sides = conversationSides(noteOf([line(O, "@seyi", "role:pos-9", "ask")]), PAIR);
-  assert.equal(sides.personSide("@seyi"), "role:pos-1");
+  const sides = conversationSides(noteOf([line(O, "@ana", "role:pos-9", "ask")]), PAIR);
+  assert.equal(sides.personSide("@ana"), "role:pos-1");
   assert.equal(sides.otherSideOf("grok-bot"), "role:pos-1");
   assert.equal(sides.same("grok-bot", "role:pos-9"), true);
 });
