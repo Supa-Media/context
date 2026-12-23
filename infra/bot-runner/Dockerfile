@@ -62,7 +62,7 @@ RUN curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cl
   && chmod 755 /usr/local/bin/antigravity \
   && ln -s /usr/local/bin/antigravity /usr/local/bin/agy \
   && rm /tmp/agy.tar.gz
-COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs /usr/local/lib/
+COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
 # SUPA-309: pnpm, npm, npx and yarn go through the box-wide build lock, so heavy commands (install, test, typecheck,
 # build, export) take turns while several helpers are on code steps. The lock takes the commands' own names in
