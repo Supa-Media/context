@@ -40,6 +40,7 @@
  * the eye away, which is the only place it can be fixed.
  */
 
+import { errorWords } from "./browser/errorWords";
 import { syntaxTree } from "@codemirror/language";
 import { Facet, type EditorState } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
@@ -534,7 +535,7 @@ export class FormWidget extends WidgetType {
         })
         .catch((error: unknown) => {
           button.disabled = false;
-          say(error instanceof Error ? error.message : "That didn’t send.", "bad");
+          say(errorWords(error, "That didn’t send."), "bad");
         });
     });
 
@@ -742,8 +743,7 @@ export class FormWidget extends WidgetType {
               })
               .catch((error: unknown) => {
                 remove.disabled = false;
-                remove.textContent =
-                  error instanceof Error ? error.message : "That response wasn’t deleted.";
+                remove.textContent = errorWords(error, "That response wasn’t deleted.");
               });
           });
           controls.append(remove);

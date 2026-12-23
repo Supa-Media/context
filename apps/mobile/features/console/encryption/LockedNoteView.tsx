@@ -1,3 +1,4 @@
+import { errorWords } from "../files/browser/errorWords";
 import { useEffect, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../design/components/Button";
@@ -151,7 +152,7 @@ export function LockedNoteView({
           setPassphrase("");
         })
         .catch((caught: unknown) => {
-          setError(caught instanceof Error ? caught.message : "That did not work.");
+          setError(errorWords(caught, "That did not work."));
         })
         .finally(() => setBusy(false));
     };
@@ -215,7 +216,7 @@ export function LockedNoteView({
         onWritten?.(nextEtag);
       })
       .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "That did not work.");
+        setError(errorWords(caught, "That did not work."));
       })
       .finally(() => setBusy(false));
   };
@@ -255,7 +256,7 @@ export function LockedNoteView({
     finished
       .then(() => setDialog(null))
       .catch((caught: unknown) => {
-        setDialogError(caught instanceof Error ? caught.message : "That did not work.");
+        setDialogError(errorWords(caught, "That did not work."));
       })
       .finally(() => setDialogBusy(false));
   };
