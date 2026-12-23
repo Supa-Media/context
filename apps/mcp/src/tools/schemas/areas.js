@@ -1,3 +1,7 @@
+import botCharacters from "../../../../../packages/shared/src/botCharacters.cjs";
+
+const { BOT_COLOR_NAMES } = botCharacters;
+
 /** An area's settings (owner and delegate among them), metric and bots (`manage area`). See `tools/notes/setArea.js`. */
 export function areaToolDefinitions() {
   return [
@@ -13,7 +17,7 @@ export function areaToolDefinitions() {
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
         "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
-        "area is needed for everything but setup_bot, bind_bot, unbind_bot, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
+        "area is needed for everything but a bot's picture, character and color, setup_bot, bind_bot, unbind_bot, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
         properties: {
@@ -49,6 +53,11 @@ export function areaToolDefinitions() {
                 properties: { url: { type: "string" }, data: { type: "string" } },
                 additionalProperties: false,
               },
+              character: {
+                type: ["string", "null"],
+                description: 'What it is drawn as with no picture of its own, a keyboard character with eyes: "random", or one by name or mark (star or *). Takes its avatar away. null: the one its name gives it.',
+              },
+              color: { type: ["string", "null"], description: `The character's color, light and dark handled for you: "random", ${BOT_COLOR_NAMES.join(", ")}. null: the one its name gives it.` },
               works_in: {
                 type: ["array", "null"],
                 description: "Its cap in each area it holds: the whole percent of its weekly usage that area may spend (left out for no cap). Replaces the list; an area not on it, or null, has no cap.",

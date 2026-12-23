@@ -38,7 +38,7 @@ export function botCardsOf(conversations: readonly Pick<Conversation, "path" | "
 
 /**
  * `name`'s face, and `app` the app its line was signed with (`Claude Code · @seyi`): a bot with a card, or one the
- * workspace's bot directory knows, is drawn by its own logo, else its initial; a sender named for its app is its
+ * workspace's bot directory knows, is drawn by its own logo, else its character; a sender named for its app is its
  * person's face. Never an app's mark or a robot (Seyi, 2026-12-05, replacing Dev's Claude mark of 2026-11-26).
  */
 export type FaceOf = ((name: string, app?: string | null) => Face) & {
@@ -97,14 +97,14 @@ export function useBotFaces(conversations: readonly Conversation[], io: MailNote
       // Context's own mail (its setup checks) is drawn as Context, unless a bot's card is named that.
       if (card === undefined && isContextSender(name, app)) return { kind: "context" };
       // Any other sender with no card: never the app it signed with (a Claude mark, a robot). A sender named for its
-      // app ("cursor") is its person's own connection, drawn as them; any other, by its own initial.
+      // app ("cursor") is its person's own connection, drawn as them; any other, by its own character.
       if (card === undefined) {
         const signed = splitApp(app ?? null);
         if (signed.owner !== null && (isAppName(name) || (signed.app !== null && cardSlug(signed.app) === cardSlug(name)))) return { kind: "person", name: signed.owner };
         return { kind: "bot", name: shownAgentName(name), src: null };
       }
       const read = io.picture;
-      // A bot with a card but no logo (or none readable here): its initial, never the robot.
+      // A bot with a card but no logo (or none readable here): its character, never the robot.
       const shown = botIdentityFor(name)?.name ?? titleOf(name);
       if (read === undefined) return { kind: "bot", name: shown, src: null };
       const leaf = knownAvatar(cardKey(card));

@@ -892,6 +892,30 @@ export const DEFAULT_FACE_GROUNDS: ReadonlyArray<readonly [string, "dark" | "lig
   ["#8D6E63", "light"], // brown
 ];
 
+/** The white and the pupil of a bot character's eyes, the same in light and dark. */
+export const EYE_WHITE = "#FBFAF6";
+export const PUPIL = "#1A1714";
+
+/**
+ * The inks a bot's character is drawn in (`faces/botCharacter.ts`), each `[light, dark]`: at least 3 to 1 on the page and
+ * the frame in light, and 6 to 1 on the page in dark (Seyi, 2026-12-22). Which one a bot gets is a hash of its name, so it is
+ * the bot's for good. Tex's blue is not one of them. Order is identity: add at the end, never reorder.
+ */
+export const BOT_INKS: ReadonlyArray<readonly [light: string, dark: string]> = [
+  ["#DB4A36", "#E26E5E"], // tomato
+  ["#E06617", "#EA6B19"], // tangerine
+  ["#BD7D06", "#C78405"], // marigold
+  ["#7F8F22", "#899834"], // moss
+  ["#2E9A54", "#41A363"], // leaf
+  ["#128F88", "#36A09A"], // teal
+  ["#1D8BCB", "#3899D1"], // sky
+  ["#8256C8", "#A282D6"], // plum
+  ["#BE4DAE", "#CB71BE"], // orchid
+  ["#E0517E", "#E4668D"], // rose
+  ["#A4683F", "#B68665"], // clay
+  ["#787168", "#969089"], // graphite
+];
+
 /**
  * The live map's coloured pencils, for "Colour by" in its settings: one set
  * for light boards (paper, graph paper, brown paper) and a lighter one for

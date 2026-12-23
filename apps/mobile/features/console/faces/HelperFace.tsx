@@ -1,6 +1,6 @@
 /**
  * A bot's helper (a Claude Code session it started) is its bot's work, so it is drawn as its bot: the bot's own logo
- * or initial, never the app it runs in (a Claude mark) or a robot (Seyi, 2026-12-05, replacing the helper's mark with
+ * or character, never the app it runs in (a Claude mark) or a robot (Seyi, 2026-12-05, replacing the helper's mark with
  * its bot at the corner). `helper` stays for the callers that name which helper it is; nothing here draws it.
  */
 

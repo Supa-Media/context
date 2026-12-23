@@ -198,6 +198,8 @@ function Face({
         // present and unremarkable rather than as a ninth hue.
         member.color === null ? styles.noColor : { backgroundColor: member.color },
         member.isAgent ? [styles.agent, sized?.agent] : null,
+        // A bot's character sits on the paper, never on its caret's colour, where its own ink could be lost.
+        bot?.src === null ? styles.character : null,
         stacked ? (sized?.stacked ?? styles.stacked) : null,
       ]}
     >
@@ -282,6 +284,7 @@ const makeStyles = (c: Colors) =>
     // what the chrome's colour drew on a note.
     ring: { borderWidth: 2, borderColor: c.noteSheet },
     agent: { borderRadius: radii.sm },
+    character: { backgroundColor: c.noteSheet },
     stacked: { marginLeft: -3 },
     noColor: { backgroundColor: c.chromeMuted },
     more: { backgroundColor: c.surface3 },

@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { botShownName, cardMailName, cardName } from "@context/shared/src/botFolders.cjs";
+import { parseCharacterLine, type CharacterPick } from "@context/shared/src/botCharacters.cjs";
 import { useScheme } from "../../design/theme";
 import type { FolderListSource, ListNote } from "../files/listBlock/model";
 import { cachedFolder, readFolder } from "../files/folderPage/pageCache";
@@ -18,15 +19,15 @@ import { botCardsIn, botsFolder, legacyBotsFolder, peopleFolder } from "../files
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { dataUrlFor } from "../files/imageBytes";
 import { readPicture } from "./botPictures";
-import { botKey, clearBots, setBotSrc, setBots } from "./botIdentity";
+import { botKey, clearBots, setBotSrc, setBots, setBotScheme } from "./botIdentity";
 
 const word = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 /** Each bot card among `notes` as a directory entry: every word it answers to, and the logo its card names for `scheme`. */
-export function directoryOf(root: string, notes: readonly ListNote[], scheme: "light" | "dark"): { name: string; keys: string[]; path: string; leaf: string }[] {
+export function directoryOf(root: string, notes: readonly ListNote[], scheme: "light" | "dark"): { name: string; keys: string[]; path: string; leaf: string; created: string; chosen: CharacterPick }[] {
   const cards = botCardsIn(root, notes);
   const seen = new Set<string>();
-  const out: { name: string; keys: string[]; path: string; leaf: string }[] = [];
+  const out: { name: string; keys: string[]; path: string; leaf: string; created: string; chosen: CharacterPick }[] = [];
   for (const card of cards) {
     const mail = cardMailName(card);
     if (mail === "" || mail === "tex" || seen.has(mail)) continue;
@@ -38,6 +39,8 @@ export function directoryOf(root: string, notes: readonly ListNote[], scheme: "l
       keys: [name, botShownName(cards, card), mail, word(card.slug)].filter((each) => botKey(each) !== ""),
       path: card.path,
       leaf: dark !== "" ? dark : word(card.props?.avatar),
+      created: word(card.props?.created),
+      chosen: parseCharacterLine(card.props?.character),
     });
   }
   return out;
@@ -49,6 +52,7 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
   const readNoteImage = useAction(api.functions.files.readNoteImage);
   const scheme = useScheme();
   const root = areasFolderNow();
+  useEffect(() => setBotScheme(scheme), [scheme]);
   useEffect(() => {
     if (source === undefined || workspaceId === null) {
       clearBots();
@@ -57,7 +61,7 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
     let live = true;
     const apply = (notes: readonly ListNote[]) => {
       const found = directoryOf(root, notes, scheme);
-      setBots(found.map((bot) => ({ name: bot.name, keys: bot.keys })));
+      setBots(found.map((bot) => ({ name: bot.name, keys: bot.keys, pictured: bot.leaf !== "", created: bot.created, chosen: bot.chosen })));
       for (const bot of found) {
         if (bot.leaf === "") continue;
         const read = async () => {

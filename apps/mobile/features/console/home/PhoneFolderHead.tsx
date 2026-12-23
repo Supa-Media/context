@@ -157,7 +157,7 @@ export function PhoneFolderButtons({
 function ActorFace({ actor, first }: { actor: FolderActor; first: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const face = useFace(actor.agent ? null : actor.name);
-  // A bot is its own name and logo, else its initial (Seyi, 2026-12-03: "i need pictures and names"), never the app's
+  // A bot is its own name and logo, else its character (Seyi, 2026-12-03: "i need pictures and names"), never the app's
   // robot (2026-12-05).
   return (
     <View aria-hidden style={[styles.face, first ? null : styles.faceOverlap]}>
