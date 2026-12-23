@@ -95,7 +95,24 @@ jobs:
 
       - name: Export web bundle
         working-directory: apps/mobile
-        run: npx expo export --platform web
+        env:
+          POSTHOG_WEB_SOURCEMAPS: ${{ vars.POSTHOG_WEB_SOURCEMAPS }}
+        run: |
+          if [ "$POSTHOG_WEB_SOURCEMAPS" = "1" ]; then
+            npx expo export --platform web --dump-sourcemap
+          else
+            npx expo export --platform web
+          fi
+
+      - name: Upload private PostHog source maps
+        if: ${{ vars.POSTHOG_WEB_SOURCEMAPS == '1' }}
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/posthog-tools" --no-save --no-audit --no-fund @posthog/cli@0.20.3
+          POSTHOG_CLI="$RUNNER_TEMP/posthog-tools/node_modules/.bin/posthog-cli" node scripts/posthog-web-sourcemaps.mjs
 
       - name: Keep the exact export for the router release
         uses: actions/upload-artifact@v4
