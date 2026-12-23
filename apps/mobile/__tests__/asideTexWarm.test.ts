@@ -57,7 +57,7 @@ function Framed({ tex }: { tex: typeof TEX | null }) {
   return createElement(FrameContext.Provider, { value: frame }, createElement(AsidePanel, { started: null, onOpenNote: () => {}, tex }));
 }
 
-function mount(tex: typeof TEX | null, framed = false) {
+function mount(tex: typeof TEX | null, framed = false, warmTex = true) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -66,7 +66,7 @@ function mount(tex: typeof TEX | null, framed = false) {
     container.remove();
   });
   act(() =>
-    root.render(framed ? createElement(Framed, { tex }) : createElement(AsidePanel, { started: null, onOpenNote: () => {}, tex })),
+    root.render(framed ? createElement(Framed, { tex }) : createElement(AsidePanel, { started: null, onOpenNote: () => {}, tex, warmTex })),
   );
   const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   return {
@@ -99,6 +99,18 @@ describe("the Tex chat is warm before it is opened", () => {
     panel.press("aside-tab-tex");
     expect(panel.find("aside-tex")).not.toBeNull();
     expect(panel.find("aside-tex-warm")).toBeNull();
+    expect(mockTexProps.at(-1)).toMatchObject({ active: true });
+  });
+
+  test("on Agent Mail the chat waits to be opened, and is there at once when it is", () => {
+    jest.useFakeTimers();
+    const panel = mount(TEX, false, false);
+    act(() => {
+      jest.advanceTimersByTime(TEX_WARM_MS * 10);
+    });
+    expect(mockTexProps).toHaveLength(0);
+    panel.press("aside-tab-tex");
+    expect(panel.find("aside-tex")).not.toBeNull();
     expect(mockTexProps.at(-1)).toMatchObject({ active: true });
   });
 

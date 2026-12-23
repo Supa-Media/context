@@ -49,9 +49,6 @@ import {
  */
 export default function ConsoleLayout() {
   const { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, orgOpen, texOpen } = useConsoleParams();
-  // The audit trail is drawn only in Settings' Activity section, so it is
-  // subscribed only while the URL has that section open.
-  const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity" });
   const router = useRouter();
   const pathname = usePathname();
   /*
@@ -62,6 +59,9 @@ export default function ConsoleLayout() {
   */
   const cleanUrls = useCleanUrls();
   const route = routeForPath(pathname, { cleanUrls });
+  // The audit trail is drawn only in Settings' Activity section, so it is
+  // subscribed only while the URL has that section open.
+  const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity", ...(route.kind === "context" ? { openSlug: route.slug } : {}) });
   const handledQuickNote = useRef(false);
   /*
     What only a real console address has: which context the URL names, applied,

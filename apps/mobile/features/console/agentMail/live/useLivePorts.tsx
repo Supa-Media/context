@@ -17,7 +17,6 @@ import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
-import { MAIL_OTHER_APPROVALS_MS } from "../fillsWindow";
 import { LivePage } from "./LivePage";
 import { liveApi } from "./liveApi";
 import { liveOutbox } from "./liveOutbox";
@@ -62,7 +61,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
 
   const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
   const target = data === null ? null : texChatTarget(data);
-  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersAfterMs: MAIL_OTHER_APPROVALS_MS });
+  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersOnOpen: true });
   const held = useRef(approvals);
   held.current = approvals;
   const texId = target?.workspaceId;

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME_ROUTE } from "../../onboarding/route";
 import { approvalsScope } from "../../approvals/scope";
 import { useApprovals } from "../../approvals/useApprovals";
-import { MAIL_OTHER_APPROVALS_MS } from "../agentMail/fillsWindow";
 import { useCarriesMeeting } from "../../meetings/carried";
 import { RESUME_RECENT_WINDOW_MS, resumeRowFor } from "../../meetings/resume";
 import { useMeetingFlow } from "../../meetings/useMeetingFlow";
@@ -233,7 +232,8 @@ export function useConsoleAside({
     workspaceIds: approvalsIn.workspaceIds,
     endpoint: data.endpoint,
     enabled: !phone && !data.demo && approvalsIn.workspaceId !== null,
-    othersAfterMs: mailWhole ? MAIL_OTHER_APPROVALS_MS : 0,
+    // Agent Mail is about one workspace: the others are asked once the Tex chat is opened.
+    othersOnOpen: mailWhole,
   });
 
   const resumeMeeting = useResumeMeeting();
