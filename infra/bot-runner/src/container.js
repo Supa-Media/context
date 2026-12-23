@@ -21,8 +21,9 @@ export const INSTANCE = "standard-1";
  * SUPA-241: the box for a helper limit, from the one table and flag the Run panel reads too
  * (`BOXES`, `BOX_SCALING` in packages/shared/src/botRunner.cjs). While the flag is off, today's INSTANCE.
  */
-export function boxFor(helperLimit, scaling = botRunner.BOX_SCALING) {
-  return botRunner.boxFor(helperLimit, scaling).instance;
+export function boxFor(helperLimit, scaling = botRunner.BOX_SCALING, classes = "1") {
+  // SUPA-317: the run's HELPER_CLASSES (`scripts.js` `helperClassesOf`); "0" picks by the flat count of before.
+  return botRunner.boxFor(helperLimit, scaling, classes !== "0").instance;
 }
 
 /** The image this object's containers start from, or null under the default scheduling policy. */

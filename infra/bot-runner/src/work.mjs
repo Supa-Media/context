@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
+import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -75,6 +76,9 @@ export function helperLimit() {
 // leaves 1613. Keep 1024 of that free for the page cache and the kernel, and give each code step not holding the lock
 // 256 for what it runs outside it (git, a single test file, a script): 589 / 256 is 2, plus the holder makes 3. With
 // the lock off (HEAVY_LOCK=0), one code step at a time, as before. INBOX_BUILD_LIMIT overrides either.
+// SUPA-317: with helper classes on (HELPER_CLASSES, the `runner.helper-classes` flag), a code step is light until it
+// runs a heavy command, so this cap no longer gates dispatch: the light count (`budget.mjs`) and the box's heavy slots
+// (`heavy-lock.sh`) do. It still applies with helper classes off, and with the lock off (HEAVY_LOCK=0).
 export const BUILD_LIMIT = 3;
 export function buildLimit(value = process.env.INBOX_BUILD_LIMIT, lock = process.env.HEAVY_LOCK) {
   if (/^[1-6]$/.test(value ?? "")) return Number(value);
@@ -109,11 +113,14 @@ const hints = new Map([
   ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
   ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
   ["Late", "No new helper groups this late in the run. Keep waiting with work helpers until it says wrap up, record every finished outcome, save MEMORY.md and end your turn; the next run picks up the rest."],
+  ["Lock files", "heavy-lock: cannot open the lock files; the dispatch did not run. Keep working on what you hold and try again in a minute."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
-  ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
+  ["Unknown command", "Use work overview, budget, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
+  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)").
+  if (error?.message === "Light full" && typeof error.hint === "string") return error.hint;
   return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
 }
 
@@ -319,6 +326,11 @@ export function dispatchedGroups(dir) {
   return groups;
 }
 
+/** `work budget` and the top of `work overview` (SUPA-317, `budget.mjs`), with this run's limits. */
+const limitsOf = (env) => ({ helperLimit: helperLimit(), buildLimit: buildLimit(env.INBOX_BUILD_LIMIT, env.HEAVY_LOCK) });
+export const budgetOf = (dir, state, env = process.env) => budgetFor(dir, state, limitsOf(env), env);
+export const overviewText = (dir, rows, state, env = process.env) => overviewFor(dir, rows, state, limitsOf(env), env);
+
 /**
  * One work command. Every answer in a run, except the start and end reads the run script parses, carries the waiting
  * notice when a person's message is waiting (`waitingOf`).
@@ -342,6 +354,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const file = join(dir, "tasks.json");
   const resume = join(dir, "continue");
   const inbox = join(dir, "inbox");
+  if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
     if (existsSync(file) && wrappingUp(read(file).startedAt)) return WRAP_UP;
     const hasSignal = () => readdirSync(inbox).some((name) => name.endsWith(".json"));
@@ -541,7 +554,13 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     if (!groups.at(-1).length) throw Error("Stale");
     const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
     if (busy + groups.length > state.helperLimit) throw Error("Helper limit");
-    if (action === "dispatch") {
+    if (action === "dispatch" && lightCounted()) {
+      // SUPA-317: every helper is light; a group starts only while the box's bound allows one more light helper.
+      const status = boxStatus(dir);
+      const running = runningGroups(dir, state);
+      const cap = lightCap(status, state.helperLimit);
+      if (running + groups.length > cap) throw Object.assign(Error("Light full"), { hint: lightFull(status, running, cap) });
+    } else if (action === "dispatch") {
       const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route)).map(([, job]) => job.group));
       const adding = groups.filter((tasks) => tasks.some(isBuild)).length;
       if (building.size + adding > buildLimit()) throw Error("Build limit");
@@ -650,7 +669,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const result = await work(dir, (fields) => orient(url, process.env.INBOX_BOT, fields, fetch, deadline), process.argv.slice(2));
     // Give summaries line breaks so long tool results can be read in ranges.
     const summary = process.argv[2] === "overview" || (process.argv[2] === "refresh" && process.argv[3] === "--overview");
-    if (summary) console.log("[" + result.map(row => JSON.stringify(row)).join(",\n") + "]");
+    if (summary) {
+      let state = null;
+      try { state = read(dir + "/tasks.json"); } catch { /* no ledger yet */ }
+      console.log(Array.isArray(result) ? overviewText(dir, result, state) : JSON.stringify(result));
+    }
     else console.log(typeof result === "string" ? result : JSON.stringify(result));
   } catch (error) {
     if (["start", "end"].includes(process.argv[2])) {

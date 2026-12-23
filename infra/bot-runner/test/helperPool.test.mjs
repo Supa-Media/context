@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { harnesses } from "../src/harnesses.js";
 import { resultCommand } from "../src/scripts.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 // `work helpers` holds its answer while every group runs (HELPERS_HOLD_MS); tests answer at once unless they set it.
 process.env.WORK_HELPERS_HOLD_MS = "0";
@@ -107,7 +109,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs"])
+        for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
@@ -211,7 +213,7 @@ for (const [name, adapter] of Object.entries(harnesses))
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs"])
+        for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
