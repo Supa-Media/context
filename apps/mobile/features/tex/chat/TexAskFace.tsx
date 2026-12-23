@@ -97,6 +97,12 @@ export function AskFace({
         ) : null}
       </View>
 
+      {title !== undefined && title.length > 0 ? (
+        <Text style={styles.title} selectable>
+          {title}
+        </Text>
+      ) : null}
+
       {fields !== undefined && fields.length > 0 ? (
         <View style={styles.fields}>
           {fields.map((field) => (
@@ -110,12 +116,6 @@ export function AskFace({
             </View>
           ))}
         </View>
-      ) : null}
-
-      {title !== undefined && title.length > 0 ? (
-        <Text style={styles.title} selectable>
-          {title}
-        </Text>
       ) : null}
 
       {body !== undefined ? <BodyBox body={body} /> : null}
@@ -313,6 +313,7 @@ const makeStyles = (colors: Colors) =>
       flexWrap: "wrap",
       alignItems: "center",
       gap: 6,
+      paddingTop: space.x2,
       paddingHorizontal: space.x3,
       paddingBottom: space.x3,
     },

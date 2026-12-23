@@ -36,7 +36,7 @@ const relist = jest.fn();
 const VIEW: ApprovalsView = { ...NOTHING_WAITING, items: FAKE_APPROVALS, texts: FAKE_TEXTS, heldIn: (id) => FAKE_HELD[id] ?? null, decide, relist };
 
 const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const rows = () => [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-prompt-"][aria-label*="Approval"]')].map((each) => each.getAttribute("aria-label")!);
+const rows = () => [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-prompt-"][aria-label*="Needs your OK"]')].map((each) => each.getAttribute("aria-label")!);
 const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
 async function press(id: string) {
   await act(async () => find(id)!.click());
@@ -65,13 +65,13 @@ afterEach(() => {
 test("they come first under Waiting on you, in plain words, the person's own marked, and are counted", async () => {
   await show();
   expect(rows()).toEqual([
-    expect.stringMatching(/^Send an email to the harbor office\. Approval · Personal · Tex\. /),
-    expect.stringMatching(/^Share projects\/slipway\/plan\.md with bram@example\.com\. Approval · Claude Desktop\. /),
-    expect.stringMatching(/^Send an email to orla@example\.com\. Approval · Personal · ChatGPT\. /),
+    expect.stringMatching(/^Email to Harbor Office: Mooring fees for June\. Needs your OK · Personal · Tex\. /),
+    expect.stringMatching(/^Share Slipway plan with anyone who has the link\. Needs your OK · Claude Desktop\. /),
+    expect.stringMatching(/^Email to Orla: Timber for the ramp\. Needs your OK · Personal · ChatGPT\. /),
   ]);
   const text = find("agent-mail-topics")!.textContent!;
-  expect(text.indexOf("Waiting on you")).toBeLessThan(text.indexOf("Send an email"));
-  expect(text.indexOf("orla@example.com")).toBeLessThan(text.indexOf("Which timber"));
+  expect(text.indexOf("Waiting on you")).toBeLessThan(text.indexOf("Email to"));
+  expect(text.indexOf("Email to Orla")).toBeLessThan(text.indexOf("Which timber"));
   expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 6 waiting on you");
 });
 
@@ -142,5 +142,5 @@ test("nothing of them is kept on the device or asked of the workspace", async ()
   await show({ mail, saved });
   await press("agent-mail-prompt-p1");
   const kept = JSON.stringify([saved.read(), await mail.api.asks()]);
-  for (const secret of ["p1", "p2", "t1"].map((id) => `"${id}"`).concat("orla@example.com", "harbor office", "ChatGPT")) expect(kept).not.toContain(secret);
+  for (const secret of ["p1", "p2", "t1"].map((id) => `"${id}"`).concat("orla@example.com", "harbor.office", "ChatGPT")) expect(kept).not.toContain(secret);
 });

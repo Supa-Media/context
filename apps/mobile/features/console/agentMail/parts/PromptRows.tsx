@@ -12,7 +12,7 @@ export function PromptRows({ prompts, port, now, open, narrow, onPrompt }: { pro
   return (
     <>
       {prompts.map((each) => {
-        const line = `Approval · ${each.personal ? "Personal · " : ""}${each.asker}`;
+        const line = `Needs your OK · ${each.personal ? "Personal · " : ""}${each.asker}`;
         const time = rowTime(new Date(each.createdAt).toISOString(), now);
         return <Row key={each.id} title={each.title} line={line} waiting={false} time={time} on={open === each.id} narrow={narrow} face={askerFace(each.asker, 36)} label={[each.title, line, time].join(". ")} onPress={() => onPrompt(each)} testID={`agent-mail-prompt-${each.id}`} />;
       })}

@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useMemo, useReducer } from "react";
+import { askTitle } from "../../../approvals/askWords";
 import type { Approval, DecisionAction, TexText } from "../../../approvals/gateway";
 import type { ApprovalsView } from "../../../approvals/useApprovals";
 import type { ApprovalCardState } from "../../../tex/chat/approvalTimeline";
@@ -40,11 +41,10 @@ export interface PromptsPort {
   retry: () => void;
 }
 
-const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 export const isTex = (asker: string) => asker === "Tex" || asker === "Texts (iMessage)";
 
-const ofApproval = (approval: Approval, personal: boolean): Prompt => ({ id: approval.id, title: sentence(approval.summary), asker: approval.client ?? "An app you connected", personal, createdAt: approval.createdAt, expiresAt: approval.expiresAt, approval });
-const ofText = (text: TexText, personal: boolean): Prompt => ({ id: text.id, title: sentence(text.summary), asker: "Tex", personal, createdAt: text.createdAt, expiresAt: text.expiresAt, approval: null });
+const ofApproval = (approval: Approval, personal: boolean): Prompt => ({ id: approval.id, title: askTitle(approval), asker: approval.client ?? "An app you connected", personal, createdAt: approval.createdAt, expiresAt: approval.expiresAt, approval });
+const ofText = (text: TexText, personal: boolean): Prompt => ({ id: text.id, title: askTitle(text), asker: "Tex", personal, createdAt: text.createdAt, expiresAt: text.expiresAt, approval: null });
 
 /** The prompts of the workspace shown and of the person's own; any other workspace's stay in the Tex chat. */
 export function promptsOf(view: ApprovalsView, shown: string, own: string | null): PromptsPort {

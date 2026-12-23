@@ -3,7 +3,7 @@ import type { AnswerChoice, AskCard } from "./appChatGateway";
 import { AskButton, AskFace, SendingLine, clockOf, type FaceField, type FaceHead } from "./TexAskFace";
 
 /** The heading over a card that waits for the person's OK. Nothing sends until they say so. */
-export const WAITING_HEAD = "Waiting for you · nothing sends until you say so";
+const WAITING_HEAD = "Waiting for you · nothing sends until you say so";
 /** The heading over a held email: Tex kept the draft and nothing went. */
 export const HELD_HEAD = "Not sent. Tex kept the draft.";
 /** The heading over a card whose ask is no longer waiting. */
