@@ -15,13 +15,20 @@ const COMPUTER = { viewport: { width: 1480, height: 1010 } };
 /** Browser headers a replayed read must not repeat. */
 const NOT_OURS = /^(sec-|:)|^(content-length|host|accept-encoding|connection|origin|referer)$/;
 
-/** Ask again until `read` answers something, or answer null after `ms`. */
+/** Ask again until `read` answers something, or answer null after `ms`. A read that was still failing then says why. */
 export async function until(read, ms = 15_000, every = 400) {
   const end = Date.now() + ms;
   for (;;) {
-    const got = await read().catch(() => null);
+    let failed = null;
+    const got = await read().catch((error) => {
+      failed = error;
+      return null;
+    });
     if (got) return got;
-    if (Date.now() > end) return null;
+    if (Date.now() > end) {
+      if (failed !== null) throw failed;
+      return null;
+    }
     await wait(every);
   }
 }
@@ -49,6 +56,9 @@ export async function persona(file, slug) {
     read: (path) => files("readNote", { path }),
     write: (path, text, expectedEtag) => files("writeNote", { path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
     move: (from, to) => files("moveEntry", { from, to }),
+    /** Holds a note back from the team and lets one person read it. */
+    readOnlyFor: (path, userId) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [{ kind: "user", userId, role: "view" }] }),
+    hide: (path) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [] }),
     share: (path) => files("setDirectoryVisibility", { path, visibility: "team" }),
   };
 }

@@ -27,6 +27,7 @@ test("every step has its own name, so --only can pick one", () => {
   assert.equal(new Set(STEPS.map((each) => each.name)).size, STEPS.length);
 });
 
-test("a read that keeps failing answers null once the time is up", async () => {
-  assert.equal(await until(async () => { throw new Error("no"); }, 20, 5), null);
+test("a wait ends with nothing, or with why its read kept failing", async () => {
+  assert.equal(await until(async () => null, 20, 5), null);
+  await assert.rejects(until(async () => { throw new Error("it answered 429"); }, 20, 5), /429/);
 });
