@@ -15,11 +15,21 @@ const mine = async (stage, mail = stage.mail) => (await mail.asks()).you.filter(
 const find = async (stage, words, mail = stage.mail) => until(async () => (await mine(stage, mail)).find((each) => named(each).includes(words)));
 const gone = async (stage, words) => until(async () => ((await mine(stage)).some((each) => named(each).includes(words)) ? null : true));
 
-/** One ask from a bot to the owner's position, sent as the bot sends it. */
-async function sendAsk(stage, from, topic, more = {}) {
-  const bot = await stage.bot(from);
-  const sent = await bot.mail("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic: `${topic} ${stage.tag}`, text: `${topic}: may I go ahead?`, used: 0, ...more });
-  must(sent.ok, `${from} could not ask: ${sent.text.slice(0, 200)}`);
+/** Bots that can stand in when one has asked its twenty for the hour. */
+const HANDS = ["marlowe", "quill", "juniper", "fern", "compost", "moss-checker", "otto", "trellis"];
+/**
+ * One ask from a bot to the owner's position, sent as the bot sends it; answers the bot that sent it. A bot may send
+ * twenty an hour to one position, so a run soon after others has another bot ask, unless the step needs `from` itself.
+ */
+async function sendAsk(stage, from, topic, { only = false, ...more } = {}) {
+  let sent;
+  for (const name of only ? [from] : [from, ...HANDS.filter((each) => each !== from)]) {
+    const bot = await stage.bot(name);
+    sent = await bot.mail("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic: `${topic} ${stage.tag}`, text: `${topic}: may I go ahead?`, used: 0, ...more });
+    if (sent.ok) return bot;
+    if (!/already sent 20/.test(sent.text)) break;
+  }
+  throw new Error(`${from} could not ask: ${sent.text.slice(0, 200)}`);
 }
 
 /** Opens a row's box by hand: hover and press on a computer, the row's menu on a phone. */
@@ -224,15 +234,14 @@ export const STEPS = [
       const { mail } = stage;
       const read = await mail.ask({ ask: "closed" });
       if (read.status !== 200) throw new stage.NotBuilt("there is no Closed for you");
-      await sendAsk(stage, "juniper", "Mend the pump");
+      const asker = await sendAsk(stage, "juniper", "Mend the pump");
       const one = await find(stage, "Mend the pump");
       const pip = await stage.bot("pip");
-      const shut = await pip.mail(one.note, { close: one.thread.split(":")[1], text: "Mended last week.", used: 0 });
+      const shut = await pip.mail(one.note, { close: one.thread.split(":")[1], reason: "Mended last week.", used: 0 });
       must(shut.ok, `the assistant could not close it: ${shut.text.slice(0, 200)}`);
       const row = await until(async () => (await mail.ask({ ask: "closed" })).closed?.find((each) => each.thread === one.thread));
       must(row?.closed_by === "pip", `Closed for you says ${short(row)}`);
-      const juniper = await stage.bot("juniper");
-      const said = await juniper.manage("asks", { op: "reopen", asks: [row.ask], reason: "It leaks again." });
+      const said = await asker.manage("asks", { op: "reopen", asks: [row.ask], reason: "It leaks again." });
       if (!said.ok && unknown(said.text)) throw new stage.NotBuilt("a bot can't open its ask again; the page can");
       must(jsonOf(said, "reopen").results?.[0]?.outcome !== "refused", said.text.slice(0, 200));
       must(await find(stage, "Mend the pump"), "it is not back in Asks");
@@ -247,15 +256,15 @@ export const STEPS = [
     run: async (stage) => {
       const path = "organization/policies/company/asks.md";
       await put(stage.owner, path, "---\npolicy: asks\nenforced: true\nwho_can_close: [editors]\nreason_required: true\nwho_can_reopen: [editors]\napprovals_closed_by: [person_asked, asker]\nleft_for_you_needs_reason: true\n---\n# Asks\n\nAn approval is closed by whoever it is on, or whoever asked.\n");
-      const marlowe = await stage.bot("marlowe");
-      const sent = await marlowe.mail("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic: `Spend forty on seed ${stage.tag}`, text: "May I spend forty dollars?", approval: true, used: 0 });
+      const quill = await stage.bot("quill");
+      const sent = await quill.mail("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic: `Spend forty on seed ${stage.tag}`, text: "May I spend forty dollars?", approval: true, used: 0 });
       if (!sent.ok && /unknown argument/.test(sent.text)) throw new stage.NotBuilt("an ask can't be marked as an approval");
       must(sent.ok, sent.text.slice(0, 200));
       const one = await find(stage, "Spend forty on seed");
       const pip = await stage.bot("pip");
       const thread = one.thread.split(":")[1];
       const held = [];
-      const byMail = await pip.mail(one.note, { close: thread, text: "Closing this.", used: 0 });
+      const byMail = await pip.mail(one.note, { close: thread, reason: "Closing this.", used: 0 });
       if (byMail.ok) held.push("a bot closed it with a mail close");
       const byTool = await pip.manage("asks", { op: "close", asks: [one.ask], reason: "Closing this." });
       if (byTool.ok && !/refused/.test(byTool.text)) held.push("a bot closed it with the asks tool");
@@ -302,15 +311,18 @@ export const STEPS = [
       const ends = Date.now() + 25_000;
       const mail = await stage.again();
       await mail.page.route(/\/approvals(\?|$)/, async (route) => {
-        const answer = await route.fetch();
+        // The page may have moved on while its read was out.
+        const answer = await route.fetch().catch(() => null);
+        if (answer === null) return;
         const body = await answer.json();
         for (const each of [...(body.approvals ?? []), ...(body.own?.approvals ?? [])]) if (each.id === held.late.id) each.expires_at = ends;
-        await route.fulfill({ response: answer, json: body });
+        await route.fulfill({ response: answer, json: body }).catch(() => {});
       });
       await mail.page.reload({ waitUntil: "domcontentloaded" });
       await mail.toAsks();
       const row = (what) => mail.id(`agent-mail-prompt-${held[what].id}`);
-      const count = async () => Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]);
+      // The prompts in the Asks key: what it says, less the mail asks, which may come and go meanwhile.
+      const count = async () => Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]) - (await mail.ask({ ask: "asks" })).counts.you;
       for (const what of ["yes", "no", "late"]) must(/needs your ok/i.test(await row(what).innerText({ timeout: 20_000 })), `the ${what} row doesn't say it needs an OK`);
       must(/personal/i.test(await row("no").innerText()), "one held in the person's own workspace isn't marked Personal");
       const before = await count();
@@ -325,7 +337,7 @@ export const STEPS = [
       if (stage.phone) await mail.id("agent-mail-prompt-back").click().catch(() => {});
       must(await until(async () => (await row("late").count()) === 0, 45_000), "one that ran out is still in the list");
       must(await until(async () => (await count()) === before - 3, 10_000), `the count went from ${before} to ${await count()}, not down by three`);
-      await mail.page.unroute(/\/approvals(\?|$)/);
+      await mail.page.unrouteAll({ behavior: "wait" });
       must(wrong.length === 0, wrong.join("; "));
     },
   },
@@ -336,7 +348,7 @@ export const STEPS = [
       if (!said.ok && unknown(said.text)) throw new stage.NotBuilt("a rule can't be taught");
       must(said.ok, said.text.slice(0, 200));
       for (let n = 1; n <= 3; n += 1) {
-        await sendAsk(stage, "ledger", `Weekly count ${stage.tag} number ${n}`);
+        await sendAsk(stage, "ledger", `Weekly count ${stage.tag} number ${n}`, { only: true });
         await stage.again();
         await stage.mail.toAsks();
         // The rules run behind a read of the page, so the close is read for rather than expected at once.
@@ -348,7 +360,7 @@ export const STEPS = [
         must(row?.rule, `the close doesn't name its rule: ${short(row)}`);
         must((await stage.mail.ask({ reopen: [row.ask] })).results?.[0]?.outcome !== "refused", "its close could not be reopened");
       }
-      await sendAsk(stage, "ledger", `Weekly count ${stage.tag} number 4`);
+      await sendAsk(stage, "ledger", `Weekly count ${stage.tag} number 4`, { only: true });
       await stage.again();
       await stage.mail.toAsks();
       await wait(5_000);
@@ -368,7 +380,7 @@ export const STEPS = [
       must(one.ok, one.text.slice(0, 200));
       const two = await teach("Heap needs a look", { then: "close", say: "Turn it again on Friday." });
       must(two.ok, two.text.slice(0, 200));
-      await sendAsk(stage, "compost", `Heap turned ${stage.tag}`);
+      await sendAsk(stage, "compost", `Heap turned ${stage.tag}`, { only: true });
       await stage.again();
       await stage.mail.toAsks();
       await wait(5_000);
@@ -411,11 +423,10 @@ export const STEPS = [
   {
     name: "A message that lands during a close is not lost",
     run: async (stage) => {
-      await sendAsk(stage, "quill", "Fix the latch");
+      const asker = await sendAsk(stage, "quill", "Fix the latch");
       const one = await find(stage, "Fix the latch");
-      const quill = await stage.bot("quill");
       const thread = one.thread.split(":")[1];
-      const [closed, sent] = await Promise.all([stage.mail.ask({ closeAsks: { asks: [one.ask], reason: "Done." } }), quill.mail(one.note, { to: "role:pos-1", kind: "ask", reply_to: thread, text: "Wait, it broke again.", used: 0 })]);
+      const [closed, sent] = await Promise.all([stage.mail.ask({ closeAsks: { asks: [one.ask], reason: "Done." } }), asker.mail(one.note, { to: "role:pos-1", kind: "ask", reply_to: thread, text: "Wait, it broke again.", used: 0 })]);
       must(sent.ok || /closed/i.test(sent.text), `the message was refused: ${sent.text.slice(0, 200)}`);
       const read = await stage.mail.ask({ ask: "thread", thread: one.thread });
       must(!sent.ok || JSON.stringify(read.messages).includes("it broke again"), "the message is not in its thread");
