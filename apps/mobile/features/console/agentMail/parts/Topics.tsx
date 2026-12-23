@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatThreads, HeldAsks } from "../data/store";
@@ -118,13 +119,17 @@ export function AskRows({
     const on = open !== null && (open === ask.thread || open === ask.ask);
     return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={narrow} acts={acts} onPress={() => onAsk(ask, parties)} />;
   };
+  const all = (rows: readonly AskRow[]) => {
+    const left = rows.filter((each) => each.settles !== false && !acts.picked.has(each.ask)).map((each) => each.ask);
+    return acts.picked.size === 0 || left.length === 0 ? null : <TextLink label="Select all" onPress={() => acts.pickAll(left)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
+  };
   return (
     <>
-      <Head words="Waiting on you" first inset={narrow ? space.x3 : 0} />
+      <Head words="Waiting on you" end={all(you)} first inset={narrow ? space.x3 : 0} />
       {you.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderAsks(you).map((each) => line(each, true))}
-      {directs.length === 0 ? null : <Head words="Waiting on your directs" inset={narrow ? space.x3 : 0} />}
+      {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all(directs)} inset={narrow ? space.x3 : 0} />}
       {orderAsks(directs).map((each) => line(each, false))}
-      {team.length === 0 ? null : <Head words="Waiting on your team" inset={narrow ? space.x3 : 0} />}
+      {team.length === 0 ? null : <Head words="Waiting on your team" end={all(team)} inset={narrow ? space.x3 : 0} />}
       {orderAsks(team).map((each) => line(each, false))}
       {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Working words="Loading more" /> : null}
     </>

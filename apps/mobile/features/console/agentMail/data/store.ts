@@ -5,11 +5,13 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskRow, AsksDone, AsksPage, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedPort, Sent, ThreadRow } from "./types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedPort, Sent, ThreadRow } from "./types";
 import { join, keepOrder, orderChats } from "./words";
 
 /** How often the page asks when nothing pushes to it. */
 export const POLL_MS = 2 * 60_000;
+/** The most asks one call closes. */
+const AT_ONCE = 50;
 
 /** One list, as far as it has been read. `rows` is null until something is known. */
 export interface Listed<T> {
@@ -458,7 +460,15 @@ export class MailStore {
     return done;
   }
   async closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
-    return this.settled(await this.api.closeAsks(asks, reason).catch((): AsksDone => ({ ok: false, problem: NOT_CLOSED })));
+    const results: AskResult[] = [];
+    for (let from = 0; from < asks.length; from += AT_ONCE) {
+      const some = asks.slice(from, from + AT_ONCE);
+      const done = await this.api.closeAsks(some, reason).catch((): AsksDone => ({ ok: false, problem: NOT_CLOSED }));
+      if (!done.ok && asks.length <= AT_ONCE) return done;
+      // What was closed before a call that failed stays closed, so the rest are told apart from it.
+      results.push(...(done.ok ? done.results : some.map((ask): AskResult => ({ ask, outcome: "refused", ref: null, told: false, problem: done.problem }))));
+    }
+    return this.settled({ ok: true, results });
   }
   async answerAsk(ask: string, text: string): Promise<AsksDone> {
     return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));
