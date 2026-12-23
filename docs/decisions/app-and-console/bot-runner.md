@@ -587,8 +587,9 @@ measurement; the session note's `memory_peak` and `helper_memory_peak` are where
 ## Bots share their environment's model sign-ins (SUPA-300, 2026-12-23)
 
 Approved spec: `projects/environment-model-signins/brief.md` in `@supa` (Torvalds and Bug Basher). An environment
-(`bots/<owner>/environments/<name>.md`) may hold one Claude sign-in and one ChatGPT (Codex) sign-in, and every bot of
-the same person whose card picks that environment runs on it when it has none of its own for that harness:
+(`bots/<owner>/environments/<name>.md`) may hold one or more Claude sign-ins and ChatGPT (Codex) sign-ins (pooled per
+harness), and every bot of the same person whose card picks that environment spreads across healthy accounts when it has
+none of its own for that harness:
 
 - **Environment first, then credentials.** The gate resolves the card's environment before it opens any credential
   (`apps/mcp/src/botRunner/gate.js`); one that is named but missing or invalid starts nothing and opens nothing.
@@ -604,10 +605,18 @@ the same person whose card picks that environment runs on it when it has none of
 - **Ranked harnesses.** A card's `fallbacks:` list (`[codex, claude]`) is tried in order after its own harness
   (`fallbacksOf`, `packages/shared/src/botRunner.cjs`); while the card's own harness rests (`fallback: true` from the
   runner) it moves to the end. A card with only `fallback:` keeps its one backup in today's order.
-- **Operations.** `bot_run` `environment-status`, `environment-login-start`, `environment-login-finish` (finishing
-  again replaces) and `environment-disconnect`, for the environment's owner only, through the runner's existing login
-  boxes under a per-person, per-environment box name (`environmentSignInAct.js`). They answer the provider's handoff
-  and status, never a token, part of one, or an account.
+- **Multi-account pooling & rate-limit failover.** Each account slot has a stable id (`account-1`, `account-2`, ... or
+  an explicit `account` slug). Legacy v1 entries without `account` read transparently as `account-1`. Healthy accounts
+  are rotated deterministically by bot name so bots spread across the pool while keeping sticky affinity. When a rate
+  limit hits an account (either a Codex 429 during refresh/check or a limited run reported to `/runner/end`), a
+  resting window is recorded on that entry's sealed metadata (preserving `version`, `codex.version`, and the secret,
+  and refusing tombstones) so runs fail over to the next healthy account in the same harness before falling back to
+  the next harness in `fallbacks:`.
+- **Operations.** `bot_run` `environment-status`, `environment-login-start`, `environment-login-finish` (omitting
+  `account` appends the next free slot; passing an existing `account` replaces/re-auths it) and
+  `environment-disconnect` (with `account` disconnects only that slot; without it disconnects all slots for that
+  harness), for the environment's owner only, through the runner's existing login boxes (`environmentSignInAct.js`).
+  They answer the provider's handoff, slot id and status, never a token, part of one, or a provider account id.
 - **Antigravity is left out.** Its sign-in is a profile restored onto the container's disk (`infra/bot-runner/src/
   agy-box.js`), which the bot could read; Claude and ChatGPT tokens are added outside the container by Cloudflare's
   outbound intercepts. Until Antigravity has the same isolation, an environment holds no Google sign-in.
