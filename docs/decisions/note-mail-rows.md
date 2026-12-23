@@ -230,14 +230,30 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   the same way it gets through its ask ... but for my asks it should stop showing in its inbox when it marks something as
   ready for me". The person card's `delegate:` says whose assistant a bot is (`asks/forPerson.js`). It is a view: no row
   is added to the bot's queue, so none takes one of its 50 places, counts as owed by it, wakes it or ends a held check.
-  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's.
+  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's. An assistant
+  whose link holds the person's `mail` power has their role mail in its queue already (`positionMail.js`): the check
+  lists that under the person too and once (`listedOnce`), and leaving it for them takes it out of the queue.
+- **An empty list says where else to look.** Asks live in a workspace, and one listed with no `context` reads the
+  person's own, which has none. It names their other shared workspaces (`elsewhere`), so "nothing is waiting on you" is
+  never read off the wrong one.
 - **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
   are finished. The agent reads the thread and decides.
 - **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is
   left, with a line saying why (`op: "leave"`, `asks/looks.js`, `ws_ask_looks`). Anything else is not looked at.
   Every reader of asks, the page and the tool alike, gets it as `looked` on the ask itself, set once in `readAsks`.
+- **On the page, what was left leads.** An ask the assistant left is sorted and only the person can answer it, so it comes
+  before their late ones and the rest (`leftFirst`). The server orders it, since a list has pages. An agent's own reads
+  keep late ones first: it is there for the asks nobody has looked at.
 - **Closing one is `op: "close"`** (`tools/asks.js`), which only names who acts: `closeAsks` decides, tells whoever asked and
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
+- **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
+  it says why, and the bot that closed it is woken.
+- **Many open again as many close: in one save.** Undo after closing 30 was 30 saves and ran out of time. A line that says
+  something to somebody may ride with the first only where it goes to the same reader in the same way, since only the
+  first was checked. One save counts as one send to the hourly limit, and opening an ask again is not held to it.
+- **A group's asks are settled by whoever may edit its note**, a bot outside the group included: it can't write there
+  otherwise, but the right to close is the right to edit (`SETTLES` in `tools/notes/moreLines.js`, a symbol no request can
+  send). A bot that may only read is told to mail whoever asked, since trying again never helps.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 
@@ -287,11 +303,14 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
   obligation with the time it was asked and when it was due, rather than making a new one, so an old ask cannot look new
   by being closed and opened. In mail it writes one line in the thread to whoever it was on, so the thread waits on them
   again with no new kind of mail line for readers of the note to learn. The bots that asked it and closed it are woken
-  once each. An ask that was answered is not reopened: a reply does that.
+  once each. An ask that was answered is not reopened: a reply does that. In a group the line may name whoever the ask was
+  on though they are none of its bots, as only an ask already on them comes back this way; where nobody by that name can
+  be written to any more, the line goes to everyone in the conversation and the ask still opens.
 - **A reopen keeps the close it undid** (`ws_ask_reopens`), so the list can still say who closed it and who pushed back,
   and a rule whose closes keep being opened again can be stopped (`reopensOfRule`). `reopened_at` on the obligation says
   the ask was opened again since it was asked.
 - **What is new** is counted from the person's own last look at the list (`ws_mail_seen`, under `closed`), and is said in
   words beside the way in. Nothing is new to someone who has never opened Agent Mail.
+- **Several are reopened together**, up to fifty to a call, and one that would not says why in its own row.
 
 Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.

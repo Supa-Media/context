@@ -2,6 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { radii } from "../../../design/tokens";
 import { BotAvatar } from "../../faces/BotAvatar";
 import { ClaudeFace, isClaudeApp } from "../../faces/ClaudeFace";
+import { botWaiting } from "../../faces/botIdentity";
 import { PersonFace } from "../../faces/PersonFace";
 import { botOf, isApp, shownName, shownSides, useBotCards } from "../data/names";
 import type { MailParty } from "../data/types";
@@ -18,7 +19,7 @@ export function MailFace({ party, size }: { party: MailParty; size: number }) {
 }
 
 /** Whether a side is drawn as a bot's character: a bot with no picture of its own. */
-const isCharacter = (party: MailParty): boolean => party.kind !== "person" && !(isApp(party) && isClaudeApp(party.name)) && (botOf(party)?.src ?? null) === null;
+const isCharacter = (party: MailParty): boolean => party.kind !== "person" && !(isApp(party) && isClaudeApp(party.name)) && (botOf(party)?.src ?? null) === null && !botWaiting(botOf(party)?.name ?? shownName(party));
 
 /** A chat's face: one, or the first two overlapping for a chat with more. `ground` is what they sit on. */
 export function ChatFace({ parties, size, ground }: { parties: readonly MailParty[]; size: number; ground: string }) {

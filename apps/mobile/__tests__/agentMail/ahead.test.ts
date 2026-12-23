@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { AHEAD_AT_ONCE, AHEAD_ROWS } from "../../features/console/agentMail/data/ahead";
+import { AHEAD_AT_ONCE, AHEAD_ROWS, AHEAD_THREADS } from "../../features/console/agentMail/data/ahead";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailState } from "../../features/console/agentMail/data/held";
 import type { SavedMail } from "../../features/console/agentMail/data/types";
@@ -62,7 +62,7 @@ describe("read before it is pressed", () => {
     const top = store.get().chats.inbox.rows!.slice(0, AHEAD_ROWS).map((row) => row.chat);
     expect(mail.asked.filter((each) => each.startsWith("several:"))).toEqual([`several:${top.join(",")}`]);
     expect(count(mail, "threads:")).toBe(0);
-    expect(count(mail, "thread:")).toBe(AHEAD_ROWS);
+    expect(count(mail, "thread:")).toBe(AHEAD_THREADS);
   });
 
   test("it marks nothing read", async () => {

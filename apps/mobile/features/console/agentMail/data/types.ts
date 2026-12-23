@@ -207,7 +207,7 @@ export type Sent = { ok: true; thread: string; chat: string; at: string; people?
 /** What one ask came to. */
 export interface AskResult {
   ask: string;
-  outcome: "closed" | "already" | "refused";
+  outcome: "closed" | "reopened" | "already" | "refused";
   /** The ask by its own number, which opens it again. */
   ref: string | null;
   /** Whoever asked was told. */
@@ -237,8 +237,8 @@ export interface MailApi {
   close(thread: string): Promise<string | null>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
-  /** Opens a closed ask again; answers why it did not, or null. */
-  reopen(ask: string): Promise<string | null>;
+  /** Opens these again, at most 50, each answered for itself. */
+  reopenAsks(asks: readonly string[]): Promise<AsksDone>;
   /** Close these, at most 50, for one reason that whoever asked reads. */
   closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
   /** Answer one where it was asked. */

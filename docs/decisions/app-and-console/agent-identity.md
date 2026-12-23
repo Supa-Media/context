@@ -124,6 +124,11 @@ one of them.
 - **It is drawn whole, never cut into a circle.** A map tile or a caret flag, which
   has a background of its own, sets it on a pale disc.
 - **A picture always wins.** `avatar:` on the card is drawn as before.
+- **A picture on its way is a plain circle** (SUPA-290). Drawing the character
+  first showed one bot with two faces, a second apart. The character is for a
+  card that names no picture, or one that can't be read. The bots and their
+  pictures are kept for the tab, by reader's role and theme and cleared at
+  sign-out, so a reload has the right face at once.
 - **A bot can choose.** `manage area`'s `bot.character` and `bot.color` take
   a name, a mark or `random`, and write one line on the card,
   `character: plus sky`. A random pick avoids what other cards picked. Choosing

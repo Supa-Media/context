@@ -13,6 +13,7 @@
  *  - drop `readAhead` from `open` and "a top chat", "Team" and "New message" go over;
  *  - drop `onExpect` from `MailList` and "a chat further down" goes over;
  *  - drop `hold` from `open`'s stop and "Agent Mail opened again" goes over;
+ *  - drop `held` from `FindList` and "a search" goes over;
  *  - put back dropping a held thread when a frame names it and "a thread that has just changed" goes over.
  */
 
@@ -140,4 +141,28 @@ test("Agent Mail opened again in the same visit, and the chat that was read in i
   await draw();
   expect(all("agent-mail-chat-").length).toBeGreaterThan(0);
   expect(await took(() => guest(2)().click(), log)).toBeLessThanOrEqual(BUDGET_MS);
+});
+
+test("a search shows what the page holds, then the server's answer in its place", async () => {
+  await opened();
+  await act(async () => button("agent-mail-find")());
+  const field = host.querySelector<HTMLInputElement>('[data-testid="agent-mail-q"]')!;
+  const type = (words: string) => () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const hits = () => all("agent-mail-hit-").map((each) => each.dataset["testid"]);
+  expect(await took(type("mooring"), () => hits().length > 0)).toBeLessThanOrEqual(BUDGET_MS);
+  const early = hits();
+  expect(host.textContent).toContain("Looking");
+  await pass(3 * READ_MS);
+  expect(hits().length).toBeGreaterThan(early.length);
+  expect(hits()).toEqual(expect.arrayContaining(early));
+  expect(host.textContent).not.toContain("Looking");
+  // Words nothing holds say so only once the server has looked.
+  await act(async () => type("zzzz")());
+  await pass(STEP_MS);
+  expect(host.textContent).not.toContain("Nothing holds");
+  await pass(3 * READ_MS);
+  expect(host.textContent).toContain("Nothing holds “zzzz”");
 });

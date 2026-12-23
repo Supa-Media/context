@@ -25,6 +25,7 @@ export function FindList({
   q,
   onQ,
   api,
+  held,
   recent,
   people,
   now,
@@ -40,6 +41,8 @@ export function FindList({
   q: string;
   onQ: (q: string) => void;
   api: MailApi;
+  /** What the page finds itself, drawn until the server has answered; null for nothing (`data/foundHeld.ts`). */
+  held: (q: string) => SearchPage | null;
   /** The newest chats, before anything is typed. */
   recent: readonly ChatRow[];
   people: PeopleMap;
@@ -96,11 +99,13 @@ export function FindList({
         loadingMore.current = false;
       });
   };
-  const all = { ...people, ...answer?.page.people };
-  const found = (answer?.page.found ?? []).filter(canBeWritten);
-  const hits = mode === "find" ? (answer?.page.hits ?? []) : [];
-  const tex = onTex !== null && "tex".includes(words.toLowerCase());
   const settled = answer !== null && answer.q === words;
+  const early = settled || words === "" ? null : held(words);
+  const shown = early ?? answer?.page;
+  const all = { ...people, ...shown?.people };
+  const found = (shown?.found ?? []).filter(canBeWritten);
+  const hits = mode === "find" ? (shown?.hits ?? []) : [];
+  const tex = onTex !== null && "tex".includes(words.toLowerCase());
   return (
     <View style={styles.column} testID={`agent-mail-${mode}`}>
       <Bar>
@@ -160,7 +165,7 @@ export function FindList({
               return <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={parties} now={now} onPress={() => onHit(hit, parties)} />;
             })}
             {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={10} /> : null}
-            {answer === null ? <Working words="Looking" /> : null}
+            {answer === null || early !== null ? <Working words="Looking" /> : null}
           </>
         )}
       </ScrollView>

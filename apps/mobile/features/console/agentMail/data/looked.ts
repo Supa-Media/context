@@ -2,10 +2,10 @@
 
 import type { AskRow } from "./types";
 
-/** The words, or null where nothing is known: an older answer, a review, or an ask on somebody else. */
-export function lookedWords(ask: Pick<AskRow, "looked">): string | null {
+/** The line, `why` said apart since it is what the reader opens the list for. Null where nothing is known: an older answer, a review, or an ask on somebody else. */
+export function lookedWords(ask: Pick<AskRow, "looked">): { words: string; why: string | null } | null {
   if (ask.looked === undefined) return null;
-  if (ask.looked === null) return "Assistant hasn’t looked yet";
+  if (ask.looked === null) return { words: "Assistant hasn’t looked yet", why: null };
   const { name, why } = ask.looked;
-  return why === null ? `Left for you by ${name}` : `Left for you by ${name}: ${why}`;
+  return { words: `Left for you by ${name}`, why };
 }

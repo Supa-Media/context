@@ -15,6 +15,9 @@ const PAGES = 40;
 /** The laps a line may carry (`live/laps.js`); any other key is dropped unread. */
 const PARTS = Object.freeze(["session", "store", "rules", "object", "answer"]);
 
+/** What a read was for (`surfaceOf` in that route, whose test holds the two together); any other word is dropped unread. */
+export const SURFACES = Object.freeze(["inbox", "team", "asks", "chat", "thread", "page", "closed", "search", "names", "ahead", "act"]);
+
 /** The stretch asked for, in ms: a start no older than a week and 10 minutes to 6 hours of it. */
 export function windowOf(from, minutes, now = Date.now()) {
   const start = Date.parse(from);
@@ -32,7 +35,7 @@ export function stepOf(minutes) {
 
 const number = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
-/** One log line as `{ at, ms, served, parts }`: numbers and nothing else, or null where it is not a mail read's. */
+/** One log line as `{ at, ms, served, surface, parts }`: numbers and one of the words above, nothing else, or null where it is not a mail read's. */
 export function lineOf(event) {
   let source = event?.source;
   if (typeof source === "string") {
@@ -46,7 +49,7 @@ export function lineOf(event) {
   const ms = number(source?.ms);
   if (source?.event !== "mail_notes" || at === null || ms === null) return null;
   const parts = Object.fromEntries(PARTS.map((name) => [name, number(source.parts?.[name])]).filter(([, took]) => took !== null));
-  return { at, ms, served: source.outcome === "served", parts };
+  return { at, ms, served: source.outcome === "served", surface: SURFACES.includes(source.surface) ? source.surface : null, parts };
 }
 
 const at = (sorted, share) => (sorted.length === 0 ? null : sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)]);
@@ -55,7 +58,7 @@ const spread = (times) => {
   return { n: sorted.length, p50: at(sorted, 0.5), p95: at(sorted, 0.95), most: at(sorted, 1) };
 };
 
-/** The lines as a table: each step, the whole stretch, then each part where the lines carry them. */
+/** The lines as a table: each step, the whole stretch, then each surface and each part where the lines carry them. */
 export function table(lines, { from, to }, step = stepOf(10)) {
   const rows = [];
   const add = (name, times, refused = "") => {
@@ -68,6 +71,10 @@ export function table(lines, { from, to }, step = stepOf(10)) {
     add(new Date(start).toISOString().slice(11, 16), some.map((line) => line.ms), refusals(some));
   }
   add("all", lines.map((line) => line.ms), refusals(lines));
+  for (const name of SURFACES) {
+    const some = lines.filter((line) => line.surface === name);
+    if (some.length > 0) add(name, some.map((line) => line.ms), refusals(some));
+  }
   for (const name of PARTS) {
     const times = lines.flatMap((line) => (line.parts[name] === undefined ? [] : [line.parts[name]]));
     if (times.length > 0) add(`part: ${name}`, times);

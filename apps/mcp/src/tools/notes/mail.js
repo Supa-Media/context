@@ -52,7 +52,7 @@ import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { mailAskRefusal } from "../../asks/askPolicy.js";
 import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
 import { archivedReply } from "./mailArchived.js";
-import { MORE, moreMail, stageMore, withLanded } from "./moreLines.js";
+import { MORE, SETTLES, moreMail, stageMore, withLanded } from "./moreLines.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
@@ -134,6 +134,9 @@ export async function mailboxFor(store, args, path) {
   return { mailbox };
 }
 
+/** One save's lines are a millisecond apart (`moreLines.js`), which no two sends are: they count as the one send they were. */
+const sends = (events) => events.filter((event, index) => event.kind !== "mail" || events[index - 1]?.from !== event.from || Date.parse(event.at) - Date.parse(events[index - 1].at) !== 1);
+
 /**
  * Whether one line may be sent, from the note's own mail: null, or why not.
  *
@@ -145,11 +148,11 @@ export async function mailboxFor(store, args, path) {
  *   one recipient an hour, and asks at most `MAX_ASK_DEPTH` deep, so two
  *   agents answering or asking each other forever stop here.
  */
-export function mailGuard({ events, from, to, mailKind, role, now }) {
+export function mailGuard({ events, from, to, mailKind, role, now, settles = false }) {
   if (mailKind === "interrupt" && role !== "tex") return "only Tex or the person can interrupt an agent; send this as a note or an ask instead";
   if (mailKind === "interrupt" && to === EVERYONE) return "an interrupt goes to one name that joined, never to everyone";
   // A close is not counted: it asks nobody, and thirty old asks in one note may be closed at once.
-  if (mailKind !== "close" && pairCount(events, from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
+  if (mailKind !== "close" && !settles && pairCount(sends(events), from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
     return `you already sent ${MAX_PER_PAIR_PER_HOUR} messages to ${to} on this note in the last hour; wait, or tell the person what you need`;
   }
   if (mailKind === "ask" && askDepth(events, from) > MAX_ASK_DEPTH) {
@@ -451,7 +454,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (used === null && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) {
         return toolError(`mail.used is required in this mail: say the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED} (0 when it took next to none), then send again`);
       }
-      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now() });
+      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true });
       if (refused) return toolError(refused);
       const unnamed = unnamedAskVerdict({ mailKind, to, replyTo });
       if (unnamed?.error) return toolError(unnamed.error);
@@ -518,7 +521,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const outcome = appendMail(base, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
     // The other threads a bulk close ends in this note, in the same save (`moreLines.js`).
-    const more = joining ? null : moreMail(base, args[MORE], { events, path, entry, at, bot: helper !== null || speakingBot !== null, tex: isTexOwnClient(store.actor?.clientId), subjects: mailRowsOn(store.env) });
+    const more = joining ? null : moreMail(base, args[MORE], { request, events, path, entry, at, bot: helper !== null || speakingBot !== null, tex: isTexOwnClient(store.actor?.clientId), subjects: mailRowsOn(store.env) });
     const next = comments.applyChanges(base, [...outcome.changes, ...(more?.changes ?? [])]);
     // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
     // (`projects/context-mcp-memory`, 2026-12-05).

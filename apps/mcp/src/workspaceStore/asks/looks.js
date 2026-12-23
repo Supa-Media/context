@@ -23,7 +23,7 @@ import { mailReader } from "../mailRows/reader.js";
 import { standing } from "../mailRows/reads.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
-import { obligations } from "../obligations.js";
+import { obligationId, obligations } from "../obligations.js";
 import { delegateOfPrincipal } from "../principals.js";
 
 export const ASKS_LEAVE_OP = "ws.asks.leave";
@@ -75,6 +75,9 @@ function askNow(store, ask, now) {
   return { noteId: row.note_id, askedAt, saidAt: said?.last_at ?? null, asker };
 }
 
+/** Whether a look is of the ask as it stands now: a new message, or asking again, ends it. */
+const standsAs = (look, now) => now !== null && now.askedAt === look.asked_at && now.saidAt === look.said_at;
+
 /**
  * `looked` on each of a page's asks but its reviews. `reader` is whoever the answer is for (`mailReader`), who names the
  * looker as every other side is named. Call it with asks the reader was already found to see.
@@ -85,11 +88,24 @@ export function withLooks(store, reader, asks, { now = Date.now() } = {}) {
   for (const each of asks) {
     if (each.source === "review") continue;
     const look = kept.get(each.ask);
-    const stands = look === undefined ? null : askNow(store, each.ask, now);
-    const fresh = stands !== null && stands.askedAt === look.asked_at && stands.saidAt === look.said_at;
+    const fresh = look !== undefined && standsAs(look, askNow(store, each.ask, now));
     each.looked = fresh ? { by: look.by, name: look.app ?? reader.describe(look.by).name, at: look.at, why: look.why } : null;
   }
   return asks;
+}
+
+/** Whether an open mail ask was left for the person who owes it, with nothing newer said since. */
+export function leftForPerson(sql, { noteId, thread, owedBy }, now = Date.now()) {
+  ready(sql);
+  const look = all(sql.exec("SELECT l.* FROM ws_obligations o JOIN ws_ask_looks l ON l.ask = 'ob-' || o.rowid WHERE o.id = ? AND o.receipt IS NULL", obligationId("mail", noteId, thread, owedBy)))[0];
+  return look !== undefined && standsAs(look, askNow({ sql }, look.ask, now));
+}
+
+/** Which of these open asks (`ob-…`, `wait-…`) an assistant has left for whoever they wait on, with nothing said since. */
+export function leftAmong(store, asks, now) {
+  ready(store.sql);
+  const rows = all(store.sql.exec("SELECT ask, asked_at, said_at FROM ws_ask_looks WHERE ask IN (SELECT value FROM json_each(?))", JSON.stringify(asks)));
+  return new Set(rows.filter((look) => standsAs(look, askNow(store, look.ask, now))).map((look) => look.ask));
 }
 
 /** Where a person's card says which bot is their assistant, or null where this workspace can't say. */

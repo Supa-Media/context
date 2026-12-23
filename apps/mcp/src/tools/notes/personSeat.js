@@ -33,6 +33,13 @@ const { seatOn } = mailRoles;
 
 /** The fields of a person card that make up the seat. */
 export const SEAT_FIELDS = Object.freeze(["delegate", "dead_letter"]);
+/**
+ * Flag `mcp.orient-batched-reads`: one orient call reads bot cards and the assistants' cards once, looks up area
+ * owners' seats a few at a time, and hands over stale lifecycle sheets in one lookup (`orient/lifecycleSweep.js`).
+ * Production, run 51229616254 (2026-12-23): `obj:ws.rows.lookup` p50 8.5 s in 27% of orient calls and area seats
+ * p50 2.3 s in 19%, each from reads made one after another.
+ */
+export const ORIENT_BATCHED_READS_FLAG = "mcp.orient-batched-reads";
 
 /** Whether the delegate seat is on for this person (`@handle`), or, with no handle, for anyone at all. */
 export const seatsOn = (store, handle) => {
@@ -101,8 +108,12 @@ export async function seatOfPerson(store, handle) {
   const root = await areasRootOf(store);
   const path = personCardPath(root, handle);
   if (path === null) return null;
-  const properties = (await factProps(store, [path]))?.get(path)?.props?.properties ?? null;
-  if (properties === null || properties.kind !== "person") return null;
+  return await seatOnCard(store, handle, (await factProps(store, [path]))?.get(path)?.props?.properties ?? null);
+}
+
+/** The seat a person card's `properties` name for `handle`, as `seatOfPerson` reads it, or null. */
+async function seatOnCard(store, handle, properties) {
+  if (properties === null || properties === undefined || properties.kind !== "person") return null;
   const named = typeof properties.delegate === "string" ? properties.delegate.trim() : "";
   if (named === "" || named.startsWith("@") || named.toLowerCase() === "tex") return null;
   const owner = `@${bareHandle(handle)}`;
@@ -128,11 +139,16 @@ export async function cutOverSeatOf(store, handle) {
     () => [],
   );
   const candidates = await store.cutOverCandidates;
-  const cards = new Map();
-  for (const mail of candidates) {
-    const found = await lookUpBot(store, mail, { byMail: true });
-    if (found.card && !found.ambiguous && cardMailName(found.card) === mail) cards.set(mail, found.card);
-  }
+  const cardsOf = async () => {
+    const cards = new Map();
+    for (const mail of candidates) {
+      const found = await lookUpBot(store, mail, { byMail: true });
+      if (found.card && !found.ambiguous && cardMailName(found.card) === mail) cards.set(mail, found.card);
+    }
+    return cards;
+  };
+  // The assistants' cards are the same for every person asked about in this call: read once (`ORIENT_BATCHED_READS_FLAG`).
+  const cards = store.orientBatchedReads === true ? await (store.cutOverCards ??= cardsOf()) : await cardsOf();
   const mail = cutOverSeat([...cards.keys()], handle, (name) => cardOwner(cards.get(name)));
   return mail === null ? null : { mail, name: cardName(cards.get(mail)) };
 }
@@ -144,8 +160,33 @@ export async function cutOverSeatOf(store, handle) {
 export async function seatNames(store, owners) {
   const seats = new Map();
   if (!seatsOn(store) && !orgRouting(store?.env, store?.actor?.workspaceSlug)) return seats;
-  for (const owner of new Set(owners.filter((each) => typeof each === "string" && each.trim().startsWith("@")).map((each) => each.trim().toLowerCase()))) {
+  const people = [...new Set(owners.filter((each) => typeof each === "string" && each.trim().startsWith("@")).map((each) => each.trim().toLowerCase()))];
+  if (store?.orientBatchedReads === true) return await seatsTogether(store, people, seats);
+  for (const owner of people) {
     const seat = await seatOfPerson(store, owner).catch(() => null);
+    if (seat !== null) seats.set(owner, seat.name);
+  }
+  return seats;
+}
+
+/**
+ * `seatNames` for one orient call (flag `mcp.orient-batched-reads`): the same answer as `seatOfPerson` per person, with
+ * every person card's properties in one read and the bot and assistant cards read once (`botCards.js`, `cutOverSeatOf`),
+ * not a listing and a props read per owner.
+ */
+async function seatsTogether(store, people, seats) {
+  const cards = [];
+  for (const owner of people) {
+    const assistant = await cutOverSeatOf(store, owner).catch(() => null);
+    if (assistant !== null) seats.set(owner, assistant.name);
+    else if (seatsOn(store, owner)) cards.push(owner);
+  }
+  if (cards.length === 0) return seats;
+  const root = await areasRootOf(store);
+  const paths = new Map(cards.map((owner) => [owner, personCardPath(root, owner)]).filter(([, path]) => path !== null));
+  const facts = paths.size === 0 ? null : await factProps(store, [...paths.values()]).catch(() => null);
+  for (const [owner, path] of paths) {
+    const seat = await seatOnCard(store, owner, facts?.get(path)?.props?.properties ?? null).catch(() => null);
     if (seat !== null) seats.set(owner, seat.name);
   }
   return seats;
