@@ -93,7 +93,7 @@ export function checkMailRows(sql, { objects, placeOf, copyRows, now }, { cursor
     // And as a reader sees it now: a row and its `closes_at` must say what `threadsOf` says with the clock running.
     if (!live) continue;
     const at = now();
-    for (const thread of threadsOf(lines.events, at)) {
+    for (const thread of threadsOf(lines.events, at, place.chat)) {
       const row = all(sql.exec("SELECT * FROM ws_mail_threads WHERE id = ?", `${noteId}:${thread.id}`))[0];
       if (row === undefined) continue;
       const seen = stateAt(row, at);

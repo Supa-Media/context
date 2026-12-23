@@ -317,7 +317,7 @@ export function MailThread({
   const owed = useMemo(() => {
     const out = new Map<string, string>();
     for (const note of notesRead) {
-      const ask = openAsk(note.events);
+      const ask = openAsk(note.events, note.path);
       if (ask === null || ask.to !== "everyone") continue;
       const slug = withoutTextExtension(note.path.slice(note.path.lastIndexOf("/") + 1));
       const sender = conversation.joined.find((name) => cardSlug(name) === slug) ?? slug;

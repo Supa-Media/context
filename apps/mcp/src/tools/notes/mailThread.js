@@ -33,8 +33,8 @@ import { AGENT_MAIL_NOTE as DIRECT_OR_FOLDER_NOTE } from "../../mail/botPairs.js
  * New lines grouped by their thread, each group headed by the thread's id, name and how it stands, threads in the
  * order their newest line came; the lines inside keep the note's order.
  */
-export function byThread(lines, events, now = Date.now()) {
-  const states = new Map(threads.threadsOf(events, now).map((thread) => [thread.id, thread]));
+export function byThread(lines, events, now = Date.now(), path = null) {
+  const states = new Map(threads.threadsOf(events, now, path).map((thread) => [thread.id, thread]));
   const groups = new Map();
   for (const line of lines) {
     const key = typeof line.thread === "string" ? line.thread : "";
@@ -130,7 +130,7 @@ export function rootOf(events, replyTo) {
  * @param {{ events: any[], path: string, from: string, mailKind: string, text: string, topic?: unknown, standing?: boolean, replyTo: string|null, bot: boolean, tex?: boolean, subjects?: boolean, now?: number, enforced?: boolean }} line
  */
 export function fileLine({ events, path, from, mailKind, text, topic, standing = false, replyTo, bot, tex = false, subjects = false, now = Date.now(), enforced = THREADS_ENFORCED }) {
-  const listed = threads.threadsOf(events, now);
+  const listed = threads.threadsOf(events, now, path);
   const silent = mail.SILENT_KINDS.includes(mailKind);
   if (replyTo !== null) {
     if (topic !== undefined && mailKind !== "topic") return { error: "pass topic or reply_to, not both: a reply is in its thread's topic already" };

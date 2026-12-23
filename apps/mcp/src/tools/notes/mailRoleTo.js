@@ -83,6 +83,20 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
       return refuse("chart-unreadable", role, error);
     }
   }
+  // No chart reader on this store (a store the authority preview did not reach): a permanent position ID is still the
+  // workspace object's chart's, read through `objectBots.position("reach")` as the mail-reach check reads it. Falling
+  // through to the legacy area aliases told a bot "pos-1 is no role here" on a direct-mail note (Grok Bot, 2026-12-23).
+  if (explicit && positionId && !store.mailPositionChart && typeof store.objectBots?.position === "function") {
+    const reach = await store.objectBots.position("reach", {}).catch(() => null);
+    const seats = reach?.ok && Array.isArray(reach.seats) ? reach.seats : null;
+    const seat = seats?.find((p) => p.id === role) ?? null;
+    if (seat === null) return refuse(seats ? "seat-unpublished" : "chart-empty", role);
+    const address = "role:" + seat.id;
+    if (!seat.actor || seat.kind === "human") return { role: seat.id, position: true, mail: address, holder: seat.actor ? "human holder" : "vacant" };
+    const card = await botCardOf(listed(store), seat.actor, { byMail: true });
+    if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return refuse("card", role);
+    return { role: seat.id, position: true, holder: seat.actor, mail: address };
+  }
   // Older workspaces can still address an area without a chart position.
   const root = await areasRootOf(store);
   const index = root + "/about.md";

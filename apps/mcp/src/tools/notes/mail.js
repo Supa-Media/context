@@ -62,6 +62,7 @@ import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
 import { seatedBotVerdict } from "./mailSeatHint.js";
 import { joinedText } from "./mailJoinedText.js";
+import { conversationSides } from "../../../../../packages/shared/src/texShared/mailConversation.cjs";
 export { CHECK_DEADLINE, CHECK_RHYTHM, DEVICE_MAIL_RHYTHM, JOB_MAIL_RHYTHM } from "./mailJoinedText.js";
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, pairCount, parseMail } = mail;
 
@@ -411,10 +412,20 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });
       if (offBoard) return toolError(offBoard);
       let to = EVERYONE;
-      if (request.to !== undefined && request.to !== EVERYONE) {
-        to = mailName(request.to);
+      // A position conversation (`inbox/mail/direct/pos-A--pos-B.md`): its two sides are positions, and a person there is
+      // signed by their `@handle`, which `to` could not name (`mailName` drops the `@`, and no bot card answers to it):
+      // a bot's `to: "@seyi"` was refused as "nobody joined this note's mail as" (Grok Bot, 2026-12-23). The handle, with
+      // or without its `@`, names that person's side, as `role:pos-N` does.
+      const sides = conversationSides(events, path);
+      let asked = request.to;
+      if (sides !== null && typeof asked === "string" && asked.trim() !== EVERYONE) {
+        const person = sides.personSide(asked);
+        if (person !== null) asked = person;
+      }
+      if (asked !== undefined && asked !== EVERYONE) {
+        to = mailName(asked);
         const names = addressable(events);
-        const resolved = await roleRecipient(store, request.to, to, names, AGENT_MAIL_NOTE.test(path));
+        const resolved = await roleRecipient(store, asked, to, names, AGENT_MAIL_NOTE.test(path));
         if (resolved?.error) return toolError(resolved.error);
         if (resolved) {
           to = resolved.mail;
@@ -441,6 +452,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
           logNamedAsk(store, "mail_named_ask_refused", from, to || null);
           return toolError(
             (to && hasLeft(events, to) ? `"${request.to}" left this note's mail, so nothing here reaches it now.` : `nobody joined this note's mail as "${request.to}", and it is no bot with a card here.`) +
+              (sides !== null ? ` In this conversation the other side is ${sides.pair.map((id) => `"role:${id}"`).join(" or ")}.` : "") +
               ` A line to "${EVERYONE}" is a note nobody owes an answer, so it asks nobody: to ask one reader, name one who is in this mail` +
               (names.length ? ` (${names.join(", ")})` : "") +
               `, a bot by its mail name, or have them join this note's mail first`
@@ -486,6 +498,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         const current = await followUpRole(store,events,from,root);
         if (current?.error) return toolError(current.error);
         if (current) to = current.mail;
+      }
+      // A position conversation: a reply there that is an ask and names nobody asks the other side, so it is kept as
+      // `to role:<them>` rather than to everyone, which asks nobody (Seyi, 2026-12-23).
+      if (sides !== null && root && request.to === undefined && mailKind === "ask") {
+        const other = sides.otherSideOf(from);
+        if (other !== null) to = other;
       }
       // The workspace's asks policy (`asks/askPolicy.js`): an ask's thread closes, and an approval is answered, by whom it allows.
       const speaker = helper ? helper.bot : (speakingBot?.bot ?? null);

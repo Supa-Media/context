@@ -88,7 +88,7 @@ function rowOf(path: string): MailNoteRow {
     apps,
     joined: [...new Set(events.map((event) => event.from))],
     last: { at: last.at, from: last.from, to: last.to, used: last.used, text: last.text.slice(0, 279) },
-    waiting: openAsk(events),
+    waiting: openAsk(events, path),
   };
 }
 
