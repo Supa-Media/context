@@ -21,6 +21,8 @@ test("every listed model has a class by its price, and Fable and Astra are ultra
   assert.equal(tierOf("claude-haiku-5-5", modelOf), "small");
   assert.equal(tierOf("claude-sonnet-5-5", modelOf), "medium");
   assert.equal(tierOf("claude-opus-5-5", modelOf), "large");
+  assert.equal(tierOf("claude-sonnet-5-6", modelOf), "medium");
+  assert.equal(tierOf("claude-opus-5-6", modelOf), "large");
   assert.equal(tierOf("claude-fable-5-2", modelOf), "ultra");
   assert.equal(tierOf("gpt-6.3-astra", modelOf), "ultra");
   assert.equal(tierOf("not-listed", modelOf), null);

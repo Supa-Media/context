@@ -7,7 +7,7 @@ import test from "node:test";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { FALLBACK_MS, restAfter, restingAt } from "../src/fallback.js";
 
-const { fallbackOf, DEFAULT_FALLBACK_MODEL, modelOf } = botRunner;
+const { fallbackOf, DEFAULT_FALLBACK_MODEL, modelOf, runSettings, costOf, MODELS } = botRunner;
 const AGY = { runs_on: "cloudflare", harness: "antigravity", billing: "subscription", model: "fixture", antigravity_account: "a".repeat(36) };
 
 test("an Antigravity card falls back to Codex on GPT-6.1 Terra unless it says none", () => {
@@ -83,4 +83,19 @@ test("a rate limit on an environment account with healthy peers does not rest th
   assert.equal(restAfter(lastAccount, { exit: 0, result: { limited: true } }, now), now + FALLBACK_MS);
   // Non-rate-limit failures still rest normally.
   assert.equal(restAfter(pooled, { exit: 1, result: { is_error: true } }, now), now + FALLBACK_MS);
+});
+
+test("Claude Opus 5.6 and Sonnet 5.6 are on the model list, priced like 5.5, and a card or Claude fallback can name them", () => {
+  const ids = MODELS.map((model) => model.id);
+  assert.ok(ids.indexOf("claude-sonnet-5-6") < ids.indexOf("claude-opus-5-5"), "5.6 sits with the Claude models");
+  assert.deepEqual(modelOf("claude-opus-5-6"), { id: "claude-opus-5-6", label: "Claude Opus 5.6", provider: "anthropic", inPerM: 4, outPerM: 20 });
+  assert.deepEqual(modelOf("claude-sonnet-5-6"), { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "anthropic", inPerM: 2, outPerM: 10 });
+  const claude = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription" };
+  assert.equal(runSettings({ ...claude, model: "claude-opus-5-6" }).model, "claude-opus-5-6");
+  assert.equal(runSettings({ ...claude, model: "claude-sonnet-5-6" }).model, "claude-sonnet-5-6");
+  assert.equal(costOf("claude-opus-5-6", 1e6, 1e6), 24);
+  assert.equal(costOf("claude-sonnet-5-6", 1e6, 1e6), 12);
+  const codex = { runs_on: "cloudflare", harness: "codex", billing: "subscription", model: "gpt-6.1-terra", fallback: "claude" };
+  assert.equal(fallbackOf({ ...codex, fallback_model: "claude-opus-5-6" }).model, "claude-opus-5-6");
+  assert.equal(fallbackOf({ ...codex, fallback_model: "claude-sonnet-5-6" }).model, "claude-sonnet-5-6");
 });
