@@ -17,7 +17,7 @@ import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/typ
 import { waitingId } from "./data/outgoing";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
-import { chatName, namesOf, reachWords, shownName, shownSides, useBotCards } from "./data/names";
+import { chatName, namesOf, reachWords, seatLine, shownName, shownSides, useBotCards } from "./data/names";
 import { makeStyles } from "./parts/appStyles";
 import { Bar, Key, Named, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
@@ -282,7 +282,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
           <ChatFace parties={place.parties} size={compact ? 32 : 26} ground={colors.noteSheet} />
           <View style={compact ? styles.whoStack : styles.whoLine}>
             <Named {...chatName(place.parties, titleOf(place.chat))} style={[styles.name, { fontSize: look.row }]} />
-            {shown.length > 1 || shown[0]!.seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: compact ? pointerType.meta : look.row }]}>{shown[0]!.seat}</Text>}
+            {shown.length > 1 || seatLine(shown[0]!) === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: compact ? pointerType.meta : look.row }]}>{seatLine(shown[0]!)}</Text>}
           </View>
         </PressRow>
         <View style={styles.grow} />

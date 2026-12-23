@@ -9,7 +9,7 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
-import { namesOf, shownName } from "../data/names";
+import { canBeWritten, namesOf, seatLine, shownName } from "../data/names";
 import { join, marked, rowTime } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Working } from "./Bits";
 import { ChatFace, MailFace, TexFace } from "./Faces";
@@ -91,7 +91,7 @@ export function FindList({
       });
   };
   const all = { ...people, ...answer?.page.people };
-  const found = answer?.page.found ?? [];
+  const found = (answer?.page.found ?? []).filter(canBeWritten);
   const hits = mode === "find" ? (answer?.page.hits ?? []) : [];
   const tex = onTex !== null && "tex".includes(words.toLowerCase());
   const settled = answer !== null && answer.q === words;
@@ -138,11 +138,11 @@ export function FindList({
               </PressRow>
             ) : null}
             {found.map((party) => (
-              <PressRow key={party.id} accessibilityLabel={[shownName(party), party.seat].filter(Boolean).join(", ")} onPress={() => onPerson(party)} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-to-${party.id}`}>
+              <PressRow key={party.id} accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")} onPress={() => onPerson(party)} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-to-${party.id}`}>
                 <MailFace party={party} size={look.compact ? 48 : 36} />
                 <View style={styles.words}>
                   <Text numberOfLines={1} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }]}>{shownName(party)}</Text>
-                  {party.seat === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>{party.seat}</Text>}
+                  {seatLine(party) === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>{seatLine(party)}</Text>}
                 </View>
               </PressRow>
             ))}
@@ -164,7 +164,10 @@ function HitLine({ hit, q, parties, now, onPress }: { hit: SearchHit; q: string;
   const colors = useColors();
   const look = useMailLook();
   const names = namesOf(parties);
-  const words = marked(hit.snippet, q);
+  // The match can be in the topic alone, and then the topic is the line that shows it.
+  const said = marked(hit.snippet, q);
+  const topic = marked(hit.topic, q);
+  const words = said.hit === "" && topic.hit !== "" ? topic : said;
   return (
     <PressRow accessibilityLabel={`${names}, ${hit.topic}. ${hit.snippet}`} onPress={onPress} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-hit-${hit.message}`}>
       <ChatFace parties={parties} size={look.compact ? 48 : 36} ground={colors.surface} />

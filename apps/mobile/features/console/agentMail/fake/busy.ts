@@ -25,6 +25,7 @@ const SIDES: MailParty[] = [
   bot("chatgpt"),
   bot("staging-via-deckhand-ee06"),
   bot("deckhand-box-runner"),
+  bot("Harbor and moorings", "Harbor and moorings"),
 ];
 export const BUSY_PEOPLE: PeopleMap = Object.fromEntries(SIDES.map((each) => [each.id, each]));
 export const BUSY_DIRECTS = ["tide-keeper", "log-keeper", "buoy-bot"];

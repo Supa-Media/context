@@ -40,3 +40,13 @@ test("shut, or with the older page, the tree is there", () => {
   expect(shown()).toMatchObject({ tree: true, bar: true });
   older.unmount();
 });
+
+test("on a phone, the app's own header and search bar go too", () => {
+  const usual = mountConsole(390);
+  expect([has("app-top-bar"), has("notes-bar")]).toEqual([true, true]);
+  usual.unmount();
+  mockConsoleState.query = { mail: "1" };
+  const app = mountConsole(390);
+  expect([has("app-top-bar"), has("notes-bar")]).toEqual([false, false]);
+  app.unmount();
+});

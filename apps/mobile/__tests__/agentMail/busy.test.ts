@@ -111,6 +111,28 @@ describe("the page", () => {
     await press("agent-mail-closed");
     expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(50);
   });
+  test("a new message offers people, seats and bots, never an app or a one-off helper", async () => {
+    await press("agent-mail-new");
+    expect(find("agent-mail-to-night-owl")).not.toBeNull();
+    for (const id of ["claude", "chatgpt", "staging-via-deckhand-ee06"]) expect([id, find(`agent-mail-to-${id}`)]).toEqual([id, null]);
+  });
+  test("a seat nobody is known to hold is named once", async () => {
+    await press("agent-mail-new");
+    expect(text("agent-mail-to-Harbor and moorings")).toBe("Harbor and moorings");
+    expect(text("agent-mail-to-ledger")).toBe("LedgerHarbor money");
+  });
+  test("a match in the topic alone is shown as the topic, marked", async () => {
+    await press("agent-mail-find");
+    await act(async () => {
+      const box = find("agent-mail-q") as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "tide on sat");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((done) => setTimeout(done, 250));
+    });
+    await settle();
+    const [hit] = host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-hit-"]');
+    expect(hit!.textContent).toContain("Low tide on Saturday");
+  });
   test("the box names the chat as the list does", async () => {
     await press(`agent-mail-chat-${CROWD}`);
     expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Buoy, Deckhand +7");

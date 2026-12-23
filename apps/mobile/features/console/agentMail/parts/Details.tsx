@@ -13,7 +13,7 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { BotLimit } from "../../files/folderPage/areas/BotSpend";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
 import { baseName } from "../../files/paths";
-import { shownName, shownSides } from "../data/names";
+import { seatLine, shownName, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 import { Bar, Key, Working } from "./Bits";
@@ -62,10 +62,10 @@ export function Details({
         {one === null ? (
           <Section head="Between">
             {shownSides(parties).map((party) => (
-              <PressRow key={party.id} accessibilityLabel={[shownName(party), party.seat].filter(Boolean).join(", ")} onPress={() => onParty(party)} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-side-${party.id}`}>
+              <PressRow key={party.id} accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")} onPress={() => onParty(party)} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-side-${party.id}`}>
                 <MailFace party={party} size={24} />
                 <Text style={[styles.ink, { fontSize: look.compact ? look.row : look.sub }]}>{shownName(party)}</Text>
-                <Text numberOfLines={1} style={[styles.muted, styles.value, { fontSize: look.sub }]}>{party.seat}</Text>
+                <Text numberOfLines={1} style={[styles.muted, styles.value, { fontSize: look.sub }]}>{seatLine(party)}</Text>
               </PressRow>
             ))}
           </Section>
@@ -74,7 +74,7 @@ export function Details({
             <View style={styles.who}>
               <MailFace party={one} size={72} />
               <Text role="heading" aria-level={2} style={styles.name}>{shownName(one)}</Text>
-              {one.seat === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{one.seat}</Text>}
+              {seatLine(one) === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
             </View>
             {bot === undefined ? <View style={styles.pad}><Working words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
           </>

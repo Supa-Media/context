@@ -150,7 +150,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
                     at: message.at,
                     from: message.from,
                     topic: each.topic,
-                    snippet: (each.topic.toLowerCase().includes(want) ? each.topic : message.text).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "").replace(/\s+/g, " "),
+                    snippet: message.text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "").replace(/\s+/g, " "),
                   })),
               );
         return { found, hits, next: null, people };

@@ -321,7 +321,7 @@ export function ConsoleFrame({
   });
   const mailFacts = mailRouteFacts(data, visitor);
   const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
-  const mailWhole = useMailFillsWindow(mailRoute) && !phone; // Agent Mail leaves only the right rail and the bottom bar.
+  const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
   const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 
   const { selectedEntry } = noteTargetsFor({ data });

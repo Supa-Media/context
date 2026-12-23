@@ -289,7 +289,7 @@ export function AppFrameVisualFixture({
           The presses are no-ops here; what this board is for is the geometry
           and the marks.
         */
-        wholePage={wholePage && !phone}
+        wholePage={wholePage}
         topTrailing={
           wholePage ? undefined : phone ? (
             <>

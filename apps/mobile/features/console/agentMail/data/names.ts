@@ -34,8 +34,16 @@ export function shownName(party: Pick<MailParty, "id" | "name" | "kind">): strin
   return bot !== undefined ? bot.name : (helperWords(party.name) ?? spelled(party.name));
 }
 
+/** The line under a name: the position held, unless the name is the position's own (a seat nobody is known to hold). */
+export function seatLine(party: MailParty): string {
+  return party.seat.toLowerCase() === shownName(party).toLowerCase() ? "" : party.seat;
+}
+
 /** An app, as the read says it or by its name: none of the workspace's own bots. */
 export const isApp = (party: MailParty): boolean => party.kind === "app" || (party.kind === "bot" && party.seat === "" && isAppName(party.name) && botOf(party) === undefined);
+
+/** Who a new message can go to: not an app, and not a helper a bot sent off for one piece of work. */
+export const canBeWritten = (party: MailParty): boolean => !isApp(party) && (party.kind === "person" || party.seat !== "" || helperParts(party.name) === null);
 
 /** People, seats and bots with a card first, then other bots, then helpers. */
 function rank(party: MailParty): number {
