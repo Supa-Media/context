@@ -50,6 +50,20 @@ describe("reading the gateway's answers", () => {
     expect(read.chats[1]!.with[0]).toEqual({ id: "pos-9", name: "Net mender", seat: "", kind: "bot" });
   });
 
+  test("a direct report there is no mail with yet is a row that opens an empty chat and can be written to", async () => {
+    const wire = new Wire("ada");
+    const none = { ...chats.chats[0]!, chat: "pos-1--pos-9", with: [chats.chats[1]!.with[0]], section: "directs", last_at: null, waiting: null, waiting_on: null };
+    const [row] = wire.chats({ ...chats, chats: [none] }).chats;
+    expect(row).toMatchObject({ chat: newChatWith("pos-9"), section: "directs", last_at: "", waiting_on_you: false });
+    const sent: Record<string, unknown>[] = [];
+    const api = liveApi(async (body) => (sent.push(body), { status: 200, body: { ok: true, thread: "n1:t_1", chat: "pos-1--pos-9", at: AT } }), wire);
+    expect((await api.threads(row!.chat)).threads).toEqual([]);
+    await api.start({ chat: row!.chat, topic: "Hello", text: "Hi" });
+    expect(sent).toEqual([{ start: { to: "pos-9", topic: "Hello", text: "Hi" } }]);
+    // Any other row still needs its time.
+    expect(wire.chats({ ...chats, chats: [{ ...none, section: "others" }] }).chats).toEqual([]);
+  });
+
   test("a chat kept on a note has its title, and an app is told from a bot", () => {
     const claude = { id: "claude", name: "claude", seat: "", kind: "app" };
     const read = new Wire("ada").chats({ ...base, chats: [{ ...chats.chats[0]!, title: "Slipway plan", with: [marlow, claude] }, chats.chats[1]] });
@@ -153,6 +167,23 @@ describe("asking the gateway", () => {
       { reply: { thread: "n1:t_1", text: "Yes" } },
       { close: "n1:t_1" },
     ]);
+  });
+
+  test("asks settled from the list: what each came to, and the gateway's own words where nothing was", async () => {
+    answer = { status: 200, body: { ok: true, results: [{ ask: "ob-1", outcome: "closed", ref: "ob-1", told: true }, { ask: "ob-2", outcome: "refused", told: false, problem: "This one needs a decision." }, { outcome: "closed" }] } };
+    expect(await api().closeAsks(["ob-1", "ob-2"], "Old")).toEqual({
+      ok: true,
+      results: [
+        { ask: "ob-1", outcome: "closed", ref: "ob-1", told: true, problem: null },
+        { ask: "ob-2", outcome: "refused", ref: null, told: false, problem: "This one needs a decision." },
+      ],
+    });
+    await api().answerAsk("ob-1", "Yes");
+    expect(sent).toEqual([{ closeAsks: { asks: ["ob-1", "ob-2"], reason: "Old" } }, { answerAsk: { ask: "ob-1", text: "Yes" } }]);
+    answer = { status: 403, body: { problem: "You can read this note but not change it." } };
+    expect(await api().closeAsks(["ob-1"], "Old")).toEqual({ ok: false, problem: "You can read this note but not change it." });
+    answer = null;
+    expect(await api().closeAsks(["ob-1"], "Old")).toEqual({ ok: false, problem: "That didn’t close. Try again in a moment." });
   });
 
   test("a chat with nobody yet has no threads, and nothing is asked", async () => {

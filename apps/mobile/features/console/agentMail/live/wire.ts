@@ -5,7 +5,7 @@
  */
 
 import { commentFromQuery } from "../../files/comments/wantedThread";
-import type { AskRow, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -110,14 +110,17 @@ export class Wire {
       const chat = word(each.chat);
       const last_at = timeOf(each.last_at);
       const sides = list(each.with, this.party).filter((party) => party.id !== this.me);
-      if (chat === null || last_at === null || sides.length === 0) return null;
-      this.withs.set(chat, sides);
+      if (chat === null || sides.length === 0) return null;
+      // A direct report there is no mail with yet: the row opens an empty chat, ready for the first message.
+      const none = each.last_at === null && each.section === "directs" && sides.length === 1;
+      if (last_at === null && !none) return null;
+      if (!none) this.withs.set(chat, sides);
       return {
-        chat,
+        chat: none ? newChatWith(sides[0]!.id) : chat,
         with: sides,
         title: word(each.title),
         section: each.section === "directs" ? "directs" : "others",
-        last_at,
+        last_at: last_at ?? "",
         waiting_on_you: each.waiting === "you",
         overdue: each.overdue === true,
         waiting_on: this.id(each.waiting_on),
@@ -207,6 +210,7 @@ export class Wire {
         due_at: timeOf(each.due_at),
         overdue: each.overdue === true,
         source: each.source === "comment" || each.source === "review" ? each.source : "mail",
+        settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
     return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team) } };
@@ -221,6 +225,19 @@ export class Wire {
       return { ...this.sidesOf(each, chat), thread, chat, message, at, from: this.id(each.from) ?? "", topic: word(each.topic) ?? "", snippet: word(each.snippet) ?? "" };
     });
     return { ...page, found: list(answer.found, this.party).filter((party) => party.id !== this.me), hits };
+  }
+
+  /** What closing or answering asks came to, each for itself. */
+  settled(value: unknown, otherwise: string): AsksDone {
+    const answer = raw(value);
+    if (answer?.ok !== true || !Array.isArray(answer.results)) return { ok: false, problem: (answer === null ? null : word(answer.problem)) ?? otherwise };
+    const results = list(answer.results, (each): AskResult | null => {
+      const ask = word(each.ask);
+      if (ask === null) return null;
+      const outcome = each.outcome === "closed" || each.outcome === "already" ? each.outcome : "refused";
+      return { ask, outcome, ref: word(each.ref), told: each.told === true, problem: word(each.problem) };
+    });
+    return { ok: true, results };
   }
 
   /** What a send, a reply or a close came to. */

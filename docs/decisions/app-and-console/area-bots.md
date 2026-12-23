@@ -385,6 +385,34 @@ mail, not who may read the note), or watching only the gateway's comment tool
 `apps/mcp/test/commentTags.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`
 ("a comment that tagged a bot") and `apps/mobile/__tests__/mentionBots.test.ts`.
 
+## What a person types reaches the bot as urgent and theirs
+
+Seyi, 2026-12-22: "anything coming from a human typed in here should be urgent
+btw, and should be marked as coming from that human". A message typed in Agent
+Mail had reached its bot only as the later `wake`, which names nothing, for two
+reasons, both fixed:
+
+- A conversation between two positions, two bots or a group
+  (`inbox/mail/direct/`, `inbox/mail/groups/`) is in no area's `mail/`, and the
+  door in front of the webhook allowed only that. It now allows a note directly
+  in those two folders, and nothing beside or under them
+  (`functions/botHooks.ts` `authorizeObjectMail`).
+- A new thread was sent as a plain line, which between positions is for
+  information and reaches nobody. Agent Mail starts one as an ask
+  (`apps/mcp/src/live/mailActRoute.js`).
+
+A mail call for a person's line carries `urgent: true`, and
+`sender_type: "human"` when they typed it in the Context app, with `from` their
+handle and the note and thread as before. Both come from the row the gateway
+stages from the session before the save (`urgentMail.js`, `mailUrgency.js`),
+never from the request or a name on the line, so a bot or an AI client on the
+same account cannot claim `sender_type`. A line to a position is staged under
+the position and given to each bot it is delivered to. What a simplification
+would cost: reading `from` alone would let any line signed with an `@handle`
+call itself a person's. Tests: `apps/mcp/test/mailActRoute.test.mjs` ("what a
+person types reaches the bot"), `humanMailUrgent.test.mjs` and
+`apps/convex/__tests__/botHooks.test.ts` ("mail in a direct conversation").
+
 ## An ask still unread wakes its bot once more
 
 Agent mail v2, change 9, the webhook half (approved by Seyi, 2026-12-05 7:10 PM

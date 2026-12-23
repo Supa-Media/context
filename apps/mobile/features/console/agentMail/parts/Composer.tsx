@@ -29,6 +29,8 @@ export function Composer({
   placeholder,
   label,
   note,
+  focus = false,
+  onEscape,
   onSend,
 }: {
   draft: Draft;
@@ -40,6 +42,10 @@ export function Composer({
   label: string;
   /** One quiet line under the box, such as who else gets it. */
   note?: string | null;
+  /** It was just asked for, so the cursor starts in it. */
+  focus?: boolean;
+  /** Escape puts it away, where something else opened it. */
+  onEscape?: () => void;
   /** Sends; answers the problem in words, or null when it went. */
   onSend: (draft: Draft) => Promise<string | null>;
 }) {
@@ -101,6 +107,7 @@ export function Composer({
             value={draft.words}
             onChangeText={(next) => change({ words: next })}
             multiline
+            autoFocus={focus}
             editable={!sending}
             accessibilityLabel={label}
             placeholder={placeholder}
@@ -108,6 +115,10 @@ export function Composer({
             onContentSizeChange={(event) => setGrown(Math.ceil(event.nativeEvent.contentSize.height))}
             onKeyPress={(event) => {
               const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
+              if (key.key === "Escape" && onEscape !== undefined) {
+                event.preventDefault();
+                return onEscape();
+              }
               // Enter that picks a word in an input method (229) is not a send.
               if (look.compact || key.key !== "Enter" || key.shiftKey === true || key.isComposing === true || key.keyCode === 229) return;
               event.preventDefault();

@@ -5,7 +5,8 @@
  *   visibleNotes(sees, rowOf) → { sees(noteId) }           whether one reader may see a mail note, for reads and sockets
  *   askCounts(store, judge) → { you, directs, team }       the asks waiting, counted one way (`reads.js`)
  *
- * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed) or "seen" (with `person`).
+ * `what` is "message" (a line landed), "state" (a thread opened, closed or was renamed) or "seen" (with `person`);
+ * "asks" alone, with nothing beside it, says only the counts of asks moved.
  */
 
 export const CHANGES = Object.freeze(["message", "state", "seen"]);
@@ -15,6 +16,8 @@ const text = (value, max = 256) => typeof value === "string" && value !== "" && 
 /** The change as listeners take it, or null for one that is not a change. */
 export function changeOf(event) {
   if (event === null || typeof event !== "object") return null;
+  // An ask was settled with no line of its own (`askCloses.js`): only the counts moved, and no thread did.
+  if (event.what === "asks") return { what: "asks" };
   if (!text(event.note_id) || !text(event.chat) || !CHANGES.includes(event.what) || !Number.isFinite(event.at)) return null;
   const threads = Array.isArray(event.threads) ? [...new Set(event.threads.filter((id) => text(id)))] : [];
   if (threads.length === 0) return null;

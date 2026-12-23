@@ -17,6 +17,9 @@
  *    "area":"areas/finance","note":"areas/finance/mail/seyi.md","at":"…",
  *    "instructions":"New mail for you … answer in that same note …"}
  *
+ * Mail a person sends also carries `"urgent":true`, and `"sender_type":"human"` when they typed it in the Context app
+ * themselves, so a relay can put it first without reading the note (Seyi, 2026-12-22).
+ *
  * `instructions` is the relay's fixed prompt (`botRelay.cjs`) and where to read:
  * the run that gets a call only wakes the bot's main chat, which answers in the
  * note as itself. A run that answered by itself replied in its own app, or as
@@ -96,7 +99,7 @@ function answerIn({ type, note, answer_in: given }) {
  * asks for in so many words, so a bot whose prompt is out of date still knows a routine is work, not mail (the
  * Capabilities bot, 2026-11-27: a routine wake was read as mail with nothing to answer, and dropped). Never the message.
  */
-function hookInstructions({ type, workspace, note, area, bot, answer_in, thread, form, csv, rows }) {
+function hookInstructions({ type, workspace, note, area, bot, answer_in, thread, form, csv, rows, from, urgent, sender_type }) {
   const args = openArgs(workspace);
   if (type === "form") return formInstructions({ workspace, note, bot, form, csv, rows });
   if (type === "test") return `This is a test call from Context to check your webhook works; there is nothing to relay. ${RELAY_PROMPT}`;
@@ -129,7 +132,8 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread,
   // calls one bot per call (`apps/mcp/src/workspaceStore/botMail.js`), but several bots' webhooks can land in one
   // app's inbound routine; this line lets that routine drop a call meant for another bot.
   const forBot = typeof bot === "string" && bot !== "" ? `This call is only for the bot whose Context mail name is ${JSON.stringify(bot)}: if that is not your mail name, stop here and wake nobody. ` : "";
-  return `${forBot}${RELAY_PROMPT} The note: ${JSON.stringify(note)}; read it with ${read}.${brief}${job}`;
+  const first = type === "mail" && urgent === true ? ` This is urgent: ${sender_type === "human" ? `${JSON.stringify(from)} is a person who typed it in the Context app and is waiting for the answer` : "a person sent it"}, so wake the bot now.` : "";
+  return `${forBot}${RELAY_PROMPT}${first} The note: ${JSON.stringify(note)}; read it with ${read}.${brief}${job}`;
 }
 
 /**
@@ -185,6 +189,8 @@ function hookPayload(input) {
     out.thread = input.thread;
     if (typeof input.topic === "string" && input.topic !== "" && input.topic.length <= 80 && !/[\u0000-\u001f]/.test(input.topic)) out.topic = input.topic;
   }
+  if (out.type === "mail" && input.urgent === true) out.urgent = true;
+  if (out.type === "mail" && input.sender_type === "human") out.sender_type = "human";
   out.at = new Date(input.at ?? Date.now()).toISOString();
   out.instructions = hookInstructions(out);
   return out;

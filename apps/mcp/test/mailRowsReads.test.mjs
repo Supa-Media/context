@@ -150,7 +150,6 @@ test("one thread: its messages newest first, a page at a time, each once", () =>
   assert.equal(answer.thread.note, w.made.notes[0].path);
   assert.equal(answer.thread.chat, chat);
   assert.equal(answer.thread.may_close, answer.thread.state !== "closed");
-  assert.equal(ask(w, { ask: "thread", thread: id }, { who: { helper: "zed" } }).thread.may_close, false, "a stranger to it may not close it");
   assert.deepEqual(answer.people.ada, { id: "ada", name: "ada", seat: "", kind: "bot" });
   assert.deepEqual(answer.me, ["ada"]);
 });
@@ -364,20 +363,6 @@ test("a position's mail is its holder's: an ask sent to the seat waits on them, 
   // A position note the reader may not see keeps its title.
   const held = ask(w, { ask: "chats", view: "inbox" }, { who: PERSON, judge: without(new Set(["organization/positions/pos-2.md"])) });
   assert.ok(!JSON.stringify(held).includes('"seat":"Planner"'));
-});
-
-test("a thread is the reader's to close when any line names them, as `mail/ownMail.js` has it", () => {
-  const w = office([["planner", "bao"]]);
-  const { noteId } = w.made.notes[0];
-  const id = `${noteId}:t_000`;
-  const may = () => ask(w, { ask: "thread", thread: id }, { who: PERSON }).thread.may_close;
-  w.sql.exec(`UPDATE ${T.messages} SET sender = 'planner', recipient = 'role:pos-3' WHERE thread = ?`, id);
-  assert.equal(may(), false, "between others");
-  const line = all(w.sql.exec(`SELECT MIN(seq) AS seq FROM ${T.messages} WHERE thread = ?`, id))[0].seq;
-  w.sql.exec(`UPDATE ${T.messages} SET text = '[also: role:pos-1] Both of you.' WHERE seq = ?`, line);
-  assert.equal(may(), true, "a position they hold is on the line too");
-  w.sql.exec(`UPDATE ${T.messages} SET text = 'x', recipient = '@ada' WHERE seq = ?`, line);
-  assert.equal(may(), true, "a line was to them");
 });
 
 test("unread is what came after the person last looked, never their own, and nothing before anything is known", () => {

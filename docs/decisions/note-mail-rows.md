@@ -66,6 +66,9 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **Several chats' threads can be read at once**, `threads { chats: [up to ten] }`, for what the page fetches ahead: each
+  entry is that chat's first page as its own ask answers it, and costs the same rows. What it saves is the trips to a
+  busy object. A hidden chat and a missing one are both `found: false`.
 - **Asks is everything that waits, and agrees with the threads** (Seyi, 2026-12-22: "its like we arent showing the full
   list of asks"; `mailRows/asks.js`, `waits.js`). It is every open row of the obligations ledger, with every rule `owed`
   has, and every mail thread that says it waits on the reader, a direct or the team and has no row there: the ledger never
@@ -112,18 +115,51 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename` or `seen` (`live/mailActRoute.js`). Each
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `closeAsks` or `answerAsk`
+(`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.
 
-- **A person closes or renames a thread they are part of**, by its id. Every other thread, such as one between two bots,
-  is refused as before.
+- **A person renames a thread they are part of**, by its id. Every other thread, such as one between two bots, is refused.
+  Closing one is open to anybody who may edit its note (below).
 - **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
   thread after its first words. A reply needs no subject, and Tex's own chat is exempt.
 - **A reply to a thread that has moved to the archive opens a new one** with the old subject, instead of being refused
   (`tools/notes/mailArchived.js`). The archive is read as the sender, so a thread they may not see answers as a missing one.
 
 All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
+
+## Whoever may edit the note may close its asks (Seyi, 2026-12-22)
+
+Decided by the owner, 2026-12-22, 10:56 PM ET: "I don't think we should have like access rules, hard rules in the MCP
+stopping asks from being closed. Like, it should be like as easy to edit like a regular note, like everyone can see it,
+right? And you can just mark something as done." This replaces the rule of 2026-12-16, for closes, that only whoever
+owes or handles an obligation clears it, and the one above that a person closed only threads they were in.
+
+- **The right to close is the right to edit.** Whoever may write the note an ask lives in may close it, whoever owes it:
+  a bot its own ask, a superior one put to somebody by their direct, an executive assistant any across the org. No power
+  is asked for. Someone who may only read the note is refused, as they are for any edit: that is the workspace's
+  privacy, and it stays. An ask in a note the caller may not see answers as one that is not there.
+- **The record keeps it honest.** Every close writes one receipt with who closed it, for whom where that is somebody
+  else, why, and the power or rule it says it acted under. A close with no reason is refused.
+- **The asker is told at once.** A mail ask gets a close line with the reason, and the bot that asked is woken once to
+  read it. An ask in a page's comment gets the reason as a reply there, and the comment is not resolved.
+- **A close can be fought.** The asker, or anyone else who may edit the note, can open it again.
+- **What a close is not.** A review still needs a decision, and a project's pinned step still clears only as its sheet
+  moves on, so neither is closed here. Where somebody else still owes an answer in the same thread, the line written is a
+  quiet one, and theirs stays open.
+- **A closed ask stays out of Asks.** That thread still says it waits, so the list matches each wait against the settled
+  asks of the same person or position in it; asked again, or opened again, it is back (`mailRows/asks.js` `settledIn`).
+- **A close is offered only where one would be taken.** `may_close` on a thread follows the right to edit its note, by the
+  check the act itself uses (`asks/mayEdit.js`), and is false once the thread is closed.
+- **On the page** each row has Answer and Close (`agentMail/parts/AskRow.tsx`): a close asks for its reason under the row
+  and says who reads it. A review and a pinned step have neither.
+- **One act** (`asks/closeAsks.js`) serves the page, a bot's tool and standing rules, for one ask or fifty. It writes the
+  line first, through the tools a bot uses, and the receipt second, so a note that can't be written closes nothing.
+- **A workspace may narrow this with a policy of its own**, read and judged in one place (`asks/askPolicy.js`). With no
+  policy, or one that is not enforced, everything above holds.
+
+`apps/mcp/test/closeAsks.test.mjs` fails if any of this is reversed.
 
 ## Old threads leave by themselves (2026-12-22)
 
@@ -145,6 +181,26 @@ has gone out (`live/mailTidy.js`): at most two notes, at most once a minute in a
 - It is recorded as the owner's, marked `automatic`, and not counted as notes they read or wrote.
 
 Held by `apps/mcp/test/mailTidy.test.mjs`.
+
+## An assistant goes through someone's asks (2026-12-22)
+
+Seyi: "out of all these asks, which one are stale, which one can be closed", then "my directs can still posts asks
+directly to me, this makes sense so im not crippled if my EA is offline, but in a way I want my assistant to go through
+my inbox first", with "an indicator to see if my EA has read something, and wants to leave it for me to decide".
+
+- **Asks still land with the person.** Nothing is held back for an assistant to pass on, so one that is offline stops
+  nothing. The assistant reads the same list the page shows (`manage asks { op: "list" }`, `asks/list.js`).
+- **Reading and leaving need no power.** Who may open an ask's note may list it, for whoever it waits on. Naming someone
+  never widens what is read: the caller is judged, not the person named. Another person's reviews are left out.
+- **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
+  are finished. The agent reads the thread and decides.
+- **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is
+  left, with a line saying why (`op: "leave"`, `asks/looks.js`, `ws_ask_looks`). Anything else is not looked at.
+  Every reader of asks, the page and the tool alike, gets it as `looked` on the ask itself, set once in `readAsks`.
+- **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
+  was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
+
+The tests are `asksList.test.mjs` and the `manage asks` cases in `mailRowsReach.test.mjs`; each names what breaks it.
 
 ## Three switches, all off to begin with
 

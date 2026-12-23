@@ -81,6 +81,7 @@
     "fill_dates",
     "project_ids",
     "mail_archive",
+    "asks",
     "data_sync",
     "manage_members",
     "manage_username",
@@ -422,6 +423,12 @@
       "capability": "manage.mail_archive",
       "tools": [
         "mail_archive"
+      ]
+    },
+    {
+      "capability": "manage.asks",
+      "tools": [
+        "asks"
       ]
     },
     {

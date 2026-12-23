@@ -38,6 +38,8 @@ Every settings page looks like the settings home (Sayo, Dec 4): one 600 column, 
 
 A page outside Settings that asks for something or lists something (an invitation, sign-up, a new workspace, connecting a source, importing, connecting an AI app, Shared with me, Activity, Not found) is the same page inside `features/flow/Flow.tsx`: a thin bar with the way out and how far along it is, the title, the rows, at most two buttons of one size at the end (Dev, 2026-12-22).
 
+The page shown when a screen breaks is that page too, with one button straight under its one sentence (Reload on the web, Try again on the phone apps) and "Report this problem" beside it, under it on a phone. Never two buttons that mean the same thing, and never the error's own text (Dev, 2026-12-22).
+
 Settings is a full page over the whole window at every width (Sayo, 2026-12-19): the notes and editor pane, the workspace sidebar, the right rail and the tabs are all hidden while it is open, and each screen has one back control: "‹ Notes" on the settings home, "‹ Settings" on a section. Escape closes it. This replaces the Dec 9 page drawn where the note is.
 
 ## See it: the window

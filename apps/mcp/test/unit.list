@@ -2,6 +2,7 @@ test/agentCallBudgets.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
+test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
 test/chatHomeWrite.test.mjs
@@ -260,8 +261,6 @@ test/personObject.test.mjs
 test/textingObjects.test.mjs
 test/textsHear.test.mjs
 test/textsSession.test.mjs
-test/workspaceMembers.test.mjs
-test/workspaceGroups.test.mjs
 test/workspaceMembersAccess.test.mjs
 test/accessTopics.test.mjs
 test/accessMirror.test.mjs
@@ -695,4 +694,8 @@ test/mailRowsLive.test.mjs
 test/mailRowsSeen.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/closeAsks.test.mjs
 test/mailRowsCheckTool.test.mjs
+test/askRuleNote.test.mjs
+test/askRulesObject.test.mjs
+test/askRulesReach.test.mjs

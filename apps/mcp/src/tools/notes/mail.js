@@ -145,7 +145,8 @@ export async function mailboxFor(store, args, path) {
 export function mailGuard({ events, from, to, mailKind, role, now }) {
   if (mailKind === "interrupt" && role !== "tex") return "only Tex or the person can interrupt an agent; send this as a note or an ask instead";
   if (mailKind === "interrupt" && to === EVERYONE) return "an interrupt goes to one name that joined, never to everyone";
-  if (pairCount(events, from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
+  // A close is not counted: it asks nobody, and thirty old asks in one note may be closed at once.
+  if (mailKind !== "close" && pairCount(events, from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
     return `you already sent ${MAX_PER_PAIR_PER_HOUR} messages to ${to} on this note in the last hour; wait, or tell the person what you need`;
   }
   if (mailKind === "ask" && askDepth(events, from) > MAX_ASK_DEPTH) {
@@ -464,9 +465,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (filed.error) return toolError(filed.error);
       if (bot && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) ledger = filed.wouldRefuse ? "would_refuse" : "filed";
       const root = filed.replyTo;
-      // A person closes or renames a thread of their own mail, never one between two bots (`mailPerson.js`).
-      if (live && ownKind && isPersonConnection(store, { bots, helper })) {
-        const notTheirs = await personThreadRefusal(store, { path, events, root, from, mailKind });
+      // A person renames a thread of their own mail only (`mailPerson.js`). Whoever may edit the note may close one in it
+      // (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
+      if (live && mailKind === "topic" && ownKind && isPersonConnection(store, { bots, helper })) {
+        const notTheirs = await personThreadRefusal(store, { path, events, root, from });
         if (notTheirs) return toolError(notTheirs);
       }
       if (root && request.to === undefined && !SILENT_KINDS.includes(mailKind)) {
@@ -508,9 +510,11 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     if (!joining) {
-      // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2).
-      const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && !entry.to.startsWith("role:") && typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string";
-      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person });
+      // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2). So is what they type
+      // in the app to a position, for whichever bot holds it when the line lands (`mailUrgency.js`).
+      const typed = appSigner(store, { bots, helper }) === entry.from;
+      const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && (entry.to.startsWith("role:") ? typed : typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string");
+      const wake = await stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person, typed });
       if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
       await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });
