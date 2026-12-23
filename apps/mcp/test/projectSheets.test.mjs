@@ -16,7 +16,7 @@ import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
-import { lifecycleCandidatesOf, sheetSummary } from "../src/workspaceStore/projectSheets.js";
+import { lifecycleCandidatesOf, projectSheets, sheetSummary } from "../src/workspaceStore/projectSheets.js";
 import { LIFECYCLE_CHECKS } from "../src/workspaceStore/projectIdFacts.js";
 import { MARKER_KEY } from "../src/encryption/primitives.js";
 
@@ -58,7 +58,7 @@ function world() {
   facts = workspaceFacts(sql, kept);
   const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
   const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
-  return { sql, ws: workspaceClient(env, "ws_one") };
+  return { sql, store, ws: workspaceClient(env, "ws_one") };
 }
 
 const ID = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -125,6 +125,31 @@ test("the summary keeps what the List draws, never done-when or prompt", () => {
   assert.deepEqual(brief.approved, ["Urkel"]);
   assert.equal(brief.doneWhen, undefined);
   assert.equal(brief.prompt, undefined);
+});
+
+test("project-index backfill finds old and changed sheets, respects visibility and retries after a pass", { skip }, async () => {
+  const { ws, sql } = await seeded();
+  const sheets = projectSheets({ sql });
+  await sheetRow(ws, "archive/old/lifecycle.csv", "a1");
+  await sheetRow(ws, "lifecycle.csv", "root1");
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  const visible = (path) => !path.startsWith("archive/");
+  assert.deepEqual(sheets.stale(visible, 1), ["lifecycle.csv"]);
+  assert.deepEqual(sheets.stale(visible, 1), ["projects/kitchen/lifecycle.csv"]);
+  assert.deepEqual(sheets.stale(visible, 1), []);
+  assert.deepEqual(sheets.stale(() => true, 1), ["archive/old/lifecycle.csv"]);
+  sheets.saved({ path: "archive/old/lifecycle.csv", etag: "a1", text: SHEET("done") });
+  assert.deepEqual(sheets.stale(() => true, 10), ["lifecycle.csv", "projects/kitchen/lifecycle.csv"]);
+});
+
+test("the inbox sweep hands an old sheet to the project index even when routing is already current", { skip }, async () => {
+  const { ws, store } = await seeded();
+  store.lifecycleAsks = { stale: () => [], saved: () => ({ watched: true }) };
+  await sheetRow(ws, "projects/menu/lifecycle.csv", "m1", 700);
+  assert.deepEqual((await ws.lifecycle.stale(owner)).paths, ["projects/menu/lifecycle.csv"]);
+  await ws.lifecycle.saved({ path: "projects/menu/lifecycle.csv", text: SHEET("active"), etag: "m1", ...owner });
+  assert.deepEqual((await ws.lifecycle.stale(owner)).paths, []);
+  assert.equal(byPath(await list(ws, "serve")).get("projects/menu/about.md").etag, "m1");
 });
 
 test("served: each project's governing sheet at its current version, own or the folder's", { skip }, async () => {

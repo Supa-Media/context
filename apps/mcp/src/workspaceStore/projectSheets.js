@@ -84,6 +84,7 @@ export function sheetSummary(text) {
 /** @param {{sql: object, now?: () => number}} options */
 export function projectSheets({ sql, now = Date.now }) {
   let made = false;
+  let sweepAfter = "";
   function schema() {
     if (made) return;
     sql.exec(SCHEMA);
@@ -158,10 +159,32 @@ export function projectSheets({ sql, now = Date.now }) {
     return { path: found.paths[0], own: true, etag: null, steps: [] };
   }
 
+  /** A bounded, rotating page of sheets whose project-index hand-over is missing or outdated. */
+  function stale(sees = () => true, limit = 10) {
+    try {
+      schema();
+      const files = all(sql.exec(
+      "SELECT r.path, r.etag FROM ws_rows r LEFT JOIN ws_project_sheets s ON s.path = r.path WHERE r.gone = 0 AND r.kind = 'file' AND r.etag IS NOT NULL AND (r.path = 'lifecycle.csv' OR r.path LIKE '%/lifecycle.csv' OR r.path LIKE '%.lifecycle.csv') AND (s.path IS NULL OR s.etag IS NOT r.etag) AND r.path > ? ORDER BY r.path LIMIT 200",
+      sweepAfter,
+      ));
+      const out = [];
+      for (const file of files) {
+        sweepAfter = file.path;
+        if (sees(file.path)) out.push(file.path);
+        if (out.length >= limit) break;
+      }
+      if (files.length === 0 || (out.length < limit && files.length < 200)) sweepAfter = "";
+      return out;
+    } catch {
+      // A derived index must not prevent the inbox sweep from running.
+      return [];
+    }
+  }
+
   function forget() {
     schema();
     sql.exec("DELETE FROM ws_project_sheets");
   }
 
-  return { saved, lifecycleOf, forget };
+  return { saved, lifecycleOf, stale, forget };
 }
