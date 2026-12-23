@@ -4,6 +4,7 @@
  * addresses stay on the card, because a name alone can be another note's or another person's.
  */
 
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { pageName } from "../console/agentMail/data/words";
 import type { Approval } from "./gateway";
 
@@ -21,7 +22,7 @@ function nameOf(address: string): string {
 export function noteOf(approval: Pick<Approval, "summary" | "args">): string | null {
   const args = approval.args;
   const path = args !== null && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>).path : null;
-  return typeof path === "string" && path.endsWith(".md") && approval.summary.includes(path) ? path : null;
+  return typeof path === "string" && isNotePath(path) && approval.summary.includes(path) ? path : null;
 }
 
 /** A list row's title: what matters first, because the end of it is cut. */
