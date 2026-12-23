@@ -7,8 +7,8 @@
  *
  * @typedef {{ op: "close" | "answer" | "reopen", bot: string | null, person: string | null, power: string | null, rule: string | null, reason: string | null }} Actor
  *   who is acting: the bot, and the account it acts for or the person themselves
- * @typedef {{ source: string, note: string, thread: string, topic: string | null, from: string | null, owedBy: string | null, position: string | null, since: number, due_at: number | null, mark: string | null }} Ask
- *   `mark` is what its sender marked it as, null until a send can carry one
+ * @typedef {{ source: string, note: string, thread: string, topic: string | null, from: string | null, owedBy: string | null, position: string | null, since: number, due_at: number | null, approval: boolean }} Ask
+ *   `approval` is whether it asks for a yes; false until a send can say so
  *
  * @param {object} _store the request's store, which reads the policy note and the org chart
  * @returns {Promise<{ refuse: (ask: Ask, actor: Actor) => string | null }>} the words to refuse with, naming the line of

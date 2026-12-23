@@ -95,7 +95,7 @@ async function open(store, session, acting) {
     policy: (said, { op, reason }) => {
       const { source, path: note, thread, topic, asker: from, owedBy, position, since, due_at } = said;
       const { bot = null, person = store.actor.userId, power = null, rule = null } = acting ?? {};
-      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, mark: null }, { op, bot, person, power, rule, reason });
+      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval: false }, { op, bot, person, power, rule, reason });
     },
     by: acting?.bot ?? store.actor.userId,
     // As the asker's wake names the closer: a bot, or a person's handle, never an account id.
