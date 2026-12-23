@@ -31,6 +31,7 @@ export function Composer({
   note,
   focus = false,
   onEscape,
+  problem = null,
   onSend,
 }: {
   draft: Draft;
@@ -46,6 +47,8 @@ export function Composer({
   focus?: boolean;
   /** Escape puts it away, where something else opened it. */
   onEscape?: () => void;
+  /** Why the words in it did not go the last time, where it was put away meanwhile. */
+  problem?: string | null;
   /** Sends; answers the problem in words, or null when it went. */
   onSend: (draft: Draft) => Promise<string | null>;
 }) {
@@ -57,7 +60,7 @@ export function Composer({
   const wordsField = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
   const [sending, setSending] = useState(false);
-  const [say, setSay] = useState<string | null>(null);
+  const [say, setSay] = useState<string | null>(problem);
   const [grown, setGrown] = useState(0);
   const least = look.compact ? 44 : 36;
   const empty = draft.words.trim() === "" && (!subject || draft.subject.trim() === "");

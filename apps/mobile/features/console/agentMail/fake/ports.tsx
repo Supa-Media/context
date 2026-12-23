@@ -76,7 +76,7 @@ export function fakeSaved(first: ReturnType<SavedPort["read"]> = null): SavedPor
 }
 
 /** Mail written offline, kept in memory; `online` sends it. */
-export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = []): OutboxPort & { online(): Promise<void> } {
+export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = [], sends = false): OutboxPort & { online(): Promise<void> } {
   let rows = first;
   const ears = new Set<() => void>();
   const put = (next: Outgoing[]) => {
@@ -85,6 +85,16 @@ export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = 
   };
   const change = (id: string, more: Partial<Outgoing>) => put(rows.map((each) => (each.id === id ? { ...each, ...more } : each)));
   let count = 0;
+  /** Whatever waits goes, each once. */
+  const going = new Set<string>();
+  const online = async () => {
+    for (const each of rows.filter((row) => row.problem === null && row.landed === undefined && !going.has(row.id))) {
+      going.add(each.id);
+      const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text }) : api.reply({ thread: each.thread, text: each.text }));
+      going.delete(each.id);
+      change(each.id, sent.ok ? { landed: { thread: sent.thread, chat: sent.chat } } : { problem: sent.problem });
+    }
+  };
   return {
     get: () => rows,
     subscribe: (hear) => {
@@ -94,17 +104,16 @@ export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = 
     add: async (mail) => {
       const id = `w${(count += 1)}`;
       put([...rows, { ...mail, id, at: new Date(now()).toISOString(), problem: null }]);
+      if (sends) void online();
       return id;
     },
-    retry: (id) => change(id, { problem: null }),
+    retry: (id) => {
+      change(id, { problem: null });
+      if (sends) void online();
+    },
     drop: (id) => put(rows.filter((each) => each.id !== id)),
     settle: (id) => put(rows.filter((each) => each.id !== id)),
-    online: async () => {
-      for (const each of rows.filter((row) => row.problem === null)) {
-        const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text }) : api.reply({ thread: each.thread, text: each.text }));
-        change(each.id, sent.ok ? { landed: { thread: sent.thread, chat: sent.chat } } : { problem: sent.problem });
-      }
-    },
+    online,
   };
 }
 
@@ -114,7 +123,7 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     api: mail.api,
     live: mail.live,
     saved: null,
-    outbox: fakeOutbox(mail.api, mail.now),
+    outbox: fakeOutbox(mail.api, mail.now, [], more.offline !== true),
     chatWith: (id) => chatOf(ME, id),
     sides: (chat, people) => {
       const others = sidesOf(chat).filter((id) => id !== ME);

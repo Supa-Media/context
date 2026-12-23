@@ -538,12 +538,15 @@ export class MailStore {
     }
     return results;
   }
-  /** Closed for one reason. `ahead`: the rows go as it is asked for, and one that would not close comes back. */
-  async closeAsks(asks: readonly string[], reason: string, { ahead = false } = {}): Promise<AsksDone> {
-    const { asks: left, taken } = take(this.state.asks, new Set(ahead ? asks : []));
-    if (ahead) this.set({ asks: left });
-    for (const ask of ahead ? asks : []) this.leaving.add(ask);
-    const results = await this.inTurn(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
+  /** Closed for one reason. The rows go as it is asked for, and one that would not close comes back. */
+  closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
+    return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
+  }
+  private async goingFirst(asks: readonly string[], act: (some: string[]) => Promise<AsksDone>, otherwise: string): Promise<AsksDone> {
+    const { asks: left, taken } = take(this.state.asks, new Set(asks));
+    this.set({ asks: left });
+    for (const ask of asks) this.leaving.add(ask);
+    const results = await this.inTurn(asks, act, otherwise);
     for (const ask of asks) this.leaving.delete(ask);
     this.set({ asks: putBack(this.state.asks, only(taken, refusedOf(results))) });
     return this.settled({ ok: true, results }, taken);
@@ -561,8 +564,9 @@ export class MailStore {
     this.changed(rowsOf(back));
     return results;
   }
-  async answerAsk(ask: string, text: string): Promise<AsksDone> {
-    return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));
+  /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
+  answerAsk(ask: string, text: string): Promise<AsksDone> {
+    return this.goingFirst([ask], () => this.api.answerAsk(ask, text), NOT_SENT);
   }
 }
 

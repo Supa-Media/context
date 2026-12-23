@@ -10,7 +10,7 @@ import { useMailLook } from "./look";
 
 const LONGEST = 200;
 
-export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow }: {
+export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow, problem: first = null }: {
   words: string;
   onWords: (words: string) => void;
   label: string;
@@ -20,9 +20,11 @@ export function WhyBox({ words, onWords, label, hint, action, onClose, onNotNow 
   /** Closes; answers why not, in words, or null. */
   onClose: () => Promise<string | null>;
   onNotNow: () => void;
+  /** Why it did not close the last time, where this was put away meanwhile. */
+  problem?: string | null;
 }) {
   const look = useMailLook();
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(first);
   const [sending, setSending] = useState(false);
   const close = async () => {
     if (sending) return;
