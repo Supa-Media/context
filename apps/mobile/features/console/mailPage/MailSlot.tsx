@@ -1,7 +1,8 @@
 /** The Mail page in the document slot (`?mail=1`), or null when it is closed, for `BrowseDocument`. */
 
 import type { ReactNode } from "react";
-import { useFlagWhereConnected } from "../../flags/useFlag";
+import { View } from "react-native";
+import { useFlagOnceKnown } from "../../flags/useFlag";
 import { AGENT_MAIL_APP_FLAG, AgentMailPage, type AgentMailPageProps } from "../agentMail/AgentMailPage";
 import { MailPage } from "./MailPage";
 import { useMailRoute } from "./MailRouteContext";
@@ -17,8 +18,10 @@ export function useMailSlot(
 ): ReactNode | null {
   const route = useMailRoute();
   // The new Agent Mail page for a person with its flag (`agentMail/AgentMailPage.tsx`); a fixture draws the older one.
-  const agentMail = useFlagWhereConnected(AGENT_MAIL_APP_FLAG);
+  const agentMail = useFlagOnceKnown(AGENT_MAIL_APP_FLAG);
   if (!route?.open) return null;
+  // Not known yet: an empty slot for a moment, never the older page and its slow read on the way to the new one.
+  if (agentMail === undefined && route.fixture === undefined) return <View testID="mail-slot-waiting" />;
   const leave = (path: string) => {
     route.closeMail();
     select(path);

@@ -11,9 +11,12 @@ import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
-let mockFlagged = false;
+let mockFlagged: boolean | undefined = false;
 const mockGiven: Record<string, unknown>[] = [];
-jest.mock("../../features/flags/useFlag", () => ({ useFlagWhereConnected: (flag: string) => flag === "mail.agent-mail-app" && mockFlagged }));
+jest.mock("../../features/flags/useFlag", () => ({
+  useFlagWhereConnected: (flag: string) => flag === "mail.agent-mail-app" && mockFlagged === true,
+  useFlagOnceKnown: (flag: string) => flag === "mail.agent-mail-app" && mockFlagged,
+}));
 jest.mock("../../features/console/mailPage/MailPage", () => ({ MailPage: () => "older page" }));
 jest.mock("../../features/console/agentMail/live/LiveAgentMail", () => ({
   LiveAgentMail: (props: Record<string, unknown>) => {
@@ -45,6 +48,12 @@ test("off, or in a fixture, the older page is drawn and none of the new one is r
   expect(await drawn(route)).toBe("older page");
   mockFlagged = true;
   expect(await drawn({ ...route, fixture: {} as never })).toBe("older page");
+  expect(mockGiven).toEqual([]);
+});
+
+test("before the flag is known neither page is drawn, so the older one's slow read never goes out", async () => {
+  mockFlagged = undefined;
+  expect(await drawn(route)).toBe("");
   expect(mockGiven).toEqual([]);
 });
 

@@ -56,3 +56,12 @@ for that one position (`ws.bots.position` `seat`), naming it only to a reader wh
 bot cards live in are listed. Anything but a clear answer still reads the whole chart, which says why.
 `apps/mcp/test/mailSendCost.test.mjs` fails when a send's calls grow with the organization. Test copies had missed it:
 three positions make it look quick. Actions → Mail read timings has a row for each kind of act.
+
+**The rail's dot reads the new list (2026-12-23).** The Mail button on the right rail went on asking for the older page's
+whole list every two minutes in every open console, hidden tabs too: about two seconds an answer and a quarter second of
+the workspace object's time, which every other read waited behind. For a person with the new page it now asks for the
+Inbox's first page and counts its `unread_count`, so the dot and the page cannot disagree
+(`mailPage/unreadMail.ts`, `useNewMail.ts`). It asks only while the page is closed and the tab is in front, and what it knew
+is forgotten whenever the page opens or closes. An unread thread in a chat past the first page does not light it. Until
+the person's flag is known neither list is asked for and the mail slot stays empty: the older page used to mount for a
+moment on every direct open and send its slow read. `agentMail/newMail.test.ts` and `agentMail/slot.test.ts` hold these.
