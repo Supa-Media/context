@@ -38,7 +38,7 @@ async function inCopy(store, scope, rules, overrides, path, replyTo) {
   const { events } = mail.parseMail(read.opened.text);
   const root = rootOf(events, replyTo);
   if (root === null) return "none";
-  const thread = threads.threadsOf(events).find((each) => each.at === root);
+  const thread = threads.threadsOf(events, Date.now(), path).find((each) => each.at === root);
   const named = threads.cleanTopic(thread === undefined ? "" : threads.titleOf(thread));
   return { topic: named.topic ?? "Earlier mail", path };
 }

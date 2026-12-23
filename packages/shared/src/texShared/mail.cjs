@@ -66,6 +66,7 @@
 "use strict";
 
 const comments = require("./comments.cjs");
+const { conversationSides } = require("./mailConversation.cjs");
 
 const MAIL_INFO = "mail";
 const EVERYONE = "everyone";
@@ -512,7 +513,14 @@ function askDepth(events, from) {
  * 2026-11-28). An ask to a name waits until that name writes to its sender or to everyone; an ask to everyone waits
  * until anybody else writes. Only the note's own lines decide it, as `askDepth` does.
  */
-function openAsk(events) {
+/**
+ * `place`: the note's path or chat. In a position conversation (`mailConversation.cjs`) a position's side is whoever
+ * writes as it, so `grok-bot`'s reply answers an ask to `role:pos-9`; and that side's reply to everyone that is an ask
+ * asks the other side, so it stays open, owed by the other side.
+ */
+function openAsk(events, place = null) {
+  const sides = conversationSides(events, place);
+  const same = (a, b) => (sides === null ? a === b : sides.same(a, b));
   const open = [];
   for (const event of events) {
     // An ask to a name that left the note's mail waits on nobody any more.
@@ -523,10 +531,20 @@ function openAsk(events) {
     if (event.kind !== "mail" || SILENT_KINDS.includes(event.mailKind)) continue;
     for (let index = open.length - 1; index >= 0; index -= 1) {
       const ask = open[index];
-      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : event.from === ask.to;
-      if (fromAsked && (event.to === ask.from || event.to === EVERYONE)) open.splice(index, 1);
+      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : same(event.from, ask.to);
+      if (!fromAsked) continue;
+      if (sides !== null && event.mailKind === "ask" && (event.to === EVERYONE || same(event.to, ask.from))) {
+        // An ask back to the other side: this ask is answered, and the reply is pushed below as the open one.
+        open.splice(index, 1);
+        continue;
+      }
+      if (same(event.to, ask.from) || event.to === EVERYONE) open.splice(index, 1);
     }
-    if ((event.mailKind ?? "note") === "ask") open.push({ at: event.at, from: event.from, to: event.to });
+    if ((event.mailKind ?? "note") === "ask") {
+      let to = event.to;
+      if (sides !== null && event.replyTo && (to === EVERYONE || to === event.from)) to = sides.otherSideOf(event.from) ?? to;
+      open.push({ at: event.at, from: event.from, to });
+    }
   }
   return open.length === 0 ? null : open[open.length - 1];
 }

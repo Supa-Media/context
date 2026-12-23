@@ -92,7 +92,7 @@ function threadText(path, thread, messages, next) {
 
 /** Threads or one thread off the note's own mail: the same answer, its newest `READ_LIMIT`, for a note with no rows. */
 function fromNote(path, events, args) {
-  const threads = threadsOf(events).map((thread) => {
+  const threads = threadsOf(events, Date.now(), path).map((thread) => {
     const lines = events.filter((event) => event.kind === "mail" && event.thread === thread.id);
     const last = lines.at(-1);
     return { thread: thread.id, topic: thread.topic, excerpt: excerptOf(last?.text ?? ""), state: thread.state, waiting_on: thread.waitingOn, last_at: Date.parse(thread.lastAt), last_from: last?.from ?? thread.from, count: lines.length, name: titleOf(thread), lines };
@@ -169,7 +169,7 @@ export async function toolReadMail(store, scope, rules, overrides, args) {
       ? `New for you (${chosen.length}), by thread:`
       : `Nothing new for you. Pass mail: "all" to read everything.`;
   // New mail comes grouped by thread, each headed by how it stands (draft 3 §3); all of it stays in the note's order.
-  const body = all ? shown.map(describeThreaded).join("\n") : byThread(shown, events);
+  const body = all ? shown.map(describeThreaded).join("\n") : byThread(shown, events, Date.now(), path);
   // Read through the newest entry this answer covered, so the footer goes
   // quiet until somebody writes again.
   if (mailbox && events.length) {

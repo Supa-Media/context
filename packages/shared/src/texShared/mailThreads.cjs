@@ -29,6 +29,7 @@
 "use strict";
 
 const mail = require("./mail.cjs");
+const { conversationSides } = require("./mailConversation.cjs");
 
 const { EVERYONE, MAX_TOPIC, SILENT_KINDS } = mail;
 
@@ -50,7 +51,9 @@ const isName = (to) => typeof to === "string" && to !== "" && to !== EVERYONE;
  * until then), for the time-to-answer metric. `excerpt` is the opener's first words, for a thread from before
  * topics. `now` is a time in milliseconds, for the auto-close.
  */
-function threadsOf(events, now = Date.now()) {
+/** `place`: the note's path or chat, so a position conversation knows which side each sender is (`mailConversation.cjs`). */
+function threadsOf(events, now = Date.now(), place = null) {
+  const sides = conversationSides(events, place);
   const threads = new Map();
   for (const event of Array.isArray(events) ? events : []) {
     // A name that left the note's mail is waited on no longer: its threads stay open, for their opener to close or send
@@ -88,7 +91,7 @@ function threadsOf(events, now = Date.now()) {
       if (SILENT_KINDS.includes(event.mailKind)) Object.assign(thread, { state: "closed", waitingOn: null, closedBy: event.from });
       continue;
     }
-    step(thread, event);
+    step(thread, event, sides);
   }
   const list = [...threads.values()];
   for (const thread of list) autoClose(thread, now);
@@ -97,7 +100,7 @@ function threadsOf(events, now = Date.now()) {
 }
 
 /** One reply moves its thread. */
-function step(thread, event) {
+function step(thread, event, sides = null) {
   thread.lastAt = later(thread.lastAt, event.at);
   if (event.mailKind === "ack") return;
   if (event.mailKind === "topic") {
@@ -110,6 +113,17 @@ function step(thread, event) {
     return;
   }
   thread.replies += 1;
+  // A position conversation: a reply that is an ask and names nobody asks the other side, whatever the thread stood at
+  // (the bot may have answered plainly before asking back).
+  if (sides !== null && event.mailKind === "ask" && !isName(event.to)) {
+    const other = sides.otherSideOf(event.from);
+    if (other !== null) {
+      thread.lastAt = later(thread.lastAt, event.at);
+      if (thread.state === "closed") Object.assign(thread, { closedBy: null, reason: null, auto: false });
+      if (thread.state === "waiting" && thread.waitingOn === other) return;
+      return Object.assign(thread, { state: "waiting", waitingOn: other, since: event.at });
+    }
+  }
   const reopened = thread.state === "closed";
   if (reopened) Object.assign(thread, { closedBy: null, reason: null, auto: false });
   const set = (state, waitingOn) => {
@@ -117,11 +131,15 @@ function step(thread, event) {
     if (thread.state === state && thread.waitingOn === waitingOn && !reopened) return;
     Object.assign(thread, { state, waitingOn, since: event.at });
   };
-  const fromAwaited = thread.waitingOn !== null && event.from === thread.waitingOn;
+  const fromAwaited = thread.waitingOn !== null && (sides === null ? event.from === thread.waitingOn : sides.same(event.from, thread.waitingOn));
   if (isName(event.to)) {
     if (fromAwaited && event.to === thread.from) return set("answered", null);
     if (event.to !== event.from) return set("waiting", event.to);
   } else if (fromAwaited) {
+    // In a position conversation a reply to everyone that is an ask asks the other side, so the thread waits on them
+    // (Seyi, 2026-12-23: a bot's kind "ask" reply still showed "waiting on grok bot"). Elsewhere it answers.
+    const other = sides !== null && event.mailKind === "ask" ? sides.otherSideOf(event.from) : null;
+    if (other !== null) return set("waiting", other);
     return set("answered", null);
   }
   if (reopened) set(thread.waitingOn === null ? "open" : "waiting", thread.waitingOn);
