@@ -13,7 +13,9 @@ test("Dockerfile isolates Antigravity under locked-down agy user and sudoers wra
   assert.notEqual(AGY_USER, BOT_USER);
   assert.equal(AGY_USER, "1001:1001");
   assert.ok(/\bsudo\b/.test(df));
-  assert.ok(df.includes("useradd --system --uid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy"));
+  assert.ok(df.includes("groupadd --gid 1001 agy"));
+  assert.ok(df.includes("useradd --system --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy"));
+  assert.ok(df.includes('test "$(id -u agy):$(id -g agy)" = "1001:1001"'));
   assert.ok(df.includes("chmod 0750 /home/bot"));
   assert.ok(df.includes("chmod 2775 /home/bot/work"));
   assert.ok(df.includes("/usr/local/bin/agy-run"));
