@@ -133,9 +133,11 @@ function sinceOf(sql, seats, legacy, now) {
       }
     }
   }
+  // One question for them all: the chart is read many times a second, and a question a seat was most of its cost.
+  const kept = new Map(all(sql.exec("SELECT id, actor, since FROM ws_seat_since WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(seats.map((seat) => seat.id)))).map((row) => [row.id, row]));
   return seats.map((seat) => {
     const actor = seat.actor ?? "";
-    const row = all(sql.exec("SELECT actor, since FROM ws_seat_since WHERE id = ?", seat.id))[0];
+    const row = kept.get(seat.id);
     if (row && row.actor === actor) return { ...seat, since: Number(row.since) };
     sql.exec("INSERT OR REPLACE INTO ws_seat_since (id, actor, since) VALUES (?, ?, ?)", seat.id, actor, now);
     return { ...seat, since: now };

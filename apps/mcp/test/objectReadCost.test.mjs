@@ -3,11 +3,14 @@
 // files' own index.
 //
 // Sabotage: answer `rules()` from memory without comparing the stored text and "a rule changed under the memory"
-// fails; drop `WHERE gone = 0` from a walk, or a column from `LISTED`, and "every shape walks the same live files" fails.
+// fails; read every live folder in the `jobs` ask, or ask `ws_seat_since` a seat at a time, and the last two fail; drop `WHERE gone = 0` from a walk, or a column from `LISTED`, and "every shape walks the same live files" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { orgChartAsWritten, registerOrgSource } from "../src/workspaceStore/orgChart.js";
 import { FILE_SHAPES, workspaceRows } from "../src/workspaceStore/rows.js";
+import { texObjects } from "../src/texStore/objects.js";
 import { parsedRules } from "../src/workspaceStore/parsedRules.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 
@@ -29,7 +32,7 @@ function fresh() {
       return { toArray: () => [] };
     },
   };
-  return { db, asked, rows: workspaceRows(sql) };
+  return { db, sql, asked, rows: workspaceRows(sql) };
 }
 
 const rulesAt = (accessVersion, visibility) => ({ accessVersion, folders: [{ prefix: "areas", visibility: "team" }], notes: [{ path: "areas/Pay.md", visibility }] });
@@ -76,4 +79,38 @@ test("every shape walks the same live files, with what it says it carries", { sk
   const planOf = ([query, binds]) => db.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...binds).map((step) => step.detail).join(" ");
   assert.match(planOf(asked.at(-1)), /^SEARCH ws_rows USING COVERING INDEX ws_rows_abouts/);
   assert.match(planOf(asked.at(-2)), /^SEARCH ws_rows USING COVERING INDEX ws_rows_live_files /);
+});
+
+test("which folder does each job is read from the main folders and the ones given a job, never from every folder", { skip }, () => {
+  const { db, sql, asked, rows } = fresh();
+  const folder = (path, extra = {}) => ({ id: `f-${path}`, path, kind: "folder", at: 1, ...extra });
+  rows.put([folder("areas"), folder("work"), folder("work/plans", { role: "projects" }), folder("gone"), ...Array.from({ length: 200 }, (_, n) => folder(`areas/a${n}`))]);
+  rows.put([file("note.md")]);
+  rows.remove(["f-gone"], 2);
+  const facts = workspaceFacts(sql, texObjects(sql));
+  const { jobs, roots } = facts.jobs({}, null, () => true);
+  assert.deepEqual([jobs.areas, jobs.projects, roots], ["areas", "work/plans", ["areas", "work"]]);
+  const [query, binds] = asked.findLast(([text]) => text.includes("ws_rows"));
+  assert.equal(db.prepare(query).all(...binds).length, 3);
+  assert.match(db.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...binds)[0].detail, /ws_rows_jobs/);
+});
+
+test("the org chart asks as much for sixty seats as for one, and a new holder still starts a new time", { skip }, () => {
+  const { sql, asked } = fresh();
+  const seat = (n, actor = `bot-${n}`) => ({ id: `pos-${n}`, kind: "bot", actor, path: `organization/positions/pos-${n}.md`, areas: [] });
+  let seats = [seat(1)];
+  registerOrgSource(sql, { seats: () => seats });
+  const cost = (now) => {
+    orgChartAsWritten(sql, now);
+    const from = asked.length;
+    const chart = orgChartAsWritten(sql, now + 1);
+    return [asked.length - from, chart.seats];
+  };
+  const [one] = cost(10);
+  seats = Array.from({ length: 60 }, (_, n) => seat(n + 1));
+  const [sixty, read] = cost(20);
+  assert.equal(sixty, one);
+  assert.deepEqual([read[0].since, read[59].since], [10, 20]);
+  seats = [seat(1, "bot-new"), ...seats.slice(1)];
+  assert.deepEqual(orgChartAsWritten(sql, 30).seats.slice(0, 2).map((each) => each.since), [30, 20]);
 });
