@@ -42,6 +42,7 @@ export function stderrTail(text, max = STDERR_TAIL) {
   value = value.replace(AUTH_HEADER, (_m, scheme) => scheme + " [redacted]");
   value = value.replace(NAMED_SECRET, (_m, name, quote) => name + quote + "[redacted]" + quote);
   value = value.replace(LONG_OPAQUE, "[redacted]");
+  value = value.replace(/\+\d[\d\s().-]{7,}\d/g, "[phone]").replace(/(?<!\d)\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)/g, "[phone]").replace(/(?<![\d.])\d{10,15}(?![\d.])/g, "[phone]");
   // eslint-disable-next-line no-control-regex
   value = value.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();
   return value.length > max ? value.slice(value.length - max) : value;
@@ -127,7 +128,8 @@ function stop(child) {
   }
 }
 
-async function execute(command, input, children, usage, stats, save, model) {
+async function execute(command, input, children, usage, stats, save, model, detail) {
+  const began = Date.now();
   const child = spawn("bash", ["-c", "exec " + command], {
     detached: true,
     stdio: ["pipe", "pipe", "pipe"],
@@ -163,6 +165,7 @@ async function execute(command, input, children, usage, stats, save, model) {
   });
   child.stdin.on("error", () => {});
   child.stdin.end(input);
+  const tools = new Map();
   let report,
     lastText,
     sawResult = false,
@@ -176,6 +179,23 @@ async function execute(command, input, children, usage, stats, save, model) {
       } catch {
         continue;
       }
+      if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
+        for (const part of event.message.content.filter((item) => item?.type === "tool_use")) {
+          detail.toolCalls++;
+          if (typeof part.id === "string") tools.set(part.id, { name: stderrTail(part.name, 80), path: stderrTail(part.input?.path ?? part.input?.file_path ?? part.input?.id ?? part.id, 160) });
+        }
+      }
+      if (event?.type === "user" && Array.isArray(event.message?.content)) {
+        for (const part of event.message.content) {
+          if (part?.type !== "tool_result" || part.is_error !== true || !tools.has(part.tool_use_id) || stats.toolFailures.length >= 32) continue;
+          const content = typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.filter((p) => p?.type === "text").map((p) => p.text).join(" ") : "";
+          stats.toolFailures.push({ ...tools.get(part.tool_use_id), errorMessage: stderrTail(content, 160) });
+          tools.delete(part.tool_use_id);
+        }
+      }
+      if (event?.type === "item.completed" && event.item?.status === "failed" && stats.toolFailures.length < 32)
+        stats.toolFailures.push({ name: stderrTail(event.item.tool ?? event.item.type, 80), path: stderrTail(event.item.arguments?.path ?? event.item.id, 160), errorMessage: stderrTail(event.item.error?.message, 160) });
+      if (event?.type === "item.completed" && ["mcp_tool_call", "command_execution", "file_change", "collab_tool_call", "web_search"].includes(event.item?.type)) detail.toolCalls++;
       if (
         event?.type === "item.completed" &&
         event.item?.type === "agent_message"
@@ -204,6 +224,7 @@ async function execute(command, input, children, usage, stats, save, model) {
       report = lastText;
     return helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
   } finally {
+    detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
     stop(child);
     children.delete(child);
   }
@@ -227,7 +248,7 @@ export async function supervise(dir, snapshot, command, limit) {
     cache_read_input_tokens: 0,
   };
   const helper = JSON.parse(process.env.AGENTS).helper.prompt;
-  const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, models: {}, failures: [] };
+  const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, models: {}, failures: [], details: [], toolFailures: [] };
   const save = () => {
     try {
       stats.allFailed = allHelpersFailed(stats) || undefined;
@@ -280,9 +301,12 @@ export async function supervise(dir, snapshot, command, limit) {
           group +
           ":\n" +
           JSON.stringify(tasks);
-        const job = execute(command, input, children, usage, stats, save, model)
+        const detail = { group, model, claims: tasks.map((task) => stderrTail(task.claim, 120)), toolCalls: 0, status: "running" };
+        stats.details.push(detail);
+        const job = execute(command, input, children, usage, stats, save, model, detail)
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then((result) => {
+            detail.status = result.status;
             if (result.status === "failed") {
               stats.failed++;
               // Why each helper failed, without its report: the run log and the session note say what went wrong.

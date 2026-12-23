@@ -58,9 +58,20 @@ function helperCounts(value) {
     }
   }
   const failures = helperFailures(value.failures, started);
+  const details = Array.isArray(value.details) ? value.details.slice(0, started).map(item => {
+    if (!item || typeof item !== "object") return null;
+    const detail = {};
+    if (Number.isSafeInteger(item.group) && item.group >= 0) detail.group = item.group;
+    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) detail.model = item.model;
+    if (Array.isArray(item.claims)) detail.claims = item.claims.filter(v => typeof v === "string").slice(0, 32);
+    if (Number.isSafeInteger(item.minutes) && item.minutes >= 0) detail.minutes = item.minutes;
+    if (Number.isSafeInteger(item.toolCalls) && item.toolCalls >= 0) detail.toolCalls = item.toolCalls;
+    if (["running", "done", "failed"].includes(item.status)) detail.status = item.status;
+    return detail;
+  }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;
   return {limit, started, running, peak, failed, ...(Object.keys(models).length ? {models} : {}),
-    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {})};
+    ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
 const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
