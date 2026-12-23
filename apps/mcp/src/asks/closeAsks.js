@@ -6,7 +6,8 @@
  *     asks     1 to 50 ids as the list gives them: "ob-12", or "wait-<thread id>"
  *     reason   why, one line of at most 200 characters; the asker reads it
  *     acting   null when the person closes it themselves, or { person, bot, power, rule, ruleName }: the account a bot
- *              acts for, the bot's mail name, and the power or rule it says it acts under
+ *              acts for, the bot's mail name, and the power or rule it says it acts under. By a standing rule, `bot` is
+ *              null where the person's own app runs it, and `reason` is left out: the rule's own words are the reason
  *   → { results: [{ ask, outcome: "closed" | "already" | "refused", ref, told, problem? }] }, or { problem }
  *
  * **Who may close one**: whoever may edit the note it lives in, whoever owes it (Seyi, 2026-12-22). There is no check of
@@ -53,7 +54,7 @@ const SAID = {
   review: "This one needs a decision. Open it to approve it, ask for changes or decline.",
   step: "This is a project's next step. It clears when the project moves on.",
   onPage: "Answer this one on its page.",
-  rule: "That rule can't close asks yet.",
+  rule: "That rule doesn't close this ask.",
 };
 
 const text = (value, max = 256) => typeof value === "string" && value.trim() !== "" && value.length <= max;
@@ -66,9 +67,9 @@ function reasonProblem(reason) {
 /** `acting` read once: null, or false for one that is not whole. */
 function actingOf(acting) {
   if (acting === null || acting === undefined) return null;
-  const { person = null, bot, power = null, rule = null, ruleName = null } = acting;
+  const { person = null, bot = null, power = null, rule = null, ruleName = null } = acting;
   const optional = [person, power, ruleName].every((value) => value === null || text(value)) && (rule === null || text(rule, 1024));
-  return text(bot) && optional ? { person, bot, power, rule, ruleName } : false;
+  return (text(bot) || (bot === null && rule !== null)) && optional ? { person, bot, power, rule, ruleName } : false;
 }
 
 /** The session's own reach and names, as every ask of this act is judged and signed, or null where nothing serves it. */
@@ -79,12 +80,13 @@ export async function open(store, session, acting) {
   if (privacy.error) return null;
   store.actor ??= actorFor(session);
   // The receipt names the bot, so it is one this connection is, never a name its caller passes along.
-  if (acting !== null && store.actor.helper?.mail !== acting.bot && !(await boundBotsOf(store)).some((each) => each.bot === acting.bot)) return null;
+  const bot = acting?.bot ?? null;
+  if (bot !== null && store.actor.helper?.mail !== bot && !(await boundBotsOf(store)).some((each) => each.bot === bot)) return null;
   const able = wantsSentLine(listed(store));
   const { rules, overrides } = privacy;
   const at = [able, session.scope, rules, overrides];
   // Who is asking, as the reads take it (`mail/rowsRead.js`): a bot by its name, else the person and their handles.
-  const who = { grantId: null, helper: acting?.bot ?? null, handles: speakersOf(able), ...reader.judged };
+  const who = { grantId: null, helper: bot, handles: speakersOf(able), ...reader.judged };
   const ask = async (op, fields) => {
     const answer = await reader.client.mailRows[op]({ ...fields, ...who }).catch(() => null);
     return answer === null || reader.settledBehind(answer) || answer.served !== true || answer.error !== undefined ? null : answer;
@@ -97,21 +99,23 @@ export async function open(store, session, acting) {
       const { bot = null, person = store.actor.userId, power = null, rule = null } = acting ?? {};
       return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval: false }, { op, bot, person, power, rule, reason });
     },
-    by: acting?.bot ?? store.actor.userId,
+    by: bot ?? store.actor.userId,
     // As the asker's wake names the closer: a bot, or a person's handle, never an account id.
-    signed: acting?.bot ?? speakerOf(able),
-    names: new Set(acting === null ? speakersOf(able) : [acting.bot]),
+    signed: bot ?? speakerOf(able),
+    names: new Set(bot === null ? speakersOf(able) : [bot]),
+    /** What the standing rules of whoever this is for say of some asks, read from the asks' own rows (`asks/rules.js`). */
+    ruled: async (asks) => (await ask("rules", { person: acting?.person ?? store.actor.userId, asks: asks.map(({ ask: id, asker, topic }) => ({ ask: id, from: asker, topic })) }))?.said ?? null,
     ask,
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
     /** One mail line, `{ at }` or `{ problem }`. A bot's line says what it used and who it is. */
     mail: async (path, line) => {
-      const result = await toolMailNote(...at, { path, mail: { ...line, ...(acting === null ? {} : { as: acting.bot, used: 0 }) } }, session);
+      const result = await toolMailNote(...at, { path, mail: { ...line, ...(bot === null ? {} : { as: bot, used: 0 }) } }, session);
       return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : { at: Date.parse(sentLineOf(result)?.at ?? "") };
     },
     comment: async (path, thread, words) => {
-      const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(acting === null ? {} : { as: acting.bot }) } });
+      const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(bot === null ? {} : { as: bot }) } });
       return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : {};
     },
   };
@@ -123,6 +127,7 @@ function refusalOf(act, said, how) {
   if (said.source === "review") return SAID.review;
   if (said.step) return SAID.step;
   if (!act.mayEdit(said.path)) return SAID.readOnly;
+  if (said.open && how.fits !== undefined && !how.fits.has(said.ask)) return SAID.rule;
   return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
 }
 
@@ -192,21 +197,35 @@ async function settle(act, asks, how) {
   for (const result of await settleAll(act, open, how)) results.set(result.ask, result);
   const answered = asks.map((ask) => results.get(ask) ?? { ask, outcome: "refused", told: false, problem: SAY.busy });
   const count = (outcome) => answered.filter((each) => each.outcome === outcome).length;
-  console.log(JSON.stringify({ event: "asks_settled", kind: how.kind, bot: act.acting !== null, closed: count("closed"), already: count("already"), refused: count("refused") }));
+  console.log(JSON.stringify({ event: "asks_settled", kind: how.kind, bot: (act.acting?.bot ?? null) !== null, rule: how.fits !== undefined, closed: count("closed"), already: count("already"), refused: count("refused") }));
   return { results: answered };
+}
+
+/**
+ * Which of these asks the rule it is said to be under really closes, and the rule's own name and words. Read here, so a
+ * close is never signed with a rule on its caller's word. `{ fits, say }`, or `{ problem }`.
+ */
+async function ruleOver(act, asks) {
+  const looked = await act.look([...new Set(asks)]);
+  const said = looked === null ? null : await act.ruled(looked.asks.filter((each) => each.found === true && each.open));
+  if (said === null) return { problem: SAY.busy };
+  const found = Object.entries(said).filter(([, each]) => each.then === "close" && each.rule.id === act.acting.rule);
+  act.acting.ruleName = found[0]?.[1].rule.name ?? null;
+  return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
 export async function closeAsks(store, session, { asks, reason, acting = null } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
-  const wrong = reasonProblem(reason);
-  if (wrong !== null) return { problem: wrong };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
-  // A rule is checked against the ask here, never on its caller's word. Until that check exists no rule closes anything.
-  if (as !== null && as.rule !== null) return { problem: SAID.rule };
+  const byRule = (as?.rule ?? null) !== null;
+  const wrong = byRule ? null : reasonProblem(reason);
+  if (wrong !== null) return { problem: wrong };
   const act = await open(store, session, as);
   if (act === null) return { problem: SAY.busy };
-  const words = reason.trim();
+  const rule = byRule ? await ruleOver(act, asks) : null;
+  if (rule?.problem !== undefined) return rule;
+  const words = rule?.say ?? reason.trim();
   const tell = async (said, batch) => {
     if (said.source === "comment") return said.comment === null ? {} : { ...(await act.comment(said.path, said.comment, `Closed this ask: ${words}`)), told: true };
     if (!said.live) return {};
@@ -215,7 +234,7 @@ export async function closeAsks(store, session, { asks, reason, acting = null } 
     const line = shared ? { text: `Closed one ask here: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: words };
     return { ...(await act.mail(said.path, line)), told: true, wake: true };
   };
-  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell });
+  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, ...(rule === null ? {} : { fits: rule.fits }) });
 }
 
 /**

@@ -114,6 +114,20 @@ async function teach(ctx, args) {
   return toolText(JSON.stringify({ ...answer, fits_now: fits, of: asks.you.length, ...(asks.next === null ? {} : { more: true }) }));
 }
 
+/**
+ * A rule whose closes kept being reopened, turned off in its own note with a line saying why. Whether it was saved: a
+ * session that may not write the note leaves it, and the rule goes on settling nothing (`asks/ruleMatch.js`).
+ */
+export async function stopRule({ store, scope, rules, overrides }, rule, { now = Date.now() } = {}) {
+  const held = await store.get(rule.note);
+  if (held === null) return false;
+  const kept = await held.text();
+  const made = writeRule({ ...settingsOf(rule), rule: "off", also: `Turned off on ${new Date(now).toISOString().slice(0, 10)}: asks it closed were reopened ${rule.reopened} times. Change it, then turn it on again.` }, { kept, path: rule.note });
+  if (made.problems) return false;
+  const saved = await toolWriteNote(store, scope, rules, overrides, { path: rule.note, content: made.text, expected_etag: held.etag });
+  return saved?.isError !== true;
+}
+
 /** `ctx` is what `toolAsks` has already settled: the store, this session's access and who is asking. */
 export async function toolAskRules(ctx, args) {
   if (args.op === "teach") return await teach(ctx, args);

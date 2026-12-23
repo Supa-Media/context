@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { at, line, ms, note, workspace } from "./mailRowsFixture.mjs";
 import { seedSeats } from "./orgSeats.mjs";
 import { obligations } from "../src/workspaceStore/obligations.js";
+import { noteReopen } from "../src/workspaceStore/asks/reopens.js";
 import { ruleAllows, rulesFor, serveAskRules } from "../src/workspaceStore/asks/rules.js";
 
 const SEATS = [
@@ -112,9 +113,8 @@ test("a close is allowed only by the rule that closes it, in the rule's own word
 
 test("reopens since the rule last changed are counted on it, and three stop it", async () => {
   const w = await world();
-  w.sql.exec("CREATE TABLE ws_ask_reopens (obligation TEXT, by TEXT, reason TEXT, at INTEGER, closed_by TEXT, closed_for TEXT, closed_at INTEGER, close_reason TEXT, rule TEXT, rule_name TEXT)");
   const later = Date.now() + 60_000;
-  for (const when of [1, later, later, later]) w.sql.exec("INSERT INTO ws_ask_reopens (obligation, by, at, rule) VALUES ('x', 'fern', ?, ?)", when, RULE);
+  for (const when of [1, later, later, later]) noteReopen(w.sql, { obligation: "x", by: "fern", at: when, closed: { by: "u-ada", at: 1, rule: RULE } });
   assert.equal(serveAskRules(w.store, { person: "u-ada" }, everything).rules[0].reopened, 3);
   assert.equal(w.said().fought, true);
 });

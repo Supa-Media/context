@@ -13,7 +13,7 @@
  *  5. a shared thread closed whole in `closeAsks` → "where somebody else still owes an answer in the thread";
  *  6. the bot's name not checked in `open` → "a bot closes its own ask and anybody else's, signed as itself";
  *  7. a review let through `refusalOf` → "a review and a project's pinned step are refused";
- *  8. a `rule` let through `closeAsks` → "a rule closes nothing until the act can check it".
+ *  8. `fits` not asked in `refusalOf` → "a rule closes nothing on its caller's word".
  */
 
 import assert from "node:assert/strict";
@@ -263,11 +263,11 @@ test("manage asks closes them through the same act, signed as the bot whose logi
   assert.deepEqual([line.from, line.mailKind, line.text], ["birch", "close", "Already paid"]);
 });
 
-test("a rule closes nothing until the act can check it", async () => {
+test("a rule closes nothing on its caller's word", async () => {
   const w = await world();
   await askNora(w);
   const answer = await w.closeAs("nora", "birch", { asks: [waitOf(w, PAIR)], reason: "By rule", acting: { rule: "rules/spend.md", ruleName: "Spend" } });
-  assert.match(answer.problem, /rule/);
+  assert.deepEqual(answer.results.map((each) => [each.outcome, each.problem]), [["refused", "That rule doesn't close this ask."]]);
   assert.deepEqual(receipts(w), []);
 });
 
