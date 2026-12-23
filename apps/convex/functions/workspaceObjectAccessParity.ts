@@ -2,7 +2,8 @@
  * A read-only dry run of the access rules a workspace object renders, against Convex's own (owner, 2026-11-01;
  * `docs/decisions/storage-and-credentials/workspace-objects.md`). For every workspace at `home: "object"`, Convex
  * sends its access set and its rendered member and guest rules to the object's `ws.access.check`, which renders
- * the rules from the set and compares. The object stores nothing from it, and nothing in Convex changes.
+ * the rules from the set and compares. It also compares the same rules with what the object renders from the set it
+ * already holds (`held`): the rows the gateway judges a binding by once it stops asking Convex (SUPA-93 step 1). The object stores nothing from it, and nothing in Convex changes.
  *
  * Counts and the workspace's Convex id only, never a path, a name or a message: the workflow's log is public. A
  * workspace whose call fails is recorded with the error's name and counted; the rest are still checked.
@@ -25,7 +26,9 @@ type Compared = {
   notes?: { missing: number; extra: number; differs: number };
 };
 type Audience = Compared | { skipped: string };
-type CheckAnswer = { version: number; skipped?: string; audiences?: Partial<Record<"member" | "guest" | "setup" | "chat" | "chatView", Audience>> };
+type Audiences = Partial<Record<"member" | "guest" | "setup" | "chat" | "chatView", Audience>>;
+type Checked = { version?: number; skipped?: string; audiences?: Audiences };
+type CheckAnswer = Checked & { version: number; held?: Checked };
 
 const rowValidator = v.object({
   workspaceId: v.string(),
@@ -35,6 +38,7 @@ const rowValidator = v.object({
   setup: v.optional(v.string()),
   chat: v.optional(v.string()),
   chatView: v.optional(v.string()),
+  held: v.optional(v.string()),
   skipped: v.optional(v.string()),
   error: v.optional(v.string()),
 });
@@ -61,6 +65,21 @@ function audienceWord(audience: Audience | undefined): string {
   return `differs f:${counts(audience.folders)} n:${counts(audience.notes)}`;
 }
 
+/**
+ * The held-set comparison in one word: `equal`, `differs <audiences>`, `skipped:<why>` (no set held yet, a move part
+ * way, or a held set at another access version than Convex's rules), or `absent` from an object that does not answer it.
+ */
+function heldWord(held: Checked | undefined): string {
+  if (held === undefined) return "absent";
+  if (held.skipped !== undefined) return `skipped:${held.skipped}`;
+  const entries = Object.entries(held.audiences ?? {}).filter((entry): entry is [string, Audience] => entry[1] !== undefined);
+  const differ = entries.filter(([, audience]) => !("skipped" in audience) && !audience.equal).map(([name]) => name);
+  if (differ.length > 0) return `differs ${differ.join(",")}`;
+  const skipped = entries.find(([, audience]) => "skipped" in audience);
+  if (skipped !== undefined) return `skipped:${(skipped[1] as { skipped: string }).skipped}`;
+  return entries.length > 0 ? "equal" : "absent";
+}
+
 /** The error's name, never its message: messages can carry paths. */
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "UnknownError";
@@ -85,6 +104,7 @@ async function checkOne(ctx: ActionCtx, workspaceId: Id<"workspaces">) {
   return await call<CheckAnswer>("ws.access.check", {
     access,
     rules: { member, guest, setup, chat: { ...chat, chatNames: editNames }, chatView: { ...chatView, chatNames: viewNames } },
+    held: true,
   });
 }
 
@@ -111,6 +131,7 @@ export const dryRun = internalAction({
       setup?: string;
       chat?: string;
       chatView?: string;
+      held?: string;
       skipped?: string;
       error?: string;
     }[] = [];
@@ -124,9 +145,11 @@ export const dryRun = internalAction({
         const setup = audienceWord(answer.audiences?.setup);
         const chat = audienceWord(answer.audiences?.chat);
         const chatView = audienceWord(answer.audiences?.chatView);
+        const held = heldWord(answer.held);
         const audiences = Object.values(answer.audiences ?? {});
-        const differs = audiences.some((audience) => audience !== undefined && !("skipped" in audience) && !audience.equal);
-        const skippedAudience = audiences.some((audience) => audience !== undefined && "skipped" in audience);
+        const differs = held.startsWith("differs") || audiences.some((audience) => audience !== undefined && !("skipped" in audience) && !audience.equal);
+        // A workspace whose held set could not be compared is not proven equal: counted skipped, with the word saying why.
+        const skippedAudience = held !== "equal" || audiences.some((audience) => audience !== undefined && "skipped" in audience);
         const skipped = answer.skipped ?? undefined;
         if (skipped !== undefined || (!differs && skippedAudience)) result.skipped += 1;
         else if (differs) result.differs += 1;
@@ -139,6 +162,7 @@ export const dryRun = internalAction({
           setup: skipped !== undefined ? `skipped:${skipped}` : setup,
           chat: skipped !== undefined ? `skipped:${skipped}` : chat,
           chatView: skipped !== undefined ? `skipped:${skipped}` : chatView,
+          held,
           ...(skipped !== undefined ? { skipped } : {}),
         });
       } catch (error) {
