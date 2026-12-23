@@ -116,6 +116,7 @@ export function useTrashedNote(deps: TrashedNoteDeps) {
         });
         if (workspaceGenerationRef.current.epoch !== epoch || trashedRef.current !== shown) return;
         markTrashed(null);
+        setNotice((said) => (said === TRASHED_TEXT_UNAVAILABLE ? null : said));
         // Read it back where it is now, keeping anything typed before it went.
         void openNote(shown.path, shown.path);
       } catch (error) {

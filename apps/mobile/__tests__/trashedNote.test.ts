@@ -14,11 +14,13 @@
  *  - drop the `landedOn` check in `reopen` and Undo takes over a note the
  *    person has since opened;
  *  - drop `placeOf` in `useTabs` and Undo puts the tab at the end;
+ *  - drop the `undecided` wait in `useNoteAddress` and the address says "nothing open" on the way, which closes the
+ *    note that opened;
  *  - drop `next: !phone` and a phone lands on another note.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { FileBrowser } from "../features/console/files/browser";
 import type { FolderListing } from "../features/console/files/types";
@@ -50,6 +52,7 @@ jest.mock("convex/react", () => {
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useTabs } from "../features/console/files/useTabs";
+import { useNoteAddress } from "../features/console/useNoteAddress";
 
 const NOTE = "1-projects/offsite-plan.md";
 const OTHER = "1-projects/hiring-plan.md";
@@ -85,6 +88,8 @@ let phone = false;
 let browser: FileBrowser;
 let tabs: ReturnType<typeof useTabs>;
 let unmount: (() => void) | null = null;
+/** Every address written, in order; the address itself changes a moment after, as a router does it. */
+let written: (string | null)[] = [];
 
 function mount() {
   const container = document.createElement("div");
@@ -93,6 +98,11 @@ function mount() {
   function Probe() {
     browser = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, isOwner: true });
     // Mounted with the tab strip, as the console is: the strip closes a tab whose note its folder no longer lists.
+    const [note, setNote] = useState<string | null>(null);
+    useNoteAddress(browser, { contextId: "w1", note }, "w1", (next) => {
+      written.push(next);
+      setTimeout(() => act(() => setNote(next)), 0);
+    });
     tabs = useTabs(browser, "w1", phone);
     return null;
   }
@@ -114,6 +124,7 @@ const named = (name: string) => calls.filter((call) => call.name === fn(name)).m
 
 beforeEach(() => {
   calls.length = 0;
+  written = [];
   phone = false;
   topGone = false;
   texts = { [NOTE]: "Three days in Lisbon.\n", [OTHER]: "Two people.\n", [THIRD]: "Third.\n", [TOP]: "Ideas.\n" };
@@ -216,6 +227,17 @@ describe("deleting the open note", () => {
     await settle();
     await settle();
     expect(browser.editor.path).toBe(NOTE);
+  });
+
+  test.each([[false, OTHER], [true, "1-projects"]])("the address goes straight to what opens instead (phone: %s)", async (small, next) => {
+    phone = small;
+    await openNote([OTHER]);
+    written = [];
+    act(() => browser.destroy(NOTE));
+    await settle();
+    await settle();
+    expect(written).toEqual([next]);
+    expect(browser.selectedPath).toBe(next);
   });
 
   test("on a phone, one at the top goes back to the top, never on to another note", async () => {

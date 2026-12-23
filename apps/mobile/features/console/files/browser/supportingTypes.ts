@@ -150,8 +150,10 @@ export interface TrashedNote {
 export interface TrashedEditing {
   /** The open note this person's own delete just closed: the tab strip keeps its place and picks where to go. */
   left?: LeftNote | null;
-  /** Where the strip went after `left`, so Undo can tell that from the person moving on. */
-  landed?: (path: string) => void;
+  /** `left` has happened and the strip has not said what opens instead: the address waits for it. */
+  leaving?: boolean;
+  /** Where the strip went after `left` (`null`: nowhere), so Undo can tell that from the person moving on. */
+  landed?: (path: string | null) => void;
   /** The open note when it is in the trash, or null. Absent where nothing is ever trashed in place. */
   trashed?: TrashedNote | null;
   /** Put the trashed note back where it was, and go on editing it there. */

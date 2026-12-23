@@ -137,8 +137,13 @@ export function useTabs(
     if (left === null) return;
     const place = state.tabs.findIndex((tab) => tab.path === left.path);
     if (place >= 0) placeOf.current.set(left.path, place);
-    dispatch({ type: "removed", path: left.path, next: !phone });
-    if (phone && left.folder !== "" && files.select(left.folder)) files.landed?.(left.folder);
+    const removed = { type: "removed", path: left.path, next: !phone } as const;
+    dispatch(removed);
+    // Opened here, in the same step as the strip moves, so the address never passes through "nothing open".
+    const next = phone
+      ? left.folder === "" ? null : left.folder
+      : state.activePath === left.path ? tabsReducer(state, removed).activePath : null;
+    files.landed?.(next !== null && files.select(next) ? next : null);
     // Once for each delete: the rest is read as it stood on the press.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left]);
@@ -317,9 +322,7 @@ export function useTabs(
     const was = previous.current;
     previous.current = active;
     const wentAway = was !== null && !state.tabs.some((tab) => tab.path === was);
-    // The person's own delete of the note on screen has closed it already (`left`).
-    const closedByDelete = was === left?.path && files.selectedPath === null;
-    if (wentAway && was !== files.editor.path && !closedByDelete) return;
+    if (wentAway && was !== files.editor.path) return;
     if (active === null || active === files.editor.path) return;
     /*
       Not while the editor is on its way there. A tab renamed on the press
@@ -332,7 +335,7 @@ export function useTabs(
     */
     if (active === files.selectedPath) return;
     if (renamed !== null && renamed.to === active && renamed.from === files.editor.path) return;
-    if (files.select(active) && files.selectedPath === null) files.landed?.(active);
+    files.select(active);
     // `files.select` is stable enough to leave out; re-running on every browser
     // identity change would fight the selection it just made.
     // eslint-disable-next-line react-hooks/exhaustive-deps

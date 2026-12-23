@@ -139,7 +139,7 @@ type FileBrowserValueDeps =
   & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
   & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
   & Pick<OpenNoteValues, "prefetch" | "prefetchShown">
-  & Pick<LeavingValues, "left" | "landed">
+  & Pick<LeavingValues, "left" | "leaving" | "landed">
   & Pick<TrashedNoteValues, "trashed" | "restoreTrashed" | "restoringTrashed" | "keptOpen">;
 
 export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
@@ -158,7 +158,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     setShareCollecting, setSharePreviewTitle,
     setShareSlug, setVisibility, share, shareWithGroup, shares, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
-    addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
+    addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, leaving, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
     placeFolder, setFolderSort,
   } = deps;
 
@@ -192,6 +192,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       selectedPath,
       opening,
       left,
+      leaving,
       landed,
       trashed,
       restoreTrashed,
@@ -397,6 +398,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       selectedPath,
       opening,
       left,
+      leaving,
       landed,
       trashed,
       restoreTrashed,

@@ -48,10 +48,17 @@ export function useLeaving(deps: LeavingDeps) {
     setSelectedPath, setToasts, workspaceGenerationRef, workspaceId,
   } = deps;
   const [left, setLeft] = useState<LeftNote | null>(null);
+  /**
+   * From a delete until the strip has said what opens instead (`landed`). The
+   * address waits (`useNoteAddress`): "nothing open" written in between came
+   * back as an instruction to close the note that had opened (2026-12-22).
+   */
+  const [leaving, setLeaving] = useState(false);
   /** Where leaving put the person, as opposed to where they went next. */
   const landedOn = useRef<string | null>(null);
-  const landed = useCallback((path: string) => {
+  const landed = useCallback((path: string | null) => {
     landedOn.current = path;
+    setLeaving(false);
   }, []);
 
   /** Close the open note when it is one of `paths`, or inside one; answers which note that was. */
@@ -68,6 +75,7 @@ export function useLeaving(deps: LeavingDeps) {
     landedOn.current = null;
     setSelectedPath(null);
     dispatch({ type: "closed" });
+    setLeaving(true);
     setLeft({ path: open, folder: parentPath(going) });
     return open;
   }, [autosave, dispatch, openRun, selectedPathRef, setOpening, setSelectedPath]);
@@ -142,7 +150,7 @@ export function useLeaving(deps: LeavingDeps) {
   const bringBackRef = useRef(bringBack);
   bringBackRef.current = bringBack;
 
-  return { left, landed, leave, reopen, returned, quietLine, bringBack };
+  return { left, leaving, landed, leave, reopen, returned, quietLine, bringBack };
 }
 
 /** `bringBack`'s answer for a delete that was refused: there is nothing to restore. */
