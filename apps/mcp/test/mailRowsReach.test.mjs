@@ -279,7 +279,7 @@ test("manage asks: the page's list for whoever the session is, and refused where
   assert.notEqual(mine.isError, true, said(mine));
   const answer = JSON.parse(said(mine));
   const { you, directs, team } = (await page(owner, { ask: "asks" })).body;
-  const plain = (asks) => asks.map(({ facts: _facts, looked: _looked, ...ask }) => ask);
+  const plain = (asks) => asks.map(({ facts: _facts, ...ask }) => ask);
   assert.deepEqual(answer.you.map((ask) => [ask.topic, ask.facts.messages, ask.facts.asker_waiting]), [["Launch", 1, true]]);
   assert.deepEqual([plain(answer.you), plain(answer.directs), plain(answer.team)], [you, directs, team]);
   assert.equal("notes" in answer, false, "the notes it was judged by stay in the gateway");
@@ -289,6 +289,8 @@ test("manage asks: the page's list for whoever the session is, and refused where
   assert.deepEqual(JSON.parse(said(await leave({ why: "Yours to call" }, { actorClientId: "context_texts", actorClientName: "x" }))).results, [{ ask: answer.you[0].ask, outcome: "left" }]);
   const { by, name, why } = JSON.parse(said(await asksOf(owner))).you[0].looked;
   assert.deepEqual([by, name, why], ["@ada", "Tex", "Yours to call"]);
+  assert.equal(you[0].looked, null, "the page's ask said nobody had been through it");
+  assert.deepEqual((await page(owner, { ask: "asks" })).body.you[0].looked, JSON.parse(said(await asksOf(owner))).you[0].looked, "and now says what the tool does");
   assert.match(said(await leave({ seen: undefined })), /seen/);
   assert.match(said(await asksOf(owner, { op: "list", for: "@nobody" })), /Nobody here goes by that name/);
   assert.equal((await asksOf(owner, { op: "close" })).isError, true);
