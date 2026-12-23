@@ -145,7 +145,8 @@ export async function mailboxFor(store, args, path) {
 export function mailGuard({ events, from, to, mailKind, role, now }) {
   if (mailKind === "interrupt" && role !== "tex") return "only Tex or the person can interrupt an agent; send this as a note or an ask instead";
   if (mailKind === "interrupt" && to === EVERYONE) return "an interrupt goes to one name that joined, never to everyone";
-  if (pairCount(events, from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
+  // A close is not counted: it asks nobody, and thirty old asks in one note may be closed at once.
+  if (mailKind !== "close" && pairCount(events, from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
     return `you already sent ${MAX_PER_PAIR_PER_HOUR} messages to ${to} on this note in the last hour; wait, or tell the person what you need`;
   }
   if (mailKind === "ask" && askDepth(events, from) > MAX_ASK_DEPTH) {
@@ -464,9 +465,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (filed.error) return toolError(filed.error);
       if (bot && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) ledger = filed.wouldRefuse ? "would_refuse" : "filed";
       const root = filed.replyTo;
-      // A person closes or renames a thread of their own mail, never one between two bots (`mailPerson.js`).
-      if (live && ownKind && isPersonConnection(store, { bots, helper })) {
-        const notTheirs = await personThreadRefusal(store, { path, events, root, from, mailKind });
+      // A person renames a thread of their own mail only (`mailPerson.js`). Whoever may edit the note may close one in it
+      // (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
+      if (live && mailKind === "topic" && ownKind && isPersonConnection(store, { bots, helper })) {
+        const notTheirs = await personThreadRefusal(store, { path, events, root, from });
         if (notTheirs) return toolError(notTheirs);
       }
       if (root && request.to === undefined && !SILENT_KINDS.includes(mailKind)) {

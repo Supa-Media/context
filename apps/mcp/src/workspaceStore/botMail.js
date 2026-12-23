@@ -417,6 +417,18 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
         if (typeof noteId === "string" && noteId !== "") queue(noteId, true);
       }
     },
+    /** Wake `bot` once for a mail thread or page something was done in without a line to it (`askCloses.js`). */
+    wake(bot, { noteId, note, from, thread = null, topic = null, version }) {
+      if (bots.cardOfMail(bot) === null) return false;
+      const area = areaOfMailNote(note) ?? (isGroupNote(note) ? GROUP_FOLDER : isDirect(note) ? DIRECT_FOLDER : null);
+      const message = { bot, area, note, from, ...(thread === null ? {} : { thread }), ...(topic === null ? {} : { topic }), ...(unified(bot) ? { version } : {}) };
+      try {
+        Promise.resolve(tell(message)).catch(() => null);
+      } catch {
+        // The line is in the note either way: the bot finds it there.
+      }
+      return true;
+    },
     drain,
   };
 }

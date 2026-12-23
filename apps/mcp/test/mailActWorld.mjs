@@ -16,6 +16,7 @@ import { createControlPlane, sha256Hex } from "../src/controlPlane/index.js";
 import { resolvePresentedSession } from "../src/http/presentedToken.js";
 import { decorateRequestStore } from "../src/http/requestStore.js";
 import { storeForSession } from "../src/sessionStore.js";
+import { closeAsks } from "../src/asks/closeAsks.js";
 import { handleMailAct } from "../src/live/mailActRoute.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
@@ -143,15 +144,25 @@ export async function actWorld({ on = true, settings = {} } = {}) {
   workspaceDecisionLedger(team.sql).create("chart", { links: [] });
 
   /** One call as the app makes it: the bearer's session, its store, then the route. `null` is "not an act". */
-  const act = async (who, body) => {
+  const called = async (who, body, work) => {
     const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
     const controlPlane = createControlPlane(env);
     const session = await resolvePresentedSession(request, { pathToken: null, path: "/files/mail", slug: "team", controlPlane });
     const store = await storeForSession(session, env, controlPlane);
     const { ctx } = createWorkerCtx();
     decorateRequestStore(store, { session, env, controlPlane, ctx, request, origin: null });
-    const response = await handleMailAct(request, store, session);
+    return await work(request, store, session);
+  };
+  const act = async (who, body) => {
+    const response = await called(who, body, handleMailAct);
     return response === null ? null : { status: response.status, ...(await response.json()) };
+  };
+  /** The act itself, for `who`'s own app and past the route's own checks. */
+  const closeDirect = async (who, fields) => await called(who, {}, async (_request, store, session) => await closeAsks(store, session, fields));
+  /** `bot` closing asks from its own login, which is `who`'s AI app bound as that bot (`asks/closeAsks.js`). */
+  const closeAs = async (who, bot, fields) => {
+    await client.mail.bind({ grantId: `g${who}Ai`, bot, name: bot, scope: "private", groups: [], audience: "member", userId: `u${who}` });
+    return await called(`${who}Ai`, {}, async (_request, store, session) => await closeAsks(store, session, { ...fields, acting: { bot, person: `u${who}`, ...fields.acting } }));
   };
   /** The app's Agent Mail page asking for its list (or `body`: a row read, an act), through the gateway's own route, and everything left behind it. */
   const page = async (who, body = {}) => {
@@ -178,5 +189,5 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return held?.body ? new TextDecoder().decode(held.body) : null;
   };
   const lines = (path) => mail.parseMail(textAt(path) ?? "").events.filter((event) => event.kind === "mail");
-  return { env, team, put, act, page, tool, idAt, textAt, lines };
+  return { env, team, put, act, closeAs, closeDirect, page, tool, idAt, textAt, lines };
 }

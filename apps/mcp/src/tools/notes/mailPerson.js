@@ -1,6 +1,6 @@
 /**
  * Mail sent by a person, as against a bot (SUPA-292): which connections speak for a person, the name the Context app
- * signs with, and which threads a person may close or rename.
+ * signs with, and which threads a person may rename.
  *
  * Everything here is decided from the session the gateway resolved, never from the request.
  */
@@ -11,6 +11,8 @@ import mail from "../../../../../packages/shared/src/mail.cjs";
 import { isOwnThread } from "../../mail/ownMail.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { speakerOf, speakersOf } from "./botCards.js";
+
+const SENT_LINE = Symbol("sent line");
 
 /** The Context app's own client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`). */
 export const CONSOLE_CLIENT_ID = "context_console";
@@ -39,15 +41,15 @@ export async function positionsHeld(store) {
 }
 
 /**
- * Why a person may not close or rename the thread opened at `root`, or null when it is their own mail. The chart is
+ * Why a person may not rename the thread opened at `root`, or null when it is their own mail. The chart is
  * asked only when their names alone do not settle it.
  */
-export async function personThreadRefusal(store, { path, events, root, from, mailKind }) {
+export async function personThreadRefusal(store, { path, events, root, from }) {
   const lines = events.filter((event) => event.kind === "mail" && (event.at === root || event.replyTo === root));
   const names = lines.flatMap((event) => [event.from, event.to, ...(Array.isArray(event.also) ? event.also : [])]);
   const mine = [from, ...speakersOf(store)];
   if (isOwnThread({ chat: path, names }, mine) || isOwnThread({ chat: path, names }, await positionsHeld(store))) return null;
-  return `refused: this thread is not yours to ${mailKind === "topic" ? "rename" : "close"}. You can do that for mail you or a position you hold is in`;
+  return `refused: this thread is not yours to rename. You can do that for mail you or a position you hold is in`;
 }
 
 /**
@@ -56,10 +58,13 @@ export async function personThreadRefusal(store, { path, events, root, from, mai
  * note as saved, and is read only for the app: a long note is not parsed again for anybody else's send.
  */
 export function withSentLine(result, store, { path, at, text }) {
-  if (store.actor?.clientId !== CONSOLE_CLIENT_ID) return result;
+  if (store.actor?.clientId !== CONSOLE_CLIENT_ID && store[SENT_LINE] !== true) return result;
   const line = mail.parseMail(text()).events.findLast((event) => event.kind === "mail" && event.at === at);
   return withActivityHint({ ...result }, { ...activityHintOf(result), sent: { path, at, thread: line?.thread ?? null } });
 }
 
-/** Where the app's line landed, or null. */
+/** `store`, for a caller other than the app that needs to know where its line landed (`asks/closeAsks.js`). */
+export const wantsSentLine = (store) => Object.assign(Object.create(store), { [SENT_LINE]: true });
+
+/** Where the line landed, or null. */
 export const sentLineOf = (result) => activityHintOf(result)?.sent ?? null;

@@ -115,18 +115,51 @@ built field by field so a caller cannot slip words in.
 
 ## What a person may do from the page
 
-`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename` or `seen` (`live/mailActRoute.js`). Each
+`POST /files/mail` takes one act a body: `start`, `reply`, `close`, `rename`, `seen`, `closeAsks` or `answerAsk`
+(`live/mailActRoute.js`). Each
 write goes through `write action mail`, the path a bot uses, so the note stays the record. Who is acting comes from the
 session and never from the body.
 
-- **A person closes or renames a thread they are part of**, by its id. Every other thread, such as one between two bots,
-  is refused as before.
+- **A person renames a thread they are part of**, by its id. Every other thread, such as one between two bots, is refused.
+  Closing one is open to anybody who may edit its note (below).
 - **A new thread needs a subject and a message, from people and bots alike.** This replaces the older rule that named a
   thread after its first words. A reply needs no subject, and Tex's own chat is exempt.
 - **A reply to a thread that has moved to the archive opens a new one** with the old subject, instead of being refused
   (`tools/notes/mailArchived.js`). The archive is read as the sender, so a thread they may not see answers as a missing one.
 
 All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
+
+## Whoever may edit the note may close its asks (Seyi, 2026-12-22)
+
+Decided by the owner, 2026-12-22, 10:56 PM ET: "I don't think we should have like access rules, hard rules in the MCP
+stopping asks from being closed. Like, it should be like as easy to edit like a regular note, like everyone can see it,
+right? And you can just mark something as done." This replaces the rule of 2026-12-16, for closes, that only whoever
+owes or handles an obligation clears it, and the one above that a person closed only threads they were in.
+
+- **The right to close is the right to edit.** Whoever may write the note an ask lives in may close it, whoever owes it:
+  a bot its own ask, a superior one put to somebody by their direct, an executive assistant any across the org. No power
+  is asked for. Someone who may only read the note is refused, as they are for any edit: that is the workspace's
+  privacy, and it stays. An ask in a note the caller may not see answers as one that is not there.
+- **The record keeps it honest.** Every close writes one receipt with who closed it, for whom where that is somebody
+  else, why, and the power or rule it says it acted under. A close with no reason is refused.
+- **The asker is told at once.** A mail ask gets a close line with the reason, and the bot that asked is woken once to
+  read it. An ask in a page's comment gets the reason as a reply there, and the comment is not resolved.
+- **A close can be fought.** The asker, or anyone else who may edit the note, can open it again.
+- **What a close is not.** A review still needs a decision, and a project's pinned step still clears only as its sheet
+  moves on, so neither is closed here. Where somebody else still owes an answer in the same thread, the line written is a
+  quiet one, and theirs stays open.
+- **A closed ask stays out of Asks.** That thread still says it waits, so the list matches each wait against the settled
+  asks of the same person or position in it; asked again, or opened again, it is back (`mailRows/asks.js` `settledIn`).
+- **A close is offered only where one would be taken.** `may_close` on a thread follows the right to edit its note, by the
+  check the act itself uses (`asks/mayEdit.js`), and is false once the thread is closed.
+- **On the page** each row has Answer and Close (`agentMail/parts/AskRow.tsx`): a close asks for its reason under the row
+  and says who reads it. A review and a pinned step have neither.
+- **One act** (`asks/closeAsks.js`) serves the page, a bot's tool and standing rules, for one ask or fifty. It writes the
+  line first, through the tools a bot uses, and the receipt second, so a note that can't be written closes nothing.
+- **A workspace may narrow this with a policy of its own**, read and judged in one place (`asks/askPolicy.js`). With no
+  policy, or one that is not enforced, everything above holds.
+
+`apps/mcp/test/closeAsks.test.mjs` fails if any of this is reversed.
 
 ## Old threads leave by themselves (2026-12-22)
 

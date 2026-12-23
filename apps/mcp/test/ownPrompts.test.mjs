@@ -21,6 +21,7 @@ import { handleApprovals, OWN_WAIT_MS } from "../src/http/approvals.js";
 import { createPending, listPending, rearmForText } from "../src/tools/approvals.js";
 import { call, createEgressWorld, request, TOKEN_MCP, TOKEN_CONSOLE, TOKEN_TEXTS } from "./agentEgressFixtures.mjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { actWorld } from "./mailActWorld.mjs";
 
 const TEAM_CONSOLE = `cat_egress_team_console_${"0".repeat(16)}`;
 const OTHER_CONSOLE = `cat_egress_other_team_${"0".repeat(18)}`;
@@ -150,4 +151,19 @@ test("a personal workspace shared with them is never read", async () => {
   const opened = [];
   const { body } = await route(async (name) => (opened.push(name), { store: createMemoryStore() }), [OWN[0], { ...OWN[1], role: "editor" }]);
   assert.deepEqual([opened, body.own], [[], { here: false, approvals: [], texts: [] }]);
+});
+
+test("no person, bot or rule can close one from the Asks list: it is not an ask", async () => {
+  const store = createMemoryStore();
+  const { id } = await hold(store, { userId: "unora", to: "orla@example.com" });
+  const [key] = store._dump().keys();
+  const w = await actWorld();
+  for (const ask of [id, `ob-${id}`, `wait-${id}`, key]) {
+    const person = await w.act("nora", { closeAsks: { asks: [ask], reason: "Not needed" } });
+    const bot = await w.closeAs("nora", "birch", { asks: [ask], reason: "Not needed", acting: { power: "obligations" } });
+    const rule = await w.closeAs("nora", "birch", { asks: [ask], reason: "By rule", acting: { rule: "rules/spend.md", ruleName: "Spend" } });
+    for (const answer of [person, bot]) assert.deepEqual(answer.results.map((each) => each.outcome), ["refused"], JSON.stringify(answer));
+    assert.ok(rule.problem ?? rule.results.every((each) => each.outcome === "refused"), JSON.stringify(rule));
+  }
+  assert.equal((await listPending(store, { userId: "unora" }))[0].record.id, id, "it still waits for the person");
 });

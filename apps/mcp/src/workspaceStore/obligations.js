@@ -69,6 +69,11 @@ export const OBLIGATIONS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** A claim untouched this long lapses: the obligation reads as waiting again until someone picks it up anew. */
 export const WORKING_IDLE_MS = 2 * 60 * 60 * 1000;
+/**
+ * What a close or an answer from the Asks list adds to its receipt (`askCloses.js`): why, the rule that closed it and
+ * its name at the time, the time of the mail line it wrote, and who did it by a name that may be shown. Null on a receipt a mail line or a note made.
+ */
+const RECEIPT_COLUMNS = [["reason", "TEXT"], ["rule", "TEXT"], ["rule_name", "TEXT"], ["line_at", "INTEGER"], ["signed", "TEXT"]];
 const CLAIM_COLUMNS = [["started_at", "INTEGER"], ["started_by", "TEXT"], ["worked_at", "INTEGER"]];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -92,6 +97,8 @@ export function obligations(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((c) => c.name);
   for (const [column, type] of CLAIM_COLUMNS) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_obligations ADD COLUMN ${column} ${type}`);
+  const kept = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligation_receipts')")).map((c) => c.name);
+  for (const [column, type] of RECEIPT_COLUMNS) if (!kept.includes(column)) sql.exec(`ALTER TABLE ws_obligation_receipts ADD COLUMN ${column} ${type}`);
   // A blocker its debtor recorded (`askBlockers.js`): a newer ask reopens it, as it does a cleared obligation.
   addBlockerColumns(sql, "ws_obligations");
   /** Set or refresh the claim on one open row: a lapsed claim starts again, a live one keeps its start. */
