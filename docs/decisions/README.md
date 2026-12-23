@@ -451,6 +451,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Finished projects stay on the List; only the oldest past 30 are archived](./app-and-console/projects-list.md#finished-projects-stay-on-the-list-only-the-oldest-past-30-are-archived-seyi-2026-12-09) (2026-12-09)
 - [Every check-in lists the bot's unfinished projects](./app-and-console/bot-presence.md#every-check-in-lists-the-bots-unfinished-projects-seyi-2026-12-09) (2026-12-09)
 - [A bot can run on Cloudflare, and its keys are opened only for one run](./app-and-console/bot-runner.md) (2026-12-11)
+- [A person first, and short runs](./app-and-console/bot-runner.md#a-person-first-and-short-runs-supa-309-seyi-2026-12-23) (2026-12-23)
 - [Test users are marked, never deleted, and kept out of the figures and the mail](./app-and-console/test-users.md#test-users-are-marked-never-deleted-and-kept-out-of-the-figures-and-the-mail-2026-12-07) (2026-12-07)
 - [A seat's settings are notes and the chart, changed in one side panel](./app-and-console/seat-settings.md#a-seats-settings-are-notes-and-the-chart-changed-in-one-side-panel-dev2-2026-12-16) (2026-12-16)
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)

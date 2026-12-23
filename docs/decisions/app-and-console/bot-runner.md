@@ -17,8 +17,10 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   of the bot, the orchestrator: it owns the bot's memory and mail, takes each ask, and hands every ask to a
   short-lived helper (Claude Code's `--agents`), starting them all before it waits on any, so asks run in parallel.
   It first did no leg work itself; now it judges what to do itself and what to hand on (Dev, 2026-12-21: "it should also
-  use its judgement on when to handle work itself", `OWN_JUDGEMENT`), and runs its positions' routines. Mail that arrives mid-run goes to the running orchestrator's inbox, which hands it to
-  a new helper in the same run; only what is left when the run ends waits for the next one.
+  use its judgement on when to handle work itself", `OWN_JUDGEMENT`). Its positions' routines go to a helper, which does
+  their checks and legwork, while the orchestrator keeps the decisions (SUPA-309, below). Mail that arrives mid-run goes
+  to the running orchestrator's inbox, which hands it to a new helper in the same run, until the run's short-run cutoff;
+  only what is left when the run ends waits for the next one.
   **A person's message is the exception** (Dev, 2026-12-21: "No bot should never hand my message to a helper",
   "unless it needs to dig deeper"): the orchestrator claims it, replies in its thread itself before any dispatch, and
   hands a helper only the digging that follows, after that reply (`ANSWER_PEOPLE`, `infra/bot-runner/src/prompts.js`).
@@ -519,3 +521,61 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
 Off switch: the runner Worker's `RELIABLE_ASKS` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, runs start and end as before. Reversing it: `infra/bot-runner/test/reliableAsks.test.mjs` fails, including the
 Dec 23 replay.
+
+## A person first, and short runs (SUPA-309, Seyi, 2026-12-23)
+
+On Dec 23 Torvalds' 13:40Z run lasted 105 minutes (18 items, 20 helpers), and in the next one Seyi wrote at 16:28Z and
+had his first answer at 16:40Z, after a separate nudge: the fast path above only helps a bot that is free, and mail
+arriving mid-run joined a run busy with the CTO sweep. Three changes (`infra/bot-runner/src/personFirst.mjs`):
+
+- **Waiting notice.** While a run is going, every `/tmp/botrun/work` answer (`work helpers` and `work wait` included)
+  ends with `personWaiting` (who, note, thread, never a line of text) and "answer this in its thread before anything
+  else" while a person's message waits on the bot: a signal not yet read, or a row from a person Context still lists
+  as unanswered. A held answer returns at once when one arrives. It clears when a reply or a close takes the row out
+  of the work list, or an acknowledgement marks it accepted (`work.mjs` `waitingOf`). One definition of a person's
+  message serves this, the fast path and the owed check (`fromPerson`).
+- **Short runs.** From 15 minutes into a run (`SHORT_RUN_MS`) it takes no new background work: the runner keeps bot
+  mail and routines queued instead of handing them to the box (`runner.js` `#forward`), and the box holds back every
+  unclaimed row that is not a person's (`work.mjs` `heldBack`; `work claim` and `work dispatch` refuse it as "Short
+  run"). The run finishes what it claimed, helpers still running finish and are recorded, nothing is killed, and the
+  run ends. The next run starts at once; a clean run cut short after making progress counts toward no park or failure
+  (`continuation.js` `cutShort`). A person's message is taken at any point.
+- **Sweeps go to a helper.** `OWN_JUDGEMENT` no longer has the orchestrator work through its position's routine: a
+  helper does the checks and legwork and the steps the routine settles (handoffs, merging green pull requests whose
+  gates are clear, `HELPER_AUTHORITY` unchanged), and reports each call the routine leaves open as a decision to make,
+  not a refusal (`ROUTINE_HELPER`). The orchestrator keeps the decisions: owner, approve or reject, merge or hold.
+
+Off switch: the runner Worker's `PERSON_FIRST` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
+off, runs take mail and routines for their whole length and the prompts are as before. Reversing it:
+`infra/bot-runner/test/personFirst.test.mjs` fails.
+
+## Heavy commands take turns, so several code steps run at once (SUPA-309, Seyi, 2026-12-23)
+
+SUPA-241 (Dec 19) capped a bot at one helper group on a code step at a time, because six Claude processes and one
+`expo export` took a standard-1 box's cgroup `memory.peak` to 4.29 GB of 4 GiB: the export alone was 1.375 GiB
+resident, each Claude process about 0.15 GiB. A code step can run an hour or more, so on Dec 23 Forge's one slot was
+taken by latency repair and then runner diagnostics while other projects waited. The memory risk is two heavy commands
+running together, not several helpers editing code, so the limit moved to the command:
+
+- **One heavy command at a time.** The image installs `infra/bot-runner/src/heavy-lock.sh` as `pnpm`, `npm`, `npx` and
+  `yarn` in `/usr/local/bin`, with the real commands moved to `/usr/local/lib/heavy-lock/real`. A call naming install,
+  test, typecheck, build, export, bundle or lint takes `flock` on `/tmp/botrun/heavy.lock`; others wait with
+  `heavy-lock: waiting for another build (...)` and run when it is free. A wrapper on PATH was chosen over a harness
+  hook because Claude Code, Codex and Antigravity all run commands through a shell, and `/usr/local/bin` is first both
+  on the box's PATH and on the one a login shell (`bash -lc`) sets. A helper could still run a tool by its path into
+  `node_modules/.bin`; the prompt (`prompts.js` `BUILDS`) says not to.
+- **Freed by the kernel.** The lock is the open descriptor of the shell that took it, so it is dropped when that shell
+  exits, crashes or is killed; the command runs without it, so a server the command leaves behind never holds it, and
+  a TERM to the shell stops the command. A nested call (a test script that runs `pnpm` again) does not wait for itself.
+  A wait never runs past `POOL_DEADLINE_MS`, when the run's helpers are stopped: it exits 75 and runs nothing.
+- **Three code steps at once** (`work.mjs` `BUILD_LIMIT`), in MiB of a 4096 MiB box: seven Claude processes
+  (orchestrator and six helpers, about 154 each) are 1075, one heavy command 1408, leaving 1613; keep 1024 free for the
+  page cache and the kernel, and give each code step not holding the lock 256 for what it runs outside it (git, a
+  single test file, a script): 589 / 256 is 2, plus the holder is 3. `INBOX_BUILD_LIMIT` (1 to 6) still overrides it.
+- **Own worktrees.** Each code step works in its own `git worktree`, never a checkout another helper may use (prompt).
+
+Off switch: the runner Worker's `HEAVY_LOCK` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
+off, the wrappers pass every command straight through and the code-step cap is 1 again. Reversing it:
+`infra/bot-runner/test/heavyLock.test.mjs` and the SUPA-309 tests in `test/unified.test.mjs` fail. Not covered: a
+dev server (`expo start`) or a browser is not a heavy command, and the 256 MiB per code step is an estimate, not a
+measurement; the session note's `memory_peak` and `helper_memory_peak` are where to check it.

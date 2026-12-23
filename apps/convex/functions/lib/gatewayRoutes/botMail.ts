@@ -63,6 +63,7 @@ function textOf(body: Record<string, unknown>): { text?: string } {
 const WAKE_NOTE = (value: unknown): value is string =>
   typeof value === "string" && value !== "" && value.length <= 512 && !value.startsWith("/") && !value.split("/").includes("..") && !/[\u0000-\u001f]/.test(value);
 const WAKE_WHO = /^@[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$|^[a-z0-9][a-z0-9_.-]{0,39}$/;
+const WAKE_PERSON = /^@[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 const WAKE_THREAD = /^t_[a-z0-9]{4}$|^[a-z0-9]{4,12}$/;
 const WAKE_LIST_MAX = 20;
 
@@ -72,6 +73,7 @@ const WAKE_LIST_MAX = 20;
  * as a wake (`authorizeObjectMail` with `from: "context"` and no note), so naming a sender never changes who may be called.
  */
 function wakeAskOf(body: Record<string, unknown>): {
+  for_person?: string;
   from?: string;
   note?: string;
   thread?: string;
@@ -81,7 +83,10 @@ function wakeAskOf(body: Record<string, unknown>): {
   notes?: string[];
   senders?: string[];
 } {
-  const out: { from?: string; note?: string; thread?: string; topic?: string; text?: string; urgent?: boolean; notes?: string[]; senders?: string[] } = {};
+  const out: { for_person?: string; from?: string; note?: string; thread?: string; topic?: string; text?: string; urgent?: boolean; notes?: string[]; senders?: string[] } = {};
+  // Whose ask it is, when it is a new ask on the person the bot assists (SUPA-254): a handle, never an account.
+  const person = stringField(body, "for_person");
+  if (person !== null && WAKE_PERSON.test(person)) out.for_person = person;
   const from = stringField(body, "from");
   if (from !== null && from !== "context" && WAKE_WHO.test(from)) out.from = from;
   const note = stringField(body, "note");

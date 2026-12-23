@@ -34,6 +34,8 @@ export interface HookPayload {
   /** A wake's waiting notes and their senders, those the bot may read; `note`, `from` and `thread` name the most urgent. */
   notes?: string[];
   senders?: string[];
+  /** A wake for a new ask on the person the bot assists (SUPA-254): their `@handle`. The ask is theirs, not the bot's. */
+  for_person?: string;
   /** A `comment` call's comment key (`<thread>|<author>|<at>`), also its `Idempotency-Key`. */
   comment_id?: string;
   /** A `form` call's form note, its answers sheet, the row ids that arrived (never their values), and how each arrived. */

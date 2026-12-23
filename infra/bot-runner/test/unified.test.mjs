@@ -630,21 +630,3 @@ test("a blocker goes on the same ask when the helper's reply moved it to a new t
   assert.match(await invoke("blocked", second, "Owner", "Wait for approval", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
   assert.equal(kept.length, 1);
 });
-
-test("dispatch runs one code step at a time, and other work beside it (SUPA-241 build-aware cap)", async t => {
-  const rows = [
-    ...Array.from({ length: 2 }, (_, i) => ({ kind: "doc", note: "code" + i + ".md", thread: "lifecycle:code", at: i })),
-    { kind: "doc", note: "mail.md", thread: "t1", at: 5 },
-  ];
-  const { dir, invoke } = setup(t, rows);
-  await invoke("start");
-  const list = await invoke("list");
-  const [c1, c2] = list.filter(r => /code/.test(r.note)).map(r => r.claim);
-  const mail = list.find(r => r.note === "mail.md").claim;
-  await assert.rejects(invoke("dispatch", c1, "+", c2), /Build limit/);
-  await invoke("dispatch", c1, "+", mail);
-  await assert.rejects(invoke("dispatch", c2), /Build limit/);
-  writeFileSync(join(dir, "helper-1.json"), JSON.stringify({ status: "done", report: "evidence" }));
-  await invoke("verified", c1, "built and tested");
-  await invoke("dispatch", c2);
-});
