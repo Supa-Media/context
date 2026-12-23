@@ -64,6 +64,8 @@ export interface OfflineNotesInputs {
   reachability: Reachability;
   outbox: Outbox;
   lastDrain: DrainReport | null;
+  /** `app.browser-copy` is on for this person, in a browser tab. */
+  browserCopy?: boolean;
   mine: () => boolean;
   commit: (next: Outbox, immediate: boolean) => void;
   drain: () => void;
@@ -91,6 +93,7 @@ export function buildOfflineNotesApi({
   reachability,
   outbox,
   lastDrain,
+  browserCopy = false,
   mine,
   commit,
   drain,
@@ -135,6 +138,7 @@ export function buildOfflineNotesApi({
     ready,
     durable: store.durable,
     deviceFirst: deviceFirst(),
+    browserCopy,
     reachability,
     outbox,
     counts: counts(outbox),
@@ -218,7 +222,15 @@ export function buildOfflineNotesApi({
     instantCopy: async (path) => {
       if (copies === null) return null;
       const mirror = await openMirrorStore();
-      return mirror === null ? null : mirroredNote(mirror, copies.scope, copies.workspaceId, path);
+      if (mirror !== null) return mirroredNote(mirror, copies.scope, copies.workspaceId, path);
+      if (!browserCopy) return null;
+      /*
+        A browser tab's copy (`app.browser-copy`, SUPA-272 option C): the note this browser opened last, filed by
+        `rememberNote` under the same clearance. Shown read-only until the current version arrives, so nothing can
+        be typed over a version that may be old; the open drops it if access is refused.
+      */
+      const kept = await getNote(store, copies.scope, copies.workspaceId, path);
+      return kept === null ? null : { ...kept, value: { ...kept.value, readOnly: true, heldCopy: true } };
     },
     ancestorFor: async (path, baseEtag) => {
       if (copies === null) return null;

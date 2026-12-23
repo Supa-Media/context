@@ -60,6 +60,23 @@ folder made, a picture pasted, a folder renamed, two notes moved into it at
 once, a note edited under the folder's new name), nothing sent, then the
 signal back and the bucket exactly where the device left it.
 
+### A browser tab shows the copy of a note it opened before, read-only (2026-12-22)
+
+Decided by the owner, 2026-12-22, 11:03 AM ET ("yeah", SUPA-272 option C, instant pages), reversing the 2026-10-08
+"a browser tab keeps no copy" for opened notes only, on two terms: the saved copy is **read-only until the current
+version arrives**, and it is **labeled when it can't refresh**. Behind `app.browser-copy` (off by default, staff first).
+
+- The copy is the bounded read cache a tab already kept (`putNote`, `localStorage`, filed under the clearance that
+  read it); with the flag on, `instantCopy` serves it in a tab where it served `null`, and `useOpenNote` stops waiting
+  `INSTANT_OPEN_MS` for the server first (`offline.browserCopy`).
+- Read-only: the early copy is opened with `readOnly: true`. The server's answer replaces it (`reloaded`) with the
+  note's real mode. If the read fails by transport the copy stays, read-only, and says "Cached copy".
+- Access refused or note gone: `refuse` drops the copy at every clearance (`forgetNote`). A note someone lost access to
+  can show for as long as the first read takes; no longer.
+- Sign-out and account deletion clear it with every other copy (`forgetLocalCopies`). Queued edits and drafts are
+  untouched: they are typing, not a copy.
+- Reversing it: `browserCopy.test.ts` fails.
+
 ### Offline is the desktop and phone apps; online, lists read the server
 
 Decided by the owner, 2026-10-08: "when connected to the internet we should
