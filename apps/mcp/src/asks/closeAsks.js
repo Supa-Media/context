@@ -52,6 +52,7 @@ const SAID = {
   readOnly: "You can read this note but not change it, so you can't close its asks.",
   review: "This one needs a decision. Open it to approve it, ask for changes or decline.",
   step: "This is a project's next step. It clears when the project moves on.",
+  onPage: "Answer this one on its page.",
   rule: "That rule can't close asks yet.",
 };
 
@@ -109,8 +110,7 @@ async function open(store, session, acting) {
       return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : { at: Date.parse(sentLineOf(result)?.at ?? "") };
     },
     comment: async (path, thread, words) => {
-      const comment = thread === null ? { action: "add", text: words } : { action: "reply", thread, text: words };
-      const result = await toolCommentNote(...at, { path, comment: { ...comment, ...(acting === null ? {} : { as: acting.bot }) } });
+      const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(acting === null ? {} : { as: acting.bot }) } });
       return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : {};
     },
   };
@@ -225,7 +225,7 @@ export async function answerAsk(store, session, { ask, text: words }, { reply })
   const act = await open(store, session, null);
   if (act === null) return { problem: SAY.busy };
   const tell = async (said) => {
-    // A line of a page has no thread to answer in, so the answer starts one on that page.
+    if (said.source === "comment" && said.comment === null) return { problem: SAID.onPage };
     if (said.source === "comment") return { ...(await act.comment(said.path, said.comment, words)), told: true };
     return said.live ? { ...(await reply(`${said.noteId}:${said.thread}`, words)), told: true } : { problem: SAID.missing };
   };

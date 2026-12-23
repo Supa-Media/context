@@ -276,6 +276,11 @@ test("an ask is answered where it sits, in mail and on a page, and is settled as
   await w.act("nora", { answerAsk: { ask: page, text: "It ships Friday" } });
   assert.match(w.textAt(PAGE), /It ships Friday/);
   assert.deepEqual(receipts(w).map((each) => [each.kind, each.reason, each.for_whom]), [["reply", null, null], ["reply", null, "atlas"]]);
+  // A page's own line has no comment to answer in.
+  const at = Date.parse(ago(5));
+  const id = obligations(w.team.sql).open({ source: "comment", noteId: w.idAt(PAGE), thread: "assignee", owedBy: "atlas", at });
+  const onPage = (await w.act("nora", { answerAsk: { ask: refAt(w, id), text: "Yes" } })).results[0];
+  assert.deepEqual([onPage.outcome, onPage.problem], ["refused", "Answer this one on its page."]);
 });
 
 test("an ask closed in a thread that still waits on somebody leaves the list, and is back when it is asked again or opened again", async () => {
