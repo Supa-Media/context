@@ -49,7 +49,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/faces/faceStore.ts": "7fa7bdf8eaf52b6f575b19a62ac08b51faee18ca92ef6c46227ae0d88d560777",
   "apps/mobile/features/console/files/addressNames.ts": "94d7d58ba094560ba61b007e3c3d0e821ad8d15f5140cfab76a036ad0c7111d9",
   "apps/mobile/features/console/files/agentOwners.ts": "24e740b4ad29aaa79f28518728e9572c43bacb1755dad2772a7801541201f7cf",
-  "apps/mobile/features/console/files/comments/dom.ts": "663f4b21c989f34de56da5b7b342d868e8c69f1fb645e2c2e8b54721dbc423f1",
+  "apps/mobile/features/console/files/comments/dom.ts": "4b69ce5ebeedd8fe5f13c2c2d2e66443e028c01213517bf78c2b2a9c1af23f84",
   "apps/mobile/features/console/files/comments/extension.ts": "fd66b137388ddfa4b4ccf5ca58c7a80a6a1c63394241d4b0ce4d93228873ebb1",
   "apps/mobile/features/console/files/comments/mentionMenu.ts": "51694594b8c8c4dfcba3e5c138acc1aa0465f0bf6c84bae2a2ee24ff1995e484",
   "apps/mobile/features/console/files/comments/mentions.ts": "450d731625255b2a957c29b4b7d3b75b38d973f9d3d0fa70f40f2b5cb8e08051",
