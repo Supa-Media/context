@@ -1,3 +1,4 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../../design/components/Button";
@@ -140,7 +141,7 @@ function GroupRow({
     try {
       await action();
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(errorWords(error, "That didn’t work. Try again."));
     } finally {
       setBusy(false);
     }
@@ -261,7 +262,7 @@ function NewGroup({ slug, actions }: { slug: string; actions: GroupActions }) {
       await actions.create(label);
       setLabel("");
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(errorWords(error, "That didn’t work. Try again."));
     } finally {
       setBusy(false);
     }

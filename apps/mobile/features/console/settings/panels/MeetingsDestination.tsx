@@ -1,3 +1,4 @@
+import { errorWords } from "../../files/browser/errorWords";
 import { useMemo, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -120,7 +121,7 @@ function MeetingsDestinationLive({
           into, or a workspace that is not their own — and replacing it with
           "try again" would hide the only thing that says what to fix.
         */
-        setFailure(reason instanceof Error ? reason.message : "That folder did not save."),
+        setFailure(errorWords(reason, "That folder did not save.")),
       )
       .finally(() => setSaving(false));
   };

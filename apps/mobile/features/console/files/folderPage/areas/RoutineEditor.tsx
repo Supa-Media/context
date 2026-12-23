@@ -5,6 +5,7 @@
  * it is made, the way every other panel field is, with "Runs on schedule" (`paused:`), "Open the job" and "Done".
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
@@ -75,7 +76,7 @@ export function RoutineEditor({
       const write = latest.current.onChange;
       if (write === undefined) return;
       const why = await write(written.current, next).catch((error: unknown) =>
-        error instanceof Error && error.message !== "" ? error.message : "The change couldn't be saved. Try again.",
+        errorWords(error, "The change couldn't be saved. Try again."),
       );
       if (why === null) written.current = next;
       else {
@@ -114,7 +115,7 @@ export function RoutineEditor({
     try {
       why = await onCreate({ ...draft, name });
     } catch (error) {
-      why = error instanceof Error && error.message !== "" ? error.message : "The routine couldn't be added. Try again.";
+      why = errorWords(error, "The routine couldn't be added. Try again.");
     } finally {
       creating.current = false;
       setBusy(false);
