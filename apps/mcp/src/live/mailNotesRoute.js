@@ -36,6 +36,7 @@ import { normalizePath } from "../notes/paths.js";
 import { actorFor, personalNameFor } from "../context/identity.js";
 import { handleMailAct } from "./mailActRoute.js";
 import { mayEditNote } from "../asks/mayEdit.js";
+import { askRowsAhead, takeRowsAhead } from "../mail/rowsAhead.js";
 import { askMailRows } from "../mail/rowsRead.js";
 import { startLaps, timed } from "./laps.js";
 import { runAskRulesBehind } from "../asks/ruleRun.js";
@@ -72,12 +73,19 @@ function rowsAskOf(body, keys) {
 
 const REFUSED = Object.freeze({ not_served: ["not_object", 409], behind: ["unavailable", 503], failed: ["unavailable", 503], invalid: ["invalid_request", 400], not_found: ["not_found", 404] });
 
+/** Before the store opens: a read from the mail rows goes out beside the open (`mail/rowsAhead.js`); anything else waits. */
+export async function askMailAhead(request, session, env) {
+  if (request.method !== "POST") return;
+  const asked = await askOf(request.clone());
+  if (asked?.rows !== undefined) askRowsAhead(session, env, asked.rows);
+}
+
 /** One read from the mail rows, for the person this session is. */
 async function rowsRead(asked, store, session, laps) {
   const privacy = await loadPrivacyState(store);
   laps.lap("rules");
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore });
+  const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore, ahead: takeRowsAhead(session) });
   laps.lap("object");
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
   // A close is offered only where one would be taken: to whoever may edit the note the thread is in.

@@ -65,7 +65,7 @@ import { PROJECT_LIST_PATH, handleProjectList } from "../live/projectListRoute.j
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
-import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { MAIL_NOTES_PATH, askMailAhead, handleMailNotes } from "../live/mailNotesRoute.js";
 import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
 import { tidyMailBehind } from "../live/mailTidy.js";
@@ -430,6 +430,7 @@ export async function route(request, env, ctx) {
       const openOnce = onceEach((target) => storeForSession(target, env, controlPlane));
       let store;
       try {
+        if (mailNotesRoute) await askMailAhead(request, session, env);
         store = await storeForSession(session, env, controlPlane);
         laps.lap("store");
       } catch (error) {

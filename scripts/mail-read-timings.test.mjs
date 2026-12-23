@@ -11,6 +11,8 @@ test("only numbers are kept of a line, and only of a mail read's", () => {
   assert.deepEqual(lineOf(event({ workspaceId: "w1", reason: "x", surface: "asks" })), { at: from, ms: 120, served: true, surface: "asks", parts: { object: 90 } });
   assert.deepEqual(lineOf({ ...event(), source: JSON.stringify(event({ surface: "projects/a.md" }).source) }), { at: from, ms: 120, served: true, surface: null, parts: { object: 90 } });
   assert.equal(lineOf(event({ event: "other" })), null);
+  // The whole wait: who is asking and the store's open come before `ms` starts.
+  assert.equal(lineOf(event({ parts: { session: 20, store: 180, object: 90 } })).ms, 320);
   assert.equal(lineOf(event({ ms: "<b>120</b>" })), null);
   assert.equal(lineOf({ timestamp: from, source: "not json" }), null);
 });

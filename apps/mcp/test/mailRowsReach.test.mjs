@@ -9,10 +9,12 @@
 //  4. The workspace check dropped from `readerOf`'s helper → "another workspace's session" fails.
 //  5. `mailRowsOn` dropped from `askMailRows` → "switched off" fails.
 //  6. `canSee` dropped from `toolAsks` → "manage asks refuses the whole answer" fails.
+//  7. The fields' comparison dropped from `takeRowsAhead` → "asked beside the store's open" fails; its audience check
+//     dropped from `askRowsAhead` → "only for a member" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
-import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
+import { askMailAhead, handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
+import { PRE_PARSED_RULES, READS_AS_GUEST } from "../src/privacy/engine.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { toolAsks } from "../src/tools/asks.js";
 import { toolReadMail } from "../src/tools/notes/mailRead.js";
@@ -114,6 +116,13 @@ const page = async (s, body) => {
   const response = await handleMailNotes(new Request(`https://gateway.test${MAIL_NOTES_PATH}`, { method: "POST", body: JSON.stringify(body) }), s.store, s.who);
   return { status: response.status, body: await response.json() };
 };
+/** What the page's request asks of the object before the store is open. */
+const ahead = async (w, s, body, env = s.store.env) => {
+  const from = w.ops.length;
+  await askMailAhead(new Request(`https://gateway.test${MAIL_NOTES_PATH}`, { method: "POST", body: JSON.stringify(body) }), s.who, env);
+  await new Promise((done) => setTimeout(done, 0));
+  return w.ops.slice(from).map(({ op }) => op);
+};
 const mailOf = async (s, args) => await toolReadMail(s.store, s.scope, s.parsed.rules, s.parsed.overrides, { path: PLAN, ...args });
 const said = (result) => result.content[0].text;
 const HELPER = { workspaceId: "ws_fake", bot: "ada" };
@@ -144,6 +153,34 @@ test("the page's reads come from the rows, for the person the session is, whatev
   assert.deepEqual([asks.you.map((each) => each.thread).sort(), asks.counts], [waiting.sort(), { you: 2, directs: 0, team: 0 }]);
   // Who is asking can't be said in the request.
   for (const lie of [{ userId: "u-boss" }, { helper: "planner" }, { grantId: "g-2" }, { handles: ["@boss"] }, { scope: "private" }, { path: PLAN }]) assert.equal((await page(owner, { ask: "chats", view: "inbox", ...lie })).status, 400);
+});
+
+test("a read asked beside the store's open is the page's answer, once, and only to the same question", async () => {
+  const w = await world();
+  const s = w.session("private");
+  const inbox = { ask: "chats", view: "inbox" };
+  const plain = await page(s, inbox);
+  assert.deepEqual(await ahead(w, s, inbox), ["ws.mailrows.ask"]);
+  const before = w.ops.length;
+  assert.deepEqual(await page(s, inbox), plain);
+  assert.equal(w.ops.length, before, "nothing more is asked of the object");
+  assert.deepEqual(await page(s, inbox), plain);
+  assert.equal(w.ops.length, before + 1, "used once");
+  const asks = await page(s, { ask: "asks" });
+  await ahead(w, s, inbox);
+  assert.deepEqual(await page(s, { ask: "asks" }), asks, "another question is asked for itself");
+});
+
+test("a read goes out ahead only for a member, only for a read, and one that failed is asked again", async () => {
+  const w = await world();
+  const s = w.session("private");
+  for (const body of [{}, { q: "numbers" }, { read: PLAN }, { ask: "nope" }, { start: { to: "planner", topic: "", text: "x" } }]) assert.deepEqual(await ahead(w, s, body), [], JSON.stringify(body));
+  assert.deepEqual(await ahead(w, { ...s, who: { ...s.who, grantedGroups: new Set([READS_AS_GUEST]) } }, { ask: "asks" }), []);
+  assert.deepEqual(await ahead(w, { ...s, who: { ...s.who, setupRead: true } }, { ask: "asks" }), []);
+  assert.deepEqual(await ahead(w, s, { ask: "asks" }, { ...s.store.env, CONTEXT_MAIL_ROWS: "off" }), []);
+  const down = { ...s.store.env, WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error("reset"); } }) } };
+  await ahead(w, s, { ask: "asks" }, down);
+  assert.equal((await page(s, { ask: "asks" })).status, 200);
 });
 
 test("the page's own acts go to their route before a read is looked for, and only while the switch is on", async () => {
@@ -198,6 +235,9 @@ test("attack: where the gateway's rules hold a note back that the object showed,
   // This session's rules have just made the folder private; the object has not heard yet.
   const member = w.session("team", { helper: HELPER, rules: { ...RULES, folders: [] } });
   for (const body of [{ ask: "chats", view: "inbox" }, { ask: "threads", chat: idOf(1) }, { ask: "chat", at: PLAN }, { ask: "search", q: "numbers" }]) assert.deepEqual(await page(member, body), { status: 503, body: { error: "unavailable" } });
+  // One asked beside the store's open is judged by the opened store's rules all the same.
+  await ahead(w, member, { ask: "chat", at: PLAN });
+  assert.deepEqual(await page(member, { ask: "chat", at: PLAN }), { status: 503, body: { error: "unavailable" } });
 });
 
 test("attack: another workspace's session reads its own object, where none of this mail is", async () => {
