@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -478,6 +478,16 @@ test("after 110 minutes work helpers and work wait say wrap up, so the orchestra
   assert.ok(Date.now() - started < 5000, "no hold once it is time to wrap up");
   assert.deepEqual(answer.slice(0, 2).map(h => h.status), ["done", "running"]);
   assert.match(answer[2].note, /^wrap up:/);
+  assert.match(await invoke("wait"), /^wrap up:/);
+});
+
+test("the wrap-up clock counts from run start, so a late first work call still wraps up before the 2-hour stop", async t => {
+  const { invoke, dir } = setup(t, [{ kind: "doc", note: "0.md", thread: "lifecycle:qa", at: 0 }]);
+  const begun = new Date(Date.now() - 111 * 60_000);
+  writeFileSync(join(dir, "prompt.txt"), "prompt");
+  utimesSync(join(dir, "prompt.txt"), begun, begun);
+  await invoke("start");
+  assert.ok(Math.abs(JSON.parse(readFileSync(join(dir, "tasks.json"), "utf8")).startedAt - begun.getTime()) < 5000);
   assert.match(await invoke("wait"), /^wrap up:/);
 });
 

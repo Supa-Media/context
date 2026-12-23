@@ -2,7 +2,7 @@
 // Runs inside the per-bot container, serialized by flock. No note bodies or
 // credentials are persisted. State lasts for this run, including its helpers.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 
@@ -30,6 +30,9 @@ export const HELPERS_HOLD_MS = 45_000;
  */
 export const WRAP_UP_MS = 110 * 60_000;
 export const WRAP_UP = "wrap up: the run is nearly over. Record every finished helper's outcome, save MEMORY.md and end your turn now. Helpers still running keep going until the deadline, and the next run reconciles them.";
+const runStart = (dir) => {
+  try { return Math.min(Date.now(), statSync(join(dir, "prompt.txt")).mtimeMs); } catch { return Date.now(); }
+};
 const wrappingUp = (startedAt) => Number.isFinite(startedAt) && Date.now() - startedAt > WRAP_UP_MS;
 /**
  * A deploy restarts the gateway's workspace objects, and for a few seconds the inbox read fails (SUPA-242, piece 4:
@@ -230,7 +233,9 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
   }
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
   state.helperLimit ??= helperLimit();
-  state.startedAt ??= Date.now();
+  // The wrap-up clock counts from run start (prompt.txt is written as the run begins), not from the first work call:
+  // `timeout` stops the model RUN_SECONDS after start, so a late first call would otherwise wrap up after the kill.
+  state.startedAt ??= runStart(dir);
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
