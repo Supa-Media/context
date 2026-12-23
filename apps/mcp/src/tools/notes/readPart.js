@@ -53,11 +53,14 @@ export async function toolReadNotePart(store, scope, rules, overrides, args) {
   let range;
   let label;
   let partHeader = header;
+  let below = "";
   if (asked[0] === "section") {
     const found = findSection(structure, args.section);
     if (found.error) return toolError(found.error);
     range = { start: found.start, end: found.end };
     label = `section "${found.heading.text || found.heading.anchor}", `;
+    // A comments or mail block inside the section stops it; say so when its words go on below.
+    if (found.last > found.end) below = `\nmore: lines: "${found.end + 1}-${found.last}" (in place of section) is the rest of this section, from its comments or mail on`;
     // The section's hash rides on its etag, so writing it back still lands after an edit elsewhere in the note.
     partHeader = marked(structure.lines.slice(found.start - 1, found.end).join("\n"));
   } else {
@@ -71,7 +74,7 @@ export async function toolReadNotePart(store, scope, rules, overrides, args) {
     part.next === null
       ? ""
       : `\nmore: lines: "${part.next}-${range.end}" (in place of section or lines) reads on; those lines are not shown here`;
-  return answer(`${partHeader}\npart: ${label}lines ${part.start}-${part.end} of ${total}${more}`, part.text, whole);
+  return answer(`${partHeader}\npart: ${label}lines ${part.start}-${part.end} of ${total}${more}${below}`, part.text, whole);
 }
 
 /**

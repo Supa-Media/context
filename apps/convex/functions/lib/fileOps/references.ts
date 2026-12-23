@@ -46,6 +46,8 @@ export interface ReferenceRewrite {
   links: number;
   /** The context was too large to walk, so nothing was rewritten. */
   capped: boolean;
+  /** Notes that could not be read or saved, whose links still name the old place: a later pass takes these alone (`only`). */
+  failed: string[];
 }
 
 /**
@@ -85,31 +87,41 @@ export async function rewriteReferences(
     renames: ReadonlyMap<string, string>;
     /** Told the new etag of every note this rewrites. See `movePath`'s `etag`. */
     onRewritten?: (key: string, etag: string) => void;
+    /**
+     * Rewrite these notes alone: the ones an earlier run for the same renames answered as `failed`. A note that run
+     * did rewrite must not be taken again, because a moved note's relative links are read as written from its old
+     * place, and after a rewrite they no longer are.
+     */
+    only?: readonly string[];
   },
 ): Promise<ReferenceRewrite> {
-  if (options.renames.size === 0) return { notes: 0, links: 0, capped: false };
+  if (options.renames.size === 0) return { notes: 0, links: 0, capped: false, failed: [] };
 
   let keys: string[] | null;
   try {
     keys = await visibleNoteKeys(store, options.clearance, options.state, options.renames);
   } catch {
-    return { notes: 0, links: 0, capped: true };
+    return { notes: 0, links: 0, capped: true, failed: [] };
   }
-  if (keys === null) return { notes: 0, links: 0, capped: true };
+  if (keys === null) return { notes: 0, links: 0, capped: true, failed: [] };
   const wasAt = new Map<string, string>();
   for (const [source, destination] of options.renames) wasAt.set(destination, source);
   // Every visible note names what a bare link resolves against; only the ones that can hold a link to what
   // moved are read (`linkCandidates`), so the cap is on those, not on the workspace.
   const byName = indexByName(keys.map((key) => wasAt.get(key) ?? key));
-  const candidates = await linkCandidates(store, options.renames);
-  if (candidates !== null) {
+  const only = options.only === undefined ? null : new Set(options.only);
+  const candidates = only === null ? await linkCandidates(store, options.renames) : null;
+  if (only !== null) {
+    keys = keys.filter((key) => only.has(key));
+  } else if (candidates !== null) {
     // A project's `area:` line names its area's folder, not a note, so no link fact points at it: when a front
     // note moved, every visible front note is read too (`apps/mcp/src/moves/areaLines.js`).
     const fronts = new Set(areaLineCandidates(keys, options.renames));
     keys = keys.filter((key) => candidates.has(key) || fronts.has(key));
   }
-  if (keys.length > LINK_SCAN_CAP) return { notes: 0, links: 0, capped: true };
+  if (keys.length > LINK_SCAN_CAP) return { notes: 0, links: 0, capped: true, failed: [] };
 
+  const failed: string[] = [];
   let notes = 0;
   let links = 0;
   // Read a few notes ahead while the one before is judged and written: the
@@ -118,7 +130,15 @@ export async function rewriteReferences(
   const texts = readAhead(store, keys, REFERENCE_READ_AHEAD);
   const reachable = reachableRenames(options.renames, options.state);
   for (const key of keys) {
-    const ahead = await texts.next(key);
+    // One note that cannot be read is that note's failure: thrown, it would send the whole move through again,
+    // over notes already rewritten.
+    let ahead: string | null;
+    try {
+      ahead = await texts.next(key);
+    } catch {
+      failed.push(key);
+      continue;
+    }
     if (ahead === null) continue;
     const renames = reachable(key);
     const linksOf = (text: string) =>
@@ -126,9 +146,16 @@ export async function rewriteReferences(
     if (linksOf(ahead) === null) continue;
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
-    const object = await store.get(key);
-    if (object === null) continue;
-    const text = await object.text();
+    let object: Awaited<ReturnType<FileStore["get"]>>;
+    let text: string;
+    try {
+      object = await store.get(key);
+      if (object === null) continue;
+      text = await object.text();
+    } catch {
+      failed.push(key);
+      continue;
+    }
     // The links of an encrypted note are inside its ciphertext: never run the rewrite over it (the gateway's rule).
     if (isEncryptedNote(text)) continue;
     let rewritten = linksOf(text);
@@ -141,12 +168,18 @@ export async function rewriteReferences(
     */
     let etag: string | undefined;
     if (collaborationSupported(store) && collaborationEligible(key, text) && !isEncryptedNote(text)) {
+      let current: Awaited<ReturnType<typeof readCollaborationDocument>>;
       try {
-        const current = await readCollaborationDocument(store, key);
-        // Built on the document's own text: an edit it accepted may not have reached the Markdown yet, and a
-        // rewrite of the Markdown would put the older text back over it.
-        rewritten = linksOf(current.text);
-        if (rewritten === null) continue;
+        current = await readCollaborationDocument(store, key);
+      } catch {
+        failed.push(key);
+        continue;
+      }
+      // Built on the document's own text: an edit it accepted may not have reached the Markdown yet, and a
+      // rewrite of the Markdown would put the older text back over it.
+      rewritten = linksOf(current.text);
+      if (rewritten === null) continue;
+      try {
         const replaced = await replaceCollaborationText(store, key, {
           documentId: current.documentId,
           expectedEtag: current.etag,
@@ -157,24 +190,46 @@ export async function rewriteReferences(
         // A migrated note must never fall back to a raw PUT. A move may have
         // changed its path between the listing and this repair; leaving the
         // repair pending is safer than overwriting a head at an old revision.
-        continue;
+        const now = await textNow(async () => (await readCollaborationDocument(store, key)).text);
+        if (now !== rewritten.text) {
+          if (now !== null || !wasAt.has(key)) failed.push(key);
+          continue;
+        }
       }
     } else {
       // Against the version just read where the bucket can check it: an edit landing in between is kept, and
-      // this note's links are left to forwarding rather than written over it.
+      // this note is left for the next pass rather than written over.
       const conditional = store.capabilities?.conditionalWrite === true && typeof object.etag === "string" && object.etag !== "";
       try {
         const put = conditional ? await store.put(key, rewritten.text, { onlyIf: { etagMatches: object.etag } }) : await store.put(key, rewritten.text);
         etag = put?.etag;
       } catch {
-        continue;
+        const now = await textNow(async () => (await (await store.get(key))?.text()) ?? null);
+        if (now !== rewritten.text) {
+          if (now !== null || !wasAt.has(key)) failed.push(key);
+          continue;
+        }
       }
     }
     notes += 1;
     links += rewritten.changed;
     if (etag) options.onRewritten?.(key, etag);
   }
-  return { notes, links, capped: false };
+  return { notes, links, capped: false, failed };
+}
+
+/**
+ * A note's text after a save that answered an error, or `null` when that cannot be read either. A save can land and
+ * still fail (the edit kept, its Markdown not yet written): then the note is done. Where it cannot be told, a note that
+ * itself moved is left to forwarding and never retried, since a second rewrite would point its relative links
+ * somewhere else; any other note is safe to take again.
+ */
+async function textNow(read: () => Promise<string | null>): Promise<string | null> {
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
 }
 
 /**
