@@ -17,10 +17,10 @@
  * kept, and the answer is `{kind: "mailReads", path, reads: [{name, by, clientName, at}]}`, who has read it and when,
  * for its read receipts (`mail/reads.js`, `workspaceStore/mailReads.js`; Dev, 2026-11-26).
  *
- * With `{ask}` it is one of Agent Mail's five reads from the workspace's mail rows (SUPA-292,
- * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }` (or `{ chats }`, up to ten at once), `thread { thread }`, `asks` or
- * `search { q }`, each a page of at most 50 with a `next` to pass back. The answer is `{kind: "mailRows", ask, …, people,
- * me, next}`. Where the rows are off it is 409 `not_object`, and the app asks as it did before.
+ * With `{ask}` it is one of Agent Mail's reads from the workspace's mail rows (SUPA-292,
+ * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }` (or `{ chats }`, up to ten at once),
+ * `thread { thread }`, `asks`, `closed` or `search { q }`, each a page of at most 50 with a `next` to pass back. The
+ * answer is `{kind: "mailRows", ask, …, people, me, next}`. Where the rows are off it is 409 `not_object`, and the app asks as it did before.
  *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which reads and names
  * only what the reader may see, and here again with `canSee` over the rules the session reads.
@@ -36,6 +36,7 @@ import { actorFor, personalNameFor } from "../context/identity.js";
 import { handleMailAct } from "./mailActRoute.js";
 import { mayEditNote } from "../asks/mayEdit.js";
 import { askMailRows } from "../mail/rowsRead.js";
+import { runAskRulesBehind } from "../asks/ruleRun.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
 
@@ -48,9 +49,9 @@ const MAX_QUERY = 200;
 const MAX_HITS = 50;
 
 /** What each read from the rows takes besides `ask`. A bot's reads by a note's path come through its tools, not here. */
-const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], search: ["q", "next"] });
+const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"] });
 
-/** `{rows: {ask, …}}` for one of the five reads, or null for a body that is not one: no other key is let through. */
+/** `{rows: {ask, …}}` for one of those reads, or null for a body that is not one: no other key is let through. */
 function rowsAskOf(body, keys) {
   const takes = typeof body.ask === "string" && Object.hasOwn(ROW_ASKS, body.ask) ? ROW_ASKS[body.ask] : null;
   if (takes === null || !keys.every((key) => key === "ask" || takes.includes(key))) return null;
@@ -69,6 +70,8 @@ async function rowsRead(asked, store, session) {
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
   // A close is offered only where one would be taken: to whoever may edit the note the thread is in.
   if (answer.thread?.may_close === true) answer.thread.may_close = mayEditNote(store, session, privacy, answer.thread.note);
+  // The reader's standing rules close what they fit behind this answer; the page hears of it as of any close.
+  if (asked.ask === "asks") runAskRulesBehind(store, session, { person: session.actorUserId, asks: answer.you });
   return json({ kind: "mailRows", ask: asked.ask, ...answer });
 }
 

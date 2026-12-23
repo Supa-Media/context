@@ -135,12 +135,38 @@ export interface AskCounts {
   you: number;
   directs: number;
   team: number;
+  /** The asks others closed for the reader since they last opened that list. */
+  closed_new?: number;
 }
 export interface AsksPage extends Paged {
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];
   counts: AskCounts;
+}
+
+/** An ask somebody else closed for the reader. */
+export interface ClosedRow extends ChatSides {
+  ask: string;
+  thread: string | null;
+  chat: string | null;
+  note: string | null;
+  comment: string | null;
+  topic: string;
+  from: string;
+  source: "mail" | "comment" | "review";
+  /** What it is listed by: when it was closed, or when somebody else opened it again. */
+  at: string;
+  closed_by: string;
+  reason: string | null;
+  /** The standing rule it was closed by; `path` is null where that note is gone or not the reader's to open. */
+  rule: { name: string; path: string | null } | null;
+  /** It is back in Asks: who opened it again, and what they said. */
+  reopened: { by: string; reason: string | null } | null;
+}
+/** Newest first. */
+export interface ClosedPage extends Paged {
+  closed: ClosedRow[];
 }
 
 export interface SearchHit extends ChatSides {
@@ -180,12 +206,16 @@ export interface MailApi {
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
   asks(next?: string | null): Promise<AsksPage>;
   search(q: string, next?: string | null): Promise<SearchPage>;
-  /** Mark a thread read up to `at`. */
+  /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
   close(thread: string): Promise<string | null>;
+  /** What others closed for the reader. */
+  closed(next?: string | null): Promise<ClosedPage>;
+  /** Opens a closed ask again; answers why it did not, or null. */
+  reopen(ask: string): Promise<string | null>;
   /** Close these, at most 50, for one reason that whoever asked reads. */
   closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
   /** Answer one where it was asked. */

@@ -66,6 +66,11 @@ export function serveMailSeen(store, fields, judge) {
     seen.mark(who, SEEN_ALL, at);
     return { served: true, ok: true, chat: null, at: seen.at(who, SEEN_ALL) };
   }
+  // The list of what others closed for them (`closedAsks.js`): a mark of the person's own, on no thread.
+  if (thread === "closed") {
+    seen.mark(who, thread, at);
+    return { served: true, ok: true, chat: null, at: seen.at(who, thread) };
+  }
   const key = threadKeyOf(thread);
   if (key === null || !store.mailRows.visible(judge).sees(key.noteId)) return refused;
   const held = all(store.sql.exec(`SELECT chat FROM ${MAIL_ROW_TABLES.threads} WHERE id = ?`, thread))[0];

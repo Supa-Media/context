@@ -8,7 +8,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { shownName } from "../data/names";
-import { appOf, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
+import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AppFace, MailFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -101,6 +101,19 @@ export function Message({
       ) : answered !== null ? (
         <Text style={[styles.muted, styles.wait, small]}>{answered}</Text>
       ) : null}
+    </View>
+  );
+}
+
+/** Where the thread was closed, by whom, and the whole of why: a list shows only its first lines. */
+export function ClosedHere({ message, me, people, now, onOpenPage }: { message: MessageRow; me: string; people: PeopleMap; now: number; onOpenPage: (page: PageLink) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const reason = closeReason(message.text);
+  return (
+    <View role="article" style={styles.theirs} testID="agent-mail-closed-here">
+      <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 18 }, reason !== null && styles.meta]}>{`${closedWords({ closed_by: message.from, reason: null }, me, people)} · ${messageTime(message.at, now)}`}</Text>
+      {reason === null ? null : <MailWords text={reason} onOpenPage={onOpenPage} />}
     </View>
   );
 }
