@@ -66,6 +66,10 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **A page of chats looks each note up once.** A workspace object does one thing at a time, so what a list costs is what
+  every other reader waits. On mail shaped like a real workspace's (1,200 notes, 33,000 messages) one Inbox read ran 2,411
+  statements, mostly the same few hundred notes found again; it runs 1,021. What was found is kept for that one answer
+  and never for the next: an answer kept longer could outlive a change to who may see a note.
 - **An ask goes with its line.** A mail ask whose thread is no longer in its note is left out of Asks and its counts,
   and is back if the line is. Its ledger row stays open: the read decides, so an undo loses nothing. Only where the
   note's rows are whole (`writer.js` `whole`): while they are filled or behind, a missing thread proves nothing.
