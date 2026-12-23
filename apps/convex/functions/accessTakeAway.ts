@@ -16,6 +16,7 @@ import { takeAwaySteps, type TakeAwayStep, type TakeAwayTarget } from "./lib/acc
 import { foldSteps } from "./lib/accessHandOff/fold";
 import { finishUngroup, ungroupSteps } from "./lib/accessHandOff/ungroup";
 import { renameSteps } from "./lib/accessHandOff/rename";
+import { finishSignedOut, signedOutSteps } from "./lib/accessHandOff/signedOut";
 import { finishRole, roleSteps } from "./lib/workspaces/coOwners";
 import { leaveDroppedDomains } from "./lib/domainMembership";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
@@ -46,6 +47,7 @@ export const planOf = internalQuery({
     if (job.kind === "fold") return { at: job.at, attempt: job.attempt, steps: await foldSteps(ctx, job) };
     if (job.kind === "ungroup") return { at: job.at, attempt: job.attempt, steps: await ungroupSteps(ctx, job) };
     if (job.kind === "rename") return { at: job.at, attempt: job.attempt, steps: await renameSteps(ctx, job) };
+    if (job.kind === "signout") return { at: job.at, attempt: job.attempt, steps: await signedOutSteps(ctx, job) };
     if (job.kind === "role") return { at: job.at, attempt: job.attempt, steps: await roleSteps(ctx, job) };
     const target: TakeAwayTarget =
       job.kind === "account"
@@ -75,7 +77,10 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
     for (const ids of chunks(step.inviteIds)) if (failed(await object.invites.remove(ids, at))) throw new Error("take-away: invites refused");
     return;
   }
-  for (const grantId of step.grantIds) if (failed(await object.access.connections.revoke(grantId, at))) throw new Error("take-away: revoke refused");
+  for (const grantId of step.grantIds) {
+    const answer = await object.access.connections.revoke(grantId, at);
+    if (failed(answer) || (step.mustHold === true && (answer as { revoked?: unknown }).revoked !== true)) throw new Error("take-away: revoke refused");
+  }
 }
 
 /** One pass over a queued deletion: `"done"`, `"gone"` (nothing queued) or `"failed"` (left queued). */
@@ -141,6 +146,10 @@ export const finish = internalMutationAfterTakeAway({
     await ctx.db.delete(id);
     // A fold or a rename is already in Convex: the objects were all that was owed.
     if (job.kind === "fold" || job.kind === "rename") return true;
+    if (job.kind === "signout") {
+      await finishSignedOut(ctx, job);
+      return true;
+    }
     // A role change touching the owner role: the object took it, Convex follows (`lib/workspaces/coOwners.ts`).
     if (job.kind === "role") {
       await finishRole(ctx, job);

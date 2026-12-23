@@ -32,10 +32,10 @@ export async function switchedPerson(ctx: ActionCtx, userId: Id<"users">): Promi
 }
 
 /** Who is signed in, with `switchedPerson`'s answer for them, in one trip. `null` without a live session. */
-export async function signedInPerson(ctx: ActionCtx): Promise<{ userId: Id<"users">; personal: Id<"workspaces"> | null } | null> {
+export async function signedInPerson(ctx: ActionCtx): Promise<{ userId: Id<"users">; sessionId: Id<"authSessions">; personal: Id<"workspaces"> | null } | null> {
   const person = await ctx.runQuery(internal.functions.accessConnections.personOf, { signedIn: true });
   if (person === null || !("userId" in person)) return null;
-  return { userId: person.userId, personal: person.home !== null && person.home.access === "object" ? person.home.personalWorkspaceId : null };
+  return { userId: person.userId, sessionId: person.sessionId, personal: person.home !== null && person.home.access === "object" ? person.home.personalWorkspaceId : null };
 }
 
 /** An access and a refresh token naming `personalWorkspaceId`'s object. */

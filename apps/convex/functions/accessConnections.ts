@@ -15,6 +15,7 @@ import { createGrantArgs, createGrantHandler } from "./lib/grants/create";
 import { personHome } from "./lib/accessHandOff/heldGrants";
 import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
 import { connectionRow } from "./lib/accessObjects/expected";
+import { liveSessionOf } from "./lib/emailProof";
 import { getAuthUserId } from "./lib/signedIn";
 import { isDesktopShellClient } from "./lib/machineGrant";
 import { accessValidator } from "./accessObjectsRows";
@@ -28,11 +29,12 @@ const homeValidator = v.object({ personalWorkspaceId: v.id("workspaces"), access
  */
 export const personOf = internalQuery({
   args: { userId: v.optional(v.id("users")), signedIn: v.optional(v.literal(true)) },
-  returns: v.union(v.null(), homeValidator, v.object({ userId: v.id("users"), home: v.union(v.null(), homeValidator) })),
+  returns: v.union(v.null(), homeValidator, v.object({ userId: v.id("users"), sessionId: v.id("authSessions"), home: v.union(v.null(), homeValidator) })),
   handler: async (ctx, args) => {
     if (args.signedIn !== true) return args.userId === undefined ? null : await personHome(ctx, args.userId);
     const userId = await getAuthUserId(ctx);
-    return userId === null ? null : { userId, home: await personHome(ctx, userId) };
+    const sessionId = userId === null ? null : await liveSessionOf(ctx, userId);
+    return userId === null || sessionId === null ? null : { userId, sessionId, home: await personHome(ctx, userId) };
   },
 });
 

@@ -80,3 +80,16 @@ describe("it gives nothing", () => {
     expect(await createMailAhead({}).grant("w1", SESSION)).toBeNull();
   });
 });
+
+test("signed out, it hands out nothing, a token still on its way included", async () => {
+  let arrive!: (grant: unknown) => void;
+  const { ahead } = left({ grant: new Promise((resolve) => (arrive = resolve)) });
+  const waiting = ahead.grant("w1", SESSION);
+  await Promise.resolve();
+  await Promise.resolve();
+  ahead.forget();
+  arrive(GRANT);
+  expect(await waiting).toBeNull();
+  expect(await ahead.grant("w1", SESSION)).toBeNull();
+  expect([ahead.has(INBOX), await ahead.answer("w1", INBOX), ahead.askedAt("w1")]).toEqual([false, null, null]);
+});
