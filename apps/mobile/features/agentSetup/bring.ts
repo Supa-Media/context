@@ -34,7 +34,7 @@ export interface BringTopicRow {
 }
 
 export const BRING_TOPICS: readonly BringTopicRow[] = [
-  { key: "work", label: "Work and projects", sub: "What you're working on and where things stand", phrase: "my work and projects", initial: true },
+  { key: "work", label: "Work and projects", sub: "What you're working on", phrase: "my work and projects", initial: true },
   { key: "people", label: "People you work with", sub: "Names and roles, never contact details", phrase: "the people I work with (names and roles only)", initial: true },
   { key: "style", label: "How you like to work", sub: "Preferences, tools, writing style", phrase: "how I like to work", initial: true },
   { key: "personal", label: "Personal life", sub: "Off unless you want it", phrase: "my personal life", initial: false },

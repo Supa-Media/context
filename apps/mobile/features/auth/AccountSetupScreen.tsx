@@ -1,21 +1,19 @@
 import { useState } from "react";
-import { View } from "react-native";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { Button } from "../design/components/Button";
-import { CenteredScroll } from "../design/components/CenteredScroll";
 import { TextField } from "../design/components/Input";
-import { Text } from "../design/components/Text";
-import { TextLink } from "../design/components/TextLink";
-import { useThemedStyles } from "../design/theme";
-import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
+import { RowButton, RowButtons, RowDetail, RowProblem, SettingsRow } from "../console/settings/rows/SettingsRow";
+import { FlowButton, FlowField, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
+import { OTP_LENGTH } from "./CodeBoxes";
+import { CodeStep } from "./CodeStep";
 import { PhoneNumberField } from "./PhoneNumberField";
 import { confirmError, sendError } from "./phoneCheck";
 import { AccountSetupJoined } from "./AccountSetupJoined";
 import { useSwitchAccount } from "./useSwitchAccount";
 import { confirmError as emailConfirmError, startError } from "../console/settings/panels/signInEmails";
-import { canFinishSetup, finishFailure, initialName, phoneAlreadyDone } from "./accountSetupModel";
-import { makeAccountSetupStyles } from "./accountSetupStyles";
+import { canFinishSetup, finishFailure, initialName, phoneAlreadyDone, NAME_MAX } from "./accountSetupModel";
+
+type Way = "phone" | "email";
 
 /**
  * "Make your account" (board 2 of the domain sign-up, 2026-10-16). Drawn by
@@ -25,12 +23,15 @@ import { makeAccountSetupStyles } from "./accountSetupStyles";
  * email (mailed a code), then makes their own workspace; the layout then draws
  * the link they opened, on the same URL.
  *
+ * The page is rows (the settings board's "Other pages", 2026-12-22): the two
+ * ways back in say Add until they are confirmed, and each code is typed on its
+ * own page (`CodeStep`).
+ *
  * Nothing here navigates. The rules are in `accountSetupModel.ts`; the server
  * decides what each step may do (`functions/accountSetup.ts`, `phoneCheck.ts`,
  * `signInEmails.ts`).
  */
 export function AccountSetupScreen({ email, suggestedName }: { email: string | null; suggestedName: string }) {
-  const styles = useThemedStyles(makeAccountSetupStyles);
   const check = useQuery(api.functions.phoneCheck.myPhoneCheck, {});
   const sendPhoneText = useAction(api.functions.phoneCheck.sendPhoneCode);
   const checkPhoneText = useAction(api.functions.phoneCheck.confirmPhoneCode);
@@ -40,6 +41,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
   const switchAccount = useSwitchAccount();
 
   const [name, setName] = useState(() => initialName(suggestedName));
+  // Which of the two is open under its row, and which one's code is being typed.
+  const [adding, setAdding] = useState<Way | null>(null);
+  const [checking, setChecking] = useState<Way | null>(null);
   const [phone, setPhone] = useState("");
   const [phoneSentTo, setPhoneSentTo] = useState<string | null>(null);
   const [phoneCode, setPhoneCode] = useState("");
@@ -55,8 +59,14 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
   const [finishError, setFinishError] = useState<string | null>(null);
 
   const phoneDone = phoneConfirmed || phoneAlreadyDone(check);
-  const domain = email === null ? null : (email.split("@")[1] ?? null);
-  const leaving = domain === null ? "stop working there" : `leave ${domain}`;
+
+  /** When the last code really went, for "just now". */
+  const [sentAt, setSentAt] = useState(0);
+
+  const close = () => {
+    setAdding(null);
+    setChecking(null);
+  };
 
   async function run(work: () => Promise<void>, onFailure: (message: string) => void) {
     setBusy(true);
@@ -76,7 +86,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
       setPhoneError(sendError(result.status));
       if (result.status === "sent" && result.phone !== undefined) {
         setPhoneSentTo(result.phone);
+        setSentAt(Date.now());
         setPhoneCode("");
+        setChecking("phone");
       }
     }, setPhoneError);
 
@@ -85,7 +97,10 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
     return run(async () => {
       setPhoneError(null);
       const result = await checkPhoneText({ phone: phoneSentTo, code: value });
-      if (result.status === "confirmed") setPhoneConfirmed(true);
+      if (result.status === "confirmed") {
+        setPhoneConfirmed(true);
+        close();
+      }
       // A number another account already holds joins the two (`phoneCheck.ts`).
       else if (result.status === "joined") setJoined(true);
       else {
@@ -102,7 +117,9 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
       setEmailError(startError(result.status));
       if (result.status === "sent" && result.email !== undefined) {
         setEmailSentTo(result.email);
+        setSentAt(Date.now());
         setEmailCode("");
+        setChecking("email");
       }
     }, setEmailError);
 
@@ -111,8 +128,10 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
     return run(async () => {
       setEmailError(null);
       const result = await checkEmailCode({ code: value });
-      if (result.status === "added" || result.status === "moved") setEmailConfirmed(true);
-      else {
+      if (result.status === "added" || result.status === "moved") {
+        setEmailConfirmed(true);
+        close();
+      } else {
         setEmailError(emailConfirmError(result.status));
         setEmailCode("");
       }
@@ -127,170 +146,143 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
 
   if (joined) return <AccountSetupJoined />;
 
+  if (checking === "phone" && phoneSentTo !== null) {
+    return (
+      <CodeStep
+        way="phone"
+        sentTo={phoneSentTo}
+        sentAt={sentAt}
+        code={phoneCode}
+        onCode={setPhoneCode}
+        onCheck={(value) => void confirmPhone(value)}
+        onResend={() => void sendPhone()}
+        onBack={() => {
+          setChecking(null);
+          setPhoneSentTo(null);
+          setPhoneError(null);
+        }}
+        busy={busy}
+        error={phoneError}
+        testID="account-setup-phone"
+      />
+    );
+  }
+  if (checking === "email" && emailSentTo !== null) {
+    return (
+      <CodeStep
+        way="email"
+        sentTo={emailSentTo}
+        sentAt={sentAt}
+        code={emailCode}
+        onCode={setEmailCode}
+        onCheck={(value) => void confirmEmail(value)}
+        onResend={() => void sendEmail()}
+        onBack={() => {
+          setChecking(null);
+          setEmailSentTo(null);
+          setEmailError(null);
+        }}
+        busy={busy}
+        error={emailError}
+        testID="account-setup-email"
+      />
+    );
+  }
+
   return (
-    <CenteredScroll style={styles.screen} testID="account-setup">
-      <View style={styles.form}>
-        <Text role="heading" aria-level={1} style={styles.pitch}>
-          Make your account
-        </Text>
-        {email === null ? null : (
-          <Text variant="rowSub" style={styles.body}>
-            Signed in as <Text style={styles.strong}>{email}</Text>
-          </Text>
-        )}
-
-        <View style={styles.field}>
-          <TextField
-            label="Your name"
-            value={name}
-            onChangeText={setName}
-            editable={!busy}
-            maxLength={80}
-            autoComplete="name"
-            testID="account-setup-name"
-          />
-        </View>
-
-        {phoneDone ? (
-          <Text variant="rowSub" style={styles.body} testID="account-setup-phone-done">
-            Your phone is <Text style={styles.strong}>{check?.phone ?? phoneSentTo}</Text>.
-          </Text>
-        ) : check === undefined ? null : phoneSentTo === null ? (
-          <View style={styles.field}>
-            <PhoneNumberField
-              value={phone}
-              onChangeText={setPhone}
-              editable={!busy}
-              onSubmitEditing={() => void sendPhone()}
-              testID="account-setup-phone"
-            />
-            <Text variant="rowSub" style={styles.hint}>
-              We text you a code. It keeps your account yours if you {leaving}.
-            </Text>
-            <View style={styles.primaryRow}>
-              <Button
-                label="Text me a code"
-                variant="decision"
-                disabled={busy || phone.trim() === ""}
-                onPress={() => void sendPhone()}
-                testID="account-setup-phone-send"
-              />
-            </View>
-            {phoneError ? <Text variant="error" role="alert" style={styles.error}>{phoneError}</Text> : null}
-          </View>
-        ) : (
-          <View style={styles.field}>
-            <Text variant="rowSub" style={styles.body}>
-              We sent a code to <Text style={styles.strong}>{phoneSentTo}</Text>.
-            </Text>
-            <View style={styles.codes}>
-              <CodeBoxes
-                value={phoneCode}
-                editable={!busy}
-                onChange={(value) => {
-                  setPhoneCode(value);
-                  if (value.length === OTP_LENGTH) void confirmPhone(value);
-                }}
-                testID="account-setup-phone-code"
-              />
-            </View>
-            <View style={styles.row}>
-              <Button label="Send a new code" variant="decision" disabled={busy} onPress={() => void sendPhone()} testID="account-setup-phone-resend" />
-              <Button
-                label="Use a different number"
-                variant="decision"
-                disabled={busy}
-                onPress={() => {
-                  setPhoneSentTo(null);
-                  setPhoneCode("");
-                  setPhoneError(null);
-                }}
-                testID="account-setup-phone-change"
-              />
-            </View>
-            {phoneError ? <Text variant="error" role="alert" style={styles.error}>{phoneError}</Text> : null}
-          </View>
-        )}
-
-        {emailConfirmed ? (
-          <Text variant="rowSub" style={styles.body} testID="account-setup-email-done">
-            Your personal email is <Text style={styles.strong}>{emailSentTo}</Text>.
-          </Text>
-        ) : emailSentTo === null ? (
-          <View style={styles.field}>
+    <FlowPage
+      title="Make your account"
+      testID="account-setup"
+      foot={
+        <FlowButton
+          kind="primary"
+          label="Continue"
+          disabled={!canFinishSetup({ name, phoneDone, emailDone: emailConfirmed, busy })}
+          onPress={() => void finishNow()}
+          testID="account-setup-continue"
+        />
+      }
+    >
+      <FlowGroup>
+        <SettingsRow
+          icon="mail"
+          title={email ?? "Your account"}
+          value="Signed in"
+          control={<RowButton label="Switch" accessibilityLabel="Use another account" onPress={() => switchAccount("/")} testID="account-setup-sign-out" />}
+        />
+      </FlowGroup>
+      <FlowGroup>
+        <FlowField
+          label="Name"
+          value={name}
+          onChangeText={setName}
+          editable={!busy}
+          maxLength={NAME_MAX}
+          autoComplete="name"
+          testID="account-setup-name"
+        />
+      </FlowGroup>
+      <FlowGroup title="So you can always get back in">
+        <SettingsRow
+          icon="mail"
+          title={emailConfirmed && emailSentTo !== null ? emailSentTo : "Personal email"}
+          value={emailConfirmed ? "Personal email · checked" : "We mail you a code"}
+          testID={emailConfirmed ? "account-setup-email-done" : undefined}
+          control={
+            emailConfirmed || adding === "email" ? null : (
+              <RowButton label="Add" accessibilityLabel="Add a personal email" disabled={busy} onPress={() => setAdding("email")} testID="account-setup-email-add" />
+            )
+          }
+        />
+        {adding === "email" ? (
+          <RowDetail>
             <TextField
               label="Personal email"
               value={draft}
               onChangeText={setDraft}
               placeholder="you@example.com"
-              hint="Your notes stay reachable with this email if your work email goes away."
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
               autoComplete="email"
+              autoFocus
               editable={!busy}
               onSubmitEditing={() => void sendEmail()}
               testID="account-setup-email"
             />
-            <View style={styles.primaryRow}>
-              <Button
-                label="Email me a code"
-                variant="decision"
-                disabled={busy || draft.trim() === ""}
-                onPress={() => void sendEmail()}
-                testID="account-setup-email-send"
-              />
-            </View>
-            {emailError ? <Text variant="error" role="alert" style={styles.error}>{emailError}</Text> : null}
-          </View>
-        ) : (
-          <View style={styles.field}>
-            <Text variant="rowSub" style={styles.body}>
-              We sent a code to <Text style={styles.strong}>{emailSentTo}</Text>. It expires in ten minutes.
-            </Text>
-            <View style={styles.codes}>
-              <CodeBoxes
-                value={emailCode}
-                editable={!busy}
-                onChange={(value) => {
-                  setEmailCode(value);
-                  if (value.length === OTP_LENGTH) void confirmEmail(value);
-                }}
-                testID="account-setup-email-code"
-              />
-            </View>
-            <View style={styles.row}>
-              <Button label="Send a new code" variant="decision" disabled={busy} onPress={() => void sendEmail()} testID="account-setup-email-resend" />
-              <Button
-                label="Use a different email"
-                variant="decision"
-                disabled={busy}
-                onPress={() => {
-                  setEmailSentTo(null);
-                  setEmailCode("");
-                  setEmailError(null);
-                }}
-                testID="account-setup-email-change"
-              />
-            </View>
-            {emailError ? <Text variant="error" role="alert" style={styles.error}>{emailError}</Text> : null}
-          </View>
-        )}
-
-        <View style={styles.primaryRow}>
-          <Button
-            label="Continue"
-            variant="accent"
-            disabled={!canFinishSetup({ name, phoneDone, emailDone: emailConfirmed, busy })}
-            onPress={() => void finishNow()}
-            testID="account-setup-continue"
-          />
-        </View>
-        {finishError ? <Text variant="error" role="alert" style={styles.error}>{finishError}</Text> : null}
-
-        <TextLink label="Use another account" onPress={() => switchAccount("/")} testID="account-setup-sign-out" tone="quiet" style={styles.signOut} />
-      </View>
-    </CenteredScroll>
+            {emailError ? <RowProblem>{emailError}</RowProblem> : null}
+            <RowButtons>
+              <RowButton label="Send code" disabled={busy || draft.trim() === ""} onPress={() => void sendEmail()} testID="account-setup-email-send" />
+              <RowButton label="Cancel" disabled={busy} onPress={close} testID="account-setup-email-cancel" />
+            </RowButtons>
+          </RowDetail>
+        ) : null}
+        <SettingsRow
+          icon="phone"
+          title={phoneDone ? (check?.phone ?? phoneSentTo ?? "Phone") : "Phone"}
+          value={phoneDone ? "Phone · checked" : check === undefined ? null : "We text you a code"}
+          testID={phoneDone ? "account-setup-phone-done" : undefined}
+          control={
+            phoneDone || check === undefined || adding === "phone" ? null : (
+              <RowButton label="Add" accessibilityLabel="Add your phone" disabled={busy} onPress={() => setAdding("phone")} testID="account-setup-phone-add" />
+            )
+          }
+        />
+        {adding === "phone" ? (
+          <RowDetail>
+            <PhoneNumberField value={phone} onChangeText={setPhone} editable={!busy} onSubmitEditing={() => void sendPhone()} testID="account-setup-phone" />
+            {phoneError ? <RowProblem>{phoneError}</RowProblem> : null}
+            <RowButtons>
+              <RowButton label="Text me" disabled={busy || phone.trim() === ""} onPress={() => void sendPhone()} testID="account-setup-phone-send" />
+              <RowButton label="Cancel" disabled={busy} onPress={close} testID="account-setup-phone-cancel" />
+            </RowButtons>
+          </RowDetail>
+        ) : null}
+      </FlowGroup>
+      {adding === null && check !== undefined && !(phoneDone && emailConfirmed) ? (
+        <FlowNote testID="account-setup-needs">{phoneDone ? "Add a personal email to continue" : emailConfirmed ? "Add your phone to continue" : "Add both to continue"}</FlowNote>
+      ) : null}
+      {finishError ? <RowProblem>{finishError}</RowProblem> : null}
+    </FlowPage>
   );
 }
-

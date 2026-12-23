@@ -58,7 +58,6 @@ export function noteDocument(view: NoteView) {
     activityShared,
     openedAt,
     state,
-    activityEditable,
     onOpenNote,
     drawing,
     sheet,
@@ -278,7 +277,6 @@ export function noteDocument(view: NoteView) {
             shared={activityShared}
             now={openedAt}
             source={state.draft}
-            editable={activityEditable}
             onOpen={onOpenNote ?? (() => {})}
           />
         ) : pageView ? (

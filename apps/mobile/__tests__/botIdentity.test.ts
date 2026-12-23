@@ -118,9 +118,9 @@ const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
 describe("activity lines", () => {
   test("the sentence names the bot, not '@wren's Cursor'", () => {
     // Unbound, it is its person, never the app (Seyi, 2026-12-03).
-    expect(rowText(entry({})).title).toMatch(/^@wren revised/);
+    expect(rowText(entry({})).title).toMatch(/^@wren changed/);
     expect(rowText(entry({})).title).not.toMatch(/Cursor/);
-    expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy revised/);
+    expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy changed/);
   });
 
   // Seyi, 2026-12-05: an unbound connection's line is its person's, "@wren", never "Cursor".

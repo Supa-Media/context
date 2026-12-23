@@ -43,7 +43,6 @@ import {
   type PremiumView,
 } from "../features/console/settings/panels/premium";
 import {
-  FOUNDING_NOTES_LINE,
   FOUNDING_PRICE_LINE,
   foundingAtNoCharge,
 } from "../features/console/settings/panels/founding";
@@ -244,9 +243,9 @@ describe("the storage cards a founder chooses from", () => {
         managed: { price: "$5 a month", founding: true, onChoose: () => {} },
       }),
     );
-    const card = screen.querySelector('[data-testid="choose-managed"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_PRICE_LINE);
-    expect(card).toContain("Included");
+    const card = screen.querySelector('[data-testid="storage-managed"]')?.textContent ?? "";
+    expect(card).toContain("No charge");
+    expect(card).toContain("1,000 notes");
     expect(card).not.toContain("$5");
   });
 
@@ -259,7 +258,8 @@ describe("the storage cards a founder chooses from", () => {
       }),
     );
     const card = screen.querySelector('[data-testid="welcome-fork-fresh"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_PRICE_LINE);
+    expect(card).toContain("No charge");
+    expect(card).toContain("1,000 notes");
     expect(card).not.toMatch(/\$5|before anything is charged/);
   });
 });
@@ -308,8 +308,8 @@ describe("the founders' deal keeps the 1,000-note cap", () => {
         managed: { price: "$5 a month", founding: true, onChoose: () => {} },
       }),
     );
-    const card = screen.querySelector('[data-testid="choose-managed"]')?.textContent ?? "";
-    expect(card).toContain(FOUNDING_NOTES_LINE);
+    const card = screen.querySelector('[data-testid="storage-managed"]')?.textContent ?? "";
+    expect(card).toContain("1,000 notes");
     expect(card).not.toContain("50 GB");
   });
 });

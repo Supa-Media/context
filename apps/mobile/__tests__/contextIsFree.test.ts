@@ -184,7 +184,7 @@ describe("choosing storage, while Context is free", () => {
         card.getAttribute("data-testid"),
       );
       expect(cards).toEqual(["choose-ours", "choose-own-storage"]);
-      expect(root.textContent).toContain("Storage we run");
+      expect(root.textContent).toContain("With Context");
       expect(root.textContent).not.toMatch(MONEY);
     } finally {
       Object.defineProperty(Platform, "OS", { configurable: true, value: before });
@@ -212,7 +212,7 @@ describe("choosing storage, while Context is free", () => {
         onRetry: () => {},
       }),
     );
-    expect(root.textContent).toContain("Almost ready");
+    expect(root.textContent).toContain("opens in a few seconds");
     expect(root.textContent).not.toMatch(/Free|no card|Paid|payment/i);
   });
 });
@@ -241,7 +241,7 @@ describe("the exit promise, said without a plan", () => {
     ["features/console/storage/handoff/copy.ts", "Plain files · free"],
     ["features/legal/content.ts", "use Download everything in Settings. It is free, always."],
     ["features/landing/variants.web.tsx", "Either way you can download everything, any time, for free."],
-    ["features/onboarding/steps/PointAtBucket.tsx", "Start on a bucket we run instead"],
+    ["features/onboarding/steps/PointAtBucket.tsx", "With Context instead"],
   ])("%s", (path, sentence) => {
     const source = read(path);
     expect(source).toContain(sentence);

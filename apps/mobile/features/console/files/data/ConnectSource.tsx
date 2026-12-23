@@ -3,7 +3,7 @@
  * Context's read-only GitHub App (`GithubConnect.tsx`, boards 02b and 02c, on the web only), Stripe and Cloudflare
  * with a read-only key, PostHog with a personal API key and its project, Shopify by approving Context's read-only
  * Shopify app on Shopify's page (`ShopifyConnect.tsx`, on the web) or with the store's own app's client ID and secret;
- * and its "Your own" ways, **Send from your code** and **Fetch from a URL**.
+ * and its "Your own" ways, **Send from your code** and **Fetch from a link**.
  *
  * - An app's form takes the key (and, for a Cloudflare token reaching several accounts, the account ID), makes the
  *   app's folder (`about.md` saying `source: stripe` or `source: cloudflare`, and its empty sheet) unless one is there, and
@@ -11,24 +11,18 @@
  *
  * - Send from your code makes the source's folder in the data folder (`about.md` saying `source: push`, and one
  *   dataset sheet with the columns named here), then the sheet's own key flow makes a key, shown once.
- * - Fetch from a URL makes the folder (`about.md` saying `source: url` with the address and the dataset, and the
+ * - Fetch from a link makes the folder (`about.md` saying `source: url` with the address and the dataset, and the
  *   dataset's empty sheet), then the caller arms the sync, which runs it at once, and opens the source's page.
  *
- * Each way's form is the same small language: the way's own row on top, two or three fields, a line saying what
- * is made, and the dialog's own buttons.
+ * It is a page over the console (`features/flow/Flow.tsx`): a row for each app and each way, and each one's form
+ * is the row that says what it can do, one to three boxes, and the page's own two buttons.
  */
 
-import { DialogActions } from "../../../design/components/Dialog";
-import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../design/components/Button";
-import { TextField } from "../../../design/components/Input";
-import { Text } from "../../../design/components/Text";
-import { pointerType, radii } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { Shell } from "../DialogShell";
-import { APP_DATASETS, appSourceFiles, pushSourceFiles, urlSourceFiles, type AppSourceFiles, type ConnectApp, type PushSourceFiles, type UrlSourceFiles } from "./dataWrites";
-import { ChevronGlyph, LockGlyph, SourceMark } from "./Marks";
+import { useState } from "react";
+import { FlowField, FlowGroup, FlowModal, FlowNote, type FlowBar } from "../../../flow/Flow";
+import { RowButton, SettingsRow } from "../../settings/rows/SettingsRow";
+import { Foot, Problem } from "./connectParts";
+import { appSourceFiles, pushSourceFiles, urlSourceFiles, type AppSourceFiles, type ConnectApp, type PushSourceFiles, type UrlSourceFiles } from "./dataWrites";
 import type { DataSource } from "./sources";
 import { GithubForm, GithubRepos, type GithubFlow } from "./GithubConnect";
 import { ShopifyForm } from "./ShopifyConnect";
@@ -36,55 +30,48 @@ import type { ShopifyFlow } from "./shopifySync";
 
 type Way = "push" | "url" | ConnectApp | "github" | "github-repos";
 
-const APP_TILES: Readonly<Record<ConnectApp, { title: string; line: string }>> = {
+const APPS: Readonly<Record<ConnectApp | "github", { title: string; line: string }>> = {
   stripe: { title: "Stripe", line: "Revenue" },
   cloudflare: { title: "Cloudflare", line: "AI spend" },
-  shopify: { title: "Shopify", line: "Orders, traffic" },
-  posthog: { title: "PostHog", line: "Events, users" },
+  shopify: { title: "Shopify", line: "Orders and visits" },
+  posthog: { title: "PostHog", line: "Events and people" },
+  github: { title: "GitHub", line: "Pull requests and deploys" },
 };
 
-const APP_FORMS: Readonly<Record<ConnectApp, { line: string; field: string; placeholder: string; hint: string }>> = {
+const APP_FORMS: Readonly<Record<ConnectApp, { field: string; placeholder: string; hint: string }>> = {
   stripe: {
-    line: "A restricted key that reads your balance. Context only reads, every hour, and never shows the key again.",
     field: "Restricted key",
     placeholder: "rk_live_…",
-    hint: "In Stripe: Developers → API keys → Create restricted key, with Balance transactions: Read and nothing else. A secret key (sk_) is refused.",
+    hint: "In Stripe: Developers › API keys › Create restricted key › Balance transactions: Read",
   },
   cloudflare: {
-    line: "An API token that reads analytics. Context only reads, every hour, and never shows the token again.",
     field: "API token",
     placeholder: "Paste the token",
-    hint: "In Cloudflare: My Profile → API Tokens → Create Token, with Account Analytics: Read and nothing else.",
+    hint: "In Cloudflare: My Profile › API Tokens › Create Token › Account Analytics: Read",
   },
   shopify: {
-    line: "An app you make in your store's Dev Dashboard, with read scopes only. Context reads every hour and never shows the secret again.",
     field: "Client secret",
     placeholder: "shpss_…",
-    hint: "In Shopify: Settings → Apps → Develop apps → Build apps in Dev Dashboard. Give it read_orders, read_all_orders, read_customers and read_reports, install it on this store, then copy the client ID and secret from its Settings. An app that can write is refused.",
+    hint: "In Shopify: Settings › Apps › Develop apps › Dev Dashboard. Scopes: read_orders, read_all_orders, read_customers, read_reports",
   },
   posthog: {
-    line: "Your own personal API key, read-only. Context reads every hour, on PostHog's US or EU cloud, and never shows the key again.",
     field: "Personal API key",
     placeholder: "phx_…",
-    hint: "In PostHog: Settings → Personal API keys → Create. Pick this one project, and give it Query Read (and Insight Read to read saved insights). Nothing that writes. The project key (phc_) from your website snippet won't work.",
+    hint: "In PostHog: Settings › Personal API keys › Create, for this project: Query Read, Insight Read (optional)",
   },
 };
 
 /** What an app's secret is called in a sentence. */
 const SECRET_WORD: Readonly<Record<ConnectApp, string>> = { stripe: "key", cloudflare: "token", shopify: "secret", posthog: "key" };
 
-/** Apps whose first run reads a long history behind Connect (the gateway's `firstRunBehind`). */
-const FIRST_RUN_BEHIND: ReadonlySet<ConnectApp> = new Set<ConnectApp>(["shopify", "posthog"]);
-
-const WAYS: Readonly<Record<"push" | "url", { title: string; line: string; kind: "push" | "fetch" }>> = {
-  push: { title: "Send from your code", line: "A key and one web request. You name the columns; rows land in a new dataset.", kind: "push" },
-  url: { title: "Fetch from a URL", line: "Context reads JSON or CSV from an address every hour, into a dataset.", kind: "fetch" },
+const WAYS: Readonly<Record<"push" | "url", { title: string; line: string; icon: "key" | "globe" }>> = {
+  push: { title: "Send from your code", line: "A key and one web request", icon: "key" },
+  url: { title: "Fetch from a link", line: "JSON or CSV, every hour", icon: "globe" },
 };
 
 export function ConnectSourceDialog({
   dataFolder,
   taken,
-  sheet,
   onMake,
   onMakeUrl,
   onConnectApp,
@@ -97,8 +84,6 @@ export function ConnectSourceDialog({
   dataFolder: string;
   /** Every path under the data folder now, so a new source never lands on one. */
   taken: ReadonlySet<string>;
-  /** A phone's sheet on the bottom of the glass. */
-  sheet: boolean;
   /** Write the push source's two files; resolves to null once written, or to why not. */
   onMake: (files: PushSourceFiles) => Promise<string | null>;
   /** Write the url source's two files and arm its sync; absent where it can't be armed, and the way is not offered. */
@@ -115,176 +100,106 @@ export function ConnectSourceDialog({
   shopify?: ShopifyFlow;
   onClose: () => void;
 }) {
-  const [way, setWay] = useState<Way | null>(start ?? (onMakeUrl === undefined && onConnectApp === undefined ? "push" : null));
+  // Nothing to choose between: straight to the one way there is.
+  const only: Way | null = onMakeUrl === undefined && onConnectApp === undefined ? "push" : null;
+  const [way, setWay] = useState<Way | null>(start ?? only);
   // Set once GitHub connected in this dialog: its first sync is still running, and the picker says so.
   const [firstRun, setFirstRun] = useState(false);
   const existing = (app: ConnectApp | "github") => sources?.find((source) => source.kind === app) ?? null;
   // Set once the owner chose the store's own app over the one-click, or this deployment has no Shopify app yet.
   const [ownApp, setOwnApp] = useState<{ store: string; made: string | null; why: "asked" | "no-app" } | null>(null);
-  if ((way === "github" || way === "github-repos") && github !== undefined) {
-    return (
-      <Shell title="GitHub" onClose={onClose} sheet={sheet} closable>
-        {way === "github" ? (
-          <GithubForm
-            flow={github}
-            onConnected={() => {
-              setFirstRun(true);
-              setWay("github-repos");
-            }}
-            onClose={onClose}
-          />
-        ) : (
-          <GithubRepos flow={github} firstRun={firstRun} onClose={onClose} />
-        )}
-      </Shell>
-    );
-  }
+  const listed = start === undefined && only === null;
+  // A form's Cancel and its way back both return to the list it was opened from, and leave where there was none.
+  const leave = listed
+    ? () => {
+        setOwnApp(null);
+        setWay(null);
+      }
+    : onClose;
+  const shown = (way === "github" || way === "github-repos") && github === undefined ? null : way;
+  const bar: FlowBar = shown === null || !listed || shown === "github-repos" ? { onClose, closeTestID: "connect-close" } : { back: { label: "Sources", onPress: leave, testID: "connect-back" } };
+  const title = shown === null ? "Connect a source" : shown === "push" || shown === "url" ? WAYS[shown].title : shown === "github-repos" ? "GitHub" : APPS[shown].title;
   return (
-    <Shell title="Connect a source" onClose={onClose} sheet={sheet} closable={way === null}>
-      {way === null || way === "github" || way === "github-repos" ? (
+    <FlowModal title={title} bar={bar} onRequestClose={shown === null ? onClose : leave}>
+      {shown === null ? (
         <Choose onPick={setWay} apps={onConnectApp !== undefined} github={github !== undefined} url={onMakeUrl !== undefined} connected={(app) => existing(app) !== null} />
-      ) : way === "push" ? (
-        <PushForm dataFolder={dataFolder} taken={taken} onMake={onMake} onClose={onClose} />
-      ) : way === "url" ? (
-        <UrlForm dataFolder={dataFolder} taken={taken} onMake={onMakeUrl!} onClose={onClose} />
-      ) : way === "shopify" && shopify !== undefined && ownApp === null ? (
-        <ShopifyForm
-          flow={shopify}
-          folder={existing("shopify")?.folder ?? `${dataFolder}/shopify`}
-          onConnected={onClose}
-          onOwnApp={(store, made, why) => setOwnApp({ store, made, why })}
-          onClose={onClose}
+      ) : shown === "github" ? (
+        <GithubForm
+          flow={github!}
+          onConnected={() => {
+            setFirstRun(true);
+            setWay("github-repos");
+          }}
+          onClose={leave}
         />
+      ) : shown === "github-repos" ? (
+        <GithubRepos flow={github!} firstRun={firstRun} onClose={onClose} />
+      ) : shown === "push" ? (
+        <PushForm dataFolder={dataFolder} taken={taken} onMake={onMake} onClose={leave} />
+      ) : shown === "url" ? (
+        <UrlForm dataFolder={dataFolder} taken={taken} onMake={onMakeUrl!} onClose={leave} />
+      ) : shown === "shopify" && shopify !== undefined && ownApp === null ? (
+        <ShopifyForm flow={shopify} onConnected={onClose} onOwnApp={(store, made, why) => setOwnApp({ store, made, why })} onClose={leave} />
       ) : (
         <AppForm
           {...(ownApp === null ? {} : { store: ownApp.store, ...(ownApp.made === null ? {} : { made: ownApp.made }), ...(ownApp.why === "no-app" ? { noApp: true } : {}) })}
-          app={way as ConnectApp} dataFolder={dataFolder} taken={taken} existing={existing(way as ConnectApp)} onMake={onConnectApp!} onClose={onClose} />
+          app={shown}
+          dataFolder={dataFolder}
+          taken={taken}
+          existing={existing(shown)}
+          onMake={onConnectApp!}
+          onClose={leave}
+        />
       )}
-    </Shell>
+    </FlowModal>
   );
 }
 
-/** Board 02: the Apps an owner connects, then the "Your own" rows, each opening its form. */
+/** The apps an owner connects, then the "Your own" ways, each row's button opening its form. */
 function Choose({ onPick, apps, github, url, connected }: { onPick: (way: Way) => void; apps: boolean; github: boolean; url: boolean; connected: (app: ConnectApp | "github") => boolean }) {
-  const styles = useThemedStyles(connectStyles);
-  const colors = useColors();
-  const own: Way[] = url ? ["push", "url"] : ["push"];
+  const shown = (Object.keys(APPS) as (ConnectApp | "github")[]).filter((app) => app !== "github" || github);
+  const own: ("push" | "url")[] = url ? ["push", "url"] : ["push"];
   return (
     <>
-      <Text style={styles.lede}>Connected once for the whole workspace. Every area and metric can use it.</Text>
-      {apps ? (
-        <>
-          <Text variant="eyebrow">Apps</Text>
-          <View style={styles.tiles}>
-            {github ? <AppTile app="github" connected={connected("github")} onPress={() => onPick("github")} /> : null}
-            {(Object.keys(APP_TILES) as ConnectApp[]).map((app) => (
-              <AppTile key={app} app={app} connected={connected(app)} onPress={() => onPick(app)} />
-            ))}
-          </View>
-        </>
+      {apps || github ? (
+        <FlowGroup title="Apps">
+          {shown
+            .filter((app) => apps || app === "github")
+            .map((app) => {
+              const on = connected(app);
+              return (
+                <SettingsRow
+                  key={app}
+                  logo={app}
+                  title={APPS[app].title}
+                  value={on ? "Connected" : APPS[app].line}
+                  testID={`connect-row-${app}`}
+                  control={
+                    <RowButton
+                      label={on ? "Change" : "Connect"}
+                      accessibilityLabel={on ? `${APPS[app].title}, connected. Connect it again` : `Connect ${APPS[app].title}`}
+                      onPress={() => onPick(app)}
+                      testID={`connect-app-${app}`}
+                    />
+                  }
+                />
+              );
+            })}
+        </FlowGroup>
       ) : null}
-      <Text variant="eyebrow">Your own</Text>
-      <View style={styles.ways}>
-        {own.map((each, index) => (
-          <WayRow key={each} way={each as "push" | "url"} ruled={index > 0} onPress={() => onPick(each)} />
+      <FlowGroup title="Your own">
+        {own.map((each) => (
+          <SettingsRow
+            key={each}
+            icon={WAYS[each].icon}
+            title={WAYS[each].title}
+            value={WAYS[each].line}
+            testID={`connect-row-${each}`}
+            control={<RowButton label="Set up" accessibilityLabel={`Set up ${WAYS[each].title.toLowerCase()}`} onPress={() => onPick(each)} testID={`connect-way-${each}`} />}
+          />
         ))}
-      </View>
-      {apps ? (
-        <View style={styles.owners}>
-          <LockGlyph size={12} color={colors.muted} />
-          <Text style={styles.ownersText}>Only workspace owners can connect apps. You're an owner here.</Text>
-        </View>
-      ) : null}
+      </FlowGroup>
     </>
-  );
-}
-
-const GITHUB_TILE = { title: "GitHub", line: "Pull requests, deploys, workflow runs" };
-
-function AppTile({ app, connected, onPress }: { app: ConnectApp | "github"; connected: boolean; onPress: () => void }) {
-  const tile = app === "github" ? GITHUB_TILE : APP_TILES[app];
-  const styles = useThemedStyles(connectStyles);
-  const colors = useColors();
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${tile.title}${connected ? ", connected" : ""}`}
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={[styles.tile, hovered && { backgroundColor: colors.chipFill }]}
-      testID={`connect-app-${app}`}
-    >
-      <View style={styles.tileTop}>
-        <SourceMark kind={app} size={28} />
-        {connected ? <Text style={styles.badge}>Connected</Text> : null}
-      </View>
-      <Text style={styles.wayTitle}>{tile.title}</Text>
-      <Text style={styles.wayLine}>{tile.line}</Text>
-    </Pressable>
-  );
-}
-
-function WayRow({ way, ruled, onPress }: { way: "push" | "url"; ruled: boolean; onPress: () => void }) {
-  const styles = useThemedStyles(connectStyles);
-  const colors = useColors();
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={WAYS[way].title}
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={[styles.wayRow, ruled && styles.wayRowRule, hovered && { backgroundColor: colors.chipFill }]}
-      testID={`connect-way-${way}`}
-    >
-      <SourceMark kind={WAYS[way].kind} size={28} />
-      <View style={styles.wayText}>
-        <Text style={styles.wayTitle}>{WAYS[way].title}</Text>
-        <Text style={styles.wayLine}>{WAYS[way].line}</Text>
-      </View>
-      <ChevronGlyph size={14} color={colors.muted} />
-    </Pressable>
-  );
-}
-
-/** The chosen way's row, over its form. */
-function WayHead({ way, line }: { way: "push" | "url" | ConnectApp; line: string }) {
-  const styles = useThemedStyles(connectStyles);
-  const app = way !== "push" && way !== "url";
-  return (
-    <View style={styles.way} testID={app ? `connect-${way}` : way === "push" ? "connect-push" : "connect-url"}>
-      <SourceMark kind={app ? way : WAYS[way].kind} size={28} />
-      <View style={styles.wayText}>
-        <Text style={styles.wayTitle}>{app ? APP_TILES[way].title : WAYS[way].title}</Text>
-        <Text style={styles.wayLine}>{line}</Text>
-      </View>
-    </View>
-  );
-}
-
-/** The foot every form ends with: what is made, Cancel, and the way's button. */
-export function Foot({ lands, busy, ready, onMake, onClose, testID, label = "Make source", busyLabel = "Making…" }: { lands: string; busy: boolean; ready: boolean; onMake: () => void; onClose: () => void; testID: string; label?: string; busyLabel?: string }) {
-  const styles = useThemedStyles(connectStyles);
-  const colors = useColors();
-  return (
-    <>
-      <Text style={[styles.lands, { color: colors.muted }]}>{lands}</Text>
-      <DialogActions>
-        <Button label="Cancel" variant="dialog" onPress={onClose} />
-        <Button label={busy ? busyLabel : label} variant="dialogPrimary" disabled={!ready} onPress={onMake} testID={testID} />
-      </DialogActions>
-    </>
-  );
-}
-
-export function Problem({ text }: { text: string | null }): ReactNode {
-  return text === null ? null : (
-    <Text variant="error" testID="connect-problem">
-      {text}
-    </Text>
   );
 }
 
@@ -314,26 +229,21 @@ function PushForm({ dataFolder, taken, onMake, onClose }: { dataFolder: string; 
   const ready = name.trim() !== "" && dataset.trim() !== "" && !busy;
   return (
     <>
-      <WayHead way="push" line="A key lets a script or CI job add rows to one sheet. It can only add rows." />
-      <TextField label="Name" value={name} onChangeText={setName} placeholder="Such as Eval CI" testID="connect-name" />
-      <TextField label="Dataset" value={dataset} onChangeText={setDataset} placeholder="Such as bench-runs" testID="connect-dataset" />
-      <TextField
-        label="Columns"
-        value={columns}
-        onChangeText={setColumns}
-        placeholder="suite, p95 ms:number, errors:number"
-        hint="Separated by commas; add :number or :date after a name to type it. A date column is added when there is none."
-        testID="connect-columns"
-      />
-      <Problem text={problem} />
-      <Foot
-        lands={`Makes a folder in ${dataFolder}/ with an about.md and the sheet. You make its key next.`}
-        busy={busy}
-        ready={ready}
-        onMake={() => ready && void make(pushSourceFiles(dataFolder, name, dataset, columns, taken))}
-        onClose={onClose}
-        testID="connect-make"
-      />
+      <FlowGroup testID="connect-push">
+        <SettingsRow icon="key" title="A key that can only add rows" value={`Makes a folder in ${dataFolder}. Its key comes next`} />
+        <FlowField label="Name" value={name} onChangeText={setName} placeholder="Such as Eval CI" testID="connect-name" />
+        <FlowField label="Dataset" value={dataset} onChangeText={setDataset} placeholder="Such as bench-runs" testID="connect-dataset" />
+        <FlowField
+          label="Columns"
+          value={columns}
+          onChangeText={setColumns}
+          placeholder="suite, p95 ms:number, errors:number"
+          hint="Separated by commas. Add :number or :date to type one"
+          testID="connect-columns"
+        />
+        <Problem text={problem} />
+      </FlowGroup>
+      <Foot busy={busy} ready={ready} onMake={() => ready && void make(pushSourceFiles(dataFolder, name, dataset, columns, taken))} onClose={onClose} testID="connect-make" />
     </>
   );
 }
@@ -345,25 +255,20 @@ function UrlForm({ dataFolder, taken, onMake, onClose }: { dataFolder: string; t
   const ready = address.trim() !== "" && dataset.trim() !== "" && !busy;
   return (
     <>
-      <WayHead way="url" line="Context reads the address every hour and keeps what it answers. It sends no key and no sign-in." />
-      <TextField
-        label="Address"
-        value={address}
-        onChangeText={setAddress}
-        placeholder="https://status.example.com/incidents.json"
-        hint="https on a public name. JSON that is a list of rows, or a CSV sheet."
-        testID="connect-url-address"
-      />
-      <TextField label="Dataset" value={dataset} onChangeText={setDataset} placeholder="Such as open-incidents" testID="connect-url-dataset" />
-      <Problem text={problem} />
-      <Foot
-        lands={`Makes a folder in ${dataFolder}/ with an about.md and the sheet, and syncs it now.`}
-        busy={busy}
-        ready={ready}
-        onMake={() => ready && void make(urlSourceFiles(dataFolder, address, dataset, taken))}
-        onClose={onClose}
-        testID="connect-url-make"
-      />
+      <FlowGroup testID="connect-url">
+        <SettingsRow icon="globe" title="Fetched every hour" value="No key or sign-in is sent" />
+        <FlowField
+          label="Address"
+          value={address}
+          onChangeText={setAddress}
+          placeholder="https://status.example.com/incidents.json"
+          hint="https. A JSON list of rows, or CSV"
+          testID="connect-url-address"
+        />
+        <FlowField label="Dataset" value={dataset} onChangeText={setDataset} placeholder="Such as open-incidents" testID="connect-url-dataset" />
+        <Problem text={problem} />
+      </FlowGroup>
+      <Foot busy={busy} ready={ready} onMake={() => ready && void make(urlSourceFiles(dataFolder, address, dataset, taken))} onClose={onClose} testID="connect-url-make" />
     </>
   );
 }
@@ -393,7 +298,6 @@ function AppForm({
   onClose: () => void;
 }) {
   const [key, setKey] = useState("");
-  const shared = useThemedStyles(connectStyles);
   const [account, setAccount] = useState(store);
   const [client, setClient] = useState("");
   const { busy, problem, make } = useMaking(onMake);
@@ -402,71 +306,66 @@ function AppForm({
   const ready = key.trim() !== "" && (!(shopify || posthog) || account.trim() !== "") && !busy;
   const form = APP_FORMS[app];
   const word = SECRET_WORD[app];
-  const sheets = shopify ? "orders.csv and traffic.csv" : posthog ? "events, pageviews, people and insights sheets" : `${APP_DATASETS[app]}.csv`;
-  const when = FIRST_RUN_BEHIND.has(app) ? "in the next minutes" : "now";
-  const lands =
-    existing === null && made !== undefined
-      ? `Connects ${made}/ with this ${word}, and syncs it ${when}. The ${word} is kept sealed, never in a file.`
-      : existing === null
-      ? `Makes ${dataFolder}/${app}/ with an about.md and ${sheets}, and syncs it ${when}. The ${word} is kept sealed, never in a file.`
-      : `Connects ${existing.folder}/ again with this ${word}, in place of the one it had, and syncs it ${when}.`;
+  // Connecting again says what it replaces; a new source says the one thing worth knowing about handing over a key.
+  const kept = existing === null ? `The ${word} is kept sealed` : `Replaces the ${word} ${existing.folder} had`;
   return (
     <>
-      <WayHead way={app} line={form.line} />
-      {noApp ? <Text style={shared.lede}>One-click isn't set up on this Context yet, so connect with your store's own app.</Text> : null}
-      {shopify ? (
-        <>
-          <TextField
-            label="Store address"
+      {noApp ? <FlowNote>One-click isn't set up here. Use your store's own app</FlowNote> : null}
+      <FlowGroup testID={`connect-${app}`}>
+        <SettingsRow icon="shield" title="Read-only, every hour" value={kept} />
+        {shopify ? (
+          <>
+            <FlowField
+              label="Store address"
+              value={account}
+              onChangeText={setAccount}
+              placeholder="your-store.myshopify.com"
+              hint="Settings › Domains"
+              autoCapitalize="none"
+              autoCorrect={false}
+              testID="connect-app-account"
+            />
+            <FlowField label="Client ID" value={client} onChangeText={setClient} placeholder="From the app's Settings" autoCapitalize="none" autoCorrect={false} testID="connect-app-client" />
+          </>
+        ) : null}
+        {posthog ? (
+          <FlowField
+            label="Project"
             value={account}
             onChangeText={setAccount}
-            placeholder="your-store.myshopify.com"
-            hint="Settings → Domains shows it, ending in .myshopify.com."
+            placeholder="https://us.posthog.com/project/12345"
+            hint="Any page's address, or its ID (eu/12345 for EU)"
             autoCapitalize="none"
             autoCorrect={false}
             testID="connect-app-account"
           />
-          <TextField label="Client ID" value={client} onChangeText={setClient} placeholder="From the app's Settings" autoCapitalize="none" autoCorrect={false} testID="connect-app-client" />
-        </>
-      ) : null}
-      {posthog ? (
-        <TextField
-          label="Project"
-          value={account}
-          onChangeText={setAccount}
-          placeholder="https://us.posthog.com/project/12345"
-          hint="Paste any page's address from the project, or its ID from Settings → Project (eu/12345 for the EU cloud)."
+        ) : null}
+        <FlowField
+          label={form.field}
+          value={key}
+          onChangeText={setKey}
+          placeholder={form.placeholder}
+          hint={form.hint}
+          secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
-          testID="connect-app-account"
+          testID="connect-app-key"
         />
-      ) : null}
-      <TextField
-        label={form.field}
-        value={key}
-        onChangeText={setKey}
-        placeholder={form.placeholder}
-        hint={form.hint}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        testID="connect-app-key"
-      />
-      {app === "cloudflare" ? (
-        <TextField
-          label="Account ID"
-          optional
-          value={account}
-          onChangeText={setAccount}
-          placeholder="Only when the token reaches several accounts"
-          autoCapitalize="none"
-          autoCorrect={false}
-          testID="connect-app-account"
-        />
-      ) : null}
-      <Problem text={problem} />
+        {app === "cloudflare" ? (
+          <FlowField
+            label="Account ID"
+            optional
+            value={account}
+            onChangeText={setAccount}
+            placeholder="If the token reaches several"
+            autoCapitalize="none"
+            autoCorrect={false}
+            testID="connect-app-account"
+          />
+        ) : null}
+        <Problem text={problem} />
+      </FlowGroup>
       <Foot
-        lands={lands}
         busy={busy}
         ready={ready}
         label="Connect"
@@ -478,42 +377,3 @@ function AppForm({
     </>
   );
 }
-
-export const connectStyles = (colors: Colors) =>
-  StyleSheet.create({
-    lede: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, marginTop: -6 },
-    ways: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, overflow: "hidden" },
-    wayRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 11 },
-    wayRowRule: { borderTopWidth: 1, borderTopColor: colors.line },
-    way: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.cardSurface,
-    },
-    wayText: { flexGrow: 1, flexShrink: 1 },
-    wayTitle: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
-    wayLine: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    foot: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 10 },
-    lands: { fontSize: pointerType.meta, lineHeight: 16 },
-    // Tiles wrap, two or three a row, so a name is never broken across lines on a phone.
-    tiles: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    tile: {
-      flexGrow: 1,
-      flexBasis: 128,
-      gap: 2,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      backgroundColor: colors.cardSurface,
-    },
-    tileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 6 },
-    badge: { fontSize: pointerType.label, lineHeight: 14, fontWeight: "600", color: colors.okText, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radii.xs, borderWidth: 1, borderColor: colors.okBorder },
-    owners: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
-    ownersText: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, flexShrink: 1 },
-  });

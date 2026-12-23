@@ -8,7 +8,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { fonts, pointerType as t, radii } from "../tokens";
+import { fonts, leading as lineHeightFor, pointerType as t, radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { useFieldFont } from "../fieldFont";
 import { densityFor } from "../../app/frame";
@@ -56,6 +56,8 @@ export interface TextFieldProps extends TextInputProps {
    * than the button under it.
    */
   size?: InputSize;
+  /** The type size of the label and the line under the box, where a page of rows sets its own; the shared one otherwise. */
+  wordsSize?: number;
   /** A glyph inside the box, before the words: a search field's magnifier, a handle's `@`. */
   leading?: ReactNode;
   /** A short answer inside the box, after the words, like a handle's "✓ Available"; the words stop before it. */
@@ -80,6 +82,7 @@ export function TextField({
   testID,
   containerStyle,
   size: asked = "lg",
+  wordsSize,
   leading,
   trailing,
   ...props
@@ -90,6 +93,7 @@ export function TextField({
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const [trailingWidth, setTrailingWidth] = useState(0);
+  const words = wordsSize === undefined ? null : { fontSize: wordsSize, lineHeight: lineHeightFor(wordsSize, 1.4) };
   const labelId = testID ? `${testID}-label` : undefined;
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
@@ -112,7 +116,7 @@ export function TextField({
       */}
       {labelHidden ? null : (
         <View style={styles.labelRow}>
-          <Text variant="eyebrow" nativeID={labelId}>
+          <Text variant="eyebrow" nativeID={labelId} style={words}>
             {label}
           </Text>
           {optional ? (
@@ -172,11 +176,11 @@ export function TextField({
       ) : null}
       </View>
       {error !== undefined ? (
-        <Text variant="error" role="alert" nativeID={describedBy} style={styles.note}>
+        <Text variant="error" role="alert" nativeID={describedBy} style={[styles.note, words]}>
           {error}
         </Text>
       ) : hint ? (
-        <Text variant="rowSub" nativeID={describedBy} style={styles.note}>
+        <Text variant="rowSub" nativeID={describedBy} style={[styles.note, words]}>
           {hint}
         </Text>
       ) : null}

@@ -162,22 +162,13 @@ function Consent({ agent, slug }: { agent: string; slug: string }) {
   const s = useIll();
   return (
     <View style={s.consent}>
-      <Text style={s.lab}>Allow access</Text>
-      <Text style={s.consentTitle}>{agent}</Text>
-      <Text style={s.lab}>wants to read and add notes in your context.</Text>
-      <Text style={[s.lab, { marginTop: 12 }]}>Which context it starts in</Text>
-      <View style={[s.inp, s.spread]}>
-        <Text style={[s.inpText, s.mono]}>@{slug}</Text>
-        <Text style={s.inpText}>⌄</Text>
-      </View>
-      <Text style={[s.lab, { marginTop: 8 }]}>How much of this context it sees</Text>
-      <View style={[s.inp, s.spread]}>
-        <Text style={s.inpText}>Team notes</Text>
-        <Text style={s.inpText}>⌄</Text>
-      </View>
+      <Text style={s.consentTitle}>Allow {agent}?</Text>
+      <Text style={s.strong}>Read and add notes</Text>
+      <Text style={[s.lab, { marginTop: 12 }]}>It works in</Text>
+      <Text style={[s.strong, s.mono]}>@{slug}</Text>
       <View style={[s.right, { marginTop: 14 }]}>
-        <Fake label="Deny" />
-        <Fake label="Approve" solid pin={1} />
+        <Fake label="Don't allow" />
+        <Fake label="Allow" solid pin={1} />
       </View>
     </View>
   );

@@ -141,22 +141,21 @@ function expectReachable(container: HTMLElement, testID: string) {
   // that can scroll", so that is the assertion.
   expect(scroller).not.toBeNull();
 
-  // …and the centring has to survive it, or the fix trades a phone bug for a
-  // desktop one: a login card jammed against the top of a 1440px window.
   const content = scroller!.firstElementChild as HTMLElement;
-  const style = getComputedStyle(content);
-  expect(style.flexGrow).toBe("1");
-  expect(style.justifyContent).toBe("center");
+  expect(getComputedStyle(content).flexGrow).toBe("1");
+  return content;
 }
 
 describe("a screen's controls stay reachable at any viewport height", () => {
-  test("the consent screen can scroll to Approve and Deny", () => {
+  test("the consent screen can scroll to Allow and Don't allow", () => {
     mockParams = { request_id: "req_abc" };
     const { container, unmount } = render(createElement(ConsentScreen));
 
     // The screen really did render its decision, rather than a loading card —
     // otherwise this would pass on a page with no buttons on it at all.
-    expect(container.textContent).toContain("wants access to your context");
+    expect(container.textContent).toContain("Allow An AI client?");
+    // With one workspace there is no picker, and the grant's reach is still said before Allow.
+    expect(container.textContent).toContain("Every workspace you're inNow and later");
 
     expectReachable(container, "consent-approve");
     expectReachable(container, "consent-deny");
@@ -168,7 +167,10 @@ describe("a screen's controls stay reachable at any viewport height", () => {
     const { container, unmount } = render(createElement(LoginScreen));
     // The page opens on email (Dev2, 2026-11-04); its Continue button is the submit.
     expect(container.querySelector('[data-testid="login-email"]')).not.toBeNull();
-    expectReachable(container, "login-submit");
+    // …and the login card's centring has to survive it, or the fix trades a phone
+    // bug for a desktop one: a card jammed against the top of a 1440px window.
+    // (Allow an AI app is a settings-style page, which starts at the top.)
+    expect(getComputedStyle(expectReachable(container, "login-submit")).justifyContent).toBe("center");
     unmount();
   });
 

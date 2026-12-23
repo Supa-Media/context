@@ -20,6 +20,11 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: () => {} }),
 }));
 
+jest.mock("react-native-safe-area-context", () => ({
+  ...(jest.requireActual("react-native-safe-area-context") as object),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
 import { StorageChoice } from "../features/console/storage/StorageChoice";
 import { SettingsPane } from "../features/console/panes/SettingsPane";
 import type { ConsoleData, ConsoleStorage } from "../features/console/types";
@@ -101,7 +106,7 @@ function mountCard(
 }
 
 describe("the storage choice: two paths, provider details behind the click", () => {
-  test("starts with control versus convenience and gives managed storage its 50 GB", () => {
+  test("offers ours first, with its 50 GB, and then a bucket of their own", () => {
     const screen = mountCard({
       managed: { price: "$5/month", onChoose: () => {} },
     });
@@ -109,12 +114,11 @@ describe("the storage choice: two paths, provider details behind the click", () 
     const managed = screen.q("choose-managed");
     expect(own).not.toBe(null);
     expect(managed).not.toBe(null);
-    expect(own!.compareDocumentPosition(managed!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(screen.text).toContain("Bring your own storage");
-    expect(screen.text).toContain("Context-managed Premium storage");
+    expect(managed!.compareDocumentPosition(own!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(screen.text).toContain("Your own bucket");
+    expect(screen.text).toContain("With Context");
     expect(screen.text).toContain("50 GB");
     expect(screen.text).not.toContain("Recommended");
-    expect(screen.q("choose-bucket")).toBe(null);
     screen.unmount();
   });
 
@@ -130,18 +134,9 @@ describe("the storage choice: two paths, provider details behind the click", () 
   test("choosing the bucket reveals the credential form, and choosing again hides it", () => {
     const screen = mountCard();
     screen.click("choose-own-storage");
-    screen.click("choose-bucket");
     expect(screen.q("connect-endpoint")).not.toBe(null);
-    screen.click("choose-bucket");
-    expect(screen.q("connect-endpoint")).toBe(null);
-    screen.unmount();
-  });
-
-  test("opening your own storage offers the S3-compatible card and nothing else", () => {
-    const screen = mountCard();
     screen.click("choose-own-storage");
-    expect(screen.q("choose-bucket")).not.toBe(null);
-    expect(screen.q("own-storage-providers")?.querySelectorAll('[data-testid^="choose-"]').length).toBe(1);
+    expect(screen.q("connect-endpoint")).toBe(null);
     screen.unmount();
   });
 });
@@ -171,10 +166,10 @@ describe("storage settings import", () => {
     expect(screen.text).toContain("Obsidian vault");
     expect(screen.q("settings-vault-import")).toBe(null);
     screen.click("settings-vault-open");
-    expect(screen.q("settings-vault-import")).not.toBe(null);
-    expect(screen.text).toContain("How should these notes be added?");
-    expect(screen.text).toContain("Merge without replacing");
-    expect(screen.text).toContain("Keep it in its own folder");
+    // A page over the console, so it is drawn in the body rather than in the panel.
+    expect(document.body.querySelector('[data-testid="settings-vault-import"]')).not.toBe(null);
+    expect(document.body.textContent).toContain("Add to my notes");
+    expect(document.body.textContent).toContain("Keep in one folder");
     screen.unmount();
   });
 });

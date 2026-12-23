@@ -3,7 +3,7 @@
  */
 
 /**
- * Fetch from a URL in the app (`features/console/files/data/`): the connect dialog's url form, the files it writes,
+ * Fetch from a link in the app (`features/console/files/data/`): the connect dialog's url form, the files it writes,
  * the call that arms the sync, and what a url source's page and card say of its last run.
  *
  * The properties with teeth: the form never hands on an address the sync object would refuse, nor a dataset that
@@ -174,7 +174,6 @@ describe("the connect dialog", () => {
       h(ConnectSourceDialog, {
         dataFolder: "data",
         taken: new Set<string>(),
-        sheet: false,
         onMake: async () => null,
         onMakeUrl: async (files: UrlSourceFiles) => {
           made.push(files);
@@ -183,8 +182,8 @@ describe("the connect dialog", () => {
         onClose: () => {},
       }),
     );
-    expect(find("connect-way-push")?.textContent).toContain("Send from your code");
-    expect(find("connect-way-url")?.textContent).toContain("Fetch from a URL");
+    expect(find("connect-row-push")?.textContent).toContain("Send from your code");
+    expect(find("connect-row-url")?.textContent).toContain("Fetch from a link");
     await press("connect-way-url");
     expect(find("connect-url")).not.toBeNull();
     type("connect-url-address", "http://status.example.com/x");
@@ -198,7 +197,7 @@ describe("the connect dialog", () => {
   });
 
   test("where a url source can't be armed, it is not offered: Send from your code opens at once", async () => {
-    await mount(h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), sheet: false, onMake: async () => null, onClose: () => {} }));
+    await mount(h(ConnectSourceDialog, { dataFolder: "data", taken: new Set<string>(), onMake: async () => null, onClose: () => {} }));
     expect(find("connect-way-url")).toBeNull();
     expect(find("connect-push")).not.toBeNull();
   });

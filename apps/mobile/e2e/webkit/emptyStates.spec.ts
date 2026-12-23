@@ -39,7 +39,6 @@ for (const [name, at, testID, lines] of [
   ["a folder nothing in is shared", "screen=app-frame-visual&at=unshared-folder", "folder-empty", 1],
   ["an owner's empty folder", "screen=app-frame-visual&at=empty-folder", "folder-empty", 1],
   ["an org chart with no positions", "screen=org-page&at=empty", "org-empty", 3],
-  ["a note that is not there", "screen=app-frame-visual&at=notfound", "note-not-found", 5],
 ] as const) {
   test(`${name}: every line is centred under the mark`, async ({ page }) => {
     await page.goto(`/e2e-fixture?${at}`);

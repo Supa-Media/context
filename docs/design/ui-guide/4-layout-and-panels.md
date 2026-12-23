@@ -35,6 +35,8 @@ Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (se
 
 Every settings page looks like the settings home (Sayo, Dec 4): one 600 column, a plain "‹ Settings" back at the top left, no box, a title, bold sentence-case group headings, flat rows with an icon, a name, its value now and one control on the right. No description under the title, no helper paragraph, no cards, no pills, no sidebar (Dev, 2026-12-22). What a row needs opens under it (`RowDetail`): a field, a short list, a confirm. Every page is built from `features/console/settings/rows/SettingsRow.tsx`, and buttons on a page share one width. Full rules: layout-and-panel-rules.
 
+A page outside Settings that asks for something or lists something (an invitation, sign-up, a new workspace, connecting a source, importing, connecting an AI app, Shared with me, Activity, Not found) is the same page inside `features/flow/Flow.tsx`: a thin bar with the way out and how far along it is, the title, the rows, at most two buttons of one size at the end (Dev, 2026-12-22).
+
 Settings is a full page over the whole window at every width (Sayo, 2026-12-19): the notes and editor pane, the workspace sidebar, the right rail and the tabs are all hidden while it is open, and each screen has one back control: "‹ Notes" on the settings home, "‹ Settings" on a section. Escape closes it. This replaces the Dec 9 page drawn where the note is.
 
 ## See it: the window

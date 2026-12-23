@@ -1,5 +1,5 @@
 import { InviteListBody } from "../invite/InviteListScreen";
-import { InvitePage } from "../invite/InviteScreen";
+import { InvitePage } from "../invite/LinkPage";
 import type { PendingInvitation } from "../invite/invite";
 
 /**
