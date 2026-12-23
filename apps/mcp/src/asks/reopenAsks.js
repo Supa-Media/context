@@ -79,9 +79,9 @@ async function writeNote(act, group, reason) {
   const written = (these, results) => these.forEach((line, index) => Object.assign(line, { problem: results[index].problem }));
   for (const these of [...saves.values()].sort((a, b) => Number(a[0].mail.kind === "ack") - Number(b[0].mail.kind === "ack"))) {
     written(these, await act.mailAll(path, these.map((line) => line.mail)));
-    // A position the org chart no longer has can't be written to; that must not leave its asks shut.
-    const unseated = these.filter((line) => line.mail.to !== undefined && line.problem === SAY.badSeat);
-    if (unseated.length > 0) written(unseated, await act.mailAll(path, unseated.map(({ mail: { kind: _ask, ...line } }) => ({ ...line, to: "everyone" }))));
+    // A position the org chart no longer has, or somebody who left, can't be written to; that must not leave their asks shut.
+    const unreached = these.filter((line) => line.mail.to !== undefined && [SAY.badSeat, SAY.left].includes(line.problem));
+    if (unreached.length > 0) written(unreached, await act.mailAll(path, unreached.map(({ mail: { kind: _ask, ...line } }) => ({ ...line, to: "everyone" }))));
   }
   const replies = lines.filter((line) => line.comment !== undefined);
   if (replies.length > 0) written(replies, await act.commentAll(path, replies.map((line) => line.comment)));
