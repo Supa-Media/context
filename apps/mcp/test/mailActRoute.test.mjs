@@ -301,7 +301,7 @@ test("an AI client on the same account never says its person typed it, whatever 
   const mailed = async (body) => {
     const [call] = await calls(async () => {
       const answer = await w.tool("noraAi", "write_note", { path: "bots/nora/atlas/mail/nora.md", mail: body });
-      assert.notEqual(answer.result?.isError, true, JSON.stringify(answer));
+      assert.notEqual(answer.isError, true, answer.text);
     });
     return call;
   };

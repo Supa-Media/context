@@ -15,6 +15,9 @@
 // 10. `idOf` leaving `bot-<name>` as it is → the same case fails.
 // 14. `isBetweenTwo` answering false → "a bot with no position" fails.
 // 15. `commenterOf` answering null, and `noteTitle` left out of `aboutOf` → "an ask from a page" fails for each.
+// 20. each chat given the first one's threads → "several chats' threads" fails; `found: false` told only for a missing chat, by
+//     not filtering its notes → "attack: a hidden chat among several" fails; `MAX_CHATS` unchecked → "refused" fails.
+// 26. the `withLooks` call dropped from `readAsks`, or given only `answer.you` → "each ask says" fails.
 // 16. `openWaits` answering [] → "every thread that waits" fails; the position left out of `asked` → "an ask with an obligation" fails;
 //     `closes_at` not asked about, for an obligation and for a wait → "a wait that ended" fails for each;
 //     `ctx.sees` dropped from `openWaits` → "attack: a hidden thread" fails.
@@ -33,6 +36,7 @@ import { assigneeRoutesWatch } from "../src/workspaceStore/assigneeRoutes.js";
 import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
+import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { askCounts, serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 
 const ME = "acct-reader-01";
@@ -385,4 +389,50 @@ test("attack: a hidden thread is in no ask and no count", async () => {
   const answer = w.ask({ ask: "asks" }, { judge: { sees: (row) => row.path !== PAIR_NOTE } });
   assert.deepEqual([topicsOf(answer), answer.counts], [[[], [], ["Six"]], { you: 0, directs: 0, team: 1 }]);
   assert.ok(!JSON.stringify(answer).includes(idOf(1)));
+});
+
+test("several chats' threads in one ask are what each chat's own ask answers", async () => {
+  const w = await waitsWorld();
+  const chats = [...new Set(["inbox", "team"].flatMap((view) => w.list(view).map((chat) => chat.chat)))];
+  assert.ok(chats.length >= 3);
+  for (const closed of [undefined, true]) {
+    const more = closed === undefined ? {} : { closed };
+    const answer = w.ask({ ask: "threads", chats: [...chats, chats[0]], ...more });
+    const alone = chats.map((chat) => {
+      const { threads, closed_count, next } = w.ask({ ask: "threads", chat, ...more });
+      return { chat, threads, closed_count, next };
+    });
+    assert.deepEqual(answer.chats, alone, "each once, in the order asked");
+    for (const { threads } of answer.chats) for (const { last_from: from } of threads) assert.ok(answer.people[from], "everybody in it is named");
+  }
+});
+
+test("a list of chats that is empty, too long, or mixed with one chat or a cursor is refused", async () => {
+  const w = await waitsWorld();
+  const key = "pos-1--pos-2";
+  for (const fields of [{ chats: [] }, { chats: key }, { chats: [key, 7] }, { chats: Array.from({ length: 11 }, (_, n) => `pos-1--pos-${n}`) }, { chats: [key], chat: key }, { chats: [key], next: "x" }, { chats: [key], closed: "yes" }]) {
+    assert.equal(w.ask({ ask: "threads", ...fields }).error, "invalid_request", JSON.stringify(fields));
+  }
+  assert.equal(w.ask({ ask: "threads", chats: Array.from({ length: 10 }, (_, n) => `pos-1--pos-${n + 2}`) }).chats.length, 10);
+});
+
+test("attack: a hidden chat among several answers as one that is not there, and the rest still answer", async () => {
+  const w = await waitsWorld();
+  const answer = w.ask({ ask: "threads", chats: ["pos-1--pos-2", "pos-1--pos-9", "pos-2--pos-3"] }, { judge: { sees: (row) => row.path !== PAIR_NOTE } });
+  assert.deepEqual(answer.chats.slice(0, 2), [{ chat: "pos-1--pos-2", found: false }, { chat: "pos-1--pos-9", found: false }]);
+  assert.deepEqual(answer.chats[2].threads.map((each) => each.topic), ["Six"]);
+  assert.ok(!JSON.stringify(answer).includes(idOf(1)));
+});
+
+test("each ask says whether an assistant has been through it, a direct's too, and one with no obligation", async () => {
+  const w = await waitsWorld();
+  const asks = () => Object.values(w.ask({ ask: "asks" })).filter(Array.isArray).flat().filter((each) => each.ask !== undefined);
+  assert.ok(asks().length === 6 && asks().every((each) => each.looked === null));
+  const [mine, theirs] = ["One", "Three"].map((topic) => asks().find((each) => each.topic === topic).ask);
+  assert.match(mine, /^wait-/);
+  const now = w.space.clock.now;
+  serveAsksLeave(w.store, { ...PERSON, asks: [mine, theirs], seen: now, why: "Yours to call" }, everything, { now });
+  const left = asks().filter((each) => each.looked !== null);
+  assert.deepEqual(left.map((each) => each.topic).sort(), ["One", "Three"]);
+  assert.deepEqual([left[0].looked.by, left[0].looked.at, left[0].looked.why], ["@ada", now, "Yours to call"]);
 });
