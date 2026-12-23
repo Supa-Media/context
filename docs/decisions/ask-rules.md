@@ -28,8 +28,9 @@ fits; that is never `looked`, which only an assistant saying so sets.
 
 ## When rules run
 
-Behind the person's own Asks page, and behind the list their assistant reads (`asks/ruleRun.js`): the answer goes out,
-then what the rules fit is closed through the one close act (`asks/closeAsks.js`), at most ten asks a read. It runs only
+Behind the person's own Asks page, behind the list their assistant reads, and behind the assistant's own check-in, where
+those asks are in its inbox (`asks/ruleRun.js`). A Lab test chat reads the real list, so nothing runs behind one. The
+answer goes out, then what the rules fit is closed through the one close act (`asks/closeAsks.js`), at most ten asks a read. It runs only
 in a session of the person the rules are for, in their app or as the one bot on that connection, so nothing holds a
 permission to close asks while nobody is there. The reason and the rule's name are read from the rule inside the close;
 a caller's are ignored. `CONTEXT_ASK_RULES=off` stops all of it without touching a note.
