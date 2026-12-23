@@ -3,7 +3,7 @@
  */
 
 /**
- * The router's record of the browser's steps, as patched (`patches/expo-router@6.0.24.patch`): a page gone back to must
+ * The router's record of the browser's steps, as patched (`patches/expo-router.patch`): a page gone back to must
  * not be written over the one ahead of it, or Forward can't find that one and remakes the whole console.
  */
 

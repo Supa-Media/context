@@ -36,9 +36,9 @@ patchedDependencies:
   decode-uri-component@0.2.2:
     hash: 3oaarrrxssiishdhnnigcj2qs4
     path: patches/decode-uri-component@0.2.2.patch
-  expo-router@6.0.24:
+  expo-router:
     hash: sdznfp2xhyk6arvfvq4nsnkzka
-    path: patches/expo-router@6.0.24.patch
+    path: patches/expo-router.patch
 
 importers:
 
