@@ -133,4 +133,4 @@ one of them.
 The names are `packages/shared/src/botCharacters.cjs`, the drawings
 `faces/botCharacterShapes.ts`. Both lists are in one order, which is
 identity: add at the end, never reorder. Held by
-`apps/mobile/__tests__/botCharacter.test.ts` and `apps/mcp/test/setArea.test.mjs`.
+`apps/mobile/__tests__/botCharacter.test.ts` and `apps/mcp/test/setAreaCharacter.test.mjs`.

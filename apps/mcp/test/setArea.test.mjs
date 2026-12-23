@@ -14,47 +14,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toolSetArea, metricLine, cardSlug } from "../src/tools/notes/setArea.js";
-import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { metricLine, cardSlug } from "../src/tools/notes/setArea.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
-import { noteProperties } from "../src/lists/properties.js";
-import { createMemoryStore } from "./gmailSync/fixtures.mjs";
-import { withServedTree } from "./servedTree.mjs";
+import { FINANCE, RULES, run, said, world } from "./setAreaWorld.mjs";
 
-const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "data", vis: "team" }, { prefix: "bots", vis: "team" }];
-
-async function world(notes = {}) {
-  const base = createMemoryStore();
-  for (const [key, text] of Object.entries(notes)) await base.put(key, text);
-  const store = withPrivacyAuthority(withServedTree(base), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "data", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
-    async setAccess(change) {
-      return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
-    },
-  });
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", role: "owner" };
-  const served = store.treeFacts;
-  store.treeFacts = async (request) =>
-    request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
-  store.treeEntries = async () => (await base.list({})).objects;
-  const hookCalls = [];
-  Object.defineProperty(store, "botHookUrl", { value: "https://mcp.example.com/api/bot-hook", configurable: true });
-  store.botHooks = async (request) => {
-    hookCalls.push(request);
-    if (request.action === "set") return { host: "bot.example.com", headerEnds: request.header ? "1234" : null, keyMade: !request.signingKey };
-    if (request.action === "test") return { ok: true, status: 200 };
-    if (request.action === "ticket") return { ticket: "tkt_abcdefghijklmnop0123", minutes: 10 };
-    return { error: "unknown" };
-  };
-  const text = async (key) => (await (await base.get(key))?.text()) ?? null;
-  const props = async (key) => noteProperties((await text(key)) ?? "");
-  return { store, hookCalls, text, props };
-}
-
-const run = (store, args) => toolSetArea(store, "team", RULES, new PrivacyOverrides(), args);
-const said = (result) => result.content.map((part) => part.text).join("\n");
-
-const FINANCE = "---\nowner: \"@nora\"\nmetric: Old number\ntarget: 5\n---\n\n# Finance\n\nKeeps spending in check.\n";
 const METRIC = "---\nmetric: Monthly cost\nsource: stripe\n---\n\n# Monthly cost\n";
 
 test("metricLine drops commas the way the panel does, and cardSlug names a card", () => {
@@ -689,41 +652,4 @@ test("a login that is two bots speaks in a bot's own folder as that bot, owner f
   assert.equal(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "bots/nora/pipeline/mail/nora.md" }).bot?.bot, "pipeline");
   assert.equal(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "bots/muse/mail/nora.md" }).bot?.bot, "muse");
   assert.ok(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "areas/growth/mail/x.md" }).error);
-});
-
-// Seyi, 2026-12-22: "make it easy for agents to choose a random character for a bots image, or choose a specific icon and
-// color, and even put a custom image in there".
-test("a bot picks a character and a color by name or mark, with no area, and a picture goes when it does", async () => {
-  const { store, props } = await world({ "areas/finance/about.md": FINANCE });
-  await run(store, { bot: { name: "Finance", avatar: { data: PNG } } });
-  const picked = await run(store, { bot: { name: "Finance", character: "*", color: "sky" } });
-  assert.equal(picked.isError, undefined, said(picked));
-  assert.match(said(picked), /drawn as star sky/);
-  const card = await props("bots/finance/about.md");
-  assert.equal(card.character, "star sky");
-  assert.equal(card.avatar, undefined);
-  // A color alone keeps the character, and leaves a picture be.
-  await run(store, { bot: { name: "Finance", avatar: { data: PNG } } });
-  await run(store, { bot: { name: "Finance", color: "plum" } });
-  const after = await props("bots/finance/about.md");
-  assert.equal(after.character, "star plum");
-  assert.match(String(after.avatar), /^upload-/);
-  await run(store, { bot: { name: "Finance", character: null } });
-  assert.equal((await props("bots/finance/about.md")).character, undefined);
-});
-
-test("a random character is one no other bot picked, and a wrong one says what there is", async () => {
-  const { BOT_CHARACTER_NAMES, parseCharacterLine } = (await import("../../../packages/shared/src/botCharacters.cjs")).default;
-  const free = "tilde";
-  const others = Object.fromEntries(BOT_CHARACTER_NAMES.filter((each) => each.name !== free).map((each) => [`bots/b-${each.name}/about.md`, `---\nholder: B ${each.name}\nkind: agent\nbot: grok\ncharacter: ${each.name}\n---\n`]));
-  const { store, props } = await world({ "areas/finance/about.md": FINANCE, ...others });
-  const result = await run(store, { bot: { name: "Finance", character: "random" } });
-  assert.equal(result.isError, undefined, said(result));
-  const pick = parseCharacterLine((await props("bots/finance/about.md")).character);
-  assert.equal(BOT_CHARACTER_NAMES[pick.character].name, free);
-  assert.notEqual(pick.color, undefined);
-  // Tex's # is nobody else's.
-  for (const wrong of [{ character: "#" }, { color: "blue" }, { character: "star", avatar: { data: PNG } }]) {
-    assert.equal((await run(store, { bot: { name: "Finance", ...wrong } })).isError, true, JSON.stringify(wrong));
-  }
 });
