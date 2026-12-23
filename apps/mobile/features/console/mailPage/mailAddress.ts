@@ -53,6 +53,15 @@ interface HeldRoute {
   params?: object;
 }
 
+/** Decoded as the router's own hooks do it. */
+const decoded = (value: string): string => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
 /**
  * The address's own params. The router's merged ones also carry what the layouts above were first opened with, so once
  * the page had been loaded on a note, an address with none (`?to=`, Tex, the plain page) still read as that note's, and
@@ -65,7 +74,10 @@ export function mailParamsAt(pathname: string, merged: MailParams, focused?: Hel
     name = params.screen;
     params = "params" in params && typeof params.params === "object" ? (params.params ?? undefined) : undefined;
   }
-  const own = name?.startsWith("mail/") === true && params !== undefined ? (params as MailParams) : merged;
+  const own =
+    name?.startsWith("mail/") === true && params !== undefined
+      ? Object.fromEntries(Object.entries(params as MailParams).map(([key, value]) => [key, Array.isArray(value) ? value.map(decoded) : typeof value === "string" ? decoded(value) : undefined]))
+      : merged;
   if (pathname.split("/").filter(Boolean).length > 2) return own;
   const { note: _, ...rest } = own;
   return rest;

@@ -2,7 +2,6 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { mailAddressFrom, mailHref, mailParamsAt, mailSlugFrom, MAIL_HOME, readBack } from "../../features/console/mailPage/mailAddress";
-import { decodedParams } from "../../features/app/useFocusedRoute";
 import { routeForPath } from "../../features/console/nav";
 
 const NOTE = "inbox/mail/direct/ada--marlow.md";
@@ -48,9 +47,9 @@ describe("what an address says", () => {
     expect(mailAddressFrom(mailParamsAt(`/mail/harbor/${NOTE}`, note, { name: "console/[slug]/index", params: { slug: "harbor" } }))).toEqual(at({ note: NOTE }));
   });
 
-  test("a route's own params are decoded as the router's hooks decode them", () => {
-    expect(decodedParams({ note: ["a%20b", "100% done.md"], view: "asks", screen: "x", params: { to: "%40ada" } })).toEqual({ note: ["a b", "100% done.md"], view: "asks", screen: "x", params: { to: "@ada" } });
-    expect(decodedParams(undefined)).toBeUndefined();
+  test("a route's own params are decoded once, as the router's hooks decode them", () => {
+    const params = { slug: "harbor", note: ["projects", "a%20b", "100% done.md"], q: "%40ada" };
+    expect(mailAddressFrom(mailParamsAt("/mail/harbor/projects/a b/100% done.md", {}, { name: "mail/[slug]/[...note]", params }))).toEqual(at({ note: "projects/a b/100% done.md", find: "@ada" }));
   });
 
   test("a console address with one word changed opens the same note", () => {
