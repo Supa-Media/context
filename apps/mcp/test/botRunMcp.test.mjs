@@ -320,17 +320,17 @@ test("only the card owner can set or clear a bot's concurrent helper limit", asy
   const set = (helper_limit, name = "Ledger") =>
     callTool("set_area", { area: "areas/finance", create: true, bot: { name, helper_limit } }, store, "team", { session });
   const read = async () => (await store.get("bots/nora/ledger/about.md")).text();
-  for (const n of [1, 6]) {
+  for (const n of [1, 6, 10]) {
     const saved = await set(n);
     assert.equal(saved.isError, undefined, said(saved));
     assert.match(await read(), new RegExp('^helper_limit: "?' + n + '"?$', "m"));
   }
-  for (const invalid of [0, 7, 12, 2.5, "six", false, "4"]) {
+  for (const invalid of [0, 11, 12, 2.5, "six", false, "4"]) {
     const refused = await set(invalid);
     assert.equal(refused.isError, true);
-    assert.match(said(refused), /1 to 6/);
+    assert.match(said(refused), /1 to 10/);
   }
-  assert.match(await read(), /^helper_limit: "?6"?$/m);
+  assert.match(await read(), /^helper_limit: "?10"?$/m);
   assert.equal((await set(null)).isError, undefined);
   assert.doesNotMatch(await read(), /helper_limit/);
   assert.match(said(await set(5, "Money")), /own person/);
@@ -340,8 +340,8 @@ test("only the card owner can set or clear a bot's concurrent helper limit", asy
 test("run settings parse helper counts from the card, falling back to six", async () => {
   const { default: runner } = await import("../../../packages/shared/src/botRunner.cjs");
   assert.equal(runner.runSettings().helperLimit, 6);
-  for (const value of ["1", 3, "6"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
-  for (const value of [0, 7, 12, 3.1, true, "2e0", "1.5", null]) {
+  for (const value of ["1", 3, "6", 7, "10"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
+  for (const value of [0, 11, 12, 3.1, true, "2e0", "1.5", null]) {
     assert.equal(runner.helperLimitOf(value), null);
     assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, 6);
   }

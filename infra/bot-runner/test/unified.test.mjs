@@ -350,8 +350,8 @@ test("seven assignments can share one of six helper groups until its last claim 
   assert.equal(new Set((await invoke("claimed")).map((row) => row.group)).size, 6);
 });
 
-test("helper limit accepts 1 through 6 and falls back to six for invalid values", async (t) => {
-  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
+test("helper limit accepts 1 through 10 and falls back to six for invalid values", async (t) => {
+  for (const [value, limit] of [["1", 1], ["4", 4], ["6", 6], ["7", 7], ["10", 10], ["11", 6], ["12", 6], ["0", 6], ["2.5", 6], ["9abc", 6]]) {
     await t.test(value, async (t) => {
       setHelperLimit(t, value);
       const { invoke } = setup(t, Array.from({ length: 15 }, (_, i) => ({ kind: "doc", note: i + ".md" })));

@@ -38,14 +38,20 @@ import { fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, strip } from "./projectPage/fixtures";
 
 describe("the box table", () => {
-  test("ships off: every limit gets standard-1 until the flag is turned on", () => {
-    expect(BOX_SCALING).toBe(false);
-    for (const limit of [1, 6, 7, 22, 99]) expect(realBoxFor(limit).instance).toBe("standard-1");
+  test("ships on (Seyi, 2026-12-23): a limit up to 6 stays on standard-1, a higher one gets a bigger box", () => {
+    expect(BOX_SCALING).toBe(true);
+    expect([1, 6, 7, 10, 22, 99].map((limit) => realBoxFor(limit).instance)).toEqual([
+      "standard-1", "standard-1", "standard-2", "standard-3", "standard-4", "standard-4",
+    ]);
+  });
+
+  test("off, every limit gets standard-1", () => {
+    for (const limit of [1, 6, 7, 22, 99]) expect(realBoxFor(limit, false).instance).toBe("standard-1");
   });
 
   test("on, it picks the smallest box that holds the limit", () => {
-    expect([6, 7, 10, 11, 14, 15, 22, 99, Number.NaN].map((limit) => realBoxFor(limit, true).instance)).toEqual([
-      "standard-1", "standard-2", "standard-2", "standard-3", "standard-3", "standard-4", "standard-4", "standard-4", "standard-1",
+    expect([6, 7, 9, 10, 11, 14, 15, 22, 99, Number.NaN].map((limit) => realBoxFor(limit, true).instance)).toEqual([
+      "standard-1", "standard-2", "standard-2", "standard-3", "standard-3", "standard-3", "standard-4", "standard-4", "standard-4", "standard-1",
     ]);
   });
 

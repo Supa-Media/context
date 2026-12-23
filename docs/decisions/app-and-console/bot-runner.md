@@ -236,7 +236,7 @@ as new sends.
 The unified runner plans from a compact overview across every page. It groups
 related assignments by outcome and claims their exact versions together. It
 runs one helper per group and verifies each member independently. The owner's
-bot panel and MCP manage area setting `bot.helper_limit` select 1–12 concurrent
+bot panel and MCP manage area setting `bot.helper_limit` select 1–10 concurrent
 groups per bot for its next run. Set it to null to restore six. This limit
 controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
