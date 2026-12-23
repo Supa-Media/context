@@ -290,6 +290,64 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
       expect(container.querySelector('[data-testid="folder-load-failed"]')).toBeNull();
     });
 
+    /*
+      A partial read is never counted (Torvalds, 2026-12-23, brief step 3): a folder of 5 with 2 notes read showed
+      "2 active". Until the whole folder is read the page holds its place, or keeps the complete list it drew.
+    */
+    const five = ["alpha", "beta", "gamma", "delta", "epsilon"];
+    const whole = () =>
+      Promise.resolve<ListSource>({ notes: five.map((slug, at) => makeProjectNote(slug, `SUPA-${at + 1}`)), complete: true });
+    const twoOfFive = () =>
+      Promise.resolve<ListSource>({
+        notes: five.slice(0, 2).map((slug, at) => makeProjectNote(slug, `SUPA-${at + 1}`)),
+        complete: false,
+        missing: five.slice(2).map((slug) => `projects/${slug}/about.md`),
+      });
+
+    test("a read holding 2 of a folder's 5 notes never shows 2 active, and draws 5 once the rest lands", async () => {
+      const read = sourceOf([twoOfFive, twoOfFive, whole]);
+      const container = mountFolderPage({ rows: five.map(makeEntry), source: read.source });
+      await flush(1600);
+      expect(counts(container)).toBeNull();
+      expect(text(container)).not.toContain("2 active");
+      expect(container.querySelector('[data-testid="projects-waiting"]')).not.toBeNull();
+      await flush(3100);
+      expect(read.calls()).toBe(3);
+      expect(counts(container)).toContain("5 active");
+    });
+
+    test("a read that stays partial through every retry says it couldn't load, never 2 active", async () => {
+      const read = sourceOf([twoOfFive]);
+      const container = mountFolderPage({ rows: five.map(makeEntry), source: read.source });
+      await flush(15_000);
+      expect(read.calls()).toBe(4);
+      expect(text(container)).not.toContain("2 active");
+      expect(container.querySelector('[data-testid="folder-load-failed"]')).not.toBeNull();
+    });
+
+    test("a complete list already drawn stays when a later read holds only part of it", async () => {
+      const listeners = new Set<() => void>();
+      const ping = () => listeners.forEach((listener) => listener());
+      const read = sourceOf([whole, twoOfFive]);
+      const source: FolderListSource = {
+        ...read.source,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+      const container = mountFolderPage({ rows: five.map(makeEntry), source });
+      await flush(10);
+      expect(counts(container)).toContain("5 active");
+      await act(async () => {
+        ping();
+        await jest.advanceTimersByTimeAsync(20_000);
+      });
+      expect(read.calls()).toBe(5);
+      expect(counts(container)).toContain("5 active");
+      expect(container.querySelector('[data-testid="folder-load-failed"]')).toBeNull();
+    });
+
     test("a refused read takes the drawn list away and is not retried", async () => {
       const listeners = new Set<() => void>();
       const ping = () => listeners.forEach((listener) => listener());

@@ -91,11 +91,10 @@ export interface FolderNotes {
   /** False while this device may still be missing some notes. */
   readonly complete: boolean;
   /**
-   * True once the notes are enough to draw the folder's statuses: the device
-   * has all of them, or at least one of this folder's own, or it has been
-   * `SETTLE_AFTER` since the page opened. Until then a List or Board would
-   * put every item under No status and then move them all (reported on the
-   * Projects board), so the page draws neither.
+   * True once the read holds every note of this folder (`holdsFolder`), so its
+   * statuses and counts can be drawn. A partial read would put items under No
+   * status, or count "2 active" for a folder of 5, so a Board or the Projects
+   * List draws neither until then (SUPA-312).
    */
   readonly settled: boolean;
   /**
@@ -218,13 +217,16 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       read as "0 active" on the Projects page (SUPA-312, 2026-12-23). What was drawn stays, the read is asked again
       (`RETRY_AFTER`), and only after the last try does the page say it couldn't load. A refusal is final and takes
       the drawn list away, so a reader who lost access never keeps seeing it.
+      A read holding some of this folder's notes but not all of them is drawn by a plain List, under "still
+      fetching", but never replaces a complete list already drawn, and is asked again too: a Board or the Projects
+      List counts only a complete read, so never "2 active" for a folder of 5 (Torvalds, 2026-12-23, brief step 3).
     */
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
     let shown: FolderRead | undefined = cachedFolder(source, scope);
-    // A list already drawn stays drawn; only a page with nothing to show says it couldn't load.
+    // A complete list already drawn stays drawn; only a page with no complete list says it couldn't load.
     const giveUp = () => {
-      if (current && (shown === undefined || !holdsAny(shown, scope))) setFailed({ folder: scope, source });
+      if (current && (shown === undefined || !holdsFolder(shown, scope))) setFailed({ folder: scope, source });
     };
     const again = () => {
       if (!current) return;
@@ -238,6 +240,14 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
         .then((result) => {
           if (!current) return;
           if (!holdsAny(result, scope)) return again();
+          if (!holdsFolder(result, scope)) {
+            // Part of the folder: kept out when a complete list is drawn, and asked again until the rest lands.
+            if (shown === undefined || !holdsFolder(shown, scope)) {
+              shown = result;
+              setLoaded({ folder: scope, source, read: result });
+            }
+            return again();
+          }
           attempt = 0;
           shown = result;
           setFailed(null);
@@ -335,8 +345,8 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     () => loaded !== null && holdsFolder({ notes: loaded.notes, complete: loaded.complete, missing: loaded.missing }, folder),
     [loaded, folder],
   );
-  // Settled only on a list worth drawing: never an empty one from a read that did not complete (`failed` says that).
-  const settled = useMemo(() => loaded !== null && (complete || holdsAny(loaded, folder)), [loaded, complete, folder]);
+  // Settled only on a complete read of this folder: a Board or the Projects List never counts a partial or failed one.
+  const settled = complete;
   const retry = useCallback(() => setRound((count) => count + 1), []);
   return {
     notes,
