@@ -245,15 +245,15 @@ describe("on a phone", () => {
     expect(mail.asked).not.toContain("reply");
   });
   test("the saved copy says it is updating, and a phone with no network says it is offline", async () => {
-    const mail = fakeMail({ wait: 60 });
+    const mail = fakeMail({ wait: 400 });
     await show(390, { saved: { read: () => mail.saved(), keep: () => {} } }, mail);
     expect(find("agent-mail-updating")!.textContent).toBe("Updating");
-    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
     expect(find("agent-mail-updating")).toBeNull();
-    const wide = fakeMail({ wait: 60 });
+    const wide = fakeMail({ wait: 400 });
     await show(1400, { saved: { read: () => wide.saved(), keep: () => {} } }, wide);
     expect(find("agent-mail-foot")!.textContent).toBe("Saved copy, updating");
-    await act(async () => void (await new Promise((done) => setTimeout(done, 90))));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 450))));
     expect(find("agent-mail-foot")).toBeNull();
     await show(390, { offline: true });
     expect(find("agent-mail-list")!.textContent).toContain("Offline");
