@@ -2,14 +2,16 @@
 
 import { useMemo } from "react";
 import { useOptionalGlobalSearchParams } from "../../app/useOptionalLocalSearchParams";
+import { useFocusedRoute } from "../../app/useFocusedRoute";
 import type { ConsoleRouter } from "../layout/types";
 import { browseHref, noteHref } from "../nav";
-import { mailAddressFrom, mailSlugFrom, type MailAddress } from "./mailAddress";
+import { mailAddressFrom, mailParamsAt, mailSlugFrom, type MailAddress } from "./mailAddress";
 
 /** What the address asks Agent Mail to show, or null on any other page. */
 export function useMailAt(pathname: string): MailAddress | null {
   const params = useOptionalGlobalSearchParams<Record<string, string | string[]>>();
-  return mailSlugFrom(pathname) === null ? null : mailAddressFrom(params);
+  const focused = useFocusedRoute();
+  return mailSlugFrom(pathname) === null ? null : mailAddressFrom(mailParamsAt(pathname, params, focused()));
 }
 
 /** Pages the console draws where a note would be. Each is a word in the note's own address, so mail's is left for it. */
