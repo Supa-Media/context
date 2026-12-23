@@ -2,10 +2,11 @@ import { BOT_EVENT } from "@context/shared";
 import type { CaptureResult, CapturedNetworkRequest, PostHog } from "posthog-js";
 import { redactTelemetryValue, telemetryRoute } from "./privacy";
 import type { AnalyticsClient } from "./types";
+import { preferences } from "./preferences";
 
-/** Sentry's JavaScript transport works in the web build without a native module. */
+/** Sentry remains the native crash reporter; web exceptions use PostHog. */
 export function hasSentryNativeRuntime(): boolean {
-  return true;
+  return process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED !== "true";
 }
 
 /** React Native replay is native-only; PostHog analytics still work on web. */
@@ -219,6 +220,7 @@ export function postHogWebOptions({
     mask_all_text: true,
     mask_all_element_attributes: true,
     capture_heatmaps: marketing,
+    capture_exceptions: process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED === "true",
     capture_pageview: false,
     capture_pageleave: true,
     save_campaign_params: false,
@@ -233,6 +235,8 @@ export function postHogWebOptions({
     before_send: (event: CaptureResult | null): CaptureResult | null => {
       if (event === null) return null;
       if (event.event !== BOT_EVENT && isBot()) return null;
+      // Crash reporting and usage counting are independent privacy choices.
+      if (event.event === "$exception" ? !preferences().crashReports : !preferences().screenCounts) return null;
       return {
         ...event,
         properties: cleanPostHogProperties(event.properties, apiKey, event.event) as typeof event.properties,
@@ -266,6 +270,7 @@ export function setWebCapturing(
   client: Pick<PostHog, "set_config" | "opt_in_capturing" | "opt_out_capturing">,
   enabled: boolean,
   pagePath: string,
+  keepErrors = false,
 ): void {
   client.set_config({
     capture_heatmaps: enabled && pagePath === "/",
@@ -273,7 +278,7 @@ export function setWebCapturing(
       dom_event_allowlist: ["click"], css_selector_allowlist: ["[data-analytics-action]"],
     } : false,
   });
-  if (enabled) client.opt_in_capturing();
+  if (enabled || keepErrors) client.opt_in_capturing();
   else client.opt_out_capturing();
 }
 
@@ -301,6 +306,7 @@ export async function createAnalyticsClient({
 
   return {
     ready: async () => {},
+    captureException: (error) => client.captureException(error)?.uuid,
     capture: (name, properties) => {
       client.capture(name, properties, {
         send_instantly: ["signup_result", "signin_code_result", "tex_messages_opened", "landing_cta_clicked"].includes(name),
@@ -320,7 +326,8 @@ export async function createAnalyticsClient({
     forgetAccount: () => forgetAccount(client),
     getSessionId: () => client.get_session_id(),
     setCapturing: (enabled) => {
-      setWebCapturing(client, enabled, location.pathname);
+      setWebCapturing(client, enabled, location.pathname,
+        process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED === "true" && preferences().crashReports);
     },
     stopRecording: () => client.stopSessionRecording(),
   };

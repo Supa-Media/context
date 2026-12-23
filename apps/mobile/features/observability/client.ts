@@ -49,6 +49,7 @@ const MAX_PENDING = 20;
 const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN?.trim() ?? "";
 const posthogKey = process.env.EXPO_PUBLIC_POSTHOG_KEY?.trim() ?? "";
 const posthogHost = process.env.EXPO_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com";
+const webPostHogErrors = Platform.OS === "web" && process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED === "true";
 
 function sampleRate(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === "") return fallback;
@@ -128,7 +129,7 @@ function initPostHog(): Promise<void> {
 async function startPostHog(): Promise<void> {
   if (posthogKey === "" || posthog !== null) return;
   const prefs = await loadPreferences();
-  if (!prefs.screenCounts) { pendingAnalytics.length = 0; return; }
+  if (!prefs.screenCounts && !(webPostHogErrors && prefs.crashReports)) { pendingAnalytics.length = 0; return; }
   const client = await createAnalyticsClient({
     apiKey: posthogKey,
     host: posthogHost,
@@ -152,8 +153,11 @@ async function startPostHog(): Promise<void> {
     pendingAnalytics.length = 0;
     client.setCapturing(false);
     client.stopRecording();
+    if (webPostHogErrors) flushWebErrors();
     return;
   }
+  if (webPostHogErrors) client.setCapturing(true);
+  if (webPostHogErrors) flushWebErrors();
   if (currentUserId !== null) client.identify(currentUserId);
   if (!preferences().recordings) client.stopRecording();
   for (const item of pendingAnalytics.splice(0)) {
@@ -176,6 +180,11 @@ onPreferencesChange((next) => {
   else {
     posthog.setCapturing(true);
     if (currentUserId !== null) posthog.identify(currentUserId);
+  }
+  if (webPostHogErrors) {
+    if (!next.crashReports) pendingErrors.length = 0;
+    if (posthog === null && next.crashReports) void initPostHog().catch(() => {});
+    else posthog?.setCapturing(next.screenCounts);
   }
   if (!next.recordings) posthog?.stopRecording();
 });
@@ -212,12 +221,26 @@ function sendErrorToSentry(error: unknown, context?: ErrorContext): string | und
   return eventId;
 }
 
+function sendWebError(error: unknown): string | undefined {
+  if (!preferences().crashReports) return undefined;
+  if (posthog === null) {
+    pendingErrors.push({ error });
+    if (pendingErrors.length > MAX_PENDING) pendingErrors.shift();
+    return undefined;
+  }
+  try { return posthog.captureException?.(error); } catch { return undefined; }
+}
+
+function flushWebErrors(): void {
+  for (const item of pendingErrors.splice(0)) sendWebError(item.error);
+}
+
 /**
- * Reports an error and answers the Sentry event id, so a feedback report
+ * Reports an error and answers the event id, so a feedback report
  * written about it can point at it. `undefined` while Sentry is starting.
  */
 export function reportError(error: unknown, context?: ErrorContext): string | undefined {
-  const eventId = sendErrorToSentry(error, context);
+  const eventId = webPostHogErrors ? sendWebError(error) : sendErrorToSentry(error, context);
   // This session is no longer a clean one (`./vitals`).
   noteVital("error");
   // The error's class name and a reference, never its message: a message can
@@ -274,7 +297,7 @@ export function setObservabilityUser(userId: string): void {
   if (currentUserId === userId) return;
   currentUserId = userId;
   sentry?.setUser({ id: userId });
-  posthog?.identify(userId);
+  if (preferences().screenCounts) posthog?.identify(userId);
   for (const listener of userListeners) listener();
 }
 
