@@ -41,7 +41,7 @@ describe("folderActivity", () => {
       "clients",
       NOW,
     );
-    expect(view.latest?.text).toBe("@ada revised brief");
+    expect(view.latest?.text).toBe("@ada changed brief");
     expect(view.latest?.when).toBe("2h");
     expect(view.latest?.path).toBe("clients/acme/brief.md");
   });
@@ -81,7 +81,7 @@ describe("folderActivity", () => {
   test("an edit made in the app is its person's face, not a robot", () => {
     const view = folderActivity([entry({ at: at(1), by: "@ada", via: "Context (this app)" })], "clients", NOW);
     expect(view.actors).toEqual([{ key: "person:@ada", name: "@ada", agent: false }]);
-    expect(view.latest?.text).toBe("@ada revised brief");
+    expect(view.latest?.text).toBe("@ada changed brief");
   });
 
   test("the workspace's own page takes everything", () => {

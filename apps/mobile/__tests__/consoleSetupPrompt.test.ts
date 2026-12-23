@@ -201,7 +201,7 @@ describe("a shared workspace is asked what kind it is", () => {
     });
     const product = Array.from(
       screen.container.querySelectorAll('[role="radio"]'),
-    ).find((node) => /product company/i.test(node.textContent ?? "")) as HTMLElement | undefined;
+    ).find((node) => /a product/i.test(node.textContent ?? "")) as HTMLElement | undefined;
     expect(product).toBeDefined();
     act(() => product?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(chosen).toEqual(["product"]);

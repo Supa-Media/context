@@ -108,7 +108,8 @@ describe("making your account", () => {
   test("opens with the suggested name and nothing else done, so Continue is off", () => {
     const view = mount();
     expect(view.text()).toContain("Make your account");
-    expect(view.text()).toContain("ada@choir.exampleSigned in");
+    expect(view.text()).toContain("ada@choir.example");
+    expect(view.text()).toContain("Signed in");
     expect((view.byId("account-setup-name") as HTMLInputElement).value).toBe("Ada Okafor");
     expect(view.byId("account-setup-phone-add")).not.toBeNull();
     expect(view.byId("account-setup-email-add")).not.toBeNull();
@@ -140,7 +141,8 @@ describe("making your account", () => {
     expect(mockCalls).toContainEqual(["email.start", { email: "rowan@example.com" }]);
     await view.type("account-setup-email-code", "654321");
     expect(mockCalls).toContainEqual(["email.confirm", { code: "654321" }]);
-    expect(view.text()).toContain("rowan@example.comPersonal email · checked");
+    expect(view.text()).toContain("rowan@example.com");
+    expect(view.text()).toContain("Personal email · checked");
     view.unmount();
   });
 
@@ -198,7 +200,8 @@ describe("making your account", () => {
     await view.type("account-setup-email", "rowan@example.com");
     await view.press("account-setup-email-send");
     await view.type("account-setup-email-code", "654321");
-    expect(view.text()).toContain("rowan@example.comPersonal email · checked");
+    expect(view.text()).toContain("rowan@example.com");
+    expect(view.text()).toContain("Personal email · checked");
     await view.press("account-setup-continue");
     expect(mockCalls.filter(([ref]) => ref === "setup.finish")).toEqual([]);
     view.unmount();

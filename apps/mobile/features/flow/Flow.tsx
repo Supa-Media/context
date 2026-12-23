@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenScroll } from "../app/Screen";
 import { ShellTitleBand } from "../app/ShellTitleBandView";
@@ -12,7 +12,7 @@ import { PageTitle } from "../design/components/PageTitle";
 import { Text } from "../design/components/Text";
 import { fonts, leading, pointerType as t, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { useReducedMotion } from "../design/useReducedMotion";
+import { PageModal } from "../design/components/PageModal";
 
 /**
  * A page outside the console that asks something: an invitation, allowing an AI
@@ -117,10 +117,9 @@ export function FlowModal({ bar = {}, onRequestClose, testID, ...body }: { bar?:
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const compact = useCompactSettings();
-  const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible animationType={reduced ? "none" : compact ? "slide" : "fade"} onRequestClose={onRequestClose}>
+    <PageModal touch={compact} onRequestClose={onRequestClose}>
       <View style={[styles.ground, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID={testID}>
         <ShellTitleBand color={colors.ground} />
         <FlowTop {...bar} />
@@ -128,7 +127,7 @@ export function FlowModal({ bar = {}, onRequestClose, testID, ...body }: { bar?:
           <FlowBody {...body} />
         </ScrollView>
       </View>
-    </Modal>
+    </PageModal>
   );
 }
 
