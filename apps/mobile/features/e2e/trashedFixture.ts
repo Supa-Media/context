@@ -10,6 +10,7 @@ const ANA = { userId: "ana", role: "editor", handle: "ana", name: "Ana", joinedA
 const LINES: Record<string, Omit<ToastSpec, "id">> = {
   deleted: { icon: "trash", message: "Moved context-lc to trash" },
   refused: { icon: "bang", message: "Couldn't move context-lc to trash", action: "Try again" },
+  long: { icon: "offline", message: "Will move quarterly-planning-and-budget-review-for-the-riverside-studio-second-draft to trash when online" },
   offline: { icon: "offline", message: "Will move context-lc to trash when online" },
 };
 
@@ -18,8 +19,8 @@ const LINES: Record<string, Omit<ToastSpec, "id">> = {
  * its own. `?trashed=1`: the open note, deleted by somebody else a minute ago
  * while it was being read. `?trashed=opened`: one this person deleted, opened
  * from the trash; `?trashed=soon`: the same in its last week. Restore puts it
- * back to an ordinary note, as the real one does. `?line=deleted`, `refused`
- * or `offline`: the line a delete leaves.
+ * back to an ordinary note, as the real one does. `?line=deleted`, `refused`,
+ * `offline` or `long` (a name that does not fit): the line a delete leaves.
  */
 export function useTrashedFixture(data: ConsoleData, trashed: string | null, line: string | null): ConsoleData {
   const [restored, setRestored] = useState(false);

@@ -57,6 +57,7 @@ export function ToastHost({
   toasts,
   onDismiss,
   bottomInset = 0,
+  strip = false,
 }: {
   toasts: readonly ToastSpec[];
   onDismiss: (id: string) => void;
@@ -75,6 +76,11 @@ export function ToastHost({
    * sit on.
    */
   bottomInset?: number;
+  /**
+   * A phone: the line is as wide as the glass and reaches the toolbar, so the
+   * list behind ends cleanly at it instead of losing a hole out of a row.
+   */
+  strip?: boolean;
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -82,11 +88,11 @@ export function ToastHost({
       // `box-none`: the host spans the width, so it must not swallow clicks
       // aimed at the editor underneath. Only the toasts themselves are targets.
       pointerEvents="box-none"
-      style={[styles.host, { bottom: bottomInset + space.x4 }]}
+      style={[styles.host, { bottom: strip ? Math.max(0, bottomInset - space.x4) : bottomInset + space.x4 }]}
       testID="toast-host"
     >
       {toasts.map((toast) => (
-        <Toast key={toast.id} toast={toast} onDismiss={onDismiss} />
+        <Toast key={toast.id} toast={toast} onDismiss={onDismiss} strip={strip} />
       ))}
     </View>
   );
@@ -95,9 +101,11 @@ export function ToastHost({
 function Toast({
   toast,
   onDismiss,
+  strip,
 }: {
   toast: ToastSpec;
   onDismiss: (id: string) => void;
+  strip: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const reduced = useReducedMotion();
@@ -144,6 +152,7 @@ function Toast({
     <Animated.View
       style={[
         styles.toast,
+        strip && styles.strip,
         { opacity },
         !reduced && {
           transform: [
@@ -156,6 +165,9 @@ function Toast({
       // honour on a phone, and the full eight seconds runs there.
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
+      // Undo does not go from under the keyboard while it is on it.
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       accessibilityLiveRegion="polite"
       role="status"
       testID={`toast-${toast.id}`}
@@ -164,6 +176,7 @@ function Toast({
         announce={false}
         message={toast.message}
         tone={tone}
+        touch={strip}
         {...(toast.icon === undefined ? {} : { icon: toast.icon })}
         {...(toast.action === undefined ? {} : { undoLabel: toast.action })}
         {...(toast.undo
@@ -200,5 +213,15 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingVertical: space.x2,
     paddingHorizontal: space.x3,
     backgroundColor: colors.noteSheet,
+  },
+  // Its foot runs under the toolbar, which is drawn over it.
+  strip: {
+    alignSelf: "stretch",
+    justifyContent: "center",
+    maxWidth: undefined,
+    marginHorizontal: 0,
+    paddingHorizontal: space.x4,
+    paddingTop: space.x1,
+    paddingBottom: space.x1 + space.x4,
   },
 });

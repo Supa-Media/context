@@ -10,5 +10,6 @@ import { useFrame } from "./AppFrame";
  * status bar, and there the inset is zero.
  */
 export function FrameToastHost({ toasts, onDismiss }: { toasts: readonly ToastSpec[]; onDismiss: (id: string) => void }) {
-  return <ToastHost toasts={toasts} onDismiss={onDismiss} bottomInset={useFrame().contentInsets.bottom} />;
+  const frame = useFrame();
+  return <ToastHost toasts={toasts} onDismiss={onDismiss} bottomInset={frame.contentInsets.bottom} strip={frame.density === "compact"} />;
 }

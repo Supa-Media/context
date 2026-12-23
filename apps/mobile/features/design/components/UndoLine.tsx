@@ -25,6 +25,7 @@ export function UndoLine({
   onUndo,
   undoLabel = "Undo",
   icon,
+  touch = false,
   style,
   testID,
   undoTestID,
@@ -38,6 +39,8 @@ export function UndoLine({
   undoLabel?: string;
   /** A brush drawing in front: Tex blue, or the failure red for "bang". Decorative; the words say it. */
   icon?: QuietIconName;
+  /** On a phone: the word is a full 44pt target, without moving it. */
+  touch?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   undoTestID?: string;
@@ -59,7 +62,7 @@ export function UndoLine({
           // Naming what is being undone: "Undo" read out on its own describes nothing.
           accessibilityLabel={`${undoLabel}: ${message}`}
           onPress={onUndo}
-          style={styles.action}
+          style={[styles.action, touch && styles.touch]}
           testID={undoTestID}
         >
           {undoLabel}
@@ -75,7 +78,7 @@ const QuietIcon = memo(function QuietIcon({ name }: { name: QuietIconName }) {
   const blue = texColors[useScheme()].ink;
   const red = useColors().critText;
   return (
-    <Svg width={ICON_SIZE} height={ICON_SIZE} viewBox={JOB_ICON_VIEW_BOX} fill="none" aria-hidden testID={`quiet-icon-${name}`}>
+    <Svg width={ICON_SIZE} height={ICON_SIZE} viewBox={JOB_ICON_VIEW_BOX} fill="none" style={{ flexShrink: 0 }} aria-hidden testID={`quiet-icon-${name}`}>
       <G stroke={name === "bang" ? red : blue} strokeWidth={inkFor(ICON_SIZE).width} strokeLinecap="round" strokeLinejoin="round" fill="none">
         {quietStrokes(name).map((stroke, index) => (
           <Path key={index} d={stroke.d} />
@@ -87,11 +90,13 @@ const QuietIcon = memo(function QuietIcon({ name }: { name: QuietIconName }) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    message: { flexShrink: 1, color: colors.muted },
+    // The words give way, never the icon or the way back: a long name ends in an ellipsis with Undo still on screen.
+    line: { flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2 },
+    message: { flexShrink: 1, minWidth: 0, color: colors.muted },
     // The action is a bold word, not a button: no box, no fill, no underline.
     // Padded so the word is a finger-sized target without drawing a box.
-    action: { color: colors.text, paddingVertical: space.x2 },
+    action: { flexShrink: 0, color: colors.text, paddingVertical: space.x2 },
+    touch: { paddingVertical: 12, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
   });
 
 const makeTones = (colors: Colors) =>

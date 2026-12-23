@@ -88,6 +88,19 @@ export function trashedLine(
   };
 }
 
+/** Said once to a screen reader when the note goes, in words the clock does not change; not drawn. */
+function Announced({ words }: { words: string }) {
+  const styles = useThemedStyles(makeStyles);
+  const [said, setSaid] = useState("");
+  // After it mounts: a live region is only heard when it changes.
+  useEffect(() => setSaid(words), [words]);
+  return (
+    <Text variant="meta" role="status" accessibilityLiveRegion="polite" style={styles.unseen}>
+      {said}
+    </Text>
+  );
+}
+
 /** The one line. It wraps rather than losing its end, which is the part with a deadline in it. */
 export function TrashedLine({ trashed, style }: { trashed: TrashedView; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(makeStyles);
@@ -98,8 +111,9 @@ export function TrashedLine({ trashed, style }: { trashed: TrashedView; style?: 
   }, []);
   const { said, erase, soon } = trashedLine(trashed, now);
   return (
-    <View style={style} role="status" accessibilityLiveRegion="polite" testID="trashed-line">
-      <Text variant="meta">
+    <View style={style} testID="trashed-line">
+      {trashed.whileOpen ? <Announced words={`${trashed.byYou ? "You" : (trashed.byName ?? "Someone")} moved this note to trash`} /> : null}
+      <Text variant="meta" style={trashed.whileOpen ? styles.centred : undefined}>
         {said}
         {erase === null ? null : DOT}
         {erase === null ? null : (
@@ -125,7 +139,7 @@ export function RestoreButton({ trashed, wide = false }: { trashed: TrashedView;
       label={trashed.restoring === true ? "Restoring…" : "Restore"}
       kind="primary"
       size={wide ? "lg" : "sm"}
-      accessibilityLabel="Restore"
+      accessibilityLabel={trashed.restoring === true ? "Restoring…" : "Restore"}
       leading={wide ? <Icon name="undo" size={18} color={colors.ink} /> : undefined}
       disabled={trashed.restoring === true}
       onPress={trashed.onRestore}
@@ -155,6 +169,8 @@ export function restoreBarRoom(trashed: TrashedView): number {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    unseen: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
+    centred: { textAlign: "center" },
     soon: { color: colors.critText },
     bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, pointerEvents: "box-none" },
     // The page's own sheet, so the note's words do not run through the line.
