@@ -256,7 +256,7 @@ export function startRef(sql, { ref, by, at }) {
   return target ? store.startOne(target.id, { by, at }) : false;
 }
 
-export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach"]);
+export const POSITION_MAIL_ACTIONS = Object.freeze(["acts", "inbox", "candidates", "answerable", "settle", "start", "reach", "seat"]);
 
 /**
  * The object's answer to the gateway's `write mail` and check-in (`ws.bots.position`): one call per action, every
@@ -297,6 +297,15 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
     const current = chart(sql);
     const seats = current.seats.map((s) => ({ id: s.id, kind: s.kind, actor: s.actor ?? null, parent: s.parent ?? null, areas: s.areas ?? [], ...(s.aliases?.length ? { aliases: s.aliases } : {}) }));
     return { ok: true, version: current.version ?? null, seats, links: current.links };
+  }
+  // One position, for a line sent to it (`tools/notes/mailRoleTo.js`), as the notes say now: named only to a reader who
+  // may open its note, and a position that is hidden, missing or named twice is the same "none".
+  if (action === "seat") {
+    const current = chart(sql);
+    const found = current.seats.filter((s) => s.id === fields.as);
+    if (found.length !== 1 || typeof found[0].path !== "string" || !sees(found[0].path)) return { ok: false, error: "none" };
+    const [{ id, kind, actor }] = found;
+    return { ok: true, version: current.version ?? null, seat: { id, kind, actor: actor ?? null } };
   }
   if (action === "inbox" || action === "candidates") {
     const found = action === "inbox" ? positionInbox(sql, bots, { as: fields.as, by, ...opts }) : candidatesFrom(sql, bots, { as: fields.as, by, to: fields.to, ...opts });

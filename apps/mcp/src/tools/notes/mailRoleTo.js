@@ -18,15 +18,16 @@ const { holderOfArea, roleArea } = mailRoles;
  * @param {string} role a position ID or a legacy area address
  */
 /**
- * `store`, able to list the whole tree, so a seat's bot card is found whoever's folder it is in. A tool call's store
+ * `store`, able to list the bots' folders, so a seat's bot card is found whoever's folder it is in. A tool call's store
  * has no `treeEntries` of its own, and without one `botCards` looks only in the sender's own bots folder: every
  * `role:pos-N` held by another person's bot was refused as "card" (Dev2's `role:pos-12` to Billy in `bots/shyoh/`,
- * 2026-12-16, logged `role_mail_refused` reason card).
+ * 2026-12-16, logged `role_mail_refused` reason card). The folders cards live in are listed, not the whole tree, and
+ * once for each store this returns: every send in the app listed every note there is (SUPA-292, 2026-12-23).
  */
 export function listed(store) {
   if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
-  const listing = servedListingStore(store);
-  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries() });
+  const listing = servedListingStore(store, { narrow: true });
+  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries(), treeEntriesUnder: (folders) => listing.treeEntriesUnder(folders) });
 }
 
 /** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
@@ -39,10 +40,31 @@ function refuse(reason, role, error = null) {
   return { error: "refused: no verified destination for this position. Check the org chart and bot card." };
 }
 
+/**
+ * The address of the numbered position `role`, from one question to the workspace object, which reads the chart from
+ * the position notes it holds (`workspaceStore/orgChart.js`) and names the seat only to a reader who may open its note:
+ * what the gateway's own chart checks, which opens every position's and every area's note, one call each, and held each
+ * message in the app for about twelve seconds (SUPA-292, 2026-12-23). Null for anything but a clear answer, and the
+ * whole chart is read as before to say why.
+ */
+async function seatHere(store, role) {
+  if (typeof store.objectBots?.position !== "function") return null;
+  const answer = await store.objectBots.position("seat", { as: role }).catch(() => null);
+  const seat = answer?.ok === true && Number.isSafeInteger(answer.version) && answer.version >= 1 ? answer.seat : null;
+  if (seat?.id !== role) return null;
+  const address = "role:" + seat.id;
+  if (!seat.actor || seat.kind === "human") return { role: seat.id, position: true, mail: address, holder: seat.actor ? "human holder" : "vacant" };
+  const card = await botCardOf(listed(store), seat.actor, { byMail: true });
+  if (!card || card.ambiguous || card.taken || card.mail !== seat.actor) return null;
+  return { role: seat.id, position: true, holder: seat.actor, mail: address };
+}
+
 export async function resolveRole(store, role, { explicit = true } = {}) {
   // Read under the sender's grant on every send. Never infer a position holder from
   // an area owner, an old thread, or an unpublished position edit.
   const positionId = /^pos-[1-9][0-9]{0,8}$/.test(role);
+  const seated = explicit && positionId && store.mailPositionChart ? await seatHere(store, role) : null;
+  if (seated !== null) return seated;
   if (explicit && store.mailPositionChart) {
     try {
       let view = await store.mailPositionChart(role);
