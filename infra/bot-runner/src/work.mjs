@@ -196,7 +196,8 @@ export function inScope(scope, t) {
 }
 
 /**
- * The person asks still waiting on this bot after the final read: actionable rows from people, in scope, whatever this
+ * The person asks still waiting on this bot after the final read: actionable rows from people, or in a fast run's exact
+ * triggering thread whoever sent them (a person's proxy, such as a driver mailbox), in scope, whatever this
  * run recorded about them locally. Only a change in Context (a reply, an acknowledgement or a close) takes a row out
  * of the work list (a reply or a close), or marks it accepted (an ack), so a row read and recorded without one is
  * still here, and is owed (SUPA-309 part 3).
@@ -250,7 +251,8 @@ export function heldBack(state) {
 /**
  * The person's messages waiting on the bot, at most three, by who, note and thread, never a line of text: signals in
  * the inbox not yet read, and actionable rows from people that Context still lists as unanswered (`owedOf`'s test,
- * minus blocked ones). Null with the switch off or with none waiting.
+ * minus blocked ones and a proxy's row in a fast run's triggering thread: that run's work list is that thread already,
+ * and `owedOf` still owes it). Null with the switch off or with none waiting.
  */
 export function waitingOf(dir, state = null) {
   if (!personFirst()) return null;
