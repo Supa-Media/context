@@ -170,7 +170,7 @@ export type FileOperation =
   | { kind: "trash"; path: string; expectedEtag?: string }
   | { kind: "restoreTrash"; from: string; to: string }
   /** A trashed note's text, read-only, at the key its trail names (`fileOps/trashedReading.ts`); run by the barrier. */
-  | { kind: "readTrashed"; path: string; trash: string }
+  | { kind: "readTrashed"; path: string; trash: string; key?: string }
   /** One pass hiding the copies Context made of mail and the rest (`lib/oldCopies/hiding.ts`); run by the barrier. */
   | { kind: "hideOldCopies"; cursor?: string }
   /** Hidden old copies' text for the owner's Download as folders (`lib/oldCopies/hiding.ts`); run by the barrier. */
