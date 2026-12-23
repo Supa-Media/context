@@ -299,6 +299,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // A person's standing rules for asks, and what they say of some (`asks/rules.js`).
       rules: async (fields) => await ask("ws.mailrows.rules", fields),
     },
+    // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
+    // and left for the person (`asks/looks.js`).
+    asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {
       since: async (fields) => await ask("ws.mail.since", fields),
