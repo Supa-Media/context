@@ -235,6 +235,22 @@ layout must be refused and the staff persona's workspace must have none. With
 never-seen phone can't be set up on staging (Tex there answers only the
 persona), so the `/texts` first touch stands in for the text sign-up's layout.
 
+### Position memory, live
+
+**Actions → Position memory (staging)** checks SUPA-235's rule through the
+app's own doors with signed-in people: only whoever holds a position on the
+org chart writes its records, and a lesson is signed with who wrote it. In
+Lumio, Alpha (owner) lays out two throwaway positions, one held by Beta and one
+by Gamma. Beta then types in the console's editor in Chromium, saves whole
+notes the way the app does (`/files/write`) and appends sheet rows. The run
+passes when Beta's writes land and are signed in the position Beta holds, and
+are refused with `POSITION_READ_ONLY` in the other one. It also checks that
+the control plane's own save, the app's fallback, refuses Beta in the other
+position. Screenshots of the editor checks are kept as an artifact. Everything
+the run makes is archived, and every session is signed out. Codes are issued
+inside the job and never printed. It is manual only, and each run needs
+Finance's yes first.
+
 ### Fixture logos
 
 All five seeded workspaces have generated, distinct image logos. Sources and
