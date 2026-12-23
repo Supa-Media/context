@@ -328,11 +328,11 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
 }
 
 /**
- * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, only while `CONTEXT_PAUSE_NOTICE_MANAGER`
- * is `on`, and never the owner twice. Null when there is none to tell.
+ * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, on by default. `CONTEXT_PAUSE_NOTICE_MANAGER=off` is
+ * the rollback switch only (remove it by 2026-12-30). Never the owner twice. Null when there is none to tell.
  */
 export function pauseManager(card, owner, env = {}) {
-  if (env?.CONTEXT_PAUSE_NOTICE_MANAGER !== "on") return null;
+  if (String(env?.CONTEXT_PAUSE_NOTICE_MANAGER ?? "").trim().toLowerCase() === "off") return null;
   const raw = card?.props?.reports_to;
   const name = typeof raw === "string" ? raw.trim().replace(/^@/, "").toLowerCase() : "";
   return HANDLE.test(name) && name !== owner ? name : null;

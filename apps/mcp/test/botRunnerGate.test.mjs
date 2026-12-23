@@ -319,15 +319,16 @@ test("the card's warm_minutes reaches the run, capped at an hour", async () => {
   }
 });
 
-test("with the manager flag on, a pause also mails the card's reports_to, once, and a failed write is logged", async () => {
+test("by default a pause also mails the card's reports_to, once, and a failed write is logged", async () => {
   const card = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Boss" }, name: "Ledger", owner: "@nora", mine: true };
-  const on = { ...env, CONTEXT_PAUSE_NOTICE_MANAGER: "on" };
+  const on = env;
+  const rollback = { ...env, CONTEXT_PAUSE_NOTICE_MANAGER: "off" };
   const both = harness({ card });
   await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
   assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
 
   const off = harness({ card });
-  await serveRunnerGate(start({ spentUsd: 10 }), env, off.deps);
+  await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
   assert.equal(off.calls.mailed.length, 1);
 
   const same = harness({ card: { ...card, props: { ...card.props, reports_to: "@Nora" } } });
