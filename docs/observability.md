@@ -251,6 +251,15 @@ the project settings are defense in depth.
 
 ## Release verification
 
+**PostHog source maps (SUPA-256, moving web errors from Sentry to PostHog).**
+Before web errors go to PostHog, the `PostHog source map check` workflow
+(`.github/workflows/posthog-sourcemap-check.yml`, manual, from `main`) proves
+that `POSTHOG_PERSONAL_API_KEY` can upload source maps: it bundles a made-up
+script, uploads its map with `posthog-cli`, sends one made-up `$exception`
+tagged `app_env: ci-check`, and reads it back until PostHog resolves the frame
+to the made-up file and line. A refusal at `inject` or `upload` means the key
+lacks error tracking scopes; the slice waits for a key that has them.
+
 For staging first:
 
 1. Produce a new EAS build so the Sentry native module is linked.
