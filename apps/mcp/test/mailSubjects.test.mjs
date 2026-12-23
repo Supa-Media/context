@@ -88,14 +88,14 @@ test("who speaks for a person comes from the session: no bot, helper, job or Tex
   assert.equal(appSigner(person(), nobody), null);
 });
 
-test("a person closes a thread in a position they hold, and not one in a position they do not", async () => {
+test("a person renames a thread in a position they hold, and not one in a position they do not", async () => {
   const events = [{ kind: "mail", at: T0, thread: "t_8f2a", replyTo: null, from: "atlas", to: "role:pos-4", text: "hi" }];
-  const ask = { path: "inbox/mail/direct/pos-1--pos-4.md", events, root: T0, from: "@nora", mailKind: "close" };
+  const ask = { path: "inbox/mail/direct/pos-1--pos-4.md", events, root: T0, from: "@nora" };
   const holding = (answer) => ({ ...person(), objectBots: { position: async (action, who) => (assert.deepEqual([action, who], ["acts", { by: "user_nora", human: true }]), answer) } });
   assert.equal(await personThreadRefusal(holding({ ok: true, position: "pos-4" }), ask), null);
   assert.equal(await personThreadRefusal(holding({ ok: false, error: "which", positions: ["pos-1", "pos-9"] }), ask), null);
   for (const answer of [{ ok: true, position: "pos-9" }, { ok: false, error: "access" }, { ok: false, error: "which", positions: ["pos-9"] }, null]) {
-    assert.match(await personThreadRefusal(holding(answer), ask), /not yours to close/);
+    assert.match(await personThreadRefusal(holding(answer), ask), /not yours to rename/);
   }
 });
 
@@ -201,15 +201,16 @@ test("through the worker: in the app a person's mail is signed with their handle
   assert.deepEqual([thread.topic, thread.state, thread.closedBy, thread.reason], ["Pricing for teams", "closed", "@nora", "settled"]);
 });
 
-test("through the worker: a person cannot close a thread between two bots, and can close one they are in", async () => {
+test("through the worker: a person cannot rename a thread between two bots, and closes any thread in a note they may edit", async () => {
   const [theirs, mine] = start({ at: T0, from: "atlas", to: "birch", text: "[topic: Deploy] Ship?" }, { at: T1, from: "@nora", to: "atlas", text: "[topic: Budget] Ok?" });
   for (const token of [APP, TOKEN]) {
-    const refused = await send(token, { close: theirs, used: 0 });
+    const refused = await send(token, { rename: theirs, topic: "Mine now", used: 0 });
     assert.ok(refused.isError);
-    assert.match(refused.text, /not yours to close/);
   }
   assert.equal(lines().length, 2, "nothing landed");
-  const closed = await send(APP, { close: mine });
-  assert.ok(!closed.isError, closed.text);
-  assert.equal(lines().at(-1).mailKind, "close");
+  for (const thread of [mine, theirs]) {
+    const closed = await send(APP, { close: thread });
+    assert.ok(!closed.isError, closed.text);
+    assert.equal(lines().at(-1).mailKind, "close");
+  }
 });
