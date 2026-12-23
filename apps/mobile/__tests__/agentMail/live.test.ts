@@ -56,7 +56,7 @@ describe("reading the gateway's answers", () => {
     const ask = { note: "team/logbook.md", thread: null, chat: null, source: "comment", topic: "", from: null, waiting_on: "@ada", since: AT, due_at: null, overdue: false };
     const you = [{ ...ask, ask: "a1", looked: null }, { ...ask, ask: "a2", looked: { by: "pip", name: "Pip", at: AT, why: "it moves the opening day" } }, { ...ask, ask: "a3", looked: { by: "pip", name: "Pip", at: AT, why: null } }, { ...ask, ask: "a4" }];
     const read = new Wire("ada").asks({ ...chats, you, directs: [], team: [], counts: { you: 4, directs: 0, team: 0 } });
-    expect(read.you.map(lookedWords)).toEqual(["Assistant hasn’t looked yet", "Left for you by Pip: it moves the opening day", "Left for you by Pip", null]);
+    expect(read.you.map(lookedWords)).toEqual([{ words: "Assistant hasn’t looked yet", why: null }, { words: "Left for you by Pip", why: "it moves the opening day" }, { words: "Left for you by Pip", why: null }, null]);
   });
 
   test("a direct report there is no mail with yet is a row that opens an empty chat and can be written to", async () => {

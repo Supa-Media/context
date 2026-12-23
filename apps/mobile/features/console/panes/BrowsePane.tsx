@@ -1,3 +1,4 @@
+import { visibilityTierForRole } from "../visibility";
 import { useBotDirectory } from "../faces/useBotDirectory";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isDrawingPath } from "@context/drawings";
@@ -231,7 +232,8 @@ export function BrowsePane({
     holdSelect,
   } = useFolderListing({ files, contextLabel, settled, current, data, onShare: files.canShare ? setSharing : undefined });
   // The workspace's bots and their logos, so a comment, an activity line or a face in the pile names the bot (`faces/botIdentity.ts`).
-  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId);
+  const tier = visibilityTierForRole(data.contexts?.find((each) => each.id === data.selectedContextId)?.role);
+  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId, tier === "unknown" ? null : tier);
   /*
     A folder page is drawn from three reads besides its listing (`pageCache`):
     until they land the page on screen stays, and the press that chose the
