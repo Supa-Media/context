@@ -76,13 +76,35 @@ export async function runPresenceSamePersonChecks(check) {
     closing.send = () => {
       throw new TypeError("Can't call WebSocket send() after close().");
     };
+    const logged = [];
+    const realError = console.error;
+    console.error = (...args) => logged.push(args);
     let pingThrew = false;
+    let faultThrew = false;
+    let closedLogs = 0;
     try {
-      await room.webSocketMessage(closing, JSON.stringify({ t: "ping" }));
-    } catch {
-      pingThrew = true;
+      try {
+        await room.webSocketMessage(closing, JSON.stringify({ t: "ping" }));
+      } catch {
+        pingThrew = true;
+      }
+      closedLogs = logged.length;
+      // Anything other than the closed-socket error is a real fault: logged, not thrown.
+      const faulty = await join("@nora", "acct-nora");
+      faulty.send = () => {
+        throw new Error("boom");
+      };
+      try {
+        await room.webSocketMessage(faulty, JSON.stringify({ t: "ping" }));
+      } catch {
+        faultThrew = true;
+      }
+    } finally {
+      console.error = realError;
     }
     check("a ping from a socket that already closed is dropped, not thrown", !pingThrew);
+    check("...and logs nothing", closedLogs === 0);
+    check("an unexpected pong send failure is logged, not thrown", !faultThrew && logged.length === 1);
     check(
       "the key itself never goes on the wire",
       ![browser, colleague, mac, nobody, nobodyElse].some((socket) => socket.sent.some((text) => text.includes("acct-"))),
