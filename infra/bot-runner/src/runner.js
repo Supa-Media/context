@@ -46,6 +46,7 @@ import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
 import { countsTowardPark, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
+import { FOLLOW_UP, fastPath, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -129,6 +130,8 @@ export class BotRunner extends DurableObject {
 
   async #forward(run, queue) {
     if ((run.generation ?? null) !== await this.read("generation")) return false;
+    // A fast run (SUPA-309) takes nothing live: what arrives waits for the next run, a person's line included.
+    if (run.scope) return false;
     let asks = run.asks ?? [];
     const pending = [];
     for (const item of queue) {
@@ -335,6 +338,9 @@ export class BotRunner extends DurableObject {
       return;
     }
     const unified = run.unified ?? queue.some((item) => item.unified === "1");
+    // SUPA-309: a person's lines run alone, scoped to their threads; the rest stays queued for the follow-up run.
+    const { asks: taken, scope } = fastPath(queue, { on: reliableAsksOn(this.env), unified });
+    queue = taken;
     const adapter = harnessOf(run.harness);
     if (!adapter) {
       await this.endRun(who);
@@ -350,7 +356,7 @@ export class BotRunner extends DurableObject {
       HOME,
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-      ...orchestrationEnv(adapter, who, run, unified),
+      ...orchestrationEnv(adapter, who, run, unified, scope),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
@@ -397,7 +403,7 @@ export class BotRunner extends DurableObject {
       if (stage !== "openWorkspace") await rest(this.storage, run);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
-    log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped });
+    log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped, ...(scope ? { fastPath: true, asks: queue.length } : {}) });
     const now = Date.now();
     // The waiting asks are in the orchestrator's inbox now; what it leaves untaken comes back when the run ends.
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
@@ -405,7 +411,7 @@ export class BotRunner extends DurableObject {
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
     const kept = { generation, unified, helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
-      warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT))) };
+      warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT))), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
       // snapshot actually included in ITEMS, and signal all later revisions to this same run.
@@ -527,6 +533,10 @@ export class BotRunner extends DurableObject {
     await this.endRun(await this.read("who"), { run, kept });
     const handedOff = await restAfterRun(this.storage, run, { exit, result });
     await this.#handoff(async () => {
+      // SUPA-309 exit gate: person asks the final read still lists as waiting on the bot are owed, not finished.
+      const owed = settleOwed({ on: reliableAsksOn(this.env), run, leftover, tries: await this.read("owedTries", {}), streak: await this.read("owedStreak", 0) });
+      leftover = owed.leftover;
+      if (owed.owed || run.scope) log({ event: "asks_owed", owed: owed.owed, queued: owed.items.length, gaveUp: owed.gaveUp, streak: owed.streak, fastPath: Boolean(run.scope) });
       const pending = await this.read("queue", []);
       const now = Date.now();
       const queue = [];
@@ -560,15 +570,16 @@ export class BotRunner extends DurableObject {
         const urgent = run.asks?.some((item) => item.urgency === "urgent");
         queue.push({ type: "continuation", unified: "1", ...(urgent ? { urgency: "urgent" } : {}) });
       }
-      const waiting = parked ? [] : [...queue, ...pending].reduce(enqueue, []);
+      // A fast run's follow-up takes the background and bot work it left out; owed asks run even on a parked inbox.
+      const waiting = [...owed.items, ...(parked ? [] : [...queue, ...pending, ...(owed.followUp ? [FOLLOW_UP] : [])])].reduce(enqueue, []);
       const queuedAt = waiting.length ? ((await this.read("queuedAt")) ?? now) : null;
-      await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle" });
+      await this.storage.put({ ledger, queue: waiting, queuedAt, lastError: error, failStreak, continuations: parked ? 0 : retries, state: waiting.length ? "waiting" : "idle", owedTries: owed.tries, owedStreak: owed.streak });
       await this.storage.delete("run");
       if (waiting.length) {
         const urgent = waiting.some((item) => item.urgency === "urgent");
         const due = queuedAt + await this.read("batchMs", BATCH_MS);
         const retry = retries > 1 || (retries === 1 && !urgent && (unreadable || exit !== 0 || result.is_error));
-        await this.storage.setAlarm(result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : retry ? now + retryMs(retries) : urgent ? now : Math.max(now, due));
+        await this.storage.setAlarm(result?.limited === true && !handedOff ? now + LIMITED_RETRY_MS : owed.items.length || owed.followUp || (urgent && !retry) ? now : retry ? now + retryMs(retries) : Math.max(now, due));
       }
     });
     log({ event: "run_end", spentUsd: spend.costUsd, exit, codexFailure: runDiagnostics(result).codexFailure });

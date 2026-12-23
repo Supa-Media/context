@@ -43,6 +43,10 @@ const RESTART_CODES = new Set(["network", "unavailable", "http-500", "http-502",
 export function restartRetryOn(value = process.env.RESTART_RETRY) {
   return value !== "0";
 }
+/** SUPA-309's switch inside the box: on unless the runner sets RELIABLE_ASKS to 0 (`reliableAsks.js`). */
+export function reliable(value = process.env.RELIABLE_ASKS) {
+  return value !== "0";
+}
 
 // Pin the runner's setting when the run starts. Later shell calls share the same budget.
 export function helperLimit() {
@@ -82,6 +86,7 @@ const hints = new Map([
   ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
   ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
   ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
+  ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
   ["Late", "No new helper groups this late in the run. Keep waiting with work helpers until it says wrap up, record every finished outcome, save MEMORY.md and end your turn; the next run picks up the rest."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
   ["Unknown command", "Use work overview, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
@@ -138,6 +143,48 @@ export async function orient(url, bot, fields, request = fetch, deadline = Infin
 
 const isUrgent = (t) => t.urgent || t.urgency === "urgent";
 
+/**
+ * SUPA-309. A fast run's scope (`reliableAsks.js` `scopeOf`), from RUN_SCOPE: the people whose lines woke it and the
+ * threads it owes. Null for an ordinary run. Anything malformed is no scope at all, never a wider one: the runner
+ * only sets it for a fast run, and a fast run with a broken scope still sees only rows from people.
+ */
+export function scopeFrom(value = process.env.RUN_SCOPE) {
+  if (typeof value !== "string" || value === "") return null;
+  try {
+    const { people, threads } = JSON.parse(value);
+    return {
+      people: (Array.isArray(people) ? people : []).filter((p) => typeof p === "string").map((p) => p.toLowerCase()),
+      threads: (Array.isArray(threads) ? threads : []).filter((t) => Array.isArray(t) && typeof t[0] === "string").map(([note, thread]) => [note, typeof thread === "string" ? thread : ""]),
+    };
+  } catch {
+    return { people: [], threads: [] };
+  }
+}
+
+/** A row from a person (`@handle`), not from a bot, a routine or a project. */
+export const fromPerson = (t) => typeof t?.from === "string" && /^@[a-z0-9]/i.test(t.from);
+
+/** Whether a row belongs to this run: every row in an ordinary run, only the scope's people and threads in a fast one. */
+export function inScope(scope, t) {
+  if (!scope) return true;
+  if (!fromPerson(t)) return false;
+  if (!scope.people.length && !scope.threads.length) return true;
+  return scope.people.includes(t.from.toLowerCase()) || scope.threads.some(([note, thread]) => t.note === note && (!thread || (t.thread ?? "") === thread));
+}
+
+/**
+ * The person asks still waiting on this bot after the final read: actionable rows from people, in scope, whatever this
+ * run recorded about them locally. Only a change in Context (a reply, an acknowledgement or a close) takes a row out
+ * of the work list (a reply or a close), or marks it accepted (an ack), so a row read and recorded without one is
+ * still here, and is owed (SUPA-309 part 3).
+ */
+export function owedOf(state) {
+  // An ack is a disposition too: the check-in marks the ask accepted (`workspaceStore/askStates.js` `check`).
+  return state.view.tasks.filter((t) => t.disposition === "actionable" && t.state !== "accepted" && fromPerson(t) && inScope(state.scope, t))
+    .slice(0, 10).map((t) => ({ type: "owed", note: t.note, ...(t.thread ? { thread: t.thread } : {}), from: t.from, version: t.version,
+      ...(state.asked?.[t.id] ? { dropped: "1" } : {}) }));
+}
+
 // Keep urgent rows and priority order. Reserve up to half a bounded window
 // for actionable work so review-only projects cannot hide every direct ask.
 function windowOf(rows, limit) {
@@ -169,7 +216,7 @@ function ordered(state) {
   const now = Date.now();
   const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
-  const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition));
+  const active = [...state.view.tasks, ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition) && inScope(state.scope, t));
   return active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
@@ -231,6 +278,8 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
   const state = existsSync(file) ? read(file) : { jobs: {}, forms: {}, urgent: [] };
   state.helperLimit ??= helperLimit();
   state.startedAt ??= Date.now();
+  // Pinned at the first command, like the helper limit (SUPA-309).
+  if (state.scope === undefined) state.scope = reliable() ? scopeFrom() : null;
   const save = () => {
     writeFileSync(file + ".tmp", JSON.stringify(state), { mode: 0o600 });
     renameSync(file + ".tmp", file);
@@ -298,7 +347,17 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
     for (const t of [...state.view.tasks, ...Object.values(state.forms)]) {
       if (state.urgent.some((s) => s.note && s.note === t.note && (!s.thread || s.thread === t.thread))) t.urgent = true;
     }
+    // Every person ask handed to this run, by task id (SUPA-309): one still listed at the end was read and dropped.
+    if (reliable() && action !== "end") {
+      state.asked ??= {};
+      for (const t of state.view.tasks) if (t.disposition === "actionable" && fromPerson(t) && inScope(state.scope, t)) state.asked[t.id] = true;
+    }
     save();
+    if (action === "end" && reliable()) {
+      const owed = owedOf(state);
+      if (owed.length) writeFileSync(join(dir, "owed"), owed.map((line) => JSON.stringify(line)).join("\n") + "\n");
+      else rmSync(join(dir, "owed"), { force: true });
+    }
     for (const name of names) {
       const signal = read(join(inbox, name));
       if (signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
@@ -321,7 +380,7 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
   const claimed = new Set(held.map(([k]) => k.split(":")[0]));
   if (overview) {
     // Include every disposition. Full task metadata is returned when a group is claimed.
-    const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)));
+    const other = [...state.view.tasks, ...Object.values(state.forms)].filter(t => !current.has(key(t)) && inScope(state.scope, t));
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : undefined), priority: t.priority, due: t.due,
@@ -353,6 +412,7 @@ export async function work(dir, call, [action, id, ...words], { sleep = (ms) => 
   }
   if (action === "claim" || action === "dispatch") {
     if (action === "dispatch" && Date.now() - state.startedAt > LAST_DISPATCH_MS) throw Error("Late");
+    if (action === "dispatch" && state.scope) throw Error("Fast path");
     // Validate the entire wave under the work lock before publishing any group.
     const byKey = new Map(pending.map(t => [key(t), t]));
     const groups = [[]];

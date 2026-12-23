@@ -501,3 +501,21 @@ and waits for the batch window). Decision 1: a run started for a person's waking
 most 30 times a day per bot (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger).
 `CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
 and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
+
+## A person's ask is done only when its thread changed (SUPA-309, Seyi, 2026-12-23)
+
+On Dec 23 Torvalds woke 10 seconds after three urgent lines from its owner into a 28-minute sweep (15 helpers, about
+$19.51), read all three threads, answered none and parked: the runner only checked for mail that arrived after the
+run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliableAsks.js`):
+
+- **Fast path.** A person's urgent line, or an ask a run left owed, starts a run of its own scoped to that person's
+  threads (`RUN_SCOPE`; `work.mjs` `inScope`): no sweep, no bot backlog, no helpers (`work dispatch` refuses). The rest
+  of the queue waits, and a follow-up run for it is queued as soon as the fast run ends. A fast run takes no mail live.
+- **Disposition.** A person ask counts as done only when the final inbox read shows a reply or a close (the row left
+  the work list) or an ack (`state: "accepted"`), whatever the run recorded about it locally (`work.mjs` `owedOf`).
+- **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
+  starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
+
+Off switch: the runner Worker's `RELIABLE_ASKS` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
+off, runs start and end as before. Reversing it: `infra/bot-runner/test/reliableAsks.test.mjs` fails, including the
+Dec 23 replay.
