@@ -477,6 +477,16 @@ export function FolderPage({
   // Until the notes can say which group each item is in (and which rows hold a project id on the ranked Projects List),
   // hold the place rather than drawing an empty "0 active / P0 · 0" list or cards under No status.
   const waiting = (boardLike || ranked) && (!loaded.settled || holdingDetails);
+  // A read that never completed, after every retry: said, with a way to try again, never drawn as an empty list (SUPA-312).
+  const couldNotLoad =
+    (boardLike || ranked) && loaded.failed && !loaded.settled ? (
+      <View style={styles.waiting} testID="folder-load-failed">
+        <Text variant="meta" style={styles.aside}>
+          {ranked ? "Couldn’t load projects." : "Couldn’t load this list."}
+        </Text>
+        <TextLink label="Try again" onPress={loaded.retry} testID="folder-load-retry" />
+      </View>
+    ) : null;
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
@@ -793,7 +803,7 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
-                waiting ? (
+                couldNotLoad ?? (waiting ? (
                   <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />
                 ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
@@ -822,7 +832,7 @@ export function FolderPage({
                   />
                   </View>
                 </View>
-                )
+                ))
               ) : (
                 files
               )}
@@ -830,6 +840,8 @@ export function FolderPage({
           ) : (
             files
           )
+        ) : boardLike && couldNotLoad !== null ? (
+          couldNotLoad
         ) : waiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting" />
         ) : boardLike && items.length === 0 ? (
