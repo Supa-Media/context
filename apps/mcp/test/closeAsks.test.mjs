@@ -72,6 +72,7 @@ test("a person closes an ask of theirs: the reason is in the thread, the receipt
   const line = w.lines(PAIR).at(-1);
   assert.deepEqual([line.from, line.mailKind, line.text], ["@nora", "close", "Not needed now"]);
   assert.equal(threadOf(w, PAIR).state, "closed");
+  assert.equal(receipt.signed, "@nora", "a name that may be shown, beside the account id that may not");
   assert.deepEqual(
     [receipt.kind, receipt.by, receipt.for_whom, receipt.reason, receipt.rule, receipt.power, receipt.line_at, receipt.owed_by, receipt.position, receipt.opened_at],
     ["close", "unora", null, "Not needed now", null, null, Date.parse(line.at), "unora", "pos-1", Date.parse(since)],

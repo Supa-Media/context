@@ -136,6 +136,7 @@ async function settleGroup(act, group, { kind, reason, tell }) {
     items: group.map((said) => ({ ask: said.ask, wait: said.wait, lineAt: Number.isSafeInteger(written.at) ? written.at : null })),
     kind,
     by: act.by,
+    signed: act.signed,
     reason,
     power: acting?.power ?? null,
     rule: acting?.rule ?? null,

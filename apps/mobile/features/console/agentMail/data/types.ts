@@ -127,6 +127,8 @@ export interface AskRow extends ChatSides {
   due_at: string | null;
   overdue: boolean;
   source: "mail" | "comment" | "review";
+  /** False for one that neither an answer nor a close settles: a review needs a decision, a project's step moves on. */
+  settles?: boolean;
 }
 export interface AskCounts {
   you: number;
@@ -158,6 +160,18 @@ export interface SearchPage extends Paged {
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
+/** What one ask came to. */
+export interface AskResult {
+  ask: string;
+  outcome: "closed" | "already" | "refused";
+  /** The ask by its own number, which opens it again. */
+  ref: string | null;
+  /** Whoever asked was told. */
+  told: boolean;
+  problem: string | null;
+}
+export type AsksDone = { ok: true; results: AskResult[] } | { ok: false; problem: string };
+
 /** The five reads and the actions. A read that fails rejects. */
 export interface MailApi {
   chats(view: MailView, next?: string | null): Promise<ChatsPage>;
@@ -171,6 +185,10 @@ export interface MailApi {
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
   close(thread: string): Promise<string | null>;
+  /** Close these, at most 50, for one reason that whoever asked reads. */
+  closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
+  /** Answer one where it was asked. */
+  answerAsk(ask: string, text: string): Promise<AsksDone>;
 }
 
 /** What the live socket sends. A frame says which thread changed and never what was written. */

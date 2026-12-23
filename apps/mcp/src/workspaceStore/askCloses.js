@@ -197,15 +197,15 @@ function settleOne(ctx, item, act) {
   const kept = receiptOf(sql, row.id);
   if (kept === null) return { ask: item.ask, outcome: "missing" };
   sql.exec(
-    "UPDATE ws_obligation_receipts SET kind = ?, by = ?, for_whom = ?, power = ?, reason = ?, rule = ?, rule_name = ?, line_at = ? WHERE id = ?",
-    act.kind, act.by, own ? null : row.owed_by, act.power, act.reason, act.rule, act.ruleName, item.lineAt ?? null, kept.id,
+    "UPDATE ws_obligation_receipts SET kind = ?, by = ?, for_whom = ?, power = ?, reason = ?, rule = ?, rule_name = ?, line_at = ?, signed = ? WHERE id = ?",
+    act.kind, act.by, own ? null : row.owed_by, act.power, act.reason, act.rule, act.ruleName, item.lineAt ?? null, act.signed, kept.id,
   );
   dropWaiting(ctx, row, found.path, act.at);
   return { ask: item.ask, outcome: "closed", ref: refOf(row.ref) };
 }
 
 /**
- * `ws.mailrows.settle`: `{ items: [{ ask, wait, lineAt }], kind, by, reason, power, rule, ruleName, wake: [...] }` →
+ * `ws.mailrows.settle`: `{ items: [{ ask, wait, lineAt }], kind, by, reason, power, rule, ruleName, signed, wake: [...] }` →
  * `{ served, results }`. `wait` is as the look gave it, since the thread it waited in may be closed by now; `lineAt` is
  * the time of the line this act wrote, or null. `wake` names the bots that asked, each told once of the thread.
  */
@@ -215,7 +215,7 @@ export function settleAsks(store, fields, judge) {
   if (!good) return { served: true, error: "invalid_request" };
   obligations(store.sql);
   const ctx = openCtx(store, fields, judge);
-  const act = { kind, by, reason, power: orNull(fields.power), rule: orNull(fields.rule, 1024), ruleName: orNull(fields.ruleName), at: Date.now() };
+  const act = { kind, by, reason, power: orNull(fields.power), rule: orNull(fields.rule, 1024), ruleName: orNull(fields.ruleName), signed: orNull(fields.signed), at: Date.now() };
   const results = store.transact(() => items.map((item) => settleOne(ctx, { ask: item.ask, wait: item.wait ?? null, lineAt: Number.isSafeInteger(item.lineAt) ? item.lineAt : null }, act)));
   for (const each of wake) {
     const path = ctx.pathOf(each?.noteId);
