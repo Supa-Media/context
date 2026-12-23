@@ -100,7 +100,8 @@ export async function sendBotGroupMail(store, scope, rules, overrides, args, sen
   if (target === null) return null;
   if (target.error) return toolError(target.error);
   const to = typeof args.mail.to === "string" ? mail.mailName(args.mail.to) : mail.EVERYONE;
-  if (to !== mail.EVERYONE && !target.members.includes(to)) return toolError(`refused: "${args.mail.to}" is not in this group (${target.members.join(", ")}): send to "everyone" or one member`);
+  // An ask opened again goes back to whoever it was on, in the group or not.
+  if (to !== mail.EVERYONE && !target.members.includes(to) && args[SETTLES] !== true) return toolError(`refused: "${args.mail.to}" is not in this group (${target.members.join(", ")}): send to "everyone" or one member`);
   const { group: _group, members: _members, ...request } = args.mail;
   const { mailbox: _old, ...rest } = args;
   const moved = { ...rest, path: target.path, mail: { ...request, as: target.sender }, ...(box?.path === target.path ? { mailbox: args.mailbox } : {}) };

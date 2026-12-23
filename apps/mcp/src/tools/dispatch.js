@@ -106,6 +106,7 @@ import { toolConnectApp, toolSlackApi } from "./connectors.js";
 import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
 import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
+import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
 import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { reportOpenedNote } from "../search/quality.js";
@@ -142,6 +143,31 @@ function pathsNamed(value, found = []) {
   return found;
 }
 
+/**
+ * One orient call's store with its reads batched (`ORIENT_BATCHED_READS_FLAG`): marked `orientBatchedReads` for the
+ * callers that batch (`personSeat.js`, `botCards.js`, `orient/lifecycleSweep.js`), and which folder does each job
+ * (`treeFacts({ask: "jobs"})`) asked once, where every area owner's seat and every bot card lookup asked it again
+ * (21 times in one overview of ten person-owned areas, `test/orientBatchedReads.test.mjs`). A failed answer is not
+ * remembered. The view lives for this call only.
+ */
+export function batchedReadsView(view) {
+  const oriented = Object.assign(Object.create(view), { orientBatchedReads: true });
+  if (typeof view.treeFacts === "function") {
+    let jobs = null;
+    const treeFacts = (request) => {
+      if (request?.ask !== "jobs" || Object.keys(request).length !== 1) return view.treeFacts(request);
+      jobs ??= view.treeFacts(request).catch((error) => {
+        jobs = null;
+        throw error;
+      });
+      return jobs;
+    };
+    // Defined, not assigned: a store below may hold `treeFacts` read-only.
+    Object.defineProperty(oriented, "treeFacts", { value: treeFacts, enumerable: false, writable: false, configurable: true });
+  }
+  return oriented;
+}
+
 export async function callTool(name, args, store, scope, options = {}) {
   // A part's etag (`;part`, `notes/readPart.js`) is made plain here for every tool, and a whole-note save made from one is refused.
   {
@@ -157,7 +183,11 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (refusal !== undefined) return toolError(refusal);
   }
   try {
-    const result = await runTool(name, args, TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store, scope, options);
+    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store;
+    // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
+    // what it remembers lives only as long as this call.
+    const oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
+    const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).

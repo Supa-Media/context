@@ -228,17 +228,15 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         const cut = page(shut, next, size);
         return { closed: cut.rows, next: cut.next, people };
       }),
-    reopen: (ask) =>
-      answer(`reopen:${ask}`, () => {
-        const held = shut.find((each) => each.ask === ask);
-        if (held === undefined) return "That ask isn’t here any more.";
-        held.reopened = { by: ME, reason: null };
-        return null;
-      }),
     reopenAsks: (asks) =>
-      answer("reopenAsks", (): AsksDone => ({
+      answer(`reopen:${asks.join(",")}`, (): AsksDone => ({
         ok: true,
         results: asks.map((ask) => {
+          const row = shut.find((each) => each.ask === ask);
+          if (row !== undefined) {
+            row.reopened = { by: ME, reason: null };
+            return { ask, outcome: "reopened", ref: ask, told: true, problem: null };
+          }
           const held = threads.find((each) => `ob-${each.thread}` === ask);
           if (held !== undefined) Object.assign(held, { closed: false, closed_by: null, waiting_on: owed.get(ask) ?? ME });
           return { ask, outcome: held === undefined ? "refused" : "reopened", ref: ask, told: held !== undefined, problem: held === undefined ? "That ask isn’t here any more." : null };

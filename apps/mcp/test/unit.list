@@ -1,4 +1,5 @@
 test/agentCallBudgets.test.mjs
+test/orientBatchedReads.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
