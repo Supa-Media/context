@@ -1,5 +1,5 @@
 /** The steps of `mail-story.mjs`, in the order they happen. A step throws what went wrong, or `NotBuilt`. */
-import { connect, pressTime, put, until, wait } from "./mail-story-hands.mjs";
+import { connect, openMail, pressTime, put, until, wait } from "./mail-story-hands.mjs";
 
 const must = (held, words) => {
   if (!held) throw new Error(words);
@@ -292,9 +292,9 @@ export const STEPS = [
   {
     name: "Permission prompts are in Asks: one answered yes, one no, one runs out, and no bot can close one",
     run: async (stage) => {
-      const list = async (mail) => {
+      const list = async (mail, here = false) => {
         const { approvals, own } = await fetch(`${mail.gateway}/approvals?own=1`, { headers: mail.seen.request.headers }).then((answer) => answer.json());
-        return own === undefined ? null : [...approvals, ...(own?.approvals ?? [])];
+        return own === undefined ? null : [...approvals, ...(here ? [] : (own?.approvals ?? []))];
       };
       if ((await list(stage.mail)) === null) throw new stage.NotBuilt("Asks doesn't read permission prompts");
       // Claiming a handle is held for the person's yes, in the workspace the asking app opens: two here, one their own.
@@ -336,24 +336,34 @@ export const STEPS = [
         await mail.toKey();
         return Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]) - (await mail.ask({ ask: "asks" })).counts.you;
       };
-      for (const what of ["yes", "no", "late"]) must(/needs your ok/i.test(await row(what).innerText({ timeout: 20_000 })), `the ${what} row doesn't say it needs an OK`);
-      must(/personal/i.test(await row("no").innerText()), "one held in the person's own workspace isn't marked Personal");
+      for (const what of ["yes", "late"]) must(/needs your ok/i.test(await row(what).innerText({ timeout: 20_000 })), `the ${what} row doesn't say it needs an OK`);
       // The page draws its saved count first, so the number is taken once it counts every prompt held.
       let before;
-      must(await until(async () => (before = await count()) === (await list(mail)).length, 20_000), `the key counts ${before} prompts and ${(await list(mail)).length} are held`);
+      must(await until(async () => (before = await count()) === (await list(mail, true)).length, 20_000), `the key counts ${before} prompts and ${(await list(mail, true)).length} are held here`);
+      // Agent Mail is for the workspace that is open: one held in the person's own is not in this one.
+      must((await row("no").count()) === 0, "one held in the person's own workspace is in this one's Asks");
       const wrong = [];
       if (stage.phone) await mail.toAsks();
-      for (const [what, key] of [["no", "decline"], ["yes", "approve"]]) {
-        await row(what).click();
-        await mail.id(`tex-approval-${key}-${held[what].id}`).click();
+      const answer = async (on, what, key) => {
+        await on.id(`agent-mail-prompt-${held[what].id}`).click();
+        await on.id(`tex-approval-${key}-${held[what].id}`).click();
         must(await until(async () => !(await list(mail)).some((each) => each.id === held[what].id)), `answering ${what} did not settle it`);
-        const state = await until(async () => await mail.id(`tex-approval-state-${held[what].id}`).innerText({ timeout: 1_000 }), 5_000);
-        if (stage.phone) await mail.toAsks();
+        const state = await until(async () => await on.id(`tex-approval-state-${held[what].id}`).innerText({ timeout: 1_000 }), 5_000);
         if (state !== null && !(what === "yes" ? /approved/i : /declined/i).test(state)) wrong.push(`after answering ${what} the card says "${state}"`);
-      }
+      };
+      await answer(mail, "yes", "approve");
+      if (stage.phone) await mail.toAsks();
       must(await until(async () => (await row("late").count()) === 0, 45_000), "one that ran out is still in the list");
-      must(await until(async () => (await count()) === before - 3, 10_000), `the count went from ${before} to ${await count()}, not down by three; ${await mail.page.locator('[data-testid^="agent-mail-prompt-"]').count()} rows`);
+      must(await until(async () => (await count()) === before - 2, 10_000), `the count went from ${before} to ${await count()}, not down by two; ${await mail.page.locator('[data-testid^="agent-mail-prompt-"]').count()} rows`);
       await mail.page.unrouteAll({ behavior: "wait" });
+      const own = await openMail(stage.owner, stage.owner.own, { phone: stage.phone, empty: true });
+      try {
+        await own.id("agent-mail-asks").click();
+        await own.id(`agent-mail-prompt-${held.no.id}`).waitFor({ timeout: 20_000 });
+        await answer(own, "no", "decline");
+      } finally {
+        await own.close();
+      }
       must(wrong.length === 0, wrong.join("; "));
     },
   },
