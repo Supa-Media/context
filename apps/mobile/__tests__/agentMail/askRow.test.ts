@@ -1,0 +1,148 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * Answering and closing an ask right where it sits in the Asks list (`agentMail/parts/AskRow.tsx`, SUPA-292).
+ *
+ * Sabotage, each confirmed to fail a case here:
+ *  - send a close with no reason and "needs a reason" fails;
+ *  - leave the settled ask in `settled` (`data/store.ts`) and "closes with a reason" fails;
+ *  - drop the drafts from `useAskActs` and "words half written" fails;
+ *  - ignore `settles` and "a review" fails.
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
+jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
+
+import { MailApp } from "../../features/console/agentMail/MailApp";
+import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
+import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { ThemeProvider } from "../../features/design/theme";
+
+const BRAM = FAKE_THREADS.find((each) => each.topic.startsWith("Who opens"))!;
+const ASK = `agent-mail-ask-ob-${BRAM.thread}`;
+
+let root: Root;
+let host: HTMLElement;
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 5))));
+async function press(id: string) {
+  const node = find(id);
+  if (node === null) throw new Error(`nothing to press: ${id}`);
+  await act(async () => void node.click());
+  await settle();
+}
+async function type(id: string, value: string) {
+  const field = find(id) as HTMLInputElement | HTMLTextAreaElement;
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const key = (id: string, name: string) => act(async () => void find(id)!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+
+async function show(pointer: boolean, mail: FakeMail = fakeMail()) {
+  (window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({ matches: pointer && query.includes("pointer: fine"), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: pointer ? 1400 : 390 });
+  Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
+  act(() => void window.dispatchEvent(new Event("resize")));
+  await act(async () => root.render(createElement(ThemeProvider, null, createElement(MailApp, { ports: fakePorts(mail), onBack: () => {} }))));
+  await settle();
+  if (!pointer) await press("agent-mail-asks");
+  return mail;
+}
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("with a pointer", () => {
+  test("an ask closes with a reason from its row: it leaves the list, the count drops, and the line says who was told", async () => {
+    const mail = await show(true);
+    await press(`${ASK}-close`);
+    expect(document.activeElement).toBe(find("agent-mail-ask-why"));
+    expect(find(`${ASK}-box`)!.textContent).toContain("Juniper reads this.");
+    await type("agent-mail-ask-why", "Tansy opens it");
+    // It leaves as the close is answered, not when the list has been read again.
+    mail.api.asks = () => new Promise(() => {});
+    await press("agent-mail-ask-close");
+    expect(find(ASK)).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed. Juniper was told why.");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "close", text: "Tansy opens it" });
+  });
+  test("a close needs a reason, and one that fails keeps the words and says why", async () => {
+    const mail = await show(true);
+    await press(`${ASK}-close`);
+    await press("agent-mail-ask-close");
+    expect(find(`${ASK}-box`)!.textContent).toContain("Say why in a few words.");
+    expect(mail.asked).not.toContain("closeAsks");
+    mail.api.closeAsks = async (asks) => ({ ok: true, results: asks.map((ask) => ({ ask, outcome: "refused", ref: null, told: false, problem: "This note is locked." })) });
+    await type("agent-mail-ask-why", "Old");
+    await press("agent-mail-ask-close");
+    expect(find(`${ASK}-box`)!.textContent).toContain("This note is locked.");
+    expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("Old");
+    mail.api.closeAsks = async () => { throw new Error("no answer"); };
+    await press("agent-mail-ask-close");
+    expect(find(`${ASK}-box`)!.textContent).toContain("That didn’t close. Try again in a moment.");
+    expect(find(ASK)).not.toBeNull();
+  });
+  test("an ask is answered from its row", async () => {
+    const mail = await show(true);
+    await press(`${ASK}-answer`);
+    expect(document.activeElement).toBe(find("agent-mail-words"));
+    await type("agent-mail-words", "Put Tansy down.");
+    await key("agent-mail-words", "Enter");
+    await settle();
+    expect(find(ASK)).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Answered Juniper.");
+    expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "reply", text: "Put Tansy down." });
+  });
+  test("words half written are there after Escape and after a look at a chat", async () => {
+    await show(true);
+    await press(`${ASK}-close`);
+    await type("agent-mail-ask-why", "Half a rea");
+    await key("agent-mail-ask-why", "Escape");
+    expect(find(`${ASK}-box`)).toBeNull();
+    await press(document.querySelector<HTMLElement>('[data-testid^="agent-mail-chat-"]')!.dataset.testid!);
+    await press("agent-mail-asks");
+    await press(`${ASK}-close`);
+    expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("Half a rea");
+  });
+  test("a review is opened, not closed: its row has neither action", async () => {
+    const mail = fakeMail();
+    const read = mail.api.asks;
+    mail.api.asks = async (next) => {
+      const had = await read(next);
+      return { ...had, you: had.you.map((each) => ({ ...each, settles: false })) };
+    };
+    await show(true, mail);
+    expect(find(ASK)).not.toBeNull();
+    expect(find(`${ASK}-close`)).toBeNull();
+  });
+});
+
+test("on a phone the row's key opens both, and the box is under the row", async () => {
+  await show(false);
+  expect(find(`${ASK}-close`)).toBeNull();
+  await press(`${ASK}-more`);
+  await press(`${ASK}-close`);
+  await type("agent-mail-ask-why", "Tansy opens it");
+  await press("agent-mail-ask-close");
+  expect(find(ASK)).toBeNull();
+  expect(find("agent-mail-ask-said")!.textContent).toContain("Closed.");
+});

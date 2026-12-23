@@ -72,6 +72,7 @@ test("a person closes an ask of theirs: the reason is in the thread, the receipt
   const line = w.lines(PAIR).at(-1);
   assert.deepEqual([line.from, line.mailKind, line.text], ["@nora", "close", "Not needed now"]);
   assert.equal(threadOf(w, PAIR).state, "closed");
+  assert.equal(receipt.signed, "@nora", "a name that may be shown, beside the account id that may not");
   assert.deepEqual(
     [receipt.kind, receipt.by, receipt.for_whom, receipt.reason, receipt.rule, receipt.power, receipt.line_at, receipt.owed_by, receipt.position, receipt.opened_at],
     ["close", "unora", null, "Not needed now", null, null, Date.parse(line.at), "unora", "pos-1", Date.parse(since)],
@@ -275,4 +276,39 @@ test("an ask is answered where it sits, in mail and on a page, and is settled as
   await w.act("nora", { answerAsk: { ask: page, text: "It ships Friday" } });
   assert.match(w.textAt(PAGE), /It ships Friday/);
   assert.deepEqual(receipts(w).map((each) => [each.kind, each.reason, each.for_whom]), [["reply", null, null], ["reply", null, "atlas"]]);
+});
+
+test("an ask closed in a thread that still waits on somebody leaves the list, and is back when it is asked again or opened again", async () => {
+  const w = await world();
+  await askNora(w);
+  const thread = threadOf(w, PAIR);
+  obligations(w.team.sql).open({ source: "mail", noteId: w.idAt(PAIR), thread: thread.id, owedBy: "birch", at: Date.parse(thread.at) });
+  const listed = async () => (await w.page("nora", { ask: "asks" })).you.map((each) => each.ask);
+  const ask = waitOf(w, PAIR);
+  assert.deepEqual(await listed(), [ask]);
+  // Birch's own ask there, settled, hides nothing of Nora's.
+  const birchs = w.team.sql.exec("SELECT rowid AS ref FROM ws_obligations WHERE owed_by = 'birch'").toArray()[0].ref;
+  await w.act("kim", { closeAsks: { asks: [`ob-${birchs}`], reason: "Off this" } });
+  assert.deepEqual(await listed(), [ask]);
+  w.team.sql.exec("UPDATE ws_obligations SET receipt = NULL WHERE owed_by = 'birch'");
+  const [closed] = (await close(w, "nora", [ask])).results;
+  assert.equal(threadOf(w, PAIR).state, "waiting");
+  assert.deepEqual(await listed(), []);
+  assert.equal((await w.page("nora", { ask: "asks" })).counts.you, 0);
+  // Opened again it is its obligation; settled again and asked anew, the newer ask is there.
+  const kept = w.team.sql.exec("SELECT receipt FROM ws_obligations WHERE rowid = ?", Number(closed.ref.slice(3))).toArray()[0].receipt;
+  w.team.sql.exec("UPDATE ws_obligations SET receipt = NULL WHERE rowid = ?", Number(closed.ref.slice(3)));
+  assert.deepEqual(await listed(), [closed.ref]);
+  w.team.sql.exec("UPDATE ws_obligations SET receipt = ? WHERE rowid = ?", kept, Number(closed.ref.slice(3)));
+  w.team.sql.exec("UPDATE ws_mail_threads SET since = since + 60000 WHERE id = ?", ask.slice(5));
+  assert.deepEqual(await listed(), [ask]);
+});
+
+test("a thread is offered to close to whoever may edit its note, and to nobody once it is closed", async () => {
+  const w = await world();
+  await askNora(w);
+  const may = async (who) => (await w.page(who, { ask: "thread", thread: waitOf(w, PAIR).slice(5) })).thread.may_close;
+  assert.deepEqual([await may("nora"), await may("kim"), await may("lee")], [true, true, false]);
+  await close(w, "kim", [waitOf(w, PAIR)]);
+  assert.equal(await may("nora"), false);
 });

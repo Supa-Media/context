@@ -71,9 +71,9 @@ export const OBLIGATIONS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 export const WORKING_IDLE_MS = 2 * 60 * 60 * 1000;
 /**
  * What a close or an answer from the Asks list adds to its receipt (`askCloses.js`): why, the rule that closed it and
- * its name at the time, and the time of the mail line it wrote. Null on a receipt a mail line or a note made.
+ * its name at the time, the time of the mail line it wrote, and who did it by a name that may be shown. Null on a receipt a mail line or a note made.
  */
-const RECEIPT_COLUMNS = [["reason", "TEXT"], ["rule", "TEXT"], ["rule_name", "TEXT"], ["line_at", "INTEGER"]];
+const RECEIPT_COLUMNS = [["reason", "TEXT"], ["rule", "TEXT"], ["rule_name", "TEXT"], ["line_at", "INTEGER"], ["signed", "TEXT"]];
 const CLAIM_COLUMNS = [["started_at", "INTEGER"], ["started_by", "TEXT"], ["worked_at", "INTEGER"]];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);

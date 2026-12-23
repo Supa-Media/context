@@ -5,7 +5,7 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskRow, AsksPage, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedPort, Sent, ThreadRow } from "./types";
+import type { AskRow, AsksDone, AsksPage, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedPort, Sent, ThreadRow } from "./types";
 import { join, keepOrder, orderChats } from "./words";
 
 /** How often the page asks when nothing pushes to it. */
@@ -428,12 +428,41 @@ export class MailStore {
     return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: NOT_SENT })));
   }
   async close(thread: string): Promise<string | null> {
-    const problem = await this.api.close(thread).catch(() => "That didn’t close. Try again in a moment.");
+    const problem = await this.api.close(thread).catch(() => NOT_CLOSED);
     if (problem !== null) return problem;
     const chat = this.state.mail[thread]?.thread?.chat;
     await Promise.all([this.readThread(thread, true), ...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks()]);
     return null;
   }
+
+  /** The asks that are settled leave the list at once; then what they changed is read again. */
+  private settled(done: AsksDone): AsksDone {
+    if (!done.ok) return done;
+    const gone = new Set(done.results.filter((each) => each.outcome !== "refused").map((each) => each.ask));
+    if (gone.size === 0) return done;
+    const { sections, counts } = this.state.asks;
+    if (sections !== null && counts !== null) {
+      const left = (rows: AskRow[]) => rows.filter((each) => !gone.has(each.ask));
+      const next = { you: left(sections.you), directs: left(sections.directs), team: left(sections.team) };
+      const fewer = (of: "you" | "directs" | "team") => Math.max(0, counts[of] - (sections[of].length - next[of].length));
+      this.set({ asks: { ...this.state.asks, sections: next, counts: { you: fewer("you"), directs: fewer("directs"), team: fewer("team") } } });
+      for (const { thread } of [...sections.you, ...sections.directs, ...sections.team].filter((each) => gone.has(each.ask))) {
+        if (thread === null || this.state.mail[thread] === undefined) continue;
+        if (thread === this.watching) void this.readThread(thread, true);
+        else this.forget(thread);
+      }
+    }
+    void this.readAsks();
+    void this.readChats("inbox", { live: true });
+    return done;
+  }
+  async closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
+    return this.settled(await this.api.closeAsks(asks, reason).catch((): AsksDone => ({ ok: false, problem: NOT_CLOSED })));
+  }
+  async answerAsk(ask: string, text: string): Promise<AsksDone> {
+    return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));
+  }
 }
 
+export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 export const NOT_SENT = "That didn’t send. Your words are still here.";

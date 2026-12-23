@@ -20,9 +20,7 @@
  * reading what closed (`openWalks`).
  */
 
-import mail from "../../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
-import { isOwnThread } from "../../mail/ownMail.js";
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
@@ -33,7 +31,6 @@ import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { spoken } from "./words.js";
 
-const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
 
 export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "new"]);
@@ -150,18 +147,6 @@ function closedCount(ctx, note) {
   return Math.max(0, note.threads - open - hidden);
 }
 
-/**
- * Whether this reader may close a thread: it is still open and it is their own mail, by the rule a close itself is held
- * to (`mail/ownMail.js`, over every name on the thread's lines). Only one thread's own lines are ever read for it.
- */
-function mayClose(ctx, row, state) {
-  if (state === "closed") return false;
-  const own = (names) => isOwnThread({ chat: row.chat, names }, ctx.reader.forms);
-  if (own([row.opened_by, row.waiting_on])) return true;
-  const lines = all(ctx.sql.exec(`SELECT sender, recipient, CASE WHEN text LIKE '%[also: %' THEN text END AS text FROM ${T.messages} WHERE thread = ?`, row.id));
-  return own(lines.flatMap((line) => [line.sender, line.recipient, ...(line.text === null ? [] : alsoOf(line.text, line.recipient))]));
-}
-
 function threadOf(ctx, row) {
   ctx.draws(row);
   const stands = standing(row, ctx.now);
@@ -212,7 +197,8 @@ function readThread(ctx, { thread, next }) {
   const shown = threadOf(ctx, row);
   const chat = ctx.reader.chats.of(row.note_id, row.chat);
   return {
-    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: mayClose(ctx, row, shown.state) },
+    // Whether the reader may also edit the note is the gateway's to say (`live/mailNotesRoute.js`).
+    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };

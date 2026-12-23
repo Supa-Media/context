@@ -19,6 +19,7 @@ import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
+import { threadKeyOf } from "./seen.js";
 import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
@@ -44,6 +45,31 @@ function ready(sql) {
 export function overdueIn(sql, noteIds, now) {
   ready(sql);
   return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' LIMIT 1", noteIds, now)).length > 0;
+}
+
+/**
+ * Whether a wait's own ask was closed while its thread stayed open for somebody else (`asks/closeAsks.js`): the same
+ * thread holds a settled ask of the same debtor, made when the wait was or since. Asked again, the wait is newer.
+ */
+function settledIn(ctx, waits) {
+  if (waits.length === 0) return () => false;
+  const { sql, reader } = ctx;
+  const shortOf = ({ id, noteId }) => threadKeyOf(id)?.id ?? id.slice(noteId.length + 1);
+  const rows = all(sql.exec(
+    `SELECT o.note_id, o.thread, o.position, o.owed_by, o.opened_at FROM json_each(?) CROSS JOIN ws_obligations o INDEXED BY ws_obligations_thread
+      ON o.source = 'mail' AND o.note_id = json_extract(json_each.value, '$[0]') AND o.thread = json_extract(json_each.value, '$[1]') WHERE o.receipt IS NOT NULL`,
+    JSON.stringify(waits.map((wait) => [wait.noteId, shortOf(wait)])),
+  ));
+  const last = new Map();
+  for (const row of rows) {
+    const seat = seatOfRow(reader.seats, row);
+    const yours = reader.actors.includes(row.owed_by) || (seat !== null && reader.mine.has(seat.id));
+    for (const debtor of [...(seat === null ? [] : [seat.id]), ...(yours ? ["you"] : [])]) {
+      const key = `${row.note_id}:${row.thread}|${debtor}`;
+      last.set(key, Math.max(row.opened_at, last.get(key) ?? 0));
+    }
+  }
+  return (wait) => (last.get(`${wait.noteId}:${shortOf(wait)}|${wait.seat?.id ?? "you"}`) ?? -1) >= wait.at;
 }
 
 /** Every open ask this reader is shown, each with its section and place, at `now`. */
@@ -77,9 +103,10 @@ function openAsks(ctx, now) {
     }
     found.push({ ref: row.ref, section, path, seat, at: row.opened_at, late: Number.isSafeInteger(row.due_at) && row.due_at < now ? 0 : 1 });
   }
-  for (const wait of openWaits(ctx, now)) {
-    if (wait.section === 0 && asked.has(`${wait.id}|you`)) continue;
-    if (wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)) continue;
+  const waits = openWaits(ctx, now).filter((wait) => !(wait.section === 0 && asked.has(`${wait.id}|you`)) && !(wait.seat !== null && asked.has(`${wait.id}|${wait.seat.id}`)));
+  const settled = settledIn(ctx, waits);
+  for (const wait of waits) {
+    if (settled(wait)) continue;
     const path = store.rows.byNoteId(wait.noteId)?.path ?? null;
     if (path !== null) found.push({ ref: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
   }

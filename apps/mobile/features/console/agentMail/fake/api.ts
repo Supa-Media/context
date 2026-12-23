@@ -1,6 +1,6 @@
 /** The five reads and the actions over the made-up mail, 50 at a time as the real ones are. */
 
-import type { AskRow, AsksPage, ChatRow, ChatsPage, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatsPage, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
 import { orderChats } from "../data/words";
 import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
 import { DIRECTS, ME, PEOPLE, sidesOf } from "./people";
@@ -88,6 +88,15 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     each.messages.push({ ...message, message: `${each.thread.split(":")[0]}:${message.at}:${each.messages.length}` });
   };
   const sentAt = () => new Date(now()).toISOString();
+  /** One ask ended by `end`, as the gateway answers it. */
+  const settled = (ask: string, end: (held: FakeThread) => void): AskResult => {
+    const held = threads.find((each) => `ob-${each.thread}` === ask);
+    if (held === undefined) return { ask, outcome: "refused", ref: null, told: false, problem: "That ask isn't here any more, or you can't open it." };
+    if (held.waiting_on === null) return { ask, outcome: "already", ref: ask, told: false, problem: null };
+    held.waiting_on = null;
+    end(held);
+    return { ask, outcome: "closed", ref: ask, told: true, problem: null };
+  };
 
   const chats = (view: MailView, next?: string | null): ChatsPage => {
     const byChat = new Map<string, FakeThread[]>();
@@ -195,6 +204,20 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         held.waiting_on = null;
         return null;
       }),
+    closeAsks: (asks, reason) =>
+      answer("closeAsks", (): AsksDone => ({
+        ok: true,
+        results: asks.map((ask) => settled(ask, (held) => {
+          held.closed = true;
+          held.closed_by = ME;
+          put(held, { at: sentAt(), from: ME, to: sidesOf(held.chat).find((id) => id !== ME)!, kind: "close", text: reason, reply_to: null });
+        })),
+      })),
+    answerAsk: (ask, text) =>
+      answer("answerAsk", (): AsksDone => ({
+        ok: true,
+        results: [settled(ask, (held) => put(held, { at: sentAt(), from: ME, to: sidesOf(held.chat).find((id) => id !== ME)!, kind: "reply", text, reply_to: last(held).message }))],
+      })),
   };
 
   return {

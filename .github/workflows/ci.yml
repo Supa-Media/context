@@ -210,6 +210,7 @@ jobs:
           # reach (`node scripts/convex-gateway-reads.mjs --filter` prints this
           # list; check-ci-path-gates.mjs fails when it stops covering them).
           - 'apps/mcp/src/activity/**'
+          - 'apps/mcp/src/asks/**'
           - 'apps/mcp/src/chaos/**'
           - 'apps/mcp/src/communications/**'
           - 'apps/mcp/src/context/**'
@@ -784,6 +785,7 @@ jobs:
           # check-ci-path-gates.mjs holds both lists to the same derivation.
           paths: |
             apps/mcp/src/activity/**
+            apps/mcp/src/asks/**
             apps/mcp/src/chaos/**
             apps/mcp/src/communications/**
             apps/mcp/src/context/**

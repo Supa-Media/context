@@ -29,8 +29,6 @@ import { actorFor } from "../context/identity.js";
 import { SAY, sayRefusal } from "../live/mailSay.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { loadPrivacyState } from "../privacy/state.js";
-import { effectiveVisibility } from "../privacy/engine.js";
-import { hasScope, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { toolCommentNote } from "../tools/notes/comment.js";
@@ -39,6 +37,7 @@ import { sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
 import { MAX_ASKS } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
+import { mayEditNote } from "./mayEdit.js";
 
 export { MAX_ASKS };
 export const MAX_REASON = 200;
@@ -103,9 +102,7 @@ async function open(store, session, acting) {
     names: new Set(acting === null ? speakersOf(able) : [acting.bot]),
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
-    /** Whether this session may write the note, by the same rules a save of it is held to (`tools/notes/write.js`). */
-    mayEdit: (path) =>
-      hasScope(session, SCOPE_WRITE) && !(typeof able.readOnlyAt === "function" && able.readOnlyAt(path)) && (session.scope === "private" || effectiveVisibility(path, rules, overrides) === "team"),
+    mayEdit: (path) => mayEditNote(able, session, privacy, path),
     /** One mail line, `{ at }` or `{ problem }`. A bot's line says what it used and who it is. */
     mail: async (path, line) => {
       const result = await toolMailNote(...at, { path, mail: { ...line, ...(acting === null ? {} : { as: acting.bot, used: 0 }) } }, session);
@@ -139,6 +136,7 @@ async function settleGroup(act, group, { kind, reason, tell }) {
     items: group.map((said) => ({ ask: said.ask, wait: said.wait, lineAt: Number.isSafeInteger(written.at) ? written.at : null })),
     kind,
     by: act.by,
+    signed: act.signed,
     reason,
     power: acting?.power ?? null,
     rule: acting?.rule ?? null,
