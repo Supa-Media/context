@@ -391,6 +391,9 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
     /** Whether every note that held mail when the rows were turned on has been read. */
     ready: () => filled,
 
+    /** Whether a note's rows hold all its mail, so that a thread they don't have is one the note no longer has. */
+    whole: (noteId) => filled && !failing.has(noteId) && (objects.head(keyOf(noteId))?.size ?? 0) <= MAX_NOTE_BYTES,
+
     /** The version of a note its rows were made from, or null: not the note's own, and they are behind. */
     current: (noteId) => one("SELECT etag FROM ws_mail_notes WHERE note_id = ?", noteId)?.etag || null,
 

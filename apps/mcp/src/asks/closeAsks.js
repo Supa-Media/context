@@ -37,7 +37,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { toolCommentNote } from "../tools/notes/comment.js";
 import { toolMailNote } from "../tools/notes/mail.js";
-import { sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
+import { appSigner, sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
 import { MORE, landed } from "../tools/notes/moreLines.js";
 import { MAX_ASKS } from "../workspaceStore/askCloses.js";
@@ -106,6 +106,7 @@ export async function open(store, session, acting) {
   const bot = acting?.bot ?? null;
   if (bot !== null && store.actor.helper?.mail !== bot && !(await boundBotsOf(store)).some((each) => each.bot === bot)) return null;
   const able = wantsSentLine(listed(store));
+  const byHand = bot === null && appSigner(able, { bots: [], helper: null }) !== null;
   const { rules, overrides } = privacy;
   const at = [able, session.scope, rules, overrides];
   // Who is asking, as the reads take it (`mail/rowsRead.js`): a bot by its name, else the person and their handles.
@@ -117,7 +118,7 @@ export async function open(store, session, acting) {
   const policy = await readAskPolicy(able);
   const mailAll = async (path, lines) =>
     await inOneSave(lines, async (some) => {
-      const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot, used: 0 }) }));
+      const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) }));
       const result = await toolMailNote(...at, { path, mail: line, ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
       return { result, at: Date.parse(sentLineOf(result)?.at ?? "") };
     });
@@ -145,7 +146,7 @@ export async function open(store, session, acting) {
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
-    /** Mail lines of one note, `{ at }` or `{ problem }` for each. A bot's line says what it used and who it is. */
+    /** Mail lines of one note, `{ at }` or `{ problem }` for each. An agent's line, a bot's or a person's own AI app's, says what it used; one from the Context app doesn't. */
     mailAll,
     /** Replies in one page's comments, `{ thread, text }` each, answered the same way. */
     commentAll,

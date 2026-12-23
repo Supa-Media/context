@@ -66,6 +66,9 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **An ask goes with its line.** A mail ask whose thread is no longer in its note is left out of Asks and its counts,
+  and is back if the line is. Its ledger row stays open: the read decides, so an undo loses nothing. Only where the
+  note's rows are whole (`writer.js` `whole`): while they are filled or behind, a missing thread proves nothing.
 - **Several chats' threads can be read at once**, `threads { chats: [up to ten] }`, for what the page fetches ahead: each
   entry is that chat's first page as its own ask answers it, and costs the same rows. What it saves is the trips to a
   busy object. A hidden chat and a missing one are both `found: false`.
