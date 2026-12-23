@@ -4,7 +4,7 @@
  * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
  */
 
-import type { AskRow, AsksPage, ChatRow, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import type { AskRow, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -94,6 +94,14 @@ export class Wire {
     return null;
   }
 
+  /** Who a thread, an ask or a hit is with, kept for its chat as a row of the list is. */
+  private sidesOf(each: Raw, chat: string | null): ChatSides {
+    const sides = Array.isArray(each.with) ? list(each.with, this.party).filter((party) => party.id !== this.me) : [];
+    if (chat === null || sides.length === 0) return { title: word(each.title) };
+    this.withs.set(chat, sides);
+    return { title: word(each.title), with: sides };
+  }
+
   chats(value: unknown): ChatsPage {
     const { answer, page } = this.begin(value);
     if (!Array.isArray(answer.chats)) throw new NotMail("no chats");
@@ -150,7 +158,7 @@ export class Wire {
     const row = held === null ? null : this.thread(held);
     const chat = held === null ? null : word(held.chat);
     if (held === null || row === null || chat === null || !Array.isArray(answer.messages)) throw new NotMail("no thread");
-    const thread: OneThread = { ...row, chat, note: word(held.note) ?? "", may_close: held.may_close === true };
+    const thread: OneThread = { ...row, ...this.sidesOf(held, chat), chat, note: word(held.note) ?? "", may_close: held.may_close === true };
     const messages = list(answer.messages, (each): MessageRow | null => {
       const message = word(each.message);
       const at = timeOf(each.at);
@@ -181,6 +189,7 @@ export class Wire {
       const ask = word(each.ask) ?? word(each.key);
       if (ask === null || since === null || ((thread === null || chat === null) && note === null)) return null;
       return {
+        ...this.sidesOf(each, chat),
         ask,
         thread,
         chat,
@@ -203,7 +212,7 @@ export class Wire {
     const hits = list(answer.hits, (each) => {
       const [thread, chat, message, at] = [word(each.thread), word(each.chat), word(each.message), timeOf(each.at)];
       if (thread === null || chat === null || message === null || at === null) return null;
-      return { thread, chat, message, at, from: this.id(each.from) ?? "", topic: word(each.topic) ?? "", snippet: word(each.snippet) ?? "" };
+      return { ...this.sidesOf(each, chat), thread, chat, message, at, from: this.id(each.from) ?? "", topic: word(each.topic) ?? "", snippet: word(each.snippet) ?? "" };
     });
     return { ...page, found: list(answer.found, this.party).filter((party) => party.id !== this.me), hits };
   }

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import { useAction, useConvexAuth } from "convex/react";
 import { useAuthToken } from "@convex-dev/auth/react";
+import { sessionOfToken } from "./sessionOfToken";
 import { api } from "@context/convex/_generated/api";
 
 /**
@@ -37,19 +38,6 @@ export function shouldReport(kept: string | null, session: string, now: number =
 }
 
 export const offMark = (session: string, now: number = Date.now()) => `off:${session}:${now}`;
-
-/** The session id a Convex Auth token names (`userId|sessionId`), or null. */
-export function sessionOfToken(token: string | null | undefined): string | null {
-  const payload = token?.split(".")[1];
-  if (!payload) return null;
-  try {
-    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: unknown };
-    const session = typeof json.sub === "string" ? json.sub.split("|")[1] : undefined;
-    return session && /^[A-Za-z0-9]{8,64}$/.test(session) ? session : null;
-  } catch {
-    return null;
-  }
-}
 
 /** "Context app on iPhone", for Account › Signed in. */
 export function appLabel(os: string = Platform.OS): string {

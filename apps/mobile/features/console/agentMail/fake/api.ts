@@ -62,11 +62,13 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     closed_by: each.closed === true ? (each.closed_by ?? null) : null,
     reason: null,
   });
+  const sidesIn = (chat: string) => ({ title: titles[chat] ?? null, with: sidesOf(chat).filter((id) => id !== ME).map((id) => people[id]!) });
   const askOf = (each: FakeThread): AskRow => ({
     note: null,
     ask: `ob-${each.thread}`,
     thread: each.thread,
     chat: each.chat,
+    ...sidesIn(each.chat),
     topic: each.topic,
     from: last(each).from,
     waiting_on: each.waiting_on!,
@@ -146,6 +148,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
                   .map((message) => ({
                     thread: each.thread,
                     chat: each.chat,
+                    ...sidesIn(each.chat),
                     message: message.message,
                     at: message.at,
                     from: message.from,

@@ -50,6 +50,8 @@ describe("a thread's line", () => {
     expect(line({}, true)).toBe("Marlow: It came.");
     expect(line({ last_from: "ada" })).toBe("You: It came.");
     expect(line({ last_from: "ada", last_app: "Claude · @ada" })).toBe("Claude, for you: It came.");
+    // Sent from this page: signed by the app itself, and still their own words.
+    expect(line({ last_from: "ada", last_app: "Context this app · @ada" })).toBe("You: It came.");
     expect(line({ state: "closed", closed_by: "ada" })).toBe("Closed by you");
     expect(closedWords({ closed_by: null, reason: null }, "ada", PEOPLE)).toBe("Closed after a quiet day");
   });

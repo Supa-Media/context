@@ -126,6 +126,12 @@ export function useApprovals(options: {
   endpoint: string | null;
   /** False where there is no panel to show this in, or nothing to ask about. */
   enabled: boolean;
+  /**
+   * How long the workspaces other than the shown one wait for their first listing. Each needs a grant of its own, and a
+   * person may mint only so many an hour, so a page that is opened and reloaded often asks for the shown one at once
+   * and the rest when it has stayed open. Opening the Tex chat (`refresh`) asks for all of them at once.
+   */
+  othersAfterMs?: number;
 }): ApprovalsView {
   const mint = useConsoleGrant();
   const route = options.endpoint === null ? null : approvalsEndpoint(options.endpoint);
@@ -136,6 +142,8 @@ export function useApprovals(options: {
   const every = useMemo(() => (everyKey === "" ? [] : everyKey.split("\n")), [everyKey]);
   /** Which workspace holds each listed approval, so its decision goes back to the same one. */
   const heldIn = useRef(new Map<string, string>());
+  /** Whether the other workspaces are listed yet (`othersAfterMs`). */
+  const othersDue = useRef(false);
   const [state, setState] = useState<State>(EMPTY);
 
   const epoch = useRef(0);
@@ -200,7 +208,8 @@ export function useApprovals(options: {
     const mark = epoch.current;
     const mine = ++listing.current;
     setState((s) => ({ ...s, loading: true }));
-    const answers = await Promise.all(every.map((id) => send("GET", id)));
+    const asked = othersDue.current ? every : every.slice(0, 1);
+    const answers = await Promise.all(asked.map((id) => send("GET", id)));
     // A listing that a newer one has overtaken, or that belongs to a context
     // already left, is not what the screen should show.
     if (mark !== epoch.current || mine !== listing.current) return;
@@ -219,7 +228,7 @@ export function useApprovals(options: {
       listed = true;
       for (const item of read.approvals) {
         if (held.has(item.id)) continue;
-        held.set(item.id, every[k]!);
+        held.set(item.id, asked[k]!);
         items.push(item);
       }
     });
@@ -260,6 +269,7 @@ export function useApprovals(options: {
     listRef.current = list;
   }, [list]);
 
+  const othersAfterMs = options.othersAfterMs ?? 0;
   const scope = live ? `${everyKey}\n${route}` : null;
   useEffect(() => {
     epoch.current += 1;
@@ -272,6 +282,7 @@ export function useApprovals(options: {
         epoch.current += 1;
       };
     }
+    othersDue.current = othersAfterMs === 0;
     void listRef.current();
     /*
       Asked again when somebody comes back to the app, and every minute while
@@ -292,6 +303,16 @@ export function useApprovals(options: {
       clearInterval(timer);
     };
   }, [scope]);
+
+  // The other workspaces' turn: once the page has stayed open, or at once where it no longer waits.
+  useEffect(() => {
+    if (scope === null || othersDue.current) return;
+    const timer = setTimeout(() => {
+      othersDue.current = true;
+      void listRef.current(true);
+    }, othersAfterMs);
+    return () => clearTimeout(timer);
+  }, [scope, othersAfterMs]);
 
   const decide = useCallback(
     async (id: string, action: DecisionAction) => {
@@ -332,7 +353,9 @@ export function useApprovals(options: {
       busyId: state.busyId,
       notice: state.notice,
       refresh: () => {
-        if (live) void listRef.current();
+        if (!live) return;
+        othersDue.current = true;
+        void listRef.current();
       },
       decide: (id, action) => {
         if (live) void decide(id, action);

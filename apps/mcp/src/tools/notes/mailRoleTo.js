@@ -41,9 +41,12 @@ function refuse(reason, role, error = null) {
 export async function resolveRole(store, role, { explicit = true } = {}) {
   // Read under the sender's grant on every send. Never infer a position holder from
   // an area owner, an old thread, or an unpublished position edit.
+  const positionId = /^pos-[1-9][0-9]{0,8}$/.test(role);
   if (explicit && store.mailPositionChart) {
     try {
-      const view = await store.mailPositionChart(role);
+      let view = await store.mailPositionChart(role);
+      // A read that came back with no chart at all is retried once: a position ID can only be a chart's (SUPA-234).
+      if (positionId && !view?.chart) view = await store.mailPositionChart(role);
       // `role:cto` and `role:pos-17` name one seat; the address kept is the permanent ID.
       const byId = view.chart?.positions.filter((p) => p.id === role) ?? [];
       const seats = byId.length ? byId : (view.chart?.positions.filter((p) => p.aliases?.includes(role)) ?? []);
@@ -71,6 +74,9 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
         return { role: seat.id, position: true, holder: seat.actor, mail: address };
       }
       if (view.authorityStale || view.issues?.length) return refuse("stale", role);
+      // No seat in the chart for a permanent ID, or the live notes name one the chart lacks: the legacy area aliases
+      // cannot know either, so falling through told Linus "pos-3 is no role here" (2026-12-22). Refuse for the real reason.
+      if (positionId || view.deliverySeat) return refuse(view.chart ? "seat-unpublished" : "chart-empty", role);
     } catch (error) {
       return refuse("chart-unreadable", role, error);
     }

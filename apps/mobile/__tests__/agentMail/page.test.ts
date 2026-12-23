@@ -310,6 +310,22 @@ describe("offline", () => {
     expect(find("agent-mail-thread")!.querySelector('[data-testid="agent-mail-words"]')).not.toBeNull();
     expect(starting("agent-mail-topic-").filter((each) => each.textContent!.includes("Oars"))).toHaveLength(1);
   });
+  test("one that lands in another of the chat's notes leaves the chat on screen", async () => {
+    const mail = fakeMail();
+    const { start } = mail.api;
+    mail.api.start = async (each) => ({ ...(await start(each)), chat: "note-in-the-bots-folder" }) as Awaited<ReturnType<typeof start>>;
+    const outbox = fakeOutbox(mail.api, mail.now);
+    await show(1400, { offline: true, outbox }, mail);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    const topics = starting("agent-mail-topic-").length;
+    await type("agent-mail-subject", "Oars");
+    await type("agent-mail-words", "Two spare?");
+    await press("agent-mail-send");
+    await act(async () => outbox.online());
+    await settle();
+    expect(starting("agent-mail-topic-")).toHaveLength(topics + 1);
+    expect(find("agent-mail-thread")!.textContent).toContain("Two spare?");
+  });
   test("one that is refused says why, and can be sent again or removed", async () => {
     const mail = fakeMail();
     const outbox = fakeOutbox(mail.api, mail.now);

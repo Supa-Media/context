@@ -8,6 +8,7 @@
 import { decodeMailServerFrame, MAIL_CLOSE_REAUTH, MAIL_PROTOCOL, MAIL_SOCKET_PATH, mailPingFrame, mailWatchFrame } from "@context/shared/src/mailFrames.cjs";
 import { fetchLiveTicket, ticketProtocols } from "@context/shared/src/liveTicket.cjs";
 import { backoffMs, NOT_SERVED_RETRY_MS } from "../../files/fileBrowser/objectTree";
+import type { GrantRefresh } from "../../../agent/consoleGrantCache";
 import type { MailFrame, MailLive } from "../data/types";
 import { timeOf } from "./wire";
 
@@ -26,7 +27,7 @@ interface SocketLike {
 
 export interface LiveMailOptions {
   gatewayOrigin: string;
-  token: (refresh: boolean) => Promise<string>;
+  token: (refresh: GrantRefresh) => Promise<string>;
   /** For tests. */
   open?: (url: string, protocols: string[]) => SocketLike;
   ticket?: (token: string) => Promise<string>;
@@ -48,7 +49,7 @@ export function liveMail(options: LiveMailOptions): MailLive {
     let socket: SocketLike | null = null;
     let stopped = false;
     let failures = 0;
-    let refresh = false;
+    let refresh: GrantRefresh = false;
     /** The page was told to ask for itself, or it was up before: what changed meanwhile is unknown. */
     let missed = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
@@ -74,12 +75,15 @@ export function liveMail(options: LiveMailOptions): MailLive {
 
     const connect = async () => {
       let ticket: string;
+      let token = "";
       try {
-        ticket = await buy(await options.token(refresh));
+        token = await options.token(refresh);
         refresh = false;
+        ticket = await buy(token);
       } catch (error) {
         if (stopped) return;
-        refresh = (error as { status?: number } | null)?.status === 401;
+        // Refused at the ticket: replaced, once for everyone holding it.
+        if (token !== "" && (error as { status?: number } | null)?.status === 401) refresh = { rejected: token };
         return failed();
       }
       if (stopped) return;
@@ -112,8 +116,7 @@ export function liveMail(options: LiveMailOptions): MailLive {
         if (stopped) return;
         if (notServed) return later(NOT_SERVED_RETRY_MS);
         if (event.code === MAIL_CLOSE_REAUTH && opened) return later(0);
-        // Refused before it opened: the grant may be why, so the next try mints a new one.
-        refresh = !opened && failures === 0;
+        // Refused before it opened: its ticket was bought with the token a moment ago, so the token stands.
         failed();
       };
     };

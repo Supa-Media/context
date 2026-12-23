@@ -3,6 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import type { GrantRefresh } from "../../features/agent/consoleGrantCache";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailFrame } from "../../features/console/agentMail/data/types";
 import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/live/botFiles";
@@ -70,6 +71,20 @@ describe("reading the gateway's answers", () => {
     const you = [{ ...ask, ask: "a1", key: null, thread: "n1:t_1", chat: "pos-1--pos-3", note: null }, { ...ask, key: "k1", thread: null, chat: null, note: "team/logbook.md" }, { ...ask, ask: "a3", thread: null, chat: null }];
     const read = new Wire("ada").asks({ ...base, you, directs: [], team: [], counts: { you: 2, directs: 0, team: 0 } });
     expect(read.you.map(({ ask: id, thread, note }) => [id, thread, note])).toEqual([["a1", "n1:t_1", null], ["k1", null, "team/logbook.md"]]);
+  });
+
+  test("an ask, a hit and a thread say who they are with, whatever the chat's key; an older answer still reads", () => {
+    const sides = [{ id: "ada", name: "Ada", kind: "person" }, { id: "pos-3", name: "Marlow", seat: "Shipwright", kind: "bot" }];
+    const chat = "doc-1234";
+    const wire = new Wire("ada");
+    const ask = { ask: "a1", from: "pos-3", waiting_on: "ada", topic: "Deck", since: AT, thread: "n1:t_1", chat, title: null, with: sides };
+    const read = wire.asks({ ...base, you: [ask, { ...ask, ask: "a2", thread: null, chat: null, note: "team/logbook.md", with: [] }], directs: [], team: [], counts: { you: 2, directs: 0, team: 0 } });
+    expect(read.you.map((each) => each.with?.map((party) => party.name))).toEqual([["Marlow"], undefined]);
+    expect(wire.sides(chat, {}).map((each) => each.name)).toEqual(["Marlow"]);
+    const hit = { thread: "n1:t_1", chat, message: "m1", at: AT, from: "pos-3", topic: "Deck", snippet: "Larch" };
+    const { hits } = wire.search({ ...base, found: [], hits: [{ ...hit, title: "Harbor plan", with: sides }, { ...hit, message: "m2" }] });
+    expect(hits.map((each) => [each.title, each.with?.length])).toEqual([["Harbor plan", 1], [null, undefined]]);
+    expect(wire.one({ ...base, thread: { ...row, chat, title: "Harbor plan", with: sides }, messages: [] }).thread).toMatchObject({ title: "Harbor plan", with: [{ name: "Marlow" }] });
   });
 
   test("something that is no answer is a failed read, never an empty mailbox", () => {
@@ -151,7 +166,7 @@ describe("the live socket", () => {
       this.closed = true;
     }
   }
-  const refreshes: boolean[] = [];
+  const refreshes: GrantRefresh[] = [];
   const heard: MailFrame[] = [];
   const start = (ticket: (token: string) => Promise<string> = async () => "once") =>
     liveMail({ gatewayOrigin: "https://gateway.test", token: async (refresh) => (refreshes.push(refresh), "secret-token"), ticket, open: (url, protocols) => new Socket(url, protocols) })((frame) => void heard.push(frame));
@@ -195,13 +210,23 @@ describe("the live socket", () => {
     Socket.all[0]!.onclose!({ code: 1006 });
     expect(heard).toEqual([{ t: "not_served" }]);
     await tick(500);
-    expect(refreshes).toEqual([false, true]);
+    expect(refreshes).toEqual([false, false]);
     Socket.all[1]!.onopen!({});
     expect(heard[1]).toEqual({ t: "back" });
     stop();
     Socket.all[1]!.onclose!({ code: 1000 });
     await tick(600_000);
     expect(Socket.all).toHaveLength(2);
+  });
+
+  test("a token refused at the ticket is named, so everyone holding it gets one replacement", async () => {
+    const answers = [Promise.reject(Object.assign(new Error("refused"), { status: 401 })), Promise.resolve("once")];
+    const stop = start(() => answers.shift()!);
+    await tick();
+    await tick(500);
+    expect(refreshes).toEqual([false, { rejected: "secret-token" }]);
+    expect(Socket.all).toHaveLength(1);
+    stop();
   });
 
   test("where mail is not live it is asked again only after minutes", async () => {

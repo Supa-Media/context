@@ -124,8 +124,8 @@ export function AskRows({
   if (asks.sections === null) return asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Working words="Loading" />;
   const { you, directs, team } = asks.sections;
   const line = (ask: AskRow, mine: boolean) => {
-    const parties = ask.chat === null ? [people[ask.from] ?? { id: ask.from, name: nameOf(ask.from, people), seat: "", kind: "bot" as const }] : sides(ask.chat, people);
-    const names = namesOf(parties);
+    const parties = ask.chat === null ? [people[ask.from] ?? { id: ask.from, name: nameOf(ask.from, people), seat: "", kind: "bot" as const }] : (ask.with ?? sides(ask.chat, people));
+    const names = namesOf(parties, ask.title ?? null);
     const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : ask.overdue && ask.due_at !== null ? dueWords(ask.due_at, now) : `${names}${ask.source === "comment" ? ", in a comment" : ask.source === "review" ? ", in a review" : ""}`;
     const time = rowTime(ask.since, now);
     const on = ask.thread !== null && open === ask.thread;

@@ -3,6 +3,7 @@ import { useAction, useConvex } from "convex/react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { sessionOfToken } from "../auth/sessionOfToken";
 import { ConsoleGrantCache, type GrantRefresh } from "./consoleGrantCache";
 import { noteReaderHandoff } from "../console/files/noteReaderHandoff";
 
@@ -12,12 +13,16 @@ const sessions = new WeakMap<object, { session: string | null; cache: ConsoleGra
  * local browser fixture. This cannot authorize minting: the client/server do. */
 export const ConsoleGrantSessionContext = createContext<string | null | undefined>(undefined);
 
-/** Account changes discard the cache; credentials never enter persistent storage. */
+/**
+ * Signing in as somebody else, or again, discards the cache; credentials never enter persistent storage. The cache is
+ * kept by the sign-in session's id rather than by the auth token itself: that token is renewed when it is near its end,
+ * as a page opens or later, and keeping by it minted a second grant for every workspace each time.
+ */
 export function useConsoleGrant() {
   const client = useConvex();
   const authToken = useAuthToken();
   const hostSession = useContext(ConsoleGrantSessionContext);
-  const session = hostSession === undefined ? authToken : hostSession;
+  const session = hostSession === undefined ? (sessionOfToken(authToken) ?? authToken) : hostSession;
   const mint = useAction(api.functions.agentGrant.mintConsoleGrant);
   let entry = sessions.get(client);
   if (!entry || entry.session !== session) {

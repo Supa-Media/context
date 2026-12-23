@@ -487,6 +487,24 @@ test("a position review asked under a policy carries its escalate_after (SUPA-23
   await assert.rejects(review({ action: "request", position: "reviewer", topic: "x", revision: 1, require: [{ position: "other" }], area: "product", decision: "launch" }), /Policy/);
 });
 
+// SUPA-299: a bot that heads a seat reads that seat's inbox. A bound bot is never the workspace owner's human session,
+// so before the parent-chain check only the seat's own holder could read it, and this test failed.
+test("a bot manager reads its report's seat inbox; a peer bot cannot (SUPA-299)", { skip: !DatabaseSync }, async () => {
+  const { act, review, other, client, setPositions } = fixture();
+  const read = [];
+  client.positionInbox = async ({ position }) => (read.push(position), { served: true, threads: [] });
+  const team = { ...chart, positions: [...chart.positions, { id: "helper", kind: "bot", actor: "helper-bot", parent: "reviewer", areas: [] }] };
+  setPositions(team.positions);
+  assert.equal((await act({ action: "configure", expectedVersion: 0, chart: team })).version, 1);
+  assert.equal((await review({ action: "chart", position: "helper" })).inbox.served, true);
+  assert.deepEqual(read, ["helper"]);
+  // A peer under the same lead, and the report reading up, are refused before the inbox is read.
+  await assert.rejects(other({ action: "chart", position: "helper" }));
+  await assert.rejects(other({ action: "chart", position: "reviewer" }));
+  await assert.rejects(review({ action: "chart", position: "lead" }));
+  assert.deepEqual(read, ["helper"]);
+});
+
 // SUPA-274: with one review open, every check-in of an eligible runner read the sheet of every rule's project
 // (production `obj:ws.collab.read` in 22% of orients, p50 6.4 s). With `mcp.review-candidates-only` a pass reads only
 // the rules the ledger has an open review for. Sheet-once is off here so each rule's reads are counted on their own.
