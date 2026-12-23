@@ -298,6 +298,17 @@ test("one holder: direct asks hand off work and stale assignees do not block own
   assert.doesNotMatch(ONE_HOLDER, /one held by someone else waits on them, so leave it/);
 });
 
+test("one holder: a project goes to a bot, never to the person who owns it", async () => {
+  const { ONE_HOLDER } = await import("../src/prompts.js");
+  assert.match(ONE_HOLDER, /Never set a person as the assignee unless they are building it or asked to hold it/);
+  assert.match(ONE_HOLDER, /to the owner when the owner is a bot, or to the owner's executive assistant when the owner is a person/);
+  assert.match(ONE_HOLDER, /If the seat is empty, its bot has not checked in for over 2 hours, or Tex holds it \(Tex has no work list\), pass it to the CTO instead/);
+  assert.match(ONE_HOLDER, /a backlog project with no builder stays without one/);
+  assert.doesNotMatch(ONE_HOLDER, /passes the project to the owner only for Live/);
+  assert.doesNotMatch(ONE_HOLDER, /one bot or person whose turn it is/);
+  assert.doesNotMatch(ONE_HOLDER, /grok/i, "the rule names the seat, not the bot in it");
+});
+
 test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
   for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
     assert.match(prompt, /Move a lifecycle step only by updating its own row/);
