@@ -69,6 +69,20 @@ export async function runPresenceSamePersonChecks(check) {
         joinOf(nobody, nobodyElse.deserializeAttachment().id)?.member.me === undefined &&
         nobodyElse.frames().find((frame) => frame.t === "welcome").members.every((one) => one.me === undefined),
     );
+
+    // A client that closes right after its ping must not make the room throw:
+    // the runtime refuses send() on a closed socket (SUPA-262 live-hour error).
+    const closing = await join("@nora", "acct-nora");
+    closing.send = () => {
+      throw new TypeError("Can't call WebSocket send() after close().");
+    };
+    let pingThrew = false;
+    try {
+      await room.webSocketMessage(closing, JSON.stringify({ t: "ping" }));
+    } catch {
+      pingThrew = true;
+    }
+    check("a ping from a socket that already closed is dropped, not thrown", !pingThrew);
     check(
       "the key itself never goes on the wire",
       ![browser, colleague, mac, nobody, nobodyElse].some((socket) => socket.sent.some((text) => text.includes("acct-"))),
