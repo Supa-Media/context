@@ -2,7 +2,7 @@ export type MailChangeKind = "message" | "state" | "seen";
 /** One changed thread: which, when (milliseconds) and what kind of change. Never any of its words. */
 export type MailChange = { chat: string; thread: string; at: number; what: MailChangeKind };
 /** How many asks wait, in each section of Asks. */
-export type MailAskCounts = { you: number; directs: number; team: number };
+export type MailAskCounts = { you: number; directs: number; team: number; closed_new?: number };
 export type MailClientFrame = { t: "watch" } | { t: "ping" };
 export type MailServerFrame =
   | ({ t: "mail" } & MailChange)
