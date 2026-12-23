@@ -45,6 +45,20 @@ const REFUSAL_LIST = 5;
 const isName = (to) => typeof to === "string" && to !== "" && to !== EVERYONE;
 
 /**
+ * A bot's plain note (no ask tag, not an interrupt) in a position conversation, addressed to a person's side. A person's
+ * side is one a sender signed with an @handle writes from. Between two bots a named plain line still waits on the one
+ * it names, as before. A person's own lines are never this: what a person writes to the bot's side still waits on it.
+ */
+function botNoteToPerson(sides, event) {
+  if (sides === null || typeof event.from !== "string" || event.from.startsWith("@")) return false;
+  if ((event.mailKind ?? "note") !== "note" || !isName(event.to)) return false;
+  const to = sides.positionOf(event.to);
+  if (to === null) return false;
+  for (const [name, position] of sides.sides) if (position === to && name.startsWith("@")) return true;
+  return false;
+}
+
+/**
  * Every thread in a note's parsed mail (`parseMail(...).events`), oldest opener first:
  * `{ id, at, from, to, kind: "ask"|"note", topic, excerpt, state: "open"|"waiting"|"answered"|"closed", waitingOn,
  * since, lastAt, replies, closedBy, reason, auto, answeredAt }`. `answeredAt` is when an ask was first answered (null
@@ -67,7 +81,9 @@ function threadsOf(events, now = Date.now(), place = null) {
     if (event?.kind !== "mail" || typeof event.thread !== "string") continue;
     let thread = threads.get(event.thread);
     if (thread === undefined) {
-      const ask = isName(event.to);
+      // In a position conversation a bot's plain line to the other side is a note, not an ask: addressing the other
+      // side is how a 1:1 note is delivered (Seyi, 2026-12-23, t_iih2: a status update to him showed as waiting on him).
+      const ask = botNoteToPerson(sides, event) ? false : isName(event.to);
       thread = {
         id: event.thread,
         at: event.at,
@@ -132,7 +148,9 @@ function step(thread, event, sides = null) {
     Object.assign(thread, { state, waitingOn, since: event.at });
   };
   const fromAwaited = thread.waitingOn !== null && (sides === null ? event.from === thread.waitingOn : sides.same(event.from, thread.waitingOn));
-  if (isName(event.to)) {
+  // A bot's plain reply in a position conversation that names the other side reads as a reply to everyone: it answers
+  // when the thread waited on the bot, and otherwise leaves the thread as it stood (Seyi, 2026-12-23, t_iih2).
+  if (isName(event.to) && !botNoteToPerson(sides, event)) {
     if (fromAwaited && event.to === thread.from) return set("answered", null);
     if (event.to !== event.from) return set("waiting", event.to);
   } else if (fromAwaited) {
