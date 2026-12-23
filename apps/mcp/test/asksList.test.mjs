@@ -173,6 +173,13 @@ test("a waiting thread with no obligation, and a comment, are left and come back
   const w = await office();
   const id = w.space.threads(idOf(1)).find((row) => row.topic === "Tent").id;
   assert.equal(w.leave(ADA, [`wait-${id}`]).results[0].outcome, "left");
+  // Whoever asked last in a thread somebody else opened is the one who can't mark it.
+  await w.space.put(idOf(1), w.notes[MAIL].replace("Still waiting.\n", `Still waiting.\n${line(at(12), "scribe", "role:pos-1", "And the poles?", { re: at(2), kind: "ask" })}\n`));
+  w.store.mailBots.bind("g-scribe", { bot: "scribe", name: "Scribe" });
+  assert.equal(w.leave(SCRIBE, [`wait-${id}`]).results[0].outcome, "own");
+  w.store.mailBots.bind("g-planner", { bot: "planner", name: "Planner" });
+  assert.equal(w.leave({ ...SCRIBE, grantId: "g-planner" }, [`wait-${id}`]).results[0].outcome, "left");
+  assert.equal(w.leave(ADA, [`wait-${id}`]).results[0].outcome, "left");
   const reader = mailReader(w.store, ADA, { sees: () => true });
   const looked = (ask) => withLooks(w.store, reader, [{ ask, source: "mail" }], { now: w.space.clock.now })[0].looked;
   assert.equal(looked(`wait-${id}`).by, "@ada");

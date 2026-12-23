@@ -54,19 +54,19 @@ function lastComment(store, row) {
 /** An open ask as it stands: its note, when it was asked, when something was last said, and who asked; or null. */
 function askNow(store, ask, now) {
   const { sql } = store;
-  const thread = (id) => all(sql.exec(`SELECT note_id, state, waiting_on, since, closes_at, last_at, opened_by, closed_by, reason, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
+  const thread = (id) => all(sql.exec(`SELECT note_id, state, waiting_on, since, closes_at, last_at, last_from, closed_by, reason, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
   const waiting = WAITING.exec(ask);
   if (waiting) {
     const row = thread(waiting[1]);
     if (row === null || row.archived !== null || standing(row, now).state !== "waiting") return null;
-    return { noteId: row.note_id, askedAt: row.since, saidAt: row.last_at, asker: row.last_from ?? row.opened_by };
+    return { noteId: row.note_id, askedAt: row.since, saidAt: row.last_at, asker: row.last_from };
   }
   const ref = OBLIGATION.exec(ask);
   const row = ref && all(sql.exec("SELECT source, note_id, thread, owed_by, opened_at FROM ws_obligations WHERE rowid = ? AND receipt IS NULL", Number(ref[1])))[0];
   if (!row || row.source === "review") return null;
   if (row.source !== "mail") return { noteId: row.note_id, askedAt: row.opened_at, saidAt: lastComment(store, row), asker: null };
   const said = thread(`${row.note_id}:${row.thread}`);
-  const asker = all(sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? said?.opened_by ?? null;
+  const asker = all(sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? said?.last_from ?? null;
   return { noteId: row.note_id, askedAt: row.opened_at, saidAt: said?.last_at ?? null, asker };
 }
 
