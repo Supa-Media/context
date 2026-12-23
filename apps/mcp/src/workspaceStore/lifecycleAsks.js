@@ -52,7 +52,8 @@ import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } f
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
 import { propsOf } from "./commentReach.js";
-import { delegateOfPrincipal } from "./principals.js";
+import { delegateOfPrincipal, texAssists } from "./principals.js";
+import { keepOwnSteps } from "./ownSteps.js";
 import { parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
@@ -330,6 +331,12 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return delegate === null ? null : { bot: delegate, via: plainName(name) };
   }
 
+  /** The person a name is when Tex is their assistant, so a step that waits on them is an ask on them; else null. */
+  function ownStepOf(name) {
+    const person = botOf(name) === null ? personOf(name) : null;
+    return person !== null && texAssists({ bots: bots(), facts, areasRoot }, person) ? person : null;
+  }
+
   /**
    * The bot holding the area a project names (`area:` on its about.md, or on its one note), as its mail name, or null.
    * Read as mail routing reads an area (`mailRoles.cjs` `holderOfArea`): a bot owner, or a person owner's area bot.
@@ -391,12 +398,18 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     const steps = projectParked ? [] : lifecycleSteps(text);
     const wanted = new Map();
     const unknown = [];
+    const own = [];
+    const nobody = (step, name) => {
+      const person = ownStepOf(name);
+      if (person === null) unknown.push({ step, name });
+      else own.push({ step: step.id, person, due: parseDue(step.due) });
+    };
     for (const step of currentSteps(steps)) {
       // `waiting_on` (flagged): the step waits on that one bot or person alone, not on its owner or approvers.
       const blockedOn = waitingOnOn() ? plainName(step.waitingOn) : "";
       const externalHold = blockedOn !== "" && !namesIn(responsibleOwner(step)).some((owner) => sameName(blockedOn, owner));
       const away = externalHold ? inboxOf(blockedOn) : null;
-      if (externalHold && away === null) unknown.push({ step, name: blockedOn });
+      if (externalHold && away === null) nobody(step, blockedOn);
       if (away !== null) {
         const key = `${step.id}\u0000${away.bot}`;
         const was = { step, bot: away.bot, roles: new Set(["waiting"]), via: new Set() };
@@ -407,7 +420,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       for (const { name, role } of waitsOn(step, { ownerOnlyWhenBlocked: pinnedOn() })) {
         const reached = inboxOf(name);
         if (reached === null) {
-          unknown.push({ step, name });
+          nobody(step, name);
           continue;
         }
         const key = `${step.id}\u0000${reached.bot}`;
@@ -417,6 +430,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         wanted.set(key, was);
       }
     }
+    keepOwnSteps(sql, { noteId, steps: own, at });
     const queue = inbox();
     const where = { noteId, note: project.path };
     const kept = new Map(all(sql.exec("SELECT * FROM ws_lifecycle_asks WHERE note_id = ?", noteId)).map((each) => [`${each.step}\u0000${each.bot}`, each]));
@@ -634,7 +648,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const found = [];
       for (const cell of Array.isArray(names) ? names.slice(0, 60) : []) {
         for (const name of namesIn(cell).map(plainName)) {
-          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null) continue;
+          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null || ownStepOf(name) !== null) continue;
           found.push(name);
         }
       }
@@ -646,7 +660,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       for (const each of all(sql.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))) {
         if (rows.byNoteId?.(each.note_id)?.path !== each.path || !sees(each.path) || lifecycleProjectParked(facts, each.path)) continue;
         for (const name of namesIn(each.name)) {
-          if (inboxOf(name) !== null) continue;
+          if (inboxOf(name) !== null || ownStepOf(name) !== null) continue;
           if (found.some((had) => had.path === each.path && had.step === each.step && had.name === name)) continue;
           found.push({ path: each.path, step: each.step, stepName: each.step_name, name });
         }

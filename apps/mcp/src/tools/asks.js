@@ -11,6 +11,7 @@
  * Who is calling is the session's, never an argument. A group chat and a guest have no asks to read.
  */
 
+import { HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
@@ -29,7 +30,8 @@ const SAY = {
   next: "That next is no longer good: list again without it.",
 };
 
-const TEXTS_CLIENT_ID = "context_texts";
+/** Tex acting for one person: their texts, its check-ins on its own, and their routines. */
+const TEX_FOR_ONE = new Set([TEXTS_CLIENT_ID, HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID]);
 const LEAVE_SAY = {
   invalid: "leave takes asks (1 to 50 ids from the list) and seen (the at that list answered).",
   why: "why is one line of at most 200 characters.",
@@ -76,7 +78,7 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
     const no = typeof args.why === "string" && args.why.trim() !== "" ? null : (await readAskPolicy(store)).refuse({}, { op: "leave", bot: who.helper ?? null, reason: null });
     if (no !== null) return toolError(no);
     const { op: _op, ...given } = args;
-    const app = session?.actorClientId === TEXTS_CLIENT_ID ? "Tex" : (session?.actorClientName ?? undefined);
+    const app = TEX_FOR_ONE.has(session?.actorClientId) ? "Tex" : (session?.actorClientName ?? undefined);
     const left = await reader.client.asks.leave({ ...given, ...(app === undefined ? {} : { app }), ...who }).catch(() => null);
     if (left === null || reader.settledBehind(left) || left.served !== true) return toolError(BUSY);
     return left.ok === true ? toolText(JSON.stringify({ results: left.results })) : toolError(LEAVE_SAY[left.error] ?? BUSY);

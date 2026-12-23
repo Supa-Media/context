@@ -55,7 +55,7 @@ export function handlesKept(sql) {
 
 /** The one seat a name holds, or null: none, or several to choose from. */
 export function seatHeldBy(seats, name) {
-  const holding = seats.filter((each) => each.actor && each.actor === name);
+  const holding = seats.filter((each) => each.actor && each.actor === name && each.tex !== true);
   return holding.length === 1 ? holding[0] : null;
 }
 
@@ -93,7 +93,7 @@ export function sameChats(store, known = {}) {
   };
   /** Which of a person's positions a bot's mail is with: the one it reports to, else their first. */
   const seatToward = (account, seat) => {
-    const held = seats.filter((each) => each.kind === "human" && each.actor === account);
+    const held = seats.filter((each) => each.kind === "human" && each.actor === account && each.tex !== true);
     return held.find((each) => each.id === seat.parent) ?? held[0] ?? null;
   };
   const numbered = (a, b) => (a && b && a.id !== b.id && NUMBERED.test(a.id) && NUMBERED.test(b.id) ? seatPair(a.id, b.id) : null);

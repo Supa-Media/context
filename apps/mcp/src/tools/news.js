@@ -42,6 +42,12 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-23",
+    text:
+      'Tex can be your assistant: manage area { seat: "Tex" }, or actor: tex on the position that reports to yours. Its mail and your asks stay on you, ' +
+      'an ask says when Tex has looked at it, and manage asks { op: "list" } names whoever is the assistant, as assistant.',
+  },
+  {
+    date: "2026-12-23",
     text: "manage area { bot_logins: true } tells an owner how many bot logins their workspace holds, of the 200 it can: counts only. A login goes by itself once its connection is disconnected or over.",
   },
   {
