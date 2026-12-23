@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { capture, CLASS, readProfile, report, secondsOf, WORKER } from "./object-profile.mjs";
+import { capture, CLASS, readProfile, report, secondsOf } from "./object-profile.mjs";
 
 const OBJECT = "a1".repeat(32);
 const varint = (value) => {
@@ -56,14 +56,15 @@ test("it profiles the busiest object, and says neither its id nor what Cloudflar
     asked.push([url, init]);
     if (url.includes(refuse)) return new Response(OBJECT, { status: 403 });
     if (url.endsWith("/sql")) return Response.json({ data: [{ object: OBJECT }] });
-    if (url.includes("/namespaces")) return Response.json({ result: [{ script: "other", class: CLASS, id: "no" }, { script: WORKER, class: CLASS, id: "ns1" }] });
+    if (url.includes("/namespaces")) return Response.json({ success: true, result: ["context-workspace-store-pr1", "context-mcp", "context-workspace-store"].map((script, at) => ({ script, class: CLASS, id: `ns${at}` })) });
     return new Response(gzipSync(profile()));
   };
   const options = { accountId: "acc", token: "t", seconds: 30 };
   assert.equal(readProfile(await capture({ ...options, fetchImpl: from("nothing") })).total, 40);
-  assert.deepEqual(JSON.parse(asked.at(-1)[1].body), { duration_ms: 30_000, profile_type: "cpu", namespace_id: "ns1", actor_id: OBJECT });
+  assert.deepEqual(JSON.parse(asked.at(-1)[1].body), { duration_ms: 30_000, profile_type: "cpu", namespace_id: "ns2", actor_id: OBJECT });
+  assert.match(asked.at(-1)[0], /\/workers\/workers\/context-workspace-store\/versions\/latest-deployed\/profile$/);
   for (const refuse of ["/sql", "/namespaces", "/profile"]) {
-    await assert.rejects(capture({ ...options, fetchImpl: from(refuse) }), (error) => /refused \(403\)/.test(error.message) && !error.message.includes(OBJECT));
+    await assert.rejects(capture({ ...options, fetchImpl: from(refuse) }), (error) => /(refused \(|answered )403/.test(error.message) && !error.message.includes(OBJECT));
   }
 });
 

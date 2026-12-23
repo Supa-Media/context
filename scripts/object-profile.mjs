@@ -14,8 +14,10 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { busiestQuery } from "./object-load.mjs";
+import { listNamespaces } from "./wait-durable-object-home.mjs";
 
-export const WORKER = "context-mcp";
+/** The Workers that can own the workspace objects, the one they moved to first (`workspace-store-worker.mjs`). */
+export const WORKERS = Object.freeze(["context-workspace-store", "context-mcp"]);
 export const CLASS = "WorkspaceStore";
 const TOP = 45;
 const NAME = /^(\([a-z ]{1,40}\)|((get|set|async|static) )?[\w$.#<>-]{1,80})$/;
@@ -142,17 +144,13 @@ export async function capture({ accountId, token, seconds, now = Date.now(), fet
   const busiest = await (await ask("the analytics query", "/analytics_engine/sql", { method: "POST", body: busiestQuery({ from: now - 10 * 60_000, to: now }) })).json();
   const object = busiest.data?.[0]?.object;
   if (!OBJECT.test(object ?? "")) throw new Error("no object calls were recorded in the last ten minutes");
-  let namespace;
-  for (let page = 1; page <= 20 && namespace === undefined; page += 1) {
-    const { result = [] } = await (await ask("the list of namespaces", `/workers/durable_objects/namespaces?per_page=100&page=${page}`)).json();
-    namespace = result.find((each) => each.script === WORKER && each.class === CLASS)?.id;
-    if (result.length < 100) break;
-  }
+  const held = (await listNamespaces({ token, account: accountId, fetchImpl })).filter((each) => each.class === CLASS);
+  const namespace = WORKERS.map((worker) => held.find((each) => each.script === worker)).find((each) => each !== undefined);
   if (namespace === undefined) throw new Error("the workspace objects' namespace was not found");
-  const profile = await ask("the profile", `/workers/workers/${WORKER}/versions/latest-deployed/profile`, {
+  const profile = await ask("the profile", `/workers/workers/${namespace.script}/versions/latest-deployed/profile`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ duration_ms: seconds * 1000, profile_type: "cpu", namespace_id: namespace, actor_id: object }),
+    body: JSON.stringify({ duration_ms: seconds * 1000, profile_type: "cpu", namespace_id: namespace.id, actor_id: object }),
   });
   const bytes = new Uint8Array(await profile.arrayBuffer());
   return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(gunzipSync(bytes)) : bytes;
