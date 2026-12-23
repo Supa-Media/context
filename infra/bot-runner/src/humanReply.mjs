@@ -30,6 +30,7 @@ import {
   humanReplyModel,
   humanReplyPrompt,
   parseStreamOutcome,
+  replyHarnessOf,
   sessionIdOf,
   snapshotText,
   steerItemOf,
@@ -62,6 +63,7 @@ export {
   humanReplyPrompt,
   humanReplySlotOn,
   parseStreamOutcome,
+  replyHarnessOf,
   sessionIdOf,
   snapshotText,
   steerItemOf,
@@ -147,7 +149,7 @@ export function orchestratorSession(harness, { runDir = dirname(MAIN_INBOX), env
   let sessionId = saved?.harness === harness && typeof saved.sessionId === "string" && SESSION_ID.test(saved.sessionId) ? saved.sessionId : null;
   sessionId ??= sessionIdOf(head(join(runDir, "out.jsonl")), harness);
   if (!sessionId) return null;
-  if (harness !== "codex") return { harness, sessionId };
+  if (!replyHarnessOf(harness).needsRollout) return { harness, sessionId };
   const codexHome = codexHomeOf(env, runDir);
   const savedPath = typeof saved?.rolloutPath === "string" && saved.sessionId === sessionId
     && saved.rolloutPath.startsWith(join(codexHome, "sessions") + "/") && saved.rolloutPath.endsWith(`-${sessionId}.jsonl`)
@@ -163,16 +165,17 @@ export function orchestratorSession(harness, { runDir = dirname(MAIN_INBOX), env
 export function recordSession(harness, { runDir = dirname(MAIN_INBOX), env = process.env, now = Date.now() } = {}) {
   const file = join(runDir, "orchestrator-session.json");
   const saved = readJson(file);
-  if (saved?.harness === harness && saved.sessionId && (harness !== "codex" || saved.rolloutPath)) return true;
+  const needsRollout = replyHarnessOf(harness).needsRollout;
+  if (saved?.harness === harness && saved.sessionId && (!needsRollout || saved.rolloutPath)) return true;
   const sessionId = sessionIdOf(head(join(runDir, "out.jsonl")), harness);
   if (!sessionId) return false;
-  const rolloutPath = harness === "codex" ? findRollout(codexHomeOf(env, runDir), sessionId) : null;
+  const rolloutPath = needsRollout ? findRollout(codexHomeOf(env, runDir), sessionId) : null;
   try {
     writeJsonAtomic(file, { harness, sessionId, ...(rolloutPath ? { rolloutPath } : {}), startedAt: Number.isFinite(saved?.startedAt) ? saved.startedAt : now });
   } catch {
     return false;
   }
-  return harness !== "codex" || Boolean(rolloutPath);
+  return !needsRollout || Boolean(rolloutPath);
 }
 
 /**
@@ -183,12 +186,14 @@ export function cleanupFork(harness, stdout, sourceId, { env = process.env, runD
   const forkId = sessionIdOf(stdout, harness);
   if (!forkId || forkId === sourceId) return 0;
   let removed = 0;
-  if (harness === "codex") {
+  const cleanup = replyHarnessOf(harness).forkCleanup;
+  if (cleanup === "codex-rollouts") {
     for (let path = findRollout(codexHomeOf(env, runDir), forkId); path; path = findRollout(codexHomeOf(env, runDir), forkId)) {
       try { rmSync(path, { force: true }); removed += 1; } catch { break; }
     }
     return removed;
   }
+  if (cleanup !== "claude-projects") return 0;
   const config = typeof env?.CLAUDE_CONFIG_DIR === "string" && env.CLAUDE_CONFIG_DIR ? env.CLAUDE_CONFIG_DIR
     : typeof env?.HOME === "string" && env.HOME.startsWith("/") ? join(env.HOME, ".claude") : null;
   if (!config) return 0;
@@ -487,7 +492,7 @@ export async function runHumanReplyDaemon({
     writeFileSync(readyPath, String(process.pid));
     saveStats();
     // The orchestrator's session is recorded as soon as its id is in out.jsonl, so a reply can fork it.
-    let recorded = !["claude-code", "codex"].includes(harness);
+    let recorded = typeof replyHarnessOf(harness).forkCommand !== "function";
     while (!signalStop) {
       if (!recorded) {
         try { recorded = recordSession(harness, { runDir, env }); } catch { recorded = false; }

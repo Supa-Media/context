@@ -507,3 +507,22 @@ test("next-asks prints a steer marked already answered, and both prompts say to 
   assert.equal(env.RUN_URGENT_EXTRA, "1");
   assert.equal(orchestrationEnv(harnessOf("claude-code"), { bot: "torvalds" }, { helperLimit: 6 }, true).RUN_URGENT_EXTRA, "0");
 });
+
+test("session forking is one per-harness adapter: the reply table and every harness adapter agree, and Antigravity returns null", () => {
+  const { REPLY_HARNESSES, replyHarnessOf } = plan;
+  for (const name of ["claude-code", "codex", "antigravity"]) {
+    const adapter = harnessOf(name);
+    assert.equal(typeof adapter.fork?.command, "function", `${name} adapter exposes fork.command`);
+    assert.equal(adapter.fork.command(MAIN_ID), forkReplyCommandOf(name, MAIN_ID), `${name} adapter matches the reply table`);
+    assert.equal(adapter.fork.supported, typeof REPLY_HARNESSES[name].forkCommand === "function", name);
+    for (const key of ["command", "forkCommand", "sessionId", "needsRollout", "finalText", "acted", "forkCleanup"]) {
+      assert.ok(key in REPLY_HARNESSES[name], `${name} reply adapter has ${key}`);
+    }
+  }
+  assert.equal(harnessOf("antigravity").fork.supported, false);
+  assert.equal(harnessOf("antigravity").fork.command(MAIN_ID), null);
+  assert.equal(replyHarnessOf("unknown-harness").forkCommand, null);
+  assert.equal(replyHarnessOf("antigravity").command, null);
+  assert.equal(replyHarnessOf("codex").needsRollout, true);
+  assert.equal(replyHarnessOf("claude-code").needsRollout, false);
+});

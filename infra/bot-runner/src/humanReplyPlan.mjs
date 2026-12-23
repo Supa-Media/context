@@ -58,38 +58,86 @@ export function humanReplySlotOn(value) {
   return value !== "0" && value !== "off";
 }
 
-/** The lightweight reply command for `harness`, or null when this harness uses the main inbox only (e.g. Antigravity). */
+
+/**
+ * The reserved reply slot, one adapter per harness, so the daemon (humanReply.mjs) never branches on a harness name.
+ * Adding a harness (Antigravity later) is adding one entry here and the same fork on its adapter in harnesses.js:
+ *   command        the fresh reply command, or null when the harness has no reply slot (main inbox only)
+ *   forkCommand    (sessionId) => the reply command that forks the live orchestrator's session, same restrictions
+ *   sessionId      (event) => the orchestrator's session id from one of its stdout events, or null
+ *   needsRollout   true when a fork reads the orchestrator's saved session file (Codex), found by id
+ *   finalText      (event, previous) => the reply's final text so far, for the STEER line
+ *   acted          (event) => whether the event is assistant output (a message or a tool call)
+ *   forkCleanup    where a fork leaves its own session to delete afterwards: "claude-projects", "codex-rollouts", or null
+ * A harness with no fork has forkCommand null, and its replies always run fresh.
+ */
+const noFork = Object.freeze({
+  command: null,
+  forkCommand: null,
+  sessionId: () => null,
+  needsRollout: false,
+  finalText: (_event, previous) => previous,
+  acted: () => false,
+  forkCleanup: null,
+});
+
+export const REPLY_HARNESSES = Object.freeze({
+  "claude-code": Object.freeze({
+    command: HUMAN_REPLY_COMMANDS["claude-code"],
+    // Keeps the fork's own session (--fork-session needs persistence; the daemon deletes it after the reply).
+    forkCommand: (sessionId) => `claude -p --resume ${sessionId} --fork-session ${CLAUDE_REPLY_FLAGS} ${CLAUDE_REPLY_DENY}`,
+    sessionId: (obj) => (obj?.type === "system" && obj.subtype === "init" ? obj.session_id : null),
+    needsRollout: false,
+    finalText: (obj, previous) => (obj?.type === "result" && typeof obj.result === "string" ? obj.result : previous),
+    acted: (obj) => obj?.type === "assistant",
+    forkCleanup: "claude-projects",
+  }),
+  codex: Object.freeze({
+    command: HUMAN_REPLY_COMMANDS.codex,
+    // The fork is ephemeral: it reads the source rollout and writes none of its own. Options go before the id.
+    forkCommand: (sessionId) => `codex exec fork ${CODEX_REPLY_FLAGS} ${sessionId} -`,
+    sessionId: (obj) => (obj?.type === "thread.started" ? obj.thread_id : null),
+    needsRollout: true,
+    finalText: (obj, previous) =>
+      obj?.type === "item.completed" && obj.item?.type === "agent_message" && typeof obj.item.text === "string" ? obj.item.text : previous,
+    acted: (obj) => obj?.type === "item.started" || obj?.type === "item.completed",
+    forkCleanup: "codex-rollouts",
+  }),
+  antigravity: noFork,
+});
+
+/** The reply-slot adapter for harness; one that never forks and has no reply command for an unknown harness. */
+export function replyHarnessOf(harness) {
+  return typeof harness === "string" && Object.hasOwn(REPLY_HARNESSES, harness) ? REPLY_HARNESSES[harness] : noFork;
+}
+
+/** The lightweight reply command for harness, or null when this harness uses the main inbox only (e.g. Antigravity). */
 export function humanReplyCommandOf(harness) {
-  return typeof harness === "string" && Object.hasOwn(HUMAN_REPLY_COMMANDS, harness)
-    ? HUMAN_REPLY_COMMANDS[harness]
-    : null;
+  return replyHarnessOf(harness).command;
 }
 
 /**
- * The reply command that forks the live orchestrator's session `sessionId`, so the reply knows what the run is doing,
- * with the same restrictions as the fresh one; null for another harness or an id that is not UUID-shaped.
- * Claude keeps the fork's own session (`--fork-session` needs persistence; the daemon deletes it after the reply).
- * Codex's fork is ephemeral: it reads the source rollout and writes none of its own. Options go before the id.
+ * The reply command that forks the live orchestrator's session sessionId, so the reply knows what the run is doing,
+ * with the same restrictions as the fresh one; null when the harness cannot fork or the id is not UUID-shaped.
  */
 export function forkReplyCommandOf(harness, sessionId) {
   if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) return null;
-  if (harness === "claude-code") return `claude -p --resume ${sessionId} --fork-session ${CLAUDE_REPLY_FLAGS} ${CLAUDE_REPLY_DENY}`;
-  if (harness === "codex") return `codex exec fork ${CODEX_REPLY_FLAGS} ${sessionId} -`;
-  return null;
+  const fork = replyHarnessOf(harness).forkCommand;
+  return typeof fork === "function" ? fork(sessionId) : null;
 }
 
 /**
- * The orchestrator's session id from the head of its JSONL stdout: Claude's `system`/`init` event's `session_id`, or
- * Codex's `thread.started` event's `thread_id`. Null until it is there, or when it is not UUID-shaped.
+ * The orchestrator's session id from the head of its JSONL stdout, read by the harness's adapter (Claude's
+ * system/init event's session_id, Codex's thread.started event's thread_id). Null until it is there, or when
+ * it is not UUID-shaped.
  */
 export function sessionIdOf(text, harness = "claude-code") {
+  const adapter = replyHarnessOf(harness);
   for (const line of String(text ?? "").split(/\r?\n/).slice(0, 50)) {
     if (!line.trim().startsWith("{")) continue;
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
-    const id = harness === "codex"
-      ? (obj?.type === "thread.started" ? obj.thread_id : null)
-      : (obj?.type === "system" && obj.subtype === "init" ? obj.session_id : null);
+    const id = adapter.sessionId(obj);
     if (typeof id === "string" && SESSION_ID.test(id)) return id;
   }
   return null;
@@ -197,18 +245,15 @@ export function humanReplyPrompt(item, { bot = "", botName = "", cardPath = "", 
   ].join("\n");
 }
 
-/** The final assistant text of a reply: Claude's `result` event's `result`, or Codex's last completed agent message. */
+/** The final assistant text of a reply, read by the harness's adapter (Claude's result event, Codex's last agent message). */
 export function finalTextOf({ harness = "claude-code", stdout = "" } = {}) {
+  const adapter = replyHarnessOf(harness);
   let text = "";
   for (const line of String(stdout ?? "").split(/\r?\n/)) {
     if (!line.trim().startsWith("{")) continue;
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
-    if (harness === "codex") {
-      if (obj?.type === "item.completed" && obj.item?.type === "agent_message" && typeof obj.item.text === "string") text = obj.item.text;
-    } else if (obj?.type === "result" && typeof obj.result === "string") {
-      text = obj.result;
-    }
+    text = adapter.finalText(obj, text);
   }
   return text;
 }
@@ -245,15 +290,16 @@ export function steerItemOf(item, directive, at = Date.now()) {
 }
 
 /**
- * Whether a reply attempt produced any assistant output (a message or a tool call). A forked attempt that did may
- * already have replied, so it is never retried fresh; one that did not is.
+ * Whether a reply attempt produced any assistant output (a message or a tool call), by the harness's adapter. A forked
+ * attempt that did may already have replied, so it is never retried fresh; one that did not is.
  */
 export function actedOf({ harness = "claude-code", stdout = "" } = {}) {
+  const adapter = replyHarnessOf(harness);
   for (const line of String(stdout ?? "").split(/\r?\n/)) {
     if (!line.trim().startsWith("{")) continue;
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
-    if (harness === "codex" ? obj?.type === "item.started" || obj?.type === "item.completed" : obj?.type === "assistant") return true;
+    if (adapter.acted(obj)) return true;
   }
   return false;
 }
