@@ -23,8 +23,10 @@ const VALUE_MAX = 4096;
 
 export async function handleBotHookUpload(request, env, deps = {}) {
   if (request.method !== "PUT") return new Response(null, { status: 405, headers: { Allow: "PUT" } });
-  const ticket = /^Bearer (\S+)$/.exec(request.headers.get("authorization") || "")?.[1] ?? "";
-  if (!TICKET_PATTERN.test(ticket)) return json({ error: "send the command's ticket as Authorization: Bearer <ticket>" }, 401);
+  // X-Upload-Ticket first: a box's egress may swap Authorization for its own
+  // gateway credential (as with image uploads), so the ticket can ride here.
+  const ticket = request.headers.get("x-upload-ticket") ?? (/^Bearer (\S+)$/.exec(request.headers.get("authorization") || "")?.[1] ?? "");
+  if (!TICKET_PATTERN.test(ticket)) return json({ error: "send the command's ticket as X-Upload-Ticket: <ticket> or Authorization: Bearer <ticket>" }, 401);
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > VALUE_MAX) return json({ error: "the header's value is too long" }, 413);
   const text = await request.text();
