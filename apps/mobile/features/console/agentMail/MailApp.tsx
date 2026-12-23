@@ -74,6 +74,14 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     see({ ...open!, ...landed });
   });
   const { people } = state;
+  // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
+  const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
+  useEffect(() => {
+    if (open === null || readChat === undefined || readChat === open.chat) return;
+    if (place?.kind === "chat" && place.chat === open.chat) setPlace({ ...place, chat: readChat });
+    setOpen({ ...open, chat: readChat });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only a read that names another chat moves the page.
+  }, [readChat, open?.chat]);
   /** The chat whose only thread opens by itself, once its threads are known. */
   const lone = useRef<string | null>(null);
   const pressed = useRef({ thread: "", at: 0 });

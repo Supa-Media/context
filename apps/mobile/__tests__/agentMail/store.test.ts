@@ -210,6 +210,15 @@ describe("answering", () => {
     expect(store.get().mail[FIRST]!.fresh).toBeNull();
     expect(store.get().asks.counts!.you).toBe(had - 1);
   });
+  test("a send that landed in another of the chat's notes stays in the chat it is read in", async () => {
+    const { store, mail } = await opened();
+    const { reply } = mail.api;
+    mail.api.reply = async (each) => ({ ...(await reply(each)), chat: "note-in-the-bots-folder" }) as Awaited<ReturnType<typeof reply>>;
+    await store.readThreads(MARLOW);
+    const before = mail.asked.filter((each) => each === `threads:${MARLOW}`).length;
+    expect(await store.reply(FIRST, "Larch.")).toMatchObject({ ok: true, chat: MARLOW });
+    expect(mail.asked.filter((each) => each === `threads:${MARLOW}`)).toHaveLength(before + 1);
+  });
   test("a send that fails says so", async () => {
     const { store, mail } = await opened();
     mail.api.reply = async () => Promise.reject(new Error("down"));
