@@ -188,6 +188,9 @@ export class Wire {
     const row = (each: Raw): AskRow | null => {
       const [thread, chat, note, since] = [word(each.thread), word(each.chat), word(each.note), timeOf(each.since)];
       const ask = word(each.ask) ?? word(each.key);
+      const key = word(each.key);
+      // A doc ask's key says what asked: `assignee`, or `l` and a hash for a line (`apps/mcp/src/workspaceStore/docAsks.js`).
+      const by = key === "assignee" ? "assignee" : key !== null && /^l[0-9a-f]{8}$/.test(key) ? "line" : null;
       if (ask === null || since === null || ((thread === null || chat === null) && note === null)) return null;
       return {
         ...this.sidesOf(each, chat),
@@ -195,7 +198,8 @@ export class Wire {
         thread,
         chat,
         note,
-        comment: commentFromQuery(word(each.key) ?? undefined),
+        comment: by === null ? commentFromQuery(key ?? undefined) : null,
+        by,
         topic: word(each.topic) ?? "",
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",

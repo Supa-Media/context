@@ -264,12 +264,13 @@ describe("on a phone", () => {
     const asks = mail.api.asks;
     mail.api.asks = async (next) => {
       const page = await asks(next);
-      return { ...page, you: [{ ...page.you[0]!, ask: "on-page", thread: null, chat: null, note: "team/tide-logbook/about.md", topic: "", from: "", source: "comment", due_at: null, overdue: false }] };
+      return { ...page, you: [{ ...page.you[0]!, ask: "on-page", thread: null, chat: null, note: "team/tide-logbook/about.md", topic: "", from: "", source: "comment", due_at: null, overdue: false }, { ...page.you[0]!, ask: "given", thread: null, chat: null, note: "team/summer-plan.md", by: "assignee", topic: "", from: "", source: "comment", due_at: null, overdue: false }] };
     };
     const openFull = jest.fn();
     await show(1400, { openFull }, mail);
     const row = () => find("agent-mail-ask-on-page")!;
     expect(row().textContent).toMatch(/^Tide logbookIn a comment/);
+    expect(find("agent-mail-ask-given")!.textContent).toMatch(/^Summer planAssigned to you/);
     await press(row());
     expect(openFull).not.toHaveBeenCalled();
     expect(find("agent-mail-page")!.getAttribute("aria-label")).toBe("Tide logbook");

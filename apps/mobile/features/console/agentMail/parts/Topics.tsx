@@ -129,8 +129,8 @@ export function AskRows({
     const parties = ask.chat === null ? (people[ask.from] === undefined ? [] : [people[ask.from]!]) : (ask.with ?? sides(ask.chat, people));
     const names = namesOf(parties, ask.title ?? null);
     const title = ask.topic !== "" || ask.note === null ? ask.topic : pageName(ask.note);
-    const where = ask.source === "comment" ? "in a comment" : ask.source === "review" ? "in a review" : "";
-    const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : ask.overdue && ask.due_at !== null ? dueWords(ask.due_at, now) : names === "" ? where.replace(/^i/, "I") : where === "" ? names : `${names}, ${where}`;
+    const where = ask.by === "assignee" ? "assigned to you" : ask.by === "line" ? "on this page" : ask.source === "comment" ? "in a comment" : ask.source === "review" ? "in a review" : "";
+    const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : ask.overdue && ask.due_at !== null ? dueWords(ask.due_at, now) : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
     const time = rowTime(ask.since, now);
     const on = open !== null && (open === ask.thread || open === ask.ask);
     return <Row key={ask.ask} title={title} line={words} waiting={mine && ask.overdue && ask.due_at !== null} time={time} on={on} narrow={narrow} face={parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} color={colors.muted} /></View> : <ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} />} label={[title, names, words === names ? null : words, time].filter(Boolean).join(". ")} onPress={() => onAsk(ask, parties)} testID={`agent-mail-ask-${ask.ask}`} />;

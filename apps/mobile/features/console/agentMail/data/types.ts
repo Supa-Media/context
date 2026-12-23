@@ -118,6 +118,8 @@ export interface AskRow extends ChatSides {
   note: string | null;
   /** Which comment on that page, where one asked it. */
   comment?: string | null;
+  /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
+  by?: "line" | "assignee" | null;
   topic: string;
   from: string;
   waiting_on: string;
