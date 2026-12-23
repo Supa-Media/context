@@ -14,6 +14,7 @@ register(new URL("./stubs/loader.mjs", import.meta.url).href);
 const { BotRunner } = await import("../src/runner.js");
 const { isPersonAsk } = await import("../src/reliableAsks.js");
 const { SHORT_RUN_MS, fromPerson, personFirstOn } = await import("../src/personFirst.mjs");
+const { humanInboxCommand } = await import("../src/humanReply.mjs");
 const { ANSWER_FIRST, SHORT_RUN, work } = await import("../src/work.mjs");
 const { inboxCommand, itemsOf, leftoverCommand, orchestrationEnv, runEnvOf } = await import("../src/scripts.js");
 const { harnessOf } = await import("../src/harnesses.js");
@@ -237,6 +238,7 @@ function fake(env = {}) {
     interceptOutboundHttps: () => undefined,
     interceptOutboundHttp: () => undefined,
     exec: async (argv, options = {}) => {
+      if (argv[2] === humanInboxCommand()[2]) return { exitCode: 1 };
       if (argv[2] === inboxCommand()[2]) {
         forwarded.push(JSON.parse(options.env.ITEM));
         return { exitCode: 0 };

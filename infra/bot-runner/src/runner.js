@@ -48,6 +48,7 @@ import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
+import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReply.mjs";
 
 const GRACE_MS = 2 * 60 * 1000;
 /** The root user, for the one command that trusts the intercepts' CA. */
@@ -137,11 +138,25 @@ export class BotRunner extends DurableObject {
     const pending = [];
     // Past its short-run cutoff a run takes only a person's message; the rest starts the next run (`personFirst.mjs`).
     const short = personFirstOn(this.env.PERSON_FIRST) && Date.now() > (Number(run.startedAt) || Infinity) + SHORT_RUN_MS;
+    const useHumanSlot = humanReplySlotOn(this.env.HUMAN_REPLY_SLOT) && Boolean(humanReplyCommandOf(run.harness));
     for (const item of queue) {
       if (item.version && coversSignal(asks, item)) continue;
       if (short && !fromPerson(item)) {
         pending.push(item);
         continue;
+      }
+      if (useHumanSlot && fromPerson(item)) {
+        try {
+          const slot = await this.ctx.container.exec(humanInboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
+          if ((await slot.exitCode) === 0) {
+            asks = enqueue(asks, item);
+            log({ event: "human_reply_slot", routed: "slot" });
+            continue;
+          }
+        } catch {
+          // Fall back to the main inbox below so a human message is never lost.
+        }
+        log({ event: "human_reply_slot", routed: "inbox_fallback" });
       }
       try {
         const process = await this.ctx.container.exec(inboxCommand(), { user: BOT_USER, env: { PATH, HOME, ITEM: JSON.stringify(item) }, stdout: "ignore", stderr: "ignore" });
