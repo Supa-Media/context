@@ -47,7 +47,7 @@ a caller's are ignored. `CONTEXT_ASK_RULES=off` stops all of it without touching
 - **An ask that was reopened is left alone** until a newer ask arrives in its thread.
 - **A rule reopened three times since its note last changed stops closing**, and the next run turns its note off with a
   line saying why. Editing it and turning it on again starts the count over.
-- **Never by a rule**: a review, a lifecycle step, a project's assignee line, or an ask on a position the rule's
+- **Never by a rule**: a review, a thread with a line marked `[approval]`, a lifecycle step, a project's assignee line, or an ask on a position the rule's
   folder is not for.
 
 The facts a match rests on are read from the ask's own rows, not from the caller, and `ruleAllows` is asked again inside

@@ -6,6 +6,7 @@
 //  2. `RUN_MAX` ignored → "ten at most" fails.
 //  3. `stopRule` never called → "reopened three times" fails.
 //  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
+//  5. `asksForYes` dropped from `workspaceStore/asks/rules.js` → "an ask for a yes" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -104,4 +105,18 @@ test("attack: a rule named by its caller closes no ask it does not fit", async (
   const answer = await w.closeAs("nora", "birch", { asks: [waits["Weekly status"], waits.Budget], reason: "x", acting: { rule: w.idAt(NOTE), ruleName: "Mine" } });
   assert.deepEqual(answer.results.map((each) => [each.outcome, each.problem]), [["closed", undefined], ["refused", "That rule doesn't close this ask."]]);
   assert.deepEqual(w.receipts().map((each) => [each.reason, each.rule_name]), [["No reply needed.", "Weekly status"]], "the rule's own words and name, never the caller's");
+});
+
+test("an ask for a yes is matched by no rule: it is neither listed with one nor closed, even when a caller names it", async () => {
+  const w = await office({ topics: ["Weekly status] [approval"] });
+  const id = threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events)[0].id;
+  await w.bindBot("nora", "birch");
+  const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
+  const [ask] = JSON.parse(listed.text.split("\n")[0]).you;
+  assert.equal(ask.topic, "Weekly status");
+  assert.equal("rule" in ask, false);
+  await w.opened();
+  const named = await w.closeAs("nora", "birch", { asks: [`wait-${w.idAt(PAIR)}:${id}`], acting: { rule: w.idAt(NOTE) } });
+  assert.deepEqual(named.results.map((each) => each.outcome), ["refused"]);
+  assert.deepEqual(w.receipts(), []);
 });
