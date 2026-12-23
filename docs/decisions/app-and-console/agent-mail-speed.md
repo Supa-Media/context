@@ -26,6 +26,10 @@ press may wait for one where the page could have asked before:
   (`offline/mailOutbox.ts`), online too: drawn as they are sent, "Sending" until the server has them, "Didn't send" with
   Try again if it refuses. An ask answered or closed from its row leaves at once, and comes back with its box open, the
   words in it, if it would not. A device that can't keep the message sends it the old way, which waits;
+- what the top eight chats open on is asked for by the early start as soon as the list names them, and by the page as its
+  list lands, in one read and not in line behind anything: a press often comes within half a second of the list. Asks'
+  threads are asked for as Asks lands. Timing this needs a browser that speaks HTTP/2, as people's do: the headless shell
+  spoke HTTP/1.1 to a preview, six requests at a time, and a read waited 0.4 to 0.9 seconds for its turn;
 - a read not answered in three seconds is asked once more beside the first, and the first answer wins: one stalled
   request held the page until it timed out at eight. An access token asked for early is given up on after four;
 - a read refused with 403 or 404 takes away the words that were held.

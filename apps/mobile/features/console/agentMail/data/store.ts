@@ -159,7 +159,8 @@ export class MailStore {
   /** What is likely to be pressed next, read while nobody waits: what the top rows open on, then the rest. */
   private chatsAhead(): void {
     const chats = nextReads(this.state).chats.filter((chat) => this.state.threads[chat]?.open.rows == null);
-    if (chats.length > 0) this.ahead.ask("chats", () => this.openSeveral(chats));
+    // Not in line behind the asks' threads, whose list can land first: a chat pressed before this is asked costs one more.
+    if (chats.length > 0) void this.openSeveral(chats).catch(() => {});
   }
   private asksAhead(): void {
     for (const thread of nextReads(this.state).threads) this.expect({ thread }, false);
