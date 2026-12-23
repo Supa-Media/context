@@ -135,6 +135,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A shared workspace opened to an email domain
 - [Signing out ends a token at once: the session is checked on every call](./identity-and-access/session-checked-every-call.md)
 - [Who may reach what lives in the objects, one copy](./identity-and-access/access-in-objects.md)
+- [A bot's login goes with its connection](./identity-and-access/access-in-objects.md#a-bots-login-goes-with-its-connection-2026-12-23)
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
 - [A former position holder keeps nothing the position gave](./identity-and-access/former-position-holders.md)
 - [A review is owed by a position and decided by whoever holds it then](./identity-and-access/position-reviews.md)

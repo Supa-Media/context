@@ -111,6 +111,8 @@ export interface NoteReaderHandoff {
   takeGrant(workspaceId: string): { grant: ConsoleGrant; consoleInstanceId?: string } | null;
   /** The console instance the reader minted for, without taking anything. */
   instanceId(): string | undefined;
+  /** Signed out: hold nothing the reader left. */
+  forget(): void;
   /** Take the overlay away. Safe to call any number of times. */
   dismiss(): void;
   /** The app's editor shows the note: take the overlay away, with the note scrolled to where the person had read to. */
@@ -211,12 +213,20 @@ export function createNoteReaderHandoff(
       if (grant === null && !grantTaken) collect();
       return grant?.consoleInstanceId;
     },
+    forget() {
+      // What the reader left on the page goes with what was already collected.
+      collect();
+      readClosed = true;
+      read = null;
+      grant = null;
+      grantTaken = true;
+    },
     dismiss,
     handOver,
   };
 }
 
-const inert: NoteReaderHandoff = { takeRead: () => null, takeGrant: () => null, instanceId: () => undefined, dismiss: () => {}, handOver: () => {} };
+const inert: NoteReaderHandoff = { takeRead: () => null, takeGrant: () => null, instanceId: () => undefined, forget: () => {}, dismiss: () => {}, handOver: () => {} };
 let bound: NoteReaderHandoff | null = null;
 
 /** The hand-off for this page: a no-op off the web, installed (backstop timer, ready listener) on first use. */

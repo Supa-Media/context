@@ -155,12 +155,13 @@ export const mintConsoleGrant = action({
       throw new ConvexError({ code: "INVALID_ARGUMENT", message: "Invalid console instance." });
     }
     // A person whose connections live in their object gets a token naming it (`lib/accessHandOff/objectMint.ts`).
-    const { userId, personal } = person;
+    const { userId, sessionId, personal } = person;
     const accessToken = personal === null ? `cat_${randomOpaqueToken(32)}` : objectPair(personal).accessToken;
     const expiresAt = Date.now() + CONSOLE_GRANT_TTL_MS;
 
     const grant = {
         actorUserId: userId,
+        authSessionId: sessionId,
         consoleInstanceId: args.consoleInstanceId,
         workspaceId: args.workspaceId,
         hashedAccessToken: await hashToken(accessToken),
@@ -207,6 +208,7 @@ export const mintConsoleGrant = action({
  */
 const applyConsoleGrantArgs = {
   actorUserId: v.id("users"),
+  authSessionId: v.id("authSessions"),
   consoleInstanceId: v.optional(v.string()),
   workspaceId: v.id("workspaces"),
   hashedAccessToken: v.string(),
@@ -242,6 +244,12 @@ async function applyConsoleGrantWork(
     limit: CONSOLE_MINT_LIMIT,
     windowMs: CONSOLE_MINT_WINDOW_MS,
   });
+
+  // The session, read here too: signed out while this mint was on its way, it gets no token to outlive it.
+  const session = await ctx.db.get(args.authSessionId);
+  if (session === null || session.userId !== args.actorUserId || session.expirationTime <= Date.now()) {
+    throw new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
+  }
 
   // Membership, read here rather than taken from the caller. Not a member is
   // identical to no such workspace, by construction.
@@ -307,6 +315,7 @@ async function applyConsoleGrantWork(
       userId: args.actorUserId,
       clientId: CONSOLE_CLIENT_ID,
       consoleInstanceId: args.consoleInstanceId,
+      authSessionId: args.authSessionId,
       scopes: granted,
       hashedRefreshToken: args.hashedRefreshToken,
       hashedAccessToken: args.hashedAccessToken,
@@ -319,6 +328,7 @@ async function applyConsoleGrantWork(
     await forgetGrantResolveCache(ctx, { hashedAccessToken: reusable.hashedAccessToken });
     await ctx.db.patch(reusable._id, {
       consoleInstanceId: args.consoleInstanceId,
+      authSessionId: args.authSessionId,
       // Re-clamped every time, so a role that narrowed since the last mint
       // narrows the grant rather than leaving yesterday's scopes in place.
       scopes: granted,

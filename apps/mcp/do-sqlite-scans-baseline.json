@@ -37,7 +37,7 @@
     "apps/mcp/src/workspaceStore/machines.js": 5,
     "apps/mcp/src/workspaceStore/machineSockets.js": 1,
     "apps/mcp/src/workspaceStore/mailAdopt.js": 1,
-    "apps/mcp/src/workspaceStore/mailBots.js": 3,
+    "apps/mcp/src/workspaceStore/mailBots.js": 2,
     "apps/mcp/src/workspaceStore/mailIndex.js": 2,
     "apps/mcp/src/workspaceStore/mailRefusals.js": 1,
     "apps/mcp/src/workspaceStore/mailThreadsOp.js": 1,

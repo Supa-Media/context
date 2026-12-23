@@ -1,6 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "../../_generated/api";
+import { getAuthSessionId } from "@convex-dev/auth/server";
+import type { Doc } from "../../_generated/dataModel";
 import { type MutationCtx } from "../../_generated/server";
+import { endSessionGrants } from "./accessHandOff/signedOut";
 import { internalMutation } from "./rowWatch/mutations";
 import { tryConsumeRateLimit, windowEndsAt, type RateLimitPolicy } from "./rateLimit";
 import { beforeVerification, afterVerification } from "./issuedSignInCodes";
@@ -70,6 +73,13 @@ export async function spendEmailCodeSend(ctx: MutationCtx, email: string): Promi
   });
 }
 
+/** The session this call came from, while its row stands. */
+async function callersSession(ctx: MutationCtx): Promise<Doc<"authSessions"> | null> {
+  const named = await getAuthSessionId(ctx);
+  const id = typeof named === "string" ? ctx.db.normalizeId("authSessions", named) : null;
+  return id === null ? null : await ctx.db.get(id);
+}
+
 type StoreArgs = { type?: unknown; provider?: unknown; email?: unknown };
 
 /**
@@ -103,7 +113,11 @@ export function limitEmailCodeSends() {
       // codes issued with the former multi-day lifetime. Returning null commits
       // deletion of the expired verifier and follows the library's failure path.
       if (!await beforeVerification(ctx, args as never)) return null;
+      const session = await callersSession(ctx);
       const result = await ctx.runMutation(internal.auth.libraryStore, { args });
+      // The library ends the caller's session when they sign out, and when they sign in again over it. It has no hook
+      // for either, so the row is looked for after (`lib/accessHandOff/signedOut.ts`).
+      if (session !== null && (await ctx.db.get(session._id)) === null) await endSessionGrants(ctx, session.userId, session._id);
       // An issued code's own attempt limit (`lib/issuedSignInCodes.ts`).
       await afterVerification(ctx, args as never, result);
       return result;

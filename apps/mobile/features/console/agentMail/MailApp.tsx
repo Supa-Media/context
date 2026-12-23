@@ -34,7 +34,7 @@ import { Key, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
-import { ClosedBar, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
+import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
 import { FilePane } from "./parts/FilePane";
 import { AllClear, Finding } from "./parts/Finding";
@@ -106,7 +106,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const twiceOn = useDoublePress();
 
   const chat = place?.kind === "chat" ? place.chat : null;
-  const { closed, read: readClosed, reopen } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
+  const { closed, read: readClosed, reopen, picks } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
   const parties = place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
   const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
@@ -261,6 +261,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     else if (info) setInfo(false);
     else if (opened) hide();
     else if (place?.kind === "asks" && acts.picked.size > 0) acts.clear();
+    else if (picks.picking) picks.clear();
     else return false;
     return true;
   });
@@ -314,7 +315,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const rowOpen = (rows: Parameters<typeof askOpen>[0]) => (asked === null ? (open?.thread ?? null) : askOpen(rows, asked));
   const topics =
     place?.kind === "closed" ? (
-      <ClosedForYou closed={closed} me={ports.me} now={now} open={rowOpen(closed.rows ?? [])} narrow={split} onAsk={pressAsk} onReopen={(ask) => void reopen(ask).then((done) => void (done && store.readAsks()))} onRule={openRule} onRetry={() => void readClosed()} />
+      <ClosedForYou closed={closed} me={ports.me} now={now} open={rowOpen(closed.rows ?? [])} narrow={split} onAsk={pressAsk} picks={picks} onReopen={(ask) => void reopen([ask])} onRule={openRule} onRetry={() => void readClosed()} />
     ) : place?.kind === "asks" ? (
       <AskRows asks={state.asks} people={people} now={now} open={rowOpen(Object.values(state.asks.sections ?? {}).flat())} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} first={promptRows} />
     ) : place?.kind === "chat" ? (
@@ -344,7 +345,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     ) : place?.kind === "asks" ? (
       <AsksBar back={stacked ? back : null} status={compact ? status : null}>{toClosed}</AsksBar>
     ) : place?.kind === "closed" ? (
-      <ClosedBar onBack={() => go({ kind: "asks" })} status={compact ? status : null} />
+      <ClosedBar onBack={() => go({ kind: "asks" })} picks={picks} status={compact ? status : null} />
     ) : null;
 
   const startKey = chat === null ? "" : `chat:${chat}`;
@@ -360,7 +361,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       }}>
         {topics}
       </ScrollView>
-      {place?.kind === "asks" ? <AskFoot acts={acts} /> : null}
+      {place?.kind === "asks" ? <AskFoot acts={acts} /> : place?.kind === "closed" ? <ClosedFoot picks={picks} /> : null}
       {split || place?.kind !== "chat" ? null : (
         <WriteBox>
           <WriteBox.Composer

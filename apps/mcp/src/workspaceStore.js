@@ -59,6 +59,8 @@ import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
 import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
+import { keepBotLogins } from "./workspaceStore/botLogins.js";
+import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
@@ -88,9 +90,6 @@ import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
-/** How long a mirror or person-object write that failed waits before it is sent again: doubling to `RETRY_MAX_MS`. */
-const REACH_RETRY_MS = 30_000;
-const RETRY_MAX_MS = 5 * 60 * 1000;
 /** The least time between two runs of a job whose saves mark it "run now" (`dueTimes.js` `gap`). */
 const STALE_GAP_MS = 60_000;
 /** The build calls whose answer says whether an index still has changes waiting. */
@@ -285,27 +284,14 @@ export class WorkspaceStore {
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
-    // Backing off a failed mirror or member send: 30 s, doubling, at most 5 minutes; a clean flush starts again at 30 s.
-    let failures = 0;
-    let retryAt = null;
-    const retry = {
-      failed(at) {
-        retryAt = at + Math.min(REACH_RETRY_MS * 2 ** failures, RETRY_MAX_MS);
-        failures += 1;
-        return retryAt;
-      },
-      cleared() {
-        failures = 0;
-        retryAt = null;
-      },
-    };
+    const retry = sendBackoff();
     store.retry = retry;
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
     // asked again only when it says its work changed (`armFor`), after it ran, or every few minutes as a safety net.
     store.due = dueTimes(sql, {
       kinds: {
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
-        mirror: { always: true, wake: () => (store.members.pending().length > 0 || store.mirror.count() > 0 ? (retryAt ?? Date.now()) : null) },
+        mirror: { always: true, wake: () => (store.members.pending().length > 0 || store.mirror.count() > 0 ? (retry.at() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
         botwake: { wake: () => store.botWake?.wake() ?? null },
@@ -314,6 +300,8 @@ export class WorkspaceStore {
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
+        // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
+        botlogins: { wake: () => store.botLogins?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -529,6 +517,7 @@ export class WorkspaceStore {
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
     watchMembers(this.store, this.access, this.env, { mirror });
     watchPerson(this.store, this.access, { mirror });
+    keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
   }
 
@@ -643,6 +632,7 @@ export class WorkspaceStore {
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
+    await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
     tex.arm();

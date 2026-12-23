@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken, TOKEN_HASH_PATTERN } from "./lib/crypto";
 import { contextsForGrant, resolveLiveGrant } from "./lib/controlPlane/liveGrants";
+import { signOutSession } from "./lib/emailProof";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
 
 /**
@@ -102,13 +103,7 @@ export const purgeSession = internalMutation({
       .order("desc")
       .take(50)) {
       if (session._creationTime < spentAt || session._creationTime > spentAt + RENDER_SESSION_WINDOW_MS) continue;
-      for (const token of await ctx.db
-        .query("authRefreshTokens")
-        .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
-        .take(100)) {
-        await ctx.db.delete(token._id);
-      }
-      await ctx.db.delete(session._id);
+      await signOutSession(ctx, session._id);
     }
     return null;
   },

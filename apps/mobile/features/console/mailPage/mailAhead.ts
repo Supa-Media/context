@@ -41,6 +41,8 @@ export interface MailAhead {
   answer(workspaceId: string, body: Readonly<Record<string, unknown>>): Promise<Answer>;
   /** When this workspace's lists were asked for, once one is taken: mail after that may be in neither the list nor a frame. */
   askedAt(workspaceId: string): number | null;
+  /** Signed out: hand out nothing more, and hold nothing. */
+  forget(): void;
 }
 
 /** Fields are read by name and never spread. Anything of another shape was not left by the script. */
@@ -88,6 +90,7 @@ export function createMailAhead(host: { __mailAhead?: unknown }, now: () => numb
       if (!grantLeft || of !== workspaceId || session === null || sessionOfToken(typeof jwt === "string" ? jwt : null) !== session) return null;
       grantLeft = false;
       const grant = grantOf(await from.grant);
+      if (left === null) return null;
       if (grant === null) left = null;
       else taken = workspaceId;
       return grant;
@@ -107,6 +110,11 @@ export function createMailAhead(host: { __mailAhead?: unknown }, now: () => numb
       return value?.status === 200 ? { status: 200, body: value.body } : null;
     },
     askedAt: (workspaceId) => (left !== null && given && taken === workspaceId && opening() ? left.startedAt : null),
+    forget() {
+      left = null;
+      grantLeft = false;
+      lists.clear();
+    },
   };
 }
 

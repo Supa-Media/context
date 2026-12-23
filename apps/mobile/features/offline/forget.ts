@@ -1,3 +1,4 @@
+import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "./savedMail";
 import { forgetServerTree, forgetServerTrees } from "./serverTree";
 import {
@@ -252,6 +253,8 @@ async function withDeadline<T>(
  */
 export async function forgetLocalCopies(): Promise<ForgetResult> {
   endSession();
+  // The tokens this page reads with, in memory only.
+  forgetConsoleGrants();
   // A browser tab's tree: names of notes, in memory and this tab's session.
   forgetServerTrees();
   // And Agent Mail's first drawing, kept the same way (`savedMail.ts`).

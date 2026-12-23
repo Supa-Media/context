@@ -318,6 +318,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       bind: async (fields) => await ask("ws.mail.bind", fields),
       unbind: async (fields) => await ask("ws.mail.unbind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
+      // How many logins the workspace holds, for an owner (`workspaceStore/botLogins.js`).
+      logins: async (fields) => await ask("ws.botlogins.count", fields),
       // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
       threads: async (fields) => await ask("ws.mail.threads", fields),
       // Each line a bot sent to agent mail and how it was filed, and the tally per sender (`workspaceStore/mailRefusals.js`).

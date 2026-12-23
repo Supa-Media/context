@@ -18,6 +18,7 @@
  */
 
 import { toolUnbindBot } from "./botUnbind.js";
+import { toolBotLogins } from "./botLoginCount.js";
 import { toolRunRoutine } from "./routineRunNow.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
@@ -178,6 +179,8 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (args?.run_routine !== undefined) return await toolRunRoutine(store, args.run_routine, session);
   // A connection stops being bots it bound itself as (`botUnbind.js`); it takes no area.
   if (args?.unbind_bot !== undefined) return await toolUnbindBot(store, args.unbind_bot);
+  // How many bot logins the workspace holds, for an owner (`botLoginCount.js`); it takes no area.
+  if (args?.bot_logins !== undefined) return await toolBotLogins(store, scope, args.bot_logins);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);
   if (args?.bind_bot !== undefined && (args.area === undefined || args.area === null || args.area === "")) return await toolBindBot(store, scope, rules, overrides, args.bind_bot);
   // A person's one delegate seat, on their person card, for every area they own (`personSeat.js`, SUPA-194).
