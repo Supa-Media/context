@@ -15,6 +15,9 @@
 // 10. `idOf` leaving `bot-<name>` as it is → the same case fails.
 // 14. `isBetweenTwo` answering false → "a bot with no position" fails.
 // 15. `commenterOf` answering null, and `noteTitle` left out of `aboutOf` → "an ask from a page" fails for each.
+// 16. `openWaits` answering [] → "every thread that waits" fails; the position left out of `asked` → "an ask with an obligation" fails;
+//     `closes_at` not asked about, for an obligation and for a wait → "a wait that ended" fails for each;
+//     `ctx.sees` dropped from `openWaits` → "attack: a hidden thread" fails.
 // 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
 // 12. `headOf` left out of a search hit, and of an ask → "a hit, an ask and an open thread" fails for each.
 // 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
@@ -27,7 +30,7 @@ import { assigneeRoutesWatch } from "../src/workspaceStore/assigneeRoutes.js";
 import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
-import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
+import { askCounts, serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 
 const ME = "acct-reader-01";
 const PERSON = { userId: ME, handles: ["@ada"] };
@@ -252,7 +255,7 @@ test("a hit, an ask and an open thread say who their chat is with and what it is
   }
   for (const n of [1, 3]) obligations(w.store.sql).open({ source: "mail", noteId: idOf(n), thread: w.space.threads(idOf(n))[0].id.split(":")[1], position: "pos-1", owedBy: ME, at: Date.parse(at(1)) });
   const asked = w.ask({ ask: "asks" }).you;
-  assert.deepEqual(asked.map((each) => each.chat).sort(), [idOf(3), "pos-1--pos-2"].sort());
+  assert.deepEqual([...new Set(asked.map((each) => each.chat))].sort(), [idOf(3), "pos-1--pos-2"].sort());
   for (const each of asked) assert.deepEqual(head(each), heads[each.chat]);
   assert.deepEqual([heads[idOf(3)].title, heads[idOf(3)].with.map((each) => each.name)], ["The fair", ["Courier", "Scribe", "claude"]]);
 });
@@ -295,4 +298,67 @@ test("an ask from a page says the page's title, and who wrote it when it was a c
   // A page the reader may not open is neither listed nor counted, so its title and writer are never said.
   const hidden = w.ask({ ask: "asks" }, { judge: { sees: (row) => !row.path?.startsWith("projects/fence/") } });
   assert.deepEqual([hidden.directs, hidden.counts.directs, JSON.stringify(hidden).includes("@lin")], [[], 0, false]);
+});
+
+/** Threads waiting on the reader, a direct and someone below, by position, by name and by slug; and two that wait on nobody now. */
+const waitsWorld = () =>
+  office({
+    [PAIR_NOTE]: note([
+      line(at(1), "planner", "role:pos-1", "[topic: One] Which?", { kind: "ask" }),
+      line(at(2), "planner", "role:pos-1", "[topic: Two] And this?"),
+      line(at(3), "@ada", "role:pos-2", "[topic: Three] Ready?", { kind: "ask" }),
+      line(at(4), "@ada", "planner", "[topic: Four] By name?", { kind: "ask" }),
+      line(at(5), "planner", "role:pos-1", "[topic: Five] Done?", { kind: "ask" }),
+      line(at(6), "@ada", "role:pos-2", "Yes.", { re: at(5) }),
+    ]),
+    "inbox/mail/direct/pos-2--pos-3.md": note([line(at(7), "planner", "role:pos-3", "[topic: Six] Fix it?", { kind: "ask" })]),
+    "projects/old/mail.md": note([line(at(1, 1), "planner", "role:pos-1", "Before subjects, and quiet since.", { kind: "ask" })]),
+    "projects/scribe/mail.md": note([line(at(8), "planner", "scribe", "[topic: Seven] Not under the reader.", { kind: "ask" })]),
+  });
+const topicsOf = (answer) => ["you", "directs", "team"].map((key) => answer[key].map((each) => each.topic).sort());
+
+test("every thread that waits on the reader, a direct or the team is in Asks and in its count", async () => {
+  const w = await waitsWorld();
+  const answer = w.ask({ ask: "asks" });
+  assert.deepEqual(topicsOf(answer), [["One", "Two"], ["Five", "Four", "Three"], ["Six"]], "Five waits on the direct since the reader answered them");
+  assert.deepEqual(answer.counts, { you: 2, directs: 3, team: 1 });
+  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.space.clock.now }), answer.counts, "the number on the rail is the page's");
+  const waiting = w.list("inbox").flatMap((chat) => w.ask({ ask: "threads", chat: chat.chat }).threads).filter((each) => each.waiting_on === "pos-1").map((each) => each.thread).sort();
+  assert.deepEqual(answer.you.map((each) => each.thread).sort(), waiting, "just the threads that say so");
+  assert.deepEqual(answer.you.map(({ from, waiting_on: on, source }) => [from, on, source]), [["planner", "pos-1", "mail"], ["planner", "pos-1", "mail"]]);
+});
+
+test("an ask with an obligation is listed once, and a wait that ended by itself not at all", async () => {
+  const w = await waitsWorld();
+  const [one, old] = [w.space.threads(idOf(1)).find((each) => each.topic === "One"), w.space.threads(idOf(3))[0]];
+  const owed = obligations(w.store.sql);
+  owed.open({ source: "mail", noteId: idOf(1), thread: one.id.split(":")[1], position: "pos-1", owedBy: ME, at: Date.parse(at(1)) });
+  owed.open({ source: "mail", noteId: idOf(3), thread: old.id.split(":")[1], position: "pos-1", owedBy: ME, at: Date.parse(at(1, 1)) });
+  const answer = w.ask({ ask: "asks" });
+  assert.deepEqual([topicsOf(answer)[0], answer.counts.you], [["One", "Two"], 2]);
+  assert.match(answer.you.find((each) => each.topic === "One").ask, /^ob-/);
+  // Owed by a direct's position and handled by the reader: theirs, and not listed again under the direct.
+  const three = w.space.threads(idOf(1)).find((each) => each.topic === "Three");
+  owed.open({ source: "mail", noteId: idOf(1), thread: three.id.split(":")[1], position: "pos-2", owedBy: "planner", handledBy: ME, via: "assistant", power: "mail", at: Date.parse(at(3)) });
+  assert.deepEqual(topicsOf(w.ask({ ask: "asks" })).slice(0, 2), [["One", "Three", "Two"], ["Five", "Four"]]);
+});
+
+test("asks page past fifty with obligations and waits mixed, each once", async () => {
+  const lines = Array.from({ length: 70 }, (_, n) => line(new Date(Date.parse(at(1)) + n * 1000).toISOString(), "planner", "role:pos-1", `[topic: Ask ${n}] Well?`, { kind: "ask" }));
+  const w = await office({ [PAIR_NOTE]: note(lines) });
+  for (const [n, thread] of w.space.threads(idOf(1)).entries()) if (n % 2) obligations(w.store.sql).open({ source: "mail", noteId: idOf(1), thread: thread.id.split(":")[1], position: "pos-1", owedBy: ME, at: thread.since });
+  const got = [];
+  for (let next; next !== null; ) {
+    const answer = w.ask({ ask: "asks", ...(next === undefined ? {} : { next }) });
+    got.push(...answer.you);
+    next = answer.next;
+  }
+  assert.deepEqual(got.map((each) => each.topic), Array.from({ length: 70 }, (_, n) => `Ask ${69 - n}`));
+});
+
+test("attack: a hidden thread is in no ask and no count", async () => {
+  const w = await waitsWorld();
+  const answer = w.ask({ ask: "asks" }, { judge: { sees: (row) => row.path !== PAIR_NOTE } });
+  assert.deepEqual([topicsOf(answer), answer.counts], [[[], [], ["Six"]], { you: 0, directs: 0, team: 1 }]);
+  assert.ok(!JSON.stringify(answer).includes(idOf(1)));
 });

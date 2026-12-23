@@ -14,7 +14,9 @@ import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
+import { wantThreadIn } from "../files/comments/wantedThread";
 import { waitingId } from "./data/outgoing";
+import { pageName } from "./data/words";
 import { useMailStore } from "./data/useMailStore";
 import { useOutgoing } from "./data/useOutgoing";
 import { chatName, namesOf, reachWords, seatLine, shownName, shownSides, useBotCards } from "./data/names";
@@ -24,10 +26,12 @@ import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ChatFace, TexFace } from "./parts/Faces";
+import { FilePane } from "./parts/FilePane";
 import { FindList } from "./parts/FindList";
 import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
+import { PagePane } from "./parts/PagePane";
 import { NO_DRAFT, type Draft } from "./parts/Composer";
 import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { AskRows, TopicRows } from "./parts/Topics";
@@ -64,6 +68,8 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const [place, setPlace] = useState<Place>(compact ? null : { kind: "asks" });
   const [mode, setMode] = useState<"find" | "new" | null>(null);
   const [page, setPage] = useState<PageLink | null>(null);
+  /** The ask made on a page that is open, with its page, where a thread would be. */
+  const [asked, setAsked] = useState<{ ask: string; page: PageLink } | null>(null);
   const [info, setInfo] = useState(false);
   const [file, setFile] = useState<OpenFile | null>(null);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
@@ -96,6 +102,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     (next: OpenThread | null) => {
       setOpen(next);
       setPage(null);
+      setAsked(null);
       store.watch(next === null || waitingId(next.thread) !== null ? null : next.thread);
     },
     [store],
@@ -128,7 +135,14 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   };
   const pressAsk = (ask: AskRow, parties: MailParty[]) => {
     if (ask.thread !== null && ask.chat !== null) pressThread({ thread: ask.thread, chat: ask.chat, parties });
-    else if (ask.note !== null) ports.openFull({ path: ask.note });
+    else if (ask.note !== null) {
+      const again = asked?.ask === ask.ask;
+      see(null);
+      if (again && !stacked) return;
+      // The editor opens the comment itself, once it holds the page.
+      if (ask.comment != null) wantThreadIn(ask.note, ask.comment);
+      setAsked({ ask: ask.ask, page: { path: ask.note, href: "", title: ask.topic || pageName(ask.note) } });
+    }
   };
   const hide = () => {
     lone.current = null;
@@ -209,7 +223,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     else if (page !== null) setPage(null);
     else if (file !== null) setFile(null);
     else if (info) setInfo(false);
-    else if (open !== null) hide();
+    else if (open !== null || asked !== null) hide();
     else return false;
     return true;
   };
@@ -231,7 +245,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const note = shown.length > 1 ? reachWords(parties, viewOf(chat ?? open?.chat ?? "") === "team") : one !== null && bot?.paused === true ? `${shownName(one)} is paused. It reads this when you resume it.` : null;
 
   const status = ports.offline ? <Waiting words="Offline" size={look.sub} style={CENTRE} /> : state.updating ? <Text style={[styles.muted, { fontSize: look.sub }]} testID="agent-mail-updating">Updating</Text> : null;
-  const split = !stacked && width >= SPLIT_FROM && open !== null;
+  const split = !stacked && width >= SPLIT_FROM && (open !== null || asked !== null);
 
   const { columns, drag, step, keep } = useColumns();
   const fit = fitColumns(columns, width, width >= SPLIT_FROM, mode !== null);
@@ -271,7 +285,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const allClear = place?.kind === "asks" && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
   const topics =
     place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={open?.thread ?? null} narrow={split} sides={ports.sides} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
+      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -353,7 +367,9 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const threadPane =
-    open === null ? null : (
+    asked !== null ? (
+      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back="Back to Asks" onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+    ) : open === null ? null : (
       <ThreadPane
         key={open.thread}
         held={state.mail[open.thread]}
@@ -414,19 +430,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     ) : null;
   const filePane =
     file === null ? null : (
-      <View style={styles.middle} testID="agent-mail-file">
-        <Bar style={styles.middleBar}>
-          {stacked ? <Key icon="chevronLeft" label={`Back to ${namesOf(parties)}`} onPress={() => setFile(null)} /> : null}
-          <Text numberOfLines={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>{file.who}</Text>
-          <Text style={[styles.muted, { fontSize: look.sub }]}>{file.label}</Text>
-          <View style={styles.grow} />
-          <Key icon="expand" label="Full page" onPress={() => ports.openFull(file)} />
-          {stacked ? null : <Key icon="close" label="Close file" onPress={() => setFile(null)} testID="agent-mail-file-close" />}
-        </Bar>
-        <View style={styles.grow}>
-          <ports.Page key={file.path} page={{ path: file.path, href: "", title: file.label }} onHead={IGNORE} />
-        </View>
-      </View>
+      <FilePane file={file} Page={ports.Page} back={stacked ? `Back to ${namesOf(parties)}` : null} onFull={() => ports.openFull(file)} onClose={() => setFile(null)} />
     );
 
   const Tex = ports.Tex;
@@ -449,7 +453,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     filePane ??
     (place?.kind === "tex" ? (
       texPane
-    ) : place === null || (allClear && open === null) ? (
+    ) : place === null || (allClear && threadPane === null) ? (
       <View style={styles.empty}>
         {stacked ? <Bar>{back}</Bar> : null}
         <View style={styles.centre}>
@@ -462,7 +466,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         <View style={styles.thread}>{threadPane}</View>
         {edge("topics", "Resize the thread")}
       </View>
-    ) : open !== null ? (
+    ) : threadPane !== null ? (
       threadPane
     ) : (
       topicColumn
@@ -491,5 +495,4 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   );
 }
 
-const IGNORE = () => {};
 const CENTRE = { alignSelf: "center", marginRight: space.x2 } as const;

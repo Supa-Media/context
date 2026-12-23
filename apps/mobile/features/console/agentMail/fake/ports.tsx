@@ -18,6 +18,8 @@ const PAGES: Record<string, string> = {
   "areas/money/may.md": "# May\n\nMay came in 4% under what we planned.\n\n- Rope and chain, under\n- Paint, over\n- Wages, as planned\n",
   "organization/positions/shipwright/agent.md": "# Shipwright lead\n\nKeeps every boat and building in the harbor sound.\n\n## What it answers for\n\n- The slipway, the sheds and the winches\n- Ordering timber and parts\n",
   "organization/positions/shipwright/memory.md": "# What the seat remembers\n\nLarch with an oak edge held up well for nine winters.\n",
+  "team/tide-logbook/about.md":
+    "# Tide logbook\n\nOne page a day, written at the turn of the tide.\n\n## What goes in\n\n- High and low water, with the time\n- Wind, and who was on watch\n- Any boat that came in or left\n\n## The first page\n\n<!--c:q7r2-->Open with the tide table<!--/c:q7r2--> and put the crew list on page two. The first page is the one people read standing up, in the rain.\n\n## Keeping it\n\nA finished book goes to the shed, on the dry shelf.\n\n```comments\nq7r2 \"Open with the tide table\"\n- 2026-06-16T15:52:00Z @juniper: @ada Is the tide table right for the first page, or the crew list?\n```\n",
   "bots/marlow/agent.md": "# Marlow\n\nWrite short. Say what you need by when.\n",
 };
 
@@ -26,7 +28,7 @@ export const FakePage: PageBody = ({ page, onHead }) => {
     editorReducer(emptyEditor, { type: "opened", note: { path, text: PAGES[path] ?? `# ${page.title}\n`, etag: "1", visibility: "team", inherited: "team", exception: false, readOnly: false } }),
   );
   const nothing = () => {};
-  return <PageEditor onHead={onHead} editor={{ state, canEdit: true, commenter: "@ada", commentModerator: true, onChange: (text) => dispatch({ type: "edited", text }), onSave: nothing, onDiscard: nothing, onUseTheirs: nothing, onKeepMine: nothing }} />;
+  return <PageEditor onHead={onHead} {...(PAGES[page.path] === undefined ? {} : { title: page.title })} editor={{ state, canEdit: true, commenter: "@ada", commentModerator: true, onChange: (text) => dispatch({ type: "edited", text }), onSave: nothing, onDiscard: nothing, onUseTheirs: nothing, onKeepMine: nothing }} />;
 };
 
 const RUN: RunSettings = { runsOn: "cloudflare", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: null, dailyLimit: 40, batchMinutes: 10, helperLimit: 3, warmMinutes: 0 };

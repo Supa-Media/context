@@ -107,7 +107,7 @@ export function ThreadPane({
           </View>
           {look.compact ? status : null}
           {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : space.x1 }} testID="agent-mail-close" />}
-          {alone ? null : <Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" />}
+          {alone ? null : <View style={styles.hide}><Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
@@ -143,6 +143,8 @@ const makeStyles = (colors: Colors) =>
     over: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
     head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, flexShrink: 0, paddingTop: 11, paddingBottom: space.x2, paddingLeft: space.x6, paddingRight: space.x2 },
     headTouch: { alignItems: "center", gap: space.x2, paddingTop: 6, paddingLeft: space.x1, paddingRight: space.x4 },
+    // Level with the first line of a title that takes two.
+    hide: { alignSelf: "flex-start" },
     titles: { flex: 1, minWidth: 0 },
     title: { color: colors.text, fontWeight: "600", lineHeight: 26 },
     names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 18, borderRadius: radii.sm },

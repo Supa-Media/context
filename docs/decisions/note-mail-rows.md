@@ -66,8 +66,12 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
-- **Asks still come from the obligations ledger**, never from mail text, with every rule `owed` has. Their three counts
-  need every open ask once; that walks one narrow index of open asks and never what was answered.
+- **Asks is everything that waits, and agrees with the threads** (Seyi, 2026-12-22: "its like we arent showing the full
+  list of asks"; `mailRows/asks.js`, `waits.js`). It is every open row of the obligations ledger, with every rule `owed`
+  has, and every mail thread that says it waits on the reader, a direct or the team and has no row there: the ledger never
+  opened one for mail sent by handle, to a position with no assistant to route it, or from before it was kept. Each ask is
+  listed once, and a wait that ended by itself is out. The page, the rail's number and the live count are one set. The
+  counts walk one narrow index of open asks and one of open waits, never what was answered.
 - **A chat is with its parties, not with everyone who ever signed a line** (`mailRows/chats.js`). A pair is its two named
   sides. In any other note an app or a one-off helper (no card, no position) is marked `kind: "app"` and counted as
   nobody, and whoever left the note's mail (`gone` on the note's row) is dropped. A bot is called by the name on its card.
