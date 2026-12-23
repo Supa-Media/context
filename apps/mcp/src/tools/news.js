@@ -43,6 +43,12 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-23",
     text:
+      'manage action asks keeps standing rules: when the person says how a kind of ask is settled, { op: "teach", name, from, about, then: "close" or "ask me", say } saves it as a plain note with their position, and answers the open asks it fits. ' +
+      '{ op: "rules" } lists them, teach with rule changes one or turns it off (on: false), and rule on an ask in the list names the one that fits.',
+  },
+  {
+    date: "2026-12-23",
+    text:
       'manage action asks lists what waits on you as Agent Mail\'s Asks page does: args { op: "list" }, with for: "@handle", a position or a bot for someone else\'s, and next for the following page. ' +
       "Each ask carries facts to tell a stale one by: its age, its thread's last message, whether whoever asked still waits, and whether the projects it names are finished. { op: \"leave\", asks, seen, why } marks the ones you looked at and left for the person to decide; a new message makes an ask read as not looked at again.",
   },
@@ -766,7 +772,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "785d7dd3";
+export const TOOL_SHAPE = "c27ee19c";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

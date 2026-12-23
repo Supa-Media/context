@@ -67,7 +67,7 @@ const topics = (answer) => answer.you.map((ask) => ask.topic).sort();
 test("it is the page's own list, each ask with its facts", async () => {
   const w = await office();
   const [mine, page] = [w.list(ADA), w.page(ADA)];
-  assert.deepEqual(mine.you.map(({ facts: _facts, looked: _looked, ...ask }) => ask), page.you);
+  assert.deepEqual(mine.you.map(({ facts: _facts, ...ask }) => ask), page.you);
   assert.deepEqual(mine.counts, page.counts);
   assert.equal(page.you.length, 2);
   const tent = mine.you.find((ask) => ask.topic === "Tent");
