@@ -35,3 +35,12 @@ jobs:
           FROM: ${{ inputs.from }}
           MINUTES: ${{ inputs.minutes }}
         run: node scripts/mail-read-timings.mjs
+      # What else the busiest workspace object was answering in the same minutes, since a read waits for it.
+      - name: Read what the object was doing
+        if: ${{ !cancelled() }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FROM: ${{ inputs.from }}
+          MINUTES: ${{ inputs.minutes }}
+        run: node scripts/object-load.mjs

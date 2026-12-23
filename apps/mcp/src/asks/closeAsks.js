@@ -24,6 +24,9 @@
  *
  * The line is written before the receipt, through the same tools a bot uses, so a note that cannot be written closes
  * nothing. One ask that fails never fails the others.
+ *
+ * However many there are, each note is read and saved once with every line it gets, and all the receipts are one call.
+ * A line that cannot go with the others is sent alone, so why it was refused is said of it and not of them.
  */
 
 import { actorFor } from "../context/identity.js";
@@ -36,14 +39,15 @@ import { toolCommentNote } from "../tools/notes/comment.js";
 import { toolMailNote } from "../tools/notes/mail.js";
 import { appSigner, sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
+import { MORE, landed } from "../tools/notes/moreLines.js";
 import { MAX_ASKS } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
 import { mayEditNote } from "./mayEdit.js";
 
 export { MAX_ASKS };
 export const MAX_REASON = 200;
-/** How many notes are written at once. Asks in one note go one after another, since each line is a save of it. */
-const NOTES_AT_ONCE = 4;
+/** How many notes are written at once: as many requests as one Worker call keeps open. */
+const NOTES_AT_ONCE = 6;
 
 const SAID = {
   asks: `Pick between 1 and ${MAX_ASKS} asks.`,
@@ -73,6 +77,24 @@ function actingOf(acting) {
   return (text(bot) || (bot === null && rule !== null)) && optional ? { person, bot, power, rule, ruleName } : false;
 }
 
+/** `lines` written in as few saves as hold them: together, then alone each one that did not go with the rest. */
+async function inOneSave(lines, write, alone = false) {
+  const one = async (line) => {
+    const { result, at } = await write([line]);
+    return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : { at };
+  };
+  const together = alone || lines.length < 2 ? null : await write(lines);
+  const more = together === null || together.result?.isError ? null : landed(together.result);
+  const done = [];
+  // A save that says nothing of the others wrote the first alone.
+  if (together !== null && !together.result?.isError) done.push({ at: together.at });
+  for (const line of lines.slice(done.length)) {
+    const at = more?.[done.length - 1] ?? null;
+    done.push(at === null ? await one(line) : { at: Date.parse(at) });
+  }
+  return done;
+}
+
 /** The session's own reach and names, as every ask of this act is judged and signed, or null where nothing serves it. */
 export async function open(store, session, acting) {
   const reader = objectReader(store?.objectReading ?? {});
@@ -94,6 +116,19 @@ export async function open(store, session, acting) {
     return answer === null || reader.settledBehind(answer) || answer.served !== true || answer.error !== undefined ? null : answer;
   };
   const policy = await readAskPolicy(able);
+  const mailAll = async (path, lines) =>
+    await inOneSave(lines, async (some) => {
+      const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) }));
+      const result = await toolMailNote(...at, { path, mail: line, ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
+      return { result, at: Date.parse(sentLineOf(result)?.at ?? "") };
+    });
+  // A bot's replies may each be signed for somebody else, so those go one by one.
+  const commentAll = async (path, replies) =>
+    await inOneSave(replies, async (some) => {
+      const [{ thread, text: words }, ...more] = some;
+      const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(bot === null ? {} : { as: bot }) }, ...(more.length === 0 ? {} : { [MORE]: more }) });
+      return { result, at: null };
+    }, bot !== null);
   return {
     acting,
     policy: (said, { op, reason }) => {
@@ -111,15 +146,12 @@ export async function open(store, session, acting) {
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
-    /** One mail line, `{ at }` or `{ problem }`. An agent's line, a bot's or a person's own AI app's, says what it used; the Context app signs as the person and says nothing. */
-    mail: async (path, line) => {
-      const result = await toolMailNote(...at, { path, mail: { ...line, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) } }, session);
-      return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : { at: Date.parse(sentLineOf(result)?.at ?? "") };
-    },
-    comment: async (path, thread, words) => {
-      const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(bot === null ? {} : { as: bot }) } });
-      return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : {};
-    },
+    /** Mail lines of one note, `{ at }` or `{ problem }` for each. An agent's line, a bot's or a person's own AI app's, says what it used; one from the Context app doesn't. */
+    mailAll,
+    /** Replies in one page's comments, `{ thread, text }` each, answered the same way. */
+    commentAll,
+    mail: async (path, line) => (await mailAll(path, [line]))[0],
+    comment: async (path, thread, words) => (await commentAll(path, [{ thread, text: words }]))[0],
   };
 }
 
@@ -134,34 +166,21 @@ function refusalOf(act, said, how) {
   return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
 }
 
-/** The asks of one thread or one page's ask, told of in one line and then settled together. */
-async function settleGroup(act, group, { kind, reason, tell }) {
-  const [first] = group;
-  const written = await tell(first, new Set(group.flatMap((said) => [said.ask, said.ref])));
-  if (written.problem !== undefined) return group.map((said) => ({ ask: said.ask, outcome: "refused", told: false, problem: written.problem }));
-  const { acting } = act;
-  const told = written.told === true && first.asker !== null && !act.names.has(first.asker);
-  const answer = await act.settle({
-    items: group.map((said) => ({ ask: said.ask, wait: said.wait, lineAt: Number.isSafeInteger(written.at) ? written.at : null })),
-    kind,
-    by: act.by,
-    signed: act.signed,
-    reason,
-    power: acting?.power ?? null,
-    rule: acting?.rule ?? null,
-    ruleName: acting?.ruleName ?? null,
-    wake: told && written.wake === true && first.askerIsBot ? [{ bot: first.asker, noteId: first.noteId, thread: first.thread, topic: first.topic, from: act.signed }] : [],
-  });
-  const results = new Map((answer?.results ?? []).map((each) => [each.ask, each]));
-  return group.map(({ ask }) => {
-    const { outcome, ref } = results.get(ask) ?? {};
-    if (outcome === "closed" || outcome === "already") return { ask, outcome, ref, told: outcome === "closed" && told };
-    return { ask, outcome: "refused", told: false, problem: outcome === "missing" ? SAID.missing : SAY.busy };
-  });
+/** What each group of one note's asks came to as its lines were written, every line of the note in one save. */
+async function writeNote(act, groups, { tell }) {
+  const lines = await Promise.all(groups.map(async (group) => await tell(group[0], new Set(group.flatMap((said) => [said.ask, said.ref])))));
+  const { path } = groups[0][0];
+  for (const [kind, write] of [["mail", act.mailAll], ["comment", act.commentAll]]) {
+    const these = lines.filter((line) => line[kind] !== undefined);
+    if (these.length === 0) continue;
+    const written = await write(path, these.map((line) => line[kind]));
+    these.forEach((line, index) => Object.assign(line, written[index]));
+  }
+  return groups.map((group, index) => ({ group, line: lines[index] }));
 }
 
-/** Every group settled, the ones in one note in turn and several notes at once. */
-async function settleAll(act, open, how) {
+/** Every line written, the ones of one note together and several notes at once. */
+async function writeAll(act, open, how) {
   const notes = new Map();
   for (const said of open) {
     const threads = notes.get(said.noteId) ?? new Map();
@@ -169,21 +188,63 @@ async function settleAll(act, open, how) {
     const key = `${said.source}:${said.thread}`;
     threads.set(key, [...(threads.get(key) ?? []), said]);
   }
-  const waiting = [...notes.values()];
+  const waiting = [...notes.values()].map((threads) => [...threads.values()]);
   const done = [];
   const work = async () => {
-    for (let threads = waiting.shift(); threads !== undefined; threads = waiting.shift()) {
-      for (const group of threads.values()) {
-        const settled = await settleGroup(act, group, how).catch((error) => {
+    for (let groups = waiting.shift(); groups !== undefined; groups = waiting.shift()) {
+      const mine = groups;
+      done.push(
+        ...(await writeNote(act, mine, how).catch((error) => {
           console.error(JSON.stringify({ event: "ask_close_failed", error: String(error?.name ?? "Error").slice(0, 40) }));
-          return group.map(({ ask }) => ({ ask, outcome: "refused", told: false, problem: SAY.busy }));
-        });
-        done.push(...settled);
-      }
+          return mine.map((group) => ({ group, line: { problem: SAY.busy } }));
+        })),
+      );
     }
   };
   await Promise.all(Array.from({ length: Math.min(NOTES_AT_ONCE, waiting.length) }, work));
   return done;
+}
+
+/** Each bot that asked, told once for a note: of its thread, or of the note where several of its asks ended in it. */
+function wakesOf(act, told) {
+  const wakes = new Map();
+  for (const { group: [first], line } of told) {
+    if (line.wake !== true || !first.askerIsBot) continue;
+    const key = `${first.asker} ${first.noteId}`;
+    const one = { bot: first.asker, noteId: first.noteId, thread: first.thread, topic: first.topic, from: act.signed };
+    wakes.set(key, wakes.has(key) ? { ...one, thread: null, topic: null } : one);
+  }
+  return [...wakes.values()];
+}
+
+/** The lines, then every receipt in one call. */
+async function settleAll(act, open, how) {
+  const { kind, reason } = how;
+  const { acting } = act;
+  const all = await writeAll(act, open, how);
+  const refused = all.filter(({ line }) => line.problem !== undefined);
+  const written = all.filter(({ line }) => line.problem === undefined);
+  const told = written.filter(({ group: [first], line }) => line.told === true && first.asker !== null && !first.askerGone && !act.names.has(first.asker));
+  const settled = written.length === 0 ? null : await act.settle({
+    items: written.flatMap(({ group, line }) => group.map((said) => ({ ask: said.ask, wait: said.wait, lineAt: Number.isSafeInteger(line.at) ? line.at : null }))),
+    kind,
+    by: act.by,
+    signed: act.signed,
+    reason,
+    power: acting?.power ?? null,
+    rule: acting?.rule ?? null,
+    ruleName: acting?.ruleName ?? null,
+    wake: wakesOf(act, told),
+  });
+  const results = new Map((settled?.results ?? []).map((each) => [each.ask, each]));
+  return [
+    ...refused.flatMap(({ group, line }) => group.map(({ ask }) => ({ ask, outcome: "refused", told: false, problem: line.problem }))),
+    ...written.flatMap((each) => each.group.map(({ ask }) => {
+      const { outcome, ref } = results.get(ask) ?? {};
+      if (outcome === "closed" || outcome === "already") return { ask, outcome, ref, told: outcome === "closed" && told.includes(each) };
+      return { ask, outcome: "refused", told: false, problem: outcome === "missing" ? SAID.missing : SAY.busy };
+    })),
+  ];
 }
 
 async function settle(act, asks, how) {
@@ -229,15 +290,15 @@ export async function closeAsks(store, session, { asks, reason, acting = null } 
   const rule = byRule ? await ruleOver(act, asks) : null;
   if (rule?.problem !== undefined) return rule;
   const words = rule?.say ?? reason.trim();
-  const tell = async (said, batch) => {
+  const tell = (said, batch) => {
     // Closing an approval is never a yes, and its line says so.
     const lead = said.approval ? "Closed without an answer" : "Closed this ask";
-    if (said.source === "comment") return said.comment === null ? {} : { ...(await act.comment(said.path, said.comment, `${lead}: ${words}`)), told: true };
+    if (said.source === "comment") return said.comment === null ? {} : { comment: { thread: said.comment, text: `${lead}: ${words}` }, told: true };
     if (!said.live) return {};
     // Somebody else still owes an answer here: an `ack` leaves the thread as it stands, where a close would end theirs.
     const shared = said.owing.some((ask) => !batch.has(ask));
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };
-    return { ...(await act.mail(said.path, line)), told: true, wake: true };
+    return { mail: line, told: true, wake: true };
   };
   return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, ...(rule === null ? {} : { fits: rule.fits }) });
 }
@@ -251,7 +312,7 @@ export async function answerAsk(store, session, { ask, text: words }, { reply })
   if (act === null) return { problem: SAY.busy };
   const tell = async (said) => {
     if (said.source === "comment" && said.comment === null) return { problem: SAID.onPage };
-    if (said.source === "comment") return { ...(await act.comment(said.path, said.comment, words)), told: true };
+    if (said.source === "comment") return { comment: { thread: said.comment, text: words }, told: true };
     return said.live ? { ...(await reply(`${said.noteId}:${said.thread}`, words)), told: true } : { problem: SAID.missing };
   };
   return await settle(act, [ask], { kind: "reply", reason: null, tell });

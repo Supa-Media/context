@@ -55,7 +55,7 @@ function threadOf(store, judge, ask) {
 }
 
 /** Whether `from` wrote in a note's mail and left it. */
-function hasLeft(store, noteId, from) {
+export function hasLeft(store, noteId, from) {
   try {
     const gone = JSON.parse(all(store.sql.exec(`SELECT gone FROM ${T.notes} WHERE note_id = ?`, noteId))[0]?.gone ?? "[]");
     return Array.isArray(gone) && gone.includes(from);
