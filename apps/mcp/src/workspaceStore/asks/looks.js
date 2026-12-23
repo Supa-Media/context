@@ -115,7 +115,16 @@ export function cardsIn(store) {
 }
 
 /** Who goes through this person's asks, as a mail name: their own bot, `tex`, or null for nobody. */
-export const assistantOf = (cards, handle) => (texAssists(cards, handle) ? "tex" : delegateOfPrincipal(cards, handle));
+const assistantOf = (cards, handle) => (texAssists(cards, handle) ? "tex" : delegateOfPrincipal(cards, handle));
+
+/**
+ * Every assistant this reader has, by mail name. Their handles are the ones they came with as well as the kept ones: a
+ * person who never signed a comment here is known only by the first.
+ */
+export function assistantsOf(cards, reader) {
+  const handles = new Set([...reader.handlesOf(reader.person), ...reader.me.filter((name) => name.startsWith("@"))]);
+  return new Set([...handles].map((handle) => assistantOf(cards, handle)).filter((name) => name !== null));
+}
 
 /**
  * `withLooks` for a page of asks going to `reader`: a person with no assistant hears only of looks somebody took, and
@@ -125,7 +134,7 @@ export function looksFor(store, reader, asks, options) {
   withLooks(store, reader, asks, options);
   const cards = reader.person === null ? null : cardsIn(store);
   if (cards === null) return;
-  const assistants = new Set(reader.handlesOf(reader.person).map((handle) => assistantOf(cards, handle)).filter((name) => name !== null));
+  const assistants = assistantsOf(cards, reader);
   for (const each of asks) if (each.looked === null && (assistants.size === 0 || assistants.has(each.from))) delete each.looked;
 }
 

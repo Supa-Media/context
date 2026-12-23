@@ -14,6 +14,7 @@
 // 11. `texAssists` made always false → "Tex on their card" and "Tex in the position" fail.
 // 12. `withTexSeats` made to return its seats as they came → "Tex in the position" fails.
 // 13. The direct-parent check in `texSitsFor` loosened to any depth → "a position further down" fails.
+// 14. `reader.me` dropped from `assistantsOf` → "never signed a comment" fails.
 // 10. `a.left - b.left` dropped from `ordered` in `mailRows/asks.js` → "what was left for them first" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -255,6 +256,15 @@ test("Tex on their card is their assistant: no bot is shown their asks, and each
   const left = serveAsksLeave(w.store, { userId: "acct-ada", handles: ["@ada"], asks: [first.ask], seen: w.space.clock.now, why: "You pick", app: "Tex" }, SEES, { now: w.space.clock.now });
   assert.equal(left.results[0].outcome, "left");
   assert.equal(listOf(w).you.find((each) => each.ask === first.ask).looked.name, "Tex");
+});
+
+test("a person who never signed a comment here has an assistant too: they are known by the handle they came with", async () => {
+  const w = await office();
+  w.space.sql.exec("DELETE FROM ws_comment_people");
+  assert.equal(listOf(w).assistant, "helper");
+  assert.deepEqual(listOf(w).you.map((each) => each.looked), [null, null]);
+  w.props["areas/people/ada.md"].delegate = "Tex";
+  assert.equal(listOf(w).assistant, "Tex");
 });
 
 test("Tex in the position under theirs is their assistant whatever bot the card still names, until somebody else holds it", async () => {
