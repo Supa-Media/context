@@ -49,6 +49,6 @@ the refresh behind a stale-served open, whose rules were discarded. Both now sen
 object answered this reader's rules, and `/gateway/binding` answers `privacyFrom: "object"` with no `privacy` where the
 workspace is on its object and `files.privacy-from-object` is on for every member (staff first, `everyone` for all).
 A miss before the reader's rules (not a member, behind, no rules held) asks as before, and an answer naming the object
-to a request that held none builds a store with no rules: closed. Parity before the staff switch: the production dry run
+to a request that held none builds a store with no rules: closed. Once `files.tree-copy-stopped` has stopped the copy (`copyStale`), a gateway holding the object's rules is told to judge by them whatever this flag says, and one holding none gets no rules (#1344): closed. Parity before the staff switch: the production dry run
 on 2026-12-23 compared 98 object-home workspaces, 98 equal, 0 differing, 0 failed. Tests:
 `apps/mcp/test/privacyFromObject.test.mjs`, `apps/convex/__tests__/privacyFromObject.test.ts`.

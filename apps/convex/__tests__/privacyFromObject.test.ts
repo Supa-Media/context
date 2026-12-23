@@ -19,7 +19,7 @@ import { internal } from "../_generated/api";
 import { createUser, createWorkspace, gatewayPost, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
 import { managedBucketName } from "../functions/lib/managedStorage";
 import { CLIENT_A, bodyOf, registerClient, seedConnectedClient, token } from "./controlPlane/fixtures.helpers";
-import { putOnObject } from "./treeCopyStop.helpers";
+import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
 import { PRIVACY_FROM_OBJECT_FLAG } from "../functions/nodesPrivacy";
 
 async function connected(t: TestConvex, slug: string) {
@@ -104,5 +104,19 @@ describe("the binding route leaves an object-home workspace's rules to the objec
       await ctx.db.insert("featureFlagPeople", { flagId: PRIVACY_FROM_OBJECT_FLAG, userId: user as Id<"users">, addedAt: 1, addedBy: user as Id<"users"> });
     });
     expect((await binding(t, accessToken, true)).privacyFrom).toBe("object");
+  });
+
+  test("once the tree copy has stopped, a gateway holding the object's rules is told to judge by them; one holding none gets none (#1344)", async () => {
+    const t = setupTest();
+    const { workspaceId, accessToken } = await connected(t, "copystopped");
+    await putOnObject(t, workspaceId);
+    await setFlag(t, "off");
+    await stopTreeCopy(t);
+    const held = await binding(t, accessToken, true);
+    expect(held.privacy).toBeUndefined();
+    expect(held.privacyFrom).toBe("object");
+    const none = await binding(t, accessToken, false);
+    expect(none.privacy).toBeUndefined();
+    expect(none.privacyFrom).toBeUndefined();
   });
 });
