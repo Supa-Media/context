@@ -6,6 +6,7 @@
  *   ws.mailrows.ask { ask, …, next? } → { served, …, people, notes, next }
  *     chats   { view: "inbox" | "team" }  → { chats, first }          one row a chat, newest first (`chats.js`)
  *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
+ *     threads { chats: [up to 10], closed? } → { chats }          each chat's first page of threads, in one ask
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
  *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
  *     asks    {}                          → { you, directs, team, counts }   (`asks.js`)
@@ -166,7 +167,23 @@ function threadOf(ctx, row) {
   };
 }
 
-function readThreads(ctx, { chat, closed, next }) {
+/** The most chats one ask for threads may name: what the page fetches ahead on opening, at a page of threads each. */
+export const MAX_CHATS = 10;
+
+/**
+ * The first page of threads of several chats at once, each entry as that chat's own ask answers it. A chat the reader may
+ * not see and one that is not there are the same `found: false`, and refuse nothing of the others.
+ */
+function readChatsThreads(ctx, { chat, chats, closed, next }) {
+  if (ctx.note !== null || chat !== undefined || next !== undefined) return BAD_ASK;
+  if (!Array.isArray(chats) || chats.length === 0 || chats.length > MAX_CHATS || !chats.every(text)) return BAD_ASK;
+  const answers = [...new Set(chats)].map((each) => [each, readThreads(ctx, { chat: each, closed })]);
+  if (answers.some(([, answer]) => answer === BAD_ASK)) return BAD_ASK;
+  return { chats: answers.map(([each, answer]) => (answer === NOT_FOUND ? { chat: each, found: false } : { chat: each, ...answer })) };
+}
+
+function readThreads(ctx, { chat, chats, closed, next }) {
+  if (chats !== undefined) return readChatsThreads(ctx, { chat, chats, closed, next });
   const from = cursorOf(next);
   if ((ctx.note === null && !text(chat)) || from === null || (closed !== undefined && typeof closed !== "boolean")) return BAD_ASK;
   const notes = ctx.note === null ? chatNotes(ctx, chatNamed(ctx, chat)) : [ctx.note];
