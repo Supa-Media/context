@@ -5,7 +5,7 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskRow, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow } from "./types";
+import type { AskRow, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { join, keepOrder, orderChats } from "./words";
@@ -130,7 +130,10 @@ export class MailStore {
   /** What is likely to be pressed next, read while nobody waits: Team, then what the top rows open on. */
   private readAhead(): void {
     if (this.state.chats.team.rows === null) this.ahead.ask("team", () => this.readChats("team"));
-    for (const next of nextReads(this.state)) this.expect(next, false);
+    const next = nextReads(this.state);
+    const chats = next.chats.filter((chat) => this.state.threads[chat]?.open.rows == null);
+    if (chats.length > 0) this.ahead.ask("chats", () => this.openSeveral(chats));
+    for (const thread of next.threads) this.expect({ thread }, false);
     if (everyone.held(this.api) === null) this.ahead.ask("names", () => this.api.search("").then((page) => everyone.keep(this.api, page)));
   }
   /** The row for this is about to be pressed, so what it opens on is on its way first. */
@@ -157,6 +160,13 @@ export class MailStore {
   /** A chat's threads for opening it: what is held shows, and this is what replaces it. */
   openThreads(chat: string): Promise<void> {
     return this.once(`threads:${chat}`, () => this.readThreads(chat));
+  }
+  /** The same for several chats in one read. A press on one of them meanwhile waits for this answer. */
+  private async openSeveral(chats: readonly string[]): Promise<void> {
+    const all = this.api.several(chats);
+    const page = (chat: string) => all.then((pages) => pages[chat] ?? this.api.threads(chat));
+    await Promise.all(chats.map((chat) => this.once(`threads:${chat}`, () => this.readThreads(chat, { page: () => page(chat) }))));
+    for (const chat of chats) this.expectLone(chat, false);
   }
   private openThread(thread: string): Promise<void> {
     return this.once(`thread:${thread}`, () => this.readThread(thread, false));
@@ -305,13 +315,13 @@ export class MailStore {
     this.set({ threads: { ...this.state.threads, [chat]: change(had) } });
   }
 
-  async readThreads(chat: string, { more = false }: { more?: boolean } = {}): Promise<void> {
+  async readThreads(chat: string, { more = false, page: read }: { more?: boolean; page?: () => Promise<ThreadsPage> } = {}): Promise<void> {
     const list = this.state.threads[chat]?.open;
     if (more && (list === undefined || list.loading || list.next === null)) return;
     const current = this.asking(`threads:${chat}`);
     this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, loading: true, failed: false } }));
     try {
-      const page = await this.api.threads(chat, { next: more ? list!.next : null });
+      const page = await (read?.() ?? this.api.threads(chat, { next: more ? list!.next : null }));
       if (!current()) return;
       this.set({ people: this.meet(page.people) });
       this.setThreads(chat, (had) => ({

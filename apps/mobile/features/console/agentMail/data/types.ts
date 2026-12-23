@@ -164,6 +164,8 @@ export type Sent = { ok: true; thread: string; chat: string; at: string; people?
 export interface MailApi {
   chats(view: MailView, next?: string | null): Promise<ChatsPage>;
   threads(chat: string, options?: { closed?: boolean; next?: string | null }): Promise<ThreadsPage>;
+  /** The first threads of several chats in one read, by chat; one left out has to be asked for alone. */
+  several(chats: readonly string[]): Promise<Readonly<Record<string, ThreadsPage>>>;
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
   asks(next?: string | null): Promise<AsksPage>;
   search(q: string, next?: string | null): Promise<SearchPage>;

@@ -7,7 +7,7 @@ press may wait for one where the page could have asked before:
 - what was read stays in memory for the visit, and is drawn at once while the
   current answer is fetched behind it. "Updating" shows only after a second;
 - when the first lists are in, the page reads Team, New message's names and what
-  the top eight asks and chats open on, two at a time
+  the top eight asks and chats open on: the chats in one read, the rest two at a time
   (`agentMail/data/ahead.ts`), and any other row once a pointer rests on it.
   None of this marks anything read, and it uses the token the page already has;
 - closing Agent Mail keeps all of it, messages too, **in memory only**

@@ -35,12 +35,12 @@ afterEach(() => stops.splice(0).forEach((stop) => stop()));
 const refused = (status: number) => Object.assign(new Error("refused"), { status });
 const count = (mail: FakeMail, start: string) => mail.asked.filter((each) => each.startsWith(start)).length;
 
-/** The mail with each read of a chat's threads held until `let go`. */
-function slowThreads(mail: FakeMail) {
+/** The mail with each read of this kind held until it is let go. */
+function slow(mail: FakeMail, kind: "several" | "thread") {
   const waiting: (() => void)[] = [];
-  const threads = mail.api.threads;
-  mail.api.threads = async (...of) => {
-    const answer = threads(...of);
+  const read = mail.api[kind] as (...of: unknown[]) => Promise<unknown>;
+  (mail.api as unknown as Record<string, typeof read>)[kind] = async (...of) => {
+    const answer = read(...of);
     await new Promise<void>((done) => waiting.push(done));
     return answer;
   };
@@ -48,10 +48,10 @@ function slowThreads(mail: FakeMail) {
 }
 
 describe("read before it is pressed", () => {
-  test("the top rows only, a few at a time", async () => {
+  test("the top rows only: their chats in one read, their threads a few at a time", async () => {
     const mail = fakeMail({ threads: manyThreads(60) });
-    const waiting = slowThreads(mail);
-    start(mail);
+    const waiting = slow(mail, "thread");
+    const { store } = start(mail);
     await settle();
     expect(waiting).toHaveLength(AHEAD_AT_ONCE);
     for (let i = 0; i < 40; i += 1) {
@@ -59,7 +59,10 @@ describe("read before it is pressed", () => {
       await settle();
       expect(waiting.length).toBeLessThanOrEqual(AHEAD_AT_ONCE);
     }
-    expect(count(mail, "threads:")).toBe(AHEAD_ROWS);
+    const top = store.get().chats.inbox.rows!.slice(0, AHEAD_ROWS).map((row) => row.chat);
+    expect(mail.asked.filter((each) => each.startsWith("several:"))).toEqual([`several:${top.join(",")}`]);
+    expect(count(mail, "threads:")).toBe(0);
+    expect(count(mail, "thread:")).toBe(AHEAD_ROWS);
   });
 
   test("it marks nothing read", async () => {
@@ -74,27 +77,37 @@ describe("read before it is pressed", () => {
 
   test("pressing what is already on its way waits for that answer, and asks once", async () => {
     const mail = fakeMail({ threads: manyThreads(20) });
-    const waiting = slowThreads(mail);
+    const waiting = slow(mail, "several");
     const { store } = start(mail);
     await settle();
-    const chat = mail.asked.find((each) => each.startsWith("threads:"))!.slice("threads:".length);
+    const chat = store.get().chats.inbox.rows![0]!.chat;
     void store.openThreads(chat);
+    expect(store.get().threads[chat]!.open.rows).toBeNull();
     waiting.splice(0).forEach((done) => done());
     await settle();
     expect(store.get().threads[chat]!.open.rows).toHaveLength(1);
-    expect(count(mail, `threads:${chat}`)).toBe(1);
+    expect(count(mail, "threads:")).toBe(0);
+  });
+
+  test("a chat the shared read leaves out is asked for alone", async () => {
+    const mail = fakeMail({ threads: manyThreads(3) });
+    mail.api.several = async () => ({});
+    const { store } = start(mail);
+    await settle();
+    expect(count(mail, "threads:")).toBe(3);
+    expect(Object.values(store.get().threads).every((each) => each.open.rows?.length === 1)).toBe(true);
   });
 
   test("a row under the pointer goes before the ones already waiting", async () => {
     const mail = fakeMail({ threads: manyThreads(60) });
-    const waiting = slowThreads(mail);
+    const waiting = slow(mail, "thread");
     const { store } = start(mail);
     await settle();
     const chat = store.get().chats.inbox.rows![40]!.chat;
     store.expect({ chat });
     waiting.shift()!();
     await settle();
-    expect(mail.asked.filter((each) => each.startsWith("threads:"))[AHEAD_AT_ONCE]).toBe(`threads:${chat}`);
+    expect(mail.asked.filter((each) => each.startsWith("thread"))[AHEAD_AT_ONCE]).toBe(`threads:${chat}`);
   });
 });
 

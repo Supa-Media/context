@@ -132,6 +132,15 @@ describe("asking the gateway", () => {
       jest.useRealTimers();
     }
   });
+  test("several chats are one read; one not found is left out, and an older server's refusal leaves them all out", async () => {
+    answer = { status: 200, body: { chats: [{ chat: "c", threads: [], closed_count: 2, next: "n" }, { chat: "d", found: false }], people: {}, me: ["ada"] } };
+    expect(await api().several(["c", "d"])).toEqual({ c: expect.objectContaining({ threads: [], closed_count: 2, next: "n" }) });
+    expect(sent).toEqual([{ ask: "threads", chats: ["c", "d"] }]);
+    answer = { status: 400, body: { error: "invalid_request" } };
+    expect(await api().several(["c"])).toEqual({});
+    answer = { status: 403, body: null };
+    await expect(api().several(["c"])).rejects.toThrow("403");
+  });
   test("each read and action has the shape the four parts agreed", async () => {
     answer = { status: 200, body: { ...chats, threads: [], closed_count: 0, hits: [], found: [ada, marlow], ok: true, thread: "n1:t_1", chat: "c", at: AT } };
     const mail = api();

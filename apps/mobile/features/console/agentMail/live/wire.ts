@@ -153,6 +153,17 @@ export class Wire {
     return { ...page, threads: list(answer.threads, this.thread), closed_count: count(answer.closed_count) };
   }
 
+  /** Several chats' first threads, by chat. One that is missing or not this reader's is left out. */
+  several(value: unknown): Record<string, ThreadsPage> {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.chats)) throw new NotMail("no chats");
+    const pages = list(answer.chats, (each) => {
+      const chat = word(each.chat);
+      return chat === null || !Array.isArray(each.threads) ? null : ([chat, { ...page, next: word(each.next), threads: list(each.threads, this.thread), closed_count: count(each.closed_count) }] as const);
+    });
+    return Object.fromEntries(pages);
+  }
+
   one(value: unknown): ThreadPage {
     const { answer, page } = this.begin(value);
     const held = raw(answer.thread);
