@@ -66,6 +66,9 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **An ask goes with its line.** A mail ask whose thread is no longer in its note is left out of Asks and its counts,
+  and is back if the line is. Its ledger row stays open: the read decides, so an undo loses nothing. Only where the
+  note's rows are whole (`writer.js` `whole`): while they are filled or behind, a missing thread proves nothing.
 - **Several chats' threads can be read at once**, `threads { chats: [up to ten] }`, for what the page fetches ahead: each
   entry is that chat's first page as its own ask answers it, and costs the same rows. What it saves is the trips to a
   busy object. A hidden chat and a missing one are both `found: false`.
@@ -233,6 +236,12 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
 - **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
   it says why, and the bot that closed it is woken.
+- **Many open again as many close: in one save.** Undo after closing 30 was 30 saves and ran out of time. A line that says
+  something to somebody may ride with the first only where it goes to the same reader in the same way, since only the
+  first was checked. One save counts as one send to the hourly limit, and opening an ask again is not held to it.
+- **A group's asks are settled by whoever may edit its note**, a bot outside the group included: it can't write there
+  otherwise, but the right to close is the right to edit (`SETTLES` in `tools/notes/moreLines.js`, a symbol no request can
+  send). A bot that may only read is told to mail whoever asked, since trying again never helps.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 

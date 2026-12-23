@@ -37,9 +37,9 @@ import { objectReader } from "../store/objectLookup.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { toolCommentNote } from "../tools/notes/comment.js";
 import { toolMailNote } from "../tools/notes/mail.js";
-import { sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
+import { appSigner, sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
-import { MORE, landed } from "../tools/notes/moreLines.js";
+import { MORE, SETTLES, landed } from "../tools/notes/moreLines.js";
 import { MAX_ASKS, MAX_REASON } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
 import { mayEditNote } from "./mayEdit.js";
@@ -68,6 +68,13 @@ function reasonProblem(reason) {
   return reason.trim().length > MAX_REASON || /[\u0000-\u001f\u007f]/.test(reason.trim()) ? SAID.longReason : null;
 }
 
+/** Why whoever may only read the note is refused. A bot is told its way on: trying again never helps, and whoever asked wrote there. */
+export function readOnlyFor(act, said, verb, otherwise) {
+  if ((act.acting?.bot ?? null) === null) return otherwise;
+  const other = said.asker === null || said.askerGone === true || act.names.has(said.asker) ? "someone who can edit it" : `${said.asker}, who asked`;
+  return `You can read this note but not edit it, so you can't ${verb} its asks, and trying again won't change that. Mail ${other}, and ask them to ${verb} it.`;
+}
+
 /** `acting` read once: null, or false for one that is not whole. */
 function actingOf(acting) {
   if (acting === null || acting === undefined) return null;
@@ -83,6 +90,8 @@ async function inOneSave(lines, write, alone = false) {
     return result?.isError ? { problem: sayRefusal(result.content?.[0]?.text)[0] } : { at };
   };
   const together = alone || lines.length < 2 ? null : await write(lines);
+  // One save's lines are to one reader: where that is nobody mail can reach, it is so of them all.
+  if (together?.result?.isError && sayRefusal(together.result.content?.[0]?.text)[0] === SAY.badSeat) return lines.map(() => ({ problem: SAY.badSeat }));
   const more = together === null || together.result?.isError ? null : landed(together.result);
   const done = [];
   // A save that says nothing of the others wrote the first alone.
@@ -105,6 +114,7 @@ export async function open(store, session, acting) {
   const bot = acting?.bot ?? null;
   if (bot !== null && store.actor.helper?.mail !== bot && !(await boundBotsOf(store)).some((each) => each.bot === bot)) return null;
   const able = wantsSentLine(listed(store));
+  const byHand = bot === null && appSigner(able, { bots: [], helper: null }) !== null;
   const { rules, overrides } = privacy;
   const at = [able, session.scope, rules, overrides];
   // Who is asking, as the reads take it (`mail/rowsRead.js`): a bot by its name, else the person and their handles.
@@ -116,8 +126,8 @@ export async function open(store, session, acting) {
   const policy = await readAskPolicy(able);
   const mailAll = async (path, lines) =>
     await inOneSave(lines, async (some) => {
-      const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot, used: 0 }) }));
-      const result = await toolMailNote(...at, { path, mail: line, ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
+      const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) }));
+      const result = await toolMailNote(...at, { path, mail: line, [SETTLES]: true, ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
       return { result, at: Date.parse(sentLineOf(result)?.at ?? "") };
     });
   // A bot's replies may each be signed for somebody else, so those go one by one.
@@ -144,7 +154,7 @@ export async function open(store, session, acting) {
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
-    /** Mail lines of one note, `{ at }` or `{ problem }` for each. A bot's line says what it used and who it is. */
+    /** Mail lines of one note, `{ at }` or `{ problem }` for each. An agent's line, a bot's or a person's own AI app's, says what it used; one from the Context app doesn't. */
     mailAll,
     /** Replies in one page's comments, `{ thread, text }` each, answered the same way. */
     commentAll,
@@ -158,7 +168,7 @@ function refusalOf(act, said, how) {
   if (said.found !== true) return SAID.missing;
   if (said.source === "review") return SAID.review;
   if (said.step) return SAID.step;
-  if (!act.mayEdit(said.path)) return SAID.readOnly;
+  if (!act.mayEdit(said.path)) return readOnlyFor(act, said, "close", SAID.readOnly);
   if (said.open && how.fits !== undefined && said.approval) return SAID.ruleApproval;
   if (said.open && how.fits !== undefined && !how.fits.has(said.ask)) return SAID.rule;
   return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
