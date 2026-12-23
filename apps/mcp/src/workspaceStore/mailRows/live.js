@@ -218,6 +218,7 @@ export function mailSockets(state, sql, store, deps = {}) {
      * told to nobody.
      */
     changed({ note_id: noteId, chat, threads, at, what, person = null } = {}) {
+      if (what === "asks") return countAsksSoon();
       if (typeof noteId !== "string" || noteId === "") return;
       if (what === "seen" ? typeof person !== "string" || person === "" : person !== null) return;
       for (const thread of Array.isArray(threads) ? threads : []) {

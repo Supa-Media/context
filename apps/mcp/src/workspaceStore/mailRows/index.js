@@ -15,10 +15,11 @@ import { mailRowWriter } from "./writer.js";
 import { serveMailRowAsk } from "./reads.js";
 import { serveMailSeen } from "./seen.js";
 import { checkInShares } from "./check.js";
+import { lookAtAsks, settleAsks } from "../askCloses.js";
 import { nextToTidy } from "./tidy.js";
 import { serveAskRules } from "../asks/rules.js";
 
-export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy", RULES: "ws.mailrows.rules" });
+export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy", LOOK: "ws.mailrows.look", SETTLE: "ws.mailrows.settle", RULES: "ws.mailrows.rules" });
 const OPS = new Set(Object.values(MAIL_ROW_OPS));
 export const isMailRowOp = (op) => OPS.has(op);
 
@@ -55,6 +56,8 @@ export function serveMailRows(store, op, fields, judge) {
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
   if (op === MAIL_ROW_OPS.CHECK) return checkInShares((cursor) => store.mailRows.writer.check({ ...fields, cursor }), { cursor: fields?.cursor ?? null });
+  if (op === MAIL_ROW_OPS.LOOK) return lookAtAsks(store, fields, judge);
+  if (op === MAIL_ROW_OPS.SETTLE) return settleAsks(store, fields, judge);
   if (op === MAIL_ROW_OPS.RULES) return serveAskRules(store, fields, judge);
   if (op === MAIL_ROW_OPS.TIDY) return store.mailRows.tidy(fields, judge);
   return { served: false };

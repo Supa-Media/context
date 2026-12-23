@@ -11,6 +11,7 @@ import { Platform, ScrollView, View, type LayoutChangeEvent } from "react-native
 import { EmptyState } from "../../design/components/EmptyState";
 import { PressRow } from "../../design/components/PressRow";
 import { Text } from "../../design/components/Text";
+import { UndoLine } from "../../design/components/UndoLine";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
@@ -25,7 +26,7 @@ import { Bar, Key, Named, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
-import { ChatFace, TexFace } from "./parts/Faces";
+import { ChatFace } from "./parts/Faces";
 import { FilePane } from "./parts/FilePane";
 import { FindList } from "./parts/FindList";
 import { useMailLook } from "./parts/look";
@@ -34,7 +35,9 @@ import type { PageLink } from "./parts/MailWords";
 import { PagePane } from "./parts/PagePane";
 import { NO_DRAFT, type Draft } from "./parts/Composer";
 import { ThreadPane, WriteBox } from "./parts/ThreadPane";
+import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
+import { useAskActs } from "./parts/useAskActs";
 import type { MailPorts } from "./ports";
 
 /** What the middle holds. `null` is a phone's list, or a pointer's page before anything is chosen. */
@@ -83,6 +86,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     see({ ...open!, ...landed });
   });
   const { people } = state;
+  const acts = useAskActs(store);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {
@@ -286,7 +290,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const allClear = place?.kind === "asks" && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
   const topics =
     place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} />
+      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -342,6 +346,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       }}>
         {topics}
       </ScrollView>
+      {place?.kind === "asks" && acts.said !== null ? <UndoLine message={acts.said} touch={compact} style={styles.said} testID="agent-mail-ask-said" /> : null}
       {split || place?.kind !== "chat" ? null : (
         <WriteBox>
           <WriteBox.Composer
@@ -436,21 +441,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     );
 
   const Tex = ports.Tex;
-  const texPane =
-    Tex === null ? null : (
-      <View style={styles.middle}>
-        <Bar style={styles.middleBar}>
-          {stacked ? back : null}
-          <View style={styles.who}>
-            <TexFace size={compact ? 32 : 26} />
-            <Text role="heading" aria-level={1} style={[styles.name, { fontSize: look.row }]}>Tex</Text>
-          </View>
-          <View style={styles.grow} />
-          {compact ? status : null}
-        </Bar>
-        <View style={styles.tex}><Tex active /></View>
-      </View>
-    );
+  const texPane = Tex === null ? null : <TexPane Tex={Tex} back={stacked ? back : null} status={status} />;
   const middle =
     filePane ??
     (place?.kind === "tex" ? (

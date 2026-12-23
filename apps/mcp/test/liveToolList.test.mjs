@@ -140,7 +140,11 @@ test("the full list stays compact", () => {
   // by Dev2) beside escalation.
   // Raised to 21,400 on 2026-12-23 for a bot picture set with no area (manage area's character and color):
   // the list stood at 21,314.
-  assert.ok(baseline < 21_400);
+  // Raised to 21,600 on 2026-12-23 for `asks` (SUPA-292: the asks waiting on someone, with facts to sort them by): the
+  // list stood at 21,507.
+  // Raised to 21,900 on 2026-12-23 for a standing rule taught through `asks` (SUPA-292: rules and teach, with the rule's
+  // ten settings): the list stood at 21,798.
+  assert.ok(baseline < 21_900);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's

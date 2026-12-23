@@ -17,10 +17,18 @@ function init(sql) {
   initialized.add(sql);
 }
 
+/** A position's address in mail, `role:pos-9`. */
+export const isRoleAddress = (to) => typeof to === "string" && /^role:pos-[1-9]\d{0,5}$/.test(to);
+
+/** A row's `origin`: a bot's own escalation, a person's connection, or a person typing in the Context app. */
+const BOT = 1;
+const PERSON = 2;
+const TYPED = 3;
+
 const refused = (reason) => ({ ok: false, reason });
 
 /** Called only by the authenticated mail operation. Quota counts root reservations, including failed saves. */
-export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, human = false }, now = Date.now(), limit = 3) {
+export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, human = false, typed = false }, now = Date.now(), limit = 3) {
   if (![path, sender, to, at].every((s) => typeof s === "string" && s.trim()) || to === "everyone" || sender === to)
     return refused("Urgency requires a direct assignment.");
   const stamp = Date.parse(at);
@@ -60,7 +68,7 @@ export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, hu
     to,
     at,
     incident,
-    urgentFrom ? 0 : human ? 2 : 1,
+    urgentFrom ? 0 : human ? (typed ? TYPED : PERSON) : BOT,
     now,
     expires,
   );
@@ -97,20 +105,29 @@ export function humanWake(sql, sender, bot, now) {
 }
 
 /**
- * The staged urgency this delivered line matches, activated once: `null` when none, else `{ human, wake }`. A bot's
+ * The staged urgency this delivered line matches, activated once: `null` when none, else `{ human, typed?, wake }`. A bot's
  * escalation is always a wake, and only for an ask or interrupt. A person's (origin 2) may be a plain note too, since
  * every line a person sends a bot is urgent (SUPA-267 rule 2), and its wake is bounded by `humanWake`.
+ *
+ * A line to a position is staged under the position, since who holds it is settled only as the line is delivered; each
+ * bot it is delivered to takes a row of its own from it, once.
  */
 export function activateUrgency(sql, path, line, bot, now) {
-  if (line.to !== bot || !line.thread || !["ask", "interrupt", "note"].includes(line.mailKind)) return null;
+  const role = isRoleAddress(line.to);
+  if ((line.to !== bot && !role) || !line.thread || !["ask", "interrupt", "note"].includes(line.mailKind)) return null;
   init(sql);
   const keys = [path, line.from, bot, line.at];
+  if (role)
+    sql.exec(
+      "INSERT INTO ws_mail_urgency(path,sender,recipient,stamp,incident,origin,created,expires) SELECT path,sender,?,stamp,incident,origin,created,expires FROM ws_mail_urgency WHERE path=? AND sender=? AND recipient=? AND stamp=? AND origin>=? ON CONFLICT DO NOTHING",
+      bot, path, line.from, line.to, line.at, PERSON,
+    );
   const row = first(sql.exec("SELECT expires, thread, origin FROM ws_mail_urgency WHERE path=? AND sender=? AND recipient=? AND stamp=?", ...keys));
   if (!row || row.expires <= now || row.thread != null) return null;
-  const human = row.origin === 2;
+  const human = row.origin >= PERSON;
   if (!human && line.mailKind === "note") return null;
   sql.exec("UPDATE ws_mail_urgency SET thread=? WHERE path=? AND sender=? AND recipient=? AND stamp=?", line.thread, ...keys);
-  return { human, wake: human ? humanWake(sql, String(line.from).toLowerCase(), bot, now) : "wake" };
+  return { human, ...(row.origin === TYPED ? { typed: true } : {}), wake: human ? humanWake(sql, String(line.from).toLowerCase(), bot, now) : "wake" };
 }
 
 export function closeUrgency(sql, path, thread) {

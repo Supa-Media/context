@@ -5,7 +5,7 @@
  * A frame only names a thread. The words come from a read, where the server checks who is asking.
  */
 
-import type { AskRow, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
+import type { AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { join, keepOrder, orderChats } from "./words";
@@ -264,7 +264,8 @@ export class MailStore {
       const fresh = orderChats(page.chats);
       // Rows past the first page were read by scrolling; the first page alone must not take them away.
       const deeper = had !== null && had.length > page.chats.length && page.next !== null;
-      const all = deeper ? join(fresh, had, chatKey) : fresh;
+      // Every report with no mail yet comes with the first page, so one that isn't there now has mail.
+      const all = deeper ? join(fresh, had.filter((each) => each.last_at !== ""), chatKey) : fresh;
       const rows = had === null || (live && !this.held) ? (live && deeper ? orderChats(all) : all) : keepOrder(had, all, chatKey);
       if (live && this.held) this.behind = true;
       this.set({ people: this.meet(page.people) });
@@ -471,15 +472,43 @@ export class MailStore {
     return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: NOT_SENT })));
   }
   async close(thread: string): Promise<string | null> {
-    const problem = await this.api.close(thread).catch(() => "That didn’t close. Try again in a moment.");
+    const problem = await this.api.close(thread).catch(() => NOT_CLOSED);
     if (problem !== null) return problem;
     const chat = this.state.mail[thread]?.thread?.chat;
     await Promise.all([this.readThread(thread, true), ...(chat === undefined ? [] : [this.readThreads(chat)]), this.readChats("inbox", { live: true }), this.readAsks()]);
     return null;
+  }
+
+  /** The asks that are settled leave the list at once; then what they changed is read again. */
+  private settled(done: AsksDone): AsksDone {
+    if (!done.ok) return done;
+    const gone = new Set(done.results.filter((each) => each.outcome !== "refused").map((each) => each.ask));
+    if (gone.size === 0) return done;
+    const { sections, counts } = this.state.asks;
+    if (sections !== null && counts !== null) {
+      const left = (rows: AskRow[]) => rows.filter((each) => !gone.has(each.ask));
+      const next = { you: left(sections.you), directs: left(sections.directs), team: left(sections.team) };
+      const fewer = (of: "you" | "directs" | "team") => Math.max(0, counts[of] - (sections[of].length - next[of].length));
+      this.set({ asks: { ...this.state.asks, sections: next, counts: { you: fewer("you"), directs: fewer("directs"), team: fewer("team") } } });
+      for (const { thread } of [...sections.you, ...sections.directs, ...sections.team].filter((each) => gone.has(each.ask))) {
+        if (thread === null || this.state.mail[thread] === undefined) continue;
+        void this.joined(`thread:${thread}`, () => this.readThread(thread, thread === this.watching));
+      }
+    }
+    void this.readAsks();
+    void this.readChats("inbox", { live: true });
+    return done;
+  }
+  async closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
+    return this.settled(await this.api.closeAsks(asks, reason).catch((): AsksDone => ({ ok: false, problem: NOT_CLOSED })));
+  }
+  async answerAsk(ask: string, text: string): Promise<AsksDone> {
+    return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));
   }
 }
 
 /** Whether a read was refused because there is no such thing for this reader (`NotMail`), not because it was not answered. */
 const notTheirs = (error: unknown): boolean => [403, 404].includes((error as { status?: number } | null)?.status ?? 0);
 
+export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 export const NOT_SENT = "That didn’t send. Your words are still here.";

@@ -34,6 +34,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { normalizePath } from "../notes/paths.js";
 import { actorFor, personalNameFor } from "../context/identity.js";
 import { handleMailAct } from "./mailActRoute.js";
+import { mayEditNote } from "../asks/mayEdit.js";
 import { askMailRows } from "../mail/rowsRead.js";
 import { startLaps, timed } from "./laps.js";
 
@@ -69,6 +70,8 @@ async function rowsRead(asked, store, session, laps) {
   const { answer, refused } = await askMailRows(store, actorFor(session), asked, { scope: session.scope, rules: privacy.rules, overrides: privacy.overrides, names: session.grantedGroups }, { again: onceMore });
   laps.lap("object");
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
+  // A close is offered only where one would be taken: to whoever may edit the note the thread is in.
+  if (answer.thread?.may_close === true) answer.thread.may_close = mayEditNote(store, session, privacy, answer.thread.note);
   return json({ kind: "mailRows", ask: asked.ask, ...answer });
 }
 

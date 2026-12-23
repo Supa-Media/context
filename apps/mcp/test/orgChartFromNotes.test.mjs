@@ -8,6 +8,7 @@ import { WorkspaceStore } from "../src/workspaceStore.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { orgChart } from "../src/workspaceStore/orgChart.js";
 import { durableSqlite } from "./durableSqlite.mjs";
+import { positionOfNote } from "../src/projects/positionsFromNotes.js";
 
 const workspaceId = "ws_chart";
 
@@ -54,6 +55,15 @@ const NOTES = {
   "organization/positions/cto/about.md": cto("old-bot"),
   "areas/infra/about.md": "---\nposition: cto\n---\n# Infra\n",
 };
+
+test("a person's seat says the handle its note names them by, and never one that isn't a handle", () => {
+  const seat = (properties) => positionOfNote({ path: "organization/positions/lead/about.md", properties }, true).handle;
+  assert.equal(seat({ kind: "human", actor: "user-lead", holder: "@ada" }), "@ada");
+  assert.equal(seat({ kind: "human", actor: "@ada" }), "@ada");
+  assert.equal(seat({ kind: "human", actor: "user-lead", holder: "user-lead" }), undefined);
+  assert.equal(seat({ kind: "human", holder: "@ada" }), undefined, "nobody holds it");
+  assert.equal(seat({ kind: "bot", actor: "planner", holder: "@ada" }), undefined);
+});
 
 test("the workspace object's chart is its position notes, read again on every call", async () => {
   const w = await world(NOTES);

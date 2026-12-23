@@ -8,11 +8,13 @@
 //  3. The allowed keys dropped from `rowsAskOf` → "for the person the session is, whatever the request says" fails.
 //  4. The workspace check dropped from `readerOf`'s helper → "another workspace's session" fails.
 //  5. `mailRowsOn` dropped from `askMailRows` → "switched off" fails.
+//  6. `canSee` dropped from `toolAsks` → "manage asks refuses the whole answer" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
 import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
 import { texObjects } from "../src/texStore/objects.js";
+import { toolAsks } from "../src/tools/asks.js";
 import { toolReadMail } from "../src/tools/notes/mailRead.js";
 import { toolSearchMail } from "../src/tools/notes/mailSearch.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -21,6 +23,7 @@ import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { workspaceMarks } from "../src/workspaceStore/marks.js";
 import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { parsedRules, serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { translateFetch, translateSearch } from "../../../packages/shared/src/texContract/v2SearchFetch.cjs";
@@ -263,4 +266,48 @@ test("fetch and search take the new asks, and nothing new without mail", () => {
   assert.deepEqual(translateFetch({ id: PLAN, args: { mail: "threads", closed: true, next: "c" } }), { name: "read_note", action: "note", arguments: { path: PLAN, mail: "threads", closed: true, next: "c" } });
   assert.match(translateFetch({ id: PLAN, args: { closed: true } }).error, /takes args/);
   assert.deepEqual(translateSearch({ query: "budget", args: { mail: true, cursor: "c" } }), { name: "search_notes", action: "mail", arguments: { query: "budget", mail: true, cursor: "c" } });
+});
+
+const asksOf = async (s, args = { op: "list" }) => await toolAsks(s.store, s.scope, s.parsed.rules, s.parsed.overrides, args);
+
+test("manage asks: the page's list for whoever the session is, and refused where nobody's asks can be read", async () => {
+  const w = await world();
+  const owner = w.session("private");
+  const launch = w.object.sql.exec("SELECT id FROM ws_mail_threads WHERE topic = 'Launch'").toArray()[0].id.split(":")[1];
+  obligations(w.object.sql).open({ source: "mail", noteId: idOf(1), thread: launch, position: null, owedBy: "u-ada", at: Date.parse(at(10)) });
+  const mine = await asksOf(owner);
+  assert.notEqual(mine.isError, true, said(mine));
+  const answer = JSON.parse(said(mine));
+  const { you, directs, team } = (await page(owner, { ask: "asks" })).body;
+  const plain = (asks) => asks.map(({ facts: _facts, ...ask }) => ask);
+  assert.deepEqual(answer.you.map((ask) => [ask.topic, ask.facts.messages, ask.facts.asker_waiting]), [["Launch", 1, true]]);
+  assert.deepEqual([plain(answer.you), plain(answer.directs), plain(answer.team)], [you, directs, team]);
+  assert.equal("notes" in answer, false, "the notes it was judged by stay in the gateway");
+  // Left for the person, by the app the session is and never one the call names.
+  const leave = async (args, session) => await toolAsks(owner.store, owner.scope, owner.parsed.rules, owner.parsed.overrides, { op: "leave", asks: [answer.you[0].ask], seen: answer.at, ...args }, session);
+  assert.equal((await leave({ app: "Tex" })).isError, true);
+  assert.deepEqual(JSON.parse(said(await leave({ why: "Yours to call" }, { actorClientId: "context_texts", actorClientName: "x" }))).results, [{ ask: answer.you[0].ask, outcome: "left" }]);
+  const { by, name, why } = JSON.parse(said(await asksOf(owner))).you[0].looked;
+  assert.deepEqual([by, name, why], ["@ada", "Tex", "Yours to call"]);
+  assert.equal(you[0].looked, null, "the page's ask said nobody had been through it");
+  assert.deepEqual((await page(owner, { ask: "asks" })).body.you[0].looked, JSON.parse(said(await asksOf(owner))).you[0].looked, "and now says what the tool does");
+  assert.match(said(await leave({ seen: undefined })), /seen/);
+  assert.match(said(await asksOf(owner, { op: "list", for: "@nobody" })), /Nobody here goes by that name/);
+  assert.equal((await asksOf(owner, { op: "close" })).isError, true);
+  const group = w.session("private");
+  group.store.actor.groupChat = true;
+  assert.match(said(await asksOf(group)), /group chat has no asks/);
+  const guest = w.session("private");
+  guest.store.objectReading.client = null;
+  assert.equal((await asksOf(guest)).isError, true);
+  assert.match(said(await asksOf((await world({ on: false })).session("private"))), /are off/);
+});
+
+test("attack: manage asks refuses the whole answer where the gateway's own rules hold a note back", async () => {
+  const w = await world();
+  const s = w.session("team");
+  s.store.objectReading.client = { ...s.store.objectReading.client, asks: { list: async () => ({ served: true, ok: true, you: [{ topic: "Zebra" }], directs: [], team: [], next: null, people: {}, notes: { [SECRET]: SECRET } }) } };
+  const answer = await asksOf(s);
+  assert.equal(answer.isError, true);
+  assert.ok(!said(answer).includes("Zebra"));
 });
