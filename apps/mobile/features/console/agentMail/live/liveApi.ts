@@ -13,9 +13,20 @@ const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 /** An answer that says nothing about the message: none at all, a grant to renew, too many at once, or a server in trouble. */
 export const unsettled = (status: number | undefined): boolean => status === undefined || status === 200 || status === 401 || status === 429 || status >= 500;
 
+/** How long a read waits before each further try: a deploy restarts the mail store, which is back in seconds. */
+const READ_AGAIN_MS = [1_000, 2_000];
+const noAnswer = (status: number | undefined): boolean => status === undefined || status >= 500;
+
 export function liveApi(ask: AskMail, wire: Wire): MailApi {
   const read = async (body: Record<string, unknown>, next: string | null | undefined): Promise<unknown> => {
-    const answer = await ask(next == null ? body : { ...body, next });
+    const asked = next == null ? body : { ...body, next };
+    let answer = await ask(asked);
+    // Reading twice changes nothing, so a lost answer or two is not shown as "didn't load". A send is never repeated here.
+    for (const wait of READ_AGAIN_MS) {
+      if (!noAnswer(answer?.status)) break;
+      await new Promise((done) => setTimeout(done, wait));
+      answer = await ask(asked);
+    }
     if (answer?.status !== 200) throw new NotMail(`mail read ${answer?.status ?? "unanswered"}`, answer?.status);
     return answer.body;
   };
