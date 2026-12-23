@@ -22,7 +22,7 @@ import { OrgRouteProvider, type OrgRoute } from "../features/console/orgPage/Org
 import type { MapRoute } from "../features/console/map/live/route";
 import type { FullPages } from "../features/console/layout/leaveFullPage";
 
-jest.mock("../features/console/mailPage/useConversations", () => ({ useConversations: () => ({ fresh: 0 }) }));
+jest.mock("../features/console/mailPage/useNewMail", () => ({ useNewMail: () => 0 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

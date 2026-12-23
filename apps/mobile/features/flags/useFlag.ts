@@ -63,6 +63,43 @@ export function useFlagWhereConnected(flagId: string): boolean {
   return isFlagId(flagId) && flags.includes(flagId);
 }
 
+/** How long an answer is waited for before the flag counts as off: long enough for a slow start, short enough offline. */
+export const FLAG_WAIT_MS = 4_000;
+
+/**
+ * `useFlagWhereConnected` for a caller that would do the wrong thing in the moment before the first answer, such as
+ * read a page the person is not going to be shown: undefined until it is known, and off after `FLAG_WAIT_MS` without
+ * an answer. Known on the first render where the answer is already here.
+ */
+export function useFlagOnceKnown(flagId: string): boolean | undefined {
+  const client = useConvex() as ConvexReactClient | undefined;
+  const connected = typeof client?.watchQuery === "function";
+  const read = (): readonly string[] | undefined => {
+    if (!connected) return [];
+    try {
+      return client.watchQuery(api.functions.featureFlags.myFlags, {}).localQueryResult();
+    } catch {
+      return [];
+    }
+  };
+  const [flags, setFlags] = useState(read);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!connected) return;
+    const hear = () => setFlags(read());
+    hear();
+    const stop = client.watchQuery(api.functions.featureFlags.myFlags, {}).onUpdate(hear);
+    const timer = setTimeout(() => setLate(true), FLAG_WAIT_MS);
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+    // `read` is made from the client alone.
+  }, [client, connected]);
+  if (!isFlagId(flagId)) return false;
+  return flags === undefined ? (late ? false : undefined) : flags.includes(flagId);
+}
+
 /**
  * Like `useFlagWhereConnected`, but honors a flag's code-level `defaultOn: true`
  * while disconnected, on initial render before `myFlags` arrives, and for
