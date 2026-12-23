@@ -20,6 +20,9 @@
  *   The app's only: an agent's `secret` is refused (`mcpAct.js`).
  * - `{op: "secrets", bot, environment}` → `{secrets: [{environment, host, header, scheme}]}`: never a value.
  * - `{op: "secret-remove", bot, environment, host}` → `{ok, removed}`.
+ * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
+ *   environment's own Claude and ChatGPT sign-ins, which its person's bots run on when they have none of their own
+ *   (SUPA-300, `environmentSignInAct.js`).
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
@@ -29,6 +32,7 @@
 
 import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
+import { environmentSignInAct, isEnvironmentSignInAsk, validEnvironmentSignInAsk } from "./environmentSignInAct.js";
 import { isGoogle as isGoogleAsk } from "./antigravity.js";
 import { adminAssistantOf } from "../projects/assistantAdmin.js";
 import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
@@ -81,6 +85,8 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  // Before a harness switch's check: these carry `harness` too.
+  if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -222,6 +228,15 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
   if (ask.op==="create" && ask.harness==="antigravity") {
     if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
     return createGoogleBot(ask,store,session);
+  }
+  if (isEnvironmentSignInAsk(ask)) {
+    if (!validEnvironmentSignInAsk(ask)) return [{ error: "invalid_request" }, 400];
+    if (ask.op !== "environment-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    // As a bot's own: any of the person's own bots may run the sign-in steps; a disconnect is the person's alone,
+    // in the app or on an owner connection no bot is bound to.
+    if (ask.op !== "environment-status" && consoleDoor && !person) return [{ error: "forbidden" }, 403];
+    if (ask.op === "environment-disconnect" && !person && (consoleDoor || !(await unboundOwner(store, session, card)))) return [{ error: "forbidden" }, 403];
+    return environmentSignInAct(ask, store, session, env, card).catch(() => refused("Couldn't check the environment's sign-in. Try again."));
   }
   if (isSwitchAsk(ask)) {
     if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE)) return [{error:"forbidden"},403];

@@ -88,9 +88,14 @@ export function codexFetch(env, fetcher = fetch) {
 
 // Setup may show these fixed diagnostics. Never relay upstream bodies or account details.
 export async function openCodex(store, bot, fetcher = fetch, report = () => {}) {
+  return openCodexEntry(store, await connection(store, bot), fetcher, report);
+}
+
+// One sealed ChatGPT entry, the bot's own or an environment's (`environmentSignIns.js`): refreshed in place, on
+// condition of the version and refresh token read, so a concurrent refresh or disconnect wins and this one answers null.
+export async function openCodexEntry(store, entry, fetcher = fetch, report = () => {}) {
   const unavailable = (message) => { report(message); return null; };
-  const entry = await connection(store, bot);
-  if (!entry || entry.meta.codex.off) return null;
+  if (!entry || !entry.meta.codex || entry.meta.codex.off) return null;
   const old = (await readSecret(...key(store), entry.id))?.codex;
   if (!old || !valid(old.access_token) || !valid(old.refresh_token)) return null;
   let token = old.access_token;

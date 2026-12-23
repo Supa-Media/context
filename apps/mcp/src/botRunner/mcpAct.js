@@ -20,6 +20,10 @@
  *   environment (`?environment=<name>`), which the app opens on its Add secret form with Value focused. Like a key, a
  *   network secret never passes through an agent, and never rides in the link: only the environment's name does.
  *
+ * - `{op: "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot,
+ *   environment, harness?}`: the environment's own Claude and ChatGPT sign-ins (SUPA-300, `environmentSignInAct.js`).
+ *   The answer is the provider's handoff (a link and loginId, or OpenAI's device code) and status only; a token never.
+ *
  * The run settings (runs on, harness, model, billing, plan, daily limit) are lines on the bot's card, which `write`
  * already changes.
  */
@@ -36,7 +40,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret ops and host for secret-remove.';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, and harness (claude-code or codex) for the environment sign-in ops.';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -54,6 +58,7 @@ export async function toolBotRun(store, raw, session) {
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
   if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
+  if (ask.op.startsWith("environment-")) return toolText(JSON.stringify(environmentAnswerOf(ask, body)));
   return toolText(JSON.stringify(ask.harness === "codex" || ask.harness === "antigravity" || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
 
@@ -66,6 +71,24 @@ function answerOf(op, body) {
   if (op === "reset") return { ...body, next: "The bot's next run starts fresh: its kept workspace is gone." };
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
   if (op === "secrets") return { ...body, next: 'Values are never shown. To add one, call bot_run { op: "secret-link", bot, environment } and give the person the link.' };
+  return body;
+}
+
+/** An environment sign-in's answer, with the next step for the agent to take with the person. */
+function environmentAnswerOf(ask, body) {
+  if (body.on === false) return answerOf(ask.op, body);
+  if (ask.op === "environment-login-start") {
+    return {
+      ...body,
+      next: ask.harness === "codex"
+        ? "Show the person the OpenAI url and one-time code privately. After they approve, call environment-login-finish with this environment, harness codex and loginId only; repeat while pending. Never ask for a password or token."
+        : "Give the person url privately. They sign in to Claude there and copy the code it shows; pass it back with environment-login-finish, harness claude-code and this loginId.",
+    };
+  }
+  if (ask.op === "environment-login-finish" && body.state === "connected") {
+    return { ...body, next: `Saved for the ${ask.environment} environment. Its bots with no ${ask.harness === "codex" ? "ChatGPT" : "Claude"} sign-in of their own run on it. Nobody saw the token.` };
+  }
+  if (ask.op === "environment-login-finish") return { ...body, next: "Wait for the person to approve, then repeat environment-login-finish with the same loginId." };
   return body;
 }
 

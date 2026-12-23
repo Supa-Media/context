@@ -583,3 +583,35 @@ off, the wrappers pass every command straight through and the code-step cap is 1
 `infra/bot-runner/test/heavyLock.test.mjs` and the SUPA-309 tests in `test/unified.test.mjs` fail. Not covered: a
 dev server (`expo start`) or a browser is not a heavy command, and the 256 MiB per code step is an estimate, not a
 measurement; the session note's `memory_peak` and `helper_memory_peak` are where to check it.
+
+## Bots share their environment's model sign-ins (SUPA-300, 2026-12-23)
+
+Approved spec: `projects/environment-model-signins/brief.md` in `@supa` (Torvalds and Bug Basher). An environment
+(`bots/<owner>/environments/<name>.md`) may hold one Claude sign-in and one ChatGPT (Codex) sign-in, and every bot of
+the same person whose card picks that environment runs on it when it has none of its own for that harness:
+
+- **Environment first, then credentials.** The gate resolves the card's environment before it opens any credential
+  (`apps/mcp/src/botRunner/gate.js`); one that is named but missing or invalid starts nothing and opens nothing.
+- **Own first, absent only.** For each harness the bot's own sign-in goes first. The environment's is used only when the
+  bot has no entry of its own for that harness (a disconnected ChatGPT connection counts as none). One that is there but
+  does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
+  an own-credential error always did. A vault that can't be listed counts as "has one".
+- **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
+  meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
+  in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
+  lookups, nor the other way round. Replace and disconnect are conditional on the version read; a disconnect leaves a
+  tombstone, so a refresh under way can't write the revoked token back.
+- **Ranked harnesses.** A card's `fallbacks:` list (`[codex, claude]`) is tried in order after its own harness
+  (`fallbacksOf`, `packages/shared/src/botRunner.cjs`); while the card's own harness rests (`fallback: true` from the
+  runner) it moves to the end. A card with only `fallback:` keeps its one backup in today's order.
+- **Operations.** `bot_run` `environment-status`, `environment-login-start`, `environment-login-finish` (finishing
+  again replaces) and `environment-disconnect`, for the environment's owner only, through the runner's existing login
+  boxes under a per-person, per-environment box name (`environmentSignInAct.js`). They answer the provider's handoff
+  and status, never a token, part of one, or an account.
+- **Antigravity is left out.** Its sign-in is a profile restored onto the container's disk (`infra/bot-runner/src/
+  agy-box.js`), which the bot could read; Claude and ChatGPT tokens are added outside the container by Cloudflare's
+  outbound intercepts. Until Antigravity has the same isolation, an environment holds no Google sign-in.
+
+On for everyone. `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` on the gateway restores runs on each bot's own sign-ins only and
+refuses the operations; nothing migrates or writes a bot's own sign-in either way. Reversing it:
+`apps/mcp/test/botEnvironmentSignIns.test.mjs` fails.

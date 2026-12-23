@@ -20,6 +20,9 @@
  *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
  *   `claude-haiku-5-5` when the card names none. A fallback needs the bot's sign-in for it (ChatGPT for Codex,
  *   Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
+ * - `fallbacks:` the ranked list of harnesses tried after the card's own, in order (`[codex, claude]`), each with the
+ *   same model rules as `fallback:`. When the card has it, it replaces `fallback:`; `none` or `[]` is no fallback
+ *   (SUPA-300). A card with `fallback:` alone keeps the one backup it had.
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
  *
@@ -214,6 +217,43 @@ function fallbackOf(props) {
   return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
 }
 
+const listWords = (value) =>
+  (Array.isArray(value) ? value : typeof value === "string" ? value.replace(/^\s*\[|\]\s*$/g, "").split(",") : []).map(word).filter(Boolean);
+
+/** One fallback harness's settings, from a `fallback:` word, or null for a word that names none. */
+function fallbackSettings(settings, said, p) {
+  const named = modelOf(p.fallback_model);
+  if (CLAUDE_FALLBACKS.includes(said)) {
+    const model = named !== null && named.provider === "anthropic" ? named.id : DEFAULT_CLAUDE_FALLBACK_MODEL;
+    return { ...settings, harness: "claude-code", model, billing: CLAUDE_SIGN_IN, plan: null };
+  }
+  if (said !== "codex") return null;
+  const model = named !== null && named.provider === "openai" ? named.id : DEFAULT_FALLBACK_MODEL;
+  return { ...settings, harness: "codex", model, billing: CHATGPT_SIGN_IN, plan: null };
+}
+
+/**
+ * The ranked fallbacks a Cloudflare run tries after the card's own harness, in order: the card's `fallbacks:` list
+ * when it has one (its own harness, repeats and unknown words left out), otherwise `fallbackOf`'s one backup or none,
+ * so a card with only `fallback:` keeps today's order exactly (SUPA-300).
+ */
+function fallbacksOf(props) {
+  const p = props && typeof props === "object" ? props : {};
+  const settings = runSettings(p);
+  if (settings.runsOn !== "cloudflare") return [];
+  if (p.fallbacks === undefined || p.fallbacks === null) {
+    const one = fallbackOf(p);
+    return one === null ? [] : [one];
+  }
+  const ranked = [];
+  for (const said of listWords(p.fallbacks)) {
+    const next = fallbackSettings(settings, said, p);
+    if (next === null || next.harness === settings.harness || ranked.some((kept) => kept.harness === next.harness)) continue;
+    ranked.push(next);
+  }
+  return ranked;
+}
+
 /** Dollars, estimated at list price, for tokens in and out on `model`. Zero for a model not on the list. */
 function costOf(model, tokensIn, tokensOut) {
   const found = modelOf(model);
@@ -245,6 +285,7 @@ function spendDay(at = Date.now()) {
 
 module.exports = {
   fallbackOf,
+  fallbacksOf,
   DEFAULT_FALLBACK_MODEL,
   DEFAULT_CLAUDE_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
