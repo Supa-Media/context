@@ -46,6 +46,7 @@ afterEach(() => {
   host.remove();
 });
 async function show(mail: FakeMail = fakeMail(), width = 1440) {
+  (window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({ matches: width > 600 && query.includes("pointer: fine"), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
   Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
   act(() => void window.dispatchEvent(new Event("resize")));
@@ -115,15 +116,75 @@ test("Reopen keeps the row in its place, says so, offers its rule, and reads Ask
 
 test("a Reopen that fails says why beside it and can be tried again", async () => {
   const mail = fakeMail();
-  const works = mail.api.reopen;
-  mail.api.reopen = async () => "You can read this note but not write in it.";
+  const works = mail.api.reopenAsks;
+  mail.api.reopenAsks = async () => ({ ok: false, problem: "You can read this note but not write in it." });
   await show(mail);
   await press("agent-mail-to-closed");
   await press("agent-mail-reopen-ob-31");
   expect(find("agent-mail-closed-ask-ob-31")!.textContent).toContain("You can read this note but not write in it.Try again");
-  mail.api.reopen = works;
+  mail.api.reopenAsks = works;
   await press("agent-mail-reopen-ob-31");
   expect(find("agent-mail-reopened-ob-31")).not.toBeNull();
+});
+
+test("several are picked and opened together, ten to a call, and one that would not says why in its row", async () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...FAKE_CLOSED[0]!, ask: `ob-${100 + i}`, topic: `Ask ${i}` }));
+  const mail = fakeMail({ closed: [...many, { ...FAKE_CLOSED[1]! }] });
+  const works = mail.api.reopenAsks;
+  const calls: number[] = [];
+  mail.api.reopenAsks = async (asks) => {
+    calls.push(asks.length);
+    const done = await works(asks.filter((ask) => ask !== "ob-111"));
+    return done.ok && asks.includes("ob-111") ? { ...done, results: [...done.results, { ask: "ob-111", outcome: "refused", ref: null, told: false, problem: "This one was answered." }] } : done;
+  };
+  await show(mail);
+  await press("agent-mail-to-closed");
+  expect(find("agent-mail-picking")).toBeNull();
+  // One that is open again already has nothing to pick.
+  expect(find("agent-mail-closed-pick-ob-29")).toBeNull();
+  await press("agent-mail-closed-pick-ob-100");
+  expect(find("agent-mail-picking")!.textContent).toContain("1 selected");
+  // While picking, a press on a row picks it and opens nothing.
+  await press("agent-mail-closed-open-ob-101");
+  expect(find("agent-mail-log")).toBeNull();
+  expect(find("agent-mail-picking")!.textContent).toContain("Reopen 2 asks");
+  await press("agent-mail-closed-select-all");
+  await press("agent-mail-picking-reopen");
+  await settle();
+  expect(calls).toEqual([10, 2]);
+  expect(find("agent-mail-picking")).toBeNull();
+  expect(find("agent-mail-closed-said")!.textContent).toContain("11 open again, back in Asks. 1 stayed closed. Its row says why.");
+  expect(find("agent-mail-closed-ask-ob-111")!.textContent).toContain("This one was answered.Try again");
+  expect(find("agent-mail-reopened-ob-100")).not.toBeNull();
+});
+
+test("Escape and leaving let go of what was picked", async () => {
+  await show();
+  await press("agent-mail-to-closed");
+  await press("agent-mail-closed-pick-ob-31");
+  await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  expect(find("agent-mail-picking")).toBeNull();
+  await press("agent-mail-closed-pick-ob-31");
+  await press("agent-mail-closed-back");
+  await press("agent-mail-to-closed");
+  expect(find("agent-mail-picking")).toBeNull();
+});
+
+test("on a phone Select starts it and Cancel ends it", async () => {
+  await show(fakeMail(), 390);
+  await press("agent-mail-asks");
+  await press("agent-mail-to-closed");
+  expect(find("agent-mail-closed-pick-ob-31")).toBeNull();
+  await press("agent-mail-closed-select");
+  await press("agent-mail-closed-open-ob-31");
+  expect(find("agent-mail-picking")!.textContent).toContain("Reopen 1 ask");
+  await press("agent-mail-picking-clear");
+  expect(find("agent-mail-picking")).toBeNull();
+  expect(find("agent-mail-closed-pick-ob-31")).toBeNull();
+  await press("agent-mail-closed-select");
+  expect(find("agent-mail-closed-select")!.textContent).toBe("Cancel");
+  await press("agent-mail-closed-select");
+  expect(find("agent-mail-closed-pick-ob-31")).toBeNull();
 });
 
 test("with nothing left to answer the list is still one press away, and an empty one says what it is for", async () => {
@@ -166,11 +227,11 @@ test("the wire reads an answer into rows, drops what is half there, and says how
   const api = liveApi(async (body) => (asked.push(body), answer), new Wire("nora"));
   const page = await api.closed();
   expect(page.closed.map((each) => [each.ask, each.closed_by, each.rule, each.reopened])).toEqual([["ob-1", "atlas", { name: "Weekly", path: null }, { by: "nora", reason: null }]]);
-  answer = { status: 200, body: { results: [{ ask: "ob-1", outcome: "reopened" }] } };
-  expect(await api.reopen("ob-1")).toBeNull();
+  answer = { status: 200, body: { ok: true, results: [{ ask: "ob-1", outcome: "reopened" }] } };
+  expect(await api.reopenAsks(["ob-1"])).toMatchObject({ ok: true, results: [{ ask: "ob-1", outcome: "reopened" }] });
   expect(asked.at(-1)).toEqual({ reopen: ["ob-1"] });
-  answer = { status: 200, body: { results: [{ ask: "ob-1", outcome: "refused", problem: "It isn’t here any more." }] } };
-  expect(await api.reopen("ob-1")).toBe("It isn’t here any more.");
+  answer = { status: 200, body: { ok: true, results: [{ ask: "ob-1", outcome: "refused", problem: "It isn’t here any more." }] } };
+  expect(await api.reopenAsks(["ob-1"])).toMatchObject({ results: [{ outcome: "refused", problem: "It isn’t here any more." }] });
   answer = null;
-  expect(await api.reopen("ob-1")).toBe(NOT_REOPENED);
+  expect(await api.reopenAsks(["ob-1"])).toEqual({ ok: false, problem: NOT_REOPENED });
 });

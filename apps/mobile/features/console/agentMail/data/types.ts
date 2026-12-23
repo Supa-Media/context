@@ -220,8 +220,6 @@ export interface MailApi {
   close(thread: string): Promise<string | null>;
   /** What others closed for the reader. */
   closed(next?: string | null): Promise<ClosedPage>;
-  /** Opens a closed ask again; answers why it did not, or null. */
-  reopen(ask: string): Promise<string | null>;
   /** Opens these again, at most 50, each answered for itself. */
   reopenAsks(asks: readonly string[]): Promise<AsksDone>;
   /** Close these, at most 50, for one reason that whoever asked reads. */

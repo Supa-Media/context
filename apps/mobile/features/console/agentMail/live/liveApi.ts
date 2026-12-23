@@ -70,10 +70,6 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       return said.ok ? null : said.problem;
     },
     closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
-    reopen: async (ref) => {
-      const answer = await ask({ reopen: [ref] });
-      return wire.reopened(answer?.status === 200 ? answer.body : null, ref, NOT_REOPENED);
-    },
     reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),
     closeAsks: (asks, reason) => settle({ closeAsks: { asks, reason } }, NOT_CLOSED),
     answerAsk: (one, text) => settle({ answerAsk: { ask: one, text } }, NOT_SENT),

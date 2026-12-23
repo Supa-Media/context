@@ -255,12 +255,6 @@ export class Wire {
     return { ...page, closed: list(answer.closed, row) };
   }
 
-  /** How opening one ask again went: null, or why it did not. */
-  reopened(value: unknown, ref: string, otherwise: string): string | null {
-    const one = list(raw(value)?.results, (each) => each).find((each) => each.ask === ref);
-    return one?.outcome === "reopened" || one?.outcome === "already" ? null : (word(one?.problem) ?? otherwise);
-  }
-
   search(value: unknown): SearchPage {
     const { answer, page } = this.begin(value);
     if (!Array.isArray(answer.hits)) throw new NotMail("no hits");

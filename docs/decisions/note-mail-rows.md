@@ -286,5 +286,6 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
   the ask was opened again since it was asked.
 - **What is new** is counted from the person's own last look at the list (`ws_mail_seen`, under `closed`), and is said in
   words beside the way in. Nothing is new to someone who has never opened Agent Mail.
+- **Several are reopened ten to a call**, so a long pick opens row by row, and one that would not says why in its own row.
 
 Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.
