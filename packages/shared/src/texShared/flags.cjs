@@ -118,6 +118,7 @@ const FLAGS = Object.freeze({
     description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
     added: "2026-12-23",
     expires: "2026-12-30",
+    staff: true,
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
