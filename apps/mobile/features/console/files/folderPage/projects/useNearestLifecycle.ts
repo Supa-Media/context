@@ -53,17 +53,33 @@ async function limited<T>(read: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Fresh reads in flight per source and path, with the body clock when each was asked for. */
-let freshReads = new WeakMap<FolderListSource, Map<string, { since: number; body: Promise<PanelBody> }>>();
+/**
+ * Counts fresh reads as they start. Every row seeing one change runs its effect before any read for it starts, so they
+ * all see the same count, and a read that started after it is one they may share.
+ */
+let started = 0;
 
-/** `path` read again for a change seen at `since`: joins a read asked for at or after it, else starts one. */
-function readFresh(source: FolderListSource, path: string, since: number): Promise<PanelBody> {
-  const byPath = freshReads.get(source) ?? new Map<string, { since: number; body: Promise<PanelBody> }>();
+interface FreshRead {
+  /** `started` when the read began; null while it waits for a turn, so it will begin after any change seen now. */
+  at: number | null;
+  body: Promise<PanelBody>;
+}
+
+/** Fresh reads in flight per source and path. */
+let freshReads = new WeakMap<FolderListSource, Map<string, FreshRead>>();
+
+/** `path` read again for a change seen when `started` was `seen`: joins a read begun after that, else starts one. */
+function readFresh(source: FolderListSource, path: string, seen: number): Promise<PanelBody> {
+  const byPath = freshReads.get(source) ?? new Map<string, FreshRead>();
   freshReads.set(source, byPath);
   const going = byPath.get(path);
-  if (going !== undefined && going.since >= since) return going.body;
-  const entry = { since: bodyClock(), body: Promise.resolve<PanelBody>({ kind: "missing" }) };
-  entry.body = limited(() => readAbout(source, path, true)).finally(() => {
+  if (going !== undefined && (going.at === null || going.at > seen)) return going.body;
+  const entry: FreshRead = { at: null, body: Promise.resolve<PanelBody>({ kind: "missing" }) };
+  entry.body = limited(() => {
+    started += 1;
+    entry.at = started;
+    return readAbout(source, path, true);
+  }).finally(() => {
     if (byPath.get(path) === entry) byPath.delete(path);
   });
   byPath.set(path, entry);
@@ -99,8 +115,9 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
       return;
     }
     let current = true;
-    // The change is seen now: anything kept after this was read after it.
+    // The change is seen now: a sheet kept after `since`, or a read begun after `seen`, answers it.
     const since = bodyClock();
+    const seen = started;
     void (async () => {
       if (changes > 0) await folderReadsSettled(source);
       for (const path of list) {
@@ -110,7 +127,7 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
           refreshed !== undefined && refreshed.kind !== "loading"
             ? refreshed
             : changes > 0
-              ? await readFresh(source, path, since)
+              ? await readFresh(source, path, seen)
               : await readAbout(source, path, false);
         if (!current) return;
         if (found(body)) {
