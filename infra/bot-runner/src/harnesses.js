@@ -2,11 +2,11 @@
 // The runner owns grants, environment setup, inbox delivery, snapshots and teardown.
 import { prepareGoogle } from "./agy-box.js";
 import { emitAntigravityDiagnostic } from "./agyDiagnostics.js";
-import { CODEX, codexSetup } from "./codex.js";
+import { CODEX, CODEX_ORCHESTRATOR, codexSetup } from "./codex.js";
 import { AGY_HOME, AGY_RUN, AGY_USER, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
-import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, humanReplyCommandOf } from "./humanReplyPlan.mjs";
+import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, forkReplyCommandOf, humanReplyCommandOf, replyHarnessOf } from "./humanReplyPlan.mjs";
 
 /**
  * How long before the model's stop the helper pool stops helpers still running: 5 minutes, or a tenth of a short run.
@@ -64,6 +64,12 @@ function withPool(helper, main, seconds, humanHarness = null) {
 const claude = {
   prompt: promptOf,
   readEvents: claudeCodeEventsOf,
+  // The reserved reply slot forks this harness's live orchestrator session for a mid-run reply (humanReply.mjs);
+  // null when it cannot. Same adapter table as humanReplyPlan.mjs REPLY_HARNESSES.
+  fork: Object.freeze({
+    command: (sessionId) => forkReplyCommandOf("claude-code", sessionId),
+    supported: typeof replyHarnessOf("claude-code").forkCommand === "function",
+  }),
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
   helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
   command: seconds => "(\n" + withPool(claude.helper,
@@ -78,12 +84,18 @@ const codex = {
   retry: () => "Reconnect ChatGPT or switch back to Claude Code. Work is waiting.",
   prompt: args => (args.unified ? "Context tools are under mcp__context. " : "Use Codex subagents for helpers. Context tools are under mcp__context. ") + promptOf(args),
   readEvents: codexEventsOf,
+  // The reserved reply slot forks this harness's live orchestrator session for a mid-run reply (humanReply.mjs);
+  // null when it cannot. Same adapter table as humanReplyPlan.mjs REPLY_HARNESSES.
+  fork: Object.freeze({
+    command: (sessionId) => forkReplyCommandOf("codex", sessionId),
+    supported: typeof replyHarnessOf("codex").forkCommand === "function",
+  }),
   probe: codexSetup(false) + '\ntimeout 50 ' + CODEX + ' "Reply only OK. Do not use tools."',
   helper: CODEX.replace("multi_agent=true", "multi_agent=false") + " -",
   command: seconds => [
     "(",
     codexSetup(true),
-    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds, "codex"),
+    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX_ORCHESTRATOR} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds, "codex"),
     ")",
   ].join("\n"),
 };
@@ -98,6 +110,12 @@ const antigravity = {
   env: { GRPC_DEFAULT_SSL_ROOTS_FILE_PATH: SYSTEM_BUNDLE },
   prompt: args => googlePrompt(args.bot, args.cardPath, args),
   readEvents: googleEventsOf,
+  // The reserved reply slot forks this harness's live orchestrator session for a mid-run reply (humanReply.mjs);
+  // null when it cannot. Same adapter table as humanReplyPlan.mjs REPLY_HARNESSES.
+  fork: Object.freeze({
+    command: (sessionId) => forkReplyCommandOf("antigravity", sessionId),
+    supported: typeof replyHarnessOf("antigravity").forkCommand === "function",
+  }),
   validate({ run, unified, log, repoDenied }) {
     const denied = !unified ? "unified_required" : !run.profile ? "profile_missing" : repoDenied ? "repo_denied" : null;
     emitAntigravityDiagnostic(log, "eligibility", denied ? "failed" : "ok", denied ?? "eligible");

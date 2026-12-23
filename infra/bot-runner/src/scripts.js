@@ -26,7 +26,7 @@ export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./conta
 import { helperAgentsOf } from "./prompts.js";
 import { reliableAsksOf } from "./reliableAsks.js";
 import { personFirstOn } from "./personFirst.mjs";
-import { HUMAN_ACTIVE, HUMAN_INBOX, humanReplySlotOn } from "./humanReplyPlan.mjs";
+import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
@@ -48,6 +48,9 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
+    // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
+    // live-state snapshot says so (`humanReply.mjs` `readLiveState`).
+    RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
     AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
@@ -135,10 +138,12 @@ export function inboxCommand() {
 
 /**
  * Prints the asks nobody took, one JSON line each, so the next run gets them, and a `cutoff` line when a run past its
- * short-run cutoff held background work back for the next run (`personFirst.mjs`).
+ * short-run cutoff held background work back for the next run (`personFirst.mjs`). Unseen steers (`type: "steer"`,
+ * `alreadyRepliedToHuman`) go too, still marked, so the next run acts on them and never replies for them.
  */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json ${HUMAN_INBOX}/*.json ${HUMAN_ACTIVE}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
+  // A steer the orchestrator never saw (`work.mjs`) goes to the next run once: one carried in already is dropped.
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json ${HUMAN_INBOX}/*.json ${HUMAN_ACTIVE}/*.json; do cat "$f"; echo; done; for f in ${STEERS}/*.json; do grep -q '"carried":true' "$f" || { cat "$f"; echo; }; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
 }
 
 /**

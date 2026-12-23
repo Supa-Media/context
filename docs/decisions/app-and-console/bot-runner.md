@@ -674,3 +674,27 @@ none of its own for that harness:
 On for everyone. `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` on the gateway restores runs on each bot's own sign-ins only and
 refuses the operations; nothing migrates or writes a bot's own sign-in either way. Reversing it:
 `apps/mcp/test/botEnvironmentSignIns.test.mjs` fails.
+
+## A mid-run reply forks the live run, and hands its directive back (2026-12-23)
+
+The reserved human-reply slot (`HUMAN_REPLY_SLOT`, `infra/bot-runner/src/humanReply.mjs`) answers a person who writes
+while the bot's run is busy. It answered from a fresh session that knew nothing of the run, so it said "0 helpers
+running" while six were, and a "pause that" in the message reached nobody.
+
+- **It forks the live orchestrator's session.** The daemon records the orchestrator's session id from the head of
+  `/tmp/botrun/out.jsonl` in `/tmp/botrun/orchestrator-session.json` and runs the reply as `claude -p --resume <id>
+  --fork-session` or `codex exec fork ... <thread id> -`, with the fresh reply's restrictions (read-only, no shell, no
+  helpers, no edits, 8 turns). The id must be UUID-shaped before it is put in a command. The fork gets 40 of the
+  60 seconds; a fork that failed before any output is retried fresh with what is left, and one that failed after
+  output goes to the main inbox, as any failed reply does, never a second reply from the slot. Claude's fork session
+  is deleted after the reply; Codex's fork is ephemeral.
+- **The main Codex orchestrator keeps its rollout** (no `--ephemeral`), under `/tmp/botrun/codex`, swept with the run.
+- **It knows the live state.** The reply prompt carries a bounded snapshot: phase, elapsed time, helper counts and
+  what running helpers hold, held claims, and whether the run is past its person-first cutoff, wrapping up, or
+  started past the daily limit (`RUN_URGENT_EXTRA`).
+- **A directive comes back as a steer.** A reply ends with `STEER: <directive>` when the person told the run to do
+  something; the daemon writes `{type: "steer", alreadyRepliedToHuman: true, ...}` to the main inbox. `fromPerson`
+  refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
+  `next-asks` prints it marked, and an unseen one is carried to the next run once.
+
+`HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `infra/bot-runner/test/humanReplyFork.test.mjs` fails.

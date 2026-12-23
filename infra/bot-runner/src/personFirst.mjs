@@ -20,9 +20,12 @@ export const PERSON = /^@[a-z0-9][a-z0-9-]{0,63}$/i;
 /**
  * The one definition of a person's message, for a queued item and a work row alike: a line from an `@handle`, or one
  * the gateway marked as a person's own (`human`, `apps/mcp/src/botRunner/deliver.js`). The fast path (`isPersonAsk`),
- * the owed check (`work.mjs` `owedOf`), the waiting notice and the short-run cutoff all use it.
+ * the owed check (`work.mjs` `owedOf`), the waiting notice and the short-run cutoff all use it. A reply slot's steer
+ * item is never one: the person was already answered, and the item only tells the run what to do.
  */
 export function fromPerson(item) {
+  // A steer (`humanReplyPlan.mjs` `steerItemOf`) carries the person's handle, but they were already answered.
+  if (item?.type === "steer") return false;
   return item?.human === "1" || (typeof item?.from === "string" && PERSON.test(item.from));
 }
 
