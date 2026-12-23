@@ -89,7 +89,10 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
         contentContainerStyle={[styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}
         scrollEventThrottle={32}
         onLayout={(event) => {
+          // The box under it grew or shrank: what was at the end stays there.
+          const stay = placed.current && atEnd();
           seen.current.view = event.nativeEvent.layout.height;
+          if (stay) toEnd();
         }}
         onContentSizeChange={(_width, height) => grew(height)}
         onScroll={(event) => onScroll(event.nativeEvent)}

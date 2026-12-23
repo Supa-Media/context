@@ -1,7 +1,7 @@
 /** What is typed and not sent, kept by the box it is in while the page is open. */
 
 import { useState } from "react";
-import { NO_DRAFT, type Draft } from "../parts/Composer";
+import { NO_DRAFT, type Draft } from "./compose";
 
 export function useDrafts() {
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});

@@ -10,6 +10,7 @@ import type { MailApi, MailParty, Outgoing, OutboxPort, SavedPort } from "../dat
 import { PageEditor } from "../parts/PageEditor";
 import type { BotView, MailPorts, PageBody } from "../ports";
 import type { FakeMail } from "./api";
+import { fakeFiles } from "./files";
 import { ME, chatOf, sidesOf } from "./people";
 
 const PAGES: Record<string, string> = {
@@ -124,6 +125,7 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     live: mail.live,
     saved: null,
     outbox: fakeOutbox(mail.api, mail.now, [], more.offline !== true),
+    files: fakeFiles(),
     chatWith: (id) => chatOf(ME, id),
     sides: (chat, people) => {
       const others = sidesOf(chat).filter((id) => id !== ME);

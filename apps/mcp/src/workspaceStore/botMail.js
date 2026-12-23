@@ -28,8 +28,8 @@
  * wakes nobody.
  *
  * Then it tells the control plane (`POST /gateway/bots/mail`), which calls the bot's webhook if one is saved and
- * does nothing otherwise. What it sends: the area, the note's path, the bot's name and who wrote. Never the message;
- * the bot reads that through its own connection, at its own clearance.
+ * does nothing otherwise. What it sends: the area, the note's path, the bot's name and who wrote, and the line's words,
+ * which leave only where the bot reads the note at its own clearance (`hookClearance.js`, GB-276).
  */
 
 import mail from "../../../../packages/shared/src/mail.cjs";
@@ -325,7 +325,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;
     const notify = (recipient) => {
-      const message = { bot: recipient, area, note: row.path, from: line.from, ...threadOf(line) };
+      // The line's words ride along for the webhook; `hookClearance.js` drops them unless the bot reads this note.
+      const message = { bot: recipient, area, note: row.path, from: line.from, ...threadOf(line), ...(typeof line.text === "string" && line.text.trim() !== "" ? { text: line.text } : {}) };
       // A person's urgent line ranks first in any bot's work list, a check-in bot's too (SUPA-267 rule 5), so it is
       // activated before the delivery path is picked. A bot the runner doesn't run is told as before.
       const urgent = activateUrgency(sql, row.path, line, recipient, now());

@@ -19,7 +19,9 @@
  *     clears it before the same call.
  *
  * A call says that mail arrived and where: the workspace, the area, the note
- * and who wrote. Never the message itself. The bot reads it through its own
+ * and who wrote, and the message's own words only where the workspace object
+ * cleared them for the bot's own clearance (GB-276), passed through to the one
+ * call and never stored or logged here. The bot reads the rest through its own
  * Context connection, at its own clearance, and answers there.
  */
 
@@ -489,7 +491,14 @@ export const callBotHook = internalAction({
       topic: v.optional(v.string()),
       /** A person's mail is urgent, and `human` when they typed it in the Context app themselves. */
       urgent: v.optional(v.boolean()),
-      sender_type: v.optional(v.literal("human")),
+      sender_type: v.optional(v.union(v.literal("human"), v.literal("bot"), v.literal("system"))),
+      /**
+       * A line or comment's own words, which the workspace object sends only where the bot reads that note (GB-276);
+       * passed to this one call, never stored or logged. A wake's waiting notes and senders.
+       */
+      text: v.optional(v.string()),
+      notes: v.optional(v.array(v.string())),
+      senders: v.optional(v.array(v.string())),
       /** A comment call's comment key, sent again as `Idempotency-Key` on every attempt of this call. */
       comment_id: v.optional(v.string()),
       /** A form call's form note, answers sheet, row ids and how each arrived; never a value. */

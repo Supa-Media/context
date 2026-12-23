@@ -5,6 +5,7 @@
  * Something the server refused answers nothing, so what it was answering still waits on the reader.
  */
 
+import { excerptOf } from "@context/shared/src/texShared/mailThreads.cjs";
 import type { ChatThreads, HeldThread, MailState } from "./store";
 import type { ChatRow, MailParty, MessageRow, OneThread, Outgoing, PeopleMap, ThreadRow } from "./types";
 import { orderChats } from "./words";
@@ -29,7 +30,7 @@ const messageOf = (mail: Outgoing, me: string): MessageRow => ({
 function rowWith<T extends ThreadRow>(row: T, mail: Outgoing, me: string): T {
   if (mail.problem !== null) return { ...row, refused: true };
   const answers = row.waiting_on === me || row.state === "closed";
-  return { ...row, ...(answers ? { state: "open" as const, waiting_on: null, since: null } : {}), last_at: mail.at, last_from: me, last_app: null, excerpt: mail.text, count: row.count + 1 };
+  return { ...row, ...(answers ? { state: "open" as const, waiting_on: null, since: null } : {}), last_at: mail.at, last_from: me, last_app: null, excerpt: excerptOf(mail.text), count: row.count + 1 };
 }
 const NO_ROWS = { rows: null, next: null, loading: false, failed: false };
 
@@ -43,7 +44,7 @@ export function withOutgoing(state: MailState, outgoing: readonly Outgoing[], me
   for (const each of outgoing) {
     const message = messageOf(each, me);
     const id = each.thread ?? message.message;
-    const own: OneThread = { thread: id, chat: each.chat, note: "", topic: each.topic, state: "open", waiting_on: null, since: null, last_at: each.at, last_from: me, excerpt: each.text, count: 1, unread: false, closed_by: null, reason: null, refused: each.problem !== null };
+    const own: OneThread = { thread: id, chat: each.chat, note: "", topic: each.topic, state: "open", waiting_on: null, since: null, last_at: each.at, last_from: me, excerpt: excerptOf(each.text), count: 1, unread: false, closed_by: null, reason: null, refused: each.problem !== null };
     const held = each.thread === null ? { ...NO_ROWS, rows: [], thread: { ...own, count: 0 }, fresh: null } : mail[id];
     if (held !== undefined) {
       mail[id] = held.rows === null || held.thread === null ? { ...held, unsent: [...(held.unsent ?? []), message] } : { ...held, rows: [...held.rows, message], thread: rowWith(held.thread, each, me) };

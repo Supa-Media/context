@@ -71,6 +71,8 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
+import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
@@ -319,16 +321,18 @@ export class WorkspaceStore {
         this.tex().arm();
       }
     };
+    // What a webhook call may carry beyond names and paths, only where the bot reads the note (`hookClearance.js`).
+    const reads = (bot, path) => botReads(store, bot, path);
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
-      const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
+      const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
       if (ran !== null) {
         this.state.waitUntil?.(ran);
         return ran;
       }
       const sent = createControlPlane(this.env)
-        .botMail(workspaceId, message)
+        .botMail(workspaceId, clearForHook(message, reads))
         .then((result) => {
           // A wake for a bot with no webhook (status 0) is nobody to call, not a failure.
           if (result?.ok !== true && !(message.type === "wake" && Number(result?.status ?? 0) === 0)) log("bot_wake_not_taken", { workspaceId, kind: message.type ?? "mail", status: Number(result?.status ?? 0) });
@@ -365,7 +369,7 @@ export class WorkspaceStore {
     store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
-    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake") });
+    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
     store.obligationsDue = obligationsDue(sql);
@@ -383,13 +387,13 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
-        const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
+        const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
         if (ran !== null) {
           this.state.waitUntil?.(ran);
           return ran;
         }
         const sent = createControlPlane(this.env)
-          .botMail(workspaceId, message)
+          .botMail(workspaceId, clearForHook(message, reads))
           .catch((error) => {
             log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") });
             return null;

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { splitAttached } from "@context/shared/src/noteFiles.cjs";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
@@ -10,9 +11,11 @@ import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { shownName } from "../data/names";
 import { appOf, closedWords, closeReason, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
+import { AttachedFiles } from "./AttachedFiles";
 import { AppFace, MailFace } from "./Faces";
 import { useMailLook } from "./look";
 import { MailWords, type PageLink } from "./MailWords";
+import { QUOTABLE } from "./QuoteLayer";
 
 export function Message({
   message,
@@ -47,13 +50,23 @@ export function Message({
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [whole, setWhole] = useState(false);
-  const long = message.text.length > LONG;
+  const { text, files } = splitAttached(message.text);
+  const long = text.length > LONG;
   const at = messageTime(message.at, now);
   const small = { fontSize: pointerType.meta, lineHeight: 18 };
   const words = (
     <>
-      <MailWords text={long && !whole ? cutLong(message.text) : message.text} onOpenPage={onOpenPage} />
+      {text === "" ? null : (
+        <View {...QUOTABLE}>
+          <MailWords text={long && !whole ? cutLong(text) : text} onOpenPage={onOpenPage} />
+        </View>
+      )}
       {long ? <TextLink label={whole ? "Show less" : "Show all"} onPress={() => setWhole(!whole)} style={{ fontSize: look.sub }} testID="agent-mail-whole" /> : null}
+      {files.length === 0 ? null : (
+        <View style={text === "" ? null : styles.files}>
+          <AttachedFiles files={files} />
+        </View>
+      )}
     </>
   );
   if (message.from === me) {
@@ -132,5 +145,6 @@ const makeStyles = (colors: Colors) =>
     warn: { color: colors.warnText, textAlign: "right" },
     name: { color: colors.text, fontWeight: "600", fontSize: pointerType.ui },
     muted: { color: colors.muted },
+    files: { marginTop: space.x3 },
     wait: { marginTop: space.x3 },
   });

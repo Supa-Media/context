@@ -497,15 +497,17 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
     },
     /**
      * Every item owed an answer that arrived at or after `since` and its bot has not read since its newest line:
-     * `[{bot, at}]`, for the wake (`botWake.js`). Names and times only; any reader's clearance is the bot's own check's.
+     * `[{bot, at, note, noteId, from, thread}]`, for the wake (`botWake.js`). Names, paths and times only; the wake
+     * names an ask's note only where the bot reads it (`hookClearance.js`).
      */
     unread(since) {
+      const ask = (row, at) => ({ bot: row.bot, at, note: pathOf(row) ?? null, noteId: typeof row.note_id === "string" && row.note_id !== "" ? row.note_id : null, from: typeof row.sender === "string" && row.sender !== "" ? row.sender : null, thread: typeof row.thread === "string" && row.thread !== "" ? row.thread : null });
       return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
         .filter((row) => isOwedAsk(row))
-        .map((row) => ({ bot: row.bot, at: Number(row.at) }))
+        .map((row) => ask(row, Number(row.at)))
         .concat(positionAsks(sql, directory(), () => true, undefined, { orgCore: orgCore() })
           .filter(row => row.assigned >= since && pathOf(row) != null)
-          .map(row => ({ bot: row.bot, at: row.assigned })));
+          .map(row => ask(row, row.assigned)));
     },
     /** The event log, for the scorecard's reads (`botEvents.js`). */
     events,
