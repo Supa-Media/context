@@ -303,6 +303,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       reopen: async (fields) => await ask("ws.mailrows.reopen", fields),
       // A person's standing rules for asks, and what they say of some (`asks/rules.js`).
       rules: async (fields) => await ask("ws.mailrows.rules", fields),
+      // What a small model said of asks nobody answers, kept with them (`asks/unanswered.js`).
+      aged: async (fields) => await ask("ws.mailrows.aged", fields),
     },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).

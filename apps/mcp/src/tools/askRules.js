@@ -3,7 +3,7 @@
  * how to resolve feature similarly shaped asks".
  *
  *   { op: "rules", for? }                      their rules, what is wrong with any that can't be read, and how often each
- *                                              was reopened
+ *                                              was reopened; with the asks nobody answers that close by age (`unanswered`)
  *   { op: "teach", for?, rule?, name, from, … } a new rule, or with `rule` a change to one; answers the open asks it
  *                                              fits now
  *
@@ -132,5 +132,7 @@ export async function stopRule({ store, scope, rules, overrides }, rule, { now =
 export async function toolAskRules(ctx, args) {
   if (args.op === "teach") return await teach(ctx, args);
   const answer = await rulesNamed(ctx, args.for);
-  return answer.refused ? toolError(answer.refused) : toolText(JSON.stringify({ rules: answer.rules.map(shown), folders: answer.folders, ...(answer.unanswered === undefined ? {} : { unanswered: answer.unanswered }) }));
+  if (answer.refused) return toolError(answer.refused);
+  ctx.onUnread?.(answer.unread);
+  return toolText(JSON.stringify({ rules: answer.rules.map(shown), folders: answer.folders, ...(answer.unanswered === undefined ? {} : { unanswered: answer.unanswered }) }));
 }

@@ -161,10 +161,12 @@ function whose(store, fields, judge) {
   return { person, position: seat?.id };
 }
 
-/** What closes by age here, and the asks of everyone's that would close now: `{ after_days, on, note, asks, count }`. */
-function preview(ctx, setting) {
-  const asks = unansweredAsks(ctx, setting);
-  return { after_days: setting.days, on: setting.on, note: setting.note, count: asks.length, asks: asks.slice(0, MAX_UNANSWERED).map(({ whose: _whose, ...ask }) => ask) };
+/**
+ * What closes by age here, and the asks of everyone's that would close now: `{ after_days, on, note, count, asks, kept,
+ * unread }`. `kept` and `unread` count the ones past the days that stay, as said and as not read yet.
+ */
+function preview(setting, { closing, kept, waiting }) {
+  return { after_days: setting.days, on: setting.on, note: setting.note, count: closing.length, asks: closing.slice(0, MAX_UNANSWERED).map(({ whose: _whose, ...ask }) => ask), kept, unread: waiting };
 }
 
 /** `ws.mailrows.rules`: `{ person | for?, asks? }` → the rules, where a new one goes, and what they say of those asks. */
@@ -179,6 +181,8 @@ export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
   const ctx = { sql: store.sql, store, judge, now };
   const rules = rulesOf(ctx, person).filter((rule) => here(rule.position)).map(({ note, path, ...rule }) => ({ id: note, note: path, ...rule }));
   const folders = heldBy(store.sql, person).filter((seat) => here(seat.id)).map((seat) => ({ position: seat.id, folder: `${POSITIONS_ROOT}/${folderOfSeat(seat)}/${RULES_PART}` }));
-  const unanswered = unansweredSetting(store, judge);
-  return { served: true, folders, rules, ...(unanswered === null ? {} : { unanswered: preview(ctx, unanswered) }), said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+  const setting = unansweredSetting(store, judge);
+  // A run behind somebody's own asks reads theirs; asked for the rules, everyone's that this reader sees.
+  const aged = setting === null ? null : unansweredAsks(ctx, setting, { whose: fields?.person ?? null });
+  return { served: true, folders, rules, ...(aged === null ? {} : { unanswered: preview(setting, aged), unread: aged.unread }), said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
 }

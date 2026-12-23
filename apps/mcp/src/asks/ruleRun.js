@@ -25,6 +25,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { CONSOLE_CLIENT_ID } from "../tools/notes/mailPerson.js";
 import { stopRule } from "../tools/askRules.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
+import { readAges } from "./ageJudge.js";
 import { closeAsks } from "./closeAsks.js";
 import { FOUGHT } from "./ruleMatch.js";
 import { usable } from "./ruleNote.js";
@@ -51,6 +52,8 @@ export async function runAskRules(store, session, { person, asks }) {
   if (reader === null || typeof reader.client?.mailRows?.rules !== "function") return null;
   const answer = await reader.client.mailRows.rules({ person, asks: asks.slice(0, MAX_ASKS).map(({ ask, from, topic }) => ({ ask, from, topic })), ...reader.judged });
   if (reader.settledBehind(answer) || answer?.served !== true || answer.error !== undefined) return null;
+  // What nobody has answered for days is read behind this one, and closes behind a later read.
+  await noteAges(store, answer.unread);
   const said = Object.entries(answer.said);
   const closing = said.filter(([, each]) => each.then === "close").slice(0, RUN_MAX);
   // By the rule, not by an ask it fits: the asks it was reopened on are left alone, so it may fit none of those open now.
@@ -73,6 +76,16 @@ export async function runAskRules(store, session, { person, asks }) {
     for (const rule of privacy.error ? [] : fought) if (await stopRule(access, rule)) done.stopped += 1;
   }
   return done;
+}
+
+async function noteAges(store, unread) {
+  const done = await readAges(objectReader(store?.objectReading ?? {}), store?.env, unread);
+  if (done !== null) console.log(JSON.stringify({ event: "ask_ages_read", ...done }));
+}
+
+/** Asks nobody has answered for days, read behind the answer that lists them (`tools/askRules.js`). */
+export function readAgesBehind(store, session, unread) {
+  if (Array.isArray(unread) && unread.length > 0 && mayRunBehind(store, session)) behind(store, "ages", "ask_ages", async () => (await noteAges(store, unread), null));
 }
 
 /** Whether anything may be closed behind this session's reads: never for a group chat, a test chat or a reader. */
@@ -108,9 +121,11 @@ export function settleAsksOfCheck(store, session, { forPeople, unanswered }, { b
 }
 
 /** A bot's own unanswered asks, closed by it for want of a reply. `closeAsks` reads the workspace's setting and the ask again first. */
-function closeUnansweredBehind(store, session, { rule, asks }, { bot, wake }) {
+function closeUnansweredBehind(store, session, { rule, asks, unread }, { bot, wake }) {
   if (!mayRunBehind(store, session) || typeof bot !== "string") return;
   behind(store, `bot:${bot}`, "asks_unanswered", async () => {
+    await noteAges(store, unread);
+    if (asks.length === 0) return null;
     const done = { closed: 0, refused: 0 };
     const mine = asks.slice(0, RUN_MAX);
     for (const person of new Set(mine.map((each) => each.whose))) {

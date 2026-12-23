@@ -60,19 +60,26 @@ Seyi, asked how long an ask may sit with no reply: "I'd say 3 days". It goes to 
 the company's rule, and whoever asked reads why. There is no "stale" label: that was a second name for the same thing.
 
 - **The workspace's setting, not ours.** `closes_unanswered_after_days: 3` in its asks policy turns it on, and
-  `closes_unanswered: preview` only lists what would close (`manage asks { op: "rules" }`, `unanswered`). A workspace
+  `closes_unanswered: preview` only lists what would close (`manage asks { op: "rules" }`, `unanswered`: the asks, how
+  many stay, and how many are not read yet). A workspace
   that says nothing keeps every ask, and a misspelled setting is off.
 - **Only an ask in mail that waits on a person.** What bots ask each other is theirs to settle.
-- **Never**: an approval; anything whose words speak of a yes, a review, money, safety, privacy, access, or held or
-  failed work; a thread opened again once; one over 50 lines; a review, a project's step or a page's comment. The words
-  are matched by a fixed list (`asks/keepOpen.js`) that only ever keeps an ask open, so it is wide on purpose. It takes
-  everyday words ("Good to go?", "The rent is due.") because formal ones alone missed almost every plainly said one.
+- **Never**: an approval; a thread opened again once; one over 50 lines or 12,000 characters; a review, a project's
+  step or a page's comment; and anything that wants a yes, or is about money, somebody's safety, privacy or access, or
+  broken or held work.
+- **A small model reads for that last kind** (`asks/ageJudge.js`), because only an approval is marked. A list of words
+  was tried first (#1326): of 55 plainly said asks it was to keep, 53 would have closed, and a much longer list still
+  missed a third of new ones while keeping "No spend involved" open for good. The model reads each ask once, past the
+  days, and its verdict is kept in the workspace's object (`ws_ask_ages`: the thread, when it last changed, yes or no,
+  never a word of it). An ask closes only on a kept "may close", so an error, no answer or no model to ask keeps it open,
+  and a self-hosted gateway with no model closes nothing by age. It can only keep an ask open, so this is not a rule
+  judged by likeness: what may close is still decided by the setting and the days.
 - **A person's own rule is asked first**, so `then: ask me` keeps an ask past the days, even where the bot closing it
   can't open that rule.
 - **It runs where somebody already is**: behind the person's Asks and their assistant's check-in, as a standing rule
   does, and behind the check-in of the bot that asked, which may close its own ask. There is no timer and no new
   permission. That bot reads what closed in the same answer; a managed bot, which works from a list, is woken instead.
-- **The close asks again.** The setting, the days and the words are read inside the close, so naming the setting for an
+- **The close asks again.** The setting, the days and the verdict are read inside the close, so naming the setting for an
   ask it does not fit closes nothing. The asks policy judges the close like any other.
 
 Held by `apps/mcp/test/askUnanswered.test.mjs`.

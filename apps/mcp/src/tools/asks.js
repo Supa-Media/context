@@ -15,7 +15,7 @@ import { HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
-import { runAskRulesBehind } from "../asks/ruleRun.js";
+import { readAgesBehind, runAskRulesBehind } from "../asks/ruleRun.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { readerOf } from "../mail/rowsRead.js";
 import { canSee } from "../privacy/engine.js";
@@ -72,7 +72,7 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
   if (args.op === "close" || args.op === "reopen") return await settleFor(store, session, args);
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
-  if (Object.hasOwn(RULE_TAKES, args.op)) return await toolAskRules({ store, scope, rules, overrides, reader, who }, args);
+  if (Object.hasOwn(RULE_TAKES, args.op)) return await toolAskRules({ store, scope, rules, overrides, reader, who, onUnread: (unread) => readAgesBehind(store, session, unread) }, args);
   if (args.op === "leave") {
     // The workspace's own rule may ask for a reason (`asks/askPolicy.js`).
     const no = typeof args.why === "string" && args.why.trim() !== "" ? null : (await readAskPolicy(store)).refuse({}, { op: "leave", bot: who.helper ?? null, reason: null });
