@@ -1,7 +1,8 @@
 /** `mail-read-timings.mjs`: what it reads, and that nothing but numbers can leave it. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { lineOf, readLines, stepOf, table, windowOf } from "./mail-read-timings.mjs";
+import { ACTS, actOf, lineOf, readLines, stepOf, table, windowOf } from "./mail-read-timings.mjs";
 
 const from = Date.parse("2026-12-23T03:30:00Z");
 const event = (more = {}, at = from) => ({ timestamp: at, $metadata: { id: "e1" }, source: { event: "mail_notes", outcome: "served", ms: 120, parts: { object: 90, secret: 5 }, ...more } });
@@ -23,6 +24,17 @@ test("each ten minutes has its own row, with the slow and the refused counted", 
   assert.equal(rows[2], "| all | 3 | 120 | 4000 | 4000 | 1 | 1 |");
   assert.equal(rows[3], "| team | 1 | 4000 | 4000 | 4000 | 1 | 0 |");
   assert.equal(rows[4], "| part: object | 2 | 90 | 90 | 90 | 0 |  |");
+});
+
+test("what a person did has a row of its own, and only the act's name and numbers are kept", () => {
+  const act = (more = {}) => ({ timestamp: from, source: { event: "mail_act", act: "reply", status: 200, ms: 900, ...more } });
+  assert.deepEqual(actOf(act({ path: "projects/a.md" })), { act: "reply", ms: 900, served: true });
+  assert.deepEqual(actOf({ ...act(), source: JSON.stringify(act({ status: 503 }).source) }), { act: "reply", ms: 900, served: false });
+  for (const other of [event(), act({ act: "projects/a.md" }), act({ ms: "9" }), {}]) assert.equal(actOf(other), null);
+  const rows = table([lineOf(event())], { from, to: from + 600_000 }, stepOf(10), [actOf(act()), actOf(act({ act: "seen", ms: 30 }))]).split("\n").slice(2);
+  assert.deepEqual(rows.slice(2, 4), ["| act: reply | 1 | 900 | 900 | 900 | 0 | 0 |", "| act: seen | 1 | 30 | 30 | 30 | 0 | 0 |"]);
+  const route = readFileSync(new URL("../apps/mcp/src/live/mailActRoute.js", import.meta.url), "utf8");
+  assert.deepEqual([...JSON.parse(/MAIL_ACTS = (?:Object\.freeze\()?(\[[^\]]*\])/.exec(route)[1])].sort(), [...ACTS].sort());
 });
 
 test("a row can be one minute", () => {

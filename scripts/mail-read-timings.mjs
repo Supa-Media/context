@@ -18,6 +18,17 @@ const PARTS = Object.freeze(["session", "store", "rules", "object", "answer"]);
 /** What a read was for (`surfaceOf` in that route, whose test holds the two together); any other word is dropped unread. */
 export const SURFACES = Object.freeze(["inbox", "team", "asks", "chat", "thread", "page", "closed", "search", "names", "ahead", "act"]);
 
+/** What a person did on the page (`MAIL_ACTS` in `live/mailActRoute.js`), each with a line of its own beside its read's. */
+export const ACTS = Object.freeze(["start", "reply", "close", "rename", "seen", "closeAsks", "answerAsk", "reopen"]);
+
+/** One `mail_act` line as `{ act, ms, served }`, or null for anything else. */
+export function actOf(event) {
+  const source = sourceOf(event);
+  const ms = number(source?.ms);
+  if (source?.event !== "mail_act" || ms === null || !ACTS.includes(source.act)) return null;
+  return { act: source.act, ms, served: source.status === 200 };
+}
+
 /** The stretch asked for, in ms: a start no older than a week and 10 minutes to 6 hours of it. */
 export function windowOf(from, minutes, now = Date.now()) {
   const start = Date.parse(from);
@@ -35,16 +46,18 @@ export function stepOf(minutes) {
 
 const number = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
+function sourceOf(event) {
+  if (typeof event?.source !== "string") return event?.source;
+  try {
+    return JSON.parse(event.source);
+  } catch {
+    return null;
+  }
+}
+
 /** One log line as `{ at, ms, served, surface, parts }`: numbers and one of the words above, nothing else, or null where it is not a mail read's. */
 export function lineOf(event) {
-  let source = event?.source;
-  if (typeof source === "string") {
-    try {
-      source = JSON.parse(source);
-    } catch {
-      return null;
-    }
-  }
+  const source = sourceOf(event);
   const at = number(event?.timestamp);
   const ms = number(source?.ms);
   if (source?.event !== "mail_notes" || at === null || ms === null) return null;
@@ -58,8 +71,8 @@ const spread = (times) => {
   return { n: sorted.length, p50: at(sorted, 0.5), p95: at(sorted, 0.95), most: at(sorted, 1) };
 };
 
-/** The lines as a table: each step, the whole stretch, then each surface and each part where the lines carry them. */
-export function table(lines, { from, to }, step = stepOf(10)) {
+/** The lines as a table: each step, the whole stretch, then each surface, each act and each part where the lines carry them. */
+export function table(lines, { from, to }, step = stepOf(10), acts = []) {
   const rows = [];
   const add = (name, times, refused = "") => {
     const { n, p50, p95, most } = spread(times);
@@ -75,6 +88,10 @@ export function table(lines, { from, to }, step = stepOf(10)) {
     const some = lines.filter((line) => line.surface === name);
     if (some.length > 0) add(name, some.map((line) => line.ms), refusals(some));
   }
+  for (const name of ACTS) {
+    const some = acts.filter((line) => line.act === name);
+    if (some.length > 0) add(`act: ${name}`, some.map((line) => line.ms), refusals(some));
+  }
   for (const name of PARTS) {
     const times = lines.flatMap((line) => (line.parts[name] === undefined ? [] : [line.parts[name]]));
     if (times.length > 0) add(`part: ${name}`, times);
@@ -82,7 +99,7 @@ export function table(lines, { from, to }, step = stepOf(10)) {
   return ["| from (UTC) | reads | p50 ms | p95 ms | slowest ms | over 1 s | refused |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: |", ...rows].join("\n");
 }
 
-export async function readLines({ from, to, accountId, token, fetchImpl = fetch }) {
+export async function readLines({ from, to, accountId, token, fetchImpl = fetch, event: name = "mail_notes", read = lineOf }) {
   const lines = [];
   let offset;
   for (let page = 0; page < PAGES; page += 1) {
@@ -98,7 +115,7 @@ export async function readLines({ from, to, accountId, token, fetchImpl = fetch 
         parameters: {
           filters: [
             { key: "$metadata.service", operation: "eq", type: "string", value: "context-mcp" },
-            { key: "event", operation: "eq", type: "string", value: "mail_notes" },
+            { key: "event", operation: "eq", type: "string", value: name },
           ],
         },
       }),
@@ -107,7 +124,7 @@ export async function readLines({ from, to, accountId, token, fetchImpl = fetch 
     if (!response.ok || data.success === false) throw new Error(`Observability refused the query (${response.status})`);
     const events = data.result?.events?.events ?? [];
     for (const event of events) {
-      const line = lineOf(event);
+      const line = read(event);
       if (line !== null) lines.push(line);
     }
     offset = events.at(-1)?.$metadata?.id;
@@ -119,7 +136,8 @@ export async function readLines({ from, to, accountId, token, fetchImpl = fetch 
 async function main(env) {
   const stretch = windowOf(env.FROM, Number(env.MINUTES));
   const { lines, whole } = await readLines({ ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN });
-  const out = `### Agent Mail's reads at the gateway${whole ? "" : " (cut short: too many lines)"}\n\n${table(lines, stretch, stepOf(Number(env.STEP || 10)))}\n`;
+  const acts = await readLines({ ...stretch, accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN, event: "mail_act", read: actOf });
+  const out = `### Agent Mail's reads at the gateway${whole && acts.whole ? "" : " (cut short: too many lines)"}\n\n${table(lines, stretch, stepOf(Number(env.STEP || 10)), acts.lines)}\n`;
   console.log(out);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, out);
 }
