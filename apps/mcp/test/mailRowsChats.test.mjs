@@ -23,6 +23,7 @@
 // 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
 // 17. `otherDirects` answering [] → "everyone who reports to the reader is listed" fails.
 // 18. `judge.sees` dropped from `otherDirects` → the same case fails.
+// 19. `seat.handle` left out of `describe` → the same case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -306,9 +307,10 @@ test("an ask from a page says the page's title, and who wrote it when it was a c
 test("everyone who reports to the reader is listed once, with old mail or none, and a position they can't open is not said", async () => {
   const w = await office({ "bots/ada/scribe/mail/desk.md": note([line(at(2), "scribe", "role:pos-1", "[topic: Ink] Out of ink.")]) });
   const chief = "acct-other-02";
-  seedSeats(w.space.sql, [...SEATS, seat("pos-4", "human", chief, "pos-1", "Head of growth"), seat("pos-5", "bot", null, "pos-1", "Nobody yet")]);
+  seedSeats(w.space.sql, [...SEATS, { ...seat("pos-4", "human", chief, "pos-1", "Head of growth"), handle: "@cho" }, seat("pos-5", "bot", null, "pos-1", "Nobody yet")]);
   const direct = () => w.ask({ ask: "chats", view: "inbox" }).chats.filter((chat) => chat.section === "directs");
   assert.deepEqual(direct().map((chat) => [chat.chat, ids(chat), chat.last_at]), [["pos-1--pos-2", ["pos-2"], null], ["pos-1--pos-4", ["pos-4"], null]], "the empty position is nobody to write to");
+  assert.deepEqual([direct()[1].with[0].name, direct()[1].with[0].seat], ["@cho", "Head of growth"], "a person who never wrote is named as their position names them");
   assert.ok(!JSON.stringify(direct()).includes(chief), "no account id is said");
   assert.deepEqual(w.ask({ ask: "chats", view: "team" }).chats.filter((chat) => chat.last_at === null), []);
   const hidden = w.ask({ ask: "chats", view: "inbox" }, { judge: { sees: (row) => row?.path !== "organization/positions/pos-4.md" } });

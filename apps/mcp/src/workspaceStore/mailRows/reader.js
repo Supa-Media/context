@@ -76,7 +76,7 @@ export function mailReader(store, fields, judge) {
   const isApp = (id) => !id.startsWith("@") && seatFor(id) === null && botName(id) === null;
   /**
    * `{id, name, seat, kind}` for an id: a bot by the name on its card, a position by its holder and title, never by an
-   * account id. `seat` is "" for a side that holds none and for a position nobody holds, which is named by its title.
+   * account id: a person this object never saw sign is named by the handle their position's note gives. `seat` is "" for a side that holds none and for a position nobody holds, which is named by its title.
    */
   const describe = (id) => {
     const seat = seatFor(id);
@@ -84,7 +84,7 @@ export function mailReader(store, fields, judge) {
     if (title !== null) titled.add(seat.path);
     const isSeat = seat !== null && (seat.id === id || seat.aliases?.includes(id));
     const human = id.startsWith("@") || (isSeat && seat.kind === "human");
-    const holder = !isSeat ? (human ? id : (botName(id) ?? id)) : human ? personOf(seat.actor) : text(seat.actor) ? (botName(seat.actor) ?? seat.actor) : null;
+    const holder = !isSeat ? (human ? id : (botName(id) ?? id)) : human ? (personOf(seat.actor) ?? (judge.sees({ path: seat.path }) ? (seat.handle ?? null) : null)) : text(seat.actor) ? (botName(seat.actor) ?? seat.actor) : null;
     const vacant = isSeat && !text(seat.actor);
     return { id, name: holder ?? title ?? id, seat: vacant || holder === null ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot" };
   };
