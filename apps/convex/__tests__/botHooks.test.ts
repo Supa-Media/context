@@ -146,6 +146,38 @@ describe("a bot's webhook", () => {
     expect(seen).toHaveLength(0);
   });
 
+  /**
+   * Seyi, 2026-12-22: mail typed in Agent Mail never reached the bot's webhook, because a conversation between two
+   * positions sits in no area's `mail/`, so the call was refused and only a wake naming nothing came later.
+   */
+  test("mail in a direct conversation or a group calls the bot, and a person's says urgent and human", async () => {
+    const seen = stubNet();
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const mail = { workspaceId: supa, bot: "finance", area: "inbox/mail/direct", note: "inbox/mail/direct/pos-1--pos-2.md", from: "@kim", thread: "t_ab12", topic: "Budget", urgent: true, typed: true };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", mail)).json()).toEqual({ ok: true, status: 200 });
+    const sent = JSON.parse(seen[0]!.body);
+    expect(sent).toMatchObject({ type: "mail", from: "@kim", note: "inbox/mail/direct/pos-1--pos-2.md", thread: "t_ab12", topic: "Budget", urgent: true, sender_type: "human" });
+    expect(sent.instructions).toContain("This is urgent");
+    // A bot's own mail is neither, and a claim that a name with no @ typed it is not passed on.
+    await gatewayPost(t, "/gateway/bots/mail", { ...mail, area: "inbox/mail/groups", note: "inbox/mail/groups/launch.md", from: "atlas", urgent: false });
+    const other = JSON.parse(seen[1]!.body);
+    expect(other).toMatchObject({ type: "mail", from: "atlas", note: "inbox/mail/groups/launch.md" });
+    expect(other).not.toHaveProperty("urgent");
+    expect(other).not.toHaveProperty("sender_type");
+    // Only a note in that one folder: nothing under it, beside it, climbing out of it, or in a folder that only looks like it.
+    for (const odd of [
+      { note: "inbox/mail/direct/deep/pos-1--pos-2.md" },
+      { note: "inbox/mail/direct/../secret.md" },
+      { note: "inbox/mail/kim.md" },
+      { area: "inbox/mail/private", note: "inbox/mail/private/pos-1--pos-2.md" },
+      { type: "routine" },
+    ]) {
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...mail, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0, hook: false });
+    }
+    expect(seen).toHaveLength(2);
+  });
+
   test("a routine that came due is a signed call of type routine naming the routine note, and only one in that area's routines", async () => {
     // The owner, 2026-11-25: routines are the area's, and Context sends each to the area's bot when it is due.
     const seen = stubNet();

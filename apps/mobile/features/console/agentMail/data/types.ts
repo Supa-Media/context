@@ -31,6 +31,7 @@ export interface ChatRow {
   /** The note's own title, for a chat kept on one; null or absent for one between two sides. */
   title?: string | null;
   section: "directs" | "others";
+  /** "" for a direct report there is no mail with yet. */
   last_at: string;
   waiting_on_you: boolean;
   /** In Team: this chat has an ask past its deadline. */

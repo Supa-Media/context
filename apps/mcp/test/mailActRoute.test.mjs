@@ -12,6 +12,9 @@
  *  5. `to` left out of a reply → "a reply is to the other side";
  *  6. the switch not read in `handleMailAct` → "with the switch off";
  *  7. `personThreadRefusal` skipped in `mail.js` → "a thread between two bots is not theirs to close or rename";
+ *  9. `kind: "ask"` left out of a new thread → "what a person types reaches the bot as urgent and theirs";
+ *  10. the `role:` rows not copied to the holder in `activateUrgency`, or `typed` not asked for in `mailOps.js` → "what
+ *     a person types reaches the bot as urgent and theirs";
  *  8. `archivedReply` never asked in `mail.js` → "a reply to a thread in the archive opens a new one".
  */
 
@@ -251,4 +254,58 @@ test("a refusal never shows a person the mail tool's own words, which are for an
     assert.doesNotMatch(words, /refused|mail\.|conflict:|reply_to|args/);
     assert.ok(status >= 400);
   }
+});
+
+/** What the objects tell the control plane while `run` goes, for `/gateway/bots/mail` only. */
+async function calls(run) {
+  const real = globalThis.fetch;
+  const told = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (!url.endsWith("/gateway/bots/mail")) return await real(input, init);
+    told.push(JSON.parse(init?.body ?? (await input.clone().text())));
+    return Response.json({ ok: true, status: 200 });
+  };
+  try {
+    await run();
+    await new Promise((done) => setTimeout(done, 20));
+  } finally {
+    globalThis.fetch = real;
+  }
+  return told.filter((call) => call.type === undefined);
+}
+
+/** The world with an area, so the workspace object finds the bots' cards as a real workspace's does. */
+async function areaWorld() {
+  const w = await actWorld();
+  await w.put("areas/ops/about.md", "---\nowner: Atlas\n---\n\n# Ops\n");
+  return w;
+}
+
+test("what a person types reaches the bot as urgent and theirs, to a position or to the bot, new or a reply", async () => {
+  const w = await areaWorld();
+  let sent = null;
+  const [first] = await calls(async () => {
+    sent = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?" } });
+  });
+  assert.deepEqual([first.bot, first.note, first.from, first.topic, first.urgent, first.typed], ["atlas", PAIR, "@nora", "Budget", true, true]);
+  assert.equal(sent.thread, `${w.idAt(PAIR)}:${first.thread}`);
+  const [reply, ...more] = await calls(() => w.act("nora", { reply: { thread: sent.thread, text: "Any news?" } }));
+  assert.deepEqual([reply.bot, reply.thread, reply.urgent, reply.typed, more.length], ["atlas", first.thread, true, true, 0]);
+  const [direct] = await calls(() => w.act("nora", { start: { to: "birch", topic: "Tests", text: "Green?" } }));
+  assert.deepEqual([direct.bot, direct.from, direct.urgent, direct.typed], ["birch", "@nora", true, true]);
+});
+
+test("an AI client on the same account never says its person typed it, whatever its send claims", async () => {
+  const w = await areaWorld();
+  const mailed = async (body) => {
+    const [call] = await calls(async () => {
+      const answer = await w.tool("noraAi", "write_note", { path: "bots/nora/atlas/mail/nora.md", mail: body });
+      assert.notEqual(answer.isError, true, answer.text);
+    });
+    return call;
+  };
+  const call = await mailed({ to: "atlas", topic: "Claim", text: "Mine", kind: "ask", used: 1 });
+  assert.equal(call.bot, "atlas");
+  assert.equal(call.typed, undefined);
 });

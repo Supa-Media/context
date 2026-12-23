@@ -25,7 +25,7 @@ export async function ownerWakeSender(store, session, args) {
 // SUPA-226. Reserve an immediate wake only after the send passed the normal
 // routing and mail guards. The workspace consumes it only on the matching save.
 // No request-supplied sender, grant, human flag or quota reaches the object.
-export async function stageMailWake(store, { path, at, entry, request, events, speakingBot, owner = null, person = false }) {
+export async function stageMailWake(store, { path, at, entry, request, events, speakingBot, owner = null, person = false, typed = false }) {
   const sender = entry.from;
   const to = entry.to;
   const direct = to && to !== "everyone" && sender !== to;
@@ -38,6 +38,8 @@ export async function stageMailWake(store, { path, at, entry, request, events, s
   } else if (direct && person && ["note", "ask", "interrupt"].includes(entry.mailKind)) {
     // SUPA-267 rule 2: a person's own send to a bot is urgent whatever the request says; nothing from it is read.
     fields.human = true;
+    // Typed in the Context app by the person themselves, which the bot's call says (`sender_type`).
+    if (typed) fields.typed = true;
     const result = await store.objectMail?.urgent?.(path, fields);
     return result?.ok ? { staged: true } : { warning: "Sent as normal mail: it could not be marked urgent (" + (result?.reason || "wake service unavailable") + ")." };
   } else {

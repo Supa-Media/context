@@ -29,7 +29,22 @@ const SPELLED: Readonly<Record<string, string>> = { chatgpt: "ChatGPT", qa: "QA"
 const spelled = (name: string): string =>
   SLUG.test(name) ? name.split("-").map((part) => SPELLED[part] ?? part.charAt(0).toUpperCase() + part.slice(1)).join(" ") : name;
 
+/** The names on the accounts of the workspace's people, by `@handle`: a read gives only the handle (`knowPeople`). */
+let accountNames: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Who is in the workspace, told by whoever draws the page. A name two people share says neither, so both keep their
+ * handles.
+ */
+export function knowPeople(members: readonly { handle?: string; name?: string }[]): void {
+  const named = members.flatMap((each) => (each.handle && each.name?.trim() ? [{ handle: `@${each.handle.replace(/^@/, "")}`, name: each.name.trim() }] : []));
+  const same = (name: string) => named.filter((each) => each.name.toLowerCase() === name.toLowerCase()).length;
+  accountNames = new Map(named.filter((each) => same(each.name) === 1).map((each) => [each.handle, each.name]));
+}
+
 export function shownName(party: Pick<MailParty, "id" | "name" | "kind">): string {
+  const account = party.kind === "person" ? accountNames.get(party.name) : undefined;
+  if (account !== undefined) return account;
   const bot = botOf(party);
   return bot !== undefined ? bot.name : (helperWords(party.name) ?? spelled(party.name));
 }
