@@ -171,5 +171,8 @@ export function sameChats(store, known = {}) {
     return [...found.values()].filter((row) => of(row.note_id, row.chat) === chat);
   };
 
-  return { of, notesOf, isBetweenTwo };
+  /** The key of the chat between two positions, or null where they have none: a position with no number. */
+  const between = (a, b) => numbered(seatOf(seats, a), seatOf(seats, b));
+
+  return { of, notesOf, isBetweenTwo, between };
 }

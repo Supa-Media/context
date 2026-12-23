@@ -12,7 +12,7 @@ export { TexFace } from "../../faces/TexFace";
 export function MailFace({ party, size }: { party: MailParty; size: number }) {
   useBotCards();
   const bot = botOf(party);
-  if (party.kind === "person") return <PersonFace name={party.id} size={size} />;
+  if (party.kind === "person") return <PersonFace name={party.name.startsWith("@") ? party.name : party.id} size={size} />;
   if (isApp(party) && isClaudeApp(party.name)) return <View style={[styles.round, { width: size, height: size }]}><AppFace size={size} /></View>;
   return <BotAvatar bot={bot ?? { name: shownName(party), src: null }} size={size} />;
 }

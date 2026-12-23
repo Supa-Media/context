@@ -42,7 +42,7 @@ import { mailBots } from "./mailBots.js";
 import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 import { isArchivedPath } from "../mail/archive.js";
-import { stageUrgency } from "./mailUrgency.js";
+import { isRoleAddress, stageUrgency } from "./mailUrgency.js";
 import { stagePersonLine } from "./personLines.js";
 import { readersOf, waitingFor } from "./mailReaders.js";
 import { SEND_KEY, mailSendKeys } from "./mailSendKeys.js";
@@ -200,7 +200,9 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
   if (op === MAIL_OPS.URGENT) {
     const unavailable = { served: true, ok: false, reason: "Urgent delivery unavailable." };
     // A person's line may rank first for any bot with a card (SUPA-267 rule 5); a bot's escalation only on the runner.
-    const reachable = store.unifiedInbox?.(fields.to) || (fields.human === true && store.isBotMail?.(fields.to) === true);
+    const reachable = store.unifiedInbox?.(fields.to) || (fields.human === true && store.isBotMail?.(fields.to) === true) ||
+      // What a person types in the app to a position: it reaches the bots the line is delivered to, and no others.
+      (fields.human === true && fields.typed === true && isRoleAddress(fields.to));
     // A person's first line to a bot starts their note with it (`bots/<bot>/mail/<handle>.md`), so the app chat's
     // ticket stages against a note that does not exist yet. A missing agent-mail note this reader may see once it
     // exists is staged by its path; a note that exists but is hidden stays refused, as missing and hidden stay alike

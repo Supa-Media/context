@@ -12,8 +12,9 @@
  *     → { ok: true, results: [{ ask, outcome, ref, told, problem? }] }, one for each ask
  *
  * Nothing is written here. A line goes through the same `write mail` a bot uses (`tools/notes/mail.js`), so its rules
- * hold: a new thread has a subject and a message, the line is signed with the person's `@handle`, only their
- * own thread is theirs to rename, and a note they may only read refuses it. This route picks the note and the reader a line
+ * hold: it is urgent for the bot it reaches and marked as typed by the person (`tools/notes/urgentMail.js`), a new
+ * thread has a subject and a message, the line is signed with the person's `@handle`, only their own thread is
+ * theirs to rename, and a note they may only read refuses it. This route picks the note and the reader a line
  * is to, and says a refusal in a person's words. The answer's `thread` is where the line landed, which is a new one
  * when the thread replied to was already in the archive.
  *
@@ -159,7 +160,9 @@ function lastOther(open, events, id) {
 
 async function start(open, value) {
   const { chat, to, topic, text } = fieldsOf(value, ["chat", "to", "topic", "text"]);
-  const line = { topic: subjectOf(topic).trim(), text: messageOf(text) };
+  // An ask: a plain line that opens a conversation between positions is for information only and reaches nobody
+  // (`workspaceStore/positionMail.js`), and what a person types here is waiting for an answer (Seyi, 2026-12-22).
+  const line = { topic: subjectOf(topic).trim(), text: messageOf(text), kind: "ask" };
   if ((chat === undefined) === (to === undefined) || typeof (chat ?? to) !== "string") return stop(SAY.nobody);
   if (chat !== undefined && positionsOf(chat).length === 0) {
     // Another conversation is a note's id. One between two bots is theirs, and a person writes to either of them instead.

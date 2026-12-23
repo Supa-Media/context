@@ -320,7 +320,7 @@ async function chatTicket(ask, store, session, env) {
   if (!/^@[a-z0-9][a-z0-9-]{0,63}$/.test(sender)) return refused("Reopen the chat and try again.");
   const path = card.path.slice(0, -"/about.md".length) + "/mail/" + sender.slice(1) + ".md";
   const at = new Date().toISOString();
-  const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
+  const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true, typed: true });
   log({ op: "chat", workspaceId: store?.actor?.workspaceId, bot: ask.bot, staged: result?.ok === true });
   return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Couldn't mark this message urgent. Try again.");
 }

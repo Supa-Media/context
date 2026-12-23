@@ -329,7 +329,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       // A person's urgent line ranks first in any bot's work list, a check-in bot's too (SUPA-267 rule 5), so it is
       // activated before the delivery path is picked. A bot the runner doesn't run is told as before.
       const urgent = activateUrgency(sql, row.path, line, recipient, now());
-      if (!unified(recipient)) return wake(message);
+      // Its webhook call says a person's line is urgent, and that they typed it themselves in the app.
+      if (!unified(recipient)) return wake(urgent?.human ? { ...message, urgent: true, ...(urgent.typed ? { typed: true } : {}) } : message);
       // Broadcast notes are informational. Direct notes can resolve dependencies.
       if (!helper && addressed === "everyone" && !writer.startsWith("@")) return;
       // A person's wake past its bounds (`mailUrgency.js` `humanWake`) is held: no immediate start of its own.

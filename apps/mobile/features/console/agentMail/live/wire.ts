@@ -110,14 +110,17 @@ export class Wire {
       const chat = word(each.chat);
       const last_at = timeOf(each.last_at);
       const sides = list(each.with, this.party).filter((party) => party.id !== this.me);
-      if (chat === null || last_at === null || sides.length === 0) return null;
-      this.withs.set(chat, sides);
+      if (chat === null || sides.length === 0) return null;
+      // A direct report there is no mail with yet: the row opens an empty chat, ready for the first message.
+      const none = each.last_at === null && each.section === "directs" && sides.length === 1;
+      if (last_at === null && !none) return null;
+      if (!none) this.withs.set(chat, sides);
       return {
-        chat,
+        chat: none ? newChatWith(sides[0]!.id) : chat,
         with: sides,
         title: word(each.title),
         section: each.section === "directs" ? "directs" : "others",
-        last_at,
+        last_at: last_at ?? "",
         waiting_on_you: each.waiting === "you",
         overdue: each.overdue === true,
         waiting_on: this.id(each.waiting_on),
