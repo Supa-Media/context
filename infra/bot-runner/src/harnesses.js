@@ -3,7 +3,7 @@
 import { prepareGoogle } from "./agy-box.js";
 import { emitAntigravityDiagnostic } from "./agyDiagnostics.js";
 import { CODEX, codexSetup } from "./codex.js";
-import { AGY_HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
+import { AGY_HOME, AGY_RUN, AGY_USER, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
 import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, humanReplyCommandOf } from "./humanReplyPlan.mjs";
@@ -111,9 +111,10 @@ const antigravity = {
       emitAntigravityDiagnostic(log, stage, outcome, reason));
     if (!ready) throw Error("Restore failed");
   },
-  helper: `env HOME=${AGY_HOME} node /usr/local/lib/agy-headless.mjs helper`,
+  helper: `sudo -n -u agy ${AGY_RUN} helper`,
   command: seconds => "(\n" + withPool(antigravity.helper,
-    `HOME=${AGY_HOME} timeout --kill-after=30 ${seconds} node /usr/local/lib/agy-headless.mjs > ${RUN_DIR}/out.jsonl 2> /dev/null < /dev/null`, seconds) + "\n)",
+    `timeout --kill-after=30 ${seconds} sudo -n -u agy ${AGY_RUN} > ${RUN_DIR}/out.jsonl 2> /dev/null < /dev/null`, seconds) + "\n)",
+  cleanUser: AGY_USER,
   clean: [`timeout 90 node /usr/local/lib/agy-profile.mjs clean ${AGY_HOME} || exit 4`],
   verifyClean: [`if [ -e ${AGY_HOME} ] || [ -L ${AGY_HOME} ]; then exit 4; fi`],
 };

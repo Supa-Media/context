@@ -110,7 +110,7 @@ function secretsOf(list) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
@@ -214,7 +214,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
         source = "environment";
         authLog("started", "opening_environment_credential");
         opened = await Promise.resolve()
-          .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, store, environment: environment.name, bot: body.bot, env, fetcher }))
+          .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store, environment: environment.name, bot: body.bot, settings: each, env, fetcher }))
           .catch(() => null);
       }
     }

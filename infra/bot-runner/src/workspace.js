@@ -18,7 +18,7 @@
  * node with the container mocked (`test/workspace.test.mjs`).
  */
 
-import { BOT_USER, HOME, PATH, sweepCommand } from "./scripts.js";
+import { AGY_USER, BOT_USER, HOME, PATH, cleanCommand, sweepCommand } from "./scripts.js";
 import { SNAPSHOT_MS, STEP_MS, within } from "./within.js";
 
 import { IMAGE, INSTANCE, boxFor, imageOf, freshOptions } from "./container.js";
@@ -100,7 +100,15 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
   report("cleanCredentials", "started", "sweeping");
   let swept;
   try {
-    swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
+    const clean = cleanCommand(harness);
+    if (clean !== null) {
+      swept = await within(container.exec(clean, { user: AGY_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "clean");
+      if (swept === 0) {
+        swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
+      }
+    } else {
+      swept = await within(container.exec(sweepCommand(harness), { user: BOT_USER, env: { PATH, HOME }, stdout: "ignore", stderr: "ignore" }).then((p) => p.exitCode), STEP_MS, "sweep");
+    }
   } catch {
     // A failed exec gives no evidence that credentials were removed.
   }

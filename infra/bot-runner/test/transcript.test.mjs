@@ -129,7 +129,7 @@ test("transcript: the run writes JSON lines, and the result's counts are read fr
   assert.match(result, /r\.type==="result"/);
   // Still counts only: the result's text never leaves. Its one read is a usage-limit test that yields a boolean.
   const reads = result.match(/o\.result[^,;]*/g) ?? [];
-  assert.deepEqual(reads, ['o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||undefined']);
+  assert.deepEqual(reads, ['o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined']);
 });
 
 test("transcript: a run's transcript is read and sent before its grant ends and its container goes", () => {

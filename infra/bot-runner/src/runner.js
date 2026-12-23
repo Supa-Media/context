@@ -391,6 +391,7 @@ export class BotRunner extends DurableObject {
     }
     let opened;
     let stage = "eligibility";
+    let quotaUnavailable = false;
     try {
       validateLaunch(adapter, { run, unified, env, secrets, log });
       stage = "openWorkspace";
@@ -409,7 +410,10 @@ export class BotRunner extends DurableObject {
       report(stage, "ok", opened.warm ? "warm" : opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
       stage = "authenticate";
       report(stage, "started", "checking");
-      if (adapter.authenticate) await adapter.authenticate(container, run, log);
+      if (adapter.authenticate) await adapter.authenticate(container, run, (event) => {
+        if (event?.event === "antigravity_setup" && event.stage === "quota" && event.reason === "quota_unavailable") quotaUnavailable = true;
+        log(event);
+      });
       report(stage, "ok", adapter.authenticate ? "profile_ready" : "configured");
       stage = "execute";
       report(stage, "started", "launching");
@@ -421,8 +425,8 @@ export class BotRunner extends DurableObject {
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
       if (adapter.authenticate && this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
-      await this.endRun(who);
-      if (stage !== "openWorkspace") await rest(this.storage, run);
+      await this.endRun(who, quotaUnavailable && run.environmentAccount ? { run, result: { limited: true } } : null);
+      if (stage !== "openWorkspace" && !(quotaUnavailable && run.environmentHealthyPeers === true)) await rest(this.storage, run);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
     log({ event: "run_start", network: plan.network, intercepts: plan.intercepts.length, dropped: plan.dropped, ...(scope ? { fastPath: true, asks: queue.length } : {}) });

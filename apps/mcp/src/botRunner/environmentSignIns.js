@@ -1,6 +1,6 @@
 /**
  * An environment's model sign-ins (SUPA-300, `projects/environment-model-signins/brief.md`; extended for multi-account
- * pooling): zero, one, or many Claude sign-ins and ChatGPT (Codex) sign-ins per environment, which every bot of the same
+ * pooling): zero, one, or many Claude, ChatGPT (Codex), and Antigravity (Google) sign-ins per environment, which every bot of the same
  * person whose card picks that environment may run on when it has no sign-in of its own for that harness.
  *
  * Each account slot is sealed in the person's workspace vault like a bot's own (`credential.js`, `codexVault.js`) and
@@ -21,9 +21,8 @@
  * or the secret, and refusing tombstoned entries) so runs automatically fail over to the next healthy account in the
  * same harness before falling back to the next harness in `fallbacks:`.
  *
- * Antigravity is left out: its sign-in is a profile restored onto the container's disk (`infra/bot-runner/src/
- * agy-box.js`), so the bot could read it, where a Claude or ChatGPT token is added outside the container by
- * Cloudflare's outbound intercepts and the container holds a placeholder.
+ * Antigravity profiles are isolated on disk under the locked-down `agy` Linux user (`uid 1001`, `AGY_HOME` mode
+ * `0700`, invoked only via `/usr/local/bin/agy-run`), so `BOT_USER` shell commands cannot read the restored profile.
  *
  * On by default; `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` turns it off: runs use only each bot's own sign-ins, as
  * before, and the operations refuse. Nothing here migrates or writes a bot's own sign-in.
@@ -32,14 +31,15 @@
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { changeEntry, listMeta, newEntryId, readSecret, writeEntry } from "../vault/entries.js";
+import { accounts as agyAccounts } from "./agyVault.js";
 import { connection, openCodexEntry } from "./codexVault.js";
 import { credentialShaped } from "./credential.js";
 
 const { validName } = botEnvironment;
-const { CLAUDE_SIGN_IN, CHATGPT_SIGN_IN } = botRunner;
+const { CLAUDE_SIGN_IN, CHATGPT_SIGN_IN, ANTIGRAVITY_SIGN_IN } = botRunner;
 
 /** The harnesses an environment holds a sign-in for. */
-export const ENVIRONMENT_HARNESSES = Object.freeze(["claude-code", "codex"]);
+export const ENVIRONMENT_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 /** Default resting window for a rate-limited environment account (matches runner FALLBACK_MS). */
 export const ENVIRONMENT_ACCOUNT_REST_MS = 3 * 60 * 60 * 1000;
 const DEFAULT_ACCOUNT = "account-1";
@@ -138,13 +138,20 @@ export async function environmentSignInFacts(store, environment, { now = Date.no
       .filter(({ entry }) => live(entry))
       .map(({ account, entry }) => {
         const resting = restingAt(entry, now);
+        const info = entry.meta.runnerEnvironment ?? {};
         return {
           account,
           connected: true,
           connectedAt: connectedAtOf(entry),
           updatedAt: Number.isFinite(entry.meta.updatedAt) ? entry.meta.updatedAt : null,
           resting,
-          restingUntil: resting ? entry.meta.runnerEnvironment.restingUntil : null,
+          restingUntil: resting ? info.restingUntil : null,
+          ...(harness === "antigravity"
+            ? {
+                ...(Array.isArray(info.models) ? { models: info.models } : {}),
+                ...(Array.isArray(info.quota) ? { quota: info.quota } : {}),
+              }
+            : {}),
         };
       });
     const connectedCount = accounts.length;
@@ -182,7 +189,7 @@ async function sealSignIn(store, environment, harness, { account, secret, extra 
   const earlier = explicit ? entries.find((entry) => accountOfEntry(entry) === slot) ?? null : null;
   const meta = {
     type: "secret",
-    name: `${environment} environment ${harness === "codex" ? "ChatGPT" : "Claude"} sign-in (${slot})`,
+    name: `${environment} environment ${harness === "codex" ? "ChatGPT" : harness === "antigravity" ? "Antigravity" : "Claude"} sign-in (${slot})`,
     sites: [],
     fields: [],
     people: [user],
@@ -232,6 +239,80 @@ export async function saveEnvironmentCodex(store, environment, auth, { account }
 /** Boolean wrapper over `saveEnvironmentCodex` kept for existing callers. */
 export async function connectEnvironmentCodex(store, environment, auth, options) {
   return (await saveEnvironmentCodex(store, environment, auth, options)).ok;
+}
+
+/** Saves an Antigravity (Google) sealed profile for `environment`: `{ok, account}` or `{error}`. */
+export async function saveEnvironmentAntigravity(store, environment, key, result, { account, loginId } = {}) {
+  if (typeof key !== "string" || key.length < 16 || typeof result?.data !== "string" || result.data.length === 0) {
+    return { error: "That sign-in didn't finish. Start it again." };
+  }
+  if (!Array.isArray(result.models) || result.models.length === 0) {
+    return { error: "Google returned no eligible models for this account." };
+  }
+  if (account !== undefined && account !== null && !validAccount(account)) return { error: "Invalid account name." };
+  const version = crypto.randomUUID();
+  const entries = await entriesOf(store, environment, "antigravity");
+  const user = userOf(store);
+  if (user === null || !validName(environment)) return { error: "Sign in again, then try again." };
+  const explicit = account !== undefined && account !== null;
+  const slot = explicit ? account : nextAccountId(entries);
+  const earlier = explicit ? entries.find((entry) => accountOfEntry(entry) === slot) ?? null : null;
+  const now = Date.now();
+  const meta = {
+    type: "secret",
+    name: `${environment} environment Antigravity sign-in (${slot})`,
+    sites: [],
+    fields: [],
+    people: [user],
+    createdBy: user,
+    createdAt: earlier?.meta?.createdAt ?? now,
+    updatedAt: now,
+    madeBy: "bot-runner",
+    runnerEnvironment: {
+      environment,
+      harness: "antigravity",
+      account: slot,
+      version,
+      connectedAt: now,
+      billing: ANTIGRAVITY_SIGN_IN,
+      ...(typeof loginId === "string" && /^[a-f0-9]{32}$/.test(loginId) ? { loginId } : {}),
+      models: result.models,
+      ...(Array.isArray(result.quota) ? { quota: result.quota } : {}),
+    },
+  };
+  const secret = { fields: [], antigravity: { key, data: result.data, version } };
+  if (earlier === null) {
+    await writeEntry(...scope(store), { id: newEntryId(), meta, secret });
+    return { ok: true, account: slot, models: result.models, quota: result.quota ?? [] };
+  }
+  const seen = earlier.meta.runnerEnvironment.version;
+  const changed = await changeEntry(...scope(store), earlier.id, (current) =>
+    current?.createdBy === user && current.runnerEnvironment?.version === seen ? { meta, secret } : null,
+  );
+  return changed.written
+    ? { ok: true, account: slot, models: result.models, quota: result.quota ?? [] }
+    : { error: "The environment's sign-in changed meanwhile. Check it and try again." };
+}
+
+/** Finds a live environment Antigravity entry saved for `loginId` (idempotent poll without `code`). */
+export async function findEnvironmentAntigravityByLoginId(store, environment, loginId) {
+  if (typeof loginId !== "string" || !/^[a-f0-9]{32}$/.test(loginId)) return null;
+  const entries = await entriesOf(store, environment, "antigravity");
+  const hit = entries.find((entry) => live(entry) && entry.meta.runnerEnvironment?.loginId === loginId);
+  if (!hit) return null;
+  const info = hit.meta.runnerEnvironment;
+  return {
+    account: accountOfEntry(hit),
+    models: Array.isArray(info.models) ? info.models : [],
+    quota: Array.isArray(info.quota) ? info.quota : [],
+  };
+}
+
+function quotaExhaustedSnapshot(quota) {
+  if (!Array.isArray(quota) || quota.length === 0) return false;
+  const bucketed = quota.filter((g) => Array.isArray(g?.buckets) && g.buckets.length > 0);
+  if (bucketed.length === 0) return false;
+  return bucketed.every((g) => g.buckets.every((b) => Number(b?.remaining) <= 0));
 }
 
 /**
@@ -355,9 +436,37 @@ export async function openEnvironmentCodex(store, environment, fetcher, report, 
 }
 
 /**
+ * Opens a healthy Antigravity (Google) profile from `environment`'s pool for one run:
+ * `{billing, profile: {key, data}, account, hasOtherHealthy}`, or null when no healthy account matches.
+ * Skips accounts whose saved quota snapshot shows all buckets exhausted (`remaining <= 0`).
+ */
+export async function openEnvironmentAntigravity(store, environment, model, { bot = "", now = Date.now(), excludeAccounts = [] } = {}) {
+  const entries = await entriesOf(store, environment, "antigravity");
+  const candidates = orderedHealthy(entries, { environment, harness: "antigravity", bot, now, excludeAccounts })
+    .filter(({ entry }) => {
+      const info = entry.meta.runnerEnvironment;
+      if (model && !(Array.isArray(info?.models) && info.models.some((row) => row?.id === model))) return false;
+      return !quotaExhaustedSnapshot(info?.quota);
+    });
+  for (let i = 0; i < candidates.length; i += 1) {
+    const { account, entry } = candidates[i];
+    const auth = (await readSecret(...scope(store), entry.id))?.antigravity;
+    if (!auth?.key || !auth.data || auth.version !== entry.meta.runnerEnvironment?.version) continue;
+    return {
+      billing: entry.meta.runnerEnvironment.billing ?? ANTIGRAVITY_SIGN_IN,
+      profile: { key: auth.key, data: auth.data },
+      account,
+      hasOtherHealthy: i < candidates.length - 1,
+    };
+  }
+  return null;
+}
+
+/**
  * Whether the bot has a sign-in of its own for `harness`, whether or not it opens: a bot's own Claude credential
- * entry, or its ChatGPT connection while it is not disconnected. Throws when the vault can't be read, and the gate
- * reads a throw as "it has one", so a vault it could not list never lets an environment's take a bot's own place.
+ * entry, its ChatGPT connection while it is not disconnected, or any live Antigravity account of its own. Throws when
+ * the vault can't be read, and the gate reads a throw as "it has one", so a vault it could not list never lets an
+ * environment's take a bot's own place.
  */
 export async function ownSignInPresent(store, bot, harness) {
   const user = userOf(store);
@@ -365,6 +474,9 @@ export async function ownSignInPresent(store, bot, harness) {
   if (harness === "codex") {
     const entry = await connection(store, bot);
     return entry !== null && entry.meta.codex?.off !== true;
+  }
+  if (harness === "antigravity") {
+    return (await agyAccounts(store, bot)).length > 0;
   }
   if (harness !== "claude-code") return true;
   const entries = await listMeta(...scope(store));
