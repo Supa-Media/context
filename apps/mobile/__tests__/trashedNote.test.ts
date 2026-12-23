@@ -69,12 +69,14 @@ function entry(path: string, kind: "file" | "folder") {
   };
 }
 
+const TOP = "ideas.md";
+let topGone = false;
 let projects: string[];
 let texts: Record<string, string>;
 const listing = (path: string): FolderListing => ({
   path,
   folderDefault: "private",
-  entries: path === "" ? [entry("1-projects", "folder")] : projects.map((p) => entry(p, "file")),
+  entries: path === "" ? [entry("1-projects", "folder"), ...(topGone ? [] : [entry(TOP, "file")])] : projects.map((p) => entry(p, "file")),
   truncated: false,
   manifestUsable: true,
 });
@@ -113,7 +115,8 @@ const named = (name: string) => calls.filter((call) => call.name === fn(name)).m
 beforeEach(() => {
   calls.length = 0;
   phone = false;
-  texts = { [NOTE]: "Three days in Lisbon.\n", [OTHER]: "Two people.\n", [THIRD]: "Third.\n" };
+  topGone = false;
+  texts = { [NOTE]: "Three days in Lisbon.\n", [OTHER]: "Two people.\n", [THIRD]: "Third.\n", [TOP]: "Ideas.\n" };
   projects = [NOTE, OTHER, THIRD];
   actions[fn("listFiles")] = async (args: never) => listing((args as { path: string }).path);
   actions[fn("readNote")] = async (args: never) => {
@@ -213,6 +216,18 @@ describe("deleting the open note", () => {
     await settle();
     await settle();
     expect(browser.editor.path).toBe(NOTE);
+  });
+
+  test("on a phone, one at the top goes back to the top, never on to another note", async () => {
+    phone = true;
+    await openNote([TOP]);
+    act(() => void browser.select(TOP));
+    await settle();
+    topGone = true;
+    act(() => browser.destroy(TOP));
+    await settle();
+    expect(browser.selectedPath).toBeNull();
+    expect(browser.editor.path).toBeNull();
   });
 
   test("Undo pressed before the delete has landed waits for it, then restores", async () => {

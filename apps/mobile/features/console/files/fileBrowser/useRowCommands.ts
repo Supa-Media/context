@@ -25,6 +25,7 @@ import {
   baseName,
   describeNameProblem,
   displayName,
+  isMarkdown,
   ensureMarkdown,
   joinPath,
   parentPath,

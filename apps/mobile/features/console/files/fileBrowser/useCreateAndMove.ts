@@ -19,7 +19,6 @@ import {
   describeMoveProblem,
   describeNameProblem,
   displayName,
-  isMarkdown,
   opensAsDocument,
   joinPath,
   moveTargetFor,
