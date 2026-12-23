@@ -143,6 +143,32 @@ function need(name) {
   return value;
 }
 
+/** Run one fixed HogQL query (counts only); answers the rows, or the HTTP status when refused. */
+async function hogql(api, projectId, personalKey, query) {
+  const answer = await fetch(`${api}/api/projects/${encodeURIComponent(projectId)}/query/`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${personalKey}` },
+    body: JSON.stringify({ query: { kind: "HogQLQuery", query } }),
+  });
+  if (!answer.ok) return { status: answer.status, rows: [] };
+  return { status: answer.status, rows: (await answer.json())?.results ?? [] };
+}
+
+/**
+ * Does the public token the event is sent with belong to the project the key
+ * reads from? A mismatch stores the event in one project and reads another,
+ * which looks exactly like "event not stored yet". Answers true, false, or
+ * null when the project could not be read. Never prints either token.
+ */
+export async function tokenMatchesProject(api, projectId, personalKey, token) {
+  const answer = await fetch(`${api}/api/projects/${encodeURIComponent(projectId)}/`, {
+    headers: { authorization: `Bearer ${personalKey}` },
+  });
+  if (!answer.ok) return null;
+  const body = await answer.json();
+  return typeof body?.api_token === "string" ? body.api_token === token : null;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
@@ -213,6 +239,9 @@ async function main() {
   console.log(`event: HTTP ${sent.status}`);
   if (!sent.ok) process.exit(1);
 
+  const match = await tokenMatchesProject(api, projectId, personalKey, token);
+  console.log(`public token belongs to the project the key reads from: ${match === null ? "could not be read" : match ? "yes" : "NO"}`);
+
   const query = `select properties.$exception_list from events where event = '$exception' and properties.sourcemap_check_id = '${checkId}' and timestamp > now() - interval 1 hour limit 1`;
   for (let attempt = 1; attempt <= 30; attempt += 1) {
     await sleep(10_000);
@@ -229,6 +258,12 @@ async function main() {
     const rows = (await answer.json())?.results ?? [];
     if (rows.length === 0) {
       console.log(`read ${attempt}: event not stored yet`);
+      if (attempt % 5 === 0) {
+        // Counts only: separates "nothing arrives in this project" from "ours is missing".
+        const recent = await hogql(api, projectId, personalKey, "select count(), countIf(event = '$exception') from events where timestamp > now() - interval 15 minute");
+        const tagged = await hogql(api, projectId, personalKey, `select count() from events where properties.sourcemap_check_id = '${checkId}'`);
+        console.log(`diagnosis: events in this project, last 15 min: ${recent.rows[0]?.[0] ?? `HTTP ${recent.status}`} (exceptions ${recent.rows[0]?.[1] ?? "?"}); events tagged with this check, any time: ${tagged.rows[0]?.[0] ?? `HTTP ${tagged.status}`}`);
+      }
       continue;
     }
     const verdict = resolvedVerdict(rows[0][0]);
@@ -238,7 +273,7 @@ async function main() {
       return;
     }
   }
-  console.log("RESULT: FAILED. The event was not resolved within five minutes.");
+  console.log(`RESULT: FAILED. The event was not resolved within five minutes.${match === false ? " The public token does not belong to the project the key reads from: set EXPO_PUBLIC_POSTHOG_KEY and POSTHOG_PROJECT_ID from the same PostHog project." : ""}`);
   process.exit(4);
 }
 

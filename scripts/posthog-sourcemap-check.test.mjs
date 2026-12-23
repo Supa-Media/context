@@ -62,3 +62,17 @@ test("a refusal is printed without the request URL or colour codes", () => {
   assert.match(said, /status='403'/);
   assert.doesNotMatch(said, /12345|https:|\u001b/);
 });
+
+test("tokenMatchesProject compares the project's public token without printing it", async () => {
+  const { tokenMatchesProject } = await import("./posthog-sourcemap-check.mjs");
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ api_token: "phc_a" }) });
+    assert.equal(await tokenMatchesProject("https://x", "1", "k", "phc_a"), true);
+    assert.equal(await tokenMatchesProject("https://x", "1", "k", "phc_b"), false);
+    globalThis.fetch = async () => ({ ok: false });
+    assert.equal(await tokenMatchesProject("https://x", "1", "k", "phc_a"), null);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
