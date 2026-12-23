@@ -38,27 +38,58 @@ export async function areasRootOf(store) {
  * @param {object} store
  * @param {{root?: string, visible?: (path: string) => boolean, name?: string, owners?: string[], listed?: boolean}} [options]
  */
+/** Every card path the tree lists under `areas` and its bots home, or throws where the tree cannot be listed. */
+async function listedCardPaths(store, areas) {
+  // Cards live under the bots folder and, older ones, under the areas folder: a narrow listing reads those alone
+  // (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`), never the whole tree.
+  const entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([areas, botsHome(areas)]) : await store.treeEntries();
+  const people = `${areas}/${PEOPLE_FOLDER}/`;
+  return entries
+    .map(({ key }) => key)
+    .filter((key) => typeof key === "string" && (isBotCardPath(key, areas) || (key.startsWith(people) && !key.slice(people.length).includes("/") && isNotePath(key))));
+}
+
+/**
+ * The listed card paths and their properties, read once per orient call (flag `mcp.orient-batched-reads`, marked
+ * `orientBatchedReads` on that call's own store view by `tools/dispatch.js`): area seats asked the same listing and
+ * the same properties once per owner and assistant. `null` where nothing is remembered for this store.
+ */
+function rememberedCards(store, areas) {
+  if (store?.orientBatchedReads !== true) return null;
+  const held = (store.orientCardReads ??= new Map());
+  if (!held.has(areas)) {
+    const pending = listedCardPaths(store, areas).then(async (paths) => ({ paths, facts: paths.length === 0 ? null : await factProps(store, paths) }));
+    // A failed listing is not remembered: the next caller tries again, as it did before.
+    pending.catch(() => held.delete(areas));
+    held.set(areas, pending);
+  }
+  return held.get(areas);
+}
+
 export async function botCards(store, { root, visible = () => true, name, owners = [], listed = true, trace } = {}) {
   const areas = root ?? (await areasRootOf(store));
   let paths = null;
+  let facts;
   if (listed && typeof store?.treeEntries === "function") {
     try {
-      // Cards live under the bots folder and, older ones, under the areas folder: a narrow listing reads those alone
-      // (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`), never the whole tree.
-      const entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([areas, botsHome(areas)]) : await store.treeEntries();
-      const people = `${areas}/${PEOPLE_FOLDER}/`;
-      paths = entries
-        .map(({ key }) => key)
-        .filter((key) => typeof key === "string" && (isBotCardPath(key, areas) || (key.startsWith(people) && !key.slice(people.length).includes("/") && isNotePath(key))) && visible(key));
+      const remembered = rememberedCards(store, areas);
+      if (remembered !== null) {
+        const read = await remembered;
+        paths = read.paths.filter((key) => visible(key));
+        facts = read.facts;
+      } else {
+        paths = (await listedCardPaths(store, areas)).filter((key) => visible(key));
+      }
     } catch {
       paths = null;
+      facts = undefined;
     }
   }
   if (trace) trace.listed = paths !== null;
   if (paths === null) paths = typeof name === "string" && name.trim() !== "" ? botCardPaths(areas, name, { owners }).filter(visible) : [];
   if (trace) trace.paths = paths.length;
   if (paths.length === 0) return [];
-  const facts = await factProps(store, paths);
+  if (facts === undefined) facts = await factProps(store, paths);
   if (trace) trace.facts = facts !== null && facts !== undefined;
   const notes = [];
   for (const path of paths) {

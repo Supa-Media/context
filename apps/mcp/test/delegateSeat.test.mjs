@@ -25,6 +25,7 @@ import { toolMailNote } from "../src/tools/notes/mail.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { noteProperties } from "../src/lists/properties.js";
+import { seatNames } from "../src/tools/notes/personSeat.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -117,6 +118,29 @@ async function world({ seat = true, as = "@ana" } = {}) {
 
 const manage = (store, args) => toolSetArea(store, "team", RULES, new PrivacyOverrides(), args);
 const said = (result) => result.content.map((part) => part.text).join("\n");
+
+test("an orient call's area seats read every person card in one props read, with each person's own delegate", async () => {
+  const { store, base } = await world();
+  await base.put("areas/people/ben.md", '---\nkind: person\nholder: "@ben"\ndelegate: Tally\n---\n');
+  const facts = store.treeFacts;
+  const asked = [];
+  store.treeFacts = async (request) => {
+    if (request.ask === "props") asked.push([...request.paths]);
+    return await facts(request);
+  };
+  const one = await seatNames(store, ["@ana", "@ben", "@ANA"]);
+  const cardReads = asked.length;
+  asked.length = 0;
+  const batched = Object.assign(Object.create(store), { orientBatchedReads: true });
+  const together = await seatNames(batched, ["@ana", "@ben", "@ANA"]);
+  assert.deepEqual([...together], [...one]);
+  assert.deepEqual([...together], [["@ana", "Quill"], ["@ben", "Tally"]]);
+  // One person at a time: their person card, then every bot card again, for each person.
+  assert.equal(cardReads, 4);
+  // Together: both person cards in one read, and the bot cards once.
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[0], ["areas/people/ana.md", "areas/people/ben.md"]);
+});
 
 test("manage area { seat } sets @ana's own seat and missed-asks bot on her person card, with no area", async () => {
   const { store, props } = await world();
