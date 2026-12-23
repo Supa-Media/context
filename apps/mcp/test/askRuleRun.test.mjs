@@ -184,7 +184,11 @@ test("attack: somebody else's page or list runs nobody's rules", async () => {
   const w = await office();
   await w.opened("kim");
   await w.bind("kim", "birch");
-  await w.tool("kimAi", "manage", { action: "asks", args: { op: "list", for: "pos-1" }, context: "@team" });
+  const theirs = await w.tool("kimAi", "manage", { action: "asks", args: { op: "list", for: "pos-1" }, context: "@team" });
+  // The list itself is answered, with no counts and no other workspaces named.
+  assert.equal(theirs.isError, false, theirs.text);
+  const answer = JSON.parse(theirs.text.split("\n")[0]);
+  assert.deepEqual([answer.you.length, "counts" in answer, "elsewhere" in answer], [2, false, false]);
   assert.equal(w.states()["Weekly status"], "waiting");
   assert.deepEqual(w.receipts(), []);
 });

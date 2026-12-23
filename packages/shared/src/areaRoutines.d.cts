@@ -25,6 +25,8 @@ export declare function botsHome(areasRoot: string): string;
 export declare function legacyBotsFolder(areasRoot: string): string;
 /** The name before a card's first ` · `, `Tex Quality · Tex reply quality` → `Tex Quality`; null when there is none. */
 export declare function botShortName(bot: unknown): string | null;
+/** Whether an area's `delegate:` line names the bot a person card's `delegate:` line does: their executive assistant. */
+export declare function isAssistant(named: unknown, assistant: unknown): boolean;
 export declare function botCardPaths(areasRoot: string, bot: string, options?: { owners?: readonly string[] }): string[];
 export declare function isBotCardPath(path: unknown, areasRoot: string): boolean;
 export declare function areaRoutineOf(path: unknown, areasRoot: string): AreaRoutine | null;

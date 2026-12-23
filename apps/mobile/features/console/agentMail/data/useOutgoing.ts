@@ -1,4 +1,7 @@
-/** What a person writes: sent now, or kept and sent when the device is back online. */
+/**
+ * What a person writes. It is on screen the moment it is sent, kept on the device until the server has it, and sent at
+ * once or when the device is back online: nobody waits for the server to see their own words (SUPA-292).
+ */
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { MailPorts } from "../ports";
@@ -24,13 +27,23 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `sides` reads names the people map already holds.
   const state = useMemo(() => withOutgoing(held, outgoing, me, sides), [held, outgoing, me]);
 
+  const landed = useRef(onLanded);
+  landed.current = onLanded;
+  const opened = useRef(open);
+  opened.current = open;
+
   // One that went is read back before it stops being drawn, so it never blinks out.
   const landing = useRef(new Set<string>());
   useEffect(() => {
     for (const each of outgoing) {
       if (each.landed === undefined || landing.current.has(each.id)) continue;
       landing.current.add(each.id);
-      void store.landed(each.landed).finally(() => outbox?.settle(each.id));
+      // A reply to an archived thread starts a new one with its subject, and the page goes on in that.
+      const moved = each.thread !== null && each.thread !== each.landed.thread ? { from: each.thread, to: each.landed } : null;
+      void store.landed(each.landed).finally(() => {
+        if (moved !== null && opened.current === moved.from) landed.current(moved.to);
+        outbox?.settle(each.id);
+      });
     }
   }, [outgoing, store, outbox]);
 
@@ -38,8 +51,6 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
   const id = open === null ? null : waitingId(open);
   const mail = id === null ? undefined : outgoing.find((each) => each.id === id);
   const known = useRef<string | null>(null);
-  const landed = useRef(onLanded);
-  landed.current = onLanded;
   useEffect(() => {
     if (id === null) return;
     if (mail?.landed !== undefined) landed.current(mail.landed);
@@ -47,20 +58,22 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
     else if (known.current === id) landed.current(null);
   }, [id, mail]);
 
-  const later = async (mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">): Promise<Sent> => {
+  const send = async (mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">): Promise<Sent> => {
+    const now = () => (mail.thread === null ? store.start(mail.chat, mail.topic, mail.text) : store.reply(mail.thread, mail.text));
+    if (outbox === null) return now();
     try {
-      const kept = await outbox!.add(mail);
+      const kept = await outbox.add(mail);
       return { ok: true, thread: mail.thread ?? waitingThread(kept), chat: mail.chat, at: "" };
     } catch {
-      return { ok: false, problem: NOT_SENT };
+      // The device would not keep it, so it goes the way that waits, unless something before it in its thread has not gone.
+      const behind = outbox.get().some((each) => each.thread === mail.thread && mail.thread !== null && each.problem === null && each.landed === undefined);
+      return offline || behind ? { ok: false, problem: NOT_SENT } : now();
     }
   };
   return {
     state,
-    start: (chat, topic, text) => (offline && outbox !== null ? later({ chat, thread: null, topic: topic.trim(), text: text.trim() }) : store.start(chat, topic, text)),
-    // After one that has not gone yet in the same thread, this waits its turn.
-    reply: (chat, thread, text) =>
-      outbox !== null && (offline || outgoing.some((each) => each.thread === thread && each.problem === null && each.landed === undefined)) ? later({ chat, thread, topic: "", text: text.trim() }) : store.reply(thread, text),
+    start: (chat, topic, text) => send({ chat, thread: null, topic: topic.trim(), text: text.trim() }),
+    reply: (chat, thread, text) => send({ chat, thread, topic: "", text: text.trim() }),
     onUnsent: (which, what) => (what === "retry" ? outbox?.retry(which) : outbox?.drop(which)),
   };
 }

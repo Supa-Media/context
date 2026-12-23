@@ -150,7 +150,7 @@ test("manage area { seat } sets @ana's own seat and missed-asks bot on her perso
   assert.equal(card_.delegate, "Rex");
   assert.equal(card_.dead_letter, "Quill");
   assert.equal(card_.kind, "person");
-  assert.match(said(done), /@ana's delegate seat/);
+  assert.match(said(done), /@ana's executive assistant/);
 });
 
 test("manage area { seat } makes the person card when there is none", async () => {
@@ -245,14 +245,14 @@ test("mail to a role @ana holds reaches her seat, not the area's old line", asyn
   assert.equal(last.to, "rex");
 });
 
-test("orient's area lines name the seat as the delegate of an area @ana owns", async () => {
+test("orient's area lines name the seat as the executive assistant in an area @ana owns", async () => {
   const { store, base } = await world();
   await base.put("areas/people/ana.md", "---\nkind: person\nholder: \"@ana\"\ndelegate: Rex\n---\n\n# Ana\n");
   const { areaAnswer, holderAnswer } = await import("../src/orient/area.js");
   const one = said(await areaAnswer(store, "team", RULES, new PrivacyOverrides(), "areas/devops"));
-  assert.match(one, /Delegate: Rex/);
+  assert.match(one, /Executive assistant: Rex/);
   const forRex = said(await holderAnswer(store, "team", RULES, new PrivacyOverrides(), "Rex"));
-  assert.match(forRex, /areas\/devops/);
+  assert.match(forRex, /areas\/devops\/`\) — executive assistant, acting for @ana/);
 });
 
 test("seatOn: 'on' is everyone; a list of handles is those people only; anything else is off", () => {

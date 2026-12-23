@@ -79,7 +79,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
   const waits = thread.state === "closed" ? null : waitedMessage(talk, thread.waiting_on);
   // Since the ask itself: one closed and opened again has waited since it was first asked, as Asks says.
   const tail = tailWords(waits === null ? thread : { ...thread, since: waits.at }, me, people, now);
-  const answers = answerWords(talk, me, now);
+  const answers = answerWords(talk, me, now, offline);
   const newWords = `${fresh?.count ?? 0} new`;
   return (
     <View style={styles.log}>

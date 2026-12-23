@@ -89,6 +89,27 @@ describe("read before it is pressed", () => {
     expect(count(mail, "threads:")).toBe(0);
   });
 
+  test("what the chats open on is asked for as their list lands, while Asks is still on its way", async () => {
+    const mail = fakeMail();
+    mail.api.asks = () => new Promise(() => {});
+    start(mail);
+    await settle();
+    expect(count(mail, "several:")).toBe(1);
+  });
+
+  test("after a dropped connection the chat that is open is asked for again, with none of its threads open", async () => {
+    const mail = fakeMail({ threads: manyThreads(20) });
+    const { store } = start(mail);
+    await settle();
+    const [first, second] = store.get().chats.inbox.rows!.map((row) => row.chat);
+    await store.openThreads(first!);
+    await store.openThreads(second!);
+    const before = count(mail, `threads:${second}`);
+    store.refresh();
+    await settle();
+    expect([count(mail, `threads:${second}`), count(mail, `threads:${first}`)]).toEqual([before + 1, 1]);
+  });
+
   test("a chat the shared read leaves out is asked for alone", async () => {
     const mail = fakeMail({ threads: manyThreads(3) });
     mail.api.several = async () => ({});

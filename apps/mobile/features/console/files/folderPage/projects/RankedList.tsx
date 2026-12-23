@@ -574,6 +574,8 @@ const makeStyles = (colors: Colors) =>
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     captionNarrow: { alignItems: "center", marginBottom: 0 },
     captionLead: { flexShrink: 1 },
-    titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0 },
+    // What the name leaves of its column, and no more: a long step ends in an ellipsis. It once kept its full width and
+    // ran under the health words (Seyi, 2026-12-23).
+    titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0, overflow: "hidden" },
     statusLabel: { color: colors.chromeMuted, flexShrink: 0 },
   });

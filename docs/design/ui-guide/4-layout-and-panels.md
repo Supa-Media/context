@@ -1,6 +1,6 @@
 # 4. Layout and panels
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: one window, drawn from the same five parts everywhere: the explorer on the left, the page in the middle, an optional side panel, the right rail, and the status bar. A new screen is a page or a side panel inside it, never a new frame.** **Call 4 picked** (Sayo, Dec 8): rows that run past the screen edge scroll, with a fade (A). **Account menu picked** (Sayo, Dec 8): trimmed, with a blue highlight.
 

@@ -11,7 +11,9 @@
  *  3. `role === "owner"` dropped from the entry it opens → "a personal workspace shared with them is never read";
  *  4. every chat asked for, not `chat: null` → "what Tex asked in a group chat is not named";
  *  5. `askedByText` not asked in the POST → "Tex's ask is named and still not answered here";
- *  6. the race against `OWN_WAIT_MS` dropped → "an own workspace that hangs or throws holds nothing up".
+ *  6. the race against `OWN_WAIT_MS` dropped → "an own workspace that hangs or throws holds nothing up";
+ *  7. `alsoHeld` opening an id the session does not reach, or reading without the person's id → "every other workspace
+ *     named is read on the one token ...".
  */
 
 import assert from "node:assert/strict";
@@ -121,12 +123,22 @@ inWorld("what Tex asked in a group chat is not named", async ({ list, group }) =
   for (const token of [TOKEN_CONSOLE, TEAM_CONSOLE]) assert.equal(JSON.stringify((await list(token)).body).includes(group.id), false);
 });
 
+inWorld("every other workspace named is read on the one token, for this person only", async ({ list, mine, chat, group }) => {
+  const read = await list(TEAM_CONSOLE, "?also=ws_egress&also=ws_egress&also=ws_egress_team&also=ws_not_theirs");
+  assert.equal(read.status, 200, JSON.stringify(read));
+  assert.deepEqual(read.body.also.map(({ workspace, approvals }) => [workspace, approvals && approvals.map((each) => each.id)]), [["ws_egress", [mine.id]], ["ws_not_theirs", null]]);
+  for (const id of [chat.id, group.id]) assert.equal(JSON.stringify(read.body).includes(id), false, "Tex's own asks are not said here");
+  const other = await list(OTHER_CONSOLE, "?also=ws_egress");
+  assert.equal(JSON.stringify(other.body).includes(mine.id), false, "another member of it sees none of theirs");
+  assert.equal((await list(TEAM_MCP, "?also=ws_egress")).status, 403);
+});
+
 const SESSION = { actorClientId: "context_console", actorUserId: "u1", scope: "private", workspaceId: "w1", workspaceKind: "shared" };
 /** The route alone, over a shared store and whatever opens the person's own. */
-async function route(openContext, workspaces) {
+async function route(openContext, workspaces, query = "?own=1") {
   const store = Object.assign(createMemoryStore(), { openContext });
   const shared = await hold(store, { userId: "u1", to: "bram@example.com" });
-  const response = await handleApprovals(new Request("https://mcp.context.test/approvals?own=1"), store, { ...SESSION, workspaces });
+  const response = await handleApprovals(new Request(`https://mcp.context.test/approvals${query}`), store, { ...SESSION, workspaces });
   return { shared, body: await response.json() };
 }
 const OWN = [{ workspaceId: "w1", slug: "harbor", kind: "shared", role: "editor" }, { workspaceId: "w2", slug: "ada", kind: "personal", role: "owner" }];
@@ -145,6 +157,13 @@ test("an own workspace that hangs or throws holds nothing up", async () => {
   }
   const threw = await route(async () => { throw new Error("no such bucket"); }, OWN);
   assert.deepEqual([threw.body.approvals.map((each) => each.id), threw.body.own], [[threw.shared.id], null]);
+});
+
+test("a workspace the session does not reach is never opened, and one that throws holds nothing up", async () => {
+  const opened = [];
+  const { shared, body } = await route(async (name) => { opened.push(name); throw new Error("no such bucket"); }, OWN, "?also=w2&also=w9");
+  assert.deepEqual(opened, ["@ada"]);
+  assert.deepEqual([body.approvals.map((each) => each.id), body.also], [[shared.id], [{ workspace: "w2", approvals: null }, { workspace: "w9", approvals: null }]]);
 });
 
 test("a personal workspace shared with them is never read", async () => {

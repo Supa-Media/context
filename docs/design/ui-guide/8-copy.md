@@ -1,6 +1,6 @@
 # 8. Words on screen
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: Context talks like a capable colleague writing a short note: plain words, sentence case, the answer first, no jargon and no exclamation marks. A word is chosen once and used everywhere.**
 
@@ -21,6 +21,7 @@ Say,Not,Why
 workspace (personal workspace / shared workspace),"context (for one), brain","One noun, decided Sep 13; Context is the product"
 note,"doc, file (for a note), page (unless it is a .page)",
 folder,directory,
+executive assistant (the bot a person's own card names),delegate,"Decided by Seyi, Dec 23; any other bot ""acts for"" the owner"
 agent / bot,"AI tool, AI client (in app copy), assistant (except Tex)","A-H10: the live map still says 'AI tools'"
 Tex,"the bot, the AI",Tex is a name
 share / invite,"grant, provision",

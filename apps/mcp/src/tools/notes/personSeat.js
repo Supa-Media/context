@@ -98,7 +98,7 @@ export async function seatChangeRefusal(store, path, content, storedBody) {
   const changed = SEAT_FIELDS.filter((field) => frontValue(content, field) !== frontValue(storedBody ?? "", field));
   if (changed.length === 0) return null;
   if (speakersOf(store).includes(owner)) return null;
-  return `refused: ${changed.join(" and ")} on ${path} is ${owner}'s delegate seat, and only ${owner} may change it. Leave ${changed.length === 1 ? "that line" : "those lines"} as ${changed.length === 1 ? "it is" : "they are"}, then try again. Nothing was written.`;
+  return `refused: ${changed.join(" and ")} on ${path} ${changed.length === 1 ? "says" : "say"} who ${owner}'s executive assistant and missed-asks bot are, and only ${owner} may change it. Leave ${changed.length === 1 ? "that line" : "those lines"} as ${changed.length === 1 ? "it is" : "they are"}, then try again. Nothing was written.`;
 }
 
 /**
@@ -236,7 +236,7 @@ export function delegateRefusal(store, delegate, owner) {
   if (delegate === undefined || delegate === null || delegate === "") return null;
   if (typeof owner !== "string" || !owner.trim().startsWith("@") || !seatsOn(store, owner.trim())) return null;
   return toolError(
-    `refused: a person's delegate is their seat now, one bot for every area they own. Set yours with manage area { seat: "${String(delegate).trim()}" } (no area), ` +
+    `refused: a person's executive assistant is their seat now, one bot for every area they own. Set yours with manage area { seat: "${String(delegate).trim()}" } (no area), ` +
       "or pass delegate: null to take an old area line away, then try again.",
   );
 }
@@ -247,11 +247,11 @@ export function delegateRefusal(store, delegate, owner) {
  */
 export async function toolSetSeat(store, scope, rules, overrides, args, change) {
   const me = speakerOf(store).toLowerCase();
-  if (bareHandle(me) === null) return toolError("refused: this connection acts for no person, so it has no delegate seat to set.");
+  if (bareHandle(me) === null) return toolError("refused: this connection acts for no person, so it has no executive assistant to set.");
   const assistant = args.seat ? await cutOverSeatOf(store, me) : null;
   if (assistant !== null) {
     return toolError(
-      `refused: delegate seats are retired for ${me}: ${assistant.name} holds your mail power in the organization chart and acts for you. ` +
+      `refused: the seat setting is retired for ${me}: ${assistant.name} is your executive assistant: it holds your mail power in the organization chart. ` +
         "Change who holds it in the chart (manage project_authority), or pass seat: null to take the old line away.",
     );
   }
@@ -262,9 +262,9 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
         `Give that position to ${String(args.seat).trim()} instead: change \`actor\` in ${seated.path}.`,
     );
   }
-  if (!seatsOn(store, me)) return toolError(`refused: the delegate seat is not on for ${me} yet. Set an area's delegate with manage area { area, delegate } for now.`);
+  if (!seatsOn(store, me)) return toolError(`refused: the executive assistant seat is not on for ${me} yet. Say who acts for you in an area with manage area { area, delegate } for now.`);
   if (args.area !== undefined && args.area !== null && args.area !== "") {
-    return toolError("invalid: a delegate seat is the person's, for every area they own, so it takes no area. Leave area out, then try again.");
+    return toolError("invalid: an executive assistant is the person's, for every area they own, so it takes no area. Leave area out, then try again.");
   }
   const root = await areasRootOf(store);
   const path = personCardPath(root, me);
@@ -280,7 +280,7 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
     }
     if (typeof said !== "string" || said.includes("\n")) return toolError(`invalid: ${label} is one bot's name on one line, or null. Pass it that way, then try again.`);
     const name = said.trim();
-    if (name.startsWith("@")) return toolError(`refused: a person is never a delegate seat. Pass one of your own bots as ${label}, then try again.`);
+    if (name.startsWith("@")) return toolError(`refused: a person is never an executive assistant here. Pass one of your own bots as ${label}, then try again.`);
     // Tex is the person's own app, not a bot that checks in: it goes through their asks as them (`principals.js`
     // `texAssists`), and takes no missed ask, which only a bot's own check would ever read.
     if (name.toLowerCase() === "tex") {
@@ -304,5 +304,5 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
   if (kind === undefined) changes.unshift(["kind", "person"]);
   const wrote = await change(store, scope, rules, overrides, path, changes, { create: true });
   if (wrote.error) return toolError(wrote.error);
-  return toolText(`${me}'s delegate seat (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}.${String(args.seat ?? "").trim().toLowerCase() === "tex" ? "" : ` Every area ${me} owns now reaches it.`}`);
+  return toolText(`${me}'s executive assistant (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}.${String(args.seat ?? "").trim().toLowerCase() === "tex" ? "" : ` Every area ${me} owns now reaches it.`}`);
 }

@@ -116,7 +116,7 @@ function mayPost(posters, who) {
 
 /** "@shyoh and billy", or the words for an area that names nobody. */
 function postersWords(posters) {
-  return Array.isArray(posters) && posters.length > 0 ? posters.join(" and ") : "this area's owner or delegate";
+  return Array.isArray(posters) && posters.length > 0 ? posters.join(" and ") : "this area's owner or the bot acting for them";
 }
 
 /**
@@ -139,7 +139,7 @@ function memoRefusal({ stored, next, posters, who }) {
   const names = postersWords(posters);
   if (isReadOnly(stored) !== isReadOnly(next)) {
     return posters === null
-      ? "refused: only an area's owner or delegate makes its mail read-only, and no about.md above this note names one"
+      ? "refused: only an area's owner or the bot acting for them makes its mail read-only, and no about.md above this note names one"
       : `refused: only ${names} can make this mail read-only or open it again`;
   }
   return `refused: this mail is read-only (a memo), so only ${names} can post here. You can still read it; to answer, write to them in your own mail`;

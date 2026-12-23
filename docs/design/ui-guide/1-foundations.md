@@ -1,6 +1,6 @@
 # 1. Foundations: colour, type, spacing, corners, elevation
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Rule: every colour, size, gap, corner and shadow on screen is a token from `apps/mobile/features/design/tokens`. A number typed into a screen is a defect**, counted by `scripts/check-hand-set-styles.mjs`. **Call 5, picked by Sayo (Dec 8): section labels in sentence case.**
 

@@ -61,6 +61,7 @@ function itemLine(item, now = Date.now()) {
 
 function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc" && typeof item.relay === "string") return `- ${item.relay}`;
   if (item.kind === "doc" && item.lifecycle) return lifecycleLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
@@ -192,7 +193,7 @@ export function waitedWords(since, now = Date.now()) {
 function lifecycleLine(item, now) {
   const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
   const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : "owner")).join(" and ");
-  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their delegate)` : "";
+  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their executive assistant)` : "";
   const how = roles.includes("waiting")
     ? "the step's owner is blocked on you: do what it needs, then clear waiting_on in the sheet so it returns to the owner"
     : roles.includes("owner")
@@ -241,7 +242,7 @@ function commentLine(item, now = Date.now()) {
   const answer = thread === null ? "" : `\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`;
   // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
   // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
-  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their delegate)` : "";
+  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their executive assistant)` : "";
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";

@@ -164,9 +164,9 @@ export function rowLine(item: Pick<CommentInboxItem, "from" | "text" | "reason">
   return viaSubscription(item) ? `New thread · ${said}` : said;
 }
 
-/** The delegate holding an overdue item, in words ("Grok Bot"), or "a delegate" when the gateway names none. */
+/** The delegate holding an overdue item, in words ("Grok Bot"), or "an executive assistant" when the gateway names none. */
 export function delegateName(item: Pick<CommentInboxItem, "bot">): string {
-  return item.bot === null ? "a delegate" : personName(item.bot);
+  return item.bot === null ? "an executive assistant" : personName(item.bot);
 }
 
 /** "With Grok Bot · overdue 5 h", or null for an item that is not overdue. */

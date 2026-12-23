@@ -287,7 +287,7 @@ export function noteWriteToolDefinitions() {
               read_only: {
                 type: "boolean",
                 description:
-                  "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and delegate post in (everyone else still reads it); false opens it again. Only that owner or delegate may change it.",
+                  "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and the bot acting for them post in (everyone else still reads it); false opens it again. Only that owner or bot may change it.",
               },
               close: {
                 type: ["boolean", "string"],

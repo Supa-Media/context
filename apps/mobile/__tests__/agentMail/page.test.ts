@@ -129,10 +129,10 @@ describe("on a desktop", () => {
     mail.api.reply = async () => ({ ok: false, problem: "This note is locked." });
     await key(find("agent-mail-words")!, "Enter");
     await settle();
-    expect(find("agent-mail-say")!.textContent).toBe("This note is locked.");
-    expect(value("agent-mail-words")).toBe("Larch.");
+    expect(find("agent-mail-log")!.textContent).toMatch(/Larch\..*Didn’t send. This note is locked\./);
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
     mail.api.reply = real;
-    await key(find("agent-mail-words")!, "Enter");
+    await press("agent-mail-unsent-retry");
     await settle();
     expect(find("agent-mail-log")!.textContent).toMatch(/You answered at 1:40 PM.*Larch\./);
     expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
@@ -291,6 +291,52 @@ describe("on a phone", () => {
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Bram")));
     expect(find("agent-mail-page")).toBeNull();
     expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+  });
+});
+
+describe("sent while online", () => {
+  const { fakeOutbox } = require("../../features/console/agentMail/fake/ports") as typeof import("../../features/console/agentMail/fake/ports");
+  const never = () => new Promise<never>(() => {});
+  test("an answer is in its thread, and off Asks, before the server has answered", async () => {
+    const { mail } = await show(1400);
+    await press(topic("Which timber"));
+    mail.api.reply = never;
+    await type("agent-mail-words", "Larch.");
+    await press("agent-mail-send");
+    expect(value("agent-mail-words")).toBe("");
+    expect(find("agent-mail-log")!.textContent).toMatch(/Sending your answer.*Larch\.Sending/);
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+  });
+  test("a new thread is open before the server has answered", async () => {
+    const { mail } = await show(1400);
+    mail.api.start = never;
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    await type("agent-mail-subject", "Oars");
+    await type("agent-mail-words", "Two spare?");
+    await press("agent-mail-send");
+    expect(find("agent-mail-thread")!.textContent).toContain("Two spare?");
+  });
+  test("a reply that starts a thread of its own takes the page there", async () => {
+    const mail = fakeMail();
+    const marlow = mail.threads.find((each) => each.topic.includes("Which timber"))!;
+    mail.api.reply = ({ text }) => mail.api.start({ chat: marlow.chat, topic: "Timber again", text });
+    await show(1400, {}, mail);
+    await press(topic("Which timber"));
+    await type("agent-mail-words", "Larch.");
+    await press("agent-mail-send");
+    await settle();
+    expect(find("agent-mail-thread")!.textContent).toContain("Timber again");
+    expect(find("agent-mail-log")!.textContent!.split("Larch.")).toHaveLength(2);
+  });
+  test("a device that will not keep it sends it all the same", async () => {
+    const mail = fakeMail();
+    const full = { ...fakeOutbox(mail.api, mail.now), add: async () => { throw new Error("full"); } };
+    await show(1400, { outbox: full }, mail);
+    await press(topic("Which timber"));
+    await type("agent-mail-words", "Larch.");
+    await press("agent-mail-send");
+    await settle();
+    expect(find("agent-mail-log")!.textContent).toMatch(/You answered at.*Larch\./);
   });
 });
 

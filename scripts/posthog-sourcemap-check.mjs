@@ -122,6 +122,24 @@ export function resolvedVerdict(exceptionList) {
 }
 
 /**
+ * The read-back request for one check. `refresh: "force_blocking"` makes
+ * PostHog run the query every time: without it the query API can answer a
+ * repeat of the same query from its cache, so the first empty answer (the
+ * event not stored yet) came back on every later poll while PostHog itself
+ * had resolved the event (run 51316004576, SUPA-256).
+ */
+export function readBackBody(checkId) {
+  if (!/^check-[0-9a-z]+$/.test(checkId)) throw new Error("unexpected check id");
+  return {
+    refresh: "force_blocking",
+    query: {
+      kind: "HogQLQuery",
+      query: `select properties.$exception_list from events where event = '$exception' and properties.sourcemap_check_id = '${checkId}' and timestamp > now() - interval 1 hour limit 1`,
+    },
+  };
+}
+
+/**
  * The lines of the CLI's error output that say why an upload was refused,
  * without colour codes or the request URL (it holds the project id).
  */
@@ -213,13 +231,12 @@ async function main() {
   console.log(`event: HTTP ${sent.status}`);
   if (!sent.ok) process.exit(1);
 
-  const query = `select properties.$exception_list from events where event = '$exception' and properties.sourcemap_check_id = '${checkId}' and timestamp > now() - interval 1 hour limit 1`;
   for (let attempt = 1; attempt <= 30; attempt += 1) {
     await sleep(10_000);
     const answer = await fetch(`${api}/api/projects/${encodeURIComponent(projectId)}/query/`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${personalKey}` },
-      body: JSON.stringify({ query: { kind: "HogQLQuery", query } }),
+      body: JSON.stringify(readBackBody(checkId)),
     });
     if (!answer.ok) {
       console.log(`read: HTTP ${answer.status}`);

@@ -137,6 +137,40 @@ describe("with a pointer", () => {
     expect(find("agent-mail-ask-said")!.textContent).toBe("Answered Juniper.");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "reply", text: "Put Tansy down." });
   });
+  test("an answered ask is gone before the server has answered; one it refuses is back, its box open with the words and why", async () => {
+    const mail = await show(true);
+    let refuse = () => {};
+    mail.api.answerAsk = (ask) => new Promise((done) => (refuse = () => done({ ok: true, results: [{ ask, outcome: "refused", ref: null, told: false, problem: "This note is locked." }] })));
+    await press(`${ASK}-answer`);
+    await type("agent-mail-words", "Put Tansy down.");
+    await key("agent-mail-words", "Enter");
+    expect(find(ASK)).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Answering Juniper.");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    await act(async () => refuse());
+    await settle();
+    expect(find(`${ASK}-box`)!.textContent).toContain("This note is locked.");
+    expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Put Tansy down.");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+  });
+  test("one refused while another box is open leaves that box, and the line says so", async () => {
+    const mail = await show(true);
+    let refuse = () => {};
+    mail.api.closeAsks = (asks) => new Promise((done) => (refuse = () => done({ ok: true, results: asks.map((ask) => ({ ask, outcome: "refused", ref: null, told: false, problem: "This note is locked." })) })));
+    await press(`${ASK}-close`);
+    await type("agent-mail-ask-why", "Old");
+    await press("agent-mail-ask-close");
+    const other = [...document.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-ask-ob-"][data-testid$="-answer"]')][0]!.dataset.testid!;
+    await press(other);
+    await type("agent-mail-words", "Half");
+    await act(async () => refuse());
+    await settle();
+    expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Half");
+    expect(find(`${ASK}-box`)).toBeNull();
+    expect(find("agent-mail-ask-said")!.textContent).toContain("didn’t close: This note is locked.");
+    await press(`${ASK}-close`);
+    expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("Old");
+  });
   test("words half written are there after Escape and after a look at a chat", async () => {
     await show(true);
     await press(`${ASK}-close`);

@@ -36,6 +36,8 @@ export class MailStore {
   private poll: ReturnType<typeof setInterval> | null = null;
   /** The thread on screen, whose new messages land at its end. */
   private watching: string | null = null;
+  /** The chat opened last: asked for again with the rest, since what it opened on may have been asked for early. */
+  private onChat: string | null = null;
   /** Asks taken out of the list while their close is on its way. */
   private readonly leaving = new Set<string>();
   /** What the last close took out, and what an undo has put back while it is on its way. */
@@ -106,11 +108,15 @@ export class MailStore {
     const opened = new Date().toISOString();
     let going = true;
     const slow = setTimeout(() => this.set({ updating: this.state.chats.inbox.rows !== null }), SLOW_MS);
-    void Promise.all([this.readChats("inbox", { opened }), this.readAsks()]).then(() => {
+    // What a row opens on is asked for as its own list lands: a press can come right behind it.
+    const then = (ahead: () => void) => () => void (going && ahead());
+    const inbox = this.readChats("inbox", { opened }).then(then(() => this.chatsAhead()));
+    const asks = this.readAsks().then(then(() => this.asksAhead()));
+    void Promise.all([inbox, asks]).then(() => {
       clearTimeout(slow);
       if (!going) return;
       this.set({ updating: false });
-      this.readAhead();
+      this.restAhead();
     });
     this.stopLive = this.live?.((frame) => this.hear(frame)) ?? null;
     if (this.live === null) this.pollInstead();
@@ -150,20 +156,24 @@ export class MailStore {
     });
   }
 
-  /** What is likely to be pressed next, read while nobody waits: Team, then what the top rows open on. */
-  private readAhead(): void {
+  /** What is likely to be pressed next, read while nobody waits: what the top rows open on, then the rest. */
+  private chatsAhead(): void {
+    const chats = nextReads(this.state).chats.filter((chat) => this.state.threads[chat]?.open.rows == null);
+    // Not in line behind the asks' threads, whose list can land first: a chat pressed before this is asked costs one more.
+    if (chats.length > 0) void this.openSeveral(chats).catch(() => {});
+  }
+  private asksAhead(): void {
+    for (const thread of nextReads(this.state).threads) this.expect({ thread }, false);
+  }
+  private restAhead(): void {
     if (this.state.chats.team.rows === null) this.ahead.ask("team", () => this.readChats("team"));
-    const next = nextReads(this.state);
-    const chats = next.chats.filter((chat) => this.state.threads[chat]?.open.rows == null);
-    if (chats.length > 0) this.ahead.ask("chats", () => this.openSeveral(chats));
-    for (const thread of next.threads) this.expect({ thread }, false);
     if (everyone.held(this.api) === null) this.ahead.ask("names", () => this.api.search("").then((page) => everyone.keep(this.api, page)));
   }
   /** The row for this is about to be pressed, so what it opens on is on its way first. */
   expect({ chat, thread }: { chat?: string; thread?: string }, soon = true): void {
     if (thread !== undefined && this.state.mail[thread]?.rows == null) this.ahead.ask(`thread:${thread}`, () => this.openThread(thread), soon);
     if (chat === undefined) return;
-    if (this.state.threads[chat]?.open.rows == null) this.ahead.ask(`threads:${chat}`, () => this.openThreads(chat).then(() => this.expectLone(chat, soon)), soon);
+    if (this.state.threads[chat]?.open.rows == null) this.ahead.ask(`threads:${chat}`, () => this.threadsOnce(chat).then(() => this.expectLone(chat, soon)), soon);
     else this.expectLone(chat, soon);
   }
   /** A chat of one open thread opens on that thread (`MailApp`). */
@@ -182,6 +192,10 @@ export class MailStore {
   }
   /** A chat's threads for opening it: what is held shows, and this is what replaces it. */
   openThreads(chat: string): Promise<void> {
+    this.onChat = chat;
+    return this.threadsOnce(chat);
+  }
+  private threadsOnce(chat: string): Promise<void> {
     return this.once(`threads:${chat}`, () => this.readThreads(chat));
   }
   /** The same for several chats in one read. A press on one of them meanwhile waits for this answer. */
@@ -208,11 +222,9 @@ export class MailStore {
     void this.readChats("inbox", { live: true });
     if (this.view === "team") void this.readChats("team", { live: true });
     void this.readAsks();
-    if (this.watching !== null) {
-      const held = this.state.mail[this.watching];
-      if (held?.thread) void this.readThreads(held.thread.chat);
-      void this.readThread(this.watching, true);
-    }
+    const watched = this.watching === null ? undefined : this.state.mail[this.watching]?.thread?.chat;
+    for (const chat of new Set([this.onChat, watched])) if (chat != null) void this.readThreads(chat);
+    if (this.watching !== null) void this.readThread(this.watching, true);
   }
 
   /**
@@ -538,12 +550,15 @@ export class MailStore {
     }
     return results;
   }
-  /** Closed for one reason. `ahead`: the rows go as it is asked for, and one that would not close comes back. */
-  async closeAsks(asks: readonly string[], reason: string, { ahead = false } = {}): Promise<AsksDone> {
-    const { asks: left, taken } = take(this.state.asks, new Set(ahead ? asks : []));
-    if (ahead) this.set({ asks: left });
-    for (const ask of ahead ? asks : []) this.leaving.add(ask);
-    const results = await this.inTurn(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
+  /** Closed for one reason. The rows go as it is asked for, and one that would not close comes back. */
+  closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
+    return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
+  }
+  private async goingFirst(asks: readonly string[], act: (some: string[]) => Promise<AsksDone>, otherwise: string): Promise<AsksDone> {
+    const { asks: left, taken } = take(this.state.asks, new Set(asks));
+    this.set({ asks: left });
+    for (const ask of asks) this.leaving.add(ask);
+    const results = await this.inTurn(asks, act, otherwise);
     for (const ask of asks) this.leaving.delete(ask);
     this.set({ asks: putBack(this.state.asks, only(taken, refusedOf(results))) });
     return this.settled({ ok: true, results }, taken);
@@ -561,8 +576,9 @@ export class MailStore {
     this.changed(rowsOf(back));
     return results;
   }
-  async answerAsk(ask: string, text: string): Promise<AsksDone> {
-    return this.settled(await this.api.answerAsk(ask, text).catch((): AsksDone => ({ ok: false, problem: NOT_SENT })));
+  /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
+  answerAsk(ask: string, text: string): Promise<AsksDone> {
+    return this.goingFirst([ask], () => this.api.answerAsk(ask, text), NOT_SENT);
   }
 }
 

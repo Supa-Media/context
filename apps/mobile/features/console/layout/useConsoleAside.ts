@@ -38,10 +38,7 @@ export function useConsoleAside({
   meetingsAsked = null,
   vaultAsked = false,
   texAsked = false,
-  mailWhole = false,
 }: {
-  /** Agent Mail fills the window (`agentMail/fillsWindow.ts`). */
-  mailWhole?: boolean;
   /** `?vault=1` (or an old `?settings=vault`) is on the address. */
   vaultAsked?: boolean;
   /** `?tex=1` is on the address (`aside/texAsk.ts`). */
@@ -232,8 +229,6 @@ export function useConsoleAside({
     workspaceIds: approvalsIn.workspaceIds,
     endpoint: data.endpoint,
     enabled: !phone && !data.demo && approvalsIn.workspaceId !== null,
-    // Agent Mail is about one workspace: the others are asked once the Tex chat is opened.
-    othersOnOpen: mailWhole,
   });
 
   const resumeMeeting = useResumeMeeting();

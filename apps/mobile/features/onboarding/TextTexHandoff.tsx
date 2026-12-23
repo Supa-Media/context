@@ -34,7 +34,7 @@ const MARK_DRAWN = 28;
  * first text typed on a phone or a Mac, and a QR and the number where Messages
  * can't open. "Skip for now" carries on to the console, so nobody is trapped.
  *
- * Drawn to the sign-in sketch Sayo picked (projects/context-ui-ux-guide/
+ * Drawn to the sign-in sketch Sayo picked (resources/design/ui-guide/
  * sign-in-sketch.md, Dec 8, "looks lovely"; Dec 9 via Billy, t_cr3p: match it):
  * one centred column about 360 wide, Tex's # centred above a serif title, one
  * solid button, the ways out as quiet grey links, and the QR small and

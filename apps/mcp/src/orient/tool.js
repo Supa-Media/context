@@ -157,7 +157,7 @@ async function lifecycleInboxSection(store) {
   if (found.length > SHOWN) lines.push(`- (+${found.length - SHOWN} more)`);
   return (
     "## Lifecycle steps nobody receives\n" +
-    "An open step reaches its owner and approvers through their inboxes: a bot by its card, a person through their delegate. These names reach none, so fix the name in the sheet or give the person a card with a delegate:\n" +
+    "An open step reaches its owner and approvers through their inboxes: a bot by its card, a person through their executive assistant. These names reach none, so fix the name in the sheet or give the person a card whose delegate: line names their executive assistant:\n" +
     lines.join("\n")
   );
 }

@@ -205,14 +205,14 @@ export function answeredAt(messages: readonly MessageRow[], me: string): Record<
 /** On a thread or a chat holding something the server would not take. */
 export const NOT_GONE = "Didn’t send";
 
-/** Under a message written offline. It is only "sending" once there is something to send it over. */
+/** Under a message that has not gone yet. It is only "sending" once there is something to send it over. */
 export const unsentWords = (offline: boolean): string => (offline ? "Waiting to send. It goes when you’re back online." : "Sending");
 
 /** Under each question the reader has answered: when, or that the answer has not gone yet. */
-export function answerWords(messages: readonly MessageRow[], me: string, now: number): Record<string, string> {
+export function answerWords(messages: readonly MessageRow[], me: string, now: number, offline = true): Record<string, string> {
   const gone = answeredAt(messages.filter((each) => each.unsent === undefined), me);
   const all = answeredAt(messages.filter((each) => each.unsent === undefined || each.unsent.problem === null), me);
-  return Object.fromEntries(Object.keys(all).map((id) => [id, gone[id] === undefined ? "Your answer is waiting to send" : `You answered at ${messageTime(gone[id]!, now)}`]));
+  return Object.fromEntries(Object.keys(all).map((id) => [id, gone[id] === undefined ? (offline ? "Your answer is waiting to send" : "Sending your answer") : `You answered at ${messageTime(gone[id]!, now)}`]));
 }
 
 /** Why Send did nothing, and which field needs words. */

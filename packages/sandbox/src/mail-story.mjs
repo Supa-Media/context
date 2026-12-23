@@ -16,7 +16,7 @@ import { STEPS } from "./mail-story-steps.mjs";
 
 const SLUG = "lumio";
 /** What a step may take before it reads as slow, in milliseconds. */
-export const BUDGET = Object.freeze({ "first list": 3_000, "open a chat": 1_000, "close one ask": 1_500, "close 15 asks": 1_000, "close 50 asks": 1_500, "reopen an ask": 1_500, "answer an ask": 1_500, "undo a close of 3": 2_500 });
+export const BUDGET = Object.freeze({ "first list": 3_000, "open a chat": 200, "close one ask": 1_500, "close 15 asks": 1_000, "close 50 asks": 1_500, "reopen an ask": 1_500, "answer an ask": 200, "the server has the answer": 1_500, "undo a close of 3": 2_500 });
 
 /** `{ name, state, words }` for one step. */
 export async function play(step, stage) {
