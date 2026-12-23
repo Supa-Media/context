@@ -86,13 +86,15 @@ function chatOf(ctx, chat, notes, { parties }) {
       if (other !== null) break;
     }
   }
-  // Its threads with something in them this person has not read, closed ones too: a bot's last word often closes one.
+  // Its open threads with something in them this person has not read. A closed one needs nothing from them.
   let unread = 0;
   if (reader.person !== null) {
     const since = ctx.seen.everything ?? 0;
-    for (const written of new Set(notes.map((note) => note.chat))) {
-      const later = all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? AND last_at > ? ORDER BY last_at DESC, id DESC LIMIT ?`, written, since, UNREAD_MOST));
-      unread += later.filter((row) => ctx.sees(row) && ctx.unread(row)).length;
+    for (const { note_id: noteId } of notes) {
+      for (const [state, open] of OPEN.entries()) {
+        const later = all(sql.exec(`SELECT t.id, t.note_id, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND t.last_at > ? ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, UNREAD_MOST));
+        unread += later.filter((row) => ctx.sees(row) && ctx.unread(row)).length;
+      }
     }
   }
   return {

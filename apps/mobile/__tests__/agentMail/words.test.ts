@@ -1,7 +1,7 @@
 /** What Agent Mail says and in what order (`agentMail/data/words.ts`). */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { answeredAt, closedUnread, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage } from "../../features/console/agentMail/data/words";
+import { answeredAt, closedWords, cutLong, dueWords, join, keepOrder, LONG, marked, messageTime, missing, nameOf, asksInOrder, orderAsks, orderMine, orderChats, rowTime, threadLine, unreadWords, waitedMessage } from "../../features/console/agentMail/data/words";
 import { knowPeople, namesOf, sharedNames, shownName } from "../../features/console/agentMail/data/names";
 import type { AskRow, ChatRow, MessageRow, ThreadRow } from "../../features/console/agentMail/data/types";
 import { PEOPLE } from "../../features/console/agentMail/fake/people";
@@ -28,10 +28,6 @@ describe("what is not read", () => {
   test("a chat's number, and none for a chat that is read or not counted", () => {
     const words = (more: Partial<ChatRow>) => unreadWords(chat("a", at(9), more));
     expect([words({ unread: true, unread_count: 3 }), words({ unread: true, unread_count: 100 }), words({ unread: true }), words({ unread_count: 0 })]).toEqual(["3", "99+", null, null]);
-  });
-  test("closed threads hold what the open ones don't, once every open one is known", () => {
-    const rows = [thread({ unread: true }), thread({})];
-    expect([closedUnread(3, { rows, next: null }), closedUnread(1, { rows, next: null }), closedUnread(3, { rows, next: "more" }), closedUnread(3, { rows: null, next: null }), closedUnread(undefined, { rows, next: null })]).toEqual([2, 0, 0, 0, 0]);
   });
   test("two chats with one name each say which position; a chat of its own title and a lone name don't", () => {
     const pip = (id: string, seat: string) => [{ id, name: "Pip", seat, kind: "bot" as const }];

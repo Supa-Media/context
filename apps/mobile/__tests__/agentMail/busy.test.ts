@@ -115,6 +115,8 @@ describe("the page", () => {
     expect(asked.some((each) => each.endsWith(":closed"))).toBe(false);
     await press("agent-mail-closed");
     expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(50);
+    // Unread or not, a closed one is not drawn as new.
+    expect([...host.querySelectorAll('[data-testid^="agent-mail-topic-"]')].some((each) => each.getAttribute("aria-label")!.includes("New mail"))).toBe(false);
   });
   test("a new message offers people, seats and bots, never an app or a one-off helper", async () => {
     await press("agent-mail-new");

@@ -121,9 +121,10 @@ built field by field so a caller cannot slip words in.
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
-- **A chat says how many of its threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
-  as a plain number at the end of its row. Closed threads count, since a bot's last word often closes one, so the "closed"
-  line under a chat says how many of them are not read. Threads the reader may not see are never counted.
+- **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
+  as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
+  line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
+  from the reader. Threads the reader may not see are never counted.
 
 ## What a person may do from the page
 
