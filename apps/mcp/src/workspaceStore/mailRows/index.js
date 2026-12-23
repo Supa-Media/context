@@ -45,8 +45,9 @@ export function workspaceMailRows(sql, env, deps = {}) {
     /** The notes to tidy next (`tidy.js`), or not served while that switch is off. */
     tidy: (fields, judge) => (mailTidyOn(env) ? nextToTidy(sql, { rows: deps.rows, objects: deps.objects, ready: writer.ready, now: deps.now ?? Date.now }, fields, judge) : { served: false }),
     current: (noteId) => writer.current(noteId),
+    whole: (noteId) => writer.whole(noteId),
     /** Whether `judge`'s reader may see a mail note, by its id: made per call, so access is always judged live. */
-    visible: (judge) => visibleNotes((row) => judge.sees(row), (noteId) => deps.rows?.byNoteId?.(noteId) ?? null),
+    visible: (judge, rowOf = (noteId) => deps.rows?.byNoteId?.(noteId) ?? null) => visibleNotes((row) => judge.sees(row), rowOf),
   };
 }
 

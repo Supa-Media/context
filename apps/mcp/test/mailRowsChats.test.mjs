@@ -18,6 +18,7 @@
 // 20. each chat given the first one's threads → "several chats' threads" fails; `found: false` told only for a missing chat, by
 //     not filtering its notes → "attack: a hidden chat among several" fails; `MAX_CHATS` unchecked → "refused" fails.
 // 26. the `withLooks` call dropped from `readAsks`, or given only `answer.you` → "each ask says" fails.
+// 27. the `lost` line dropped → "an ask whose line left" fails; `whole` answering true always → "rows still being filled" fails.
 // 16. `openWaits` answering [] → "every thread that waits" fails; the position left out of `asked` → "an ask with an obligation" fails;
 //     `closes_at` not asked about, for an obligation and for a wait → "a wait that ended" fails for each;
 //     `ctx.sees` dropped from `openWaits` → "attack: a hidden thread" fails.
@@ -435,4 +436,37 @@ test("each ask says whether an assistant has been through it, a direct's too, an
   const left = asks().filter((each) => each.looked !== null);
   assert.deepEqual(left.map((each) => each.topic).sort(), ["One", "Three"]);
   assert.deepEqual([left[0].looked.by, left[0].looked.at, left[0].looked.why], ["@ada", now, "Yours to call"]);
+});
+
+/** Every note read, as an object in production is once its fill is done. */
+async function filled(w) {
+  for (let n = 0; n < 20 && !w.store.mailRows.writer.ready(); n += 1) await w.store.mailRows.run();
+  assert.ok(w.store.mailRows.writer.ready());
+}
+
+test("an ask whose line left its note leaves Asks and its count, and comes back with the line", async () => {
+  const w = await waitsWorld();
+  await filled(w);
+  const owed = obligations(w.store.sql);
+  for (const thread of w.space.threads(idOf(1)).filter((each) => ["One", "Two"].includes(each.topic))) owed.open({ source: "mail", noteId: idOf(1), thread: thread.id.split(":")[1], position: "pos-1", owedBy: ME, at: thread.since });
+  const text = new TextDecoder().decode(w.store.objects.get(`notes/${idOf(1)}.md`).body);
+  const without = text.split("\n").filter((each) => !each.includes("[topic: One]")).join("\n");
+  assert.notEqual(without, text);
+  await w.space.put(idOf(1), without);
+  const answer = w.ask({ ask: "asks" });
+  assert.deepEqual([topicsOf(answer)[0], answer.counts.you], [["Two"], 1]);
+  // Every line gone, and with it the note's mail.
+  await w.space.put(idOf(1), "# Nothing here\n");
+  assert.deepEqual(topicsOf(w.ask({ ask: "asks" })), [[], [], ["Six"]]);
+  await w.space.put(idOf(1), text);
+  assert.deepEqual(topicsOf(w.ask({ ask: "asks" }))[0], ["One", "Two"]);
+});
+
+test("rows still being filled, or behind for a note, drop no ask", async () => {
+  const w = await waitsWorld();
+  await filled(w);
+  obligations(w.store.sql).open({ source: "mail", noteId: idOf(1), thread: "t_9zzz", position: "pos-1", owedBy: ME, at: Date.parse(at(1)) });
+  assert.equal(w.ask({ ask: "asks" }).counts.you, 2);
+  const behind = { ...w.store, mailRows: { ...w.store.mailRows, whole: () => false } };
+  assert.equal(serveMailRowAsk(behind, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now }).counts.you, 3);
 });

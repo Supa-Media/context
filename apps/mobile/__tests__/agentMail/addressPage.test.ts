@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement, useReducer } from "react";
+import { act, createElement, useEffect, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,8 +17,11 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, noteOf, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { fakePorts, fakeSaved } from "../../features/console/agentMail/fake/ports";
+import { PagePane } from "../../features/console/agentMail/parts/PagePane";
+import type { PageHead } from "../../features/console/agentMail/ports";
 import { mailAddressFrom, mailHref, type MailAddress } from "../../features/console/mailPage/mailAddress";
+import type { SavedPort } from "../../features/console/agentMail/data/types";
 import { ThemeProvider } from "../../features/design/theme";
 
 let root: Root;
@@ -75,18 +78,18 @@ class Bar {
     await settle();
   }
 }
-function Page({ bar, mail }: { bar: Bar; mail: FakeMail }) {
+function Page({ bar, mail, saved }: { bar: Bar; mail: FakeMail; saved: SavedPort | null }) {
   const [, draw] = useReducer((n: number) => n + 1, 0);
   bar.drawn = draw;
-  return createElement(MailApp, { ports: { ...fakePorts(mail, { Tex: () => null }), address: { current: bar.address, go: bar.go } }, onBack: () => {} });
+  return createElement(MailApp, { ports: { ...fakePorts(mail, { Tex: () => null, saved }), address: { current: bar.address, go: bar.go } }, onBack: () => {} });
 }
-async function show(url: string, { width = 1400, mail = fakeMail() }: { width?: number; mail?: FakeMail } = {}) {
+async function show(url: string, { width = 1400, mail = fakeMail(), saved = null }: { width?: number; mail?: FakeMail; saved?: SavedPort | null } = {}) {
   Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
   Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
   act(() => void window.dispatchEvent(new Event("resize")));
   const bar = new Bar(url);
   shownBar = bar;
-  await act(async () => root.render(createElement(ThemeProvider, null, createElement(Page, { bar, mail, key: Math.random() }))));
+  await act(async () => root.render(createElement(ThemeProvider, null, createElement(Page, { bar, mail, saved, key: Math.random() }))));
   await settle();
   return { bar, mail };
 }
@@ -174,6 +177,46 @@ describe("a refresh, or a link", () => {
     expect(after.bar.steps).toEqual([bar.url]);
   });
 
+  test("a refresh opens from what was kept, before the server answers anything", async () => {
+    const saved = fakeSaved();
+    /** The kept copy as a new tab reads it, and a server that has not said which chat, or listed anything. */
+    const reload = (url: string) => {
+      const mail = fakeMail();
+      mail.api.chat = mail.api.chats = mail.api.asks = () => new Promise<never>(() => {});
+      return show(url, { mail, saved: fakeSaved(JSON.parse(JSON.stringify(saved.read()))) });
+    };
+    await show("/mail/harbor", { saved });
+    await press(chatRow("Marlow"));
+    const chat = shownBar.url;
+    await press(topic("Winch parts"));
+    const thread = shownBar.url;
+    await press("agent-mail-asks");
+    // The ask is in the kept list itself: it was never opened here.
+    const waiting = fakeMail().threads.find((each) => each.topic.includes("Which timber"))!;
+    const ask = `/mail/harbor/${noteOf(waiting)}?thread=${waiting.thread.split(":")[1]}&view=asks`;
+
+    await reload(chat);
+    expect(find("agent-mail-who")!.textContent).toContain("Marlow");
+    await reload(thread);
+    expect(find("agent-mail-log")!.textContent).toContain("The winch parts came this morning");
+    expect(shownBar.steps).toEqual([thread]);
+    await reload(ask);
+    expect(find("agent-mail-topics")).not.toBeNull();
+    expect(find("agent-mail-log")!.textContent).toContain("slipway plan is ready");
+    expect(shownBar.steps).toEqual([ask]);
+  });
+
+  test("the asks stay in their place while the thread beside them is found", async () => {
+    await show("/mail/harbor");
+    await press(topic("Which timber"));
+    const mail = fakeMail();
+    mail.api.chat = () => new Promise(() => {});
+    mail.api.asks = () => new Promise(() => {});
+    await show(shownBar.url, { mail });
+    expect(find("agent-mail-finding")).not.toBeNull();
+    expect(find("agent-mail-topics")).not.toBeNull();
+  });
+
   test("shows a thread opened from Asks beside the asks", async () => {
     const { bar } = await show("/mail/harbor");
     await press(topic("Which timber"));
@@ -239,6 +282,21 @@ describe("a refresh, or a link", () => {
     // Only the note was asked about, and no thread was read by an id made from the address: those read ahead are the lists' own.
     const listed = new Set(mail.threads.map((each) => `thread:${each.thread}`));
     expect(mail.asked.filter((each) => each.startsWith("thread:") && !listed.has(each))).toEqual([]);
+  });
+
+  test("a page that isn't there has nothing to open whole", async () => {
+    const pane = (missing: boolean) => {
+      const Page = ({ onHead }: { onHead: (head: PageHead) => void }) => {
+        useEffect(() => onHead({ missing }), [onHead]);
+        return null;
+      };
+      const nothing = () => {};
+      return act(async () => root.render(createElement(ThemeProvider, null, createElement(PagePane, { page: { path: "a.md", href: "", title: "A" }, Page, onBack: null, onFull: nothing, onClose: nothing }))));
+    };
+    await pane(false);
+    expect(find("agent-mail-page-full")).not.toBeNull();
+    await pane(true);
+    expect(find("agent-mail-page-full")).toBeNull();
   });
 
   test("one that can't be looked up says so and asks again; pressing another chat meanwhile wins", async () => {

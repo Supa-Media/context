@@ -1,6 +1,6 @@
 /** What Agent Mail holds, as `MailStore` (`store.ts`) keeps it and the page draws it. */
 
-import type { AskRow, AsksPage, ChatRow, MailView, MessageRow, OneThread, PeopleMap, ThreadRow } from "./types";
+import type { AskRow, AsksPage, ChatRow, MailPlace, MailView, MessageRow, OneThread, PeopleMap, ThreadRow } from "./types";
 
 /** One list, as far as it has been read. `rows` is null until something is known. */
 export interface Listed<T> {
@@ -34,6 +34,8 @@ export interface MailState {
   asks: HeldAsks;
   threads: Readonly<Record<string, ChatThreads>>;
   mail: Readonly<Record<string, HeldThread>>;
+  /** By a note's path, the chat its mail is shown in: the last ones opened. */
+  places: Readonly<Record<string, MailPlace>>;
   /** The saved copy is showing and the current one is on its way. */
   updating: boolean;
 }

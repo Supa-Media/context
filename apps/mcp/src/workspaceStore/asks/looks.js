@@ -12,6 +12,8 @@
  *   words the assistant never saw are never called looked at.
  * - Whoever can open an ask's note may leave it, as they may edit the note. Missing and hidden asks answer alike. A bot
  *   can't mark what it asked itself, which would tell the person their assistant had been through it.
+ * - Somebody whose card names no assistant (`delegate:`) is told nothing of asks nobody looked at: "not looked at by your
+ *   assistant yet" would stand on every ask they have, for good (`looksFor`).
  * - A review carries no `looked`: who may know of one is decided by position, and it is decided, never sorted.
  */
 
@@ -22,6 +24,7 @@ import { standing } from "../mailRows/reads.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
 import { obligationId, obligations } from "../obligations.js";
+import { delegateOfPrincipal } from "../principals.js";
 
 export const ASKS_LEAVE_OP = "ws.asks.leave";
 export const MAX_LEFT = 50;
@@ -95,6 +98,24 @@ export function leftForPerson(sql, { noteId, thread, owedBy }, now = Date.now())
   ready(sql);
   const look = all(sql.exec("SELECT l.* FROM ws_obligations o JOIN ws_ask_looks l ON l.ask = 'ob-' || o.rowid WHERE o.id = ? AND o.receipt IS NULL", obligationId("mail", noteId, thread, owedBy)))[0];
   return look !== undefined && stillStands(look, askNow({ sql }, look.ask, now));
+}
+
+/** Where a person's card says which bot is their assistant, or null where this workspace can't say. */
+export function cardsIn(store) {
+  const where = { bots: store.areaRoutines?.bots, facts: store.facts, areasRoot: store.facts?.jobs?.({}, null, () => true)?.jobs?.areas ?? null };
+  return !where.bots || !where.facts || where.areasRoot === null ? null : where;
+}
+
+/**
+ * `withLooks` for a page of asks going to `reader`: a person with no assistant hears only of looks somebody took, and
+ * nobody hears that their assistant hasn't looked at what it asked them itself, which it never can (`outcomeOf`).
+ */
+export function looksFor(store, reader, asks, options) {
+  withLooks(store, reader, asks, options);
+  const cards = reader.person === null ? null : cardsIn(store);
+  if (cards === null) return;
+  const assistants = new Set(reader.handlesOf(reader.person).map((handle) => delegateOfPrincipal(cards, handle)).filter((name) => name !== null));
+  for (const each of asks) if (each.looked === null && (assistants.size === 0 || assistants.has(each.from))) delete each.looked;
 }
 
 /** One line, as the page shows it: runs of space folded, or null for nothing said. */

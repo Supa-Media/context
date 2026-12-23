@@ -12,6 +12,7 @@ import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, shownSides } from "../data/names";
 import { orderAsks, orderThreads, rowTime, threadLine } from "../data/words";
+import { lookedWords } from "../data/looked";
 import { AskLine } from "./AskRow";
 import { DidNotLoad, Head, Working } from "./Bits";
 import { useMailLook } from "./look";
@@ -135,7 +136,7 @@ export function AskRows({
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
     const parties = ask.chat === null ? (people[ask.from] === undefined ? [] : [people[ask.from]!]) : (ask.with ?? sides(ask.chat, people));
     const on = open !== null && (open === ask.thread || open === ask.ask);
-    return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={narrow} acts={acts} onPress={() => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect?.(ask.thread)} />;
+    return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={narrow} note={mine ? lookedWords(ask) : null} acts={acts} onPress={() => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect?.(ask.thread)} />;
   };
   const all = (rows: readonly AskRow[]) => {
     const left = rows.filter((each) => each.settles !== false && !acts.picked.has(each.ask)).map((each) => each.ask);

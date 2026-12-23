@@ -11,6 +11,7 @@ import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import type { FolderListSource } from "../../files/listBlock/model";
 import { texChatTarget } from "../../layout/slots";
 import type { MailRoute } from "../../mailPage/MailRouteContext";
+import { mailAhead } from "../../mailPage/mailAhead";
 import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
@@ -47,8 +48,20 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     const token = async (refresh: Parameters<typeof mint>[1]) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
     return {
       wire,
-      api: liveApi(async (body) => (url === null ? null : askMailGatewayFor({ url, token, body })), wire),
-      live: url === null ? null : liveMail({ gatewayOrigin: new URL(url).origin, token }),
+      api: { ...liveApi(async (body) => {
+        if (url === null) return null;
+        if (mailAhead().has(body)) {
+          // Taking the token first is what lets its lists be taken (`mailAhead.ts`).
+          await token(false).catch(() => null);
+          const early = await mailAhead().answer(workspaceId, body);
+          if (early !== null) return early;
+        }
+        return askMailGatewayFor({ url, token, body });
+      }, wire), askedAt: () => {
+        const at = mailAhead().askedAt(workspaceId);
+        return at === null ? null : new Date(at).toISOString();
+      } },
+      live: url === null ? null : liveMail({ gatewayOrigin: new URL(url).origin, token, askedEarlier: () => mailAhead().askedAt(workspaceId) !== null }),
     };
     // `mint` is read through `grant`; only its type is used here.
   }, [workspaceId, me]);

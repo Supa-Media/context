@@ -30,6 +30,8 @@ interface SocketLike {
 export interface LiveMailOptions {
   gatewayOrigin: string;
   token: (refresh: GrantRefresh) => Promise<string>;
+  /** Whether the lists on screen were asked for well before this first came up, so what changed since is unknown. */
+  askedEarlier?: () => boolean;
   /** For tests. */
   open?: (url: string, protocols: string[]) => SocketLike;
   ticket?: (token: string) => Promise<string>;
@@ -103,7 +105,7 @@ export function liveMail(options: LiveMailOptions): MailLive {
         ping = setInterval(() => {
           if (live.readyState === OPEN) live.send(mailPingFrame());
         }, PING_MS);
-        if (missed) hear({ t: "back" });
+        if (missed || options.askedEarlier?.() === true) hear({ t: "back" });
         missed = true;
       };
       live.onmessage = (event) => {

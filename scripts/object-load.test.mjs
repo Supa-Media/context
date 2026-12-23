@@ -11,6 +11,8 @@ test("every query is held to the stretch asked for, and the object's to its id",
   for (const sql of [busiestQuery(stretch), routeQuery(stretch), ...["step", "time", "rows"].map((by) => costQuery(stretch, OBJECT, by))]) {
     assert.match(sql, /timestamp >= toDateTime\('2026-12-23 03:40:00'\) AND timestamp < toDateTime\('2026-12-23 03:50:00'\)/);
   }
+  assert.match(costQuery(stretch, OBJECT, "step", 1), /INTERVAL '1' MINUTE\) AS step/);
+  assert.throws(() => costQuery(stretch, OBJECT, "step", 7));
   assert.throws(() => costQuery(stretch, "x' OR 1 = 1 --", "step"));
 });
 

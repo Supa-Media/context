@@ -18,6 +18,8 @@ export interface PageHead {
   title?: string;
   /** Starts a comment on the words selected; false when none are. Absent where the reader may not comment. */
   comment?: () => boolean;
+  /** There is no page to show, so none to open whole. */
+  missing?: boolean;
 }
 export type PageBody = ComponentType<{ page: PageLink; onHead: (head: PageHead) => void }>;
 

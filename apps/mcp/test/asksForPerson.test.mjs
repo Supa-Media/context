@@ -10,6 +10,7 @@
 //  6. `leftForPerson` dropped from `positionAsks` → "once, under the person" fails on the count.
 //  7. `items` left as they came in `listedOnce` → "once, under the person" fails on "never twice".
 //  8. Asks `handled_by` the bot left out again in `asksOf` → "once, under the person" fails.
+//  9. `looksFor` made plain `withLooks` → "names no assistant" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -22,6 +23,7 @@ import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
+import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { indexPositionLine } from "../src/workspaceStore/positionMail.js";
@@ -82,6 +84,20 @@ test("an ask on the person is in their assistant's inbox, and leaves the inbox w
   assert.deepEqual(w.topics(), ["Stall colours"]);
   await w.space.put(NOTE, w.body([line(at(9), "planner", "role:pos-1", "It is windy.", { re: at(2) })]));
   assert.deepEqual(w.topics(), ["Stall colours", "Tent"], "a new message brings it back");
+});
+
+test("their own list says it isn't looked at yet, and nothing of the sort to somebody whose card names no assistant", async () => {
+  const w = await office();
+  const listed = () => serveMailRowAsk(w.store, { ask: "asks", userId: "acct-ada", handles: ["@ada"] }, SEES, { now: w.space.clock.now }).you;
+  const looks = () => Object.fromEntries(listed().map((each) => [each.topic, each.looked]));
+  assert.deepEqual(looks(), { "Stall colours": null, Tent: null });
+  w.leave(listed().find((each) => each.topic === "Tent").ask);
+  assert.equal(looks().Tent.why, "Yours");
+  w.props["areas/people/ada.md"] = { kind: "person", delegate: "planner" };
+  assert.equal(looks()["Stall colours"], undefined, "the assistant asked it, so it has nothing to look at");
+  w.props["areas/people/ada.md"] = { kind: "person" };
+  assert.equal(looks()["Stall colours"], undefined, "no assistant, so nobody is late to look");
+  assert.equal(looks().Tent.why, "Yours", "what was said stands");
 });
 
 test("reopening it brings it back", async () => {
