@@ -11,6 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
+import { noteReopen } from "../src/workspaceStore/asks/reopens.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
@@ -46,7 +47,7 @@ test("opening Asks closes what a rule fits: the asker is told, the receipt names
 
 test("their assistant's list closes them signed as the assistant, for the person", async () => {
   const w = await office();
-  await w.bindBot("nora", "birch");
+  await w.bind("nora", "birch");
   const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
   const answer = JSON.parse(listed.text.split("\n")[0]);
   assert.equal(answer.you.find((ask) => ask.topic === "Weekly status").rule.then, "close");
@@ -79,10 +80,24 @@ test("ten at most close behind one read, and the next read goes on", async () =>
   assert.equal(w.receipts().length, 12);
 });
 
+test("an ask its close is taken back for stays open: no rule closes it again, and the reopen counts against the rule", async () => {
+  const w = await office();
+  await w.opened();
+  const [{ ref }] = w.team.sql.exec("SELECT rowid AS ref FROM ws_obligations WHERE receipt IS NOT NULL").toArray();
+  const put = await w.act("nora", { reopen: [`ob-${ref}`], reason: "I do need this" });
+  assert.equal(put.status, 200, JSON.stringify(put));
+  assert.equal(w.states()["Weekly status"], "waiting");
+  await w.opened();
+  await w.opened();
+  assert.equal(w.states()["Weekly status"], "waiting");
+  assert.deepEqual(w.receipts(), []);
+  const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "rules" }, context: "@team" });
+  assert.equal(JSON.parse(listed.text.split("\n")[0]).rules[0].reopened, 1);
+});
+
 test("a rule reopened three times is turned off in its own note, which says why", async () => {
   const w = await office();
-  w.team.sql.exec("CREATE TABLE IF NOT EXISTS ws_ask_reopens (obligation TEXT, by TEXT, reason TEXT, at INTEGER, closed_by TEXT, closed_for TEXT, closed_at INTEGER, close_reason TEXT, rule TEXT, rule_name TEXT)");
-  for (let n = 0; n < 3; n += 1) w.team.sql.exec("INSERT INTO ws_ask_reopens (obligation, by, at, rule) VALUES ('x', 'atlas', ?, ?)", Date.now() + 60_000, w.idAt(NOTE));
+  for (let n = 0; n < 3; n += 1) noteReopen(w.team.sql, { obligation: `x${n}`, by: "atlas", at: Date.now() + 60_000, closed: { by: "unora", at: 1, rule: w.idAt(NOTE), ruleName: "Weekly status" } });
   await w.opened();
   assert.equal(w.states()["Weekly status"], "waiting");
   const text = w.textAt(NOTE);
@@ -93,7 +108,7 @@ test("a rule reopened three times is turned off in its own note, which says why"
 test("attack: somebody else's page or list runs nobody's rules", async () => {
   const w = await office();
   await w.opened("kim");
-  await w.bindBot("kim", "birch");
+  await w.bind("kim", "birch");
   await w.tool("kimAi", "manage", { action: "asks", args: { op: "list", for: "pos-1" }, context: "@team" });
   assert.equal(w.states()["Weekly status"], "waiting");
   assert.deepEqual(w.receipts(), []);
@@ -110,7 +125,7 @@ test("attack: a rule named by its caller closes no ask it does not fit", async (
 test("an ask for a yes is matched by no rule: it is neither listed with one nor closed, even when a caller names it", async () => {
   const w = await office({ topics: ["Weekly status] [approval"] });
   const id = threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events)[0].id;
-  await w.bindBot("nora", "birch");
+  await w.bind("nora", "birch");
   const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
   const [ask] = JSON.parse(listed.text.split("\n")[0]).you;
   assert.equal(ask.topic, "Weekly status");

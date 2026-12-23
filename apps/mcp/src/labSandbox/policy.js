@@ -16,6 +16,7 @@
  */
 
 import { overlayRead, sandboxNamedAlike, sandboxWrite } from "./sandboxTools.js";
+import { sandboxAsks } from "./asksOverlay.js";
 import { etagRefusalByName } from "../tools/etagPlace.js";
 import { answerSandboxedWith, LAB_SANDBOX_KEY, NO_MACHINE, sandboxGateOf, sandboxPrecheck, sandboxRefusesTool } from "../../../../packages/shared/src/texContract/labSandboxGate.cjs";
 
@@ -323,6 +324,8 @@ export async function toolAnswer(name, args, gate) {
   if (typeof name !== "string") return null;
   if (READ_TOOLS.has(name)) return typeof gate.call === "function" ? await overlayRead(name, args, gate) : null;
   if (RUN_IN_SANDBOX.has(name)) return null;
+  // The list and the rules are read for real; a close, a leave or a taught rule is kept here and never runs (`asksOverlay.js`).
+  if (name === "asks" && args?.op !== undefined) return await sandboxAsks(args, gate);
   // With a test chat behind it, the real gate runs; its send is stopped at the control plane (`controlPlaneAnswer`).
   if (REAL_GATE.has(name) && typeof gate.call === "function") return null;
   // An etag from another workspace, and a call that names two, are refused here as the gateway refuses them

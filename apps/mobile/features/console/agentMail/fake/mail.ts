@@ -55,6 +55,7 @@ export const FAKE_THREADS: FakeThread[] = [
   thread("marlow", ME, "Spare anchors", [
     ["marlow", at(9, 0, 3), "We have four spare anchors and room for two. I'd sell the older pair.", { kind: "ask" }],
     [ME, at(9, 20, 3), "Sell them."],
+    [ME, at(9, 21, 3), "The older pair goes to the chandler on Saturday. The price is on [[team/anchors/about|the anchors page]].", { kind: "close" }],
   ], { closed: true, closed_by: ME }),
   thread("marlow", ME, "Rope order", [["marlow", at(16, 0, 5), "The rope order is in. It lands Friday."]], { closed: true, closed_by: null }),
 

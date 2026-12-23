@@ -386,7 +386,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
-      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path })));
+      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }));
     }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
