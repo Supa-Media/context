@@ -24,8 +24,8 @@ import { pairOf } from "./sameChat.js";
 const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
 
-/** How many of a chat's newest threads are looked at for one this person has not read. */
-const UNREAD_LOOK = 5;
+/** The most of a chat's threads that are counted as not read: the page says "99+" past 99. */
+const UNREAD_MOST = 100;
 /** How many of a report's notes are looked through for the one that is mail with them alone. */
 const DIRECT_LOOK = 20;
 const list = (values) => JSON.stringify([...values]);
@@ -86,12 +86,14 @@ function chatOf(ctx, chat, notes, { parties }) {
       if (other !== null) break;
     }
   }
-  let unread = false;
+  // Its threads with something in them this person has not read, closed ones too: a bot's last word often closes one.
+  let unread = 0;
   if (reader.person !== null) {
-    const newest = [...new Set(notes.map((note) => note.chat))].flatMap((written) =>
-      all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? ORDER BY last_at DESC, id DESC LIMIT ?`, written, UNREAD_LOOK)),
-    );
-    unread = newest.some((row) => ctx.sees(row) && ctx.unread(row));
+    const since = ctx.seen.everything ?? 0;
+    for (const written of new Set(notes.map((note) => note.chat))) {
+      const later = all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? AND last_at > ? ORDER BY last_at DESC, id DESC LIMIT ?`, written, since, UNREAD_MOST));
+      unread += later.filter((row) => ctx.sees(row) && ctx.unread(row)).length;
+    }
   }
   return {
     chat,
@@ -103,7 +105,8 @@ function chatOf(ctx, chat, notes, { parties }) {
     waiting: mine.n > 0 ? "you" : other === null ? null : "other",
     waiting_on: ctx.id(mine.n > 0 ? mine.who : other),
     overdue: overdueIn(sql, ids, now),
-    unread,
+    unread: unread > 0,
+    unread_count: Math.min(unread, UNREAD_MOST),
   };
 }
 
@@ -127,7 +130,7 @@ function directRow(ctx, seat) {
     if (sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
   if (pair === null) return null;
-  return { chat: pair, ...headOf(ctx, pair, []), section: "directs", note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false };
+  return { chat: pair, ...headOf(ctx, pair, []), section: "directs", note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 };
 }
 
 /** The direct reports none of these rows is with, each as a row of its own. A position the reader can't open is not said. */

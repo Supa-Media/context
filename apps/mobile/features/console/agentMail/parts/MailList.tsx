@@ -10,8 +10,8 @@ import { radii, space, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { Listed } from "../data/store";
 import type { ChatRow, MailView, PeopleMap } from "../data/types";
-import { chatName, isDirect, namesOf, seatLine } from "../data/names";
-import { nameOf, NOT_GONE } from "../data/words";
+import { chatName, isDirect, namesOf, seatLine, sharedNames } from "../data/names";
+import { nameOf, NOT_GONE, unreadWords } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Named, Waiting, Working } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { asksWords, FaceKeys, FacePins, FaceTile, StripKey, texWords } from "./FaceStrip";
@@ -83,7 +83,8 @@ export function MailList({
   const look = useMailLook();
   const resting = useRef(0);
   const rows = list.rows ?? [];
-  const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} faces={faces} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} onIntent={() => onExpect?.(each)} />;
+  const shared = sharedNames(rows);
+  const row = (each: ChatRow, seat = shared.has(each.chat)) => <ChatLine key={each.chat} faces={faces} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} onIntent={() => onExpect?.(each)} />;
   const directs = rows.filter(isDirect);
   const others = rows.filter((each) => !isDirect(each));
   const tile = look.compact ? 72 : 60;
@@ -212,7 +213,8 @@ export function ChatLine({ row, people, seat, on, onPress, onIntent, faces = fal
   const name = row.title ?? namesOf(row.with);
   const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
   const title = row.with[0] === undefined ? "" : seatLine(row.with[0]);
-  const label = [name, seat && title !== "" ? title : null, waits, row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  const unread = unreadWords(row);
+  const label = [name, seat && title !== "" ? title : null, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
   if (faces) {
     return (
       <FaceTile label={label} on={on} waits={waits !== null} onPress={onPress} testID={`agent-mail-chat-${row.chat}`}>
@@ -245,6 +247,7 @@ export function ChatLine({ row, people, seat, on, onPress, onIntent, faces = fal
           </Text>
         ) : null}
       </View>
+      {unread === null ? null : <Text style={[styles.ink, styles.bold, styles.unread, { fontSize: look.row, lineHeight: 20 }]} testID="agent-mail-unread">{unread}</Text>}
     </PressRow>
   );
 }
@@ -272,6 +275,7 @@ const makeStyles = (colors: Colors) =>
     words: { flex: 1, minWidth: 0 },
     ink: { color: colors.text },
     bold: { fontWeight: "600" },
+    unread: { flexShrink: 0, fontVariant: ["tabular-nums"] },
     muted: { color: colors.muted },
     keys: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 64, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line },
   });

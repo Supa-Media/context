@@ -28,6 +28,8 @@
 // 17. `otherDirects` answering [] → "everyone who reports to the reader is listed" fails.
 // 18. `judge.sees` dropped from `otherDirects` → the same case fails.
 // 19. `seat.handle` left out of `describe` → the same case fails.
+// 28. `UNREAD_MOST` rows not limited, or `ctx.sees` dropped from the count → "more threads than" and "a chat is unread" fail.
+// 29. `seatOfBot` answering null for a bot with two seats → "a bot that takes a second position" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -53,9 +55,9 @@ const everything = { sees: () => true };
 /** The fixture's now is Dec 21, 09:00 UTC: mail of day 1 is long closed, and of day 20 after 09:00 is open. */
 const OLD = 1;
 
-async function office(notes) {
+async function office(notes, seats = SEATS) {
   const space = workspace();
-  seedSeats(space.sql, SEATS);
+  seedSeats(space.sql, seats);
   let n = 0;
   for (const [path, text] of Object.entries(notes)) await space.make(idOf((n += 1)), path, text);
   const side = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
@@ -203,12 +205,35 @@ test("one bot is one row, holding its mail from both places", async () => {
 test("a chat is unread for a new line in either place, and read once both are", async () => {
   const w = await office(twoPlaces());
   const seen = (thread, minute) => w.side.seen?.mark?.(ME, thread, Date.parse(at(minute))) ?? w.space.sql.exec("INSERT OR REPLACE INTO ws_mail_seen (who, thread, seen_at) VALUES (?, ?, ?)", ME, thread, Date.parse(at(minute)));
-  const unread = () => w.list("inbox")[0].unread;
+  const unread = () => [w.list("inbox")[0].unread, w.list("inbox")[0].unread_count];
   seen("", 1);
+  assert.deepEqual(unread(), [true, 2], "one in each place");
   seen(w.space.threads(idOf(1))[0].id, 5);
-  assert.equal(unread(), true, "the older place holds one");
+  assert.deepEqual(unread(), [true, 1], "the older place holds one");
+  const hidden = w.list("inbox", { judge: { sees: (row) => row.path !== OLD_NOTE } })[0];
+  assert.deepEqual([hidden.unread, hidden.unread_count], [false, 0], "attack: a note the reader may not see is not counted");
   seen("", 5);
-  assert.equal(unread(), false);
+  assert.deepEqual(unread(), [false, 0]);
+  // Words moved to an archive copy the reader may not see are not told of, though the note they left is open to them.
+  seen("", 1);
+  w.space.sql.exec("DELETE FROM ws_mail_seen WHERE thread <> ''");
+  w.space.sql.exec("UPDATE ws_mail_threads SET archived = ? WHERE note_id = ?", idOf(2), idOf(1));
+  const moved = w.list("inbox", { judge: { sees: (row) => row.path !== OLD_NOTE } })[0];
+  assert.deepEqual([moved.unread, moved.unread_count], [false, 0], "attack: an archive copy the reader may not see");
+});
+
+test("more threads than are counted stop at a hundred, and closed ones count", async () => {
+  const lines = Array.from({ length: 130 }, (_, n) => line(at(n % 60, OLD), "planner", "role:pos-1", `[topic: Round ${n}] Hello ${n}.`));
+  const w = await office({ [PAIR_NOTE]: note(lines) });
+  w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, '', ?)", ME, 1);
+  assert.equal(w.list("inbox")[0].unread_count, 100);
+});
+
+test("a bot that takes a second position keeps its older mail in the chat it was in", async () => {
+  const notes = { ...twoPlaces(), "inbox/mail/direct/bot-bug-basher--bot-planner.md": note([line(at(3), "planner", "bug-basher", "[topic: Names] Hello.")]) };
+  const w = await office(notes, [...SEATS, seat("pos-9", "bot", "planner", "pos-3", "Night desk")]);
+  assert.deepEqual(w.list("inbox").map((chat) => [chat.chat, chat.section, chat.unread_count]), [["pos-1--pos-2", "directs", 0]]);
+  assert.deepEqual(w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads.map((thread) => thread.topic), ["Week", "Old place"]);
 });
 
 test("two bots are one row, whichever of their notes they wrote in, and a bot with no position keeps its own name", async () => {

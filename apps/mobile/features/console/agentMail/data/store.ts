@@ -24,6 +24,12 @@ const PLACES = 50;
 export const SLOW_MS = 1_000;
 
 const chatKey = (row: ChatRow) => row.chat;
+/** A chat with one of its threads read. */
+const lessOne = (row: ChatRow, allRead: boolean): ChatRow => {
+  if (row.unread_count === undefined) return allRead ? { ...row, unread: false } : row;
+  const left = Math.max(0, row.unread_count - 1);
+  return { ...row, unread: left > 0, unread_count: left };
+};
 const threadKey = (row: ThreadRow) => row.thread;
 const messageKey = (row: MessageRow) => row.message;
 const askKey = (row: AskRow) => row.ask;
@@ -474,13 +480,14 @@ export class MailStore {
     void this.api.seen(thread, last.at).catch(() => {});
     const read = <T extends ThreadRow>(each: T): T => (each.thread === thread ? { ...each, unread: false } : each);
     this.setMail(thread, (had) => ({ ...had, thread: had.thread === null ? null : read(had.thread) }));
-    if (rows === undefined) return;
-    const open = (rows.open.rows ?? []).map(read);
-    if (rows.open.rows !== null) this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, rows: open } }));
-    if (rows.open.next !== null || open.some((each) => each.unread)) return;
+    const open = (rows?.open.rows ?? []).map(read);
+    if (rows !== undefined && rows.open.rows !== null) this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, rows: open } }));
+    if (rows !== undefined && rows.closed.rows !== null) this.setThreads(chat, (had) => ({ ...had, closed: { ...had.closed, rows: (had.closed.rows ?? []).map(read) } }));
+    // Without a count, a chat is read once every open thread in it is.
+    const allRead = rows !== undefined && rows.open.next === null && !open.some((each) => each.unread);
     for (const view of ["inbox", "team"] as const) {
       const list = this.state.chats[view].rows;
-      if (list !== null) this.setChats(view, { rows: list.map((each) => (each.chat === chat ? { ...each, unread: false } : each)) });
+      if (list !== null) this.setChats(view, { rows: list.map((each) => (each.chat === chat ? lessOne(each, allRead) : each)) });
     }
   }
 

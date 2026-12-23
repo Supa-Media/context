@@ -132,6 +132,7 @@ export class Wire {
         overdue: each.overdue === true,
         waiting_on: this.id(each.waiting_on),
         unread: each.unread === true,
+        ...(each.unread === true && count(each.unread_count) > 0 ? { unread_count: count(each.unread_count) } : {}),
       };
     });
     return { ...page, chats, first: answer.first === true };

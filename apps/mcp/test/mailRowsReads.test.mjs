@@ -93,7 +93,7 @@ test("inbox is every chat with the reader in it, once, newest first; team is eve
   const first = inbox[0];
   assert.equal(first.with.length, 1);
   assert.notEqual(first.with[0].id, "ada");
-  assert.deepEqual(Object.keys(first).sort(), ["chat", "last_at", "note", "overdue", "section", "title", "unread", "waiting", "waiting_on", "waiting_on_you", "with"]);
+  assert.deepEqual(Object.keys(first).sort(), ["chat", "last_at", "note", "overdue", "section", "title", "unread", "unread_count", "waiting", "waiting_on", "waiting_on_you", "with"]);
 });
 
 test("a chat waits on the reader, on somebody else, or on nobody, as its open asks say now", () => {

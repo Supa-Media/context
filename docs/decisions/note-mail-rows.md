@@ -90,7 +90,9 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   is the positions' chat (`pos-1--pos-2`), listed once at its newest, its threads and counts from every one of those notes
   the reader may see. The key comes from the note's place, the org chart and the bot cards, never from which other notes
   exist, so it hints at none. Rows keep the key they were written with, because the chart changes; every read and live
-  frame answers the shown key, and a key from before still opens the chat.
+  frame answers the shown key, and a key from before still opens the chat. A bot that holds several positions keeps mail
+  that names none with the one that reports to the other side, else its lowest numbered: taking a second position once
+  split a bot's older mail off as a chat of its own. Mail to its other position is its own chat, and says which it is.
 - **Every answer that names a chat says who it is with and what it is called** (`mailRows/chatSides.js` `headOf`): a row of
   the list, a search hit, an ask and an open thread all carry `title` and `with`, so nothing is named from a chat's key.
   A chat of two sides has no `title`: a pair, or the note a person or a bot keeps in one bot's own folder. A chat that
@@ -119,6 +121,9 @@ built field by field so a caller cannot slip words in.
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
+- **A chat says how many of its threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
+  as a plain number at the end of its row. Closed threads count, since a bot's last word often closes one, so the "closed"
+  line under a chat says how many of them are not read. Threads the reader may not see are never counted.
 
 ## What a person may do from the page
 
