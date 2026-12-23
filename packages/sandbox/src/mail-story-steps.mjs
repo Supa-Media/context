@@ -32,10 +32,18 @@ async function sendAsk(stage, from, topic, { only = false, ...more } = {}) {
   throw new Error(`${from} could not ask: ${sent.text.slice(0, 200)}`);
 }
 
+/** A phone's row menu. A row that moves as another ask lands takes the press elsewhere, so it is pressed again. */
+async function openMenu({ mail }, one) {
+  const item = mail.id(`agent-mail-ask-${one.ask}-select`);
+  for (let press = 0; press < 3 && (await item.count()) === 0; press += 1) {
+    await mail.id(`agent-mail-ask-${one.ask}-more`).click();
+    await item.waitFor({ timeout: 2_000 }).catch(() => {});
+  }
+}
 /** Opens a row's box by hand: hover and press on a computer, the row's menu on a phone. */
 async function openBox({ mail, phone }, one, kind) {
   await mail.row(one).scrollIntoViewIfNeeded();
-  if (phone) await mail.id(`agent-mail-ask-${one.ask}-more`).click();
+  if (phone) await openMenu({ mail }, one);
   else await mail.row(one).hover();
   await mail.id(`agent-mail-ask-${one.ask}-${kind}`).click();
 }
@@ -196,10 +204,10 @@ export const STEPS = [
       const three = await Promise.all([1, 2, 3].map((n) => find(stage, `Label tray ${n}`)));
       await shown(stage, three[0]);
       const { mail } = stage;
-      if (stage.phone) await mail.id(`agent-mail-ask-${three[0].ask}-more`).click();
+      if (stage.phone) await openMenu(stage, three[0]);
       else await mail.row(three[0]).hover();
       const pick = mail.id(`agent-mail-ask-${three[0].ask}-${stage.phone ? "select" : "pick"}`);
-      if ((await pick.count()) === 0) throw new stage.NotBuilt("asks can't be picked together");
+      if (!(await pick.waitFor({ state: "attached", timeout: 5_000 }).then(() => true, () => false))) throw new stage.NotBuilt("asks can't be picked together");
       await pick.click();
       for (const one of three.slice(1)) await (stage.phone ? mail.row(one) : mail.id(`agent-mail-ask-${one.ask}-pick`)).click();
       await mail.id("agent-mail-picking-close").click();
@@ -326,21 +334,25 @@ export const STEPS = [
       await mail.toAsks();
       const row = (what) => mail.id(`agent-mail-prompt-${held[what].id}`);
       // The prompts in the Asks key: what it says, less the mail asks, which may come and go meanwhile.
-      const count = async () => Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]) - (await mail.ask({ ask: "asks" })).counts.you;
+      const count = async () => {
+        await mail.toKey();
+        return Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]) - (await mail.ask({ ask: "asks" })).counts.you;
+      };
       for (const what of ["yes", "no", "late"]) must(/needs your ok/i.test(await row(what).innerText({ timeout: 20_000 })), `the ${what} row doesn't say it needs an OK`);
       must(/personal/i.test(await row("no").innerText()), "one held in the person's own workspace isn't marked Personal");
       // The page draws its saved count first, so the number is taken once it counts every prompt held.
       let before;
       must(await until(async () => (before = await count()) === (await list(mail)).length, 20_000), `the key counts ${before} prompts and ${(await list(mail)).length} are held`);
       const wrong = [];
+      if (stage.phone) await mail.toAsks();
       for (const [what, key] of [["no", "decline"], ["yes", "approve"]]) {
         await row(what).click();
         await mail.id(`tex-approval-${key}-${held[what].id}`).click();
         must(await until(async () => !(await list(mail)).some((each) => each.id === held[what].id)), `answering ${what} did not settle it`);
         const state = await until(async () => await mail.id(`tex-approval-state-${held[what].id}`).innerText({ timeout: 1_000 }), 5_000);
+        if (stage.phone) await mail.toAsks();
         if (state !== null && !(what === "yes" ? /approved/i : /declined/i).test(state)) wrong.push(`after answering ${what} the card says "${state}"`);
       }
-      if (stage.phone) await mail.id("agent-mail-prompt-back").click().catch(() => {});
       must(await until(async () => (await row("late").count()) === 0, 45_000), "one that ran out is still in the list");
       must(await until(async () => (await count()) === before - 3, 10_000), `the count went from ${before} to ${await count()}, not down by three; ${await mail.page.locator('[data-testid^="agent-mail-prompt-"]').count()} rows`);
       await mail.page.unrouteAll({ behavior: "wait" });

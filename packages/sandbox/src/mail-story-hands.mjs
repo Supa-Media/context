@@ -66,7 +66,12 @@ export async function persona(file, slug) {
 /** A note written whole, over whatever is there. */
 export async function put(who, path, text) {
   const had = await who.read(path).catch(() => null);
-  return who.write(path, text, had?.etag);
+  return who.write(path, text, had?.etag).catch((error) => {
+    if (!/Server Error/.test(String(error?.message))) throw error;
+    // Said, never hidden: a write that only takes the second time is still a finding.
+    console.log(`NOTE a write to ${path.split("/").pop()} answered Server Error and was sent once more`);
+    return who.write(path, text, had?.etag);
+  });
 }
 
 /** Agent Mail in a browser as `who`: its page, what it read, and the page's own requests asked again. */
@@ -111,6 +116,16 @@ export async function openMail(who, slug, { phone = false, dark = false } = {}) 
     } while (next);
     return { ...all, first };
   };
+  // A phone shows one pane at a time and the Asks key is on the first, so whatever is open is stepped back out of.
+  const toKey = async () => {
+    const key = id("agent-mail-asks");
+    const back = page.getByRole("button", { name: /^Back to (?!notes)/ }).first();
+    for (let step = 0; phone && step < 4; step += 1) {
+      await key.or(back).first().waitFor({ timeout: 20_000 });
+      if (await key.isVisible()) return;
+      await back.click();
+    }
+  };
   return {
     browser, context, page, seen, id, ask, firstList,
     gateway: seen.request.url.replace(/\/files\/mail$/, ""),
@@ -119,7 +134,9 @@ export async function openMail(who, slug, { phone = false, dark = false } = {}) 
     threads: (chat) => paged({ ask: "threads", chat }, ["threads"]),
     row: (one) => page.getByTestId(`agent-mail-ask-${one.ask}`),
     said: () => id("agent-mail-ask-said").innerText({ timeout: 8_000 }).catch(() => null),
+    toKey,
     toAsks: async () => {
+      await toKey();
       await id("agent-mail-asks").click();
       await page.locator('[data-testid^="agent-mail-ask-"]').first().waitFor({ timeout: 20_000 });
     },
