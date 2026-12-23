@@ -106,6 +106,32 @@ describe("asking the gateway", () => {
   const api = () => liveApi(async (body) => (sent.push(body), answer), new Wire("ada"));
   beforeEach(() => void (sent.length = 0));
 
+  test("a read that gets no answer, or a server in trouble, is asked again, twice at most; a refusal and a send are not", async () => {
+    jest.useFakeTimers();
+    try {
+      for (const first of [null, { status: 503, body: null }]) {
+        const answers = [first, { status: 200, body: { ...chats, threads: [], closed_count: 0 } }];
+        let asked = 0;
+        const read = liveApi(async () => answers[asked++]!, new Wire("ada")).threads("c");
+        await jest.advanceTimersByTimeAsync(2_000);
+        expect((await read).threads).toEqual([]);
+        expect(asked).toBe(2);
+      }
+      let asked = 0;
+      const down = liveApi(async () => ((asked += 1), null), new Wire("ada"));
+      const failed = expect(down.threads("c")).rejects.toThrow("unanswered");
+      await jest.advanceTimersByTimeAsync(60_000);
+      await failed;
+      expect(asked).toBe(3);
+      expect(await down.reply({ thread: "n1:t_1", text: "Yes" })).toMatchObject({ ok: false });
+      expect(asked).toBe(4);
+      const refused = liveApi(async () => ((asked += 1), { status: 403, body: null }), new Wire("ada"));
+      await expect(refused.threads("c")).rejects.toThrow("403");
+      expect(asked).toBe(5);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   test("each read and action has the shape the four parts agreed", async () => {
     answer = { status: 200, body: { ...chats, threads: [], closed_count: 0, hits: [], found: [ada, marlow], ok: true, thread: "n1:t_1", chat: "c", at: AT } };
     const mail = api();

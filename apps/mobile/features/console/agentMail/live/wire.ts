@@ -4,6 +4,7 @@
  * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
  */
 
+import { commentFromQuery } from "../../files/comments/wantedThread";
 import type { AskRow, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
@@ -187,6 +188,9 @@ export class Wire {
     const row = (each: Raw): AskRow | null => {
       const [thread, chat, note, since] = [word(each.thread), word(each.chat), word(each.note), timeOf(each.since)];
       const ask = word(each.ask) ?? word(each.key);
+      const key = word(each.key);
+      // A doc ask's key says what asked: `assignee`, or `l` and a hash for a line (`apps/mcp/src/workspaceStore/docAsks.js`).
+      const by = key === "assignee" ? "assignee" : key !== null && /^l[0-9a-f]{8}$/.test(key) ? "line" : null;
       if (ask === null || since === null || ((thread === null || chat === null) && note === null)) return null;
       return {
         ...this.sidesOf(each, chat),
@@ -194,6 +198,8 @@ export class Wire {
         thread,
         chat,
         note,
+        comment: by === null ? commentFromQuery(key ?? undefined) : null,
+        by,
         topic: word(each.topic) ?? "",
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",

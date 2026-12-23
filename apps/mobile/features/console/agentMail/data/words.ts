@@ -1,5 +1,6 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
+import { baseName, displayName } from "../../files/paths";
 import type { AskRow, ChatRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
 
@@ -45,6 +46,14 @@ export const nameOf = (id: string | null | undefined, people: PeopleMap): string
   const party = id ? people[id] : undefined;
   return party === undefined ? "someone" : shownName(party);
 };
+
+/** A page by its file's name, or by its folder's where the file is only "about": "bot-characters/about.md" is Bot characters. */
+export function pageName(path: string): string {
+  const parts = path.split("/").filter((each) => each !== "");
+  const front = /^(about|index|readme)\.md$/i.test(parts[parts.length - 1] ?? "") && parts.length > 1;
+  const name = displayName(front ? parts[parts.length - 2]! : baseName(path)).replace(/[-_]+/g, " ").trim();
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
 
 /**
  * Whether a message was written by an app for its person: "Claude · @ada" is Claude's. What a person sends from this
