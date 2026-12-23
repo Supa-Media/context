@@ -2,7 +2,7 @@
 # ones, through the production AI Gateway, and lists where it was wrong. See
 # scripts/ask-age-probe.mjs.
 #
-# Manual only: it reads production's gateway token and makes about 160 small
+# Manual only: it reads production's gateway token and makes about 175 small
 # model calls (well under a dollar).
 name: Ask Age Probe
 
