@@ -7,7 +7,7 @@ press may wait for one where the page could have asked before:
 - what was read stays in memory for the visit, and is drawn at once while the
   current answer is fetched behind it. "Updating" shows only after a second;
 - when the first lists are in, the page reads Team, New message's names and what
-  the top eight asks and chats open on: the chats in one read, the rest two at a time
+  the top asks and chats open on: eight chats in one read, five threads of each, two at a time
   (`agentMail/data/ahead.ts`), and any other row once a pointer rests on it.
   None of this marks anything read, and it uses the token the page already has;
 - closing Agent Mail keeps all of it, messages too, **in memory only**
@@ -20,6 +20,8 @@ press may wait for one where the page could have asked before:
   same console, so the token is not minted twice. The workspace's id comes from the app's copy on the device where there
   is one, and the shell opens the connections to both hosts. These lists are older than the page, so they are asked for again
   when the live channel comes up, and a first visit marks read only what came before they were asked for;
+- after a dropped connection each page asks for its lists at its own moment within two seconds. A deploy drops them
+  all at once, and pages reading together made the slowest reads of 2026-12-22;
 - a read refused with 403 or 404 takes away the words that were held.
 
 The gateway times each read (`mail_notes`): the time of each part, and one fixed word for the part of the page it was

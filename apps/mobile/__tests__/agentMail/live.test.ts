@@ -10,7 +10,7 @@ import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import type { ListNote } from "../../features/console/files/listBlock/model";
 import { headingOf, workspaceOf } from "../../features/console/agentMail/live/pageLink";
-import { frameOf, liveMail } from "../../features/console/agentMail/live/liveSocket";
+import { frameOf, liveMail, SPREAD_MS } from "../../features/console/agentMail/live/liveSocket";
 import { savedFor } from "../../features/console/agentMail/live/savedPort";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
@@ -283,6 +283,9 @@ describe("the live socket", () => {
     await tick();
     expect(Socket.all).toHaveLength(2);
     Socket.all[1]!.onopen!({});
+    // Not at once: every page is back at the same moment after a deploy, so each asks at its own.
+    expect(heard).toEqual([]);
+    await tick(SPREAD_MS);
     expect(heard).toEqual([{ t: "back" }]);
     stop();
   });
@@ -295,6 +298,7 @@ describe("the live socket", () => {
     await tick(500);
     expect(refreshes).toEqual([false, false]);
     Socket.all[1]!.onopen!({});
+    await tick(SPREAD_MS);
     expect(heard[1]).toEqual({ t: "back" });
     stop();
     Socket.all[1]!.onclose!({ code: 1000 });
@@ -327,6 +331,7 @@ describe("the live socket", () => {
     await tick(5_000);
     expect(asked).toHaveBeenCalledTimes(2);
     Socket.all[0]!.onopen!({});
+    await tick(SPREAD_MS);
     expect(heard[1]).toEqual({ t: "back" });
     stop();
   });

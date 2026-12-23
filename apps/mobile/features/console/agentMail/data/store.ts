@@ -6,7 +6,7 @@
  */
 
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
-import { everyone, nextReads, ReadAhead, resting } from "./ahead";
+import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { join, keepOrder, orderChats } from "./words";
 
@@ -189,7 +189,7 @@ export class MailStore {
     const all = this.api.several(chats);
     const page = (chat: string) => all.then((pages) => pages[chat] ?? this.api.threads(chat));
     await Promise.all(chats.map((chat) => this.once(`threads:${chat}`, () => this.readThreads(chat, { page: () => page(chat) }))));
-    for (const chat of chats) this.expectLone(chat, false);
+    for (const chat of chats.slice(0, AHEAD_THREADS)) this.expectLone(chat, false);
   }
   private openThread(thread: string): Promise<void> {
     return this.once(`thread:${thread}`, () => this.readThread(thread, false));
