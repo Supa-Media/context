@@ -147,7 +147,7 @@ const quoted = (value) => JSON.stringify(value);
 
 /**
  * A rule's note written from what was said: `{ text, rule }`, or `{ problems }`. `kept` is the note as it stands, whose
- * own words under the settings stay.
+ * own words under the settings stay; `said.also` is a line added under them.
  */
 export function writeRule(said, { kept = null, path }) {
   const name = String(said.name ?? "").trim();
@@ -170,7 +170,9 @@ export function writeRule(said, { kept = null, path }) {
   const front = kept === null ? null : frontOf(kept);
   // Dates and whatever else Context wrote in the note stay; a `title:` gives way to the heading below.
   const others = front === null ? [] : [...front.lines].filter(([key, value]) => NOTE_LINES.has(key) && key !== "title" && typeof value === "string" && value !== "").map(([key, value]) => `${key}: ${value}`);
-  const words = typeof said.said === "string" && said.said.trim() !== "" ? `${said.said.trim()}\n` : front === null ? "" : front.body.replace(/^\s*#[ \t]+.*(?:\r?\n|$)/, "").replace(/^\s+/, "");
+  const own = typeof said.said === "string" && said.said.trim() !== "" ? `${said.said.trim()}\n` : front === null ? "" : front.body.replace(/^\s*#[ \t]+.*(?:\r?\n|$)/, "").replace(/^\s+/, "");
+  // `also` is a line of ours under whatever the note says.
+  const words = typeof said.also === "string" ? `${own.trimEnd()}${own.trim() === "" ? "" : "\n\n"}${said.also}\n` : own;
   const text = `---\n${[...lines, ...others].join("\n")}\n---\n\n# ${name}\n${words === "" ? "" : `\n${words}`}`;
   // What was written is read back as any note is, so a rule can never be saved that would not be read the same.
   const again = readRule(text, path);

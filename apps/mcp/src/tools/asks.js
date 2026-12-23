@@ -11,6 +11,7 @@
  */
 
 import { readAskPolicy } from "../asks/askPolicy.js";
+import { runAskRulesBehind } from "../asks/ruleRun.js";
 import { readerOf } from "../mail/rowsRead.js";
 import { canSee } from "../privacy/engine.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -59,7 +60,9 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
     .catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return toolError(BUSY);
   if (answer.ok !== true) return toolError(SAY[answer.error] ?? BUSY);
-  const { served: _served, behind: _behind, ok: _ok, notes, ...rest } = answer;
+  const { served: _served, behind: _behind, ok: _ok, notes, whose, ...rest } = answer;
   for (const path of Object.values(notes ?? {})) if (typeof path !== "string" || !canSee(path, scope, rules, overrides, store.objectReading?.names)) return toolError(BUSY);
+  // Behind the list, the asks this person's rules fit are closed (`asks/ruleRun.js`); each says so in `rule`.
+  runAskRulesBehind(store, session, { person: whose, asks: rest.you });
   return toolText(JSON.stringify(rest));
 }

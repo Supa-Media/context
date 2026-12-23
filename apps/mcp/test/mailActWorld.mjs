@@ -160,8 +160,9 @@ export async function actWorld({ on = true, settings = {} } = {}) {
   /** The act itself, for `who`'s own app and past the route's own checks. */
   const closeDirect = async (who, fields) => await called(who, {}, async (_request, store, session) => await closeAsks(store, session, fields));
   /** `bot` closing asks from its own login, which is `who`'s AI app bound as that bot (`asks/closeAsks.js`). */
+  const bindBot = async (who, bot) => await client.mail.bind({ grantId: `g${who}Ai`, bot, name: bot, scope: "private", groups: [], audience: "member", userId: `u${who}` });
   const closeAs = async (who, bot, fields) => {
-    await client.mail.bind({ grantId: `g${who}Ai`, bot, name: bot, scope: "private", groups: [], audience: "member", userId: `u${who}` });
+    await bindBot(who, bot);
     return await called(`${who}Ai`, {}, async (_request, store, session) => await closeAsks(store, session, { ...fields, acting: { bot, person: `u${who}`, ...fields.acting } }));
   };
   /** The app's Agent Mail page asking for its list (or `body`: a row read, an act), through the gateway's own route, and everything left behind it. */
@@ -189,5 +190,5 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return held?.body ? new TextDecoder().decode(held.body) : null;
   };
   const lines = (path) => mail.parseMail(textAt(path) ?? "").events.filter((event) => event.kind === "mail");
-  return { env, team, put, called, act, closeAs, closeDirect, page, tool, idAt, textAt, lines };
+  return { env, team, put, called, act, bindBot, closeAs, closeDirect, page, tool, idAt, textAt, lines };
 }
