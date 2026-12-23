@@ -24,6 +24,10 @@ import { spoken } from "../src/workspaceStore/mailRows/words.js";
 const HOUR = 3_600_000;
 const all = (cursor) => cursor.toArray();
 
+/** The bots' cards, as `botDirectory.js` reads them: everyone the seed names has one, and the planner and the bug bot. */
+const card = (slug, holder) => ({ path: `bots/ada/${slug}/about.md`, folder: `bots/ada/${slug}`, slug, ownerFolder: "ada", props: { bot: slug, holder } });
+const CARDS = [...["ada", "bao", "cyd", "dee", "eli", "fay", "gus", "hal", "ivy", "jon", "kit", "lou"].map((name) => card(name, name)), card("planner", "Planner Bot"), card("bug-basher", "Bug Basher · Triage")];
+
 /** The seeded rows as a workspace object holds them, with every statement asked of it recorded. */
 function worldOf(seed) {
   const { sql: bare } = durableSqlite();
@@ -38,7 +42,7 @@ function worldOf(seed) {
   const made = seedMail(bare, seed);
   const byId = new Map(made.notes.map((note) => [note.noteId, { noteId: note.noteId, path: note.path }]));
   const rows = { byNoteId: (id) => byId.get(id) ?? null, byPath: (path) => [...byId.values()].find((row) => row.path === path) ?? null };
-  const store = { sql, rows, objects: { head: () => ({ etag: "seed-1" }) }, mailRows: workspaceMailRows(sql, { CONTEXT_MAIL_ROWS: "on" }, { rows }) };
+  const store = { sql, rows, objects: { head: () => ({ etag: "seed-1" }) }, mailRows: workspaceMailRows(sql, { CONTEXT_MAIL_ROWS: "on" }, { rows }), areaRoutines: { bots: { cards: () => CARDS } } };
   return { store, sql: bare, log, made, byId, now: made.end + HOUR };
 }
 const big = worldOf({ times: 10, threads: 12 });
@@ -89,7 +93,7 @@ test("inbox is every chat with the reader in it, once, newest first; team is eve
   const first = inbox[0];
   assert.equal(first.with.length, 1);
   assert.notEqual(first.with[0].id, "ada");
-  assert.deepEqual(Object.keys(first).sort(), ["chat", "last_at", "overdue", "section", "unread", "waiting", "waiting_on", "waiting_on_you", "with"]);
+  assert.deepEqual(Object.keys(first).sort(), ["chat", "last_at", "overdue", "section", "title", "unread", "waiting", "waiting_on", "waiting_on_you", "with"]);
 });
 
 test("a chat waits on the reader, on somebody else, or on nobody, as its open asks say now", () => {
@@ -337,6 +341,8 @@ function office(chats) {
   chats.forEach((sides, n) => {
     const { noteId } = w.made.notes[n];
     w.sql.exec(`DELETE FROM ${T.sides} WHERE note_id = ?`, noteId);
+    const chat = sides.map((side) => side.replace(/^role:/, "")).join("--");
+    for (const table of [T.notes, T.threads, T.messages]) w.sql.exec(`UPDATE ${table} SET chat = ? WHERE note_id = ?`, chat, noteId);
     for (const side of sides) w.sql.exec(`INSERT INTO ${T.sides} (side, last_at, note_id) VALUES (?, ?, ?)`, side, w.now, noteId);
     w.sql.exec(`UPDATE ${T.notes} SET last_at = ? WHERE note_id = ?`, w.now, noteId);
     w.sql.exec(`UPDATE ${T.threads} SET state = 'waiting', waiting_on = ?, opened_by = ?, last_from = ?, last_at = ?, closes_at = NULL WHERE note_id = ?`, sides[0], sides[1], sides[1], w.now, noteId);
@@ -352,12 +358,12 @@ test("a position's mail is its holder's: an ask sent to the seat waits on them, 
   assert.deepEqual(inbox.me, ["@ada", "pos-1"]);
   const sides = inbox.chats.flatMap((chat) => chat.with);
   assert.deepEqual(sides.find((side) => side.id === "pos-4"), { id: "pos-4", name: "Writer", seat: "", kind: "bot" });
-  assert.deepEqual(sides.find((side) => side.id === "planner"), { id: "planner", name: "planner", seat: "Planner", kind: "bot" });
+  assert.deepEqual(sides.find((side) => side.id === "planner"), { id: "planner", name: "Planner Bot", seat: "Planner", kind: "bot" });
   assert.ok(inbox.chats.every((chat) => chat.section === "directs"));
   assert.ok(!JSON.stringify(inbox).includes(ME) && !JSON.stringify(ask(w, { ask: "chats", view: "team" }, { who: PERSON })).includes(THEM), "no account id is ever said");
   // A position note the reader may not see keeps its title.
   const held = ask(w, { ask: "chats", view: "inbox" }, { who: PERSON, judge: without(new Set(["organization/positions/pos-2.md"])) });
-  assert.ok(!JSON.stringify(held).includes("Planner"));
+  assert.ok(!JSON.stringify(held).includes('"seat":"Planner"'));
 });
 
 test("a thread is the reader's to close when any line names them, as `mail/ownMail.js` has it", () => {

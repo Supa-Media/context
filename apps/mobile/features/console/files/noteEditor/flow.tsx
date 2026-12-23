@@ -7,6 +7,7 @@ import { NameField } from "../NameField";
 import { noteGutterFor } from "../../../app/frame";
 import { pointerType, touchType } from "../../../design/tokens";
 import { EncryptedNotice, ManifestNotice } from "./notices";
+import { isManifestReadOnly } from "../editor";
 import { noteDocument } from "./document";
 import { layout } from "../../../design/tokens";
 import { RecentRunsSection } from "../../routines/RecentRuns";
@@ -86,7 +87,7 @@ export function noteFlow(view: NoteView) {
       after a reload is read-only because it is trashed (`showTrashedInstead`),
       not because it is `privacy.md`, and the page itself says so.
     */}
-    {passphraseLocked ? null : state.encrypted ? <EncryptedNotice /> : state.readOnly && trashed === undefined ? <ManifestNotice /> : null}
+    {passphraseLocked ? null : state.encrypted ? <EncryptedNotice /> : isManifestReadOnly(state) && trashed === undefined ? <ManifestNotice /> : null}
     {/* A phone has no path line, so the trash line sits over the title, unless it is pinned over Restore (`trashed.tsx`). */}
     {compact && trashed !== undefined && !trashed.whileOpen ? <TrashedLine trashed={trashed} style={styles.trashedLine} /> : null}
 

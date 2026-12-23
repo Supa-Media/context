@@ -23,6 +23,15 @@ function seatOf(files, asked) {
   return positionByIdOrAlias(files.positions, asked) ?? null;
 }
 
+// A seat's manager reads its inbox: the caller holds the seat or any position above it in the chart.
+function managesSeat(positions, mine, seat) {
+  const byId = new Map(positions.map((p) => [p.id, p]));
+  for (let at = byId.get(seat.id)?.parent, hops = 0; at && hops < positions.length; at = byId.get(at)?.parent, hops += 1) {
+    if (mine.includes(at)) return true;
+  }
+  return false;
+}
+
 async function identify(session, store, action) {
   const a = store.actor,
     source = store.objectReading;
@@ -233,7 +242,7 @@ export async function authorityAction({ store, session, args, markdownReads = fa
     if (!files.positions.length) view.chart = null;
     if (action === "chart" && args.position) {
       const seat = seatOf(files, args.position);
-      ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || (principal.human && session.role === "owner")));
+      ensure(seat && !authorityStale && (view.myPositions.includes(seat.id) || managesSeat(chart.record.positions, view.myPositions, seat) || (principal.human && session.role === "owner")));
       view.inbox = await client.positionInbox({ ...reader, position: seat.id, chartVersion: stored?.version ?? 0, offset: args.offset ?? 0 });
       ensure(view.inbox?.served);
       // The reviews this seat works now (SUPA-236): read against the live chart, so a former holder sees none.
