@@ -134,9 +134,10 @@ const FLAGS = Object.freeze({
   },
   "mail.agent-mail-app": {
     label: "Agent Mail as a full-page app",
-    description: "The Mail button opens the new Agent Mail page (Asks, Inbox and Team, with threads that load a page at a time) instead of the older mail page. For named people only while it is checked against its mock; off is the older page.",
+    description: "The Mail button opens the new Agent Mail page (Asks, Inbox and Team, with threads that load a page at a time) instead of the older mail page. On for everyone; set its console row to off to go back to the older page.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    defaultOn: true,
   },
   "pages.context-style": {
     label: "Pages in Context's look",
