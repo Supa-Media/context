@@ -76,6 +76,9 @@ the grant is. The order that matters is kept: the door is called only after
 the grant is answered, the ticket opens only the signed-in person's own
 object, and a refused grant leaves a ticket nobody holds, which expires.
 Attacked in `apps/convex/__tests__/consoleMintDoor.test.ts`.
+The object keeps the app's connection without a refresh-token index: that hash
+is of a value nobody was given, so the index could never be asked for, and
+writing it made a new object, for good, on every mint.
 
 Some grants stay decided by the control plane, never held by an object: the
 texting grants, and the ones the texting assistant's own scheduled turns run

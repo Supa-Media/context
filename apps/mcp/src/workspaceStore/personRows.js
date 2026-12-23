@@ -50,7 +50,7 @@ export const CONTROL_PLANE_CLIENTS = new Set([
   "context_housekeeping",
 ]);
 /** The app's own client: its sessions carry the names the person answers to in every workspace. */
-const CONSOLE_CLIENT_ID = "context_console";
+export const CONSOLE_CLIENT_ID = "context_console";
 /** The most workspaces one session carries, as the control plane's `MAX_SESSION_CONTEXTS`; the pin is added after. */
 export const MAX_SESSION_CONTEXTS = 50;
 
