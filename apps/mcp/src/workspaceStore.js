@@ -71,7 +71,7 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
-import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWake, personAskWakeOn } from "./workspaceStore/asks/personWake.js";
+import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
 import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
 import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
@@ -196,10 +196,9 @@ export class WorkspaceStore {
         stalls?.noted(key, change);
         formRows?.noted(key, change);
         mailRows?.noted(key, change);
-        // A save may open or answer an obligation, or land an ask a bot has not read: ask both again at the next arm.
+        // A save may open or answer an obligation, or land an ask a bot (or a person's assistant, SUPA-254) has not read.
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
-        // And a new ask on a person may wake their executive assistant (`workspaceStore/asks/personWake.js`, SUPA-254).
         this.store?.personWake?.noted();
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
         if (change?.changed === true && this.store) aboutSaved(this.store, key);
@@ -374,15 +373,7 @@ export class WorkspaceStore {
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
     store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
-    // A new ask on a person wakes their executive assistant, read from its own list on the alarm (SUPA-254).
-    store.personWake = personAskWake(store, {
-      tell: tellBot,
-      judgeFor: (handle) => ({ sees: (row) => typeof row?.path === "string" && handleSees(store, store.commentPings, handle, row.path) === true }),
-      enabled: () => personAskWakeOn(this.env),
-      lastCheck: (bot) => routines.inbox.lastCheck(bot),
-      line: (ask) => askLine({ objects, rows }, ask),
-      arm: () => this.armFor("personwake"),
-    });
+    store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
     store.obligationsDue = obligationsDue(sql);
@@ -644,7 +635,6 @@ export class WorkspaceStore {
     await runIfDue("routines", "area_routines_failed", () => store.areaRoutines.run());
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
-    // A new ask on a person, told to their executive assistant (`workspaceStore/asks/personWake.js`).
     await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());

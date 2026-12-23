@@ -35,6 +35,8 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { WAKE_AFTER_MS } from "../botWake.js";
+import { handleSees } from "../commentReach.js";
+import { askLine } from "../hookClearance.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { asksOf, assisted, threadOf } from "./forPerson.js";
 
@@ -55,7 +57,9 @@ const MAX_WAKES_PER_RUN = 20;
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_person_ask_told (bot TEXT NOT NULL, ask TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY (bot, ask)) WITHOUT ROWID",
+  "CREATE INDEX IF NOT EXISTS ws_person_ask_told_version ON ws_person_ask_told (version)",
   "CREATE TABLE IF NOT EXISTS ws_person_ask_woken (bot TEXT PRIMARY KEY, at INTEGER NOT NULL, again INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS ws_person_ask_woken_due ON ws_person_ask_woken (again, at)",
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -209,4 +213,19 @@ export function personAskWake(store, { tell, judgeFor, enabled = () => true, las
       return { woke: due && on ? sweep(at) : [], again: on ? again(at) : [] };
     },
   };
+}
+
+/**
+ * The workspace object's own wiring (`workspaceStore.js`): its one bot call, the person's clearance as their asks are
+ * listed for them (`commentReach.js` `handleSees`), the switch, the assistant's last check-in and a mail ask's line.
+ */
+export function personAskWakeHere(store, { env, tell, inbox, arm }) {
+  return personAskWake(store, {
+    tell,
+    judgeFor: (handle) => ({ sees: (row) => typeof row?.path === "string" && handleSees(store, store.commentPings, handle, row.path) === true }),
+    enabled: () => personAskWakeOn(env),
+    lastCheck: (bot) => inbox?.lastCheck?.(bot) ?? null,
+    line: (ask) => askLine({ objects: store.objects, rows: store.rows }, ask),
+    arm,
+  });
 }

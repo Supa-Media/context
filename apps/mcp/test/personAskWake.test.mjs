@@ -17,7 +17,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import botHooks from "../../../packages/shared/src/botHooks.cjs";
 import { seedChart, seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
-import { AGAIN_AFTER_MS, DEBOUNCE_MS, FRESH_MS, personAskWake, personAskWakeOn } from "../src/workspaceStore/asks/personWake.js";
+import { AGAIN_AFTER_MS, DEBOUNCE_MS, FRESH_MS, personAskWake, personAskWakeHere, personAskWakeOn } from "../src/workspaceStore/asks/personWake.js";
 import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
@@ -276,11 +276,13 @@ test("the webhook's words say the ask is the person's, not the bot's; an ordinar
   assert.equal(botHooks.hookPayload({ type: "mail", workspace: "@team", bot: "helper", for_person: "@ada", note: MAIL }).for_person, undefined, "a wake only");
 });
 
-test("the object wires it: every save marks it, and the alarm runs it", () => {
+test("the object wires it: every save marks it, and the alarm runs it", async () => {
   const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
   assert.match(source, /this\.store\?\.personWake\?\.noted\(\)/);
   assert.match(source, /runIfDue\("personwake", "person_ask_wake_failed", \(\) => store\.personWake\.run\(\)\)/);
-  assert.match(source, /enabled: \(\) => personAskWakeOn\(this\.env\)/);
+  assert.match(source, /store\.personWake = personAskWakeHere\(store, \{ env: this\.env, tell: tellBot,/);
+  const store = { sql: (await office()).store.sql, objects: {}, rows: {} };
+  assert.equal(personAskWakeHere(store, { env: { CONTEXT_PERSON_ASK_WAKE: "off" }, tell: () => null, inbox: null }).wake(), null);
 });
 
 test("the gateway's control-plane call carries whose ask a wake is, a handle only", async () => {
