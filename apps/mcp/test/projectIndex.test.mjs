@@ -297,7 +297,7 @@ test("the backfill reads at most APPLY_BUDGET notes' text per list read; the res
 });
 
 test("shared-editing history is not swept: a workspace with many saved operations is built in one read", { skip }, async () => {
-  // @seyi, 2026-12-23: a key per saved operation under .context/collaboration/ made the first build walk hundreds of
+  // As production met it on 2026-12-23: a key per saved operation under .context/collaboration/ made the first build walk hundreds of
   // thousands of keys that never hold front matter, 2,000 per list read.
   const { sql, ws } = await seeded();
   for (let i = 0; i < 25_000; i++) await ws.bodies.put(`.context/collaboration/v1/operations/doc${i % 50}/${String(i).padStart(8, "0")}.json`, "{}");
