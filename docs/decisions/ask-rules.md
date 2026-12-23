@@ -17,6 +17,15 @@ stopping asks from being closed. Like, it should be like as easy to edit like a 
 - **A rule closes by itself, and the record keeps it honest.** The close says which rule and why, whoever asked is told,
   and reopening is one step. A rule never approves anything.
 
+## Teaching one
+
+`manage asks { op: "teach" }` writes the note through the same save as any note (`tools/askRules.js`), so who may write
+one is who may write that position's records: its holder, their assistant or an owner. It answers the open asks the rule
+fits now, so a rule that catches too much is seen as it is taught. A change says only what changes, `on: false` stops
+it, and archiving the note removes it. `op: "rules"` lists them with what is wrong and how often each was reopened. A
+rule that already says the same is refused rather than kept twice. On the Asks list an ask carries `rule` where one
+fits; that is never `looked`, which only an assistant saying so sets.
+
 ## When a rule settles nothing
 
 `asks/ruleNote.js` reads a rule and `asks/ruleMatch.js` picks one. Every doubt leaves the ask for the person:
@@ -39,4 +48,5 @@ the close, so naming a rule that does not fit closes nothing.
 
 Keeping rules in a table hides them from the person and from export. Letting a model judge likeness makes a close
 nobody can predict or correct. Taking the caller's word for a match lets any caller sign a close with a rule's name.
-Held by `apps/mcp/test/askRuleNote.test.mjs` and `apps/mcp/test/askRulesObject.test.mjs`.
+Held by `askRuleNote.test.mjs`, `askRulesObject.test.mjs` and, through the gateway's own door, `askRulesReach.test.mjs`
+in `apps/mcp/test/`.

@@ -17,6 +17,7 @@
 // 15. `commenterOf` answering null, and `noteTitle` left out of `aboutOf` → "an ask from a page" fails for each.
 // 20. each chat given the first one's threads → "several chats' threads" fails; `found: false` told only for a missing chat, by
 //     not filtering its notes → "attack: a hidden chat among several" fails; `MAX_CHATS` unchecked → "refused" fails.
+// 26. the `withLooks` call dropped from `readAsks`, or given only `answer.you` → "each ask says" fails.
 // 16. `openWaits` answering [] → "every thread that waits" fails; the position left out of `asked` → "an ask with an obligation" fails;
 //     `closes_at` not asked about, for an obligation and for a wait → "a wait that ended" fails for each;
 //     `ctx.sees` dropped from `openWaits` → "attack: a hidden thread" fails.
@@ -32,6 +33,7 @@ import { assigneeRoutesWatch } from "../src/workspaceStore/assigneeRoutes.js";
 import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
+import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { askCounts, serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 
 const ME = "acct-reader-01";
@@ -396,4 +398,17 @@ test("attack: a hidden chat among several answers as one that is not there, and 
   assert.deepEqual(answer.chats.slice(0, 2), [{ chat: "pos-1--pos-2", found: false }, { chat: "pos-1--pos-9", found: false }]);
   assert.deepEqual(answer.chats[2].threads.map((each) => each.topic), ["Six"]);
   assert.ok(!JSON.stringify(answer).includes(idOf(1)));
+});
+
+test("each ask says whether an assistant has been through it, a direct's too, and one with no obligation", async () => {
+  const w = await waitsWorld();
+  const asks = () => Object.values(w.ask({ ask: "asks" })).filter(Array.isArray).flat().filter((each) => each.ask !== undefined);
+  assert.ok(asks().length === 6 && asks().every((each) => each.looked === null));
+  const [mine, theirs] = ["One", "Three"].map((topic) => asks().find((each) => each.topic === topic).ask);
+  assert.match(mine, /^wait-/);
+  const now = w.space.clock.now;
+  serveAsksLeave(w.store, { ...PERSON, asks: [mine, theirs], seen: now, why: "Yours to call" }, everything, { now });
+  const left = asks().filter((each) => each.looked !== null);
+  assert.deepEqual(left.map((each) => each.topic).sort(), ["One", "Three"]);
+  assert.deepEqual([left[0].looked.by, left[0].looked.at, left[0].looked.why], ["@ada", now, "Yours to call"]);
 });

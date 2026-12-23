@@ -11,6 +11,7 @@
  */
 
 import comments from "../../../../../packages/shared/src/comments.cjs";
+import { withLooks } from "../asks/looks.js";
 import { authorKey } from "../commentRecipients.js";
 import { docAskKey } from "../docAskLines.js";
 import { obligations } from "../obligations.js";
@@ -207,5 +208,7 @@ export function readAsks(ctx, { next }) {
   const answer = { you: [], directs: [], team: [] };
   for (const { ref, wait } of items) if (wait !== undefined) rows.set(ref, rowOfWait(wait));
   for (const each of items) if (rows.has(each.ref)) answer[SECTIONS[each.section]].push(askOf(ctx, each, rows.get(each.ref), now));
+  // Whether an assistant has been through each one, and why it was left (`asks/looks.js`); a review says nothing of it.
+  withLooks(ctx.store, ctx.reader, [...answer.you, ...answer.directs, ...answer.team], { now: ctx.now });
   return { ...answer, counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, now }) : null };
 }
