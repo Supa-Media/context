@@ -12,10 +12,13 @@ export function restingAt(until, now = Date.now()) {
 /**
  * When the card's own harness should rest until, after a run on it ended: a failure, a timeout or a limit hands the
  * next runs to the fallback; a clean run clears it. Null when there is nothing to change (a run on the fallback, or a
- * card without one).
+ * card without one). When a rate limit hit an environment account that still has healthy peer accounts in the same
+ * harness, do not rest the whole harness so the gateway fails over to the next healthy account first.
  */
 export function restAfter(run, { exit, result }, now = Date.now()) {
   if (run?.backup !== true || run?.fallback === true) return null;
+  const rateLimited = result?.limited === true || result?.codexFailure === "rate";
+  if (rateLimited && run?.environmentHealthyPeers === true) return null;
   // A clean model turn whose last inbox read failed did its work (the runner reconciles it): no reason to rest.
   const failed = result?.limited === true || result?.is_error === true || (exit !== 0 && result?.modelExit !== 0);
   return failed ? now + FALLBACK_MS : 0;
