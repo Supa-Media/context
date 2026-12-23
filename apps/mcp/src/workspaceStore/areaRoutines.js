@@ -385,7 +385,12 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
       try {
         const asks = states.run(at);
-        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length }));
+        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) {
+          // Each dead letter by bot, note id, thread and reason (never a path or words), so a log read can count them.
+          const deadLetters = asks.dead.slice(0, 20).map(({ bot, noteId, thread, reason, self }) => ({ bot, noteId, thread, reason, self }));
+          const selfAddressed = asks.dead.filter(({ self }) => self === true).length;
+          console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length, selfAddressed, deadLetters }));
+        }
       } catch (error) {
         console.log(JSON.stringify({ event: "ask_states_failed", reason: String(error?.name ?? "Error") }));
       }
