@@ -53,6 +53,9 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
+# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
+# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
 CONTEXT_BOT_RUNNER = "on"
@@ -627,6 +630,9 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
+# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
+# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner), as in production.
 CONTEXT_BOT_RUNNER = "on"
 # SUPA-226. All managed bots in this workspace. Clear for rollback.
@@ -812,6 +818,9 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
+# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
+# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+CONTEXT_MAIL_TIDY = "on"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
 # the preview's Tex Worker, as staging's do. Browser Use is left off: a
 # preview does not spend a paid outside browser.
