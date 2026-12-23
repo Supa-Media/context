@@ -255,6 +255,25 @@ describe("the live socket", () => {
     stop();
   });
 
+  test("out of access tokens for the hour, it waits for the limit to end and then the page reads again", async () => {
+    let limited = true;
+    const asked = jest.fn(async () => {
+      if (limited) throw Object.assign(new Error("limited"), { data: { code: "RATE_LIMITED", retryAfterMs: 20 * 60_000 } });
+      return "secret-token";
+    });
+    const stop = liveMail({ gatewayOrigin: "https://gateway.test", token: asked, ticket: async () => "once", open: (url, protocols) => new Socket(url, protocols) })((frame) => void heard.push(frame));
+    await tick();
+    expect(heard).toEqual([{ t: "not_served" }]);
+    await tick(20 * 60_000);
+    expect(asked).toHaveBeenCalledTimes(1);
+    limited = false;
+    await tick(5_000);
+    expect(asked).toHaveBeenCalledTimes(2);
+    Socket.all[0]!.onopen!({});
+    expect(heard[1]).toEqual({ t: "back" });
+    stop();
+  });
+
   test("where mail is not live it is asked again only after minutes", async () => {
     const stop = start();
     await tick();

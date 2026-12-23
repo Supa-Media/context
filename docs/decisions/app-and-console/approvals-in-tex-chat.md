@@ -31,14 +31,26 @@ surface back beside the chat splits one decision across two places again.
 outcome, and `approvalsScope.test.ts` and `approvalsHook.test.ts` if the pinned
 context is asked again.
 
-## Agent Mail lists the other workspaces' approvals after 20 seconds (SUPA-292, 2026-12-23)
+## Agent Mail asks only about the workspace it shows (SUPA-292, 2026-12-23)
 
-Each workspace's listing needs an access token of its own, and a person may mint 100 an hour. One load of Agent Mail
-took one for every workspace the person is in and two more, so a few reloads used the hour up and the page said mail
-didn't load. While Agent Mail is open, the shown workspace is listed at once and the others after 20 seconds
-(`useApprovals` `othersAfterMs`), or as soon as the Tex chat is opened. Everywhere else they are all listed at once, as
-before: an approval is usually held in the person's own workspace, so they may be late here and never left out.
+Each workspace needs an access token of its own, and a person may mint 100 an hour. One load of Agent Mail took one for
+every workspace the person is in and two more, so a few reloads used the hour up and the page said mail didn't load.
+"agent mail is only in 1 workspace at a time" (Seyi, 2026-12-22 10:00 PM ET). While Agent Mail is open:
+
+- the other workspaces' approvals are listed only once the Tex chat is opened (`useApprovals` `othersOnOpen`). The cost:
+  Tex's waiting mark does not know of an approval held in another workspace, the person's own included, until then.
+  Everywhere else they are all listed at once, as before;
+- the panel's Tex chat, which is the person's own workspace's, loads when it is opened rather than ahead (`warmTex`).
+
+And everywhere, the console's first selection is the workspace the address names (`openSlug`), not the person's own for
+one commit before it. `openedWorkspace.test.ts` holds that.
 
 Everything else on the page shares the shown workspace's one token: the sidebar's agent marks no longer mint their own,
 a live socket never asks for a new token unless the gateway refused the one it holds, and a renewed sign-in token no
 longer drops the grants held. `apps/mobile/__tests__/agentMail/oneToken.test.ts` counts them.
+
+**After the limit is reached** the app stops asking until it ends. The refusal says how long (`retryAfterMs`); the
+app's grant cache keeps that time for every workspace, because the limit is the person's, and refuses at once without
+calling. Agent Mail's live socket comes back when the limit ends and the page reads everything again, so nobody has to
+reload. A grant already held keeps working meanwhile. Held by `consoleGrantCache.test.ts` ("the hourly limit") and
+`agentMail/live.test.ts`.

@@ -84,18 +84,28 @@ export async function toolReadNoteVersion(store, scope, rules, overrides, args) 
   );
 }
 
-/** The version's text above its comments and mail, with the note's comments and mail as they are now. */
+/**
+ * The version's own text, with the note's comments and mail as they are now: each block where the version had one of
+ * its kind, wherever in the note that was, and one the version did not have yet at the end.
+ */
 export function restoredText(versionText, currentText) {
-  const bodyOf = (text) => {
-    const structure = noteStructure(text);
-    if (structure.machineStart === null) return { body: text, machine: "" };
-    const lines = structure.lines;
-    return { body: lines.slice(0, structure.machineStart - 1).join("\n"), machine: lines.slice(structure.machineStart - 1).join("\n") };
-  };
-  const old = bodyOf(versionText);
-  const now = bodyOf(currentText);
-  if (now.machine === "") return old.body;
-  return `${old.body.replace(/\n+$/, "")}\n\n${now.machine}`;
+  const now = noteStructure(currentText);
+  const waiting = now.machine.map((block) => ({ info: block.info, lines: now.lines.slice(block.start - 1, block.end) }));
+  const old = noteStructure(versionText);
+  const out = [];
+  let from = 0;
+  for (const block of old.machine) {
+    out.push(...old.lines.slice(from, block.start - 1));
+    from = block.end;
+    const at = waiting.findIndex((each) => each.info === block.info);
+    if (at !== -1) out.push(...waiting.splice(at, 1)[0].lines);
+    // The note has no such block now: it goes, and the blank lines under it with it.
+    else while (from < old.lines.length && old.lines[from].trim() === "") from++;
+  }
+  out.push(...old.lines.slice(from));
+  const text = out.join("\n");
+  if (waiting.length === 0) return text;
+  return `${text.replace(/\n+$/, "")}\n\n${waiting.map((each) => each.lines.join("\n")).join("\n\n")}\n`;
 }
 
 /** `write_note { path, restore }`: put one version back, as a new save. */

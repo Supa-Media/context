@@ -74,7 +74,7 @@ export const operationResultValidator = v.union(
   v.object({ kind: v.literal("nodesKept"), complete: v.boolean() }),
   v.object({ kind: v.literal("indexPruned"), deleted: v.number(), checked: v.boolean() }),
   v.object({ kind: v.literal("trashedText"), path: v.string(), text: v.string(), encrypted: v.boolean() }),
-  v.object({ kind: v.literal("linksRepaired"), notes: v.number(), links: v.number(), capped: v.boolean() }),
+  v.object({ kind: v.literal("linksRepaired"), notes: v.number(), links: v.number(), capped: v.boolean(), failed: v.array(v.string()) }),
   v.object({
     kind: v.literal("oldCopiesHidden"),
     cursor: v.union(v.string(), v.null()),
@@ -497,7 +497,7 @@ export const operationValidator = v.union(
   /** Sent only by `messagesExport.recentReads`, for an owner. */
   v.object({ kind: v.literal("readMessagesReads") }),
   /** Sent only by `linkRepairs.repairWorkspace`. */
-  v.object({ kind: v.literal("repairLinks"), pairs: v.array(v.object({ from: v.string(), to: v.string() })) }),
+  v.object({ kind: v.literal("repairLinks"), pairs: v.array(v.object({ from: v.string(), to: v.string() })), only: v.optional(v.array(v.string())) }),
   v.object({
     kind: v.literal("delete"),
     path: v.string(),

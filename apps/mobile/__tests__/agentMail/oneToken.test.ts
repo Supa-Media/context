@@ -7,7 +7,7 @@
  * for every workspace they are in, and two more. This mounts what asks for one on that page, as the console does: the
  * page's reads and live socket, the approvals behind its Tex tile and the right rail, and the sidebar's agent marks.
  *
- * Checked by breaking it: a mint of its own in `useAgentActivity`, no `othersAfterMs` in either list of approvals, or the
+ * Checked by breaking it: a mint of its own in `useAgentActivity`, no `othersOnOpen` in either list of approvals, or the
  * grant cache kept by the auth token itself, each fails the first test.
  */
 
@@ -38,7 +38,6 @@ jest.mock("../../features/console/agentMail/live/LivePage", () => ({ LivePage: (
 jest.mock("../../features/console/agentMail/live/useLiveBot", () => ({ useLiveBot: () => null }));
 
 import { useApprovals, type ApprovalsView } from "../../features/approvals/useApprovals";
-import { MAIL_OTHER_APPROVALS_MS } from "../../features/console/agentMail/fillsWindow";
 import { useLivePorts } from "../../features/console/agentMail/live/useLivePorts";
 import type { MailPorts } from "../../features/console/agentMail/ports";
 import { useAgentActivity } from "../../features/console/agents/useAgentActivity";
@@ -66,7 +65,7 @@ const realSocket = globalThis.WebSocket;
 function Page() {
   ports = useLivePorts({ route: { open: true, workspaceId: "w-team", me: "@ada" } as never, presence: undefined, folderLists: undefined, onOpen: () => {} });
   useAgentActivity("w-team", mockMcp);
-  rail = useApprovals({ workspaceId: "w-team", workspaceIds: mockContexts.map((each) => each.id), endpoint: mockMcp, enabled: true, othersAfterMs: MAIL_OTHER_APPROVALS_MS });
+  rail = useApprovals({ workspaceId: "w-team", workspaceIds: mockContexts.map((each) => each.id), endpoint: mockMcp, enabled: true, othersOnOpen: true });
   return null;
 }
 const render = () => act(async () => root.render(createElement(Page)));
@@ -116,12 +115,12 @@ test("the socket's check of the grant every five minutes mints nothing", async (
   expect(mockMinted).toEqual(["w-team"]);
 });
 
-test("the other workspaces' approvals come once the page has stayed open, one token each", async () => {
-  await tick(MAIL_OTHER_APPROVALS_MS);
-  expect([...mockMinted].sort()).toEqual(["w-fourth", "w-other", "w-own", "w-team"]);
+test("no other workspace is asked however long the page stays open", async () => {
+  await tick(10 * 60_000);
+  expect(mockMinted).toEqual(["w-team"]);
 });
 
-test("and at once when the Tex chat asks", async () => {
+test("the others' approvals come when the Tex chat asks, one token each", async () => {
   await act(async () => rail.refresh());
   await tick();
   expect(mockMinted).toHaveLength(4);

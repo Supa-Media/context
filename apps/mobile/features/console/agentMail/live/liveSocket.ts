@@ -8,12 +8,14 @@
 import { decodeMailServerFrame, MAIL_CLOSE_REAUTH, MAIL_PROTOCOL, MAIL_SOCKET_PATH, mailPingFrame, mailWatchFrame } from "@context/shared/src/mailFrames.cjs";
 import { fetchLiveTicket, ticketProtocols } from "@context/shared/src/liveTicket.cjs";
 import { backoffMs, NOT_SERVED_RETRY_MS } from "../../files/fileBrowser/objectTree";
-import type { GrantRefresh } from "../../../agent/consoleGrantCache";
+import { grantRetryAfterMs, type GrantRefresh } from "../../../agent/consoleGrantCache";
 import type { MailFrame, MailLive } from "../data/types";
 import { timeOf } from "./wire";
 
 const PING_MS = 30_000;
 const OPEN = 1;
+/** Past the hourly limit's end, so a clock a little out does not ask too soon. */
+const LIMIT_MARGIN_MS = 2_000;
 
 interface SocketLike {
   readyState: number;
@@ -66,10 +68,12 @@ export function liveMail(options: LiveMailOptions): MailLive {
       if (!stopped) retry = setTimeout(() => void connect(), ms);
     };
     /** The page asks for itself until this is up again. */
-    const failed = () => {
+    const failed = (afterMs: number | null = null) => {
       failures += 1;
       missed = true;
       hear({ t: "not_served" });
+      // Out of grants for the hour: back when the limit ends, and the page then reads everything again.
+      if (afterMs !== null) return later(afterMs + LIMIT_MARGIN_MS);
       later(failures >= 3 ? NOT_SERVED_RETRY_MS : backoffMs(failures - 1));
     };
 
@@ -84,7 +88,7 @@ export function liveMail(options: LiveMailOptions): MailLive {
         if (stopped) return;
         // Refused at the ticket: replaced, once for everyone holding it.
         if (token !== "" && (error as { status?: number } | null)?.status === 401) refresh = { rejected: token };
-        return failed();
+        return failed(grantRetryAfterMs(error));
       }
       if (stopped) return;
       const url = new URL(MAIL_SOCKET_PATH, options.gatewayOrigin);
