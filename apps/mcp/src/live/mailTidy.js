@@ -39,17 +39,21 @@ async function tidyOnce(store, session) {
   store.actor = actorFor(session);
   const now = Date.now();
   const done = { notes: 0, closed_archived: 0, skipped: 0 };
+  const stopped = [];
   for (const path of next.paths) {
     if (Date.now() - now >= TIME_BUDGET_MS) break;
     const row = await archiveOne(store, session.scope, privacy.rules, privacy.overrides, { path, root: archiveRootFor(now), dryRun: false, now }, DEFAULTS);
-    if (row.archived !== true) done.skipped += 1;
-    else {
+    if (row.archived !== true) {
+      done.skipped += 1;
+      // Which step stopped, for the log: never the sentence, which can name a note.
+      stopped.push(row.step ?? "nothing_old");
+    } else {
       done.notes += 1;
       done.closed_archived += row.closedArchived;
     }
   }
   if (done.notes > 0) await recordChange(store, "mail_archive", session.scope, [], { ...done, automatic: true, team_visible: false });
-  return done;
+  return stopped.length > 0 ? { ...done, stopped } : done;
 }
 
 /** Starts a batch behind `answer`, the page's own response, and never holds it, fails it or changes it. */

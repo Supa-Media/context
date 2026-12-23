@@ -114,6 +114,9 @@ has gone out (`live/mailTidy.js`): at most two notes, at most once a minute in a
   to find out. A note that did not change when tidied waits a day, so it never holds up the others.
 - **It is the manual op, note by note**: the same plan, checks and save (`tools/mailArchive.js` `archiveOne`), with its
   limit of two notes a call, which is what production has always carried.
+- **The copy is checked by its mail, not by its whole text** (`mail/archive.js` `sameMail`). A save adds `created` and
+  `modified` to a note, so on the first evening every copy failed an exact comparison and no live note was touched. The
+  tests now run with dates on, as production does, and the log names the step a note stopped at.
 - It is recorded as the owner's, marked `automatic`, and not counted as notes they read or wrote.
 
 Held by `apps/mcp/test/mailTidy.test.mjs`.
