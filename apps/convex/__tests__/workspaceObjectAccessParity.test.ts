@@ -98,7 +98,7 @@ describe("the workspace object's access dry run", () => {
     expect(result.rows[0].heldDetail).toMatch(/^minted:none rows:(\d+)\/\1 pending:0\/0 member f:/);
   });
 
-  test("a held set the object minted itself at Convex's version says so, which no push at that version replaces", async () => {
+  test("a held set the object minted itself at Convex's version says so, and resync pushes Convex's set above it", async () => {
     const { t, owner, workspaceId, stores } = await world();
     objectWithAccess(stores, workspaceId);
     await seedTreeRows(t, workspaceId, ["plans/a.md"]);
@@ -117,10 +117,12 @@ describe("the workspace object's access dry run", () => {
     expect(result).toMatchObject({ checked: 1, differs: 1, failed: 0 });
     expect(result.rows[0].held).toMatch(/^differs .*member/);
     expect(result.rows[0].heldDetail).toMatch(/^minted:same /);
-    // The push was queued, and the object keeps its own set by its rule: still differing after it lands.
+    // Convex's set went one version up before the push, so the object takes it over its own: equal once it lands.
+    expect(result.resynced).toBe(1);
     await drain(t, workspaceId);
     const after = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
-    expect(after.rows[0].heldDetail).toMatch(/^minted:same /);
+    expect(after).toMatchObject({ checked: 1, equal: 1, differs: 0, skipped: 0, failed: 0 });
+    expect(after.rows[0]).toMatchObject({ held: "equal" });
   });
 
   test("heldDetail is only given for a differing held set", () => {

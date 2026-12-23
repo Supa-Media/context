@@ -8,7 +8,9 @@
  * With `resync: true` it also queues the ordinary access push (the round an access change sends, `ws.apply` with
  * `access` and the rules) for each workspace whose object holds no set, holds one at an older version than Convex's,
  * or holds one that renders other rules. The object keeps it by its own rule (`accessRows.js` `put`: never over a
- * later version or one it minted), so a held set at a newer version is left as it is and stays counted skipped.
+ * later version or one it minted), so a held set at a newer version is left as it is and stays counted skipped. A held
+ * set that renders other rules at a version the object minted itself (`heldDetail` `minted:same`) gets Convex's set
+ * taken again one version up first, so the push is above it (`chatHomesPush.push` `above`).
  *
  * Counts and the workspace's Convex id only, never a path, a name or a message: the workflow's log is public. A
  * workspace whose call fails is recorded with the error's name and counted; the rest are still checked.
@@ -211,7 +213,10 @@ export const dryRun = internalAction({
           ...(skipped !== undefined ? { skipped } : {}),
         });
         if (resync === true && skipped === undefined && needsResync(held)) {
-          await ctx.runMutation(internal.functions.chatHomesPush.push, { workspaceId });
+          // A differing set the object minted at Convex's version is kept by the object against any push at that
+          // version: Convex's set goes one version up first, so the push replaces it.
+          const above = held.startsWith("differs") && detail?.startsWith("minted:same") === true;
+          await ctx.runMutation(internal.functions.chatHomesPush.push, { workspaceId, ...(above ? { above: true } : {}) });
           result.resynced += 1;
         }
       } catch (error) {

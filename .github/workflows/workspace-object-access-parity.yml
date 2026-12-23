@@ -2,7 +2,8 @@
 # (`apps/convex/functions/workspaceObjectAccessParity.ts` `dryRun`). For every workspace at `home: object`, the
 # object renders its rules from the access set Convex sends and compares them with Convex's rules. Nothing is
 # written anywhere, unless `resync` is on: then each workspace whose object holds no access set, an older one, or one
-# that renders other rules gets the ordinary access push queued (the round any access change sends). Counts only,
+# that renders other rules gets the ordinary access push queued (the round any access change sends); one holding a
+# set it minted itself that renders other rules gets Convex's set taken again one version up first. Counts only,
 # never a path, a name or a message: this job's log is public, and so is
 # `docs/decisions/storage-and-credentials/workspace-objects.md`.
 name: Workspace object access parity
