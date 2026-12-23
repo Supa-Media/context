@@ -83,6 +83,8 @@ export async function openMail(who, slug, { phone = false, dark = false } = {}) 
   page.on("response", (response) => {
     if (new URL(response.url()).pathname.endsWith("/files/mail") && response.status() !== 200) seen.failed.push(response.status());
   });
+  // Early in a load the page asks for its token by a plain request, later over its socket.
+  page.on("request", (request) => new URL(request.url()).pathname === "/api/action" && (request.postData() ?? "").includes("mintConsoleGrant") && (seen.tokens += 1));
   page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => String(payload).includes("mintConsoleGrant") && (seen.tokens += 1)));
   const id = (testID) => page.getByTestId(testID).first();
   const start = Date.now();

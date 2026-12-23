@@ -210,8 +210,10 @@ export const STEPS = [
       await undo.waitFor({ timeout: 15_000 }).catch(() => must(false, "closing several works, and no Undo came"));
       await stage.timed("undo a close of 3", async () => {
         await undo.click();
-        for (const n of [1, 2, 3]) must(await find(stage, `Label tray ${n}`), `Undo did not bring back number ${n}`);
+        // Opened again, a row is a new ask, so it is found by its words.
+        for (const n of [1, 2, 3]) await mail.page.locator('[data-testid^="agent-mail-ask-"]').getByText(`Label tray ${n} ${stage.tag}`).first().waitFor({ timeout: 20_000 });
       });
+      for (const n of [1, 2, 3]) must(await find(stage, `Label tray ${n}`), `Undo did not bring back number ${n}`);
     },
   },
   ...[15, 50].map((many) => ({
@@ -327,15 +329,9 @@ export const STEPS = [
       const count = async () => Number((await mail.id("agent-mail-asks").innerText()).split("\n")[0]) - (await mail.ask({ ask: "asks" })).counts.you;
       for (const what of ["yes", "no", "late"]) must(/needs your ok/i.test(await row(what).innerText({ timeout: 20_000 })), `the ${what} row doesn't say it needs an OK`);
       must(/personal/i.test(await row("no").innerText()), "one held in the person's own workspace isn't marked Personal");
-      // The page draws its saved count first, so the number is taken once it has held for a while.
-      let before = await count();
-      await until(async () => {
-        await wait(1_500);
-        const now = await count();
-        const held = now === before;
-        before = now;
-        return held;
-      });
+      // The page draws its saved count first, so the number is taken once it counts every prompt held.
+      let before;
+      must(await until(async () => (before = await count()) === (await list(mail)).length, 20_000), `the key counts ${before} prompts and ${(await list(mail)).length} are held`);
       const wrong = [];
       for (const [what, key] of [["no", "decline"], ["yes", "approve"]]) {
         await row(what).click();
@@ -603,7 +599,9 @@ export const STEPS = [
     run: async (stage) => {
       const chart = jsonOf(await stage.app.manage("project_authority", { action: "chart" }), "chart").chart.positions;
       const wanted = chart.filter((each) => each.parent === "pos-1").map((each) => each.title);
-      const direct = (await stage.mail.chats()).chats.filter((each) => each.section === "directs" && each.with.length === 1);
+      // A pinned direct comes again at its own place in a later page of the read; the page draws it once.
+      const { chats } = await stage.mail.chats();
+      const direct = chats.filter((each, at) => each.section === "directs" && each.with.length === 1 && chats.findIndex((other) => other.chat === each.chat) === at);
       const seats = direct.filter((each) => !each.title).map((each) => each.with[0].seat);
       const missing = wanted.filter((title) => !seats.includes(title));
       const twice = seats.filter((seat, at) => seats.indexOf(seat) !== at);
