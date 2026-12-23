@@ -45,6 +45,11 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   Spend is estimated at list price from each run's token counts, with cache writes at 1.25 times and cache reads at
   a tenth of the input price, also for a subscription, which shows no plan-window percentage in v1. A bot at its
   limit is paused, mails its person once that day, and "Raise for today" adds $5 until midnight ET.
+- **The model list is kept by hand, and a daily check watches it.** `MODELS` carries each model's price, which the
+  spend estimate and the helper classes need, so a new Claude model is added by a person or agent, never automatically.
+  `new-claude-models.yml` compares it with Anthropic's pricing page once a day and keeps one open issue, labelled
+  `new-claude-model`, while a newer model is missing (asked by Dev, 2026-12-23, after Opus 5.6 and Sonnet 5.6 were).
+  Test: `scripts/new-claude-models.test.mjs`.
 - **An agent does all of it too** (Dev, 2026-12-11: "we really need to be ai native"). The run settings are card
   lines `write` changes; `manage set_area { bot_run }` reads the day's spend, raises the limit, and does the Claude
   sign-in (it answers the sign-in link for the person, and takes back the code they paste), through the same code as
