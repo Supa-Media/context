@@ -112,6 +112,7 @@ describe("what the listing shows", () => {
         },
       ],
       own: null,
+      also: new Map(),
     });
   });
 
@@ -146,7 +147,7 @@ describe("what the listing shows", () => {
   });
 
   test("an empty listing is a listing, not a failure", () => {
-    expect(readListing(200, { approvals: [] })).toEqual({ kind: "listed", approvals: [], own: null });
+    expect(readListing(200, { approvals: [] })).toEqual({ kind: "listed", approvals: [], own: null, also: new Map() });
   });
 
   test("a field the server did not name stays off the screen", () => {

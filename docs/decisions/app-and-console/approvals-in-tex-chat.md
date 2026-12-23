@@ -37,10 +37,8 @@ Each workspace needs an access token of its own, and a person may mint 100 an ho
 every workspace the person is in and two more, so a few reloads used the hour up and the page said mail didn't load.
 "agent mail is only in 1 workspace at a time" (Seyi, 2026-12-22 10:00 PM ET). While Agent Mail is open:
 
-- the other workspaces' approvals are listed only once the Tex chat is opened (`useApprovals` `othersOnOpen`). The cost:
-  Tex's waiting mark does not know of an approval held in another workspace until then. The person's own is the
-  exception, read on the shown one's token (below).
-  Everywhere else they are all listed at once, as before;
+- the other workspaces' approvals are read on the shown one's token, as on every page (next section). Before that they
+  waited until the Tex chat was opened;
 - the panel's Tex chat, which is the person's own workspace's, loads when it is opened rather than ahead (`warmTex`).
 
 And everywhere, the console's first selection is the workspace the address names (`openSlug`), not the person's own for
@@ -55,6 +53,22 @@ app's grant cache keeps that time for every workspace, because the limit is the 
 calling. Agent Mail's live socket comes back when the limit ends and the page reads everything again, so nobody has to
 reload. A grant already held keeps working meanwhile. Held by `consoleGrantCache.test.ts` ("the hourly limit") and
 `agentMail/live.test.ts`.
+
+## Every page lists every workspace's approvals on one token (2026-12-23)
+
+"how the heck are we hitting this so much" (Seyi, 2026-12-23 6:51 AM ET), of the hundred tokens an hour. The fix above
+was Agent Mail's alone: every other page still listed the approvals with a token for each workspace the person is in,
+seven to nine a page, and took them all again when an open tab came back after their hour. Now the app names the others in one request, `GET /approvals?also=<workspaceId>` once for each, and the gateway
+reads them on the shown workspace's token:
+
+- only workspaces the session reaches are opened, through the clamp a tool call's `context` goes through, and only what
+  waits for this person is listed; any other id reads as one that did not answer;
+- each has four seconds, then reads as unanswered, and holds none of the others up;
+- a yes or no still goes to the workspace that holds the approval, on a token of its own, minted when it is pressed.
+
+**What a simplification of this would cost.** A token for each workspace puts a person with seven of them over the
+limit in about a dozen pages, and past it their pages have nothing to ask the gateway with. `approvalsHook.test.ts` counts
+the tokens; `apps/mcp/test/ownPrompts.test.mjs` holds who can read what.
 
 ## Permission prompts are in Agent Mail's Asks too (SUPA-292, 2026-12-23)
 

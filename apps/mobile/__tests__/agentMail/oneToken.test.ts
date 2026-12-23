@@ -7,7 +7,7 @@
  * for every workspace they are in, and two more. This mounts what asks for one on that page, as the console does: the
  * page's reads and live socket, the approvals behind its Tex tile and the right rail, and the sidebar's agent marks.
  *
- * Checked by breaking it: a mint of its own in `useAgentActivity`, no `othersOnOpen` in either list of approvals, or the
+ * Checked by breaking it: a mint of its own in `useAgentActivity`, a list of approvals that asks each workspace with a token of its own, or the
  * grant cache kept by the auth token itself, each fails the first test.
  */
 
@@ -65,7 +65,7 @@ const realSocket = globalThis.WebSocket;
 function Page() {
   ports = useLivePorts({ route: { open: true, workspaceId: "w-team", me: "@ada" } as never, presence: undefined, folderLists: undefined, onOpen: () => {} });
   useAgentActivity("w-team", mockMcp);
-  rail = useApprovals({ workspaceId: "w-team", workspaceIds: mockContexts.map((each) => each.id), endpoint: mockMcp, enabled: true, othersOnOpen: true });
+  rail = useApprovals({ workspaceId: "w-team", workspaceIds: mockContexts.map((each) => each.id), endpoint: mockMcp, enabled: true });
   return null;
 }
 const render = () => act(async () => root.render(createElement(Page)));
@@ -120,8 +120,8 @@ test("no other workspace is asked however long the page stays open", async () =>
   expect(mockMinted).toEqual(["w-team"]);
 });
 
-test("the others' approvals come when the Tex chat asks, one token each", async () => {
+test("opening the Tex chat asks for every workspace's approvals on the same token", async () => {
   await act(async () => rail.refresh());
   await tick();
-  expect(mockMinted).toHaveLength(4);
+  expect(mockMinted).toEqual(["w-team"]);
 });

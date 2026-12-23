@@ -81,7 +81,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
 
   const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
   const target = data === null ? null : texChatTarget(data);
-  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersOnOpen: true, ownWorkspaceId: target?.workspaceId ?? null });
+  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, ownWorkspaceId: target?.workspaceId ?? null });
   const prompts = useMemo(() => (approvals.available ? promptsOf(approvals, workspaceId, target?.workspaceId ?? null) : null), [approvals, workspaceId, target?.workspaceId]);
   const held = useRef(approvals);
   held.current = approvals;

@@ -14,6 +14,7 @@
  *    (`args` exactly as the client sent them: what would run, for the person
  *    to look at before saying yes)
  *    `?own=1` adds what is held in the person's own workspace, for Agent Mail's Asks (`ownPrompts` below).
+ *    `?also=<workspaceId>`, once for each, adds what is held in those (`alsoHeld` below).
  *  - `POST /approvals` with `{ id, action: "approve" | "deny" }` →
  *    `{ status, result? }`, where `result` is the tool's own answer text.
  *  - A vault key's first-use ask (`kind: "vault_use"`, `vault/asks.js`) is
@@ -59,8 +60,41 @@ async function answeredHere(store, userId) {
   }));
 }
 
-/** How long the person's own workspace is waited for: the shown one's prompts are not held up by it. */
+/** How long another workspace is waited for: the shown one's prompts are not held up by it. */
 export const OWN_WAIT_MS = 4_000;
+
+/** What `read` answers, or null when it fails or is not back in `OWN_WAIT_MS`. */
+async function inTime(read) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), OWN_WAIT_MS);
+  });
+  try {
+    return await Promise.race([read().catch(() => null), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * What waits for this person in the other workspaces they name, read on the token of the one they are looking at, so
+ * the app takes one token for all of them rather than one each (2026-12-23: seven a page, against a hundred an hour).
+ * `[{ workspace, approvals }]`, `approvals` null where one did not answer. Only workspaces this session reaches are
+ * opened, through the same clamp a tool call's `context` goes through; any other id reads as one that did not answer.
+ */
+async function alsoHeld(store, session, ids) {
+  const reached = new Map((session.workspaces ?? []).map((entry) => [entry.workspaceId, entry.slug]));
+  return await Promise.all(
+    [...new Set(ids)].filter((id) => id !== session.workspaceId).slice(0, MOST_ALSO).map(async (id) => {
+      const slug = reached.get(id);
+      const approvals = typeof slug !== "string" || slug === "" ? null : await inTime(async () => answeredHere((await store.openContext(`@${slug}`)).store, session.actorUserId));
+      return { workspace: id, approvals };
+    }),
+  );
+}
+
+/** The most other workspaces one listing reads. */
+const MOST_ALSO = 50;
 
 /**
  * What is held in the person's own workspace, read on the token of whichever one they are looking at, so Agent Mail's
@@ -91,15 +125,7 @@ async function ownPrompts(store, session) {
       })),
     };
   };
-  let timer;
-  const late = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(null), OWN_WAIT_MS);
-  });
-  try {
-    return await Promise.race([read().catch(() => null), late]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return await inTime(read);
 }
 
 export async function handleApprovals(request, store, session) {
@@ -116,9 +142,15 @@ export async function handleApprovals(request, store, session) {
   store.actor = actorFor(session);
   store.contexts = contextsFor(session);
   if (request.method === "GET") {
-    const wantsOwn = new URL(request.url).searchParams.get("own") === "1";
-    const [approvals, own] = await Promise.all([answeredHere(store, session.actorUserId), wantsOwn ? ownPrompts(store, session) : null]);
-    return json({ approvals, ...(wantsOwn ? { own } : {}) });
+    const { searchParams } = new URL(request.url);
+    const wantsOwn = searchParams.get("own") === "1";
+    const ids = searchParams.getAll("also");
+    const [approvals, own, also] = await Promise.all([
+      answeredHere(store, session.actorUserId),
+      wantsOwn ? ownPrompts(store, session) : null,
+      alsoHeld(store, session, ids),
+    ]);
+    return json({ approvals, ...(wantsOwn ? { own } : {}), ...(ids.length > 0 ? { also } : {}) });
   }
   if (request.method !== "POST") return new Response(null, { status: 405 });
   let body;
