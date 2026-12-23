@@ -1,0 +1,83 @@
+/**
+ * A person's standing rules run over the asks waiting on them (SUPA-292, `docs/decisions/ask-rules.md`): behind the
+ * Asks page once it has its answer, and behind the list their assistant reads (`tools/asks.js`). An ask a rule fits is
+ * closed through the one close act (`closeAsks.js`), so its asker is told, its receipt names the rule, and it is
+ * reopened as any close is.
+ *
+ * It runs only in a session of the person the rules are for: their own app, or a bot on their account, signed as that
+ * bot. Nothing here holds a permission of its own. At most `RUN_MAX` asks close behind one read, so a rule that catches
+ * too much is noticed before it has done much.
+ *
+ * A rule whose closes were reopened `FOUGHT` times is turned off in its note, which says so in plain words.
+ *
+ * `CONTEXT_ASK_RULES` set to `off` stops every rule from closing; they are still listed and matched.
+ */
+
+import { actorFor } from "../context/identity.js";
+import { boundBotsOf } from "../mail/boundBot.js";
+import { loadPrivacyState } from "../privacy/state.js";
+import { hasScope, SCOPE_WRITE } from "../session.js";
+import { objectReader } from "../store/objectLookup.js";
+import { CONSOLE_CLIENT_ID } from "../tools/notes/mailPerson.js";
+import { stopRule } from "../tools/askRules.js";
+import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
+import { closeAsks } from "./closeAsks.js";
+
+export const RUN_MAX = 10;
+const MAX_ASKS = 50;
+/** Whose rules are running in this isolate: two reads close to each other do the work once. */
+const running = new Set();
+
+const rulesOn = (env) => mailRowsOn(env) && String(env?.CONTEXT_ASK_RULES ?? "").trim().toLowerCase() !== "off";
+
+/** Who a close is signed by: null for the person in their own app, their one bot's mail name, or undefined for neither. */
+async function signerOf(store, session) {
+  if (session.actorClientId === CONSOLE_CLIENT_ID) return null;
+  const helper = store.actor.helper?.mail;
+  if (typeof helper === "string" && helper !== "") return helper;
+  const bots = await boundBotsOf(store);
+  return bots.length === 1 ? bots[0].bot : undefined;
+}
+
+/** One run: `{ closed, refused, stopped }`, or null where there was nothing to do or no way to do it. */
+export async function runAskRules(store, session, { person, asks }) {
+  const reader = objectReader(store?.objectReading ?? {});
+  if (reader === null || typeof reader.client?.mailRows?.rules !== "function") return null;
+  const answer = await reader.client.mailRows.rules({ person, asks: asks.slice(0, MAX_ASKS).map(({ ask, from, topic }) => ({ ask, from, topic })), ...reader.judged });
+  if (reader.settledBehind(answer) || answer?.served !== true || answer.error !== undefined) return null;
+  const said = Object.entries(answer.said);
+  const closing = said.filter(([, each]) => each.then === "close").slice(0, RUN_MAX);
+  const fought = [...new Set(said.filter(([, each]) => each.fought === true).map(([, each]) => each.rule.id))];
+  if (closing.length === 0 && fought.length === 0) return null;
+  store.actor ??= actorFor(session);
+  const bot = await signerOf(store, session);
+  if (bot === undefined) return null;
+
+  const done = { closed: 0, refused: 0, stopped: 0 };
+  for (const rule of new Set(closing.map(([, each]) => each.rule.id))) {
+    const mine = closing.filter(([, each]) => each.rule.id === rule).map(([ask]) => ask);
+    const { results = [] } = await closeAsks(store, session, { asks: mine, acting: { person, bot, rule } });
+    done.closed += results.filter((each) => each.outcome === "closed").length;
+    done.refused += mine.length - results.filter((each) => each.outcome !== "refused").length;
+  }
+  if (fought.length > 0) {
+    const privacy = await loadPrivacyState(store);
+    const access = { store, scope: session.scope, rules: privacy.rules, overrides: privacy.overrides };
+    for (const rule of privacy.error ? [] : answer.rules.filter(({ id }) => fought.includes(id))) if (await stopRule(access, rule)) done.stopped += 1;
+  }
+  return done;
+}
+
+/** Starts a run behind an answer already made, and never holds it, fails it or changes it. */
+export function runAskRulesBehind(store, session, { person, asks }) {
+  if (!rulesOn(store?.env) || typeof store.defer !== "function" || !Array.isArray(asks) || asks.length === 0) return;
+  if (typeof person !== "string" || person === "" || person !== session?.actorUserId || !hasScope(session, SCOPE_WRITE) || actorFor(session).groupChat === true) return;
+  const key = `${store.objectReading?.workspaceId}:${person}`;
+  if (running.has(key)) return;
+  running.add(key);
+  const work = runAskRules(store, session, { person, asks })
+    .then((done) => done !== null && console.log(JSON.stringify({ event: "ask_rules", ...done })))
+    .catch((error) => console.error(JSON.stringify({ event: "ask_rules_failed", error: String(error?.name ?? "Error").slice(0, 40) })))
+    .finally(() => running.delete(key));
+  store.defer(work);
+}

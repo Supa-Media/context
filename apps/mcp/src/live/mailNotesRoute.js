@@ -37,6 +37,7 @@ import { handleMailAct } from "./mailActRoute.js";
 import { mayEditNote } from "../asks/mayEdit.js";
 import { askMailRows } from "../mail/rowsRead.js";
 import { startLaps, timed } from "./laps.js";
+import { runAskRulesBehind } from "../asks/ruleRun.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
 
@@ -72,6 +73,8 @@ async function rowsRead(asked, store, session, laps) {
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
   // A close is offered only where one would be taken: to whoever may edit the note the thread is in.
   if (answer.thread?.may_close === true) answer.thread.may_close = mayEditNote(store, session, privacy, answer.thread.note);
+  // The reader's standing rules close what they fit behind this answer; the page hears of it as of any close.
+  if (asked.ask === "asks") runAskRulesBehind(store, session, { person: session.actorUserId, asks: answer.you });
   return json({ kind: "mailRows", ask: asked.ask, ...answer });
 }
 
