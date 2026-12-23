@@ -47,6 +47,30 @@ export function mailSlugFrom(pathname: string): string | null {
   return normalizeWorkspaceSlug(slugFromSegment(segment));
 }
 
+/** A route as the router holds it; one not drawn yet keeps the routes under it in its own `params`. */
+interface HeldRoute {
+  name?: string;
+  params?: object;
+}
+
+/**
+ * The address's own params. The router's merged ones also carry what the layouts above were first opened with, so once
+ * the page had been loaded on a note, an address with none (`?to=`, Tex, the plain page) still read as that note's, and
+ * pressing somebody there is no mail with did nothing (Dev, 2026-12-23). `focused` is the route on screen, whose params
+ * are the address's alone; before the router can say it, the path says whether a note is named at all.
+ */
+export function mailParamsAt(pathname: string, merged: MailParams, focused?: HeldRoute): MailParams {
+  let { name, params } = focused ?? {};
+  while (params !== undefined && "screen" in params && typeof params.screen === "string") {
+    name = params.screen;
+    params = "params" in params && typeof params.params === "object" ? (params.params ?? undefined) : undefined;
+  }
+  const own = name?.startsWith("mail/") === true && params !== undefined ? (params as MailParams) : merged;
+  if (pathname.split("/").filter(Boolean).length > 2) return own;
+  const { note: _, ...rest } = own;
+  return rest;
+}
+
 /** What an address asks for. Anything in it that isn't one of these is dropped, never guessed at. */
 export function mailAddressFrom(params: MailParams): MailAddress {
   const view = VIEWS.find((each) => each === one(params.view)) ?? "inbox";
