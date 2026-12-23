@@ -374,6 +374,7 @@ test/lifecycleAsks.test.mjs
 test/lifecycleAsksWaiting.test.mjs
 test/lifecycleRouting.test.mjs
 test/lifecycleUnknownRoute.test.mjs
+test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
@@ -710,3 +711,4 @@ test/askRulesObject.test.mjs
 test/ownPrompts.test.mjs
 test/askRulesReach.test.mjs
 test/askRuleRun.test.mjs
+test/attachmentRoute.test.mjs

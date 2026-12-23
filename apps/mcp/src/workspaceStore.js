@@ -42,7 +42,7 @@ import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgChartFacts } from "./workspaceStore/orgChart.js";
+import { orgChartFacts, seatsFromNotes } from "./workspaceStore/orgChart.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
@@ -477,6 +477,8 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+      // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
+      dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
     });
     store.projectHolders = projectHolders(sql, {
       facts: store.facts,

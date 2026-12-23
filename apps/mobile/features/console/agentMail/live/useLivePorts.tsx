@@ -22,6 +22,7 @@ import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
 import { LivePage } from "./LivePage";
 import { liveApi } from "./liveApi";
+import { liveFiles } from "./liveFiles";
 import { liveOutbox } from "./liveOutbox";
 import { liveMail } from "./liveSocket";
 import { savedFor } from "./savedPort";
@@ -61,6 +62,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
         const at = mailAhead().askedAt(workspaceId);
         return at === null ? null : new Date(at).toISOString();
       } },
+      files: url === null ? null : liveFiles({ url: url.replace(/\/files\/mail$/, "/files/attachment"), token }),
       live: url === null ? null : liveMail({ gatewayOrigin: new URL(url).origin, token, askedEarlier: () => mailAhead().askedAt(workspaceId) !== null }),
     };
     // `mint` is read through `grant`; only its type is used here.
@@ -95,6 +97,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     me,
     api: mail.api,
     live: mail.live,
+    files: mail.files,
     saved,
     outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),

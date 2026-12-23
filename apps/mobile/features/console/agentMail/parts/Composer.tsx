@@ -1,23 +1,32 @@
 /**
  * The box under a chat or a thread. A new thread needs a subject and a message, as regular mail does; Send says which
  * one is missing and puts the cursor there. Enter sends with a keyboard; on a phone it is a new line.
+ *
+ * It also takes speech, and, where it is given a place to keep them (`attach`), pictures and files: picked, pasted or
+ * dropped. Those and the quotes added from the messages sit over the words until it is sent, and `onSend` is handed
+ * the whole message as one piece of Markdown (`data/compose.ts`).
  */
 
-import { useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useFieldFont } from "../../../design/fieldFont";
 import { layout, pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useComposerDictation } from "../../../tex/chat/useComposerDictation";
 import { AccessoryGlyph } from "../../files/AccessoryGlyph";
+import { PICK, takeFiles } from "../data/attachments";
+import { composed, NO_DRAFT, tooLong, type Draft } from "../data/compose";
 import { missing } from "../data/words";
+import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
+import { heardLine, MicKey } from "./MicKey";
+import { Shelf } from "./Shelf";
+import { CAN_PICK, pickFiles, useTakesFiles } from "./useTakesFiles";
 
-export interface Draft {
-  subject: string;
-  words: string;
-}
-export const NO_DRAFT: Draft = { subject: "", words: "" };
+export { NO_DRAFT, type Draft };
 
 /** The words' box grows with them, to six lines. */
 const TALLEST = 132;
@@ -30,6 +39,8 @@ export function Composer({
   label,
   note,
   focus = false,
+  attach = false,
+  taken = 0,
   onEscape,
   onSend,
 }: {
@@ -44,9 +55,13 @@ export function Composer({
   note?: string | null;
   /** It was just asked for, so the cursor starts in it. */
   focus?: boolean;
+  /** It carries pictures, files and quotes as well as words. */
+  attach?: boolean;
+  /** How many times something was added to it from outside: each puts the cursor in it. */
+  taken?: number;
   /** Escape puts it away, where something else opened it. */
   onEscape?: () => void;
-  /** Sends; answers the problem in words, or null when it went. */
+  /** Sends, its `words` the whole message; answers the problem in words, or null when it went. */
   onSend: (draft: Draft) => Promise<string | null>;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -60,30 +75,64 @@ export function Composer({
   const [say, setSay] = useState<string | null>(null);
   const [grown, setGrown] = useState(0);
   const least = look.compact ? 44 : 36;
-  const empty = draft.words.trim() === "" && (!subject || draft.subject.trim() === "");
+  const port = useContext(FilesContext);
+  const { quotes = [], files = [] } = draft;
+  const carries = quotes.length + files.length > 0;
+  const empty = draft.words.trim() === "" && !carries && (!subject || draft.subject.trim() === "");
+  /** The draft as it stands now, for what lands between two draws: speech, and files. */
+  const latest = useRef(draft);
+  latest.current = draft;
   const change = (next: Partial<Draft>) => {
     setSay(null);
-    onDraft({ ...draft, ...next });
+    latest.current = { ...latest.current, ...next };
+    onDraft(latest.current);
+  };
+  const dictation = useComposerDictation({ getText: () => latest.current.words, setText: (update) => change({ words: update(latest.current.words) }) });
+  const heard = heardLine(dictation);
+  const add = (picked: File[]) => {
+    if (port === null) return;
+    const had = latest.current.files ?? [];
+    const taken = takeFiles(picked, had.length, port);
+    if (taken.files.length > 0) change({ files: [...had, ...taken.files] });
+    setSay(taken.say);
+  };
+  const takes = attach && port !== null && CAN_PICK && !sending;
+  const box = useRef<View>(null);
+  const over = useTakesFiles(box, takes ? add : null);
+  /** Sends once every file is stored: one that is not would leave the message naming nothing. */
+  const go = async (): Promise<string | null> => {
+    await Promise.all(files.map((file) => file.settled));
+    if (files.some((file) => file.state.is === "failed")) return "A file didn’t upload. Try it again, or remove it to send.";
+    const whole = { ...draft, words: composed(draft) };
+    const problem = tooLong(whole.words) ?? (await onSend(whole));
+    if (problem === null) files.forEach((file) => file.release());
+    return problem;
   };
   const send = async () => {
     if (sending) return;
-    const lacks = missing({ subject: subject ? draft.subject : null, words: draft.words });
+    const lacks = missing({ subject: subject ? draft.subject : null, words: carries ? "carried" : draft.words });
     if (lacks !== null) {
       setSay(lacks.say === "" ? null : lacks.say);
       (lacks.field === "subject" ? subjectField : wordsField).current?.focus();
       return;
     }
+    dictation.close();
     setSending(true);
     setSay(null);
-    const problem = await onSend(draft);
+    const problem = await go();
     setSending(false);
     setSay(problem);
     if (!look.compact) wordsField.current?.focus();
   };
+  useEffect(() => {
+    if (taken > 0 && !look.compact) wordsField.current?.focus();
+    // Only something being added moves the cursor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taken]);
   const marks = { onFocus: () => setFocused(true), onBlur: () => setFocused(false) };
   return (
     <View style={styles.outer}>
-      <View style={[styles.box, focused && styles.boxOn]}>
+      <View ref={box} style={[styles.box, focused && styles.boxOn, over && styles.boxOver]}>
         {subject ? (
           <TextInput
             ref={subjectField}
@@ -101,11 +150,29 @@ export function Composer({
             testID="agent-mail-subject"
           />
         ) : null}
-        <View style={[styles.line, look.compact && styles.lineTouch]}>
+        {carries ? (
+          <Shelf
+            quotes={quotes}
+            files={files}
+            locked={sending}
+            onDropQuote={(id) => change({ quotes: quotes.filter((each) => each.id !== id) })}
+            onDropFile={(id) => {
+              files.find((each) => each.id === id)?.release();
+              change({ files: files.filter((each) => each.id !== id) });
+            }}
+          />
+        ) : null}
+        <View style={[styles.line, look.compact && styles.lineTouch, takes && styles.lineKeyed]}>
+          {attach && port !== null && CAN_PICK ? (
+            <Button kind="icon" size={look.compact ? "lg" : "sm"} label="Attach pictures or files" disabled={sending} onPress={() => pickFiles(PICK, add)} style={{ width: least, height: least, flexShrink: 0, alignSelf: "flex-end" }} icon={({ color }) => <Icon name="attach" size={look.icon} color={color} />} testID="agent-mail-attach" />
+          ) : null}
           <TextInput
             ref={wordsField}
             value={draft.words}
-            onChangeText={(next) => change({ words: next })}
+            onChangeText={(next) => {
+              if (dictation.error !== null) dictation.dismiss();
+              change({ words: next });
+            }}
             multiline
             autoFocus={focus}
             editable={!sending}
@@ -128,6 +195,7 @@ export function Composer({
             {...marks}
             testID="agent-mail-words"
           />
+          <MicKey dictation={dictation} side={least} onPress={dictation.toggle} testID="agent-mail-mic" />
           <Pressable
             onPress={() => void send()}
             disabled={empty || sending}
@@ -143,6 +211,11 @@ export function Composer({
           </Pressable>
         </View>
       </View>
+      {heard === null ? null : (
+        <Text role="status" numberOfLines={2} style={styles.note} testID="agent-mail-heard">
+          {heard}
+        </Text>
+      )}
       {say === null ? null : (
         <Text role="alert" style={[styles.note, styles.say]} testID="agent-mail-say">
           {say}
@@ -158,10 +231,14 @@ const makeStyles = (colors: Colors) =>
     outer: { flexShrink: 0 },
     box: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.tile, backgroundColor: colors.surface },
     boxOn: { borderColor: colors.muted },
+    // A file held over the thread: let go, and it lands here.
+    boxOver: { borderColor: colors.accent, backgroundColor: colors.accentDim },
     subject: { height: 42, paddingHorizontal: space.x4, borderBottomWidth: 1, borderBottomColor: colors.line, fontSize: pointerType.lede, fontWeight: "600", color: colors.text, outlineStyle: "none" } as never,
     subjectTouch: { height: 48 },
     line: { flexDirection: "row", alignItems: "flex-end", gap: space.x2, padding: 7, paddingLeft: space.x4 },
     lineTouch: { padding: space.x1, paddingLeft: space.x4 },
+    // The key at its start has its own room around the mark.
+    lineKeyed: { gap: space.x1, paddingLeft: space.x1 },
     words: { flex: 1, minWidth: 0, fontSize: pointerType.lede, lineHeight: 22, color: colors.text, outlineStyle: "none" } as never,
     send: { alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: radii.control, backgroundColor: colors.primaryFill },
     // At rest an outline with a quiet mark, filled once there is something to send: never a faded key.
