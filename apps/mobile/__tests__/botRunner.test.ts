@@ -300,7 +300,7 @@ describe("the panel", () => {
     const { container, writes } = await panel({ run: fakeIO(status("idle", 0)) });
     expect(strip(one("bot-run-value-helpers", container).textContent)).toBe("6");
     await press(one("bot-run-row-helpers", container));
-    for (const invalid of ["0", "11", "13", "1.5", "1e1"]) {
+    for (const invalid of ["0", "21", "23", "1.5", "1e1"]) {
       await type(one("bot-run-helpers-field", container), invalid);
       await press(one("bot-run-helpers-save", container));
       expect(one("bot-run-helpers-field", container).getAttribute("aria-invalid")).toBe("true");
