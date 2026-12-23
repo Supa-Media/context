@@ -140,7 +140,7 @@ export function RestoreButton({ trashed, wide = false }: { trashed: TrashedView;
       kind="primary"
       size={wide ? "lg" : "sm"}
       accessibilityLabel={trashed.restoring === true ? "Restoring…" : "Restore"}
-      leading={wide ? <Icon name="undo" size={18} color={colors.ink} /> : undefined}
+      leading={wide ? <Icon name="undo" size={20} color={colors.ink} /> : undefined}
       disabled={trashed.restoring === true}
       onPress={trashed.onRestore}
       style={wide ? { alignSelf: "stretch" } : { alignSelf: "center" }}
