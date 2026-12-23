@@ -30,6 +30,7 @@ function sandbox(t) {
   mkdirSync(dir);
   const fix = local(base, dir);
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
+  writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
   return { base, dir, fix };
 }

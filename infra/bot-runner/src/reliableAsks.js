@@ -26,7 +26,8 @@ export const OWED_STREAK_CAP = 6;
 export const MAX_OWED = 10;
 const MAX_TRIES_KEPT = 50;
 
-const PERSON = /^@[a-z0-9][a-z0-9-]{0,63}$/i;
+import { PERSON, fromPerson } from "./personFirst.mjs";
+
 const PATHLIKE = /^[^\0\n\r]{1,300}$/;
 
 /** On unless the runner Worker's RELIABLE_ASKS is "off" or "0". */
@@ -40,11 +41,11 @@ export function reliableAsksOf(env) {
   return reliableAsksOn(env) ? "1" : "0";
 }
 
-/** A queued item that is a person's urgent line, or an ask a run left owed. */
+/** A queued item that is a person's urgent line (`personFirst.mjs` `fromPerson`), or an ask a run left owed. */
 export function isPersonAsk(item) {
   if (item?.unified !== "1") return false;
   if (item.type === "owed") return true;
-  return item.urgency === "urgent" && (item.human === "1" || PERSON.test(item.from ?? ""));
+  return item.urgency === "urgent" && fromPerson(item);
 }
 
 /**

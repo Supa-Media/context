@@ -107,7 +107,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
               "/usr/local/lib/agy-headless.mjs",
               dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "helperPool.mjs", "agy-headless.mjs"])
+        for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "agy-headless.mjs"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
@@ -211,7 +211,7 @@ for (const [name, adapter] of Object.entries(harnesses))
               "/usr/local/lib/agy-headless.mjs",
               dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "helperPool.mjs", "agy-headless.mjs"])
+        for (const file of ["work.mjs", "personFirst.mjs", "helperPool.mjs", "agy-headless.mjs"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(

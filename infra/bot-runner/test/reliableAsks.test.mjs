@@ -108,7 +108,7 @@ test("a fast run lists only the person's threads and refuses helpers", async (t)
   const b = box(t, { RUN_SCOPE: JSON.stringify(scope), RELIABLE_ASKS: "1" });
   b.set(Object.values(ROWS));
   assert.equal(await work(b.dir, b.call, ["start"]), "pending");
-  const listed = (await work(b.dir, b.call, ["overview"])).map((each) => each.claim.split(":")[0]).sort();
+  const listed = (await work(b.dir, b.call, ["overview"])).filter((each) => each.claim).map((each) => each.claim.split(":")[0]).sort();
   assert.deepEqual(listed, ["gr7t", "skxk", "xhz2"], "no sweep, no bot backlog, no other person");
   await assert.rejects(work(b.dir, b.call, ["dispatch", "small", "skxk:v1"]), /Fast path/);
   assert.equal((await work(b.dir, b.call, ["claim", "skxk:v1"])).id, "skxk", "the bot answers it itself");
