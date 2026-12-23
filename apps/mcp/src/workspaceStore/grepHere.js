@@ -32,6 +32,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
+import { FILE_SHAPES } from "./rows.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
 export const GREP_BYTES_PER_CALL = 24 * 1024 * 1024;
@@ -73,7 +74,7 @@ async function filesUnderInTurns(rows, prefix, yieldTo) {
   const out = [];
   let after = null;
   for (;;) {
-    const page = rows.filesUnder(prefix, after, GREP_LIST_ROWS);
+    const page = rows.filesUnder(prefix, after, GREP_LIST_ROWS, FILE_SHAPES.LISTED);
     if (page.length !== GREP_LIST_ROWS) {
       out.push(...page);
       return out;

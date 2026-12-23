@@ -8,7 +8,8 @@
 
 import { serveMachineCall } from "./serveMachines.js";
 import { liveRowByPath } from "./rowsByPath.js";
-import { canSee, PrivacyOverrides } from "../privacy/engine.js";
+import { canSee } from "../privacy/engine.js";
+import { parsedRules } from "./parsedRules.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
 import { ACCESS_HOMES, ACCESS_OPS, AccessRowRefused } from "./access.js";
@@ -55,6 +56,8 @@ import { OBLIGATION_LOG_OP, ORG_LIVE_OP, serveObligations, serveOrgLive } from "
 import { DECISION_OPS, serveDecisionCall } from "./decisionLedger.js";
 import { changed } from "./treeChanged.js";
 
+export { parsedRules };
+
 const DECISION_CALLS = new Set(Object.values(DECISION_OPS));
 const CALL = "x-tex-call";
 
@@ -65,13 +68,6 @@ function opOf(request) {
   } catch {
     return null;
   }
-}
-
-/** The held rules as `canSee` takes them: folder rules and per-note overrides (as `store/privacyAuthority.js` renders them). */
-export function parsedRules(rules) {
-  const overrides = new PrivacyOverrides();
-  for (const note of rules.notes) overrides.set(note.path, note.visibility);
-  return { rules: rules.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides };
 }
 
 /**
