@@ -245,6 +245,24 @@ test("a bot closes its own ask and anybody else's, signed as itself and never as
   assert.deepEqual(receipts(other), []);
 });
 
+test("manage asks closes them through the same act, signed as the bot whose login it is", async () => {
+  const w = await world();
+  await askNora(w);
+  await w.bind("nora", "birch");
+  const close = (extra) => w.tool("noraAi", "manage", { action: "asks", args: { op: "close", asks: [waitOf(w, PAIR)], reason: "Already paid", ...extra } });
+  const posed = await close({ from: "atlas" });
+  assert.match(posed.text, /bot/, "a login says only the bots it is");
+  const unsaid = await close({ reason: " " });
+  assert.deepEqual([posed.isError, unsaid.isError], [true, true]);
+  assert.match(unsaid.text, /why/i, "a close says why");
+  assert.deepEqual(receipts(w), []);
+  const answer = await close({});
+  assert.equal(answer.isError, false, answer.text);
+  assert.match(answer.text, /"outcome":"closed"/);
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.from, line.mailKind, line.text], ["birch", "close", "Already paid"]);
+});
+
 test("a rule closes nothing until the act can check it", async () => {
   const w = await world();
   await askNora(w);

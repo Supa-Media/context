@@ -1,6 +1,7 @@
 /**
  * `manage asks` (SUPA-292): `{ op: "list", for?, next? }`, someone's asks with the facts to sort them by, and
- * `{ op: "leave", asks, seen, why?, from? }`, those looked at and left for the person to decide. For Tex, a
+ * `{ op: "leave", asks, seen, why?, from? }`, those looked at and left for the person to decide, and
+ * `{ op: "close", asks, reason, from? }`, those settled. For Tex, a
  * person's assistant or any other agent. The workspace object answers (`workspaceStore/asks/list.js`), judging every
  * note for the caller; each note it drew on is judged again here by the rules this session reads, and where the two
  * differ, which only a rule changing that moment can cause, the whole answer is refused, as `mail/rowsRead.js` does.
@@ -10,6 +11,8 @@
  * Who is calling is the session's, never an argument. A group chat and a guest have no asks to read.
  */
 
+import { closeAsks } from "../asks/closeAsks.js";
+import { boundBotsOf } from "../mail/boundBot.js";
 import { readerOf } from "../mail/rowsRead.js";
 import { canSee } from "../privacy/engine.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -27,20 +30,34 @@ const TEXTS_CLIENT_ID = "context_texts";
 const LEAVE_SAY = {
   invalid: "leave takes asks (1 to 50 ids from the list) and seen (the at that list answered).",
   why: "why is one line of at most 200 characters.",
-  from: "This connection is several bots, or not that one: pass from with the mail name of the bot that looked.",
+  from: "This connection is several bots, or not that one: pass from with the mail name of the bot you are.",
 };
 
 /** The ask's fields each op takes; any other is refused, so nobody thinks a filter was applied. */
-const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], ...RULE_TAKES };
+const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], ...RULE_TAKES };
+
+/**
+ * `close`: through the one act every close goes through (`asks/closeAsks.js`), which decides who may, tells whoever asked
+ * and keeps the receipt. A bot's close is signed by the bot; a person's own app closes as the person.
+ */
+async function closeFor(store, session, { asks, reason, from }) {
+  const helper = store.actor?.helper?.mail;
+  const bots = typeof helper === "string" ? [helper] : (await boundBotsOf(store)).map((each) => each.bot);
+  const bot = from === undefined ? (bots[0] ?? null) : from;
+  if (from === undefined ? bots.length > 1 : !bots.includes(from)) return toolError(LEAVE_SAY.from);
+  const closed = await closeAsks(store, session, { asks, reason, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
+  return closed.problem === undefined ? toolText(JSON.stringify({ results: closed.results })) : toolError(closed.problem);
+}
 
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
-  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "rules" or "teach".');
+  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "rules" or "teach".');
   const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
   if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
   if (store?.actor?.groupChat === true) return toolError("A group chat has no asks of its own to list.");
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
+  if (args.op === "close") return await closeFor(store, session, args);
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
   if (Object.hasOwn(RULE_TAKES, args.op)) return await toolAskRules({ store, scope, rules, overrides, reader, who }, args);
   if (args.op === "leave") {
