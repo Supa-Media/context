@@ -282,14 +282,14 @@ async function seatNotesOf(store, mine, sees) {
   return map;
 }
 
-export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now() } = {}) {
+export async function orgGuideSection(store, { bots = [], userId = null, who = "you", entries = null, since = null, scope = "team", sees = () => true, now = Date.now(), chart: knownChart = null } = {}) {
   try {
     if (scope === "public") return "";
-    const chart = await readPublishedChart(store);
+    const chart = knownChart ?? await readPublishedChart(store);
     if (!Array.isArray(chart.seats) || chart.seats.length === 0) return "";
     const mine = seatsHeldBy(chart.seats, { bots, userId });
     const [policies, seatNotes] = await Promise.all([
-      policiesOf(store, typeof entries === "function" ? await entries() : entries),
+      Promise.resolve().then(async () => policiesOf(store, typeof entries === "function" ? await entries() : entries)),
       seatNotesOf(store, mine, sees),
     ]);
     return orgGuideText(chart, mine, { who, policies, since, now, sees, seatNotes });
@@ -381,5 +381,5 @@ export async function orgGuideForConnection(store, { scope, entries, sees }) {
   if (!bots.length) return "";
   const chart = await readPublishedChart(store);
   if (!Array.isArray(chart.seats) || seatsHeldBy(chart.seats, { bots }).length === 0) return "";
-  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees });
+  return await orgGuideSection(store, { bots, who: bots.join(", "), entries, scope, sees, chart });
 }
