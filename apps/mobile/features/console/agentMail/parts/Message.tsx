@@ -7,6 +7,7 @@ import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
+import { shownName } from "../data/names";
 import { appOf, cutLong, LONG, messageTime, nameOf, NOT_GONE, unsentWords } from "../data/words";
 import { Waiting } from "./Bits";
 import { AppFace, MailFace } from "./Faces";
@@ -87,7 +88,7 @@ export function Message({
         {two ? (
           <>
             <MailFace party={from} size={20} />
-            <Text style={[styles.name, { lineHeight: 18 }]}>{from.name}</Text>
+            <Text style={[styles.name, { lineHeight: 18 }]}>{shownName(from)}</Text>
           </>
         ) : null}
         <Text style={[styles.muted, small]}>{[at, message.to_seat ? `to you as ${message.to_seat}` : null, message.comment_on ? `comment on ${message.comment_on}` : null].filter(Boolean).join(" · ")}</Text>

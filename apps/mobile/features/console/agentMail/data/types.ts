@@ -9,7 +9,8 @@ export interface MailParty {
   name: string;
   /** The position's title, or "" for someone who holds none. */
   seat: string;
-  kind: "bot" | "person";
+  /** An app is one nobody has made a bot: it has no card and holds no position. */
+  kind: "bot" | "person" | "app";
 }
 
 /** Everyone an answer names by id, so nothing here guesses a name from one. */
@@ -27,6 +28,8 @@ export interface ChatRow {
   chat: string;
   /** The other side in Inbox; both sides in Team. */
   with: MailParty[];
+  /** The note's own title, for a chat kept on one; null or absent for one between two sides. */
+  title?: string | null;
   section: "directs" | "others";
   last_at: string;
   waiting_on_you: boolean;

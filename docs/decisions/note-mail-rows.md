@@ -71,6 +71,14 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
 - **A chat is with its parties, not with everyone who ever signed a line** (`mailRows/chats.js`). A pair is its two named
   sides. In any other note an app or a one-off helper (no card, no position) is marked `kind: "app"` and counted as
   nobody, and whoever left the note's mail (`gone` on the note's row) is dropped. A bot is called by the name on its card.
+- **One conversation is one chat, whichever note it was written in** (`mailRows/sameChat.js`). Two sides may have mail in
+  each other's bot folder, in the note for two bot names and in the note for two positions. Where both hold a position it
+  is the positions' chat (`pos-1--pos-2`), listed once at its newest, its threads and counts from every one of those notes
+  the reader may see. The key comes from the note's place, the org chart and the bot cards, never from which other notes
+  exist, so it hints at none. Rows keep the key they were written with, because the chart changes; every read and live
+  frame answers the shown key, and a key from before still opens the chat.
+- **Search names only who can be written to**: positions, people and bots with a card. An app, a one-off helper and a bot
+  that is gone are left out, and `bot-<name>` in an older note is that bot.
 - **Inbox is one-to-one mail.** A note with more than two parties is Team's, except while a thread still open in it waits
   on the reader or was sent to them by name. A chat is under directs only when its one other party reports to the reader.
 - **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The

@@ -369,6 +369,7 @@ jobs:
           # Dev sign-in behind Cloudflare Access (`functions/lib/devSignIn.ts`); absent: none.
           DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
           DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
+          DEV_SIGN_IN_BOT_CLIENT_IDS: ${{ vars.DEV_SIGN_IN_BOT_CLIENT_IDS }}
           # The managed account is the preview's own CLOUDFLARE_ACCOUNT_ID, set by convex-env.mjs.
           PREVIEW_DENY_IDENTIFIERS: ${{ secrets.PREVIEW_DENY_IDENTIFIERS }}
         # convex-env.mjs builds the preview's Worker hosts from this.

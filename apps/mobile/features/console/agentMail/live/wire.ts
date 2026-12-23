@@ -61,7 +61,7 @@ export class Wire {
     if (id === null) return null;
     const seat = word(value.seat) ?? "";
     // A seat nobody holds still has a title, which is then its name.
-    return { id, name: word(value.name) ?? (seat || id), seat: word(value.name) === null ? "" : seat, kind: value.kind === "person" ? "person" : "bot" };
+    return { id, name: word(value.name) ?? (seat || id), seat: word(value.name) === null ? "" : seat, kind: value.kind === "person" || value.kind === "app" ? value.kind : "bot" };
   };
   private people(answer: Raw): PeopleMap {
     const map = raw(answer.people);
@@ -106,6 +106,7 @@ export class Wire {
       return {
         chat,
         with: sides,
+        title: word(each.title),
         section: each.section === "directs" ? "directs" : "others",
         last_at,
         waiting_on_you: each.waiting === "you",

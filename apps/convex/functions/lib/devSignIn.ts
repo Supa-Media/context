@@ -26,6 +26,9 @@ type Environment = Record<string, string | undefined>;
 /** The supa.media domain a developer's Access identity must be on. */
 export const DEV_EMAIL_DOMAIN = "supa.media";
 
+/** What the log records in place of an email domain when the caller is a listed bot service token. */
+export const BOT_CALLER = "bot-service-token";
+
 /** The persona names a developer may sign in as: staging's fictional ones. */
 export const DEV_PERSONAS: ReadonlyArray<string> = STAGING_PERSONAS.map((email) => email.split("@")[0]!);
 
@@ -38,7 +41,10 @@ const SKEW_SECONDS = 60;
 /** How long fetched certs are reused. Access rotates its keys every six weeks, with overlap. */
 const CERTS_TTL_MS = 10 * 60 * 1000;
 
-export type DevSignInConfig = { teamDomain: string; auds: string[] };
+/** A Cloudflare Access service token's client id: `<32 hex>.access`. Not a secret; the secret half never reaches this code. */
+const BOT_CLIENT_ID_PATTERN = /^[0-9a-f]{32}\.access$/;
+
+export type DevSignInConfig = { teamDomain: string; auds: string[]; botClientIds: string[] };
 
 /** The Access team domain and audience on a deployment that may answer, or why it may not. */
 export function devSignInConfig(env: Environment = process.env): DevSignInConfig | { refused: string } {
@@ -50,7 +56,12 @@ export function devSignInConfig(env: Environment = process.env): DevSignInConfig
   if (auds.length === 0 || auds.length > 4 || !auds.every((tag) => AUD_PATTERN.test(tag))) {
     return { refused: "DEV_SIGN_IN_ACCESS_AUD is not set to Access audience tags" };
   }
-  return { teamDomain, auds };
+  // Bots sign in with an Access service token; only client ids listed here count. Empty means no bot may.
+  const botClientIds = (env.DEV_SIGN_IN_BOT_CLIENT_IDS ?? "").split(",").map((id) => id.trim().toLowerCase()).filter(Boolean);
+  if (botClientIds.length > 20 || !botClientIds.every((id) => BOT_CLIENT_ID_PATTERN.test(id))) {
+    return { refused: "DEV_SIGN_IN_BOT_CLIENT_IDS is not a list of Access service token client ids" };
+  }
+  return { teamDomain, auds, botClientIds };
 }
 
 /** The persona's address for a name a developer picked, or null. */
@@ -118,7 +129,8 @@ export function devEmailDomain(email: unknown): string | null {
 /**
  * Verify an Access token: RS256 under one of the team's current keys, issued
  * by that team, for this application's audience, in date, for a supa.media
- * address. Answers only the email's domain, the one fact the caller logs.
+ * address. Answers only the email's domain (`bot-service-token` for a listed Access
+ * service token), the one fact the caller logs.
  */
 export async function verifyAccessToken(
   token: string | null,
@@ -163,6 +175,11 @@ export async function verifyAccessToken(
   if (typeof claims.exp !== "number" || claims.exp <= nowSeconds) return { refused: "expired" };
   if (typeof claims.nbf === "number" && claims.nbf > nowSeconds + SKEW_SECONDS) return { refused: "not yet valid" };
   if (typeof claims.iat === "number" && claims.iat > nowSeconds + SKEW_SECONDS) return { refused: "issued in the future" };
+  // A bot: an Access service token carries a client id (`common_name`) and no person's email.
+  // Only an id the deployment lists is let in, and only on a test copy (devSignInConfig).
+  if (typeof claims.common_name === "string" && claims.email === undefined) {
+    return config.botClientIds.includes(claims.common_name.toLowerCase()) ? { emailDomain: BOT_CALLER } : { refused: "service token not listed" };
+  }
   const emailDomain = devEmailDomain(claims.email);
   if (emailDomain === null) return { refused: "not a supa.media address" };
   return { emailDomain };

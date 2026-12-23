@@ -19,6 +19,7 @@ import { handleMailSocket } from "../src/live/mailSocketRoute.js";
 import { MAIL_READER_HEADER, MAIL_SOCKET_PATH as OBJECT_PATH, mailSockets } from "../src/workspaceStore/mailRows/live.js";
 import { serveMailSeen } from "../src/workspaceStore/mailRows/seen.js";
 import { decodeMailClientFrame, decodeMailServerFrame, MAIL_CLOSE_NOT_SERVED, MAIL_CLOSE_REAUTH, MAIL_PROTOCOL, MAIL_SOCKET_PATH, mailChangeFrame } from "../../../packages/shared/src/mailFrames.cjs";
+import { seedSeats } from "./orgSeats.mjs";
 import { ticketNamespace, ticketProtocols } from "./liveTicketFixture.mjs";
 import { HR_NOTE, HR_THREAD, mailWorld, TEAM_NOTE, TEAM_THREAD } from "./mailRowsWorld.mjs";
 
@@ -91,6 +92,17 @@ test("a reader who may see the note is told which thread changed; one who may no
   assert.equal(lin.closed, null);
   w.tell({});
   assert.equal(mailOf(lin).length, 1);
+});
+
+test("a line in two bots' older note names the chat the page shows it in, for the reader it is told to", () => {
+  const w = world();
+  const olderNote = "0199b000-0000-7000-8000-0000000000a3";
+  w.store.rows.put([{ id: "r3", noteId: olderNote, path: "inbox/mail/direct/bot-atlas--bot-river.md", kind: "file", storageKey: `notes/${olderNote}.md`, etag: "e3", at: 1 }]);
+  const seat = (id, actor, parent) => ({ id, kind: "bot", actor, parent, title: id, areas: [], path: `organization/positions/${id}.md` });
+  seedSeats(w.sql, [seat("pos-2", "atlas", null), seat("pos-3", "river", "pos-2")]);
+  const ada = w.open("ada");
+  w.tell({ note_id: olderNote, chat: "bot-atlas--bot-river", threads: [`${olderNote}:t_1a2b`] });
+  assert.deepEqual(mailOf(ada).map((frame) => frame.chat), ["pos-2--pos-3"]);
 });
 
 test("access taken away while connected stops the frames at once, even for a change already gathered", () => {

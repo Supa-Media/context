@@ -33,6 +33,7 @@ import { HOMES } from "../api.js";
 import { judgeFor } from "../serve.js";
 import { readerOf } from "../treeSockets.js";
 import { askCounts } from "./reads.js";
+import { handlesKept, sameChats } from "./sameChat.js";
 
 /** The object path a mail socket connects to, beside the tree's. */
 export const MAIL_SOCKET_PATH = "/mail";
@@ -145,9 +146,12 @@ export function mailSockets(state, sql, store, deps = {}) {
       const socket = standing(ws);
       if (socket === null || !socket.watching) continue;
       const notes = store.mailRows.visible(socket.judge);
+      const own = (socket.reader.handles ?? []).map((handle) => ({ handle, account: socket.reader.userId }));
+      // Named as this reader's own reads name it, or the page would not know the chat it has open.
+      const chats = sameChats(store, { people: [...handlesKept(sql), ...own] });
       for (const change of changes) {
         if (change.person !== null && change.person !== socket.reader.userId) continue;
-        if (notes.sees(change.noteId)) send(ws, change.frame);
+        if (notes.sees(change.noteId)) send(ws, mailChangeFrame({ ...change.said, chat: chats.of(change.noteId, change.said.chat) }));
       }
     }
   };
@@ -217,10 +221,10 @@ export function mailSockets(state, sql, store, deps = {}) {
       if (typeof noteId !== "string" || noteId === "") return;
       if (what === "seen" ? typeof person !== "string" || person === "" : person !== null) return;
       for (const thread of Array.isArray(threads) ? threads : []) {
-        const frame = mailChangeFrame({ chat, thread, at, what });
-        if (frame === null) continue;
+        const said = { chat, thread, at, what };
+        if (mailChangeFrame(said) === null) continue;
         if (pending.size === 0) schedule(flush, MAIL_GATHER_MS);
-        pending.set(JSON.stringify([noteId, thread, what, person]), { noteId, person, frame });
+        pending.set(JSON.stringify([noteId, thread, what, person]), { noteId, person, said });
       }
       if (what !== "seen") countAsksSoon();
     },

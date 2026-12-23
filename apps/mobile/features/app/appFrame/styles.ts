@@ -40,6 +40,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     backgroundColor: colors.ground,
     overflow: "hidden",
   },
+  wholePage: { backgroundColor: colors.surface },
   ...noteCardStyles(colors),
 
   topBar: {
