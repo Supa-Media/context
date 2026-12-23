@@ -17,6 +17,9 @@ assistant: nobody was shown their asks, and mail to the position was refused.
 - **What a bot must still do.** Late asks and stalled projects of the person's other bots are passed up only to a bot, so
   with Tex as the assistant they go to the bot on `dead_letter:`. Tex can't be that bot: it has no check to find them in.
 - **The list says whose job it is.** `manage asks { op: "list" }` answers `assistant`: "Tex", a bot's name, or null.
+  Tex's check-ins go through a person's asks unprompted only where it says "Tex" (the owner, 2026-12-23, 6:32 AM ET:
+  "yes, only if its my EA"), so answering "Tex" for anyone else would have Tex close asks nobody gave it. Asking Tex by
+  text is the person's own act and does not read it.
 - **No new power.** An edit to the chart by anyone who may edit it can seat Tex, and gives nobody anything: Tex acts for
   the person it already belongs to.
 
