@@ -187,11 +187,11 @@ export async function cutOverSeatOf(store, handle) {
  * Each person owner's seat, by handle (`@ana` → "Rex"), for orient's area lines: one read per person, however many
  * areas they own. Empty while the seat is off.
  */
-export async function seatNames(store, owners) {
+export async function seatNames(store, owners, preloaded = null) {
   const seats = new Map();
   if (!seatsOn(store) && !orgRouting(store?.env, store?.actor?.workspaceSlug)) return seats;
   const people = [...new Set(owners.filter((each) => typeof each === "string" && each.trim().startsWith("@")).map((each) => each.trim().toLowerCase()))];
-  if (store?.orientBatchedReads === true) return await seatsTogether(store, people, seats);
+  if (store?.orientBatchedReads === true) return await seatsTogether(store, people, seats, preloaded);
   for (const owner of people) {
     const seat = await seatOfPerson(store, owner).catch(() => null);
     if (seat !== null) seats.set(owner, seat.name);
@@ -205,7 +205,7 @@ export async function seatNames(store, owners) {
  * every person card's properties in one read and the bot and assistant cards read once (`botCards.js`, `cutOverSeatOf`),
  * not a listing and a props read per owner.
  */
-async function seatsTogether(store, people, seats) {
+async function seatsTogether(store, people, seats, preloaded) {
   const cards = [];
   for (const owner of people) {
     const assistant = await cutOverSeatOf(store, owner).catch(() => null);
@@ -215,9 +215,10 @@ async function seatsTogether(store, people, seats) {
   if (cards.length === 0) return seats;
   const root = await areasRootOf(store);
   const paths = new Map(cards.map((owner) => [owner, personCardPath(root, owner)]).filter(([, path]) => path !== null));
-  const facts = paths.size === 0 ? null : await factProps(store, [...paths.values()]).catch(() => null);
+  const missing = [...paths.values()].filter((path) => !preloaded?.has(path));
+  const facts = missing.length === 0 ? null : await factProps(store, missing).catch(() => null);
   for (const [owner, path] of paths) {
-    const properties = facts?.get(path)?.props?.properties ?? null;
+    const properties = preloaded?.get(path)?.properties ?? facts?.get(path)?.props?.properties ?? null;
     if (await texSeated(store, owner, properties).catch(() => false)) {
       seats.set(owner, "Tex");
       continue;

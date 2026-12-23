@@ -22,7 +22,7 @@ import { translateFetch, translateSearch } from "../src/tools/v2/searchFetch.js"
 import { openedFromObject } from "../src/store/objectBinding.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
-async function fixture(extraAreas, flags = []) {
+async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {}) {
   const ops = [];
   const manifestFolders = [];
   const workspaceId = "ws_fixture";
@@ -37,7 +37,7 @@ async function fixture(extraAreas, flags = []) {
   };
   for (let i = 0; i < extraAreas; i++) {
     notes[`areas/people/p${i}.md`] = `---\nkind: person\nholder: "@p${i}"\ndelegate: Helper ${i}\n---\n`;
-    notes[`bots/p${i}/helper-${i}/about.md`] = `---\nholder: Helper ${i}\nbot: grok\nbelongs_to: "@p${i}"\nmail: helper-${i}\n---\n`;
+    if (!withoutAssistants) notes[`bots/p${i}/helper-${i}/about.md`] = `---\nholder: Helper ${i}\nbot: grok\nbelongs_to: "@p${i}"\nmail: helper-${i}\n---\n`;
     notes[`areas/owned-${i}/about.md`] = `---\nowner: "@p${i}"\n---\n# Owned`;
     notes[`projects/p${i}/lifecycle.csv`] = "id,step,type,owner,approvers,due,state,by,at,link,approved\nbrief,Write the brief,blocking,Grok Bot,,,active,,,,\n";
 
@@ -79,7 +79,7 @@ async function fixture(extraAreas, flags = []) {
             const key = op === "ws.facts" ? `${op}:${body.ask}` : op;
             // Which folder a listing asked for: "" is the whole tree, a scan of every row the object holds.
             if (op === "ws.rows.manifest") manifestFolders.push(body.folder ?? "");
-            const entry = { op: key, status: null };
+            const entry = { op: key, status: null, paths: body?.paths };
             ops.push(entry);
             const response = await object.fetch(request);
             entry.status = response.status;
@@ -173,7 +173,7 @@ async function fixture(extraAreas, flags = []) {
     assert.ok(ops.every(({ status }) => status === 200), JSON.stringify(ops));
     const byOp = {};
     for (const { op } of ops) byOp[op] = (byOp[op] ?? 0) + 1;
-    return { text, byOp, seq: ops.map((o) => o.op), folders: [...manifestFolders].sort() };
+    return { text, byOp, seq: ops.map((o) => o.op), folders: [...manifestFolders].sort(), propsPaths: ops.filter((o) => o.op === "ws.facts:props").map((o) => o.paths ?? []) };
   };
 }
 
@@ -185,6 +185,16 @@ const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
 // Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way.
 const same = (text) => text.replace(stamp, "").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
 const total = (byOp) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
+
+test("overview reuses the visible person cards when resolving area seats", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected external fetch"); });
+  const run = await fixture(10, BATCHED, { withoutAssistants: true });
+  const result = await run("orient", {}, false);
+  const reads = result.propsPaths.filter((paths) => paths.includes("areas/people/p0.md"));
+  // One area read and one bot-card search; seat resolution must not request the person cards again.
+  assert.equal(reads.length, 2, JSON.stringify(result.propsPaths));
+  assert.match(result.text, /owner @p0/);
+});
 
 test("orient with mcp.orient-batched-reads gives the same answers and asks the workspace far fewer times", async (t) => {
   t.mock.method(globalThis, "fetch", async () => {

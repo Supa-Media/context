@@ -314,7 +314,7 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder, { 
   const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
   const assistants = assistantsOf(props, areasRoot);
   const held = [];
-  const seats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)));
+  const seats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
   // Which areas each bot holds, for "Other bots here".
   const byBot = new Map();
   for (const path of abouts.sort()) {
@@ -376,10 +376,10 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
     if (entries === null) return "";
     const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md")).sort();
     if (abouts.length === 0) return "";
-      const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
+    const props = await propsOf(store, [...abouts, ...personCards(entries, areasRoot)]);
     const assistants = assistantsOf(props, areasRoot);
     const seats = [];
-    const personSeats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)));
+    const personSeats = await seatNames(store, abouts.map((path) => text(props.get(path)?.properties?.owner)), props);
     for (const path of abouts) {
       const seat = seatOf(props.get(path)?.properties, personSeats, assistants);
       if (seat.owner === null) continue;
