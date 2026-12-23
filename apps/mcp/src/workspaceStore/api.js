@@ -301,6 +301,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       settle: async (fields) => await ask("ws.mailrows.settle", fields),
       // Closed asks opened again (`asks/reopenAsks.js`): looked at, or put back.
       reopen: async (fields) => await ask("ws.mailrows.reopen", fields),
+      // A person's standing rules for asks, and what they say of some (`asks/rules.js`).
+      rules: async (fields) => await ask("ws.mailrows.rules", fields),
     },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {

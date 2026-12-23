@@ -1,0 +1,42 @@
+# Standing rules for asks: a plain note settles the next ask of its shape (2026-12-22)
+
+Asked by the owner, 2026-12-22 (SUPA-292), on having an assistant work the asks waiting on them: "teach it how to
+resolve feature similarly shaped asks, and like really only get to the things that truly do need me to resolve". And
+the same evening, on who may close an ask: "I don't think we should have like access rules, hard rules in the MCP
+stopping asks from being closed. Like, it should be like as easy to edit like a regular note."
+
+## The decision
+
+- **A rule is one note**, `organization/positions/<position>/ask-rules/<name>.md`: its settings are the front matter,
+  its name is its title. It is read again on every look (`workspaceStore/asks/rules.js`), so editing, switching off or
+  removing the note is all it takes, and nothing is kept beside it. It stays with the position when the holder changes,
+  as the rest of that folder does ([position-memory](./identity-and-access/position-memory.md)).
+- **"The same shape" is said in words a person can check**: who asks, words in the subject, mail or a page's comment,
+  days quiet, past due, and words that stop it. No model decides a match, so a rule does the same thing every time and
+  the person can see why.
+- **A rule closes by itself, and the record keeps it honest.** The close says which rule and why, whoever asked is told,
+  and reopening is one step. A rule never approves anything.
+
+## When a rule settles nothing
+
+`asks/ruleNote.js` reads a rule and `asks/ruleMatch.js` picks one. Every doubt leaves the ask for the person:
+
+- **A line that can't be read turns the whole rule off** and is named. Skipping a misspelled `unless:` or `from:` would
+  close asks its writer meant to keep.
+- **A rule for anyone about anything is refused**, and so is a subject made only of common words. A rule that keeps
+  asks for the person (`then: ask me`) may be as wide as they like.
+- **Two rules that would say different things settle nothing**, and both are named. `ask me` beats any other rule.
+- **Words nobody could read stop a rule that has an `unless:`**: a page's comment, or a thread over 50 lines.
+- **An ask that was reopened is left alone** until a newer ask arrives in its thread.
+- **A rule reopened three times since its note last changed stops closing** until someone edits it.
+- **Never by a rule**: a review, a lifecycle step, a project's assignee line, or an ask on a position the rule's
+  folder is not for.
+
+The facts a match rests on are read from the ask's own rows, not from the caller, and `ruleAllows` is asked again inside
+the close, so naming a rule that does not fit closes nothing.
+
+## What a simplification would cost
+
+Keeping rules in a table hides them from the person and from export. Letting a model judge likeness makes a close
+nobody can predict or correct. Taking the caller's word for a match lets any caller sign a close with a rule's name.
+Held by `apps/mcp/test/askRuleNote.test.mjs` and `apps/mcp/test/askRulesObject.test.mjs`.
