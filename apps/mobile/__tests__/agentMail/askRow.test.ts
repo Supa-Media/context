@@ -207,11 +207,45 @@ describe("several at once", () => {
     await press("agent-mail-picking-close");
     await type("agent-mail-ask-why", "All stale");
     await press("agent-mail-ask-close");
-    expect(find("agent-mail-picking")!.textContent).toContain(`${count - 1} closed. One didn’t: This note is locked.`);
+    expect(find("agent-mail-picking-problem")!.textContent).toBe(`${count - 1} closed. One didn’t: This note is locked.`);
     expect(find(`${ASK}-pick`)!.getAttribute("aria-checked")).toBe("true");
+    // Tried again with the words already written.
+    await press("agent-mail-picking-close");
+    expect((find("agent-mail-ask-why") as HTMLInputElement).value).toBe("All stale");
     await key("agent-mail-ask-why", "Escape");
     await key("agent-mail", "Escape");
     expect(find("agent-mail-picking")).toBeNull();
+  });
+  test("the rows are gone and the count is down before the server has answered, and a read meanwhile brings none back", async () => {
+    const mail = await show(true);
+    const real = mail.api.closeAsks;
+    let answer = () => {};
+    mail.api.closeAsks = async (ids, reason) => (await new Promise<void>((resolve) => (answer = resolve)), real(ids, reason));
+    const [first] = asks().filter((id) => id !== ASK) as [string];
+    await press(`${ASK}-pick`);
+    await press(first);
+    await press("agent-mail-picking-close");
+    await type("agent-mail-ask-why", "All stale");
+    await press("agent-mail-ask-close");
+    expect([find(ASK), find(first)]).toEqual([null, null]);
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Closing 2.");
+    await act(async () => mail.push({ t: "back" }));
+    expect([find(ASK), find(first)]).toEqual([null, null]);
+    await act(async () => answer());
+    expect(find("agent-mail-ask-said")!.textContent).toBe("Closed 2. Whoever asked was told why.");
+  });
+  test("where nothing closed, every row is back, still picked, with the reason said", async () => {
+    const mail = await show(true);
+    mail.api.closeAsks = async () => ({ ok: false, problem: "Mail is busy. Try again in a moment." });
+    const before = asks();
+    const [first] = before.filter((id) => id !== ASK) as [string];
+    await press(`${ASK}-pick`);
+    await press(first);
+    await press("agent-mail-picking-close");
+    await type("agent-mail-ask-why", "All stale");
+    await press("agent-mail-ask-close");
+    expect(asks()).toEqual(before);
+    expect(find("agent-mail-picking")!.textContent).toContain("2 didn’t: Mail is busy. Try again in a moment.2 selected");
   });
   test("letting the last one go puts the reason box away, so the next pick starts at the bar", async () => {
     await show(true);

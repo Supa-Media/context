@@ -13,7 +13,10 @@
  *  5. a shared thread closed whole in `closeAsks` → "where somebody else still owes an answer in the thread";
  *  6. the bot's name not checked in `open` → "a bot closes its own ask and anybody else's, signed as itself";
  *  7. a review let through `refusalOf` → "a review and a project's pinned step are refused";
- *  8. a `rule` let through `closeAsks` → "a rule closes nothing until the act can check it".
+ *  8. a `rule` let through `closeAsks` → "a rule closes nothing until the act can check it";
+ *  9. `MORE` not read in `mail.js`, two lines given one time in `moreLines.js`, or a wake for each thread in `wakesOf` →
+ *     "thirty old asks from one sender in one note close together";
+ *  10. `MORE` not read in `comment.js` → "a bot closing several in a note it shares with another bot saves it once".
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +26,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { obligations } from "../src/workspaceStore/obligations.js";
+import { moreMail } from "../src/tools/notes/moreLines.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
@@ -130,13 +134,57 @@ test("many at once: each is answered for itself, and a bad one never fails the r
   assert.equal(w.lines(PAIR).length, lines);
 });
 
-test("thirty old asks from one sender in one note close together", async () => {
+/** How many times each note is saved from now on, by path. */
+function saves(w, ...paths) {
+  const kept = new Map(paths.map((path) => [`notes/${w.idAt(path)}.md`, 0]));
+  const put = w.team.objects.put.bind(w.team.objects);
+  w.team.objects.put = (key, ...rest) => (kept.has(key) && kept.set(key, kept.get(key) + 1), put(key, ...rest));
+  return () => [...kept.values()];
+}
+
+test("thirty old asks from one sender in one note close together: one save, a receipt and a line for each, and the asker woken once", async () => {
   const w = await world();
   const lines = Array.from({ length: 30 }, (_, index) => ({ at: ago(100 - index), from: "atlas", to: "role:pos-1", text: `[topic: Item ${index}] Ok?`, mailKind: "ask" }));
   await w.put(PAIR, mailNote("Founder and Builder", lines));
+  const [woken, saved] = [wakes(w), saves(w, PAIR)];
   const answer = await close(w, "nora", lines.map((_, index) => waitOf(w, PAIR, index)));
-  assert.deepEqual([...new Set(answer.results.map((each) => each.outcome))], ["closed"], JSON.stringify(answer.results.find((each) => each.problem)));
-  assert.equal(receipts(w).length, 30);
+  assert.deepEqual([...new Set(answer.results.map((each) => `${each.outcome} ${each.told}`))], ["closed true"], JSON.stringify(answer.results.find((each) => each.problem)));
+  assert.deepEqual(saved(), [1]);
+  assert.deepEqual([...new Set(threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events).map((each) => each.state))], ["closed"]);
+  // Each receipt names its own line, so each can be told apart and opened again.
+  const said = w.lines(PAIR).filter((line) => line.mailKind === "close").map((line) => Date.parse(line.at));
+  assert.deepEqual(receipts(w).map((each) => each.line_at).sort(), said);
+  assert.equal(new Set(said).size, 30);
+  assert.deepEqual(woken.map(({ bot, note, thread }) => ({ bot, note, thread })), [{ bot: "atlas", note: PAIR, thread: null }]);
+});
+
+test("a bot closing several in a note it shares with another bot saves it once, and so does a person with a page's comments", async () => {
+  const w = await world();
+  const old = ["Deploy", "Rollback", "Freeze"].map((topic, index) => ({ at: ago(60 - index), from: "atlas", to: "birch", text: `[topic: ${topic}] Ship it?`, mailKind: "ask" }));
+  await w.team.objects.put(`notes/${w.idAt(BOTS)}.md`, mailNote("Mail between atlas and birch", old));
+  let text = "# Plan\n\nShip the page.\n\nPick a day.\n";
+  for (const quote of ["Ship the page.", "Pick a day."]) text = comments.applyChanges(text, comments.addThread(text, { quote, author: "@kim", body: "@atlas check this by tomorrow 3 PM", at: ago(10) }).changes);
+  const noteId = await w.put(PAGE, text);
+  w.team.onTreeChange({ paths: [PAGE] });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const onPage = w.team.sql.exec("SELECT rowid AS ref FROM ws_obligations WHERE note_id = ?", noteId).toArray().map((row) => `ob-${row.ref}`);
+  assert.equal(onPage.length, 2);
+  const saved = saves(w, BOTS, PAGE);
+  const answer = await w.closeAs("nora", "birch", { asks: old.map((_, index) => waitOf(w, BOTS, index)), reason: "Done elsewhere" });
+  assert.deepEqual(answer.results.map((each) => each.outcome), ["closed", "closed", "closed"], JSON.stringify(answer));
+  assert.deepEqual((await close(w, "nora", onPage)).results.map((each) => each.outcome), ["closed", "closed"]);
+  assert.deepEqual(saved(), [1, 1]);
+  assert.deepEqual(comments.parseComments(w.textAt(PAGE)).threads.map((each) => each.events.at(-1).text), ["Closed this ask: Not needed now", "Closed this ask: Not needed now"]);
+});
+
+test("a line that cannot go with the others says so, and only a close or an ack rides along", () => {
+  const text = mailNote("Founder and Builder", [{ at: ago(9), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Ok?", mailKind: "ask" }]);
+  const { events } = mail.parseMail(text);
+  const id = threads.threadsOf(events)[0].id;
+  const asked = [{ close: id, reason: "Old" }, { close: "t_zzzz", reason: "Old" }, { text: "Hello", to: "atlas" }, { text: "Fine", reply_to: id, kind: "ack" }];
+  const more = moreMail(text, asked, { events, path: PAIR, entry: { kind: "mail", from: "@nora", to: "everyone" }, at: new Date().toISOString(), bot: false, tex: false, subjects: true });
+  assert.deepEqual(more.at.map((at) => at !== null), [true, false, false, true]);
+  assert.deepEqual(more.entries.map((each) => each.mailKind), ["close", "ack"]);
 });
 
 test("where somebody else still owes an answer in the thread, theirs stays open", async () => {

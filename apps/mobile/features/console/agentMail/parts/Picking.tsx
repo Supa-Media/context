@@ -21,12 +21,13 @@ export interface PickAct {
   testID?: string;
 }
 
-/** The bar at the foot of the list while rows are picked. `children` is what an action still needs, such as a reason. */
-export function Picking({ count, acts, onClear, children }: { count: number; acts: readonly PickAct[]; onClear: () => void; children?: ReactNode }) {
+/** The bar at the foot of the list while rows are picked. `children` is what an action still needs, such as a reason; `problem` is why the last one did not take these. */
+export function Picking({ count, acts, onClear, problem = null, children }: { count: number; acts: readonly PickAct[]; onClear: () => void; problem?: string | null; children?: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   return (
     <View style={styles.bar} role="group" aria-label={`${count} selected`} testID="agent-mail-picking">
+      {problem === null ? null : <Text variant="error" role="alert" style={[styles.problem, { fontSize: look.sub }]} testID="agent-mail-picking-problem">{problem}</Text>}
       {children ?? (
         <View style={styles.line}>
           <Text role="status" style={[styles.count, { fontSize: look.row }]}>{`${count} selected`}</Text>
@@ -66,6 +67,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     bar: { flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line, width: "100%", maxWidth: 688, alignSelf: "center", paddingHorizontal: space.x4, paddingVertical: space.x3 },
     line: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x4 },
+    problem: { paddingBottom: space.x2 },
     count: { color: colors.text, fontWeight: "600" },
     mark: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
     away: { opacity: 0 },
