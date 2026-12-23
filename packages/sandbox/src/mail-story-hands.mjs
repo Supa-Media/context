@@ -74,6 +74,32 @@ export async function put(who, path, text) {
   });
 }
 
+/**
+ * How long a press takes to show, counted in the page from the press itself: a test's click first waits for the row to
+ * hold still, which a person doesn't do. `shows` is a selector that comes, or with `gone` one that leaves.
+ * `kept` is words the page sends the server: it answers `{ shown, server }`, both in milliseconds.
+ */
+export async function pressTime(page, press, { shows, gone = false, kept = null }) {
+  await page.evaluate(({ shows, gone }) => {
+    window.storyPress = new Promise((done) => {
+      const pressed = (event) => {
+        if (event.type === "keydown" && event.key !== "Enter") return;
+        for (const kind of ["pointerdown", "keydown"]) removeEventListener(kind, pressed, true);
+        const look = () => ((document.querySelector(shows) === null) === gone ? done({ at: performance.timeOrigin + event.timeStamp, ms: performance.now() - event.timeStamp }) : requestAnimationFrame(look));
+        requestAnimationFrame(look);
+      };
+      for (const kind of ["pointerdown", "keydown"]) addEventListener(kind, pressed, true);
+    });
+  }, { shows, gone });
+  const answered = kept === null ? null : page.waitForResponse((answer) => new URL(answer.url()).pathname.endsWith("/files/mail") && (answer.request().postData() ?? "").includes(kept), { timeout: 15_000 }).then(() => Date.now(), () => null);
+  await press();
+  const seen = await Promise.race([page.evaluate(() => window.storyPress), wait(15_000)]);
+  if (seen === undefined) throw new Error("15 seconds after the press it had not shown.");
+  const at = await answered;
+  if (kept !== null && at === null) throw new Error("The server never answered what was sent.");
+  return { shown: Math.round(seen.ms), server: at === null ? null : Math.round(at - seen.at) };
+}
+
 /** Agent Mail in a browser as `who`: its page, what it read, and the page's own requests asked again. */
 export async function openMail(who, slug, { phone = false, dark = false } = {}) {
   const { chromium } = createRequire(new URL("../../../apps/mobile/package.json", import.meta.url))("@playwright/test");

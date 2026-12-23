@@ -1,5 +1,5 @@
 /** The steps of `mail-story.mjs`, in the order they happen. A step throws what went wrong, or `NotBuilt`. */
-import { connect, put, until, wait } from "./mail-story-hands.mjs";
+import { connect, pressTime, put, until, wait } from "./mail-story-hands.mjs";
 
 const must = (held, words) => {
   if (!held) throw new Error(words);
@@ -164,11 +164,11 @@ export const STEPS = [
       await openBox(stage, one, "answer");
       const box = stage.mail.id(`agent-mail-ask-${one.ask}-box`).locator("textarea").first();
       await box.fill("The one with the snowdrops.");
-      await stage.timed("answer an ask", async () => {
-        if (stage.phone) await stage.mail.id(`agent-mail-ask-${one.ask}-box`).getByRole("button").first().click();
-        else await box.press("Enter");
-        await stage.mail.row(one).waitFor({ state: "detached", timeout: 15_000 });
-      });
+      const send = () => (stage.phone ? stage.mail.id(`agent-mail-ask-${one.ask}-box`).getByRole("button").first().click() : box.press("Enter"));
+      const took = await pressTime(stage.mail.page, send, { shows: `[data-testid="agent-mail-ask-${one.ask}"]`, gone: true, kept: "snowdrops" });
+      stage.times["answer an ask"] = took.shown;
+      stage.times["the server has the answer"] = took.server;
+      must(await gone(stage, "Pick the spring cover"), "it left the page, and the server still lists it");
       return (await stage.mail.said()) ?? "";
     },
   },
@@ -628,10 +628,7 @@ export const STEPS = [
       const held = new Set((await mail.chats()).chats.filter((each) => each.last_at !== null).map((each) => `agent-mail-chat-${each.chat}`));
       const listed = await mail.page.locator('[data-testid^="agent-mail-chat-"]').evaluateAll((rows) => rows.map((row) => row.dataset.testid));
       const chat = mail.id(listed.find((each) => held.has(each)));
-      await stage.timed("open a chat", async () => {
-        await chat.click();
-        await mail.page.locator('[data-testid^="agent-mail-topic-"]').first().waitFor({ timeout: 15_000 });
-      });
+      stage.times["open a chat"] = (await pressTime(mail.page, () => chat.click(), { shows: '[data-testid^="agent-mail-topic-"]' })).shown;
     },
   },
   {
