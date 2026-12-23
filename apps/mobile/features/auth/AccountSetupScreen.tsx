@@ -257,19 +257,17 @@ export function AccountSetupScreen({ email, suggestedName }: { email: string | n
             </RowButtons>
           </RowDetail>
         ) : null}
-        {(
-          <SettingsRow
-            icon="phone"
-            title={phoneDone ? (check?.phone ?? phoneSentTo ?? "Phone") : "Phone"}
-            value={phoneDone ? "Phone · checked" : check === undefined ? null : "We text you a code"}
-            testID={phoneDone ? "account-setup-phone-done" : undefined}
-            control={
-              phoneDone || check === undefined || adding === "phone" ? null : (
-                <RowButton label="Add" accessibilityLabel="Add your phone" disabled={busy} onPress={() => setAdding("phone")} testID="account-setup-phone-add" />
-              )
-            }
-          />
-        )}
+        <SettingsRow
+          icon="phone"
+          title={phoneDone ? (check?.phone ?? phoneSentTo ?? "Phone") : "Phone"}
+          value={phoneDone ? "Phone · checked" : check === undefined ? null : "We text you a code"}
+          testID={phoneDone ? "account-setup-phone-done" : undefined}
+          control={
+            phoneDone || check === undefined || adding === "phone" ? null : (
+              <RowButton label="Add" accessibilityLabel="Add your phone" disabled={busy} onPress={() => setAdding("phone")} testID="account-setup-phone-add" />
+            )
+          }
+        />
         {adding === "phone" ? (
           <RowDetail>
             <PhoneNumberField value={phone} onChangeText={setPhone} editable={!busy} onSubmitEditing={() => void sendPhone()} testID="account-setup-phone" />
