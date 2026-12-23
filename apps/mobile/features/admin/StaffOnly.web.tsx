@@ -9,6 +9,7 @@ import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { forgetLocalCopies, unsentOnDevice } from "../offline/forget";
+import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 
 /**
@@ -22,6 +23,8 @@ function useSwitchToSignIn(): () => void {
       const unsent = await unsentOnDevice(null);
       if (unsent.pending + unsent.conflicted + unsent.rejected === 0) await forgetLocalCopies();
       await signOut();
+      // Anything asked for while signing out went with it.
+      forgetConsoleGrants();
       resetObservabilityUser();
       window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
     })();

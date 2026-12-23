@@ -25,7 +25,7 @@ import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
+import { ACCESS_HOMES, objectToken, ROW_KEYS } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
@@ -453,4 +453,20 @@ test("search finds the lines a word is in, replies' threads named, never in a no
   // A search that is not one is refused.
   assert.equal((await ask(w, w.alice, { q: 5 })).status, 400);
   assert.equal((await ask(w, w.alice, { q: "x".repeat(201) })).status, 400);
+});
+
+// The app's reads are never answered from a session kept earlier: each asks the person's object. A sign-out revokes
+// there (`apps/convex/functions/lib/accessHandOff/signedOut.ts`), so these are what it relies on.
+test("attack: a token whose grant was revoked, or whose person was removed, reads no mail on the very next ask", { skip }, async () => {
+  for (const end of [
+    async (access) => await access.connections.revoke("g-pAlice", Date.now()),
+    async (access) => await access.reach.remove([ROW_KEYS.reach({ workspaceId: "pAlice" })], Date.now()),
+  ]) {
+    const w = await world();
+    for (let read = 0; read < 3; read += 1) assert.equal((await ask(w, w.alice, {})).status, 200);
+    await end(workspaceClient(w.env, "pAlice").access);
+    const after = await ask(w, w.alice, {});
+    assert.equal(after.status, 401, JSON.stringify(after.body));
+    assert.ok(!JSON.stringify(after.body).includes("mail/"), JSON.stringify(after.body));
+  }
 });

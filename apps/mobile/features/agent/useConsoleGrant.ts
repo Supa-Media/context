@@ -32,6 +32,7 @@ export function useConsoleGrant() {
     // The note reader's instance when it minted for one, so this console's first mint replaces that token.
     const instanceId = noteReaderHandoff().instanceId() ?? mailAhead().instanceId() ?? globalThis.crypto?.randomUUID?.() ??
       `console-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    entry?.cache.forget();
     entry = { session, cache: new ConsoleGrantCache(instanceId) };
     // A clientless console (no Convex client yet) keeps nothing, and its minter refuses below.
     if (client) sessions.set(client, entry);

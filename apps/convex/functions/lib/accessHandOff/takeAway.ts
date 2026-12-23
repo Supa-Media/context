@@ -38,7 +38,7 @@ export type TakeAwayStep =
       /** Member rows to put first (a fold's account moved into, members leaving a group), with the workspace's name. */
       puts?: { rows: Record<string, unknown>[]; workspace: { slug: string; kind: string; aliases?: string[] } };
     }
-  | { scope: "person"; workspaceId: Id<"workspaces">; home: AccessHome; grantIds: string[] };
+  | { scope: "person"; workspaceId: Id<"workspaces">; home: AccessHome; grantIds: string[]; /** Try again until the object has held each: a mint may still be on its way there. */ mustHold?: true };
 
 /** Everyone in a workspace that is going away, and its invitations still open. */
 async function wholeWorkspace(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<{ userIds: Id<"users">[]; inviteIds: string[] }> {
