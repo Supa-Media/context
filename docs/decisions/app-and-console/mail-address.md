@@ -7,9 +7,9 @@ replacing console with mail, that way refreshing keeps you in the mail view stil
 but just a different UI on top of it".
 
 - **The path is the note a chat's mail is kept in**, written whole with its `.md`: position mail is in notes like
-  `pos-1--pos-4.md`, which the console's shorter form can't write and read back. `?view=` is `team`, `asks` or `tex`,
+  `pos-1--pos-4.md`, which the console's shorter form can't write and read back. `?view=` is `team`, `asks`, `closed` or `tex`,
   `?thread=` the thread open in that note, `?page=` the page open over it, `?to=` someone there is no mail with yet, and
-  `?q=` a search. With `view=asks` and no thread, the path is the page that asks something, open beside the list.
+  `?q=` a search. With `view=asks` or `closed` and no thread, the path is the page that asked something, open beside the list.
 - **What someone opens is a step Back returns from.** What the page does by itself (a chat's only thread opening, the
   first Team chat), and each letter of a search, changes the step they are on.
 - **An address says nothing about a note.** The page asks the server which chat the note's mail is in
@@ -20,6 +20,9 @@ but just a different UI on top of it".
 - **`mail` is a reserved name**, for a workspace and for the site at the top of the address.
 - **The page is drawn by the workspace layout**, not by the route, which draws nothing. The router remakes a route's
   screen on every step, and Agent Mail would lose its drafts, its place in the list and its socket each time.
+- **The router's record of steps is patched** (`patches/expo-router@6.0.24.patch`). After the browser's Back it wrote the
+  page gone back to over the one ahead of it, so Forward found nothing and remade the whole console.
+  `__tests__/browserSteps.test.ts` fails without it.
 
 What undoing it costs: a refresh drops the reader back on Asks, no chat can be linked, and Back leaves the page.
 `__tests__/agentMail/address.test.ts`, `addressPage.test.ts`, `consoleChrome/mailFillsWindow.test.ts` and the attack tests

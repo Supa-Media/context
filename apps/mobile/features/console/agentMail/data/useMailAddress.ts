@@ -70,7 +70,7 @@ export function useMailAddress(
           const party = found.find((each) => each.id === to.to);
           if (!current()) return;
           setFinding(null);
-          if (party !== undefined) draw({ ...first, place: { kind: "chat", chat: chatWith(party.id), parties: [party] } });
+          draw({ ...first, place: party !== undefined ? { kind: "chat", chat: chatWith(party.id), parties: [party] } : list ? null : { kind: "asks" } });
           return;
         }
         const there = await api.chat(to.note!);

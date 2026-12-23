@@ -21,6 +21,7 @@ describe("what an address says", () => {
       at({ view: "team", note: "bots/marlow/mail/ada & bram.md" }),
       at({ view: "asks", note: "projects/100% done/naïve #2.md" }),
       at({ view: "tex" }),
+      at({ view: "closed", note: NOTE, thread: "t_8f2a" }),
       at({ to: "@ada" }),
       at({ to: "pos-14", find: "" }),
       at({ find: "a?b&c=d #e %2F" }),

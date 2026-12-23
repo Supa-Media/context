@@ -13,10 +13,12 @@ export function Finding({ finding, back, onRetry }: { finding: NonNullable<Follo
   return (
     <View style={styles.empty}>
       {back === null ? null : <Bar>{back}</Bar>}
-      <View style={styles.centre}>{finding === "looking" ? <Working words="Opening" testID="agent-mail-finding" /> : <DidNotLoad what="This chat" retry={onRetry} />}</View>
+      <View style={[styles.centre, MIDDLE]}>{finding === "looking" ? <Working words="Opening" testID="agent-mail-finding" /> : <DidNotLoad what="This chat" retry={onRetry} />}</View>
     </View>
   );
 }
+
+const MIDDLE = { alignItems: "center" } as const;
 
 export function AllClear({ back, children }: { back: ReactNode; children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);

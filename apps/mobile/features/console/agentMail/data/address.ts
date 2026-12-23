@@ -82,10 +82,11 @@ export function addressOf(showing: Showing, state: MailState, list: boolean): Ma
 export function showingOf(address: MailAddress, list: boolean): Showing & { chat: boolean } {
   const asks = { kind: "asks" } as const;
   const { view, note, thread, find, to } = address;
-  const from: Showing = { view: view === "team" ? "team" : "inbox", place: list ? null : asks, open: null, asked: null, page: null, find };
-  if (view === "tex") return { ...from, place: { kind: "tex" }, chat: false };
   const listed = view === "asks" || view === "closed";
   const chat = to !== null || (note !== null && (!listed || thread !== null));
+  // Asks is not where someone is while their chat is being found, so nothing is picked in the list until it is.
+  const from: Showing = { view: view === "team" ? "team" : "inbox", place: list || chat ? null : asks, open: null, asked: null, page: null, find };
+  if (view === "tex") return { ...from, place: { kind: "tex" }, chat: false };
   if (listed) return { ...from, place: { kind: view }, asked: note === null || thread !== null ? null : askedAt(note), chat };
   return { ...from, chat };
 }

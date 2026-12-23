@@ -85,10 +85,14 @@ async function show(url: string, { width = 1400, mail = fakeMail() }: { width?: 
   Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 900 });
   act(() => void window.dispatchEvent(new Event("resize")));
   const bar = new Bar(url);
+  shownBar = bar;
   await act(async () => root.render(createElement(ThemeProvider, null, createElement(Page, { bar, mail, key: Math.random() }))));
   await settle();
   return { bar, mail };
 }
+/** The address of the page last shown. */
+let shownBar: Bar;
+const lastUrl = () => shownBar.url;
 /** The same address in a page that has never been open: what a refresh shows. */
 const refresh = (bar: Bar, width?: number) => show(bar.url, { width });
 const noteWith = (mail: FakeMail, topicWords: string) => noteOf(mail.threads.find((each) => each.topic.includes(topicWords))!);
@@ -180,6 +184,27 @@ describe("a refresh, or a link", () => {
     expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
   });
 
+  test("shows what was closed for the reader, and the thread or page opened from it", async () => {
+    const { bar } = await show("/mail/harbor");
+    await press("agent-mail-to-closed");
+    expect(bar.steps).toEqual(["/mail/harbor", "/mail/harbor?view=closed"]);
+    const rows = starting("agent-mail-closed-open-").length;
+    expect(rows).toBeGreaterThan(1);
+    const kinds = new Set<string>();
+    for (let row = 0; row < rows; row += 1) {
+      await show("/mail/harbor?view=closed");
+      await press(starting("agent-mail-closed-open-")[row]);
+      const { url } = (await refresh(new Bar(lastUrl()))).bar;
+      expect(url).toMatch(/\?view=closed/);
+      expect(starting("agent-mail-closed-open-")).toHaveLength(rows);
+      // The row it was opened from is the one shown as open. Two asks can come from one thread.
+      const grounds = starting("agent-mail-closed-open-").map((each) => getComputedStyle(each).backgroundColor);
+      expect(grounds.filter((ground) => ground !== grounds[row]).length).toBeGreaterThan(grounds.length / 2);
+      kinds.add(url.includes("thread=") ? "thread" : "page");
+    }
+    expect([...kinds].sort()).toEqual(["page", "thread"]);
+  });
+
   test("shows Team, Tex, a search and an empty chat", async () => {
     const { bar } = await show("/mail/harbor?view=team");
     expect(find("agent-mail-rows")!.textContent).toContain("Bram and Marlow");
@@ -234,6 +259,10 @@ describe("a refresh, or a link", () => {
     let answer = () => {};
     slow.api.chat = (at) => new Promise((done) => (answer = () => void real(at).then(done)));
     const late = await show(url, { mail: slow });
+    // Asks is not picked in the list while a chat is being found.
+    expect(find("agent-mail-finding")).not.toBeNull();
+    const ground = (id: string) => getComputedStyle(find(id)!).backgroundColor;
+    expect(ground("agent-mail-asks")).toBe(ground("agent-mail-tex"));
     await press(chatRow("Odette"));
     await act(async () => answer());
     await settle();
