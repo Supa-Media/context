@@ -712,3 +712,4 @@ test/ownPrompts.test.mjs
 test/askRulesReach.test.mjs
 test/askRuleRun.test.mjs
 test/attachmentRoute.test.mjs
+test/checkInTimes.test.mjs
