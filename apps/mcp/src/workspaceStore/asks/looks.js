@@ -75,8 +75,8 @@ function askNow(store, ask, now) {
   return { noteId: row.note_id, askedAt, saidAt: said?.last_at ?? null, asker };
 }
 
-/** A look holds only while the ask is as it was: neither asked again nor added to. */
-const stillStands = (look, ask) => ask !== null && ask.askedAt === look.asked_at && ask.saidAt === look.said_at;
+/** Whether a look is of the ask as it stands now: a new message, or asking again, ends it. */
+const standsAs = (look, now) => now !== null && now.askedAt === look.asked_at && now.saidAt === look.said_at;
 
 /**
  * `looked` on each of a page's asks but its reviews. `reader` is whoever the answer is for (`mailReader`), who names the
@@ -88,7 +88,8 @@ export function withLooks(store, reader, asks, { now = Date.now() } = {}) {
   for (const each of asks) {
     if (each.source === "review") continue;
     const look = kept.get(each.ask);
-    each.looked = look !== undefined && stillStands(look, askNow(store, each.ask, now)) ? { by: look.by, name: look.app ?? reader.describe(look.by).name, at: look.at, why: look.why } : null;
+    const fresh = look !== undefined && standsAs(look, askNow(store, each.ask, now));
+    each.looked = fresh ? { by: look.by, name: look.app ?? reader.describe(look.by).name, at: look.at, why: look.why } : null;
   }
   return asks;
 }
@@ -97,7 +98,14 @@ export function withLooks(store, reader, asks, { now = Date.now() } = {}) {
 export function leftForPerson(sql, { noteId, thread, owedBy }, now = Date.now()) {
   ready(sql);
   const look = all(sql.exec("SELECT l.* FROM ws_obligations o JOIN ws_ask_looks l ON l.ask = 'ob-' || o.rowid WHERE o.id = ? AND o.receipt IS NULL", obligationId("mail", noteId, thread, owedBy)))[0];
-  return look !== undefined && stillStands(look, askNow({ sql }, look.ask, now));
+  return look !== undefined && standsAs(look, askNow({ sql }, look.ask, now));
+}
+
+/** Which of these open asks (`ob-…`, `wait-…`) an assistant has left for whoever they wait on, with nothing said since. */
+export function leftAmong(store, asks, now) {
+  ready(store.sql);
+  const rows = all(store.sql.exec("SELECT ask, asked_at, said_at FROM ws_ask_looks WHERE ask IN (SELECT value FROM json_each(?))", JSON.stringify(asks)));
+  return new Set(rows.filter((look) => standsAs(look, askNow(store, look.ask, now))).map((look) => look.ask));
 }
 
 /** Where a person's card says which bot is their assistant, or null where this workspace can't say. */

@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { orderAsks } from "../data/words";
+import { asksInOrder } from "../data/words";
 import type { AskRow } from "../data/types";
 import { NOT_CLOSED, NOT_SENT, type HeldAsks, type MailStore } from "../data/store";
 
@@ -46,7 +46,7 @@ const key = (ask: string, kind: AskKind) => `${kind}:${ask}`;
 function rowAfter(store: MailStore, ask: string): string | null {
   const { sections } = store.get().asks;
   if (sections === null) return null;
-  const rows = [sections.you, sections.directs, sections.team].flatMap(orderAsks);
+  const rows = asksInOrder(sections);
   const at = rows.findIndex((each) => each.ask === ask);
   return at === -1 ? null : (rows[at + 1] ?? rows[at - 1])?.ask ?? null;
 }
@@ -100,7 +100,7 @@ export function useAskActs(store: MailStore, sections: HeldAsks["sections"]): As
       setSaid({ words: `Closing ${asks.length}.` });
       const closing = store.closeAsks(asks, (drafts[key(PICKED, "close")] ?? "").trim(), { ahead: true });
       const left = store.get().asks.sections;
-      const first = left === null ? undefined : [left.you, left.directs, left.team].flatMap(orderAsks)[0];
+      const first = left === null ? undefined : asksInOrder(left)[0];
       if (first !== undefined) setNext({ ask: first.ask, from: null });
       void closing.then((done) => {
         const results = done.ok ? done.results : [];
