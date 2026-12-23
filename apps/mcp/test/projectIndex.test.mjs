@@ -10,6 +10,9 @@
 // - Serving with an uncertain key left failed "an uncertain key keeps the list on the old path".
 // - Dropping a listed path at read time failed "a move, a delete and a restore".
 // - Letting an older row keep its path over a newer one failed "a newer row at the same path wins it".
+// - The sweep marking a full page while the drain applied one (before 2026-12-23 evening) failed "a first build over
+//   many pages finishes in a few reads"; reading every marked note's text again failed "the backfill reads at most
+//   APPLY_BUDGET notes' text".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -19,7 +22,7 @@ import { workspaceMembers } from "../src/workspaceStore/members.js";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
-import { MAX_TRIES, projectIndexMode } from "../src/workspaceStore/projectIndex.js";
+import { APPLY_BUDGET, MAX_TRIES, projectIndexMode } from "../src/workspaceStore/projectIndex.js";
 
 let DatabaseSync = null;
 try {
@@ -245,4 +248,48 @@ test("the backfill runs in bounded steps over a larger workspace", { skip }, asy
   assert.equal(answered.at(-1), "index");
   await same(ws);
   assert.equal((await list(ws, "off")).projects.length, many / 3);
+});
+
+test("a first build over many pages finishes in a few reads, and a write's mark is not carried over read after read", { skip }, async () => {
+  // As production met it on 2026-12-23 (@seyi, @kingdomcity-nyc): an index added beside notes already stored, a few
+  // keys marked by writes before the sweep came by. The sweep used to mark a full page while the drain applied one, so
+  // those marks stayed dirty on every read and the build answered the old way until the last page.
+  const { sql, ws } = world({ wired: false });
+  const many = 6_000;
+  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
+  for (let at = 0; at < many; at += 1_000) await ws.rows.put(rows.slice(at, at + 1_000));
+  await ws.rules.put(RULES);
+  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
+  await ws.setHome(HOMES.OBJECT);
+  // The old way has read every note's facts, a budget per read, as production's List opens had.
+  for (let i = 0; i < 10 && (await list(ws, "off")).projects.length < many / 3; i++);
+  assert.equal((await list(ws, "off")).projects.length, many / 3);
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_project_dirty (key TEXT PRIMARY KEY, tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0)");
+  for (let i = 0; i < 25; i++) sql.exec("INSERT INTO ws_project_dirty (key) VALUES (?)", `notes/${ID(many - i)}.md`);
+  const reads = [];
+  for (let i = 0; i < 4; i++) {
+    const { index } = await list(ws, "serve");
+    reads.push(index);
+    if (index.answered === "index") break;
+  }
+  assert.ok(reads.every(({ dirty }) => dirty === 0), JSON.stringify(reads));
+  assert.equal(reads.at(-1).answered, "index", JSON.stringify(reads));
+  await same(ws);
+});
+
+test("the backfill reads at most APPLY_BUDGET notes' text per list read; the rest waits, and the list answers the old way meanwhile", { skip }, async () => {
+  const { sql, ws } = world();
+  const many = 1_200;
+  const rows = Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i }));
+  await ws.rows.put(rows);
+  await ws.rules.put(RULES);
+  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
+  await ws.setHome(HOMES.OBJECT);
+  // No facts read yet: every apply reads its text.
+  const first = await ws.facts({ ask: "projectList", label: "SUPA", index: "serve", ...owner });
+  assert.equal(first.index.answered, "fallback");
+  // The fallback itself reads facts, so the next read copies the rest from them.
+  assert.ok(first.index.dirty > 0);
+  assert.equal(Number(sql.exec("SELECT count(*) AS c FROM ws_project_index").toArray()[0].c), APPLY_BUDGET);
+  await same(ws);
 });
