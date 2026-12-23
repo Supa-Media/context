@@ -171,9 +171,9 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, picks, onP
           </>
         )}
         {rule === null ? null : openRule === null ? (
-          <Text numberOfLines={1} style={[styles.muted, styles.rule, beside]}>{`By a rule since removed: ${rule.name}`}</Text>
+          <Text numberOfLines={1} style={[styles.muted, styles.rule, beside]}>{rule.company ? "By a company rule" : `By a rule since removed: ${rule.name}`}</Text>
         ) : again !== null ? (
-          <TextLink label="Change the rule" accessibilityLabel={`Change the rule: ${rule.name}`} onPress={openRule} style={[small, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
+          <TextLink label={rule.company ? "See the company rule" : "Change the rule"} accessibilityLabel={`${rule.company ? "See the company rule" : "Change the rule"}: ${rule.name}`} onPress={openRule} style={[small, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
         ) : (
           <Text style={[styles.muted, styles.rule, beside]}>
             {rule.company ? "By the company rule " : "By your rule "}

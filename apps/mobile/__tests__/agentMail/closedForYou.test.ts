@@ -125,6 +125,16 @@ test("Reopen keeps the row in its place, says so, offers its rule, and reads Ask
   expect(find("agent-mail-page")).not.toBeNull();
 });
 
+test("an ask that closed for want of a reply names the company's rule, never as the reader's own", async () => {
+  const row = { ...FAKE_CLOSED.find((each) => each.ask === "ob-30")!, reason: "No reply for 3 days. Reopen it if it's still needed.", reopened: null };
+  await show(fakeMail({ closed: [{ ...row, rule: { name: "Unanswered asks", path: "organization/policies/company/asks.md", company: true } }] }));
+  await press("agent-mail-to-closed");
+  expect(find("agent-mail-closed-ask-ob-30")!.textContent).toContain("Closed by itself: No reply for 3 days.");
+  expect(find("agent-mail-closed-ask-ob-30")!.textContent).toContain("By the company rule Unanswered asks");
+  await press("agent-mail-reopen-ob-30");
+  expect(find("agent-mail-closed-rule-ob-30")!.textContent).toBe("See the company rule");
+});
+
 test("a Reopen that fails says why beside it and can be tried again", async () => {
   const mail = fakeMail();
   const works = mail.api.reopenAsks;

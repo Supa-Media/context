@@ -12,6 +12,7 @@
 //  5. `peopleNamed` given the bots' positions too → "between two bots" fails.
 //  6. `on` ignored in `rulesFor`, or in `unansweredFrom` → "preview" fails.
 //  7. the unseen rules not asked in `byAge` → "keeps an ask of theirs" fails.
+//     `keptByRule` dropped from `preview`, or from `unansweredFrom` → the same one fails.
 //  8. `judge.sees` dropped from `unansweredAsks`, or from `keepAges` → an "attack" fails.
 //  9. `wakeAsker` not read in `closeAsks.js` → "a managed bot" fails.
 // 10. an answer that is no boolean taken as "may close" → "anything but a clear answer" fails.
@@ -31,8 +32,8 @@ const POLICY = "organization/policies/company/asks.md";
 const DAY = 24 * 60;
 const ago = (minutes) => new Date(Math.floor(Date.now() / 60_000) * 60_000 - minutes * 60_000).toISOString();
 const policy = (more = "closes_unanswered_after_days: 3") => `---\npolicy: asks\nenforced: true\n${more}\n---\n\n# Who can close an ask\n`;
-const NAME = "No reply for 3 days";
-const SAY = "No reply for 3 days. Reopen it if you still need an answer.";
+const NAME = "Unanswered asks";
+const SAY = "No reply for 3 days. Reopen it if it's still needed.";
 const ask = (topic, { days = 4, text = "Which one?", from = "atlas", to = "role:pos-1", ...more } = {}) => ({ at: ago(days * DAY + topic.length), from, to, text: `[topic: ${topic}] ${text}`, mailKind: "ask", ...more });
 
 const MODEL = { AI_GATEWAY_ACCOUNT_ID: "a".repeat(32), AI_GATEWAY_ID: "made-up", AI_GATEWAY_TOKEN: "t".repeat(24) };
@@ -200,8 +201,10 @@ test("a rule of the person's that keeps an ask of theirs keeps it, even from a b
   for (const path of ["mine.md", "hush.md"].map((name) => `organization/positions/founder/ask-rules/${name}`)) {
     const w = await office([ask("Stall colours")], { notes: { [path]: rule } });
     await w.bind("kim", "atlas");
-    await w.checkIn("kimAi", "atlas");
+    assert.doesNotMatch((await w.checkIn("kimAi", "atlas")).text, /closing now/, path);
     assert.equal(w.states()["Stall colours"], "waiting", path);
+    const { count, kept } = (await w.rules()).unanswered;
+    assert.deepEqual([count, kept], [0, 1], "and it is not listed as one that closes");
     await w.opened();
     assert.equal(w.states()["Stall colours"], "waiting", path);
   }

@@ -62,8 +62,8 @@ export function unansweredSetting(store, judge) {
 
 /** The rule a close by age is made under, as a standing rule is named. */
 export const unansweredRule = ({ days, note, id }) => ({
-  rule: { id, name: `No reply for ${days} ${days === 1 ? "day" : "days"}`, note },
-  say: `No reply for ${days} ${days === 1 ? "day" : "days"}. Reopen it if you still need an answer.`,
+  rule: { id, name: "Unanswered asks", note },
+  say: `No reply for ${days} ${days === 1 ? "day" : "days"}. Reopen it if it's still needed.`,
 });
 
 /** Every way a mail line names a person here, each with their account and the position it is, if one. */
@@ -167,16 +167,4 @@ export function unansweredAsks({ sql, store, judge, now }, setting, { from = nul
     else if ((found.waiting += 1) <= MAX_UNREAD) found.unread.push({ thread: thread.id, last_at: thread.last_at, words });
   }
   return found;
-}
-
-/** What a bot asked that closes by age now, by the person asked, and what is still to be read, for its own check-in to do behind its answer. */
-export function unansweredFrom(store, bot, judge, { now = Date.now() } = {}) {
-  if (!store?.mailRows || !store.sql || !judge) return null;
-  const setting = unansweredSetting(store, judge);
-  if (setting === null) return null;
-  const { closing, unread } = unansweredAsks({ sql: store.sql, store, judge, now }, setting, { from: bot });
-  const asks = setting.on ? closing.slice(0, MAX_UNANSWERED) : [];
-  if (asks.length === 0 && unread.length === 0) return null;
-  const { rule } = unansweredRule(setting);
-  return { rule: rule.id, days: setting.days, asks: asks.map(({ ask, topic, note, whose }) => ({ ask, topic, note, whose })), unread };
 }

@@ -14,7 +14,7 @@ import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
 import { listedOnce } from "./asks/forPerson.js";
-import { unansweredFrom } from "./asks/unanswered.js";
+import { unansweredFrom } from "./asks/rules.js";
 
 const { mailJoinName } = areaBots;
 
@@ -98,7 +98,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
     // Somebody else's list never fails a bot's own check-in.
     console.log(JSON.stringify({ event: "asks_for_person_failed", reason: String(error?.name ?? "Error") }));
   }
-  // What this bot asked a person and nobody answered for days, for the gateway to close behind this answer (`asks/unanswered.js`).
+  // What this bot asked a person and nobody answered for days, for the gateway to close behind this answer (`asks/rules.js`).
   let unanswered = null;
   try {
     unanswered = unansweredFrom(store, name, judge, { now: now() });
