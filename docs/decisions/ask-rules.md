@@ -74,6 +74,8 @@ the company's rule, and whoever asked reads why. There is no "stale" label: that
   never a word of it). An ask closes only on a kept "may close", so an error or an unclear answer keeps it open and is asked again a day later,
   and a self-hosted gateway with no model closes nothing by age. It can only keep an ask open, so this is not a rule
   judged by likeness: what may close is still decided by the setting and the days.
+  No preview holds a model key, so its prompt is tried by hand with production's: the Ask Age Probe workflow has it
+  read 162 made-up asks (`scripts/ask-age-asks.json`) and fails if one that should stay open would close.
 - **A person's own rule is asked first**, so `then: ask me` keeps an ask past the days, even where the bot closing it
   can't open that rule.
 - **It runs where somebody already is**: behind the person's Asks and their assistant's check-in, as a standing rule
