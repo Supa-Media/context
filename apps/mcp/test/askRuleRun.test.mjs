@@ -6,7 +6,7 @@
 //  2. `RUN_MAX` ignored → "ten at most" fails.
 //  3. `stopRule` never called → "reopened three times" fails.
 //  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
-//  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the page.
+//  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the list.
 //  6. `ruleApproval` dropped from `closeAsks.js` → the same case fails on the reason it says.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -111,9 +111,11 @@ test("attack: a rule named by its caller closes no ask it does not fit", async (
 test("attack: a rule never closes an approval, with no asks policy in place, whoever runs it", async () => {
   const w = await office({ topics: ["Weekly status"], approval: true });
   const [ask] = (await w.opened()).you;
-  assert.deepEqual([ask.approval, ask.rule ?? null], [true, null], "and no rule is said to fit it");
+  assert.equal(ask.approval, true);
   await w.bindBot("nora", "birch");
-  await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
+  const listed = await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
+  const [said] = JSON.parse(listed.text.split("\n")[0]).you;
+  assert.deepEqual([said.approval, "rule" in said], [true, false], "their assistant is told of no rule for it");
   const named = await w.closeAs("nora", "birch", { asks: [ask.ask], acting: { rule: w.idAt(NOTE) } });
   assert.deepEqual(named.results.map((each) => [each.outcome, each.problem]), [["refused", "This ask is an approval, so a standing rule can't close it. Leave it for the person it's on."]]);
   assert.equal(w.states()["Weekly status"], "waiting");
