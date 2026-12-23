@@ -43,8 +43,9 @@ function holderOfArea(properties, seatOf = null) {
     owner.startsWith("@") && typeof seatOf === "function"
       ? word(seatOf(owner))
       : null;
-  if (seat !== null && !seat.startsWith("@") && seat.toLowerCase() !== "tex")
-    return seat;
+  // Tex in the seat is the person's own app: the area is theirs to answer, and no older line stands in for it.
+  if (seat !== null && seat.toLowerCase() === "tex") return null;
+  if (seat !== null && !seat.startsWith("@")) return seat;
   const bot = owner.startsWith("@")
     ? (word(properties?.delegate) ?? word(properties?.helper))
     : owner;

@@ -146,7 +146,7 @@ export function delegateOf(bots, facts, areasRoot, handle) {
   const name = String(handle ?? "").replace(/^@/, "").toLowerCase();
   if (typeof root !== "string" || root === "" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) return null;
   const props = propsOf(facts, `${root}/people/${name}.md`);
-  if (props === null || props.kind !== "person") return null;
+  if (props === null || props.kind !== "person" || bots?.texSits?.(`@${name}`) === true) return null;
   const delegate = word(props.delegate);
   if (delegate === null || delegate.startsWith("@")) return null;
   // Only a bot the person owns holds their mentions (its card in `bots/<handle>/` or `belongs_to: "@handle"`): a card

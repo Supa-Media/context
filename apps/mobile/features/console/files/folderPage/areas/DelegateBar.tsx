@@ -45,14 +45,16 @@ const NOTE_ID = "__note";
 export function seatItems(state: SeatState, field: SeatField): MenuItem<string>[] {
   const now = (field === "seat" ? state.seat : state.dead_letter) ?? "";
   const bots = state.bots ?? [];
+  // Tex can be the assistant, and has no inbox check to find missed asks in (Seyi, Dec 23 2026).
+  const listed = field === "seat" ? [{ name: "Tex", mail: "tex" }, ...bots] : bots;
   return [
-    ...bots.map((bot) => ({
+    ...listed.map((bot) => ({
       id: bot.name,
       label: bot.name,
       checked: bot.name.toLowerCase() === now.toLowerCase(),
       testID: `seat-${field}-${bot.mail}`,
     })),
-    { id: NOTE_ID, label: bots.length === 0 ? "You have no bots yet" : "Only your own bots are listed", disabled: true, separatorBefore: bots.length > 0 },
+    { id: NOTE_ID, label: bots.length === 0 ? "You have no bots yet" : "Only your own bots are listed", disabled: true, separatorBefore: listed.length > 0 },
   ];
 }
 

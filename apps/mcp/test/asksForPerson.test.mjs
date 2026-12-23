@@ -11,6 +11,10 @@
 //  7. `items` left as they came in `listedOnce` → "once, under the person" fails on "never twice".
 //  8. Asks `handled_by` the bot left out again in `asksOf` → "once, under the person" fails.
 //  9. `looksFor` made plain `withLooks` → "names no assistant" fails.
+// 11. `texAssists` made always false → "Tex on their card" and "Tex in the position" fail.
+// 12. `withTexSeats` made to return its seats as they came → "Tex in the position" fails.
+// 13. The direct-parent check in `texSitsFor` loosened to any depth → "a position further down" fails.
+// 14. `reader.me` dropped from `assistantsOf` → "never signed a comment" fails.
 // 10. `a.left - b.left` dropped from `ordered` in `mailRows/asks.js` → "what was left for them first" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,6 +33,8 @@ import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { indexPositionLine } from "../src/workspaceStore/positionMail.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
+import { serveAsksList } from "../src/workspaceStore/asks/list.js";
+import { texSitsFor } from "../src/workspaceStore/texAssistant.js";
 
 const MAIL = "inbox/mail/direct/pos-1--pos-2.md";
 const NOTE = "0199a000-0000-7000-8000-000000000001";
@@ -55,7 +61,7 @@ async function office({ asks = [[1, "Stall colours"], [2, "Tent"]], power = fals
     props: ({ paths }) => ({ props: paths.filter((path) => props[path]).map((path) => ({ path, props: JSON.stringify({ properties: props[path] }) })) }),
     projectList: () => ({ projects: [] }),
   };
-  const bots = { cards: () => cards, cardOf: (name) => cards.find((each) => each.slug === name) ?? null, cardOfMail: (name) => cards.find((each) => each.slug === name) ?? null };
+  const bots = { cards: () => cards, cardOf: (name) => cards.find((each) => each.slug === name) ?? null, cardOfMail: (name) => cards.find((each) => each.slug === name) ?? null, texSits: (handle) => texSitsFor(space.sql, handle) };
   const mailRows = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
   const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows, facts, mailBots: mailBots(space.sql), areaRoutines: { bots, inbox: botInbox(space.sql, { rows: space.rows, now: () => space.clock.now, directory: () => bots, orgCore: () => (power ? ROUTING : false) }) } };
   const owed = obligations(space.sql);
@@ -232,4 +238,50 @@ test("a list that can't be read never fails the assistant's own check", async ()
     throw new Error("no");
   };
   assert.match(await w.check(), /^Nothing new\./);
+});
+
+/** Ada's own list as her Tex reads it. */
+const listOf = (w, handle = "@ada") => serveAsksList(w.store, { userId: `acct-${handle.slice(1)}`, handles: [handle], grantId: "g" }, SEES, { now: w.space.clock.now });
+
+test("Tex on their card is their assistant: no bot is shown their asks, and each says Tex hasn't looked yet", async () => {
+  const w = await office();
+  assert.equal(listOf(w).assistant, "helper");
+  w.props["areas/people/ada.md"].delegate = "Tex";
+  assert.deepEqual(w.shown(), [], "the bot before it is shown them no more");
+  const { assistant, you } = listOf(w);
+  assert.equal(assistant, "Tex");
+  assert.deepEqual(you.map((each) => each.looked), [null, null], "not looked at yet, said of Tex as of a bot");
+  assert.equal(listOf(w, "@kim").assistant, null, "and nobody else's");
+  const [first] = you;
+  const left = serveAsksLeave(w.store, { userId: "acct-ada", handles: ["@ada"], asks: [first.ask], seen: w.space.clock.now, why: "You pick", app: "Tex" }, SEES, { now: w.space.clock.now });
+  assert.equal(left.results[0].outcome, "left");
+  assert.equal(listOf(w).you.find((each) => each.ask === first.ask).looked.name, "Tex");
+});
+
+test("a person who never signed a comment here has an assistant too: they are known by the handle they came with", async () => {
+  const w = await office();
+  w.space.sql.exec("DELETE FROM ws_comment_people");
+  assert.equal(listOf(w).assistant, "helper");
+  assert.deepEqual(listOf(w).you.map((each) => each.looked), [null, null]);
+  w.props["areas/people/ada.md"].delegate = "Tex";
+  assert.equal(listOf(w).assistant, "Tex");
+});
+
+test("Tex in the position under theirs is their assistant whatever bot the card still names, until somebody else holds it", async () => {
+  const w = await office();
+  const seated = (actor, parent = "pos-1") => seedSeats(w.space.sql, [seat("pos-1", "human", "acct-ada", null), seat("pos-2", "bot", "planner", "pos-1"), seat("pos-3", "bot", actor, parent)]);
+  seated("tex");
+  assert.equal(listOf(w).assistant, "Tex");
+  assert.deepEqual(w.shown(), []);
+  // What is asked of the position is the person's: a bot that never checks in would have kept it for good.
+  const asked = w.body([line(at(8), "planner", "role:pos-3", "[topic: Chairs] How many?", { kind: "ask" })]);
+  await w.space.put(NOTE, asked);
+  w.file(asked);
+  assert.deepEqual(listOf(w).you.map((each) => each.topic).sort(), ["Chairs", "Stall colours", "Tent"]);
+  assert.ok(!JSON.stringify(listOf(w)).includes('"acct-ada","name"'));
+  seated("tex", "pos-2");
+  assert.equal(listOf(w).assistant, "helper", "a position further down is not their assistant's");
+  seated("helper");
+  assert.equal(listOf(w).assistant, "helper");
+  assert.deepEqual(w.topics(), ["Stall colours", "Tent"], "handed back, the bot has them again");
 });

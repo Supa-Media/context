@@ -17,7 +17,7 @@ import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { namesIn } from "../../workspaceStore/ownedProjects.js";
 import { factProps } from "../../tree/facts.js";
 import { botCardOf } from "./botBind.js";
-import { seatOfPerson } from "./personSeat.js";
+import { seatOfPerson, texSeated } from "./personSeat.js";
 import { botPairNames } from "../../mail/botPairs.js";
 import { groupMembers, groupMembersOf, isGroupNote } from "../../mail/botGroups.js";
 
@@ -43,6 +43,7 @@ async function holderOf(store, area) {
   const owner = typeof properties.owner === "string" ? properties.owner.trim() : "";
   const seat = owner.startsWith("@") ? await seatOfPerson(store, owner).catch(() => null) : null;
   if (seat) return seat.mail ?? null;
+  if (owner.startsWith("@") && (await texSeated(store, owner).catch(() => false))) return null;
   const holder = holderOfArea(properties);
   if (holder === null) return null;
   const card = await botCardOf(store, holder).catch(() => null);

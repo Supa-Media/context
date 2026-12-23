@@ -4,7 +4,8 @@ import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
 import { areasRootOf } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
-import { seatOfPerson } from "./personSeat.js";
+import { withTexSeats } from "../../workspaceStore/orgChart.js";
+import { seatOfPerson, texSeated } from "./personSeat.js";
 import { servedListingStore } from "../../tree/served.js";
 
 const { holderOfArea, roleArea } = mailRoles;
@@ -57,7 +58,8 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
         // `role:pos-12`, 2026-12-16), though the seat the line goes to was exactly as published.
         if (!Number.isSafeInteger(view.version) || view.version < 1 || view.issues?.length)
           return refuse("unpublished", role);
-        const [seat] = seats;
+        // A position Tex holds is its person's to answer, so mail to it goes where theirs does (`withTexSeats`).
+        const seat = withTexSeats(view.chart.positions).find((p) => p.id === seats[0].id);
         if (seats.length !== 1 || view.deliverySeat?.id !== seat.id)
           return refuse(view.authorityStale ? "seat-changed" : "seat-unpublished", role);
         const address = "role:" + seat.id;
@@ -104,7 +106,8 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
       : null;
   if (owned !== null)
     return { role, area, holder: owned.name, mail: owned.mail };
-  const holder = holderOfArea(properties);
+  const byTex = typeof properties.owner === "string" && properties.owner.trim().startsWith("@") && (await texSeated(store, properties.owner.trim()));
+  const holder = byTex ? null : holderOfArea(properties);
   if (holder === null) {
     const owner =
       typeof properties.owner === "string" ? properties.owner.trim() : "";
