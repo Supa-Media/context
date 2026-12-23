@@ -8,10 +8,12 @@ const short = (value) => JSON.stringify(value ?? null).slice(0, 220);
 const fence = (title, lines) => `---\ncreated: 2026-12-20\nmodified: 2026-12-23\n---\n# ${title}\n\n\`\`\`mail\n${lines.join("\n")}\n\`\`\`\n`;
 const ask = (at, from, to, topic, text) => `- ${new Date(at).toISOString()} ${from} (${from} · @alpha) to ${to} [ask]: [topic: ${topic}] ${text}`;
 
+/** An ask's subject; one sent without a subject has none. */
+const named = (each) => each.topic ?? "";
 /** The owner's own asks of this run, read as the page reads them. */
-const mine = async (stage, mail = stage.mail) => (await mail.asks()).you.filter((each) => each.topic.includes(stage.tag));
-const find = async (stage, words, mail = stage.mail) => until(async () => (await mine(stage, mail)).find((each) => each.topic.includes(words)));
-const gone = async (stage, words) => until(async () => ((await mine(stage)).some((each) => each.topic.includes(words)) ? null : true));
+const mine = async (stage, mail = stage.mail) => (await mail.asks()).you.filter((each) => named(each).includes(stage.tag));
+const find = async (stage, words, mail = stage.mail) => until(async () => (await mine(stage, mail)).find((each) => named(each).includes(words)));
+const gone = async (stage, words) => until(async () => ((await mine(stage)).some((each) => named(each).includes(words)) ? null : true));
 
 /** One ask from a bot to the owner's position, sent as the bot sends it. */
 async function sendAsk(stage, from, topic, more = {}) {
@@ -58,7 +60,7 @@ export const STEPS = [
     always: true,
     run: async (stage) => {
       await sendAsk(stage, "marlowe", "Move the south beds");
-      await sendAsk(stage, "marlowe", "Order the frost cloth");
+      await sendAsk(stage, "juniper", "Order the frost cloth");
       await sendAsk(stage, "fern", "Pick the spring cover");
       await sendAsk(stage, "quill", "Paint the gate green");
       for (const words of ["Move the south beds", "Order the frost cloth", "Pick the spring cover", "Paint the gate green"]) must(await find(stage, words), `"${words}" never reached Asks.`);
@@ -112,7 +114,7 @@ export const STEPS = [
       const onBot = async (who, topic) => {
         const sent = await fern.mail("inbox/mail/direct", { to: who, kind: "ask", topic: `${topic} ${stage.tag}`, text: `${topic}: can you?`, used: 0 });
         must(sent.ok, `fern could not ask: ${sent.text.slice(0, 200)}`);
-        return until(async () => (await stage.mail.asks()).directs.find((each) => each.topic.includes(`${topic} ${stage.tag}`)));
+        return until(async () => (await stage.mail.asks()).directs.find((each) => named(each).includes(`${topic} ${stage.tag}`)));
       };
       const own = await onBot("role:pos-2", "Count the canes");
       must(own, "the bot's ask is not under Waiting on your directs");
@@ -123,7 +125,7 @@ export const STEPS = [
       must(theirs, "the second ask is not under Waiting on your directs");
       const bySuperior = await stage.app.manage("asks", { op: "close", asks: [theirs.ask], reason: "I oiled them." });
       must(jsonOf(bySuperior, "close").results?.[0]?.outcome === "closed", `the superior could not close it: ${bySuperior.text.slice(0, 200)}`);
-      must(await until(async () => !(await stage.mail.asks()).directs.some((each) => each.topic.includes(stage.tag) && /canes|hinges/.test(each.topic))), "closed, and still listed");
+      must(await until(async () => !(await stage.mail.asks()).directs.some((each) => named(each).includes(stage.tag) && /canes|hinges/.test(named(each)))), "closed, and still listed");
       must(!(await check(quill)).includes(`${theirs.thread.split(":")[1]}\n`), "the bot's own check still names the one its superior closed");
     },
   },
@@ -206,7 +208,7 @@ export const STEPS = [
       const now = Date.now();
       await put(stage.owner, `inbox/mail/groups/story-${stage.tag}-${many}.md`, fence(`Story ${stage.tag} ${many}`, Array.from({ length: many }, (_, n) => ask(now - (many - n) * 1_000, n % 2 ? "marlowe" : "quill", "role:pos-1", `Tray ${n + 1} of ${many} ${stage.tag}`, `Is tray ${n + 1} done?`))));
       const all = await until(async () => {
-        const got = (await mine(stage)).filter((each) => each.topic.includes(` of ${many} `));
+        const got = (await mine(stage)).filter((each) => named(each).includes(` of ${many} `));
         return got.length === many ? got : null;
       }, 20_000);
       must(all, `not all ${many} reached Asks`);
@@ -340,7 +342,7 @@ export const STEPS = [
         // The rules run behind a read of the page, so the close is read for rather than expected at once.
         const row = await until(async () => {
           await mine(stage);
-          return (await stage.mail.ask({ ask: "closed" })).closed?.find((each) => each.topic.includes(`number ${n} `) && each.reopened === null);
+          return (await stage.mail.ask({ ask: "closed" })).closed?.find((each) => named(each).includes(`number ${n} `) && each.reopened === null);
         });
         must(row, `number ${n} was not closed by the rule`);
         must(row?.rule, `the close doesn't name its rule: ${short(row)}`);
@@ -438,11 +440,8 @@ export const STEPS = [
       must(await find(stage, "Moved away"), "the odd asks never reached Asks");
       await put(owner, path, fence(`Odd ${tag}`, lines));
       must(await gone(stage, "Moved away"), "an ask moved out of its note is still in Asks");
-      const topics = (await mine(stage)).map((each) => each.topic);
-      for (const words of ["No subject here", "Asked twice", "Asker left"]) {
-        const count = topics.filter((topic) => topic.includes(words)).length;
-        must(count === 1, `"${words}" is listed ${count} times`);
-      }
+      const listed = (await stage.mail.asks()).you.filter((each) => each.note === path).map((each) => named(each).replace(` ${tag}`, ""));
+      must(JSON.stringify(listed.sort()) === JSON.stringify(["", "Asked twice", "Asker left"]), `it lists ${short(listed)}`);
     },
   },
   {
@@ -454,7 +453,7 @@ export const STEPS = [
       try {
         const { you, directs, team } = await theirs.asks();
         const found = await theirs.ask({ ask: "search", q: `Hidden one ${stage.tag}` });
-        must(![...you, ...directs, ...team].some((each) => each.topic.includes(stage.tag) && each.topic.includes("Hidden one")), "it is in their Asks");
+        must(![...you, ...directs, ...team].some((each) => named(each).includes(stage.tag) && named(each).includes("Hidden one")), "it is in their Asks");
         must((found.hits ?? []).length === 0, "search finds it");
       } finally {
         await theirs.close();
@@ -553,7 +552,7 @@ export const STEPS = [
       const actor = /^actor: (.*)$/m.exec(text)?.[1];
       must(actor, "the market position names no holder");
       await put(stage.owner, `inbox/mail/groups/story-${stage.tag}-hands.md`, fence(`Hands ${stage.tag}`, [ask(Date.now() - 5_000, "quill", "role:pos-14", `Who signs ${stage.tag}`, "Who signs now?")]));
-      const held = async () => (await mine(stage)).some((each) => each.topic.includes("Who signs"));
+      const held = async () => (await mine(stage)).some((each) => named(each).includes("Who signs"));
       must(!(await held()), "the owner has it before holding the position");
       try {
         await put(stage.owner, about, text.replace(/^actor: .*$/m, `actor: ${stage.owner.account}`));
@@ -618,14 +617,14 @@ export const STEPS = [
       await Promise.all(Array.from({ length: 6 }, (_, k) => put(stage.owner, `inbox/mail/groups/story-${stage.tag}-many-${k}.md`, fence(`Many ${stage.tag} ${k}`, Array.from({ length: 50 }, (__, n) => ask(now - (many - k * 50 - n) * 1_000, "marlowe", "role:pos-1", topic(k * 50 + n + 1), "Done?"))))));
       const got = await until(async () => {
         const all = await stage.mail.asks();
-        return all.you.filter((each) => each.topic.includes(topicEnd)).length === many ? all : null;
+        return all.you.filter((each) => named(each).includes(topicEnd)).length === many ? all : null;
       }, 60_000);
       must(got, "not all 300 reached Asks");
       must(got.first.counts.you === got.you.length, `it counts ${got.first.counts.you} and lists ${got.you.length}`);
       const mail = await stage.again();
       await stage.timed("first list with 300 more asks", async () => mail.toAsks());
       const shownCount = await mail.id("agent-mail-asks").innerText();
-      const ids = got.you.filter((each) => each.topic.includes(topicEnd)).map((each) => each.ask);
+      const ids = got.you.filter((each) => named(each).includes(topicEnd)).map((each) => each.ask);
       for (let at = 0; at < ids.length; at += 50) await mail.ask({ closeAsks: { asks: ids.slice(at, at + 50), reason: "All done." } });
       return `the key says ${shownCount.split("\n")[0]}`;
     },

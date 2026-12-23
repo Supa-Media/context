@@ -57,7 +57,7 @@ export async function persona(file, slug) {
     write: (path, text, expectedEtag) => files("writeNote", { path, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) }),
     move: (from, to) => files("moveEntry", { from, to }),
     /** Holds a note back from the team and lets one person read it. */
-    readOnlyFor: (path, userId) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [{ kind: "user", userId, role: "view" }] }),
+    readOnlyFor: (path, userId) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [{ userId, role: "view" }] }),
     hide: (path) => client.action(ref("functions/nodesAccessFirst:setGrantees"), { workspaceId: workspace.workspaceId, path, base: "private", grantees: [] }),
     share: (path) => files("setDirectoryVisibility", { path, visibility: "team" }),
   };
