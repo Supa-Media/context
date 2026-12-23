@@ -90,7 +90,14 @@ export interface MessageRow {
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
   unsent?: { id: string; problem: string | null };
 }
-export interface OneThread extends ThreadRow {
+/** Who a chat is with, where it is named outside the list of chats: as that list's own row has it. */
+export interface ChatSides {
+  /** The title of the note a group's chat is kept on; null for a chat named by who is in it. */
+  title?: string | null;
+  /** Absent for an ask that is not mail, and in a copy saved before the reads sent it. */
+  with?: MailParty[];
+}
+export interface OneThread extends ThreadRow, ChatSides {
   chat: string;
   /** The path of the note the thread lives in. */
   note: string;
@@ -103,7 +110,7 @@ export interface ThreadPage extends Paged {
   messages: MessageRow[];
 }
 
-export interface AskRow {
+export interface AskRow extends ChatSides {
   ask: string;
   /** The mail thread it was asked in; null for one asked on a page, which `note` then names. */
   thread: string | null;
@@ -129,7 +136,7 @@ export interface AsksPage extends Paged {
   counts: AskCounts;
 }
 
-export interface SearchHit {
+export interface SearchHit extends ChatSides {
   thread: string;
   chat: string;
   message: string;

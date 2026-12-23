@@ -147,9 +147,10 @@ export function FindList({
               </PressRow>
             ))}
             {hits.length > 0 ? <Head words="In Inbox and Team" first={found.length === 0} inset={10} /> : null}
-            {hits.map((hit) => (
-              <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={sides(hit.chat, all)} now={now} onPress={() => onHit(hit, sides(hit.chat, all))} />
-            ))}
+            {hits.map((hit) => {
+              const parties = hit.with ?? sides(hit.chat, all);
+              return <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={parties} now={now} onPress={() => onHit(hit, parties)} />;
+            })}
             {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={10} /> : null}
             {answer === null ? <Working words="Looking" /> : null}
           </>
@@ -163,7 +164,7 @@ function HitLine({ hit, q, parties, now, onPress }: { hit: SearchHit; q: string;
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  const names = namesOf(parties);
+  const names = namesOf(parties, hit.title ?? null);
   // The match can be in the topic alone, and then the topic is the line that shows it.
   const said = marked(hit.snippet, q);
   const topic = marked(hit.topic, q);
