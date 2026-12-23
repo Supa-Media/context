@@ -35,7 +35,7 @@ export interface SeatIO {
 
 /** The two dropdowns, in the order the mock reads them. */
 export const SEAT_FIELDS: readonly { field: SeatField; label: string }[] = [
-  { field: "seat", label: "Your delegate" },
+  { field: "seat", label: "Your executive assistant" },
   { field: "dead_letter", label: "Missed asks go to" },
 ];
 
@@ -150,7 +150,7 @@ const makeStyles = (colors: Colors) =>
     pair: { flexDirection: "row", alignItems: "center", gap: 6 },
     // Baseline with the value beside it (UI/UX audit, Dec 9); on a phone the two lines line up under each other.
     key: { color: colors.muted, lineHeight: 18 },
-    keyPhone: { minWidth: 118 },
+    keyPhone: { minWidth: 124 },
     drop: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingHorizontal: 6 },
     // A thumb's target (UI guide §5).
     dropPhone: { minHeight: 44 },

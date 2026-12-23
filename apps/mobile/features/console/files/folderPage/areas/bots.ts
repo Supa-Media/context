@@ -11,7 +11,7 @@
  *   thinks in between is in its own app, not here.
  */
 
-import { areaRoutineOf, parseWorksIn } from "@context/shared/src/areaRoutines.cjs";
+import { areaRoutineOf, isAssistant, parseWorksIn } from "@context/shared/src/areaRoutines.cjs";
 import { refreshAsk } from "@context/shared/src/botRelay.cjs";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
@@ -28,6 +28,8 @@ export interface BotArea {
   readonly title: string;
   /** Owns it outright, or acts for its person owner. */
   readonly role: "owner" | "delegate";
+  /** Whether it is that person's executive assistant, rather than a bot acting for them in this area only. */
+  readonly assistant?: boolean;
   /** Its share of the bot's week here, or null for none. */
   readonly cap: number | null;
   /** The area's modes, named in its setup prompt. */
@@ -113,7 +115,7 @@ export function botsOf(root: string, notes: readonly ListNote[], me: string | un
       const role = isThis(seat.ownOwner) ? "owner" : isThis(seat.delegate) && seat.owner !== null && seat.owner.startsWith("@") ? "delegate" : null;
       if (role !== null) {
         const entry = works?.find((item) => item.area.toLowerCase() === seat.folder.toLowerCase());
-        areas.push({ folder: seat.folder, title: seat.folder === root ? "The whole workspace" : areaTitle(seat.name), role, cap: entry?.cap ?? null, modes: seat.modes, ...(role === "delegate" && seat.owner !== null ? { actsFor: seat.owner } : {}) });
+        areas.push({ folder: seat.folder, title: seat.folder === root ? "The whole workspace" : areaTitle(seat.name), role, cap: entry?.cap ?? null, modes: seat.modes, ...(role === "delegate" && seat.owner !== null ? { actsFor: seat.owner, ...(isAssistant(seat.delegate, cardOf(seat.owner, "person", root, notes).assistant) ? { assistant: true } : {}) } : {}) });
       }
       for (const child of node.areas) walk(child);
     };

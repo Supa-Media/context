@@ -113,7 +113,7 @@ export async function resolveRole(store, role, { explicit = true } = {}) {
       typeof properties.owner === "string" ? properties.owner.trim() : "";
     return {
       error: owner.startsWith("@")
-        ? `refused: role ${role} is held by ${owner}, who has no delegate bot; name them with to`
+        ? `refused: role ${role} is held by ${owner}, who has no executive assistant or other bot acting for them; name them with to`
         : `refused: role ${role} is held by no bot here; name the one you mean with to`,
     };
   }

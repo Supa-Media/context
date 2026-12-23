@@ -17,7 +17,7 @@ import { radii, space, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menu";
 import { OwnerFace, type Face } from "../Glyphs";
-import type { Card, Seat } from "./seat";
+import { actingLabel, type Card, type Seat } from "./seat";
 
 export type SeatMenuId = "open" | "up" | "edit" | "add" | "owner" | "reach" | "metric" | "about";
 
@@ -81,7 +81,7 @@ export function seatMenuModel(input: SeatMenuInputs): SeatMenuModel {
     reach.push({ title: `${seat.delegate === null ? "" : "Owner · "}Reach ${ownerName}`, lines: reachLines(ownerCard, ownerName) });
   }
   if (seat.delegate !== null && (owner === null || !isAgent(owner))) {
-    reach.push({ title: `Delegate · Reach ${seat.delegate}`, lines: reachLines(card(seat.delegate, "agent"), seat.delegate) });
+    reach.push({ title: `${actingLabel(seat.delegate, owner === null ? null : card(owner, "person"))} · Reach ${seat.delegate}`, lines: reachLines(card(seat.delegate, "agent"), seat.delegate) });
   }
   const items: MenuItem<SeatMenuId>[] = [];
   const glyph = (name: IconName) => <MenuGlyph name={name} />;

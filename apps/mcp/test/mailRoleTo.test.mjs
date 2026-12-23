@@ -85,7 +85,7 @@ test("a role held by a person with no delegate bot is refused, and the refusal s
   const { store, text } = await world();
   const refused = await send(store, FINANCE_MAIL, "role:finance");
   assert.equal(refused.isError, true, said(refused));
-  assert.match(said(refused), /role finance is held by @ben, who has no delegate bot; name them with to/);
+  assert.match(said(refused), /role finance is held by @ben, who has no executive assistant or other bot acting for them; name them with to/);
   assert.doesNotMatch(await text(FINANCE_MAIL), /Can you take this/);
 });
 

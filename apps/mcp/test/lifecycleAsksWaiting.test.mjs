@@ -104,7 +104,7 @@ test("a step waiting on someone leaves its owner and approvers, shows for who it
   tick(60 * 60 * 1000);
   const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(text, /lifecycle step "Live" \(live\) of inbox-steps: waiting on you for Ada \(you are their delegate\)/);
+  assert.match(text, /lifecycle step "Live" \(live\) of inbox-steps: waiting on you for Ada \(you are their executive assistant\)/);
   assert.match(text, /the step's owner is blocked on you: do what it needs, then clear waiting_on/);
   // Cleared in the sheet: the owner (and approver) get it back as one item, and the delegate's row goes.
   save(wsheet(LIVE("")));

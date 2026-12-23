@@ -76,7 +76,7 @@ test("orient area works the metric out now, for the area and each sub-area, with
   const out = said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
   assert.match(out, /## The metric now\n- Metric: Monthly cost · target under \$600\n  - Now \(this month\): \$150\.50\n  - Defined in data\/metrics\/monthly-cost\.md: Sum of usd in costs\/charges, each month/);
   assert.match(out, /Recorded readings: `areas\/finance\/metrics\.csv`/);
-  assert.match(out, /- areas\/finance\/payroll\/ — owner @nora, delegate Finance · mail `areas\/finance\/payroll\/mail\/`[^\n]*\n  - Metric: Payroll cost · target under \$5000\n    - Now \(this month\): \$4,?000\.00/);
+  assert.match(out, /- areas\/finance\/payroll\/ — owner @nora, Finance acting for them · mail `areas\/finance\/payroll\/mail\/`[^\n]*\n  - Metric: Payroll cost · target under \$5000\n    - Now \(this month\): \$4,?000\.00/);
 });
 
 test("a sheet this connection can't read makes the value hidden, never a number or a reason", async () => {
@@ -91,7 +91,7 @@ test("a sheet this connection can't read makes the value hidden, never a number 
 test("the area above, and heavy lifting as its person said it, or the default when nobody did", async () => {
   const { store } = await world();
   const out = said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
-  assert.match(out, /## Above this area\n- areas\/ — owner @nora, delegate Grok Bot \(ask Grok Bot first\)\n/);
+  assert.match(out, /## Above this area\n- areas\/ — owner @nora, Grok Bot acting for them \(ask Grok Bot first\)\n/);
   // Areas take no mail (2026-12-16): escalation goes to the position, never an area's mail note.
   assert.match(out, /by mail to the position that holds it \(areas take no mail\)/);
   assert.doesNotMatch(out, /areas\/mail\/<your name>\.md/);

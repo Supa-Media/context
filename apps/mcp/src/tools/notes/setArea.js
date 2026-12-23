@@ -222,15 +222,15 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
     const assistant = await cutOverSeatOf(store, owner.trim());
     if (assistant !== null)
-      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name} holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
+      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name}, their executive assistant, holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
   }
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {
-      return toolError(`refused: a person is never a delegate. Make ${to} the owner (owner: "${to}"), or pass a bot's name or Tex as delegate, then try again.`);
+      return toolError(`refused: only a bot or Tex acts for an area's owner, never a person. Make ${to} the owner (owner: "${to}"), or pass a bot's name or Tex as delegate, then try again.`);
     }
     if (to !== null && isBot(owner)) {
-      return toolError(`refused: ${owner} owns ${area} outright, so it has no delegate. Make a person the owner with ${to} as delegate (owner: "@handle", delegate: "${to}"), or leave out the delegate, then try again.`);
+      return toolError(`refused: ${owner} owns ${area} outright, so nobody acts for it. Make a person the owner with ${to} acting for them (owner: "@handle", delegate: "${to}"), or leave out delegate, then try again.`);
     }
     if (to !== null && !isPerson(owner)) return toolError(`refused: ${area} has no owner, so nobody to act for. Pass owner: "@handle" too, then try again.`);
     seat.push(["delegate", to]);
