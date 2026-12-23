@@ -1,4 +1,4 @@
-/** A page a message links to, open in the thread's place in the app's own editor. */
+/** A page a message links to, or one an ask was made on, open in the thread's place in the app's own editor. */
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -11,7 +11,7 @@ import { Key } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 
-export function PagePane({ page, Page, onBack, onFull, onClose }: { page: PageLink; Page: PageBody; onBack: () => void; onFull: () => void; onClose: (() => void) | null }) {
+export function PagePane({ page, Page, onBack, back = "Back to the thread", onFull, onClose }: { page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onFull: () => void; onClose: (() => void) | null }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [head, setHead] = useState<PageHead>({});
@@ -19,13 +19,13 @@ export function PagePane({ page, Page, onBack, onFull, onClose }: { page: PageLi
   return (
     <View style={styles.pane} testID="agent-mail-page">
       <View style={[styles.head, look.compact && styles.headTouch]}>
-        <Key icon="chevronLeft" label="Back to the thread" onPress={onBack} testID="agent-mail-page-back" />
+        {onBack === null ? null : <Key icon="chevronLeft" label={back} onPress={onBack} testID="agent-mail-page-back" />}
         <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>
           {head.title ?? page.title}
         </Text>
         {head.comment === undefined ? null : <TextLink label="Comment" onPress={() => setHint(!head.comment!())} style={{ fontSize: look.sub }} testID="agent-mail-page-comment" />}
         <TextLink label="Full page" onPress={onFull} style={{ fontSize: look.sub }} testID="agent-mail-page-full" />
-        {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} />}
+        {onClose === null ? null : <Key icon="close" label="Hide this panel" onPress={onClose} testID="agent-mail-page-hide" />}
       </View>
       {hint ? <Text role="alert" style={[styles.hint, { fontSize: look.sub }]}>Select the words to comment on first.</Text> : null}
       <View style={styles.body}>

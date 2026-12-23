@@ -116,6 +116,8 @@ export interface AskRow extends ChatSides {
   thread: string | null;
   chat: string | null;
   note: string | null;
+  /** Which comment on that page, where one asked it. */
+  comment?: string | null;
   topic: string;
   from: string;
   waiting_on: string;

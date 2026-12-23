@@ -4,6 +4,7 @@
  * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
  */
 
+import { commentFromQuery } from "../../files/comments/wantedThread";
 import type { AskRow, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
@@ -194,6 +195,7 @@ export class Wire {
         thread,
         chat,
         note,
+        comment: commentFromQuery(word(each.key) ?? undefined),
         topic: word(each.topic) ?? "",
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",

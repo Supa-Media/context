@@ -259,17 +259,35 @@ describe("on a phone", () => {
     expect(find("agent-mail-list")!.textContent).toContain("Offline");
   });
 
-  test("an ask made on a page opens that page, since it has no thread", async () => {
+  test("an ask made on a page is called by its page, opens it beside the list, and never leaves mail by itself", async () => {
     const mail = fakeMail();
     const asks = mail.api.asks;
     mail.api.asks = async (next) => {
       const page = await asks(next);
-      return { ...page, you: [{ ...page.you[0]!, ask: "on-page", thread: null, chat: null, note: "team/logbook.md" }] };
+      return { ...page, you: [{ ...page.you[0]!, ask: "on-page", thread: null, chat: null, note: "team/tide-logbook/about.md", topic: "", from: "", source: "comment", due_at: null, overdue: false }] };
     };
     const openFull = jest.fn();
     await show(1400, { openFull }, mail);
-    await press(find("agent-mail-ask-on-page"));
-    expect(openFull).toHaveBeenCalledWith({ path: "team/logbook.md" });
+    const row = () => find("agent-mail-ask-on-page")!;
+    expect(row().textContent).toMatch(/^Tide logbookIn a comment/);
+    await press(row());
+    expect(openFull).not.toHaveBeenCalled();
+    expect(find("agent-mail-page")!.textContent).toContain("Tide logbook");
+    expect(find("agent-mail-topics")).not.toBeNull();
+    expect(find("agent-mail-page-back")).toBeNull();
+    // Escape, X and a second press each hide it; opening a thread takes its place.
+    for (const hide of [() => key(document, "Escape"), () => press("agent-mail-page-hide"), () => press(row())]) {
+      await hide();
+      await settle();
+      expect(find("agent-mail-page")).toBeNull();
+      await press(row());
+      expect(find("agent-mail-page")).not.toBeNull();
+    }
+    await press("agent-mail-page-full");
+    expect(openFull).toHaveBeenCalledWith({ path: "team/tide-logbook/about.md" });
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Bram")));
+    expect(find("agent-mail-page")).toBeNull();
+    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
   });
 });
 

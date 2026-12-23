@@ -18,7 +18,7 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `busy` is the whole app window over mail in the
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages. `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
@@ -49,6 +49,7 @@ function OnePage({ at }: { at?: string }) {
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const mail = fakeMail({ threads: drawn, wait: at === "updating" ? 60_000 : 0 });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
+    if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
     return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : {}), tex: { working: false, waiting: at === "tex" }, saved });
@@ -64,6 +65,17 @@ const refused = (mail: FakeMail) => {
   const { thread, chat } = FAKE_THREADS[0]!;
   return fakeOutbox(mail.api, mail.now, [{ id: "no", at: new Date(mail.now()).toISOString(), chat, thread, topic: "", text: "Larch with an oak edge. Order it.", problem: "They aren't in this conversation any more." }]);
 };
+
+/** Two asks made in comments on pages: one says who wrote it, one does not. */
+function askOnPages(mail: FakeMail) {
+  const read = mail.api.asks;
+  mail.api.asks = async (next) => {
+    const had = await read(next);
+    const on = (ask: string, note: string, from: string) => ({ ...had.you[0]!, ask, note, from, thread: null, chat: null, topic: "", source: "comment" as const, due_at: null, overdue: false });
+    const made = [on("page-1", "team/tide-logbook/about.md", "juniper"), on("page-2", "team/summer-plan.md", "")];
+    return { ...had, you: [...made, ...had.you], counts: { ...had.counts, you: had.counts.you + made.length } };
+  };
+}
 
 /** 118 more lines before the ones it has. */
 const longer = (thread: FakeThread): FakeThread => ({

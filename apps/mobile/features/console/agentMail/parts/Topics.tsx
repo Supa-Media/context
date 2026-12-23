@@ -9,7 +9,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, shownSides } from "../data/names";
-import { dueWords, nameOf, orderAsks, orderThreads, rowTime, threadLine } from "../data/words";
+import { dueWords, nameOf, orderAsks, orderThreads, pageName, rowTime, threadLine } from "../data/words";
 import { DidNotLoad, Head, Waiting, Working } from "./Bits";
 import { ChatFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -113,6 +113,7 @@ export function AskRows({
   asks: HeldAsks;
   people: PeopleMap;
   now: number;
+  /** The open thread's id, or the open ask's own for one made on a page. */
   open: string | null;
   sides: (chat: string, people: PeopleMap) => MailParty[];
   onAsk: (ask: AskRow, parties: MailParty[]) => void;
@@ -124,12 +125,15 @@ export function AskRows({
   if (asks.sections === null) return asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Working words="Loading" />;
   const { you, directs, team } = asks.sections;
   const line = (ask: AskRow, mine: boolean) => {
-    const parties = ask.chat === null ? [people[ask.from] ?? { id: ask.from, name: nameOf(ask.from, people), seat: "", kind: "bot" as const }] : (ask.with ?? sides(ask.chat, people));
+    // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
+    const parties = ask.chat === null ? (people[ask.from] === undefined ? [] : [people[ask.from]!]) : (ask.with ?? sides(ask.chat, people));
     const names = namesOf(parties, ask.title ?? null);
-    const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : ask.overdue && ask.due_at !== null ? dueWords(ask.due_at, now) : `${names}${ask.source === "comment" ? ", in a comment" : ask.source === "review" ? ", in a review" : ""}`;
+    const title = ask.topic !== "" || ask.note === null ? ask.topic : pageName(ask.note);
+    const where = ask.source === "comment" ? "in a comment" : ask.source === "review" ? "in a review" : "";
+    const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : ask.overdue && ask.due_at !== null ? dueWords(ask.due_at, now) : names === "" ? where.replace(/^i/, "I") : where === "" ? names : `${names}, ${where}`;
     const time = rowTime(ask.since, now);
-    const on = ask.thread !== null && open === ask.thread;
-    return <Row key={ask.ask} title={ask.topic} line={words} waiting={mine && ask.overdue && ask.due_at !== null} time={time} on={on} narrow={narrow} face={<ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} />} label={[ask.topic, names, words === names ? null : words, time].filter(Boolean).join(". ")} onPress={() => onAsk(ask, parties)} testID={`agent-mail-ask-${ask.ask}`} />;
+    const on = open !== null && (open === ask.thread || open === ask.ask);
+    return <Row key={ask.ask} title={title} line={words} waiting={mine && ask.overdue && ask.due_at !== null} time={time} on={on} narrow={narrow} face={parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} color={colors.muted} /></View> : <ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} />} label={[title, names, words === names ? null : words, time].filter(Boolean).join(". ")} onPress={() => onAsk(ask, parties)} testID={`agent-mail-ask-${ask.ask}`} />;
   };
   return (
     <>
@@ -150,6 +154,7 @@ const makeStyles = (colors: Colors) =>
     rowNarrow: { marginHorizontal: 0, paddingTop: 10, paddingBottom: 13, paddingHorizontal: space.x3 },
     on: { backgroundColor: colors.surface3 },
     face: { marginTop: 3 },
+    page: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
     words: { flex: 1, minWidth: 0 },
     title: { color: colors.text, fontWeight: "600" },
     quiet: { color: colors.text2 },
