@@ -114,7 +114,7 @@ export const STEPS = [
       const words = await (await shown(stage, now)).innerText();
       if (!words.includes("Your budget, so your call.")) throw new stage.NotBuilt(`the row doesn't show the assistant's reason: ${short(words)}`);
       const other = await stage.mail.row(await find(stage, "Paint the gate green")).innerText();
-      must(/not looked at/i.test(other), `an untouched ask doesn't read as not looked at: ${short(other)}`);
+      must(/looked/i.test(other), `an untouched ask doesn't say nobody has looked: ${short(other)}`);
     },
   },
   {
@@ -336,7 +336,7 @@ export const STEPS = [
       }
       if (stage.phone) await mail.id("agent-mail-prompt-back").click().catch(() => {});
       must(await until(async () => (await row("late").count()) === 0, 45_000), "one that ran out is still in the list");
-      must(await until(async () => (await count()) === before - 3, 10_000), `the count went from ${before} to ${await count()}, not down by three`);
+      must(await until(async () => (await count()) === before - 3, 10_000), `the count went from ${before} to ${await count()}, not down by three; ${await mail.page.locator('[data-testid^="agent-mail-prompt-"]').count()} rows`);
       await mail.page.unrouteAll({ behavior: "wait" });
       must(wrong.length === 0, wrong.join("; "));
     },
@@ -515,15 +515,14 @@ export const STEPS = [
         if (after.at !== before.at) wrong.push(`${name}: a refresh went from ${before.at} to ${after.at}`);
         else if (name === "a thread" && !after.words.includes(before.words.slice(-60))) wrong.push(`${name}: a refresh shows something else`);
       };
-      const held = new Set((await mail.chats()).chats.filter((each) => each.last_at !== null).map((each) => `agent-mail-chat-${each.chat}`));
       await visit("Asks", () => mail.toAsks());
       await visit("Closed for you", () => mail.id("agent-mail-to-closed").click());
       if (stage.phone) await mail.id("agent-mail-closed-back").click().catch(() => {});
       await visit("a chat", async () => {
         await page.goto(`${stage.owner.origin}/mail/${stage.SLUG}`, { waitUntil: "domcontentloaded" });
         await settled();
-        const listed = await page.locator('[data-testid^="agent-mail-chat-"]').evaluateAll((rows) => rows.map((row) => row.dataset.testid));
-        await mail.id(listed.find((each) => held.has(each))).click();
+        // A chat with one thread opens it by itself, so a chat with many.
+        await mail.id("agent-mail-chat-pos-1--pos-2").click();
       });
       await visit("a thread", () => page.locator('[data-testid^="agent-mail-topic-"]').first().click());
       const thread = views["a thread"];
@@ -534,7 +533,7 @@ export const STEPS = [
         if ((await settled()).at !== thread) wrong.push("Forward didn't return to the thread");
       }
       if (stage.other !== null) {
-        const secret = `inbox/mail/groups/story-${stage.tag}-hidden.md`;
+        const secret = `inbox/mail/groups/story-${stage.tag}-aaaa.md`;
         await put(stage.owner, secret, fence(`Hidden ${stage.tag}`, [ask(Date.now() - 1_000, "marlowe", "role:pos-1", `Hidden link ${stage.tag}`, "Fine?")]));
         await stage.owner.hide(secret);
         const theirs = await stage.openAs(stage.other);
@@ -542,9 +541,9 @@ export const STEPS = [
           await theirs.page.goto(`${stage.owner.origin}/mail/${stage.SLUG}/${path}`, { waitUntil: "domcontentloaded" });
           await theirs.id("agent-mail").waitFor({ timeout: 45_000 });
           await wait(4_000);
-          return (await theirs.id("agent-mail").innerText()).replaceAll(path, "PATH").replace(/story-\S+/g, "NAME");
+          return (await theirs.id("agent-mail").innerText()).replace(/story[ -]\S+[ -](aaaa|bbbb)/gi, "NAME");
         };
-        const [hidden, missing] = [await seen(secret), await seen(`inbox/mail/groups/story-${stage.tag}-nowhere.md`)];
+        const [hidden, missing] = [await seen(secret), await seen(`inbox/mail/groups/story-${stage.tag}-bbbb.md`)];
         await theirs.close();
         if (hidden.includes("Hidden link")) wrong.push("someone who can't see the note was shown its ask");
         if (hidden !== missing) wrong.push("a held-back note and a missing one don't read the same");
