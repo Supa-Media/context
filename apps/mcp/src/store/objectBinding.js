@@ -176,22 +176,22 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   const secret = secretOf(env);
   const keep = keeper(object, session.workspaceId, secret, held.epoch, held.encryption, now);
   const kept = held.binding;
-  if (!kept || typeof kept.sealed !== "string" || !Number.isFinite(kept.at)) return fail("none_kept", { keep });
+  if (!kept || typeof kept.sealed !== "string" || !Number.isFinite(kept.at)) return fail("none_kept", { keep, rules: held.rules });
   const age = now() - kept.at;
-  if (age > SERVE_STALE_MS || age < -CLOCK_SKEW_MS) return fail("stale", { keep });
+  if (age > SERVE_STALE_MS || age < -CLOCK_SKEW_MS) return fail("stale", { keep, rules: held.rules });
   let value;
   try {
     value = await openBinding(kept.sealed, { secret, workspaceId: session.workspaceId });
   } catch (error) {
-    if (error instanceof BindingSealRefused) return fail("seal_refused", { keep });
+    if (error instanceof BindingSealRefused) return fail("seal_refused", { keep, rules: held.rules });
     throw error;
   }
-  if (!value || typeof value !== "object" || !("binding" in value)) return fail("seal_refused", { keep });
+  if (!value || typeof value !== "object" || !("binding" in value)) return fail("seal_refused", { keep, rules: held.rules });
   const answer = bindingAnswerOf({ ...value, privacy: held.rules }, (parsed, key) => parsed[key]);
-  if (!keepable(answer, session.workspaceId, held.encryption)) return fail("kept_not_usable", { keep });
+  if (!keepable(answer, session.workspaceId, held.encryption)) return fail("kept_not_usable", { keep, rules: held.rules });
   if (age > FRESH_MS) {
     // Past fresh: served only on the bucket's own key, and the control plane is asked behind the response.
-    if (typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale", { keep });
+    if (typeof answer.binding.sessionToken === "string" && answer.binding.sessionToken !== "") return fail("stale", { keep, rules: held.rules });
     return { opened: { ...answer, keyed: true }, source: "object", reason: "stale_served", refresh: keep, wake };
   }
   return { opened: { ...answer, keyed: true }, source: "object", reason: null, wake };

@@ -21,6 +21,7 @@ import { objectRowOf } from "../../functions/lib/workspaceObjects/rows";
 import { asUser, addMember, createUser, createWorkspace } from "../fixtures.helpers";
 import { parentRows } from "./treeRows.helpers";
 import { workspaceRows } from "../../../mcp/src/workspaceStore/rows.js";
+import { renderedRules } from "../../functions/nodesPrivacy";
 import { workspaceAccess } from "../../../mcp/src/workspaceStore/accessRows.js";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
@@ -114,7 +115,7 @@ const authorityOf = async (w: World) => {
     w.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: w.ws, audience: "guest" }),
     w.t.query(internal.functions.nodesPrivacy.accessSet, { workspaceId: w.ws }),
   ]);
-  return { member, guest, access };
+  return { member: renderedRules(member), guest: renderedRules(guest), access };
 };
 
 /** A fresh workspace object, holding nothing yet. */
