@@ -10,7 +10,7 @@ import { FocusRing } from "../../../design/components/FocusRing";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
-import { space } from "../../../design/tokens";
+import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useMailLook } from "./look";
 
@@ -57,7 +57,7 @@ export function PickMark({ label, picked, shown, ground, focused, onFocused, onP
       style={[styles.mark, { backgroundColor: ground }, shown || focused ? null : styles.away]}
       testID={testID}
     >
-      <View style={[styles.circle, picked && styles.full]}>{picked ? <Icon name="check" size={13} color={colors.primaryLabel} /> : null}</View>
+      <View style={[styles.circle, picked && styles.full]}>{picked ? <Icon name="check" size={12} color={colors.primaryLabel} /> : null}</View>
       <FocusRing visible={focused} radius={18} />
     </Pressable>
   );
@@ -71,6 +71,6 @@ const makeStyles = (colors: Colors) =>
     count: { color: colors.text, fontWeight: "600" },
     mark: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
     away: { opacity: 0 },
-    circle: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center" },
+    circle: { width: 22, height: 22, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center" },
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
   });
