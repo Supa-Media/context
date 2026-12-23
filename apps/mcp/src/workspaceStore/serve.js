@@ -32,6 +32,7 @@ import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
+import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { withOpen } from "./sessionOpen.js";
@@ -225,37 +226,6 @@ function treeListing(store, fields) {
   // The control plane only consumes these five fields. Keep the cached answer intact.
   const rows = page.rows.map(({ path, noteId, size, uploaded, etag }) => ({ path, noteId, size, uploaded, etag }));
   return { ...page, rows };
-}
-
-/**
- * A note read by its path, with its clocks beside the text (`dateFacts.js` `dates`, clocks only): the read's date
- * header lines without a second call (`notes/addedDates.js`). The reader was judged before the read was asked.
- */
-/**
- * A fetch's note read beside the open that every call makes first (flag `mcp.fetch-one-hop`, `store/readAhead.js`):
- * the open waits for marks, then the note is read by path exactly as `ws.collab.read` reads it, so a fetch is one trip
- * to this object, not the open and then the read (MCP step trace, production, 2026-12-22: `obj:ws.open` 159 ms on every
- * fetch, then `obj:ws.collab.read` 176 ms). Only for a member this object opened, not behind, and only the read: who
- * may see the note is still judged by the gateway, which uses the answer only where its own read would have asked.
- */
-async function readAhead(store, binding, behind, fields) {
-  const path = fields?.read?.path;
-  if (behind || binding?.member !== true || typeof path !== "string" || path === "" || path.length > 1024) return null;
-  try {
-    return withReadClocks(store, { path, byPath: true }, await serveCollabRead(store, { path, byPath: true }));
-  } catch {
-    return null;
-  }
-}
-
-function withReadClocks(store, fields, answer) {
-  if (answer?.served !== true || !answer.markdown || fields?.byPath !== true || typeof fields.path !== "string" || typeof store.facts?.dates !== "function") return answer;
-  try {
-    const dates = store.facts.dates({ path: fields.path, clocksOnly: true }, () => true)?.dates;
-    return dates ? { ...answer, clocks: { created: dates.created ?? null, saved: dates.saved ?? null } } : answer;
-  } catch {
-    return answer;
-  }
 }
 
 /**

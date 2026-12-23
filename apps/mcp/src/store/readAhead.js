@@ -5,7 +5,7 @@
  * MCP step trace, production, 2026-12-22 (run 51142242940): every fetch waited for `obj:ws.open` (p50 159 ms) before
  * its tool ran, and 65% then waited for `obj:ws.collab.read` (p50 176 ms) on the same object. The entry point knows the
  * note a `fetch` names before the store opens (`http/mcpRoute.js`), so the open carries the path and the object reads
- * it by path right after its own wait for marks (`workspaceStore/serve.js` `readAhead`), as `ws.collab.read` would.
+ * it by path right after its own wait for marks (`workspaceStore/readBeside.js` `readAhead`), as `ws.collab.read` would.
  *
  * Nothing here decides who may see the note. The answer is held for the one session that asked, taken once, and used
  * only by the read that would have asked the object for that same path (`workspaceRouting.js` `readInObject`), which

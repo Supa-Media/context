@@ -343,7 +343,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     setHome: async (home) => await ask("ws.home", { home }),
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
-    // `readPath`: a member's fetch read beside the open (`serve.js` `readAhead`, `store/readAhead.js`).
+    // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).
     open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null } = {}) =>
       await ask(
         "ws.open",
