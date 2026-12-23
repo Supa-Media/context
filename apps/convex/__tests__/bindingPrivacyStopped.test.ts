@@ -1,9 +1,9 @@
 /**
  * `/gateway/binding`'s privacy rules once Convex's copy of the tree has stopped (SUPA-93, order step 1 in
- * `projects/off-convex/server-readers.md`): `nodesPrivacy.bindingAuthority` is `authority` while the copy is kept, and
+ * `projects/off-convex/server-readers.md`): `nodesPrivacy.authority` with `nullWhenCopyStopped` is the plain answer while the copy is kept, and
  * `null` for a workspace on its object whose copy has stopped, so the route sends no `privacy` and the gateway fails closed.
  *
- * SABOTAGE (temporary local edit, reverted): drop the `copyStale` check in `bindingAuthority` → "stopped" fails; make it
+ * SABOTAGE (temporary local edit, reverted): drop the `copyStale` check in `authority` → "stopped" fails; make it
  * return null always → "kept" fails.
  */
 
@@ -14,12 +14,15 @@ import { putOnObject, stopTreeCopy } from "./treeCopyStop.helpers";
 import { fixture } from "./website.helpers";
 
 async function ask(f: Awaited<ReturnType<typeof fixture>>) {
-  const bound = await f.t.query(internal.functions.nodesPrivacy.bindingAuthority, { workspaceId: f.workspaceId });
+  const bound = await f.t.query(internal.functions.nodesPrivacy.authority, {
+    workspaceId: f.workspaceId,
+    nullWhenCopyStopped: true,
+  });
   const plain = await f.t.query(internal.functions.nodesPrivacy.authority, { workspaceId: f.workspaceId });
   return { bound, plain };
 }
 
-describe("bindingAuthority", { timeout: 60_000 }, () => {
+describe("authority nullWhenCopyStopped", { timeout: 60_000 }, () => {
   test("kept: flag off, or not on the object, answers exactly what authority does", async () => {
     const f = await fixture();
     await copyTree(f.t, f.workspaceId);

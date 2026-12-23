@@ -85,8 +85,10 @@ export async function gatewayBindingHandler(
   // the request named.
   const [privacy, ownerTimeZone] = await Promise.all([
     ctx
-      .runQuery(internal.functions.nodesPrivacy.bindingAuthority, {
+      .runQuery(internal.functions.nodesPrivacy.authority, {
         workspaceId: opened.binding.workspaceId as Id<"workspaces">,
+        // Stopped tree copy: answer null so the route sends no rules (SUPA-93).
+        nullWhenCopyStopped: true as const,
         // A pin reader holds the rows as a guest sees them (`lib/pinnedReaders.ts`), so every read the gateway
         // judges by these rules, listing and search included, gives them the notes open to All Context users only.
         ...(opened.audience === "guest" ? { audience: "guest" as const } : {}),
