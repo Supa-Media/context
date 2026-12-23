@@ -30,7 +30,8 @@ RUN npm install -g playwright@1.66.0 \
   && rm -rf /var/lib/apt/lists/*
 # The base image's `node` user holds uid 1000; the bot takes its place.
 RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
-  && useradd --system --uid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy \
+  && groupadd --gid 1001 agy \
+  && useradd --system --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy \
   && mkdir -p /home/bot/work \
   && chown -R bot:bot /home/bot \
   && chmod 0750 /home/bot \
@@ -88,6 +89,8 @@ RUN printf '%s\n' \
   && chmod 0440 /etc/sudoers.d/agy-run \
   && chown root:root /etc/sudoers.d/agy-run \
   && visudo -cf /etc/sudoers.d/agy-run \
+  && test "$(id -u agy):$(id -g agy)" = "1001:1001" \
+  && id -Gn agy | grep -qw bot \
   && su -s /bin/sh agy -c 'test -x /usr/local/bin/agy && test -x /usr/local/bin/agy-run'
 COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
