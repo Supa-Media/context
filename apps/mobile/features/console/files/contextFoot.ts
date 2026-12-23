@@ -7,7 +7,7 @@
  *
  * ## Why this is a module and not two `join`s at two call sites
  *
- * It was two: `app/(app)/console/_layout.tsx` built `binding · index` for the
+ * It was two: `app/(app)/(workspace)/_layout.tsx` built `binding · index` for the
  * phone and `Explorer` appended the counts. That split was invisible while
  * both halves were drawn by one component, and it stopped being invisible the
  * moment the phone lost its file tree — the composition had to move and half

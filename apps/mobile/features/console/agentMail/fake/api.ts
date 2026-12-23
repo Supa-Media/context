@@ -21,6 +21,9 @@ export interface FakeMail {
   now(): number;
 }
 
+/** Each made-up thread is a note of its own, named by its chat. */
+export const noteOf = (each: Pick<FakeThread, "chat" | "thread">): string => `inbox/mail/direct/${each.chat}/${each.thread.split(":")[0]}.md`;
+
 const page = <T>(rows: readonly T[], next: string | null | undefined, size: number) => {
   const from = next == null ? 0 : Number(next);
   return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
@@ -50,7 +53,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const rowOf = (each: FakeThread): OneThread => ({
     thread: each.thread,
     chat: each.chat,
-    note: `inbox/mail/${each.chat}.md`,
+    note: noteOf(each),
     may_close: sidesOf(each.chat).includes(ME),
     topic: each.topic,
     state: each.closed === true ? "closed" : each.waiting_on !== null ? "waiting" : "open",
@@ -113,6 +116,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
       return {
         chat,
         with: sides.map((id) => people[id]!),
+        note: noteOf(held[0]!),
         title: titles[chat] ?? null,
         section: sides.some((id) => mine.includes(id)) ? "directs" : "others",
         last_at: last(held[0]!).at,
@@ -172,6 +176,11 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
                   })),
               );
         return { found, hits, next: null, people };
+      }),
+    chat: (at) =>
+      answer(`chat:${at}`, () => {
+        const held = threads.find((each) => noteOf(each) === at);
+        return held === undefined ? null : { chat: held.chat, note_id: held.thread.split(":")[0]!, with: sidesIn(held.chat).with };
       }),
     seen: (thread, when) =>
       answer(`seen:${thread}`, () => {

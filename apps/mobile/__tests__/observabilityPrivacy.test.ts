@@ -92,6 +92,8 @@ describe("observability privacy boundary", () => {
    * route is low-cardinality by default instead of by somebody remembering.
    */
   test("a note link's address does not become an analytics event", () => {
+    expect(telemetryRoute("/mail/supa/1-projects/2026-pay-review.md")).toBe("/mail/:context/:value/:value");
+    expect(redactTelemetryText("at /mail/supa/1-projects/pay.md?q=salary now")).not.toMatch(/supa|pay|salary/);
     const route = telemetryRoute("/note/@supa/1-projects/2026-pay-review.md");
     expect(route).not.toContain("supa");
     expect(route).not.toContain("1-projects");

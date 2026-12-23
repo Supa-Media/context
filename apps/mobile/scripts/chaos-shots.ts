@@ -42,7 +42,7 @@ jest.mock("expo-router", () => {
   return {
     Slot: () => {
       const { createElement: h } = require("react") as typeof import("react");
-      const module = require("../app/(app)/console/[slug]/index") as { default: () => unknown };
+      const module = require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => unknown };
       return h(module.default as never);
     },
     Redirect: () => null,
@@ -102,7 +102,7 @@ jest.mock("../features/console/useLiveConsoleData", () => {
 jest.mock("../features/offline/useFolderLists", () => ({ useFolderLists: () => undefined }));
 
 const { StyleSheet } = require("react-native") as { StyleSheet: { getSheet(): { textContent: string } } };
-const ConsoleLayout = (require("../app/(app)/console/_layout") as { default: () => unknown }).default;
+const ConsoleLayout = (require("../app/(app)/(workspace)/_layout") as { default: () => unknown }).default;
 const { ThemeProvider } = require("../features/design/theme") as {
   ThemeProvider: (props: { scheme: "light" | "dark"; children: unknown }) => unknown;
 };

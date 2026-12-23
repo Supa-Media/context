@@ -433,7 +433,7 @@ function mockConsoleData(): never {
   } as never;
 }
 
-const ConsoleLayout = (require("../app/(app)/console/_layout") as { default: () => unknown })
+const ConsoleLayout = (require("../app/(app)/(workspace)/_layout") as { default: () => unknown })
   .default;
 
 function mountConsole(width: number): HTMLElement {

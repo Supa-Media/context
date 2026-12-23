@@ -219,7 +219,7 @@ function dataWith(over: Partial<FileBrowser> = {}, entry: Partial<FolderListing[
 
 /**
  * A pane that can be re-rendered, which is the only way to reach the case
- * below: `<Slot/>` in `app/(app)/console/_layout.tsx` reconciles by component
+ * below: `<Slot/>` in `app/(app)/(workspace)/_layout.tsx` reconciles by component
  * type with **no `key`**, so this component and its `sharing` state survive
  * `/console/@a` → `/console/@b`. A fresh mount per assertion cannot see that.
  */

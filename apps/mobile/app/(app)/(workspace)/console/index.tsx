@@ -1,10 +1,10 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { texFromQuery, withTexAsk } from "../../../features/console/aside/texAsk";
-import { useConsoleData } from "../../../features/console/ConsoleDataContext";
-import { landingStep } from "../../../features/console/lastPlace";
-import { withSettingsAsk } from "../../../features/console/changeUsernameLink";
-import { useLastPlace } from "../../../features/console/useLastPlace";
-import { MapPane } from "../../../features/console/panes/MapPane";
+import { texFromQuery, withTexAsk } from "../../../../features/console/aside/texAsk";
+import { useConsoleData } from "../../../../features/console/ConsoleDataContext";
+import { landingStep } from "../../../../features/console/lastPlace";
+import { withSettingsAsk } from "../../../../features/console/changeUsernameLink";
+import { useLastPlace } from "../../../../features/console/useLastPlace";
+import { MapPane } from "../../../../features/console/panes/MapPane";
 
 /**
  * `/console` — where signing in puts you, which is your notes.

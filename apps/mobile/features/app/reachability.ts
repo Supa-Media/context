@@ -1,5 +1,6 @@
 import { APP_PANE_REACHABILITY } from "./appPaneReachability";
 import { DOCUMENT_SLOT_ENTRIES } from "./documentSlotReachability";
+import { MAIL_REACHABILITY } from "./mailReachability";
 import { DELIBERATELY_UNREACHABLE } from "./unreachableRoutes";
 import { INSTALL_REACHABILITY } from "./installReachability";
 
@@ -393,7 +394,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   ...DELIBERATELY_UNREACHABLE,
   {
     route: "/console",
-    file: "app/(app)/console/index.tsx",
+    file: "app/(app)/(workspace)/console/index.tsx",
     reachable: true,
     from: [
       {
@@ -436,7 +437,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   },
   {
     route: "/console/[slug]",
-    file: "app/(app)/console/[slug]/index.tsx",
+    file: "app/(app)/(workspace)/console/[slug]/index.tsx",
     reachable: true,
     from: [
       ...DOCUMENT_SLOT_ENTRIES,
@@ -527,7 +528,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   },
   {
     route: "/console/[slug]/settings",
-    file: "app/(app)/console/[slug]/settings.tsx",
+    file: "app/(app)/(workspace)/console/[slug]/settings.tsx",
     reachable: true,
     from: [
       {
@@ -578,6 +579,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
   },
   ...APP_PANE_REACHABILITY,
   ...INSTALL_REACHABILITY,
+  ...MAIL_REACHABILITY,
   {
     route: "/invite",
     file: "app/invite/index.tsx",

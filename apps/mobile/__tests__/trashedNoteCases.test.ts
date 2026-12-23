@@ -274,7 +274,7 @@ describe("the route's room", () => {
   test("is joined for the path `roomPathOf` gives, not the editor's own", () => {
     const { readFileSync } = require("node:fs") as typeof import("node:fs");
     const { join } = require("node:path") as typeof import("node:path");
-    const route = readFileSync(join(__dirname, "../app/(app)/console/[slug]/index.tsx"), "utf8");
+    const route = readFileSync(join(__dirname, "../features/console/BrowseScreen.tsx"), "utf8");
     expect(route).toContain("notePath: roomPathOf(data.files),");
   });
 });

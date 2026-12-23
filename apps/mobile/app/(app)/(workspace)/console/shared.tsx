@@ -1,13 +1,13 @@
 import { useCallback } from "react";
 import { useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { densityFor } from "../../../features/app/frame";
-import { useConsoleData } from "../../../features/console/ConsoleDataContext";
-import { CONSOLE_ROOT } from "../../../features/console/nav";
-import { ownWorkspace } from "../../../features/console/rail";
-import { SharedPane, meLabel } from "../../../features/console/shared/SharedPane";
-import { parseGrant } from "../../../features/console/shared/sharedGrant";
-import { SHARED_HREF } from "../../../features/console/shared/sharedInbox";
+import { densityFor } from "../../../../features/app/frame";
+import { useConsoleData } from "../../../../features/console/ConsoleDataContext";
+import { CONSOLE_ROOT } from "../../../../features/console/nav";
+import { ownWorkspace } from "../../../../features/console/rail";
+import { SharedPane, meLabel } from "../../../../features/console/shared/SharedPane";
+import { parseGrant } from "../../../../features/console/shared/sharedGrant";
+import { SHARED_HREF } from "../../../../features/console/shared/sharedInbox";
 
 /**
  * `/console/shared` — @shared, everything people shared with you by name
