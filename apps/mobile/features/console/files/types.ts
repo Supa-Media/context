@@ -122,6 +122,12 @@ export interface OpenNote {
    * simply not here. See `docs/decisions/encryption.md`.
    */
   encrypted?: boolean;
+  /**
+   * A browser's saved copy of this note, shown while the current version is asked (`app.browser-copy`, SUPA-272
+   * option C). Always with `readOnly`, which holds the editor shut until the current version replaces it; this says
+   * why, so the page does not explain it as `privacy.md`. Never stored: `instantCopy` adds it to what it serves.
+   */
+  heldCopy?: boolean;
 }
 
 /** How a save's conflict check was performed. See `WriteResult` in fileOps.ts. */
