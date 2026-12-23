@@ -46,7 +46,7 @@ const claude = {
   prompt: promptOf,
   readEvents: claudeCodeEventsOf,
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
-  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task',
+  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
   command: seconds => "(\n" + withPool(claude.helper,
     `  timeout --kill-after=30 ${seconds} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
     ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +

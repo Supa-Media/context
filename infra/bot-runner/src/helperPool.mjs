@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
+import { messageEnv } from "./helperMessages.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** How much of a helper's stderr is kept, after scrubbing: enough to read the last error, never a transcript. */
@@ -128,12 +130,12 @@ function stop(child) {
   }
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail) {
+async function execute(command, input, children, usage, stats, save, model, detail, extraEnv = {}) {
   const began = Date.now();
   const child = spawn("bash", ["-c", "exec " + command], {
     detached: true,
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env, MODEL: model },
+    env: { ...process.env, ...extraEnv, MODEL: model },
   });
   children.add(child);
   let spawned = false;
@@ -238,7 +240,16 @@ function stopAll(children, why) {
   }
 }
 
-export async function supervise(dir, snapshot, command, limit) {
+/** The run's helper notes (SUPA-273): opt in on the bot card; none without a card folder or a Context URL. */
+export function notesOf(dir, env = process.env, deadline = Number(env.POOL_DEADLINE_MS)) {
+  if (env.HELPER_NOTES !== "1") return null;
+  try {
+    const { url } = JSON.parse(readFileSync(join(dir, "mcp.json"), "utf8")).mcpServers.context;
+    return helperNotes({ url, folder: helperFolder(env.HELPER_NOTES_CARD), bot: env.INBOX_BOT, harness: env.HELPER_HARNESS, runEndsMs: deadline });
+  } catch { return null; }
+}
+
+export async function supervise(dir, snapshot, command, limit, notes = notesOf(dir)) {
   const children = new Set(),
     active = new Map();
   const usage = {
@@ -303,10 +314,14 @@ export async function supervise(dir, snapshot, command, limit) {
           JSON.stringify(tasks);
         const detail = { group, model, claims: tasks.map((task) => stderrTail(task.claim, 120)), toolCalls: 0, status: "running" };
         stats.details.push(detail);
-        const job = execute(command, input, children, usage, stats, save, model, detail)
+        const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
+        const job = noted.then((note) => execute(command, input + (note?.path
+          ? "\nYour progress note is " + JSON.stringify(note.path) + ". At each milestone update its Progress checklist (- [x] for done, - [ ] for pending) and progress: line with a short, non-secret status. Preserve existing mail.\n"
+          : ""), children, usage, stats, save, model, detail, messageEnv(dir, note)))
           .catch(() => ({ status: "failed", reason: "supervisor" }))
-          .then((result) => {
+          .then(async (result) => {
             detail.status = result.status;
+            await noted.then((note) => note?.finish(result)).catch(() => {});
             if (result.status === "failed") {
               stats.failed++;
               // Why each helper failed, without its report: the run log and the session note say what went wrong.

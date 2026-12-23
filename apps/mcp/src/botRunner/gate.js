@@ -249,6 +249,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
+      helperNotes: card.props?.helper_notes === "on",
       // Minutes the box stays running after the run for the next one (the card's warm_minutes; 0 is off).
       warmMinutes: settings.warmMinutes,
       // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.

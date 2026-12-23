@@ -55,6 +55,8 @@ for (const scenario of ["withdrawn", "complete", "skipped", "failed", "combined"
         .replaceAll("/usr/local/lib/helperPool.mjs", base + "/helperPool.mjs")
         .replaceAll("/usr/local/lib/context-work.mjs", base + "/context-work.mjs");
     writeFileSync(join(base, "helperPool.mjs"), scenario === "poolFailed" ? "process.exit(1)" : local(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
+    writeFileSync(join(base, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
+    writeFileSync(join(base, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
     writeFileSync(join(base, "context-work.mjs"), local(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
     writeFileSync(join(base, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
     writeFileSync(

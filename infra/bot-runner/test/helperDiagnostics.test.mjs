@@ -32,6 +32,8 @@ function sandbox(t) {
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
+  writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
+  writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
   return { base, dir, fix };
 }
 
@@ -40,6 +42,16 @@ async function pool(t) {
   const { dir } = sandbox(t);
   return import(pathToFileURL(join(dir, "helperPool.mjs")).href);
 }
+
+test("managed helper notes require an explicit opt-in", async (t) => {
+  const { dir } = sandbox(t);
+  writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { context: { url: "https://test.invalid" } } }));
+  const { notesOf } = await import(pathToFileURL(join(dir, "helperPool.mjs")).href);
+  const env = { HELPER_NOTES_CARD: "bots/example/forge/about.md", INBOX_BOT: "forge" };
+  assert.equal(notesOf(dir, env), null);
+  assert.equal(notesOf(dir, { ...env, HELPER_NOTES: "0" }), null);
+  assert.ok(notesOf(dir, { ...env, HELPER_NOTES: "1" }));
+});
 
 const TOKEN = "sk-ant-api03-" + "Zx9".repeat(12);
 const GITHUB = "ghp_" + "a1B2".repeat(8);
