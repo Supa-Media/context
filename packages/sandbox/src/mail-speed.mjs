@@ -44,10 +44,16 @@ export function judge(results) {
 const id = (name) => `[data-testid="${name}"]`;
 const starting = (name) => `[data-testid^="${name}"]`;
 
-/** Press, then how long until what `selector` finds says something else, by the page's own clock. */
+/**
+ * Press, then how long until what `selector` finds says something else, by the page's own clock. The chat's name counts
+ * with it: two chats with nothing open say the same words.
+ */
 async function time(page, press, selector) {
   await page.evaluate((selector) => {
-    window.__shown = () => [...document.querySelectorAll(selector)].map((each) => `${each.dataset.testid} ${each.textContent}`).join("\n");
+    window.__shown = () => {
+      const found = [...document.querySelectorAll(selector)].map((each) => `${each.dataset.testid} ${each.textContent}`);
+      return found.length === 0 ? "" : [document.querySelector('[data-testid="agent-mail-who"]')?.textContent, ...found].join("\n");
+    };
     window.__before = window.__shown();
     window.__pressed = null;
     document.addEventListener("pointerdown", () => (window.__pressed = performance.now()), { once: true, capture: true });
@@ -101,8 +107,10 @@ async function measure(page, origin, { phone, rest }) {
   await page.waitForTimeout(4_000);
 
   if (!phone) {
-    for (const ask of (await ids(ASKS)).slice(0, 5)) {
-      add("An ask", await time(page, press(id(ask)), id("agent-mail-log")));
+    // A row's own keys (Answer, Close) carry its name too. An ask made on a page opens that page.
+    for (const ask of (await ids(ASKS)).filter((each) => !/-(answer|close|more)$/.test(each)).slice(0, 6)) {
+      const opened = await time(page, press(id(ask)), `${id("agent-mail-log")},${id("agent-mail-page")}`);
+      add((await page.locator(id("agent-mail-page")).count()) > 0 ? "An ask's page" : "An ask", opened);
       await page.waitForTimeout(400);
     }
   }

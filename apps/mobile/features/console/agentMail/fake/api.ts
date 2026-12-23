@@ -1,8 +1,9 @@
 /** The five reads and the actions over the made-up mail, 50 at a time as the real ones are. */
 
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatsPage, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
+import type { AskResult, AskRow, AsksDone, AsksPage, ChatRow, ChatsPage, ClosedRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
 import { orderChats } from "../data/words";
-import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
+import { at, FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
+import { FAKE_CLOSED } from "./closed";
 import { DIRECTS, ME, PEOPLE, sidesOf } from "./people";
 
 export interface FakeMail {
@@ -25,8 +26,10 @@ const page = <T>(rows: readonly T[], next: string | null | undefined, size: numb
   return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
 };
 
-export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, titles = {} }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; titles?: Readonly<Record<string, string>> } = {}): FakeMail {
+export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, titles = {}, closed: closedRows = FAKE_CLOSED }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; titles?: Readonly<Record<string, string>>; closed?: readonly ClosedRow[] } = {}): FakeMail {
   const threads = given.map((each) => ({ ...each, messages: [...each.messages] }));
+  const shut = closedRows.map((each) => ({ ...each }));
+  let closedSeen = at(9, 0);
   const ears = new Set<(frame: MailFrame) => void>();
   const asked: string[] = [];
   const people: PeopleMap = {
@@ -81,7 +84,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     const all = asks();
     const you = all.filter((each) => each.waiting_on === ME).length;
     const directs = all.filter((each) => mine.includes(each.waiting_on!)).length;
-    return { you, directs, team: all.length - you - directs };
+    return { you, directs, team: all.length - you - directs, closed_new: shut.filter((each) => each.at > closedSeen).length };
   };
   const put = (each: FakeThread, message: Omit<MessageRow, "message">) => {
     each.messages.push({ ...message, message: `${each.thread.split(":")[0]}:${message.at}:${each.messages.length}` });
@@ -169,8 +172,9 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
               );
         return { found, hits, next: null, people };
       }),
-    seen: (thread) =>
+    seen: (thread, when) =>
       answer(`seen:${thread}`, () => {
+        if (thread === "closed") closedSeen = when;
         const held = threads.find((each) => each.thread === thread);
         if (held) held.unread = false;
       }),
@@ -203,6 +207,18 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         held.closed = true;
         held.closed_by = ME;
         held.waiting_on = null;
+        return null;
+      }),
+    closed: (next) =>
+      answer(`closed${next ? `:${next}` : ""}`, () => {
+        const cut = page(shut, next, size);
+        return { closed: cut.rows, next: cut.next, people };
+      }),
+    reopen: (ask) =>
+      answer(`reopen:${ask}`, () => {
+        const held = shut.find((each) => each.ask === ask);
+        if (held === undefined) return "That ask isn’t here any more.";
+        held.reopened = { by: ME, reason: null };
         return null;
       }),
     closeAsks: (asks, reason) =>

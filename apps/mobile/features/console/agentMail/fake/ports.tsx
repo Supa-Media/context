@@ -20,6 +20,8 @@ const PAGES: Record<string, string> = {
   "organization/positions/shipwright/memory.md": "# What the seat remembers\n\nLarch with an oak edge held up well for nine winters.\n",
   "team/tide-logbook/about.md":
     "# Tide logbook\n\nOne page a day, written at the turn of the tide.\n\n## What goes in\n\n- High and low water, with the time\n- Wind, and who was on watch\n- Any boat that came in or left\n\n## The first page\n\n<!--c:q7r2-->Open with the tide table<!--/c:q7r2--> and put the crew list on page two. The first page is the one people read standing up, in the rain.\n\n## Keeping it\n\nA finished book goes to the shed, on the dry shelf.\n\n```comments\nq7r2 \"Open with the tide table\"\n- 2026-06-16T15:52:00Z @juniper: @ada Is the tide table right for the first page, or the crew list?\n```\n",
+  "organization/positions/harbor-lead/ask-rules/weekly-updates.md":
+    "---\nrule: on\n---\n\n# Weekly updates need no answer\n\nClose an ask that only reports the week and asks nothing else. Say: noted, no answer needed.\n",
   "bots/marlow/agent.md": "# Marlow\n\nWrite short. Say what you need by when.\n",
 };
 
