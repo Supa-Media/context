@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
+import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
+export { STEER_NOTICE, takeSteers };
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -333,7 +335,7 @@ export const overviewText = (dir, rows, state, env = process.env) => overviewFor
 
 /**
  * One work command. Every answer in a run, except the start and end reads the run script parses, carries the waiting
- * notice when a person's message is waiting (`waitingOf`).
+ * notice when a person's message is waiting (`waitingOf`), and any reply slot's steer not yet shown (`takeSteers`).
  */
 export async function work(dir, call, args, options) {
   const answer = await step(dir, call, args, options);
@@ -341,7 +343,9 @@ export async function work(dir, call, args, options) {
   const file = join(dir, "tasks.json");
   let state = null;
   try { state = existsSync(file) ? read(file) : null; } catch { state = null; }
-  return withNotice(answer, waitingOf(dir, state));
+  let steers = null;
+  try { steers = takeSteers(dir); } catch { steers = null; }
+  return withNotice(withNotice(answer, waitingOf(dir, state)), steers);
 }
 
 async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
@@ -442,8 +446,11 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
         if (state.deliveryReviews[claim]) task.deliveryReview = true;
       }
     }
+    // A steer can leave the inbox while this read runs (`takeSteers`, from an unlocked `work wait`): skip it.
+    const signalOf = (name) => { try { return read(join(inbox, name)); } catch { return null; } };
     for (const name of names) {
-      const signal = read(join(inbox, name));
+      const signal = signalOf(name);
+      if (!signal) continue;
       if (signal.urgency === "urgent") state.urgent.push(signal);
       // Forms have no durable inbox row yet. Keep the delivery as a separate task.
       if (signal.type === "form") {
@@ -466,8 +473,13 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       else rmSync(join(dir, "owed"), { force: true });
     }
     for (const name of names) {
-      const signal = read(join(inbox, name));
+      const signal = signalOf(name);
+      if (!signal) continue;
       if (signal.type === "form" && state.jobs[key(state.forms[hash(signal)])]?.status !== "verified") continue;
+      if (signal.type === "steer") {
+        keepSteer(dir, name, signal, action === "start");
+        continue;
+      }
       renameSync(join(inbox, name), join(dir, "taken", name));
     }
     if (action === "end" || action === "start") {

@@ -92,7 +92,7 @@ RUN printf '%s\n' \
   && test "$(id -u agy):$(id -g agy)" = "1001:1001" \
   && id -Gn agy | grep -qw bot \
   && su -s /bin/sh agy -c 'test -x /usr/local/bin/agy && test -x /usr/local/bin/agy-run'
-COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs src/budget.mjs /usr/local/lib/
+COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs src/budget.mjs src/steers.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
 # SUPA-309: pnpm, npm, npx and yarn go through the box-wide build lock, so heavy commands (install, test, typecheck,
 # build, export) take turns while several helpers are on code steps. The lock takes the commands' own names in

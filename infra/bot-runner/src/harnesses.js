@@ -2,7 +2,7 @@
 // The runner owns grants, environment setup, inbox delivery, snapshots and teardown.
 import { prepareGoogle } from "./agy-box.js";
 import { emitAntigravityDiagnostic } from "./agyDiagnostics.js";
-import { CODEX, codexSetup } from "./codex.js";
+import { CODEX, CODEX_ORCHESTRATOR, codexSetup } from "./codex.js";
 import { AGY_HOME, AGY_RUN, AGY_USER, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
@@ -83,7 +83,7 @@ const codex = {
   command: seconds => [
     "(",
     codexSetup(true),
-    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds, "codex"),
+    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX_ORCHESTRATOR} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds, "codex"),
     ")",
   ].join("\n"),
 };
