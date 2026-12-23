@@ -105,3 +105,44 @@ describe("what closes an open", () => {
     expect(refusesOpen(new TypeError("offline"))).toBe(false);
   });
 });
+
+describe("a wave of reads (SUPA-203)", () => {
+  function gated() {
+    let inFlight = 0;
+    let peak = 0;
+    const releases: (() => void)[] = [];
+    const fetchImpl = (async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      inFlight -= 1;
+      return { status: 200, json: async () => NOTE } as Response;
+    }) as unknown as typeof fetch;
+    return { fetchImpl, peak: () => peak, releases };
+  }
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("never more than the cap is in flight; the rest wait and all finish", async () => {
+    const g = gated();
+    const reads = Array.from({ length: 40 }, (_, i) => readNoteThroughGateway({ url: URL_, token, path: `n/${i}.md`, fetchImpl: g.fetchImpl }));
+    for (let i = 0; i < 40; i++) {
+      await tick();
+      g.releases.splice(0).forEach((r) => r());
+    }
+    const done = await Promise.all(reads);
+    expect(done).toHaveLength(40);
+    expect(g.peak()).toBeLessThanOrEqual(6);
+  });
+
+  test("identical peeks in flight share one call; opens are never merged", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const answers = () => Array.from({ length: 5 }, () => ({ status: 200, body: NOTE }));
+    const f = fakeFetch(answers(), sent);
+    const peeks = await Promise.all(Array.from({ length: 5 }, () => readNoteThroughGateway({ url: URL_, token, path: NOTE.path, peek: true, fetchImpl: f })));
+    expect(sent).toHaveLength(1);
+    expect(peeks.every((p) => p?.path === NOTE.path)).toBe(true);
+    sent.length = 0;
+    await Promise.all([1, 2, 3].map(() => readNoteThroughGateway({ url: URL_, token, path: NOTE.path, fetchImpl: fakeFetch(answers(), sent) })));
+    expect(sent).toHaveLength(3);
+  });
+});
