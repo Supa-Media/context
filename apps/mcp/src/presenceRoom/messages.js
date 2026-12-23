@@ -219,7 +219,12 @@ export async function webSocketMessage(ws, raw) {
   if (decoded.msg.t === "ping") {
     touch(room, attachment.id, now);
     ws.serializeAttachment({ ...attachment, seen: now });
-    ws.send(JSON.stringify({ t: "pong" }));
+    try {
+      ws.send(JSON.stringify({ t: "pong" }));
+    } catch {
+      // The socket closed between the ping arriving and the reply; the close
+      // handler already drops the member, so there is nobody to answer.
+    }
     return;
   }
 

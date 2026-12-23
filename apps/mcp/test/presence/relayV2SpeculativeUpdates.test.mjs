@@ -250,5 +250,27 @@ export async function runPresenceRelayV2SpeculativeUpdateChecks(check) {
       "a recipient closed while authorization is in flight receives no late plaintext",
       closingRecipient.frames().every((frame) => frame.t !== "live"),
     );
+
+    /* ---------------- a ping from a just-closed socket ------------------- */
+
+    const pongRuntime = fakeRoomRuntime();
+    const pongRoom = new RelayRoom(pongRuntime.state, async () => ({ sender: true, recipients: new Set() }));
+    const pongSocket = fakeSocket();
+    pongSocket.serializeAttachment({
+      id: "pong-member", grantId: "grant-pong", clientKey: "client-pong", workspaceId: "ws-live",
+      workspaceSlug: "live", path: "1-projects/live.md", documentId: "doc-live",
+      collaborationVersion: 2, canWrite: true, deadline: Date.now() + 60_000, seen: Date.now(),
+    });
+    pongSocket.send = () => {
+      throw new TypeError("Can't call WebSocket send() after close()");
+    };
+    pongRuntime.open.push(pongSocket);
+    let pongThrew = false;
+    try {
+      await pongRoom.webSocketMessage(pongSocket, JSON.stringify({ t: "ping" }));
+    } catch {
+      pongThrew = true;
+    }
+    check("a ping from a socket that just closed does not throw", !pongThrew);
   });
 }
