@@ -209,7 +209,7 @@ describe("on a preview with Access set", () => {
     const forged = await token(team, { email: "dev@gmail.com" });
     const [head, , signature] = real.split(".");
     const [, body] = forged.split(".");
-    const config = devSignInConfig() as { teamDomain: string; auds: string[] };
+    const config = devSignInConfig() as { teamDomain: string; auds: string[]; botClientIds: string[] };
     expect(await verifyAccessToken(`${head}.${body}.${signature}`, config)).toEqual({ refused: "bad signature" });
   });
 
@@ -256,7 +256,7 @@ describe("on a preview with Access set", () => {
 
     test("a token with a non-supa.media email and a listed client id is judged as a person", async () => {
       stubEnv({ DEV_SIGN_IN_BOT_CLIENT_IDS: BOT_ID });
-      expect((await ask(setupTest(), "alpha", await botToken({ email: "x@gmail.com" }))).status).toBe(403);
+      expect((await ask(setupTest(), "alpha", await botToken({ email: "someone@example.test" }))).status).toBe(403);
     });
 
     test("a malformed list turns the route off", async () => {
