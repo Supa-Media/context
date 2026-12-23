@@ -37,6 +37,7 @@ import { BindingSealRefused, openBinding, sealBinding } from "../workspaceStore/
 import { workspaceClient } from "../workspaceStore/api.js";
 import { audienceOf } from "./objectLookup.js";
 import { takeOpened } from "./openedHere.js";
+import { holdReadAhead, readPathOf } from "./readAhead.js";
 import { TEX_SETUP_CLIENTS } from "../session.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
 
@@ -140,7 +141,10 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
   // Answered beside the session already, for this workspace and this person (`openedHere.js`): no second trip. Only a
   // member's: that answer carries the member rules, which a setup read, a guest or a chat never reads by.
   const opened = setupRead || audience !== "member" ? null : takeOpened(session);
-  const asked = setupRead ? { setupRead: true } : audience === "member" ? {} : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
+  // A member's fetch, read beside this open where no open came beside the session (`readAhead.js`).
+  const readPath = setupRead || audience !== "member" ? null : readPathOf(session);
+  const readBeside = opened === null && readPath !== null;
+  const asked = setupRead ? { setupRead: true } : audience === "member" ? (readBeside ? { readPath } : {}) : { audience, ...(audience === "chat" ? { chatNames: session.chatNames } : {}) };
   try {
     // One object call, which waits for an open mark and says `behind` while one is still out; the control plane's
     // own behind question beside it only where switched back on.
@@ -152,6 +156,8 @@ export async function openedFromObject(session, env, controlPlane, { now = Date.
     return fail("object_unavailable");
   }
   if (!held || typeof held !== "object") return fail("object_unavailable");
+  // Held whatever the open decides next: a read may have handed back writes the store copies (`workspaceRouting.js`).
+  if (readBeside && held.read && typeof held.read === "object") holdReadAhead(session, readPath, held.read);
   // How the object answered: woken for this call, and how long it waited for a mark's push (`serve.js`), for the log.
   const wake = { cold: held.cold === true, waitedMs: Number.isFinite(held.waitedMs) ? held.waitedMs : null };
   if (held.home !== "object") return fail("notes_not_in_object");

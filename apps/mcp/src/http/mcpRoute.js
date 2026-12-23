@@ -10,6 +10,7 @@
  * and the tools do, exactly as before.
  */
 
+import { askReadAhead, dropReadAhead } from "../store/readAhead.js";
 import { appOriginOf } from "../notes/appLink.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { resolvePresentedSession } from "./presentedToken.js";
@@ -75,7 +76,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   }
   const openOnce = onceEach((target) => openOtherContext(mcp, target, env, controlPlane));
   prefetchNamedContexts(session, namedContextsIn(body), openOnce);
-  const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
+  const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane, body));
   if (store instanceof Response) {
     const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin })));
     return mcp.done(refused ?? store);
@@ -147,8 +148,12 @@ function scopeRefusal(session, origin) {
   });
 }
 
-/** The session's own store, or the 503 for a workspace with no reachable storage: a refusal, never a fallback. */
-export async function storeOrRefusal(session, env, controlPlane) {
+/**
+ * The session's own store, or the 503 for a workspace with no reachable storage: a refusal, never a fallback. With the
+ * request's `body`, a fetch of one note is read beside the store's open, one trip to the object (`store/readAhead.js`).
+ */
+export async function storeOrRefusal(session, env, controlPlane, body = null) {
+  if (body !== null) askReadAhead(session, body);
   try {
     return await storeForSession(session, env, controlPlane);
   } catch (error) {
@@ -160,6 +165,9 @@ export async function storeOrRefusal(session, env, controlPlane) {
       },
       503,
     );
+  } finally {
+    // Nothing asked or answered for this request outlives its open (a kept session is used again).
+    if (body !== null) dropReadAhead(session);
   }
 }
 

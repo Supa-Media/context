@@ -343,7 +343,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     setHome: async (home) => await ask("ws.home", { home }),
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
-    open: async (userId, { setupRead = false, audience = null, chatNames = null } = {}) =>
+    // `readPath`: a member's fetch read beside the open (`serve.js` `readAhead`, `store/readAhead.js`).
+    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null } = {}) =>
       await ask(
         "ws.open",
         setupRead === true
@@ -352,7 +353,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
             ? { userId, audience }
             : audience === "chat" && Array.isArray(chatNames)
               ? { userId, audience, chatNames }
-              : { userId },
+              : typeof readPath === "string"
+                ? { userId, read: { path: readPath } }
+                : { userId },
       ),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
     search: async (asks) => await ask("ws.search", { asks }),

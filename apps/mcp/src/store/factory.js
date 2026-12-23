@@ -230,6 +230,7 @@ export function storeForBinding(binding, env, options = {}) {
         client,
         known: { home: binding.notesHome, backfilledAt: binding.notesBackfilledAt ?? null },
         defer: options.defer ?? null,
+        readAhead: options.readAhead ?? null,
         // A failed mirror must be seen: a caller that passes no log still gets the structured line (ids only).
         log: options.log ?? ((event, fields) => console.log(JSON.stringify({ event, ...fields }))),
       })
