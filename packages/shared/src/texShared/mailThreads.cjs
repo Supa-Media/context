@@ -150,6 +150,7 @@ const later = (a, b) => (Date.parse(b) > Date.parse(a) ? b : a);
 function excerptOf(text) {
   const line = String(text ?? "")
     .replace(/^\[topic: [^\]\n]*\] ?/, "")
+    .replace(/^\[approval\] ?/, "")
     .split("\n")[0]
     .replace(/\s+/g, " ")
     .trim();

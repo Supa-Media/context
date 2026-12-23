@@ -59,6 +59,8 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
   const where = ask.by === "assignee" ? "assigned to you" : ask.by === "line" ? "on this page" : ask.source === "comment" ? "in a comment" : ask.source === "review" ? "in a review" : "";
   const late = ask.overdue && ask.due_at !== null;
   const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : late ? dueWords(ask.due_at!, now) : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
+  // What kind of ask it is comes first: an approval holds something up until it is answered.
+  const said = [ask.approval ? "Approval" : null, note].filter(Boolean).join(". ") || null;
   const time = rowTime(ask.since, now);
   const settles = ask.settles !== false;
   const pointer = !look.compact && pageOnComputer();
@@ -92,7 +94,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={note} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={!settles ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, note, time].filter(Boolean).join(". ")} onPress={onPress} onIntent={onIntent} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={!settles ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={onPress} onIntent={onIntent} testID={id} />
         {!settles || box !== null ? null : pointer ? (
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>

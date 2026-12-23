@@ -55,6 +55,7 @@ const SAID = {
   step: "This is a project's next step. It clears when the project moves on.",
   onPage: "Answer this one on its page.",
   rule: "That rule doesn't close this ask.",
+  ruleApproval: "This ask is an approval, so a standing rule can't close it. Leave it for the person it's on.",
 };
 
 const text = (value, max = 256) => typeof value === "string" && value.trim() !== "" && value.length <= max;
@@ -95,9 +96,9 @@ export async function open(store, session, acting) {
   return {
     acting,
     policy: (said, { op, reason }) => {
-      const { source, path: note, thread, topic, asker: from, owedBy, position, since, due_at } = said;
+      const { source, path: note, thread, topic, asker: from, owedBy, position, since, due_at, approval } = said;
       const { bot = null, person = store.actor.userId, power = null, rule = null } = acting ?? {};
-      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval: false }, { op, bot, person, power, rule, reason });
+      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval }, { op, bot, person, names: acting === null ? speakersOf(able) : [], power, rule, reason });
     },
     by: bot ?? store.actor.userId,
     // As the asker's wake names the closer: a bot, or a person's handle, never an account id.
@@ -127,6 +128,7 @@ function refusalOf(act, said, how) {
   if (said.source === "review") return SAID.review;
   if (said.step) return SAID.step;
   if (!act.mayEdit(said.path)) return SAID.readOnly;
+  if (said.open && how.fits !== undefined && said.approval) return SAID.ruleApproval;
   if (said.open && how.fits !== undefined && !how.fits.has(said.ask)) return SAID.rule;
   return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
 }
@@ -227,11 +229,13 @@ export async function closeAsks(store, session, { asks, reason, acting = null } 
   if (rule?.problem !== undefined) return rule;
   const words = rule?.say ?? reason.trim();
   const tell = async (said, batch) => {
-    if (said.source === "comment") return said.comment === null ? {} : { ...(await act.comment(said.path, said.comment, `Closed this ask: ${words}`)), told: true };
+    // Closing an approval is never a yes, and its line says so.
+    const lead = said.approval ? "Closed without an answer" : "Closed this ask";
+    if (said.source === "comment") return said.comment === null ? {} : { ...(await act.comment(said.path, said.comment, `${lead}: ${words}`)), told: true };
     if (!said.live) return {};
     // Somebody else still owes an answer here: an `ack` leaves the thread as it stands, where a close would end theirs.
     const shared = said.owing.some((ask) => !batch.has(ask));
-    const line = shared ? { text: `Closed one ask here: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: words };
+    const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };
     return { ...(await act.mail(said.path, line)), told: true, wake: true };
   };
   return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, ...(rule === null ? {} : { fits: rule.fits }) });
