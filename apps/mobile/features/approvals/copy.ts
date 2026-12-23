@@ -40,6 +40,7 @@ export function askedLine(createdAt: number, now: number): string {
 export function expiryLine(expiresAt: number, now: number): string {
   const left = expiresAt - now;
   if (left <= 0) return "Expired";
+  if (left > 2 * HOUR_MS) return `Expires in ${Math.ceil(left / HOUR_MS)} hours`;
   return `Expires in ${Math.ceil(left / MINUTE_MS)} min`;
 }
 

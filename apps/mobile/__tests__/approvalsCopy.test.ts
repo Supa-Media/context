@@ -72,6 +72,8 @@ describe("how long the answer is good for", () => {
   test("minutes left, rounded up so a live call never reads as expired", () => {
     expect(expiryLine(NOW + 14 * MINUTE, NOW)).toBe("Expires in 14 min");
     expect(expiryLine(NOW + 14 * MINUTE + 1, NOW)).toBe("Expires in 15 min");
+    expect(expiryLine(NOW + 120 * MINUTE, NOW)).toBe("Expires in 120 min");
+    expect(expiryLine(NOW + 1436 * MINUTE, NOW)).toBe("Expires in 24 hours");
     expect(expiryLine(NOW + 20_000, NOW)).toBe("Expires in 1 min");
   });
 
