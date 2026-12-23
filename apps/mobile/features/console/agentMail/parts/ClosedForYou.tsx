@@ -12,7 +12,6 @@ import { TextLink } from "../../../design/components/TextLink";
 import { radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ClosedAsks, Reopened } from "../data/closed";
-import { namesOf } from "../data/names";
 import type { ClosedRow, MailParty, PeopleMap } from "../data/types";
 import { clockAt, closedLine, dayAt, reopenedLine } from "../data/words";
 import { makeStyles as appStyles } from "./appStyles";
@@ -25,9 +24,9 @@ import type { PageLink } from "./MailWords";
 const KEPT = "Closed asks are listed for 30 days.";
 
 /** The way in, from Asks: there with nothing left to answer too. */
-export function ToClosed({ onPress }: { onPress: () => void }) {
+export function ToClosed({ fresh, onPress }: { fresh: number; onPress: () => void }) {
   const look = useMailLook();
-  return <TextLink label="Closed for you" onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
+  return <TextLink label={fresh > 0 ? `Closed for you, ${fresh} new` : "Closed for you"} onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
 }
 
 export function ClosedBar({ onBack, status }: { onBack: () => void; status: ReactNode }) {
@@ -105,11 +104,11 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, onPress, o
   const small = { fontSize: sub, lineHeight: 21 };
   return (
     <View testID={`agent-mail-closed-ask-${row.ask}`}>
-      <PressRow accessibilityLabel={[row.topic, namesOf(parties, row.title ?? null), why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `By your rule: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={onPress} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
-        <View style={styles.face}><ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} /></View>
+      <PressRow accessibilityLabel={[row.topic, why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `By your rule: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={onPress} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
+        <View style={styles.face}><ChatFace parties={row.from === "" ? parties : [partyOf(row.from, people)]} size={36} ground={on ? colors.surface3 : colors.noteSheet} /></View>
         <View style={styles.words}>
           <Text numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: 23 }]}>{row.topic}</Text>
-          <Text numberOfLines={2} style={[styles.muted, small]}>{why}</Text>
+          <Text numberOfLines={look.compact ? 3 : 2} style={[styles.muted, small]}>{why}</Text>
         </View>
         <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 23 }]}>{time}</Text>
       </PressRow>

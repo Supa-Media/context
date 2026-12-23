@@ -123,15 +123,17 @@ export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: st
   return `Closed by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
 }
 
-/** Who closed an ask that was on the reader, and why: "Juniper closed it: the berth is booked." */
-export function closedLine(row: Pick<ClosedRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
-  const by = `${whoOf(row.closed_by, me, people)} closed it`;
+/** Whose ask it was, who closed it and why: "From Bram. Juniper closed it: the berth is booked." */
+export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason">, me: string, people: PeopleMap): string {
+  const closer = whoOf(row.closed_by, me, people);
+  const own = row.from === row.closed_by;
+  const by = own ? `${closer} closed their own ask` : `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}${closer} closed it`;
   const why = row.reason?.trim() ?? "";
   return why === "" ? by : `${by}: ${why}`;
 }
 /** Who opened it again. What they said is drawn under it. */
 export const reopenedLine = (how: NonNullable<ClosedRow["reopened"]>, me: string, people: PeopleMap): string =>
-  how.by === me ? "Open again, back in Asks" : `${whoOf(how.by, me, people)} opened it again`;
+  how.by === me ? "Open again, back in Asks" : `${whoOf(how.by, me, people)} opened it again. Back in Asks`;
 
 function whoOf(id: string, me: string, people: PeopleMap): string {
   const name = id === me ? "you" : nameOf(id, people);

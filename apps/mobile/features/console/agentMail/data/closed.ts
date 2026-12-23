@@ -25,7 +25,7 @@ export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
 const askKey = (row: ClosedRow) => row.ask;
 
 /** `on`: the list is on screen. `changed` is anything that changes when the asks do; the list is then read again. */
-export function useClosedAsks(api: MailApi, on: boolean, changed: unknown): { closed: ClosedAsks; read: (more?: boolean) => Promise<void>; reopen: (ask: string) => Promise<boolean> } {
+export function useClosedAsks(api: MailApi, on: boolean, changed: unknown, onSeen: () => void): { closed: ClosedAsks; read: (more?: boolean) => Promise<void>; reopen: (ask: string) => Promise<boolean> } {
   const [closed, setClosed] = useState(NOTHING);
   const held = useRef(closed);
   held.current = closed;
@@ -60,6 +60,13 @@ export function useClosedAsks(api: MailApi, on: boolean, changed: unknown): { cl
   useEffect(() => {
     if (on) void read();
   }, [on, changed, read]);
+
+  /** What was listed is seen, so Asks no longer counts it as new. */
+  const newest = closed.rows?.[0]?.at ?? null;
+  useEffect(() => {
+    if (on && newest !== null) void api.seen("closed", newest).then(onSeen).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newest row; `onSeen` may be a new function each time.
+  }, [on, newest, api]);
 
   const reopen = useCallback(
     async (ask: string) => {

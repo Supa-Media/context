@@ -99,7 +99,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const pressed = useRef({ thread: "", at: 0 });
 
   const chat = place?.kind === "chat" ? place.chat : null;
-  const { closed, read: readClosed, reopen } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts);
+  const { closed, read: readClosed, reopen } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
   const parties = place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
 
@@ -316,7 +316,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         onRetry={() => void store.readThreads(place.chat)}
       />
     ) : null;
-  const toClosed = <ToClosed onPress={() => go({ kind: "closed" })} />;
+  const toClosed = <ToClosed fresh={state.asks.counts?.closed_new ?? 0} onPress={() => go({ kind: "closed" })} />;
   const middleBar =
     place?.kind === "chat" ? (
       <Bar style={styles.middleBar}>

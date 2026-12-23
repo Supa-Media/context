@@ -132,6 +132,8 @@ export interface AskCounts {
   you: number;
   directs: number;
   team: number;
+  /** The asks others closed for the reader since they last opened that list. */
+  closed_new?: number;
 }
 export interface AsksPage extends Paged {
   you: AskRow[];
@@ -189,7 +191,7 @@ export interface MailApi {
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
   asks(next?: string | null): Promise<AsksPage>;
   search(q: string, next?: string | null): Promise<SearchPage>;
-  /** Mark a thread read up to `at`. */
+  /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;

@@ -15,8 +15,8 @@ function row(ask: string, from: string, topic: string, time: string, closed_by: 
 
 export const FAKE_CLOSED: ClosedRow[] = [
   row("ob-31", "bram", "Can I borrow the long ladder on Friday?", at(13, 5), "juniper", "Tansy has it free on Friday, so I told Bram to collect it from the shed."),
+  row("ob-29", "marlow", "Which timber for the slipway?", at(11, 58), "juniper", "Marlow has a pick already, so nothing here needs you.", { thread: of("Which timber for the slipway?").thread, reopened: { by: "marlow", reason: "I can’t order it without a yes from you." } }),
   row("ob-30", "ives", "This week in harbor money", at(11, 30), "juniper", "Noted, no answer needed.", { rule: WEEKLY }),
-  row("ob-29", "marlow", "Order the second winch now or in spring?", at(10, 48), "juniper", "No word on this in three weeks.", { thread: of("Winch parts arrived").thread, reopened: { by: "marlow", reason: "The price holds until Thursday, so I still need a yes or no." } }),
   row("ob-28", "quill", "Tide logbook", at(9, 12), "quill", "I found the answer in last year’s book.", { thread: null, chat: null, with: [], source: "comment", note: "team/tide-logbook/about.md", comment: "q7r2" }),
   row("ob-24", "odette", "Which red for the regatta sails?", at(16, 40, 1), "juniper", "You picked the darker red on Sunday."),
   row("ob-23", "tansy", "This week in the crew", at(9, 0, 1), "juniper", "Noted, no answer needed.", { rule: { ...WEEKLY, path: null } }),

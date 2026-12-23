@@ -56,16 +56,23 @@ async function show(mail: FakeMail = fakeMail(), width = 1440) {
 test("each row says who closed it, why and by which rule, and nothing is asked for before the list opens", async () => {
   const mail = await show();
   expect(mail.asked).not.toContain("closed");
+  expect(find("agent-mail-to-closed")!.textContent).toBe("Closed for you, 4 new");
   await press("agent-mail-to-closed");
-  expect(find("agent-mail-closed-ask-ob-31")!.textContent).toContain("Juniper closed it: Tansy has it free on Friday");
-  expect(find("agent-mail-closed-ask-ob-19")!.textContent).toContain("Fennel closed it");
+  expect(find("agent-mail-closed-ask-ob-31")!.textContent).toContain("From Bram. Juniper closed it: Tansy has it free on Friday");
+  expect(find("agent-mail-closed-ask-ob-19")!.textContent).toContain("Fennel closed their own ask");
   expect(find("agent-mail-closed-rule-ob-30")!.textContent).toBe("Weekly updates need no answer");
   // Its rule is gone: named as it was, with nothing to press.
   expect(find("agent-mail-closed-ask-ob-23")!.textContent).toContain("By a rule since removed: Weekly updates need no answer");
   expect(find("agent-mail-closed-rule-ob-23")).toBeNull();
   // Pushed back on already: who, why, and no second Reopen.
-  expect(find("agent-mail-reopened-ob-29")!.textContent).toBe("Marlow opened it againThe price holds until Thursday, so I still need a yes or no.");
+  expect(find("agent-mail-reopened-ob-29")!.textContent).toBe("Marlow opened it again. Back in AsksI can’t order it without a yes from you.");
   expect(find("agent-mail-reopen-ob-29")).toBeNull();
+  // It opens beside the list, to be answered there.
+  await press("agent-mail-closed-open-ob-29");
+  expect(mail.asked.some((each) => each.startsWith("thread:"))).toBe(true);
+  // What was listed is no longer new.
+  await press("agent-mail-closed-back");
+  expect(find("agent-mail-to-closed")!.textContent).toBe("Closed for you");
 });
 
 test("Reopen keeps the row in its place, says so, offers its rule, and reads Asks again", async () => {
