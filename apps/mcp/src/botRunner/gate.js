@@ -157,6 +157,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
+  // Resolve the authorized environment before choosing a harness credential.
+  const picked = await environmentOf(card, { store, session, readNote });
+  if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
+  const environment = picked.environment;
+
   // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: the backup goes
   // first then, and the card's own harness is the backup's backup. Otherwise the card's own harness goes first.
   const order = backup === null ? [primary] : body.fallback === true || !primaryReady ? [backup, ...(primaryReady ? [primary] : [])] : [primary, backup];
@@ -199,9 +204,6 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
-  const picked = await environmentOf(card, { store, session, readNote });
-  if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
-  const environment = picked.environment;
   const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
   // The managed fleet gets only the selected repositories, independent of model.
   // Preserve the original installation policy outside the unified fleet.
