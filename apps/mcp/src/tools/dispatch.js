@@ -107,6 +107,7 @@ import { toolAppChange, toolAppRead } from "./apps.js";
 import { servedListingStore, TreeUnavailable } from "../tree/served.js";
 import { ORIENT_NARROW_LISTING_FLAG } from "../orient/area.js";
 import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
+import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
 import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
 import { reportOpenedNote } from "../search/quality.js";
@@ -187,6 +188,8 @@ export async function callTool(name, args, store, scope, options = {}) {
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
     const oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
+    // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
+    if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
     const result = await runTool(name, args, oriented, scope, options);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);

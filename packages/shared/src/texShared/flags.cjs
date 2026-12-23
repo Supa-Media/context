@@ -203,6 +203,13 @@ const FLAGS = Object.freeze({
     expires: "2026-12-30",
     defaultOn: true,
   },
+  "mcp.check-sweep-behind": {
+    label: "Check-ins wait briefly for the lifecycle sweep",
+    description: "A bot check-in waits at most 300 ms for stale lifecycle sheets to be handed over; the reads still on their way finish after the answer is sent, so the next check-in lists their steps, instead of every check-in waiting up to 3 seconds.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    defaultOn: true,
+  },
   "mcp.orient-batched-reads": {
     label: "Orient batches its note reads",
     description: "Within one orient call, bot cards and assistant cards are read once instead of once per area owner, area owners' seats are looked up a few at a time, and a bot check-in hands over stale lifecycle sheets with one lookup and parallel reads instead of one sheet at a time.",

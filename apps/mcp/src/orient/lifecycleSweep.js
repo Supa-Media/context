@@ -14,6 +14,15 @@ import { isEncryptedNote } from "../encryption.js";
 export const SWEEP_BUDGET_MS = 3000;
 
 /**
+ * With flag `mcp.check-sweep-behind` (on by default, `store.sweepBehind`): how long a check-in waits for its sweep. The
+ * reads still on their way then finish behind the response (`store.defer`), so their hand-overs land for the next
+ * check-in instead of holding this one. Production, run 51387082716 (2026-12-23): the sweep's one lookup took p50
+ * 6.2 s in 21% of orient calls, so each of those check-ins waited the whole 3 s budget.
+ */
+export const SWEEP_HOLD_MS = 300;
+export const CHECK_SWEEP_BEHIND_FLAG = "mcp.check-sweep-behind";
+
+/**
  * A sheet's text as stored, with the etag it was read at (the project index keeps its steps only at that version,
  * `workspaceStore/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
  */
@@ -35,7 +44,7 @@ async function handOver(bots, path, { text, etag }) {
  * `oneRead` view and its `prime`), their bytes are read side by side, and each is handed over as it arrives. One at a
  * time this was a lookup, a read and a hand-over per sheet, up to ten in a row on every check-in.
  */
-async function sweepTogether(store, bots, paths, budgetMs) {
+async function sweepTogether(store, bots, paths, budgetMs, behind = null) {
   const view = store.oneRead(store);
   let handed = 0;
   let timer;
@@ -43,16 +52,22 @@ async function sweepTogether(store, bots, paths, budgetMs) {
     await view.prime(paths).catch(() => {});
     await Promise.all(paths.map(async (path) => {
       const text = await sheetText(view, path);
-      if (text !== null) handed += await handOver(bots, path, text).catch(() => 0);
+      // Awaited first: `handed += await ...` reads `handed` before the wait, so parallel hand-overs lost each other's count.
+      const one = text === null ? 0 : await handOver(bots, path, text).catch(() => 0);
+      handed += one;
     }));
   })();
   // The check-in goes on without whatever is still on its way when the budget is spent; the next sweep reads it.
   const spent = new Promise((resolve) => { timer = setTimeout(resolve, budgetMs); });
+  let done = false;
+  const finished = work.then(() => { done = true; }, () => { done = true; });
   try {
-    await Promise.race([work, spent]);
+    await Promise.race([finished, spent]);
   } finally {
     clearTimeout(timer);
   }
+  // Still reading: kept alive behind the response, so its hand-overs land for the next check-in.
+  if (!done && behind !== null) behind(finished);
   return handed;
 }
 
@@ -60,7 +75,7 @@ async function sweepTogether(store, bots, paths, budgetMs) {
  * @param {any} store the session's store, with `objectBots` (`store/objectBots.js`)
  * @returns {Promise<number>} sheets handed over
  */
-export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS } = {}) {
+export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_BUDGET_MS, holdMs = SWEEP_HOLD_MS } = {}) {
   const bots = store?.objectBots;
   if (typeof bots?.lifecycleStale !== "function" || typeof bots.lifecycleSaved !== "function" || typeof store.get !== "function") return 0;
   const started = now();
@@ -68,7 +83,11 @@ export async function sweepLifecycles(store, { now = Date.now, budgetMs = SWEEP_
   try {
     const paths = await bots.lifecycleStale();
     if (paths.length === 0) return 0;
-    if (store.orientBatchedReads === true && typeof store.oneRead === "function") return await sweepTogether(store, bots, paths, budgetMs);
+    if (store.orientBatchedReads === true && typeof store.oneRead === "function") {
+      // Only where the rest can go on behind the response: without `defer`, a shorter hold would only drop more of it.
+      const behind = store.sweepBehind === true && typeof store.defer === "function" ? (rest) => store.defer(rest) : null;
+      return await sweepTogether(store, bots, paths, behind !== null ? Math.min(holdMs, budgetMs) : budgetMs, behind);
+    }
     for (const path of paths) {
       if (now() - started > budgetMs) break;
       const text = await sheetText(store, path);
