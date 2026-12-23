@@ -71,7 +71,7 @@ the company's rule, and whoever asked reads why. There is no "stale" label: that
   was tried first (#1326): of 55 plainly said asks it was to keep, 53 would have closed, and a much longer list still
   missed a third of new ones while keeping "No spend involved" open for good. The model reads each ask once, past the
   days, and its verdict is kept in the workspace's object (`ws_ask_ages`: the thread, when it last changed, yes or no,
-  never a word of it). An ask closes only on a kept "may close", so an error, no answer or no model to ask keeps it open,
+  never a word of it). An ask closes only on a kept "may close", so an error or an unclear answer keeps it open and is asked again a day later,
   and a self-hosted gateway with no model closes nothing by age. It can only keep an ask open, so this is not a rule
   judged by likeness: what may close is still decided by the setting and the days.
 - **A person's own rule is asked first**, so `then: ask me` keeps an ask past the days, even where the bot closing it

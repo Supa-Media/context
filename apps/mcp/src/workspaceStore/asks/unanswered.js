@@ -37,6 +37,9 @@ const DAY_MS = 86_400_000;
 const MAX_LINES = 50;
 /** The most of a thread's words the model is given; a longer one stays open. */
 const MAX_WORDS = 12_000;
+/** What is kept where the model gave no clear answer, and how long until it is asked again. */
+const UNCLEAR = -1;
+const ASK_AGAIN_MS = DAY_MS;
 /** The most asks one answer hands over to be read. */
 const MAX_UNREAD = 10;
 /** The most asks one answer lists. */
@@ -86,14 +89,14 @@ function readyAges(sql) {
   ready.add(sql);
 }
 
-/** Whether the model said this thread may close: true, false, or null where it has not read it as it stands. */
-function verdictOn(sql, thread) {
+/** Whether the model said this thread may close: true, false, or null where it is to be read as it stands. */
+function verdictOn({ sql, now }, thread) {
   readyAges(sql);
-  const row = all(sql.exec("SELECT may FROM ws_ask_ages WHERE thread = ? AND last_at = ?", thread.id, thread.last_at))[0];
-  return row === undefined ? null : Number(row.may) === 1;
+  const row = all(sql.exec("SELECT may, at FROM ws_ask_ages WHERE thread = ? AND last_at = ?", thread.id, thread.last_at))[0];
+  return row === undefined || (Number(row.may) === UNCLEAR && row.at <= now - ASK_AGAIN_MS) ? null : Number(row.may) === 1;
 }
 
-/** `ws.mailrows.aged`: `{ verdicts: [{ thread, last_at, may }] }`, each kept for a waiting thread this reader sees, unchanged since. */
+/** `ws.mailrows.aged`: `{ verdicts: [{ thread, last_at, may }] }`, each kept for a waiting thread this reader sees, unchanged since. `may` is null for no clear answer. */
 export function keepAges(store, fields, judge, { now = Date.now() } = {}) {
   const verdicts = fields?.verdicts;
   if (!store?.mailRows || !store.sql || !judge) return { served: false };
@@ -101,11 +104,11 @@ export function keepAges(store, fields, judge, { now = Date.now() } = {}) {
   readyAges(store.sql);
   let kept = 0;
   for (const { thread: id, last_at: lastAt, may } of verdicts) {
-    if (typeof id !== "string" || typeof may !== "boolean") continue;
+    if (typeof id !== "string" || (typeof may !== "boolean" && may !== null)) continue;
     const thread = all(store.sql.exec(`SELECT note_id, last_at FROM ${T.threads} WHERE id = ? AND state = 'waiting'`, id))[0];
     const path = thread === undefined || thread.last_at !== lastAt ? null : (store.rows.byNoteId(thread.note_id)?.path ?? null);
     if (path === null || !judge.sees({ path })) continue;
-    store.sql.exec("INSERT INTO ws_ask_ages (thread, last_at, may, at) VALUES (?, ?, ?, ?) ON CONFLICT(thread) DO UPDATE SET last_at = excluded.last_at, may = excluded.may, at = excluded.at", id, lastAt, may ? 1 : 0, now);
+    store.sql.exec("INSERT INTO ws_ask_ages (thread, last_at, may, at) VALUES (?, ?, ?, ?) ON CONFLICT(thread) DO UPDATE SET last_at = excluded.last_at, may = excluded.may, at = excluded.at", id, lastAt, may === null ? UNCLEAR : may ? 1 : 0, now);
     kept += 1;
   }
   return { served: true, kept };
@@ -130,7 +133,7 @@ const COLUMNS = "id, note_id, topic, state, waiting_on, since, closes_at, last_a
 export function closesUnanswered(ctx, setting, { threadId, person }) {
   const thread = all(ctx.sql.exec(`SELECT ${COLUMNS} FROM ${T.threads} WHERE id = ?`, threadId))[0];
   if (thread === undefined || thread.state !== "waiting") return false;
-  return peopleNamed(ctx.sql).get(thread.waiting_on)?.account === person && quietWords(ctx, setting, thread) !== null && verdictOn(ctx.sql, thread) === true;
+  return peopleNamed(ctx.sql).get(thread.waiting_on)?.account === person && quietWords(ctx, setting, thread) !== null && verdictOn(ctx, thread) === true;
 }
 
 /** The id the Asks list gives a waiting thread's ask on someone, or null where theirs was settled and the thread still waits. */
@@ -161,7 +164,7 @@ export function unansweredAsks({ sql, store, judge, now }, setting, { from = nul
     const words = quietWords({ sql, now }, setting, thread);
     const ask = words === null ? null : askIn(sql, thread, on);
     if (ask === null) continue;
-    const may = verdictOn(sql, thread);
+    const may = verdictOn({ sql, now }, thread);
     if (may === true) found.closing.push({ ask, from: thread.last_from, topic: thread.topic, note: path, waiting_on: on.seat ?? thread.waiting_on, last_at: thread.last_at, whose: on.account });
     else if (may === false) found.kept += 1;
     else if ((found.waiting += 1) <= MAX_UNREAD) found.unread.push({ thread: thread.id, last_at: thread.last_at, words });
