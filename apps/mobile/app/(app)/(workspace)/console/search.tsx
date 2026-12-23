@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SearchPane } from "../../../features/console/search/SearchPane";
-import { CONSOLE_ROOT, searchFromQuery, searchHref } from "../../../features/console/nav";
-import { useConsoleData } from "../../../features/console/ConsoleDataContext";
-import { useBlendedDeviceSearch } from "../../../features/offline/useDeviceSearch";
+import { SearchPane } from "../../../../features/console/search/SearchPane";
+import { CONSOLE_ROOT, searchFromQuery, searchHref } from "../../../../features/console/nav";
+import { useConsoleData } from "../../../../features/console/ConsoleDataContext";
+import { useBlendedDeviceSearch } from "../../../../features/offline/useDeviceSearch";
 
 /**
  * `/console/search?q=review%20cycle&in=seyi,lk` — one search, every context.

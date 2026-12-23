@@ -107,7 +107,7 @@ const { emptyEditor } =
   require("../features/console/files/editor") as typeof import("../features/console/files/editor");
 
 const ContextBrowseRoute = (
-  require("../app/(app)/console/[slug]/index") as { default: () => ReactNode }
+  require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => ReactNode }
 ).default;
 
 const CONTEXTS = [

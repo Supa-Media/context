@@ -13,6 +13,8 @@ import { shouldHandleCodeHere } from "../features/auth/handleCode";
 import { useSignInDevice } from "../features/auth/useSignInDevice";
 // Kept before the first link push replaces the URL: where this browser first came from (`firstTouch.ts`).
 import "../features/auth/firstTouch";
+// Before the router first draws, which is when it starts its record of steps.
+import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
 import { keepAppShellOffline } from "../features/offline/appShell";
 import { useColors, useScheme } from "../features/design/theme";

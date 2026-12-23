@@ -28,7 +28,7 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import Route from "../app/(app)/console/[slug]/settings";
+import Route from "../app/(app)/(workspace)/console/[slug]/settings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

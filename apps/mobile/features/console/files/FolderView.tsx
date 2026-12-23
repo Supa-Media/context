@@ -29,7 +29,7 @@
  * same two capabilities a *note* offers through a different pair of controls in
  * a different place. They are one pair now — a lock and a share, in the group
  * the frame draws — so a folder and a note are acted on identically. See
- * `shareTarget` and `visibilityTarget` in `app/(app)/console/_layout.tsx`, and
+ * `shareTarget` and `visibilityTarget` in `app/(app)/(workspace)/_layout.tsx`, and
  * the note head in `BrowsePane` for the pointer layout.
  *
  * The visibility *sentence* stays. It is the one thing here that says something

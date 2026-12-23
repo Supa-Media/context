@@ -145,7 +145,7 @@ export function resolveProtectedRoute(
  * the console, or sign-in when there is no session.
  *
  * It sends people to `/console` rather than to a context, because
- * `app/(app)/console/index.tsx` already owns "which context does this account
+ * `app/(app)/(workspace)/console/index.tsx` already owns "which context does this account
  * open on" and answers it from the rail's own order. Deciding it twice is how
  * the two answers come to disagree.
  *

@@ -79,7 +79,7 @@ jest.mock("../features/console/AccountBlock", () => ({
 }));
 
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 function renderLayout(pathname: string, cleanUrls: boolean): ConsoleRoute | null {

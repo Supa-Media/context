@@ -214,7 +214,7 @@ describe("Clean URLs: the console layout reads the context from a bare segment",
 
   test("the layout passes the flag to routeForPath", () => {
     const source = require("node:fs").readFileSync(
-      require("node:path").join(__dirname, "../app/(app)/console/_layout.tsx"),
+      require("node:path").join(__dirname, "../app/(app)/(workspace)/_layout.tsx"),
       "utf8",
     ) as string;
     expect(source).toMatch(/routeForPath\(pathname, \{ cleanUrls \}\)/);

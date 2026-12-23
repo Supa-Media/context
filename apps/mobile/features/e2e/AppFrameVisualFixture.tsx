@@ -383,7 +383,7 @@ export function AppFrameVisualFixture({
 
           This slot held `<Text>toolbar</Text>`, which made the phone board
           useless for the one question it exists to answer. `ConsoleBottomBar`
-          was defined inside `app/(app)/console/_layout.tsx` and therefore
+          was defined inside `app/(app)/(workspace)/_layout.tsx` and therefore
           unmountable from anywhere else, so the stub was not laziness — it was
           the only thing that could go here. It is a module now.
 

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  *
  * ## Why a bus rather than a route parameter
  *
- * The toggle is in the frame's trailing group (`app/(app)/console/_layout.tsx`,
+ * The toggle is in the frame's trailing group (`app/(app)/(workspace)/_layout.tsx`,
  * beside Share) and the editor it changes is inside `<Slot/>`, two components
  * away with no props between them. The obvious answer is the route — `?note=`
  * solves the same problem — and it was written that way first. It cost too

@@ -1,6 +1,7 @@
 /**
  * A person's standing rules run over the asks waiting on them (SUPA-292, `docs/decisions/ask-rules.md`): behind the
- * Asks page once it has its answer, and behind the list their assistant reads (`tools/asks.js`). An ask a rule fits is
+ * Asks page once it has its answer, behind the list their assistant reads (`tools/asks.js`), and behind the assistant's
+ * own check-in, where those asks are in its inbox (`orient/botCheck.js`). An ask a rule fits is
  * closed through the one close act (`closeAsks.js`), so its asker is told, its receipt names the rule, and it is
  * reopened as any close is.
  *
@@ -10,10 +11,13 @@
  *
  * A rule whose closes were reopened `FOUGHT` times is turned off in its note, which says so in plain words.
  *
+ * A Lab test chat reads the real list and closes nothing, so no rule runs behind one.
+ *
  * `CONTEXT_ASK_RULES` set to `off` stops every rule from closing; they are still listed and matched.
  */
 
 import { actorFor } from "../context/identity.js";
+import { sandboxGateOf } from "../labSandbox/policy.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
@@ -22,6 +26,8 @@ import { CONSOLE_CLIENT_ID } from "../tools/notes/mailPerson.js";
 import { stopRule } from "../tools/askRules.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
 import { closeAsks } from "./closeAsks.js";
+import { FOUGHT } from "./ruleMatch.js";
+import { usable } from "./ruleNote.js";
 
 export const RUN_MAX = 10;
 const MAX_ASKS = 50;
@@ -47,7 +53,8 @@ export async function runAskRules(store, session, { person, asks }) {
   if (reader.settledBehind(answer) || answer?.served !== true || answer.error !== undefined) return null;
   const said = Object.entries(answer.said);
   const closing = said.filter(([, each]) => each.then === "close").slice(0, RUN_MAX);
-  const fought = [...new Set(said.filter(([, each]) => each.fought === true).map(([, each]) => each.rule.id))];
+  // By the rule, not by an ask it fits: the asks it was reopened on are left alone, so it may fit none of those open now.
+  const fought = answer.rules.filter((rule) => usable(rule) && rule.then === "close" && rule.reopened >= FOUGHT);
   if (closing.length === 0 && fought.length === 0) return null;
   store.actor ??= actorFor(session);
   const bot = await signerOf(store, session);
@@ -63,7 +70,7 @@ export async function runAskRules(store, session, { person, asks }) {
   if (fought.length > 0) {
     const privacy = await loadPrivacyState(store);
     const access = { store, scope: session.scope, rules: privacy.rules, overrides: privacy.overrides };
-    for (const rule of privacy.error ? [] : answer.rules.filter(({ id }) => fought.includes(id))) if (await stopRule(access, rule)) done.stopped += 1;
+    for (const rule of privacy.error ? [] : fought) if (await stopRule(access, rule)) done.stopped += 1;
   }
   return done;
 }
@@ -71,6 +78,7 @@ export async function runAskRules(store, session, { person, asks }) {
 /** Starts a run behind an answer already made, and never holds it, fails it or changes it. */
 export function runAskRulesBehind(store, session, { person, asks }) {
   if (!rulesOn(store?.env) || typeof store.defer !== "function" || !Array.isArray(asks) || asks.length === 0) return;
+  if (sandboxGateOf(store.env) !== null || session?.labSandbox) return;
   if (typeof person !== "string" || person === "" || person !== session?.actorUserId || !hasScope(session, SCOPE_WRITE) || actorFor(session).groupChat === true) return;
   const key = `${store.objectReading?.workspaceId}:${person}`;
   if (running.has(key)) return;
@@ -80,4 +88,9 @@ export function runAskRulesBehind(store, session, { person, asks }) {
     .catch((error) => console.error(JSON.stringify({ event: "ask_rules_failed", error: String(error?.name ?? "Error").slice(0, 40) })))
     .finally(() => running.delete(key));
   store.defer(work);
+}
+
+/** The same behind an assistant's check-in, whose answer lists the asks of each person it assists (`workspaceStore/asks/forPerson.js`). */
+export function runAskRulesForPeople(store, session, forPeople) {
+  for (const { whose, asks } of Array.isArray(forPeople) ? forPeople : []) runAskRulesBehind(store, session, { person: whose, asks });
 }

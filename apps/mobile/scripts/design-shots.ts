@@ -115,7 +115,7 @@ jest.mock("expo-router", () => {
     Slot: () => {
       const { createElement: h } = require("react") as typeof import("react");
       const Route = (
-        require("../app/(app)/console/[slug]/index") as { default: () => unknown }
+        require("../app/(app)/(workspace)/console/[slug]/index") as { default: () => unknown }
       ).default;
       return h(Route as never);
     },
@@ -194,7 +194,7 @@ const { StyleSheet } = require("react-native") as {
   StyleSheet: { getSheet(): { textContent: string } };
 };
 const ConsoleLayout = (
-  require("../app/(app)/console/_layout") as { default: () => unknown }
+  require("../app/(app)/(workspace)/_layout") as { default: () => unknown }
 ).default;
 
 /* -------------------------------------------------------------------------- */

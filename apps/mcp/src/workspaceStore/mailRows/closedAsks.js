@@ -6,7 +6,8 @@
  * Three kinds of row, newest first, for the last `KEPT_MS`:
  *
  * - **An ask with a receipt**: it was on the reader (they or a position they hold owed it) and somebody else closed or
- *   resolved it. An answer somebody else gave is not a close, and is not here.
+ *   resolved it. An answer somebody else gave is not a close, and is not here. A close by a standing rule always is, even
+ *   signed as the reader: a rule running behind their own page signs so (`asks/ruleRun.js`), and they pressed nothing.
  * - **A thread closed with a plain close line** that last waited on the reader and never had an obligation (`waits.js`).
  * - **An ask opened again**, still open: one closed for the reader, or one the reader closed and somebody pushed back on.
  *   Answered since, it leaves; closed again, it is a plain closed row.
@@ -45,6 +46,9 @@ function ready(sql) {
 /** Whether a name on a row is the reader: their account, their bots, a handle or a position they hold. */
 const isReader = (ctx, name) => typeof name === "string" && (ctx.reader.actors.includes(name) || ctx.reader.isMe(name));
 
+/** Whether the reader closed it themselves: signed as them, and by no standing rule. */
+const closedByHand = (ctx, { by, rule }) => isReader(ctx, by) && (typeof rule !== "string" || rule === "");
+
 /** Someone as an answer may name them: a position, a handle or a mail name, else the handle they signed with; null for an account nothing here names. */
 function nameOf(ctx, { by: who, signed = null }) {
   const { reader } = ctx;
@@ -80,7 +84,7 @@ function closes(ctx, since) {
   };
 
   for (const receipt of all(sql.exec("SELECT * FROM ws_obligation_receipts WHERE at > ? AND kind IN ('close', 'resolve')", since))) {
-    if (isReader(ctx, receipt.by)) continue;
+    if (closedByHand(ctx, receipt)) continue;
     const row = all(sql.exec(`SELECT ${OWED} FROM ws_obligations WHERE id = ? AND receipt = ?`, receipt.obligation, receipt.id))[0];
     if (row === undefined || !onReader(ctx, row, seatOfRow(reader.seats, row))) continue;
     add(row, { by: receipt.by, signed: signerOf(sql, row.note_id, receipt), at: receipt.at, reason: receipt.reason ?? null, rule: receipt.rule ?? null, ruleName: receipt.rule_name ?? null });
@@ -94,7 +98,7 @@ function closes(ctx, since) {
   for (const again of lastReopens(sql, since)) {
     const row = all(sql.exec(`SELECT ${OWED} FROM ws_obligations WHERE id = ? AND receipt IS NULL`, again.obligation))[0];
     if (row === undefined) continue;
-    const mine = isReader(ctx, again.closed_by);
+    const mine = closedByHand(ctx, { by: again.closed_by, rule: again.rule });
     // The reader's own close, opened again by the reader, is nobody's business but theirs.
     if (mine ? isReader(ctx, again.by) : !onReader(ctx, row, seatOfRow(reader.seats, row))) continue;
     add(row, { by: again.closed_by, signed: again.closed_signed, at: again.closed_at, reason: again.close_reason, rule: again.rule, ruleName: again.rule_name }, { by: again.by, signed: again.signed, reason: again.reason, at: again.at });

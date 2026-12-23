@@ -54,14 +54,15 @@ export function Named({ words, more, style }: { words: string; more: string | nu
 }
 
 /** `inset`: over rows that carry their own side padding, so it lines up with what is in them. */
-export function Head({ words, first = false, inset = 0 }: { words: string; first?: boolean; inset?: number }) {
+export function Head({ words, first = false, inset = 0, end = null }: { words: string; first?: boolean; inset?: number; end?: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
-  return (
+  const head = (
     <Text role="heading" aria-level={2} style={[styles.head, { fontSize: look.meta, paddingHorizontal: inset }, first && bits.firstHead]}>
       {words}
     </Text>
   );
+  return end === null ? head : <View>{head}<View style={[bits.headEnd, { right: inset }]}>{end}</View></View>;
 }
 
 /** A quiet live line, such as "Loading more". */
@@ -98,6 +99,8 @@ const bits = StyleSheet.create({
   more: { flexShrink: 0, marginLeft: 5 },
   bold: { fontWeight: "600" },
   firstHead: { marginTop: 0 },
+  // Laid over the heading's own line, so its coming and going moves no row.
+  headEnd: { position: "absolute", bottom: space.x1, height: 18, justifyContent: "center" },
   working: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: space.x3, paddingHorizontal: 10 },
   failed: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3, paddingVertical: space.x2 },
 });

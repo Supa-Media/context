@@ -18,7 +18,6 @@ import { orgFromQuery, routeOrg } from "../features/console/orgPage/OrgRouteCont
 import { holderOf, orgBlocks, seatCounts, seatLabel } from "../features/console/orgPage/orgTree";
 import { positionsFrom, type OrgChartState } from "../features/console/orgPage/useOrgChart";
 import { OrgPage } from "../features/console/orgPage/OrgPage";
-import { routeMail } from "../features/console/mailPage/MailRouteContext";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash } from "../features/console/trash/TrashRouteContext";
 import { leaveFullPages } from "../features/console/layout/leaveFullPage";
@@ -61,8 +60,6 @@ describe("the address", () => {
     expect(Object.keys(setParams.mock.lastCall![0] as object)).toEqual(
       expect.arrayContaining(["map", "mail", "trash", "settings", "vault"]),
     );
-    routeMail({ setParams }, false, "ws").openMail();
-    expect(Object.keys(setParams.mock.lastCall![0] as object)).toContain("org");
     routeMap({ setParams, push: jest.fn() }, false).openMap();
     expect(Object.keys(setParams.mock.lastCall![0] as object)).toContain("org");
     routeTrash({ setParams }, false, "ws").openTrash();
