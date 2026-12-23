@@ -24,5 +24,7 @@ export function withMailAhead(html: string, addresses: { convexUrl: string | nul
   if (body === null || addresses.convexUrl === null) return null;
   const at = body.index + body[0].length;
   const element = `\n    <div id="mail-ahead" data-convex-url="${attribute(addresses.convexUrl)}" data-mcp-endpoint="${attribute(addresses.mcpEndpoint)}" data-slug="${attribute(slug)}" hidden></div>`;
-  return html.slice(0, at) + element + MAIL_AHEAD_SCRIPTS.map((script) => `\n    <script src="${script}" defer></script>`).join("") + html.slice(at);
+  // The two hosts it asks, met while the scripts load: opening a connection took 0.1 to 0.4 seconds of the first answer.
+  const hosts = [addresses.convexUrl, addresses.mcpEndpoint].filter((address) => URL.canParse(address)).map((address) => `\n    <link rel="preconnect" href="${attribute(new URL(address).origin)}" crossorigin>`).join("");
+  return html.slice(0, at) + hosts + element + MAIL_AHEAD_SCRIPTS.map((script) => `\n    <script src="${script}" defer></script>`).join("") + html.slice(at);
 }

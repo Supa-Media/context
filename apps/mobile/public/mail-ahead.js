@@ -13,7 +13,7 @@
 
   Plain, dependency-free and not built. `infra/router/src/mailAhead.test.ts` runs it.
 */
-/* global window, document, URL */
+/* global window, document, localStorage, URL */
 (function () {
   "use strict";
 
@@ -36,9 +36,32 @@
     return null;
   }
 
+  /**
+   * The id of the workspace with this name, from the copy the app keeps on this device until sign-out
+   * (`features/offline/cache.ts`), or null: it saves asking for the list. Only a guess, and it opens nothing: the server
+   * decides whose token it gives, and the app takes the answers only when the id is the workspace it opened.
+   */
+  function heldId() {
+    var start = "context.lc.offline\u001fv2\u001fcontext\u001f";
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (!key || key.indexOf(start) !== 0) continue;
+        var kept = JSON.parse(localStorage.getItem(key) || "null");
+        var each = kept && kept.value;
+        if (each && each.slug === slug && typeof each.workspaceId === "string") return each.workspaceId;
+      }
+    } catch (e) {
+      /* The list is asked for instead. */
+    }
+    return null;
+  }
+
+  var held = heldId();
   var signedIn = session.signedIn(convexUrl).catch(none);
   var workspaceId = signedIn
     .then(function (jwt) {
+      if (jwt && held) return [{ slug: slug, workspaceId: held }];
       return jwt ? session.convex(convexUrl, "query", "functions/workspaces:listMyWorkspaces", {}, jwt) : null;
     })
     .then(function (all) {

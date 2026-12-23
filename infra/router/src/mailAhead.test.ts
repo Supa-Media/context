@@ -45,6 +45,10 @@ describe("the shell", () => {
     expect(await (await navigate("/console/harbor")).text()).not.toContain("mail-ahead");
     expect(await (await navigate("/console/harbor?mail=1", { NOTE_READER: "off" })).text()).not.toContain("mail-ahead");
   });
+  it("opens the connections to the two hosts it asks", async () => {
+    const html = await (await navigate("/mail/harbor")).text();
+    expect(html).toContain('<link rel="preconnect" href="https://example-deployment.convex.cloud" crossorigin>\n    <link rel="preconnect" href="https://mcp.context.lc" crossorigin>\n    <div id="mail-ahead"');
+  });
   it("adds nothing where no control plane is known, and escapes what it adds", () => {
     expect(withMailAhead("<body></body>", { convexUrl: null, mcpEndpoint: "x" }, { slug: "harbor" })).toBeNull();
     expect(withMailAhead("<body></body>", { convexUrl: CONVEX, mcpEndpoint: '"><script>' }, { slug: "harbor" })).toContain('data-mcp-endpoint="&quot;&gt;&lt;script&gt;"');
@@ -55,8 +59,8 @@ const jwt = (seconds: number) => `h.${Buffer.from(JSON.stringify({ exp: Math.flo
 type Left = Record<"signedIn" | "workspaceId" | "grant" | "inbox" | "asks", Promise<unknown>> & { instanceId: string };
 
 /** Both scripts in a fake page, as `slug`'s mail. */
-function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null }: { token?: string | null; slug?: string; refuse?: string; refresh?: string | null } = {}) {
-  const kept = new Map<string, string>(Object.entries({ [`__convexAuthJWT_${NS}`]: token, [`__convexAuthRefreshToken_${NS}`]: refresh }).filter((each): each is [string, string] => each[1] !== null));
+function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null, copies = {} }: { token?: string | null; slug?: string; refuse?: string; refresh?: string | null; copies?: Record<string, string> } = {}) {
+  const kept = new Map<string, string>(Object.entries({ [`__convexAuthJWT_${NS}`]: token, [`__convexAuthRefreshToken_${NS}`]: refresh, ...copies }).filter((each): each is [string, string] => each[1] !== null));
   const fresh = { token: jwt(3600), refreshToken: "refresh-2" };
   const calls: { url: string; body: Record<string, unknown>; auth?: string }[] = [];
   const fetch = async (url: string, init: { body: string; headers: Record<string, string> }) => {
@@ -69,7 +73,7 @@ function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null }
   const attributes: Record<string, string> = { "data-convex-url": CONVEX, "data-mcp-endpoint": "https://gateway.example.test/mcp", "data-slug": slug };
   const window: Record<string, unknown> = { location: { pathname: `/mail/${slug}` }, dispatchEvent: () => true };
   const document = { getElementById: (id: string) => (id === "mail-ahead" ? { getAttribute: (name: string) => attributes[name] ?? null } : null), documentElement: { setAttribute: () => {} } };
-  const localStorage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
+  const localStorage = { get length() { return kept.size; }, key: (index: number) => [...kept.keys()][index] ?? null, getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
   const navigator = { locks: { request: (_name: string, run: () => unknown) => Promise.resolve(run()) } };
   for (const source of SCRIPTS) {
     new Function("module", "window", "document", "localStorage", "navigator", "fetch", "setTimeout", "clearTimeout", "Event", "AbortController", "URL", "atob", source)(undefined, window, document, localStorage, navigator, fetch, setTimeout, clearTimeout, Event, AbortController, URL, atob);
@@ -93,6 +97,18 @@ describe("the script", () => {
     const stranger = run({ slug: "elsewhere" });
     expect([await stranger.left.grant, await stranger.left.asks]).toEqual([null, null]);
     expect(stranger.calls).toHaveLength(1);
+  });
+  it("takes the workspace's id from the app's copy on this device, by its name, and asks for the list without one", async () => {
+    const copy = (id: string, slug: string) => ({ [`context.lc.offline\u001fv2\u001fcontext\u001f${id}\u001f`]: JSON.stringify({ value: { slug, workspaceId: id }, cachedAt: 1 }) });
+    const known = run({ copies: { ...copy("w0", "other"), ...copy("w1", "harbor") } });
+    expect(await known.left.inbox).toEqual({ status: 200, body: { ask: "chats" } });
+    expect(known.calls[0]!.body.args).toEqual({ workspaceId: "w1", consoleInstanceId: known.left.instanceId });
+    for (const copies of [copy("w0", "other"), { ...copy("w1", "harbor"), "context.lc.offline\u001fv2\u001fcontext\u001fw9\u001f": "{" }]) {
+      const out = run({ copies });
+      expect(await out.left.workspaceId).toBe("w1");
+    }
+    const signedOut = run({ token: null, copies: copy("w1", "harbor") });
+    expect([await signedOut.left.grant, signedOut.calls]).toEqual([null, []]);
   });
   it("renews a sign-in that has run out, once, and leaves the new one for the app", async () => {
     const { calls, left, kept, fresh } = run({ token: jwt(-60), refresh: "refresh-1" });

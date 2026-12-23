@@ -17,7 +17,8 @@ press may wait for one where the page could have asked before:
   (`infra/router/src/mailAhead.ts`, `apps/mobile/public/mail-ahead.js`) that signs in as the note reader does, gets the
   access token and asks for the inbox and Asks; the app takes the answers in place of asking
   (`mailPage/mailAhead.ts`), for the same session and workspace only, once, and for 20 seconds. The app goes on as the
-  same console, so the token is not minted twice. These lists are older than the page, so they are asked for again
+  same console, so the token is not minted twice. The workspace's id comes from the app's copy on the device where there
+  is one, and the shell opens the connections to both hosts. These lists are older than the page, so they are asked for again
   when the live channel comes up, and a first visit marks read only what came before they were asked for;
 - a read refused with 403 or 404 takes away the words that were held.
 
