@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { api } from "../_generated/api";
 import { setupTest, type TestConvex } from "./fixtures.helpers";
-import { devSignInConfig, resetDevSignInCerts, verifyAccessToken } from "../functions/lib/devSignIn";
+import { DEV_EMAIL_DOMAIN, devSignInConfig, resetDevSignInCerts, verifyAccessToken } from "../functions/lib/devSignIn";
 import { ACCESS_TOKEN_HEADER, DEV_SIGN_IN_PATH } from "../functions/lib/devSignInRoute";
 
 /**
@@ -237,7 +237,7 @@ describe("on a preview with Access set", () => {
       const response = await ask(t, "gamma", await botToken());
       expect(response.status).toBe(200);
       const { email, code } = (await response.json()) as { email: string; code: string };
-      expect(email).toBe("gamma@supa.media");
+      expect(email).toBe(`gamma@${DEV_EMAIL_DOMAIN}`);
       expect((await t.action(api.auth.signIn, { provider: "email", params: { email, code } })).tokens).toBeTruthy();
       const logged = log.mock.calls.map((call) => call.join(" ")).join("\n");
       expect(logged).toContain('"emailDomain":"bot-service-token"');
