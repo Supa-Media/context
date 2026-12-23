@@ -28,6 +28,15 @@ export interface StorePrivacyAuthority {
   }) => Promise<{ ok: true; version: number } | { ok: false; code?: string }>;
 }
 
+/**
+ * The rules `nodesPrivacy.authority` rendered. It answers `{fromObject: true}` only to a caller that passed
+ * `objectJudges` (the gateway's binding route), which this one never does; seen anyway, it is refused, never served.
+ */
+function renderedOnly<T extends object>(answer: T | { fromObject: true }): T {
+  if ("fromObject" in answer) throw new Error("rules were not rendered");
+  return answer;
+}
+
 /** `audience` is the caller's (`audienceOfNames`): a pin reader holds the rules a guest is judged by. */
 export async function storePrivacyAuthority(
   ctx: ActionCtx,
@@ -35,7 +44,7 @@ export async function storePrivacyAuthority(
   audience: Audience = "member",
 ): Promise<StorePrivacyAuthority> {
   return {
-    rules: await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience }),
+    rules: renderedOnly(await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience })),
     setAccess: async ({ path, base, expectedVersion, expectedRow, kind, grantees }) => {
       // A tier only: an operation never names people, and anything else is a caller's mistake.
       if (grantees !== undefined) return { ok: false, code: "INVALID" };
