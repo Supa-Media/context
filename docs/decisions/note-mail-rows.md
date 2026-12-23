@@ -303,7 +303,9 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
   obligation with the time it was asked and when it was due, rather than making a new one, so an old ask cannot look new
   by being closed and opened. In mail it writes one line in the thread to whoever it was on, so the thread waits on them
   again with no new kind of mail line for readers of the note to learn. The bots that asked it and closed it are woken
-  once each. An ask that was answered is not reopened: a reply does that.
+  once each. An ask that was answered is not reopened: a reply does that. In a group the line may name whoever the ask was
+  on though they are none of its bots, as only an ask already on them comes back this way; where nobody by that name can
+  be written to any more, the line goes to everyone in the conversation and the ask still opens.
 - **A reopen keeps the close it undid** (`ws_ask_reopens`), so the list can still say who closed it and who pushed back,
   and a rule whose closes keep being opened again can be stopped (`reopensOfRule`). `reopened_at` on the obligation says
   the ask was opened again since it was asked.
