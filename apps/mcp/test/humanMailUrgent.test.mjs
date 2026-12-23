@@ -135,7 +135,8 @@ test("a check-in bot is not woken, but the line still ranks first there (check 9
   const clock = { now: Date.now() };
   const w = world({ clock, unified: () => false });
   const told = personLine(w, clock, "[topic: Hi] hello");
-  assert.equal(told.urgent, undefined, "told as before, through the control plane, with no runner flags");
+  assert.equal(told.urgent, true, "its webhook call says the line is urgent");
+  assert.equal(told.typed, undefined, "and never that the person typed it, which only the app's own line is");
   assert.equal(told.hold, undefined);
   assert.equal(markUrgent(w.sql, "finance", [{ kind: "mail", note: path, thread: told.thread }], clock.now)[0].urgency, "urgent");
 });
@@ -146,6 +147,25 @@ test("a bot's own plain note is never made urgent by a staged row", { skip }, ()
   const at = new Date(now).toISOString();
   assert.equal(stageUrgency(sql, { path, sender: "ledger", to: "finance", at, reason: "close" }, now).ok, true);
   assert.equal(activateUrgency(sql, path, { from: "ledger", to: "finance", at, thread: "t_abcd", mailKind: "note" }, "finance", now), null);
+});
+
+test("a person's line to a position is urgent for the bot it reaches, once, and nobody else's is", { skip }, () => {
+  const sql = durableSql();
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  const direct = "inbox/mail/direct/pos-1--pos-2.md";
+  const line = { from: "@nora", to: "role:pos-2", at, thread: "t_abcd", mailKind: "note" };
+  assert.equal(activateUrgency(sql, direct, line, "atlas", now), null, "nothing was staged");
+  assert.equal(stageUrgency(sql, { path: direct, sender: "@nora", to: "role:pos-2", at, human: true, typed: true }, now).ok, true);
+  assert.equal(activateUrgency(sql, direct, { ...line, from: "birch" }, "atlas", now), null, "another writer's line takes nothing from it");
+  assert.deepEqual(activateUrgency(sql, direct, line, "atlas", now), { human: true, typed: true, wake: "wake" });
+  assert.equal(activateUrgency(sql, direct, line, "atlas", now), null, "a line is activated once");
+  const item = { kind: "mail", note: direct, thread: "t_abcd" };
+  assert.equal(markUrgent(sql, "atlas", [item], now)[0].urgency, "urgent");
+  assert.equal(markUrgent(sql, "birch", [item], now)[0].urgency, undefined);
+  // A bot's own escalation is never spread to a position's holder.
+  assert.equal(stageUrgency(sql, { path: direct, sender: "birch", to: "role:pos-2", at, reason: "now" }, now).ok, true);
+  assert.equal(activateUrgency(sql, direct, { ...line, from: "birch", mailKind: "ask" }, "atlas", now), null);
 });
 
 // ── The gateway: who is a person (rules 2 to 4) ──
@@ -257,7 +277,7 @@ test("a person who isn't the bot's owner gets a chat ticket for their own thread
   assert.equal(status, 200, JSON.stringify(body));
   assert.equal(body.path, "bots/nora/ledger/mail/lee.md");
   assert.equal(body.sender, "@lee");
-  assert.deepEqual(staged, [{ path: "bots/nora/ledger/mail/lee.md", sender: "@lee", to: "ledger", at: body.at, human: true }]);
+  assert.deepEqual(staged, [{ path: "bots/nora/ledger/mail/lee.md", sender: "@lee", to: "ledger", at: body.at, human: true, typed: true }]);
 });
 
 test("the chat ticket is refused to an agent's connection, a read-only grant, an unknown bot and with the flag off", async () => {
