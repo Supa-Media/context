@@ -56,10 +56,10 @@ describe("the shell", () => {
 });
 
 const jwt = (seconds: number) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds, sub: "u|session1234" })).toString("base64url")}.s`;
-type Left = Record<"signedIn" | "workspaceId" | "grant" | "inbox" | "asks", Promise<unknown>> & { instanceId: string };
+type Left = Record<"signedIn" | "workspaceId" | "grant" | "inbox" | "asks" | "threads", Promise<unknown>> & { instanceId: string };
 
 /** Both scripts in a fake page, as `slug`'s mail. */
-function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null, copies = {} }: { token?: string | null; slug?: string; refuse?: string; refresh?: string | null; copies?: Record<string, string> } = {}) {
+function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null, copies = {}, chats }: { chats?: unknown[]; token?: string | null; slug?: string; refuse?: string; refresh?: string | null; copies?: Record<string, string> } = {}) {
   const kept = new Map<string, string>(Object.entries({ [`__convexAuthJWT_${NS}`]: token, [`__convexAuthRefreshToken_${NS}`]: refresh, ...copies }).filter((each): each is [string, string] => each[1] !== null));
   const fresh = { token: jwt(3600), refreshToken: "refresh-2" };
   const calls: { url: string; body: Record<string, unknown>; auth?: string }[] = [];
@@ -68,7 +68,7 @@ function run({ token = jwt(3600), slug = "harbor", refuse = "", refresh = null, 
     calls.push({ url, body, auth: init.headers.authorization });
     if (refuse !== "" && body.path === refuse) return { status: 500, json: async () => null };
     const value = body.path === "functions/workspaces:listMyWorkspaces" ? [{ slug: "other", workspaceId: "w0" }, { slug: "harbor", workspaceId: "w1" }] : body.path === "auth:signIn" ? { tokens: fresh } : { accessToken: "grant", expiresAt: 1, scopes: [] };
-    return { status: 200, json: async () => (body.path === undefined ? { ask: body.ask } : { status: "success", value }) };
+    return { status: 200, json: async () => (body.path === undefined ? { ask: body.ask, ...(chats && body.ask === "chats" ? { chats } : {}) } : { status: "success", value }) };
   };
   const attributes: Record<string, string> = { "data-convex-url": CONVEX, "data-mcp-endpoint": "https://gateway.example.test/mcp", "data-slug": slug };
   const window: Record<string, unknown> = { location: { pathname: `/mail/${slug}` }, dispatchEvent: () => true };
@@ -90,6 +90,15 @@ describe("the script", () => {
     expect(calls.map((call) => call.body.path ?? call.body)).toEqual(["functions/workspaces:listMyWorkspaces", "functions/agentGrant:mintConsoleGrant", { ask: "chats", view: "inbox" }, { ask: "asks" }]);
     expect(calls[1]!.body.args).toEqual({ workspaceId: "w1", consoleInstanceId: left.instanceId });
     expect(calls.slice(2).every((call) => call.url === "https://gateway.example.test/files/mail" && call.auth === "Bearer grant")).toBe(true);
+  });
+  it("asks what the top eight chats open on, each once, in one read behind the list", async () => {
+    const named = Array.from({ length: 10 }, (_, at) => ({ chat: `c${at}` }));
+    const { calls, left } = run({ chats: [{ chat: null }, named[0], ...named] });
+    const top = named.slice(0, 8).map((each) => each.chat);
+    expect(await left.threads).toEqual({ chats: top, answer: { status: 200, body: { ask: "threads" } } });
+    expect(calls.at(-1)!.body).toEqual({ ask: "threads", chats: top });
+    const none = run({ chats: [] });
+    expect([await none.left.threads, none.calls.filter((call) => call.body.ask === "threads")]).toEqual([null, []]);
   });
   it("asks for nothing without a sign-in, and for no token in a workspace that is not the person's", async () => {
     const out = run({ token: null });

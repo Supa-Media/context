@@ -40,6 +40,21 @@ test("once a list is taken, it says when that was asked for, to that workspace, 
   expect(ahead.askedAt("w1")).toBeNull();
 });
 
+test("the top chats' threads are given once, when every chat asked for was asked for early", async () => {
+  const early = Promise.resolve({ chats: ["a", "b", "c"], answer: { status: 200, body: "threads" } });
+  const of = (...chats: string[]) => ({ ask: "threads", chats });
+  const { ahead } = left({ threads: early });
+  await ahead.grant("w1", SESSION);
+  expect([ahead.has(of("a")), ahead.has({ ask: "threads", chat: "a" })]).toEqual([true, false]);
+  expect(await ahead.answer("w1", of("b", "a"))).toEqual({ status: 200, body: "threads" });
+  expect(await ahead.answer("w1", of("b", "a"))).toBeNull();
+  for (const threads of [early, Promise.resolve(null), Promise.resolve({ chats: ["a", "z"], answer: null }), undefined]) {
+    const other = left({ threads }).ahead;
+    await other.grant("w1", SESSION);
+    expect(await other.answer("w1", of("a", "z"))).toBeNull();
+  }
+});
+
 test("a token that stalls is given up on, and its lists with it", async () => {
   jest.useFakeTimers();
   try {
