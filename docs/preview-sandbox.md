@@ -157,6 +157,9 @@ A preview is the quick way to iterate on a code change: open the pull request as
    with no subject, apps, helpers and leavers), the bots' cards and an org chart
    with Alpha at its top (`packages/sandbox/src/mail-shape.mjs`). Tidy fixtures
    hid eight faults that the first real mailbox showed at once (2026-12-22).
+   Then time it: `node packages/sandbox/src/mail-speed.mjs` (`--phone`) presses
+   through every surface and fails when more than 5 in 100 presses take over 0.2
+   seconds to show their words.
 8. See Clean URLs (SUPA-233) on a preview. They are off by default on every
    preview, as in production. Add the label `preview: clean-urls` to the pull
    request before a push (or run Actions → Preview build on its branch): that

@@ -15,12 +15,14 @@ import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { settle } from "../../asks/ruleMatch.js";
 import { readRule, RULES_PART } from "../../asks/ruleNote.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../../projects/positionPaths.js";
+import { isApproval } from "../mailRows/asks.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
 import { seatsOf } from "../mailRows/sameChat.js";
 import { all } from "../mailRows/walk.js";
 import { seatOf } from "../positionMail.js";
 import { readerNamed } from "./named.js";
+import { reopensOfRule } from "./reopens.js";
 
 /** Rules read for one person at most; more than this is a list nobody keeps in their head. */
 export const MAX_RULES = 100;
@@ -28,7 +30,6 @@ export const MAX_RULES = 100;
 const MAX_LINES = 50;
 
 const name = (value) => typeof value === "string" && value !== "" && value.length <= 512;
-const hasTable = (sql, table) => all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table)).length > 0;
 
 /** The positions a person holds, by account. */
 const heldBy = (sql, person) => seatsOf(sql).filter((seat) => seat.kind === "human" && seat.actor === person);
@@ -37,12 +38,6 @@ const heldBy = (sql, person) => seatsOf(sql).filter((seat) => seat.kind === "hum
 function notesIn(sql, folder) {
   const prefix = `${POSITIONS_ROOT}/${folder}/${RULES_PART}/`;
   return all(sql.exec("SELECT id, note_id, path, kind, storage_key FROM ws_rows WHERE path >= ? AND path < ? AND gone = 0 AND kind = 'file' ORDER BY path LIMIT ?", prefix, `${prefix.slice(0, -1)}0`, MAX_RULES)).filter((row) => row.note_id !== null && isNotePath(row.path) && !row.path.slice(prefix.length).includes("/"));
-}
-
-/** How many closes by this rule were reopened since its note last changed (`asks/reopens.js` keeps them). */
-function reopenedSince(sql, rule, since) {
-  if (!hasTable(sql, "ws_ask_reopens")) return 0;
-  return Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_reopens WHERE rule = ? AND at > ?", rule, since))[0]?.n ?? 0);
 }
 
 /** Every rule of `person`'s this reader may open, usable or not: `{ note, path, position, changed, reopened, …readRule }`. */
@@ -55,7 +50,7 @@ export function rulesOf({ sql, store, judge }, person) {
       const object = store.objects.get(row.storage_key ?? `notes/${row.note_id}.md`, {});
       if (!object?.body) continue;
       const changed = Number(object.uploaded) || 0;
-      rules.push({ ...readRule(new TextDecoder().decode(object.body), row.path), note: row.note_id, path: row.path, position: seat.id, changed, reopened: reopenedSince(sql, row.note_id, changed) });
+      rules.push({ ...readRule(new TextDecoder().decode(object.body), row.path), note: row.note_id, path: row.path, position: seat.id, changed, reopened: reopensOfRule(sql, row.note_id, changed) });
     }
   }
   return rules;
@@ -91,7 +86,8 @@ function factsOf({ sql, now }, reader, given) {
     lastAt: thread?.last_at ?? null,
     overdue: Number.isSafeInteger(row.due_at) && row.due_at < now,
     reopened: (row.reopened_at ?? null) !== null,
-    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:"),
+    // An approval waits for a yes that no rule can give, whatever the asks policy says of who else may close it.
+    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:") || (mail && isApproval(sql, id)),
   };
 }
 

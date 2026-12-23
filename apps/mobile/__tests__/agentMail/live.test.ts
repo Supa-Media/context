@@ -146,6 +146,15 @@ describe("asking the gateway", () => {
       jest.useRealTimers();
     }
   });
+  test("several chats are one read; one not found is left out, and an older server's refusal leaves them all out", async () => {
+    answer = { status: 200, body: { chats: [{ chat: "c", threads: [], closed_count: 2, next: "n" }, { chat: "d", found: false }], people: {}, me: ["ada"] } };
+    expect(await api().several(["c", "d"])).toEqual({ c: expect.objectContaining({ threads: [], closed_count: 2, next: "n" }) });
+    expect(sent).toEqual([{ ask: "threads", chats: ["c", "d"] }]);
+    answer = { status: 400, body: { error: "invalid_request" } };
+    expect(await api().several(["c"])).toEqual({});
+    answer = { status: 403, body: null };
+    await expect(api().several(["c"])).rejects.toThrow("403");
+  });
   test("each read and action has the shape the four parts agreed", async () => {
     answer = { status: 200, body: { ...chats, threads: [], closed_count: 0, hits: [], found: [ada, marlow], ok: true, thread: "n1:t_1", chat: "c", at: AT } };
     const mail = api();
@@ -327,7 +336,7 @@ describe("the live socket", () => {
   test("the store polls while nothing is pushed, and stops once the socket is back", async () => {
     let hear: (frame: MailFrame) => void = () => {};
     let reads = 0;
-    const api = liveApi(async (body) => (body.ask === "chats" && (reads += 1), { status: 200, body: { ...chats, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } } }), new Wire("ada"));
+    const api = liveApi(async (body) => (body.view === "inbox" && (reads += 1), { status: 200, body: { ...chats, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } } }), new Wire("ada"));
     const store = new MailStore(api, (ear) => ((hear = ear), () => {}), null, "ada");
     const stop = store.open();
     await tick();

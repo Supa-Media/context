@@ -9,6 +9,7 @@ import type { RunNow } from "../files/folderPage/areas/runSetup";
 import type { StatusTone } from "../../design/components/StatusWords";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
 import type { AddressPort } from "./data/useMailAddress";
+import type { PromptsPort } from "./data/prompts";
 import type { TexTile } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
 
@@ -67,6 +68,8 @@ export interface MailPorts {
   /** Tex's chat, or null where this workspace has none. */
   Tex: ComponentType<{ active: boolean }> | null;
   tex: TexTile;
+  /** What an AI may not do until the reader says yes, or null where this page cannot ask. */
+  prompts: PromptsPort | null;
   /** Whether the device is offline. */
   offline: boolean;
   now?: () => number;

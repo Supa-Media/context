@@ -120,13 +120,14 @@ function withFacts(store, judge, answer, now) {
 /** `rule` on each of the person's own asks one of their standing rules fits: what it would do, and which rule it is. */
 function withRules(store, judge, named, answer, now) {
   const { person } = mailReader(store, named, judge);
-  if (person === null) return;
+  if (person === null) return null;
   const said = rulesFor({ sql: store.sql, store, judge, now }, { person, asks: answer.you });
   for (const ask of answer.you) {
     if (!said.has(ask.ask)) continue;
     ask.rule = said.get(ask.ask);
     for (const rule of [ask.rule.rule, ...(ask.rule.conflict ?? [])]) answer.notes[rule.note] = rule.note;
   }
+  return person;
 }
 
 /** `ws.asks.list`, for the reader `judge` was made for; `fields` carries who they are, from the session. */
@@ -145,6 +146,7 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
     delete answer.counts;
   }
   withFacts(store, judge, answer, now);
-  withRules(store, judge, named, answer, now);
-  return { ...answer, at: now, ok: true };
+  // Whose asks these are, by account, for the gateway to run their rules by; it is never shown (`tools/asks.js`).
+  const whose = withRules(store, judge, named, answer, now);
+  return { ...answer, whose, at: now, ok: true };
 }

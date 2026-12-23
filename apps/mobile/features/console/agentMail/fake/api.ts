@@ -81,6 +81,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     since: askedAt(each),
     due_at: each.due_at ?? null,
     overdue: overdue(each),
+    approval: each.approval === true || each.source === "review",
     source: each.source ?? "mail",
   });
   const counts = () => {
@@ -135,14 +136,16 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     const team = all.filter((each) => each.waiting_on !== ME && !mine.includes(each.waiting_on!)).map(askOf);
     return { you, directs, team, counts: counts(), next: null, people };
   };
+  const threadsOf = (chat: string, closed: boolean, next?: string | null) => {
+    const mine = threads.filter((each) => each.chat === chat).sort(newest);
+    const cut = page(mine.filter((each) => (each.closed === true) === closed).map(rowOf), next, size);
+    return { threads: cut.rows, next: cut.next, closed_count: mine.filter((each) => each.closed === true).length, people };
+  };
   const api: MailApi = {
     chats: (view, next) => answer(`chats:${view}${next ? `:${next}` : ""}`, () => chats(view, next)),
     threads: (chat, { closed = false, next } = {}) =>
-      answer(`threads:${chat}${closed ? ":closed" : ""}${next ? `:${next}` : ""}`, () => {
-        const mine = threads.filter((each) => each.chat === chat).sort(newest);
-        const cut = page(mine.filter((each) => (each.closed === true) === closed).map(rowOf), next, size);
-        return { threads: cut.rows, next: cut.next, closed_count: mine.filter((each) => each.closed === true).length, people };
-      }),
+      answer(`threads:${chat}${closed ? ":closed" : ""}${next ? `:${next}` : ""}`, () => threadsOf(chat, closed, next)),
+    several: (chats) => answer(`several:${chats.join(",")}`, () => Object.fromEntries(chats.map((chat) => [chat, threadsOf(chat, false)]))),
     thread: (thread, next) =>
       answer(`thread:${thread}${next ? `:${next}` : ""}`, () => {
         const held = threads.find((each) => each.thread === thread);
