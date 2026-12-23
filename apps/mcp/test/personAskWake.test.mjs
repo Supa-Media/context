@@ -10,6 +10,7 @@
 //  5. `viaMailPower` made always false → "the mail power" fails.
 //  6. `for_person` dropped from `messageFor` → "says whose" fails.
 //  7. `checked >= row.at` check dropped from `again` → "a second wake only when it did not check in" fails.
+//  8. `judgeFor` in `personAskWakeHere` made to ask `handleSees` for each row → "works out what the person may read once" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -283,6 +284,37 @@ test("the object wires it: every save marks it, and the alarm runs it", async ()
   assert.match(source, /store\.personWake = personAskWakeHere\(store, \{ env: this\.env, tell: tellBot,/);
   const store = { sql: (await office()).store.sql, objects: {}, rows: {} };
   assert.equal(personAskWakeHere(store, { env: { CONTEXT_PERSON_ASK_WAKE: "off" }, tell: () => null, inbox: null }).wake(), null);
+});
+
+test("a sweep works out what the person may read once, however many asks wait, and still names no note they can't open", async () => {
+  const swept = async (count, folders = []) => {
+    const w = await office();
+    const read = { rules: 0, judged: 0 };
+    const rows = Object.create(w.space.rows, {
+      home: { value: () => "object" },
+      rules: { value: () => ((read.rules += 1), { folders, notes: [] }) },
+    });
+    const store = {
+      ...w.store,
+      rows,
+      commentPings: { userOf: (handle) => (handle === "@ada" ? "acct-ada" : null) },
+      members: { home: () => "object", member: (id) => (id === "acct-ada" ? { role: "member", groups: [] } : null), groupTokens: () => new Set(), getMeta: () => null },
+      access: { judged: () => ((read.judged += 1), []) },
+    };
+    const told = [];
+    const wake = personAskWakeHere(store, { env: {}, tell: (message) => void told.push(message), inbox: null });
+    await w.send(...Array.from({ length: count }, (_, n) => ask(n % 30, `Topic ${n}`)));
+    wake.noted(w.space.clock.now);
+    wake.run(w.space.clock.now + DEBOUNCE_MS);
+    return { read, told };
+  };
+  const team = [{ prefix: "inbox", visibility: "team" }];
+  const few = await swept(1, team);
+  const many = await swept(25, team);
+  assert.deepEqual([few.told.length, many.told.length], [1, 1]);
+  assert.deepEqual(few.read, { rules: 1, judged: 1 });
+  assert.deepEqual(many.read, few.read);
+  assert.deepEqual((await swept(3, [{ prefix: "inbox", visibility: "private" }])).told, [], "a note they can't open");
 });
 
 test("the gateway's control-plane call carries whose ask a wake is, a handle only", async () => {
