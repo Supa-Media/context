@@ -87,7 +87,6 @@ test("a rule the reader may not open is not used, named or counted", async () =>
 test("an ask put back, one already answered, a review and an assignment are left alone", async () => {
   const w = await world({ rules: { [RULE]: [`${HOME}/all.md`, text({ about: null })] } });
   assert.equal(w.said().then, "close");
-  w.sql.exec("ALTER TABLE ws_obligations ADD COLUMN reopened_at INTEGER");
   w.sql.exec("UPDATE ws_obligations SET reopened_at = 5");
   assert.equal(w.said(), null);
   w.sql.exec("UPDATE ws_obligations SET reopened_at = NULL, source = 'review'");

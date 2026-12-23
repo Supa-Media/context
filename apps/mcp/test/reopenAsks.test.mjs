@@ -72,12 +72,17 @@ test("an ask closed for the reader is put back as it was: in Asks with its own t
   // The line that said so, read again as mail lines are, is not a newer ask.
   obligations(w.team.sql).open({ source: "mail", noteId: w.idAt(PAIR), thread: threadOf(w, PAIR).id, position: "pos-1", owedBy: "unora", at: Date.parse(line.at) });
   assert.equal((await asksOf(w, "nora"))[0].since, before.since);
+  assert.notEqual(rows(w)[0].reopened_at, null);
   // A second press writes nothing.
   assert.deepEqual((await reopen(w, "nora", [ref])).results.map((each) => each.outcome), ["already"]);
   assert.equal(w.lines(PAIR).length, 3);
   // Her answer then clears it, as it would have.
   await w.page("nora", { answerAsk: { ask: ref, text: "Yes." } });
   assert.deepEqual([await asksOf(w, "nora"), await closedOf(w, "nora")], [[], []]);
+  // A newer ask in that thread is a new one, which a rule may close again.
+  const next = Date.now() + 60_000;
+  obligations(w.team.sql).open({ source: "mail", noteId: w.idAt(PAIR), thread: threadOf(w, PAIR).id, position: "pos-1", owedBy: "unora", at: next });
+  assert.deepEqual([rows(w)[0].opened_at, rows(w)[0].reopened_at], [next, null]);
 });
 
 test("the bot that asked opens it again: whoever closed it is woken, and the reader sees who pushed back and why", async () => {
