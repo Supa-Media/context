@@ -83,3 +83,15 @@ test("leaving an ask for its person needs a reason only where the policy says so
   assert.notEqual((await leave(w, "Needs your budget call")).isError, true);
   assert.notEqual((await leave(await world())).isError, true);
 });
+
+test("a list with nothing on the caller names the other shared workspaces, and one with asks doesn't", async () => {
+  const w = await world();
+  const list = async (who, args = {}) =>
+    JSON.parse((await w.called(who, {}, (_request, store, session) => {
+      store.contexts = [{ name: "@team", kind: "shared", current: true }, { name: "@kim", kind: "personal", current: false }, { name: "@garden", kind: "shared", current: false }];
+      return toolAsks(store, session.scope, [], {}, { op: "list", ...args }, session);
+    })).content[0].text);
+  const kim = await list("kim");
+  assert.deepEqual([kim.counts.you, kim.elsewhere], [0, ["@garden"]]);
+  assert.equal("elsewhere" in (await list("nora")), false);
+});
