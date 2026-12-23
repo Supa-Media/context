@@ -5,7 +5,7 @@ import { TextLink } from "../design/components/TextLink";
 import { CenteredScroll } from "../design/components/CenteredScroll";
 import { Text } from "../design/components/Text";
 import { StageBackdrop } from "../design/components/StageBackdrop";
-import { leading, pointerType as t, radii } from "../design/tokens";
+import { leading, pointerType as t } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { canReload, reloadApp } from "./reload";
 import { hasObservedUser, reportError, trackEvent } from "../observability/client";
@@ -44,11 +44,9 @@ import { openReport, type OpenReport } from "../feedback/request";
  *
  * "Reload" appears only where it is real. See `./reload.ts`.
  *
- * The error's own message is shown, deliberately quietly, because "somebody
- * screenshots the screen and we can see what broke" is worth more here than the
- * tidiness of hiding it — and because this app's own errors are `ConvexError`
- * payloads written for people. It is never the *headline*: a raw message is not
- * an explanation of what to do next.
+ * The error's own message is never shown (Dev, 2026-12-22): a query's name and a
+ * request id tell the reader nothing. `reportError` sends it to us instead, and
+ * "Report this problem" attaches its id.
  */
 
 interface Props {
@@ -85,7 +83,6 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <ErrorScreen
-        error={error}
         eventId={this.state.eventId}
         onRetry={() => {
           trackEvent("error_boundary_retried");
@@ -101,16 +98,13 @@ export class ErrorBoundary extends Component<Props, State> {
  * for something to throw — the same reason `ConsentBody` is exported.
  */
 export function ErrorScreen({
-  error,
   eventId,
   onRetry,
 }: {
-  error: Error;
   eventId?: string;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const detail = error.message.trim();
   /*
     The third, quieter way out: tell us, with this error attached. This page
     replaces the whole app, so the report is drawn here rather than by the
@@ -141,14 +135,6 @@ export function ErrorScreen({
             Nothing has happened to your notes — they live in your own bucket and this is only
             the app in front of them. Try again, and if it keeps happening, reload.
           </Text>
-
-          {detail.length > 0 ? (
-            <View style={styles.detail}>
-              <Text variant="foot" selectable>
-                {detail}
-              </Text>
-            </View>
-          ) : null}
 
           <View style={styles.actions}>
             <Button label="Try again" variant="accent" onPress={onRetry} testID="error-retry" />
@@ -199,15 +185,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     color: colors.text,
   },
   sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-  detail: {
-    marginTop: 22,
-    paddingVertical: 12,
-    paddingHorizontal: 15,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.well,
-  },
   actions: { marginTop: 26, flexDirection: "row", alignItems: "center", gap: 16, flexWrap: "wrap" },
   // `Button`'s base style sets `alignSelf: "flex-start"`, which beats the row's
   // `alignItems: "center"`; without this the ghost link floats to the top of

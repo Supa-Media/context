@@ -167,7 +167,7 @@ export function SwitcherMenu({
    * arrived since you last opened it. Omitted for the homepage's visitor and
    * the demo, which have nobody to have shared anything with them.
    */
-  shared?: { unseen: number; onOpen: () => void; /** You are on @shared: its row is ticked, no workspace's is. */ here?: boolean };
+  shared?: { unseen: number; onOpen: () => void; /** You are on @shared: its row is ticked, no workspace's is. */ here?: boolean; /** The menu opened or closed: the list behind the row loads only while it is open. */ onMenu?: (open: boolean) => void };
   /**
    * `"phone"`: the top-left account slot, opening the card under it, see
    * the header. A visitor who is not signed in sees a "Sign in" pill there.
@@ -420,7 +420,13 @@ export function SwitcherMenu({
     { key: "places", rows: [...places, ...exits], quiet: true },
   ];
 
+  const close = () => {
+    setAnchor(null);
+    shared?.onMenu?.(false);
+  };
+
   const open = (event: GestureResponderEvent) => {
+    shared?.onMenu?.(true);
     /*
       Opened at the press point at once, then moved onto the button's own box.
       `measureInWindow` answers asynchronously on the web, and a card that
@@ -434,7 +440,7 @@ export function SwitcherMenu({
   };
 
   const select = (id: string) => {
-    setAnchor(null);
+    close();
     if (id.startsWith("ctx:")) onOpenContext(id.slice(4));
     else if (id === "meetings") onOpenMeetings?.();
     else if (id === "tex") onOpenTex?.();
@@ -521,7 +527,7 @@ export function SwitcherMenu({
         </View>
         {/* The same box as the pointer's, opened under its button: no bottom sheet (the approved mock, PR 661). */}
         {anchor === null ? null : (
-          <AccountCard anchor={anchor} sections={sections} onSelect={select} onDismiss={() => setAnchor(null)} touch />
+          <AccountCard anchor={anchor} sections={sections} onSelect={select} onDismiss={close} touch />
         )}
       </>
     );
@@ -564,7 +570,7 @@ export function SwitcherMenu({
           anchor={anchor}
           sections={sections}
           onSelect={select}
-          onDismiss={() => setAnchor(null)}
+          onDismiss={close}
         />
       )}
     </>
