@@ -17,5 +17,7 @@ export { DataFolderPage } from "./data/DataFolderPage";
 export { NoteEditor } from "./noteEditor/NoteEditor";
 export { ConflictResolver } from "./ConflictResolver";
 export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
+// The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
+export { TexChatTab } from "../../tex/chat/TexChatTab";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
 export { liveSender } from "../agentMail/live/mailSender";

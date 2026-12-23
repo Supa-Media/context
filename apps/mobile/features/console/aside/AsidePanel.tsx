@@ -8,7 +8,7 @@ import { useMeetingsSnapshot } from "../../meetings/useMeetings";
 import { MeetingsTab } from "./MeetingsTabEntry";
 import { VaultTab } from "../vault/VaultTab";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
-import { TexChatTab } from "../../tex/chat/TexChatTab";
+import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import type { SeenBody } from "../../tex/chat/appChatSeen";
 import { useMapSide } from "./mapSide";
 import { usePageSide } from "./pageSide";
