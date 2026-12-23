@@ -83,6 +83,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     overdue: overdue(each),
     approval: each.approval === true || each.source === "review",
     source: each.source ?? "mail",
+    ...(each.looked === undefined ? {} : { looked: each.looked }),
   });
   const counts = () => {
     const all = asks();

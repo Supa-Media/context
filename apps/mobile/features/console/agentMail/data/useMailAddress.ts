@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAIL_HOME, readBack, sameAddress, type MailAddress } from "../../mailPage/mailAddress";
 import type { MailPorts } from "../ports";
-import { addressOf, askedAt, pageAt, showingOf, type Showing } from "./address";
+import { addressOf, askedAt, foundAt, listedAt, showingOf, type Showing } from "./address";
 import type { MailState } from "./store";
 
 /** How many steps of this visit are kept to go back to without asking. */
@@ -77,15 +77,26 @@ export function useMailAddress(
         if (!current()) return;
         setFinding(null);
         if (there === null) return draw({ ...first, place: { kind: "asks" }, asked: askedAt(to.note!) });
-        const parties = there.with;
-        const thread = to.thread === null ? null : { thread: `${there.note_id}:${to.thread}`, chat: there.chat, parties };
-        draw({ ...first, place: to.view === "asks" || to.view === "closed" ? { kind: to.view } : { kind: "chat", chat: there.chat, parties }, open: thread, page: thread === null ? null : pageAt(to.page) }, thread === null);
+        const next = foundAt(to, first, { chat: there.chat, with: there.with, thread: to.thread === null ? null : `${there.note_id}:${to.thread}` });
+        draw(next, next.open === null);
       } catch {
         if (current()) setFinding("failed");
       }
     },
     [api, chatWith, list],
   );
+
+  // A list already here (the copy saved from last time, most often) says which chat it is before the server does.
+  const listed = finding === "looking" ? listedAt(at.current, state) : null;
+  useEffect(() => {
+    if (listed === null) return;
+    turn.current += 1;
+    setFinding(null);
+    quiet.current = true;
+    const next = foundAt(at.current, showingOf(at.current, list), listed);
+    drawing.current(next, next.open === null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each lookup it answers.
+  }, [listed === null]);
 
   // What is showing changed: the address follows.
   const shown = address === undefined ? null : addressOf(showing, state, list);

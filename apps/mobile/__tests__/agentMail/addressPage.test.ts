@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { act, createElement, useReducer } from "react";
+import { act, createElement, useEffect, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,6 +18,8 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, noteOf, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
+import { PagePane } from "../../features/console/agentMail/parts/PagePane";
+import type { PageHead } from "../../features/console/agentMail/ports";
 import { mailAddressFrom, mailHref, type MailAddress } from "../../features/console/mailPage/mailAddress";
 import { ThemeProvider } from "../../features/design/theme";
 
@@ -174,6 +176,35 @@ describe("a refresh, or a link", () => {
     expect(after.bar.steps).toEqual([bar.url]);
   });
 
+  test("opens from the lists already here, before the server says which chat it is", async () => {
+    const { bar } = await show("/mail/harbor");
+    await press(chatRow("Marlow"));
+    const chat = bar.url;
+    await press(topic("Winch parts"));
+    const never = () => {
+      const again = fakeMail();
+      again.api.chat = () => new Promise(() => {});
+      return again;
+    };
+    await show(chat, { mail: never() });
+    expect(find("agent-mail-who")!.textContent).toContain("Marlow");
+    await show("/mail/harbor");
+    await press(topic("Which timber"));
+    const ask = shownBar.url;
+    const slow = never();
+    const asks = slow.api.asks;
+    let answer = () => {};
+    slow.api.asks = () => new Promise((done) => (answer = () => void asks().then(done)));
+    await show(ask, { mail: slow });
+    // The column of asks is in its place while the thread beside it is found.
+    expect(find("agent-mail-finding")).not.toBeNull();
+    expect(find("agent-mail-topics")).not.toBeNull();
+    await act(async () => answer());
+    await settle();
+    expect(find("agent-mail-log")!.textContent).toContain("slipway plan is ready");
+    expect(shownBar.steps).toEqual([ask]);
+  });
+
   test("shows a thread opened from Asks beside the asks", async () => {
     const { bar } = await show("/mail/harbor");
     await press(topic("Which timber"));
@@ -239,6 +270,21 @@ describe("a refresh, or a link", () => {
     // Only the note was asked about, and no thread was read by an id made from the address: those read ahead are the lists' own.
     const listed = new Set(mail.threads.map((each) => `thread:${each.thread}`));
     expect(mail.asked.filter((each) => each.startsWith("thread:") && !listed.has(each))).toEqual([]);
+  });
+
+  test("a page that isn't there has nothing to open whole", async () => {
+    const pane = (missing: boolean) => {
+      const Page = ({ onHead }: { onHead: (head: PageHead) => void }) => {
+        useEffect(() => onHead({ missing }), [onHead]);
+        return null;
+      };
+      const nothing = () => {};
+      return act(async () => root.render(createElement(ThemeProvider, null, createElement(PagePane, { page: { path: "a.md", href: "", title: "A" }, Page, onBack: null, onFull: nothing, onClose: nothing }))));
+    };
+    await pane(false);
+    expect(find("agent-mail-page-full")).not.toBeNull();
+    await pane(true);
+    expect(find("agent-mail-page-full")).toBeNull();
   });
 
   test("one that can't be looked up says so and asks again; pressing another chat meanwhile wins", async () => {

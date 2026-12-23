@@ -26,7 +26,7 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 import { MailStore } from "../../features/console/agentMail/data/store";
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
-import { FAKE_THREADS } from "../../features/console/agentMail/fake/mail";
+import { FAKE_THREADS, type FakeThread } from "../../features/console/agentMail/fake/mail";
 import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { ThemeProvider } from "../../features/design/theme";
 
@@ -87,6 +87,15 @@ describe("with a pointer", () => {
     expect(find("agent-mail-ask-said")!.textContent).toBe("Closed. Juniper was told why.");
     expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "close", text: "Tansy opens it" });
+  });
+  test("an ask says what the assistant made of it, and one that waits on somebody else says nothing of theirs", async () => {
+    await show(true);
+    const row = (looked: (each: FakeThread) => boolean) => find(`agent-mail-ask-ob-${FAKE_THREADS.find(looked)!.thread}`)!;
+    const left = row((each) => each.looked != null);
+    expect(left.textContent).toContain("Left for you by Juniper: it moves the opening day");
+    expect(left.getAttribute("aria-label")).toContain("Left for you by Juniper: it moves the opening day");
+    expect(row((each) => each.looked === null).textContent).toContain("Not looked at by your assistant yet");
+    expect(host.textContent!.match(/Not looked at/g)).toHaveLength(1);
   });
   test("an approval says so on its row and to a screen reader, and an ordinary ask does not", async () => {
     await show(true);

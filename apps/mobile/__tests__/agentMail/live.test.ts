@@ -14,6 +14,7 @@ import { frameOf, liveMail } from "../../features/console/agentMail/live/liveSoc
 import { savedFor } from "../../features/console/agentMail/live/savedPort";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
+import { lookedWords } from "../../features/console/agentMail/data/looked";
 import { newChatWith, timeOf, Wire } from "../../features/console/agentMail/live/wire";
 
 const AT = Date.UTC(2026, 5, 16, 15, 52);
@@ -48,6 +49,13 @@ describe("reading the gateway's answers", () => {
     const read = new Wire("ada").chats(chats);
     expect(read.chats).toHaveLength(2);
     expect(read.chats[1]!.with[0]).toEqual({ id: "pos-9", name: "Net mender", seat: "", kind: "bot" });
+  });
+
+  test("an ask says whether the assistant has looked at it, and nothing where the answer doesn't", () => {
+    const ask = { note: "team/logbook.md", thread: null, chat: null, source: "comment", topic: "", from: null, waiting_on: "@ada", since: AT, due_at: null, overdue: false };
+    const you = [{ ...ask, ask: "a1", looked: null }, { ...ask, ask: "a2", looked: { by: "pip", name: "Pip", at: AT, why: "it moves the opening day" } }, { ...ask, ask: "a3", looked: { by: "pip", name: "Pip", at: AT, why: null } }, { ...ask, ask: "a4" }];
+    const read = new Wire("ada").asks({ ...chats, you, directs: [], team: [], counts: { you: 4, directs: 0, team: 0 } });
+    expect(read.you.map(lookedWords)).toEqual(["Not looked at by your assistant yet", "Left for you by Pip: it moves the opening day", "Left for you by Pip", null]);
   });
 
   test("a direct report there is no mail with yet is a row that opens an empty chat and can be written to", async () => {

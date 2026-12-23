@@ -25,6 +25,12 @@ const NEW = "new:";
 export const newChatWith = (id: string) => `${NEW}${id}`;
 export const newWith = (chat: string): string | null => (chat.startsWith(NEW) ? chat.slice(NEW.length) : null);
 
+/** What the assistant made of an ask: left to the reader by a name, or null for not looked at. */
+const lookedOf = (value: unknown): AskRow["looked"] => {
+  const said = raw(value);
+  return said === null ? null : { name: word(said.name) ?? "your assistant", why: word(said.why) };
+};
+
 /** An answer that is not one: the caller treats it as a read that failed. */
 export class NotMail extends Error {
   constructor(
@@ -216,6 +222,7 @@ export class Wire {
         note,
         comment: by === null ? commentFromQuery(key ?? undefined) : null,
         by,
+        ...(Object.hasOwn(each, "looked") ? { looked: lookedOf(each.looked) } : {}),
         topic: word(each.topic) ?? "",
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",

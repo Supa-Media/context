@@ -91,6 +91,40 @@ export function showingOf(address: MailAddress, list: boolean): Showing & { chat
   return { ...from, chat };
 }
 
+/** The chat an address names, once it is known, and its thread by its whole id. */
+export interface Found {
+  chat: string;
+  with: MailParty[];
+  thread: string | null;
+}
+
+/** The chat an address names, where a list already read says so, or null where only the server can. */
+export function listedAt({ note, thread, to }: MailAddress, state: MailState): Found | null {
+  if (note === null || to !== null) return null;
+  const rows = [...(state.chats.inbox.rows ?? []), ...(state.chats.team.rows ?? [])];
+  if (thread === null) {
+    const row = rows.find((each) => each.note === note);
+    return row === undefined ? null : { chat: row.chat, with: row.with, thread: null };
+  }
+  const ends = `:${thread}`;
+  const { sections } = state.asks;
+  const ask = sections === null ? undefined : [...sections.you, ...sections.directs, ...sections.team].find((each) => each.note === note && each.thread?.endsWith(ends) === true);
+  if (ask !== undefined && ask.thread !== null && ask.chat !== null && ask.with !== undefined) return { chat: ask.chat, with: ask.with, thread: ask.thread };
+  for (const row of rows) {
+    const held = state.threads[row.chat];
+    const found = [...(held?.open.rows ?? []), ...(held?.closed.rows ?? [])].find((each) => each.note === note && each.thread.endsWith(ends));
+    if (found !== undefined) return { chat: row.chat, with: row.with, thread: found.thread };
+  }
+  return null;
+}
+
+/** What an address shows once its chat is found. `first` is what it showed before. */
+export function foundAt(address: MailAddress, first: Showing, { chat, with: parties, thread }: Found): Showing {
+  const open = thread === null ? null : { thread, chat, parties };
+  const place = address.view === "asks" || address.view === "closed" ? { kind: address.view } : { kind: "chat" as const, chat, parties };
+  return { ...first, place, open, page: open === null ? null : pageAt(address.page) };
+}
+
 /** A page beside the asks, as an address names it. */
 export const askedAt = (note: string): AskedPage => ({ ask: `page:${note}`, page: linkTo(note) });
 /** The ask a page beside a list of them answers, so its row shows as the open one however the page was come to. */

@@ -127,6 +127,8 @@ export interface AskRow extends ChatSides {
   comment?: string | null;
   /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
   by?: "line" | "assignee" | null;
+  /** The assistant looked and left it to the reader, or null where it has not since the last message; absent where nothing says. */
+  looked?: { name: string; why: string | null } | null;
   topic: string;
   from: string;
   waiting_on: string;
