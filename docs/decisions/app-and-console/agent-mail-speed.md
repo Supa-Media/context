@@ -15,6 +15,9 @@ press may wait for one where the page could have asked before:
   leaving the workspace ends it, and a page closed after that puts nothing back;
 - a read refused with 403 or 404 takes away the words that were held.
 
+The gateway times each read (`mail_notes`, with the time of each part), and Actions → Mail read timings prints
+production's for any hour of the last week, in numbers only.
+
 The first list ever and a search wait for the server. Tests:
 `agentMail/speed.test.ts` fails when a surface waits on a read it should not,
 `agentMail/ahead.test.ts` covers the limits and the forgetting, and
