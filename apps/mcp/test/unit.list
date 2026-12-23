@@ -696,3 +696,5 @@ test/mailRowsSeen.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/mailRowsCheckTool.test.mjs
+test/askRuleNote.test.mjs
+test/askRulesObject.test.mjs
