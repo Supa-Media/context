@@ -55,6 +55,7 @@ const SAID = {
   step: "This is a project's next step. It clears when the project moves on.",
   onPage: "Answer this one on its page.",
   rule: "That rule doesn't close this ask.",
+  ruleApproval: "This ask is an approval, so a standing rule can't close it. Leave it for the person it's on.",
 };
 
 const text = (value, max = 256) => typeof value === "string" && value.trim() !== "" && value.length <= max;
@@ -126,6 +127,7 @@ function refusalOf(act, said, how) {
   if (said.source === "review") return SAID.review;
   if (said.step) return SAID.step;
   if (!act.mayEdit(said.path)) return SAID.readOnly;
+  if (said.open && how.fits !== undefined && said.approval) return SAID.ruleApproval;
   if (said.open && how.fits !== undefined && !how.fits.has(said.ask)) return SAID.rule;
   return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
 }

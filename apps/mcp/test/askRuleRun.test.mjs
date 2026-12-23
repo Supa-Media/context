@@ -5,6 +5,8 @@
 //  1. `person !== session?.actorUserId` dropped from `runAskRulesBehind` → "attack: somebody else's page" fails.
 //  2. `RUN_MAX` ignored → "ten at most" fails.
 //  3. `stopRule` never called → "reopened three times" fails.
+//  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the page.
+//  6. `ruleApproval` dropped from `closeAsks.js` → the same case fails on the reason it says.
 //  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,10 +23,10 @@ const rule = (over = {}) => {
   return `---\n${Object.entries(said).map(([key, value]) => `${key}: ${value}`).join("\n")}\n---\n\n# Weekly status\n\nNora said so.\n`;
 };
 /** Nora is asked `topics` by Atlas, each in a thread of its own, and has `rules`. */
-async function office({ topics = ["Weekly status", "Budget"], rules = { [NOTE]: rule() }, settings } = {}) {
+async function office({ topics = ["Weekly status", "Budget"], rules = { [NOTE]: rule() }, settings, approval = false } = {}) {
   const w = await actWorld({ settings });
   await w.put("areas/about.md", "---\nrole: areas\n---\n\n# Areas\n");
-  await w.put(PAIR, mailNote("Founder and Builder", topics.map((topic, n) => ({ at: ago(60 - n), from: "atlas", to: "role:pos-1", text: `[topic: ${topic}] Anything to add?`, mailKind: "ask" }))));
+  await w.put(PAIR, mailNote("Founder and Builder", topics.map((topic, n) => ({ at: ago(60 - n), from: "atlas", to: "role:pos-1", text: `[topic: ${topic}] Anything to add?`, mailKind: "ask", approval }))));
   for (const [path, text] of Object.entries(rules)) await w.put(path, text);
   const states = () => Object.fromEntries(threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events).map((each) => [each.topic, each.state]));
   const receipts = () => w.team.sql.exec("SELECT r.* FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt ORDER BY o.rowid").toArray();
@@ -104,4 +106,16 @@ test("attack: a rule named by its caller closes no ask it does not fit", async (
   const answer = await w.closeAs("nora", "birch", { asks: [waits["Weekly status"], waits.Budget], reason: "x", acting: { rule: w.idAt(NOTE), ruleName: "Mine" } });
   assert.deepEqual(answer.results.map((each) => [each.outcome, each.problem]), [["closed", undefined], ["refused", "That rule doesn't close this ask."]]);
   assert.deepEqual(w.receipts().map((each) => [each.reason, each.rule_name]), [["No reply needed.", "Weekly status"]], "the rule's own words and name, never the caller's");
+});
+
+test("attack: a rule never closes an approval, with no asks policy in place, whoever runs it", async () => {
+  const w = await office({ topics: ["Weekly status"], approval: true });
+  const [ask] = (await w.opened()).you;
+  assert.deepEqual([ask.approval, ask.rule ?? null], [true, null], "and no rule is said to fit it");
+  await w.bindBot("nora", "birch");
+  await w.tool("noraAi", "manage", { action: "asks", args: { op: "list", for: "@nora" }, context: "@team" });
+  const named = await w.closeAs("nora", "birch", { asks: [ask.ask], acting: { rule: w.idAt(NOTE) } });
+  assert.deepEqual(named.results.map((each) => [each.outcome, each.problem]), [["refused", "This ask is an approval, so a standing rule can't close it. Leave it for the person it's on."]]);
+  assert.equal(w.states()["Weekly status"], "waiting");
+  assert.deepEqual(w.receipts(), []);
 });

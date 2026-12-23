@@ -1,4 +1,4 @@
-// Who may close, answer or reopen an ask (`src/asks/askPolicy.js`, Seyi 2026-12-22). Invented positions, people and
+// Who may close, answer or reopen an ask (`src/asks/askPolicy.js`, decided 2026-12-22). Invented positions, people and
 // bots only. Sabotage: return null from `askRefusal` and every refusal below fails; drop the `enforced` check in
 // `refuse` and the advisory test fails.
 import assert from "node:assert/strict";

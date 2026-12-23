@@ -15,6 +15,7 @@ import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { settle } from "../../asks/ruleMatch.js";
 import { readRule, RULES_PART } from "../../asks/ruleNote.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../../projects/positionPaths.js";
+import { isApproval } from "../mailRows/asks.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
 import { seatsOf } from "../mailRows/sameChat.js";
@@ -91,7 +92,8 @@ function factsOf({ sql, now }, reader, given) {
     lastAt: thread?.last_at ?? null,
     overdue: Number.isSafeInteger(row.due_at) && row.due_at < now,
     reopened: (row.reopened_at ?? null) !== null,
-    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:"),
+    // An approval waits for a yes that no rule can give, whatever the asks policy says of who else may close it.
+    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:") || (mail && isApproval(sql, id)),
   };
 }
 
