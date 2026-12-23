@@ -226,6 +226,11 @@ const ACTIONS = {
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
       take: plain,
     },
+    asks: {
+      tool: "asks",
+      summary: "List the asks waiting on you, or on someone else (for), with what tells a stale one from a live one.",
+      take: plain,
+    },
     data_sync: {
       tool: "data_sync",
       summary: "Start or restart a Fetch from a URL source's hourly sync (op arm, about: its about.md), or read its status (op status); owners and editors.",

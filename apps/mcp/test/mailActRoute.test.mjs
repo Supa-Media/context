@@ -132,7 +132,7 @@ test("a person renames and closes their own thread by its id", async () => {
   assert.deepEqual([now.topic, now.state, now.closedBy], ["Pricing for teams", "closed", "@nora"]);
 });
 
-// Until 2026-12-22 closing was refused here too: whoever may edit the note may close a thread in it now (Seyi).
+// Until 2026-12-22 closing was refused here too: whoever may edit the note may close a thread in it now (the owner).
 test("a thread between two bots is not theirs to rename, and is closed by whoever may edit the note", async () => {
   const w = await actWorld();
   const thread = `${w.idAt(BOTS)}:${w.lines(BOTS)[0].thread}`;
