@@ -31,8 +31,68 @@ function objectWithAccess(stores: Map<string, unknown>, workspaceId: Id<"workspa
   });
 }
 
+type HeldStore = { access: ReturnType<typeof workspaceAccess>; transact: (work: () => unknown) => unknown };
+
+/**
+ * Hold Convex's own access set in the object, as a push does (`ws.apply` with `access`), so the dry run's held-set
+ * comparison has rows to render. `change` alters the held copy only: a held set Convex's rules no longer match.
+ */
+async function holdConvexSet(
+  t: Awaited<ReturnType<typeof world>>["t"],
+  stores: Map<string, unknown>,
+  workspaceId: Id<"workspaces">,
+  change: (set: { rows: { base: string | null }[] }) => void = () => {},
+) {
+  const set = structuredClone(await t.query(internal.functions.nodesPrivacy.accessSet, { workspaceId })) as { rows: { base: string | null }[] };
+  change(set);
+  const store = stores.get(`workspace:${workspaceId}`) as HeldStore;
+  store.transact(() => store.access.put(set));
+}
+
 describe("the workspace object's access dry run", () => {
   test("an object-home workspace whose object renders the same rules is counted equal", async () => {
+    const { t, owner, workspaceId, stores } = await world();
+    objectWithAccess(stores, workspaceId);
+    await seedTreeRows(t, workspaceId, ["plans/a.md"]);
+    await setFolder(t, workspaceId, owner, "plans", "team");
+    await setHome(t, workspaceId, "object");
+    await holdConvexSet(t, stores, workspaceId);
+
+    const result = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
+
+    expect(result).toMatchObject({ checked: 1, equal: 1, differs: 0, skipped: 0, failed: 0, next: null });
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        workspaceId: String(workspaceId),
+        member: "equal",
+        guest: "equal",
+        setup: "equal",
+        chat: "equal",
+        chatView: "equal",
+        held: "equal",
+      }),
+    ]);
+  });
+
+  test("an object whose held set renders other rules than Convex's is counted as differing, by audience", async () => {
+    const { t, owner, workspaceId, stores } = await world();
+    objectWithAccess(stores, workspaceId);
+    await seedTreeRows(t, workspaceId, ["plans/a.md"]);
+    await setFolder(t, workspaceId, owner, "plans", "team");
+    await setHome(t, workspaceId, "object");
+    // The held copy says the team folder is private: what the binding would judge by is not what Convex renders.
+    await holdConvexSet(t, stores, workspaceId, (set) => {
+      for (const row of set.rows) if (row.base === "team") row.base = "private";
+    });
+
+    const result = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
+
+    expect(result).toMatchObject({ checked: 1, equal: 0, differs: 1, failed: 0 });
+    expect(result.rows[0]).toMatchObject({ member: "equal", guest: "equal" });
+    expect(result.rows[0].held).toMatch(/^differs .*member/);
+  });
+
+  test("an object that holds no set yet is counted skipped, never equal", async () => {
     const { t, owner, workspaceId, stores } = await world();
     objectWithAccess(stores, workspaceId);
     await seedTreeRows(t, workspaceId, ["plans/a.md"]);
@@ -41,10 +101,8 @@ describe("the workspace object's access dry run", () => {
 
     const result = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
 
-    expect(result).toMatchObject({ checked: 1, equal: 1, differs: 0, skipped: 0, failed: 0, next: null });
-    expect(result.rows).toEqual([
-      expect.objectContaining({ workspaceId: String(workspaceId), member: "equal", guest: "equal", setup: "equal", chat: "equal", chatView: "equal" }),
-    ]);
+    expect(result).toMatchObject({ checked: 1, equal: 0, differs: 0, skipped: 1, failed: 0 });
+    expect(result.rows[0]).toMatchObject({ member: "equal", held: "skipped:none" });
   });
 
   test("a workspace whose object throws is counted failed by its error's name, and the next one is still checked", async () => {
@@ -56,6 +114,8 @@ describe("the workspace object's access dry run", () => {
     const second = await createWorkspace(t, owner, "object-parity-second", { kind: "shared" });
     objectWithAccess(stores, second);
     await setHome(t, second, "object");
+    await holdConvexSet(t, stores, workspaceId);
+    await holdConvexSet(t, stores, second);
 
     // The first access check the object is asked to make throws; every later one answers.
     let refused = false;
