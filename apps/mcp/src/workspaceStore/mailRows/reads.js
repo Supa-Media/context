@@ -61,6 +61,8 @@ function contextOf(store, fields, judge, now) {
     id: named.id,
     /** Each chat's title and sides, once said (`chatSides.js`). */
     heads: new Map(),
+    /** Each note's comments, by who wrote them, once read (`asks.js`). */
+    comments: new Map(),
     notes,
     /** Whether the reader may see a row: its live note, and the archive copy its words moved to. */
     sees: (row) => visible.sees(row.note_id) && (row.archived === null || row.archived === undefined || visible.sees(row.archived)),

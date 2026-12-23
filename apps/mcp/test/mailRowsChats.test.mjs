@@ -14,6 +14,7 @@
 //  9. The app filter dropped from `whoMatches` → "New message offers" fails.
 // 10. `idOf` leaving `bot-<name>` as it is → the same case fails.
 // 14. `isBetweenTwo` answering false → "a bot with no position" fails.
+// 15. `commenterOf` answering null, and `noteTitle` left out of `aboutOf` → "an ask from a page" fails for each.
 // 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
 // 12. `headOf` left out of a search hit, and of an ask → "a hit, an ask and an open thread" fails for each.
 // 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
@@ -22,6 +23,8 @@ import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { assigneeRoutesWatch } from "../src/workspaceStore/assigneeRoutes.js";
+import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
@@ -269,4 +272,27 @@ test("a bot with no position is called by its name, and any other note in its fo
   // Somebody who isn't in it is told who both sides are, with no title either.
   const [other] = w.ask({ ask: "search", q: "from:scribe" }, { who: { userId: "acct-reader-02", handles: ["@lin"] } }).hits.filter((hit) => hit.note.endsWith("/ada.md"));
   assert.deepEqual([other.title, other.with.map((each) => each.id)], [null, ["@ada", "pos-1", "scribe"]]);
+});
+
+test("an ask from a page says the page's title, and who wrote it when it was a comment", async () => {
+  const w = await office({
+    "projects/shed/about.md": '---\ntitle: Paint the shed\nassignee: "@ada"\n---\n# Shed\n',
+    "projects/fence/plan.md": `# Mend the fence\n\n@planner count the posts by Dec 24.\n\n\`\`\`comments\nk3f9 "posts"\n- ${at(1)} @lin: @planner which wood, by Dec 23?\n- ${at(2)} Scribe: @planner price it by Dec 23.\n\`\`\`\n`,
+  });
+  const { rows, objects } = w.space;
+  const deps = { rows, objects, inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
+  assigneeRoutesWatch(w.store.sql, { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
+  docAsksWatch(w.store.sql, { ...deps, bots: () => ({ cardOfMail: (name) => CARDS.find((each) => each.slug === name) ?? null }) }).sync(idOf(2), true);
+  const answer = w.ask({ ask: "asks" });
+  const said = (list) => list.map(({ source, topic, from, note, key }) => [source, topic, from, note, key[0]]).sort();
+  assert.deepEqual(said(answer.you), [["comment", "Paint the shed", null, "projects/shed/about.md", "a"]], "a project assigned to the reader: nobody wrote a comment");
+  assert.deepEqual(said(answer.directs), [
+    ["comment", "Mend the fence", "@lin", "projects/fence/plan.md", "c"],
+    ["comment", "Mend the fence", "scribe", "projects/fence/plan.md", "c"],
+    ["comment", "Mend the fence", null, "projects/fence/plan.md", "l"],
+  ].sort());
+  assert.equal(answer.people.scribe.name, "Scribe");
+  // A page the reader may not open is neither listed nor counted, so its title and writer are never said.
+  const hidden = w.ask({ ask: "asks" }, { judge: { sees: (row) => !row.path?.startsWith("projects/fence/") } });
+  assert.deepEqual([hidden.directs, hidden.counts.directs, JSON.stringify(hidden).includes("@lin")], [[], 0, false]);
 });

@@ -30,6 +30,11 @@ export function chatNamed(ctx, chat) {
 /** What a chat that is a note is called: the note's own title, its heading, or its file's name. Null for a chat of two sides, which is called by who it is with. */
 export function titleOf(ctx, chat, noteId) {
   if (pairOf(chat) !== null || ctx.reader.chats.isBetweenTwo(noteId, () => sidesOf(ctx, noteId))) return null;
+  return noteTitle(ctx, noteId);
+}
+
+/** A note's own title, its heading, or its file's name; null for a note that is not there. */
+export function noteTitle(ctx, noteId) {
   const path = ctx.uses(noteId);
   if (path === null) return null;
   let props = null;

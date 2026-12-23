@@ -9,12 +9,17 @@
  * open ones. What was answered is never read, and only the page's own asks are read in full.
  */
 
+import comments from "../../../../../packages/shared/src/comments.cjs";
+import { authorKey } from "../commentRecipients.js";
+import { docAskKey } from "../docAskLines.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { positionReviews } from "../positionReviews.js";
-import { headOf } from "./chatSides.js";
+import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
+
+const { parseComments } = comments;
 
 const SECTIONS = Object.freeze(["you", "directs", "team"]);
 const INDEXES = [
@@ -71,11 +76,37 @@ function countsOf(found) {
 
 export const countAsks = (ctx) => countsOf(openAsks(ctx, ctx.now));
 
-/** Who asked: the mail line that opened it, or the comment it was tagged in; null where nothing kept says. */
+/**
+ * Who wrote the comment a doc ask was made from (`docAsks.js`), by the ask's key: a hash of that comment's thread,
+ * writer and time, so it is found by making the hash again. Null for an ask made from a line of the page, whose writer
+ * nothing keeps, and for a project assigned to a person (`assigneeRoutes.js`).
+ */
+function commenterOf(ctx, row) {
+  if (!row.thread.startsWith("c")) return null;
+  if (!ctx.comments.has(row.note_id)) {
+    let threads = [];
+    try {
+      threads = parseComments(new TextDecoder().decode(ctx.store.objects.get(`notes/${row.note_id}.md`).body)).threads;
+    } catch {
+      // A note that can't be read names nobody.
+    }
+    ctx.comments.set(row.note_id, threads.flatMap(({ id, events }) => events.filter((event) => event.kind === "comment").map(({ author, at }) => ({ author, base: `${id}|${author}|${at}` }))));
+  }
+  const author = ctx.comments.get(row.note_id).find(({ base }) => row.thread === docAskKey(row.owed_by, base, true))?.author;
+  return author === undefined ? null : authorKey(author, (tag) => ctx.reader.botNamed(tag));
+}
+
+/** Who asked: the mail line that opened it, or the comment it was written in; null where nothing kept says. */
 function askerOf(ctx, row, thread) {
   if (row.source === "mail") return all(ctx.sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? thread?.opened_by ?? null;
-  if (row.source !== "comment" || all(ctx.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ws_comment_pings'")).length === 0) return null;
-  return all(ctx.sql.exec("SELECT sender FROM ws_comment_pings WHERE who = ? AND note_id = ? AND thread = ?", row.owed_by, row.note_id, row.thread))[0]?.sender ?? null;
+  return row.source === "comment" ? commenterOf(ctx, row) : null;
+}
+
+/** What an ask is about: its mail thread's topic, a review's own, or the title of the page a comment ask is on. */
+function aboutOf(ctx, row, found, thread, now) {
+  if (thread !== null) return thread.topic;
+  if (row.source === "comment") return noteTitle(ctx, row.note_id);
+  return row.source === "review" && found.path === row.note_id ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null;
 }
 
 /** Whoever an ask waits on, by a name that may be said: a position's id, a bot, a handle; never an account id. */
@@ -102,7 +133,7 @@ function askOf(ctx, found, row, now) {
     ...(chat === null ? { title: null, with: [] } : headOf(ctx, chat)),
     note: found.path,
     key: mail === null ? row.thread : null,
-    topic: thread?.topic ?? (review ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null),
+    topic: aboutOf(ctx, row, found, thread, now),
     from: ctx.id(askerOf(ctx, row, thread)),
     waiting_on: ctx.id(waitingOn(ctx, row, found.seat)),
     since: row.opened_at,
