@@ -66,6 +66,8 @@ jobs:
             echo "page $page: $(echo "$answer" | jq -c '{checked, equal, differs, skipped, failed}')"
             # The held-set comparison by word (equal, differs <audiences>, skipped:<why>): counts only, never a path.
             echo "page $page held: $(echo "$answer" | jq -c '[.rows[] | .held // "absent"] | group_by(.) | map({key: .[0], value: length}) | from_entries')"
+            # A differing held set in counts: minted:same|older|none, rows and pending held/Convex's, per audience f:/n: counts.
+            echo "page $page held detail: $(echo "$answer" | jq -c '[.rows[] | .heldDetail // empty]')"
             if [ "$RESYNC" = "true" ]; then echo "page $page resynced: $(echo "$answer" | jq -r '.resynced // 0')"; fi
             total=$(jq -cn --argjson a "$total" --argjson b "$answer" '{checked: ($a.checked + $b.checked), equal: ($a.equal + $b.equal), differs: ($a.differs + $b.differs), skipped: ($a.skipped + $b.skipped), failed: ($a.failed + $b.failed)}')
             if [ "$(echo "$answer" | jq -r '.next')" = "null" ]; then break; fi
