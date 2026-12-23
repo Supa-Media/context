@@ -91,6 +91,7 @@ import { ChaosSheet } from "../chaos/ChaosPopover";
 import { MapRouteAndSideProvider, useConsoleMapRoute } from "./map/live/MapRouteContext";
 import { TrashRouteProvider, useConsoleTrashRoute } from "./trash/TrashRouteContext";
 import { useMailFillsWindow } from "./agentMail/fillsWindow";
+import type { MailAddress } from "./mailPage/mailAddress";
 import { MailRouteProvider, mailRouteFacts, mailTabLabel, useConsoleMailRoute } from "./mailPage/MailRouteContext";
 import { OrgRouteProvider, useConsoleOrgRoute } from "./orgPage/OrgRouteContext";
 import { useHomeView } from "./home/homeView";
@@ -100,7 +101,7 @@ import { useSyncSheetRequests } from "./files/syncSheetRequest";
 /**
  * The console's frame, with whatever data it is handed.
  *
- * This was the body of `app/(app)/console/_layout.tsx`, and it is still that
+ * This was the body of `app/(app)/(workspace)/_layout.tsx`, and it is still that
  * route's whole screen: the route file keeps what only a real console URL has
  * (the live Convex data, which context the address names, the quick note) and
  * renders this around its `<Slot/>`.
@@ -138,7 +139,8 @@ export function ConsoleFrame({
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; orgOpen?: boolean; texOpen?: boolean; // `?org=1`: the Org chart page; `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page's address before it had its own
+    mailAt?: MailAddress | null; // `/mail/<workspace>/<note path>`: the Mail page, and what it shows
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
   children: ReactNode;
@@ -321,7 +323,7 @@ export function ConsoleFrame({
     selectedPath: data.files.selectedPath,
   });
   const mailFacts = mailRouteFacts(data, visitor);
-  const mailRoute = useConsoleMailRoute(router, params.mailOpen === true, mailFacts); // `?mail=1`, same slot
+  const mailRoute = useConsoleMailRoute(router, params.mailAt ?? (params.mailOpen === true ? true : null), mailFacts); // `/mail/<workspace>`, same slot
   const mailWhole = useMailFillsWindow(mailRoute); // Agent Mail leaves only the right rail and the bottom bar, and on a phone nothing.
   const orgRoute = useConsoleOrgRoute(router, params.orgOpen === true, { ...mailFacts, ...(current ? { role: current.role } : {}) }); // `?org=1`, same slot
 

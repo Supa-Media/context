@@ -420,7 +420,7 @@ export function browser(
 
 /**
  * `onOpenPinned` and `onOverlayChange` are passed because the product's only
- * mount site passes them (`app/(app)/console/_layout.tsx`), and a fixture that
+ * mount site passes them (`app/(app)/(workspace)/_layout.tsx`), and a fixture that
  * mounts a shape nothing mounts is the drift `browser()` is typed to avoid, one
  * level out.
  *
@@ -463,7 +463,7 @@ export function mount(
 
 /**
  * The same mounted `<Explorer>`, re-rendered — which is the only way to reach
- * a context switch. `<Explorer>` lives in `app/(app)/console/_layout.tsx`,
+ * a context switch. `<Explorer>` lives in `app/(app)/(workspace)/_layout.tsx`,
  * above `<Slot/>`, so a fresh mount per assertion cannot see what survives one.
  */
 export function mountSwitchable(): {

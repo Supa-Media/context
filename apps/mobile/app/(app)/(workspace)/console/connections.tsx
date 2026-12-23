@@ -1,5 +1,5 @@
-import { useConsoleData } from "../../../features/console/ConsoleDataContext";
-import { ConnectionsPane } from "../../../features/console/panes/ConnectionsPane";
+import { useConsoleData } from "../../../../features/console/ConsoleDataContext";
+import { ConnectionsPane } from "../../../../features/console/panes/ConnectionsPane";
 
 /**
  * `/console/connections` — the MCP endpoint and per-client grants.

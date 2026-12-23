@@ -153,6 +153,10 @@ const TOP_LEVEL_ONLY_NAMES: readonly string[] = [
    *            names this product in particular must not hand out            *
    * ---------------------------------------------------------------------- */
 
+  // Agent Mail's own address is `context.lc/mail/<workspace>/<note>`, and a workspace's website is at its name on the
+  // same domain: a workspace called this would publish over everyone's mail. `mail@` the apex reads as ours too.
+  "mail",
+
   // The plural of a reserved word. `brain`/`brains` and `workspace`/
   // `workspaces` are reserved as pairs above; `context` was not, and
   // `@contexts` reads as the product's own index of them.

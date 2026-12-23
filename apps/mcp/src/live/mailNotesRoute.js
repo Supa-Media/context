@@ -19,8 +19,9 @@
  *
  * With `{ask}` it is one of Agent Mail's reads from the workspace's mail rows (SUPA-292,
  * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }` (or `{ chats }`, up to ten at once),
- * `thread { thread }`, `asks`, `closed` or `search { q }`, each a page of at most 50 with a `next` to pass back. The
- * answer is `{kind: "mailRows", ask, …, people, me, next}`. Where the rows are off it is 409 `not_object`, and the app asks as it did before.
+ * `thread { thread }`, `asks`, `closed`, `search { q }` or `chat { at }` (the chat the note at that path is shown in), each a
+ * page of at most 50 with a `next` to pass back. The answer is `{kind: "mailRows", ask, …, people, me, next}`. Where the
+ * rows are off it is 409 `not_object`, and the app asks as it did before.
  *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which reads and names
  * only what the reader may see, and here again with `canSee` over the rules the session reads.
@@ -50,7 +51,7 @@ const MAX_QUERY = 200;
 const MAX_HITS = 50;
 
 /** What each read from the rows takes besides `ask`. A bot's reads by a note's path come through its tools, not here. */
-const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"] });
+const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"], chat: ["at"] });
 
 /** `{rows: {ask, …}}` for one of those reads, or null for a body that is not one: no other key is let through. */
 function rowsAskOf(body, keys) {
