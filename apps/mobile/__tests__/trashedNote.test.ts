@@ -3,19 +3,18 @@
  */
 
 /**
- * Deleting the note that is open keeps it on screen, as a trashed note with
- * Restore in place (design A, `fileBrowser/useTrashedNote.ts`), instead of
- * closing it behind a toast. Deleting any other note is unchanged: a toast with
- * Undo, and the editor left alone.
+ * Deleting the open note closes it on the press, with one quiet line and Undo
+ * (Dev, 2026-12-22; `fileBrowser/useDestroy.ts`, `useLeaving.ts`): the next tab
+ * opens, or the folder on a phone, and Undo opens the note again in its place.
  *
  * Sabotage:
- *  - put back `setSelectedPath(null); dispatch({ type: "closed" })` for the
- *    open note in `destroy` and the first case fails;
- *  - give the open note's result its message and undo back and "no toast"
- *    fails;
- *  - swap `from` and `to` in `restoreTrashed` and the Restore case fails;
- *  - drop the `trashedRef` check in `useSaving.autosaveNow` and the autosave
- *    case writes to the old name.
+ *  - move the `quietLine` after `await landed` and "on the press" fails;
+ *  - drop `await landed` from Undo and the held case restores nothing;
+ *  - drop the `typed` write and the typed words case loses them;
+ *  - drop the `landedOn` check in `reopen` and Undo takes over a note the
+ *    person has since opened;
+ *  - drop `placeOf` in `useTabs` and Undo puts the tab at the end;
+ *  - drop `next: !phone` and a phone lands on another note.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -54,6 +53,7 @@ import { useTabs } from "../features/console/files/useTabs";
 
 const NOTE = "1-projects/offsite-plan.md";
 const OTHER = "1-projects/hiring-plan.md";
+const THIRD = "1-projects/venue.md";
 const TRASH = `.context/trash/stamp/${NOTE}`;
 const fn = (name: string) => `functions/files:${name}`;
 
@@ -70,6 +70,7 @@ function entry(path: string, kind: "file" | "folder") {
 }
 
 let projects: string[];
+let texts: Record<string, string>;
 const listing = (path: string): FolderListing => ({
   path,
   folderDefault: "private",
@@ -78,10 +79,9 @@ const listing = (path: string): FolderListing => ({
   manifestUsable: true,
 });
 
+let phone = false;
 let browser: FileBrowser;
 let tabs: ReturnType<typeof useTabs>;
-/** The editor's path on every render, so a close-and-reopen cannot hide. */
-let seen: (string | null)[] = [];
 let unmount: (() => void) | null = null;
 
 function mount() {
@@ -91,8 +91,7 @@ function mount() {
   function Probe() {
     browser = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true, isOwner: true });
     // Mounted with the tab strip, as the console is: the strip closes a tab whose note its folder no longer lists.
-    tabs = useTabs(browser, "w1");
-    seen.push(browser.editor.path);
+    tabs = useTabs(browser, "w1", phone);
     return null;
   }
   act(() => root.render(createElement(Probe)));
@@ -113,13 +112,19 @@ const named = (name: string) => calls.filter((call) => call.name === fn(name)).m
 
 beforeEach(() => {
   calls.length = 0;
-  projects = [NOTE, OTHER];
+  phone = false;
+  texts = { [NOTE]: "Three days in Lisbon.\n", [OTHER]: "Two people.\n", [THIRD]: "Third.\n" };
+  projects = [NOTE, OTHER, THIRD];
   actions[fn("listFiles")] = async (args: never) => listing((args as { path: string }).path);
   actions[fn("readNote")] = async (args: never) => {
     const path = (args as { path: string }).path;
-    return { path, text: "Three days in Lisbon.\n", etag: "e1", visibility: "private", inherited: "private", exception: false, readOnly: false };
+    return { path, text: texts[path]!, etag: "e1", visibility: "private", inherited: "private", exception: false, readOnly: false };
   };
-  actions[fn("writeNote")] = async () => ({ etag: "e2" });
+  actions[fn("writeNote")] = async (args: never) => {
+    const { path, text } = args as { path: string; text: string };
+    texts[path] = text;
+    return { etag: "e2" };
+  };
   actions[fn("trashEntry")] = async (args: never) => {
     const path = (args as { path: string }).path;
     projects = projects.filter((p) => p !== path);
@@ -137,108 +142,174 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function openNote() {
+async function openNote(also: string[] = []) {
   mount();
   await settle();
-  act(() => void browser.select(NOTE));
-  await settle();
+  for (const path of [NOTE, ...also, NOTE]) {
+    act(() => void browser.select(path));
+    await settle();
+    act(() => tabs.pin(path));
+    await settle();
+  }
   expect(browser.editor.path).toBe(NOTE);
-  seen = [];
 }
 
+/** Holds the bucket's answer to `name` until released. */
+function hold(name: string) {
+  const answer = actions[fn(name)]!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  actions[fn(name)] = async (args: never) => {
+    await gate;
+    return answer(args);
+  };
+  return release;
+}
+const line = () => browser.toasts.map(({ message, icon, action }) => ({ message, icon, action }));
+const open = () => tabs.state.tabs.map((tab) => tab.path);
+
 describe("deleting the open note", () => {
-  test("keeps it open, in the trash, with no toast", async () => {
+  test("closes it on the press, with Undo already there", async () => {
     await openNote();
+    hold("trashEntry");
     act(() => browser.destroy(NOTE));
-    // Already, before the server answers: the tab strip and the follow timer must know.
-    expect(browser.trashed).toMatchObject({ path: NOTE, trash: null, byYou: true });
-    await settle();
 
-    expect(browser.editor.path).toBe(NOTE);
-    expect(browser.selectedPath).toBe(NOTE);
-    expect(browser.editor.draft).toBe("Three days in Lisbon.\n");
-    expect(browser.trashed).toMatchObject({ path: NOTE, trash: TRASH, byYou: true, byName: null });
-    expect(browser.toasts).toEqual([]);
-    expect(browser.notice).toBeNull();
-    // The listing has dropped it, and its tab, the only one, is still open.
-    expect(browser.listings["1-projects"]?.entries.map((e) => e.path)).toEqual([OTHER]);
-    expect(tabs.state.tabs.map((tab) => tab.path)).toEqual([NOTE]);
-    expect(seen.every((path) => path === NOTE)).toBe(true);
-  });
-
-  test("Restore puts it back where it was and the editor goes on at that path", async () => {
-    await openNote();
-    act(() => browser.destroy(NOTE));
-    await settle();
-
-    act(() => browser.restoreTrashed!());
-    await settle();
-    await settle();
-
-    expect(named("restoreTrashEntry")).toEqual([{ workspaceId: "w1", from: TRASH, to: NOTE }]);
+    expect(browser.editor.path).toBeNull();
+    expect(browser.selectedPath).toBeNull();
     expect(browser.trashed).toBeNull();
-    expect(browser.editor.path).toBe(NOTE);
-    expect(browser.selectedPath).toBe(NOTE);
-    expect(tabs.state.tabs.map((tab) => tab.path)).toEqual([NOTE]);
-    expect(seen.every((path) => path === NOTE)).toBe(true);
+    expect(open()).toEqual([]);
+    expect(line()).toEqual([{ message: "Moved offsite-plan to trash", icon: "trash", action: undefined }]);
+    expect(browser.toasts[0]!.undo).toBeDefined();
+    expect(browser.listings["1-projects"]?.entries.map((e) => e.path)).toEqual([OTHER, THIRD]);
   });
 
-  test("a refused delete leaves it an ordinary note", async () => {
+  test("goes on to the next tab, and Undo puts the note back in its own place", async () => {
+    await openNote([OTHER, THIRD]);
+    expect(open()).toEqual([NOTE, OTHER, THIRD]);
+    act(() => browser.destroy(NOTE));
+    await settle();
+    expect(open()).toEqual([OTHER, THIRD]);
+    expect(browser.editor.path).toBe(OTHER);
+
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    await settle();
+    expect(named("restoreTrashEntry")).toEqual([{ workspaceId: "w1", from: TRASH, to: NOTE }]);
+    expect(open()).toEqual([NOTE, OTHER, THIRD]);
+    expect(browser.editor.path).toBe(NOTE);
+    // The note back on screen says it; no second line does.
+    expect(browser.toasts).toEqual([]);
+  });
+
+  test("on a phone, goes back to its folder", async () => {
+    phone = true;
+    await openNote([OTHER]);
+    act(() => browser.destroy(NOTE));
+    await settle();
+    expect(browser.selectedPath).toBe("1-projects");
+    expect(browser.editor.path).toBeNull();
+
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    await settle();
+    expect(browser.editor.path).toBe(NOTE);
+  });
+
+  test("Undo pressed before the delete has landed waits for it, then restores", async () => {
+    await openNote();
+    const release = hold("trashEntry");
+    act(() => browser.destroy(NOTE));
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    expect(named("restoreTrashEntry")).toEqual([]);
+    expect(line()).toEqual([{ message: "Restoring offsite-plan", icon: undefined, action: undefined }]);
+
+    release();
+    await settle();
+    await settle();
+    expect(named("restoreTrashEntry")).toEqual([{ workspaceId: "w1", from: TRASH, to: NOTE }]);
+    expect(browser.editor.path).toBe(NOTE);
+  });
+
+  test("Undo after opening something else brings it back without taking the screen", async () => {
+    await openNote();
+    act(() => browser.destroy(NOTE));
+    await settle();
+    act(() => void browser.select(OTHER));
+    await settle();
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    await settle();
+    expect(named("restoreTrashEntry")).toHaveLength(1);
+    expect(browser.editor.path).toBe(OTHER);
+    expect(line()).toEqual([{ message: "Restored offsite-plan", icon: undefined, action: undefined }]);
+  });
+
+  test("words typed just before it went are there after Undo", async () => {
+    await openNote();
+    act(() => browser.setDraft("Three days in Lisbon, and a fourth.\n"));
+    act(() => browser.destroy(NOTE));
+    await settle();
+    // Written before it went, never to the name it left.
+    const order = calls.map((call) => call.name);
+    expect(order.lastIndexOf(fn("writeNote"))).toBeGreaterThan(-1);
+    expect(order.lastIndexOf(fn("writeNote"))).toBeLessThan(order.indexOf(fn("trashEntry")));
+
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    await settle();
+    expect(browser.editor.path).toBe(NOTE);
+    expect(browser.editor.draft).toBe("Three days in Lisbon, and a fourth.\n");
+  });
+
+  test("refused, the note comes back and the line offers another try", async () => {
+    const works = actions[fn("trashEntry")]!;
     actions[fn("trashEntry")] = async () => {
       throw new Error("nope");
     };
     await openNote();
     act(() => browser.destroy(NOTE));
     await settle();
+    await settle();
 
-    expect(browser.trashed).toBeNull();
     expect(browser.editor.path).toBe(NOTE);
-    expect(browser.notice).not.toBeNull();
+    expect(browser.notice).toBeNull();
+    expect(line()).toEqual([{ message: "Couldn't move offsite-plan to trash", icon: "bang", action: "Try again" }]);
+    expect(browser.listings["1-projects"]?.entries.map((e) => e.path)).toContain(NOTE);
+
+    actions[fn("trashEntry")] = works;
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    expect(browser.editor.path).toBeNull();
+    expect(projects).not.toContain(NOTE);
   });
 
-  test("opening another note leaves the trashed state behind", async () => {
+  test("refused after Undo was pressed, it is simply back", async () => {
     await openNote();
+    actions[fn("trashEntry")] = async () => {
+      throw new Error("nope");
+    };
     act(() => browser.destroy(NOTE));
+    act(() => browser.toasts[0]!.undo!());
     await settle();
-
-    act(() => void browser.select(OTHER));
     await settle();
-
-    expect(browser.editor.path).toBe(OTHER);
-    expect(browser.trashed).toBeNull();
-  });
-
-  test("nothing typed before it went is written back to the name it left", async () => {
-    await openNote();
-    jest.useFakeTimers();
-    try {
-      act(() => browser.setDraft("Three days in Lisbon, and a fourth.\n"));
-      act(() => browser.destroy(NOTE));
-      // And a change that reaches the draft after it went (a collaborator's, say).
-      act(() => browser.setDraft("Three days in Lisbon, and a fourth, and a fifth.\n"));
-      await act(async () => {
-        jest.advanceTimersByTime(20_000);
-        for (let i = 0; i < 10; i += 1) await Promise.resolve();
-      });
-      expect(named("writeNote")).toEqual([]);
-      // And it is still on screen.
-      expect(browser.editor.draft).toBe("Three days in Lisbon, and a fourth, and a fifth.\n");
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(named("restoreTrashEntry")).toEqual([]);
+    expect(browser.editor.path).toBe(NOTE);
+    expect(browser.toasts).toEqual([]);
   });
 });
 
 describe("deleting a note that is not open", () => {
-  test("is unchanged: a toast with Undo, and the open note left alone", async () => {
+  test("says the same line, and leaves the open note alone", async () => {
     await openNote();
     act(() => browser.destroy(OTHER));
+    expect(line()).toEqual([{ message: "Moved hiring-plan to trash", icon: "trash", action: undefined }]);
     await settle();
-
-    expect(browser.trashed).toBeNull();
     expect(browser.editor.path).toBe(NOTE);
-    expect(browser.toasts).toHaveLength(1);
-    expect(browser.toasts[0]!.message).toBe("Moved hiring-plan.md to trash.");
-    expect(browser.toasts[0]!.undo).toBeDefined();
+    act(() => browser.toasts[0]!.undo!());
+    await settle();
+    await settle();
+    expect(browser.editor.path).toBe(NOTE);
+    expect(line()).toEqual([{ message: "Restored hiring-plan", icon: undefined, action: undefined }]);
   });
 });

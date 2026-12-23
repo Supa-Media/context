@@ -10,6 +10,8 @@ import { TrashRouteProvider, type TrashRoute } from "../console/trash/TrashRoute
 import { SaveMark } from "../console/SaveMark";
 import { SwitcherMenu } from "../console/SwitcherMenu";
 import { useE2EFixtureConsoleData } from "../console/e2eFixtureData";
+import { FrameToastHost } from "../app/FrameToastHost";
+import { useTrashedFixture } from "./trashedFixture";
 import { selectedContext } from "../console/types";
 import { Explorer } from "../console/files/Explorer";
 import { TabStrip } from "../console/files/TabStrip";
@@ -121,8 +123,13 @@ export function AppFrameVisualFixture({
   aside: asideOverride,
   nextMeeting = false,
   main,
+  trashed = null,
+  line = null,
 }: {
   panel?: boolean;
+  /** `?trashed=` and `?line=`: a note in the trash, and the line a delete leaves (`trashedFixture.ts`). */
+  trashed?: string | null;
+  line?: string | null;
   /** The window's main area, instead of `BrowsePane`: a whole page (members, the bots list) drawn in the real frame. */
   main?: ReactNode;
   /**
@@ -159,7 +166,7 @@ export function AppFrameVisualFixture({
    */
   shape?: { data?: (data: ConsoleData) => ConsoleData; tabs?: TabsState };
 }) {
-  const fixtureData = useE2EFixtureConsoleData();
+  const fixtureData = useTrashedFixture(useE2EFixtureConsoleData(), trashed, line);
   const data = shape?.data === undefined ? fixtureData : shape.data(fixtureData);
   const tabs = shape?.tabs ?? TABS;
   useFakeMeeting(fakeMeeting);
@@ -437,6 +444,7 @@ export function AppFrameVisualFixture({
         }
       >
         {main ?? <BrowsePane data={data} />}
+        <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
         {panel ? <OpenAside /> : null}
         {sharing ? (
           <ShareDialog

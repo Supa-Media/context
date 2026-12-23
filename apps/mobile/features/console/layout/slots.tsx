@@ -61,7 +61,7 @@ export function consoleSyncSlot({
     phone && browsing ? (
       <SyncPill
         sync={data.files.sync}
-        save={saveChip({ editor: data.files.editor, now: Date.now() })}
+        save={saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null })}
         onPress={() => setSyncOpen(true)}
       />
     ) : undefined

@@ -3,6 +3,7 @@ import { Animated, Platform, StyleSheet, View } from "react-native";
 import { space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { useReducedMotion } from "../useReducedMotion";
+import type { QuietIconName } from "./quietIcons";
 import { UndoLine } from "./UndoLine";
 
 /**
@@ -14,8 +15,7 @@ import { UndoLine } from "./UndoLine";
  * press, and comes back if the bucket refuses (`useOnlineMoves`).
  *
  * The toast itself is a line of text, not a card: no surface, border, shadow or
- * radius. Its action is an underlined word, the way the rest of the console
- * offers a second choice, so a notice does not read as a dialog.
+ * radius. Its action is a bold word (`UndoLine`), so a notice does not read as a dialog.
  *
  * The real reason is the plainer one. A move, a rename and an archive all
  * *succeed*, silently and completely, and the console's single `notice` line
@@ -29,7 +29,12 @@ export interface ToastSpec {
   id: string;
   message: string;
   tone?: "neutral" | "warn" | "crit";
+  /** What pressing the word after the message does: the way back, or another try. */
   undo?: () => void;
+  /** That word, when it is not "Undo". */
+  action?: string;
+  /** The brush drawing in front of the words. */
+  icon?: QuietIconName;
 }
 
 /**
@@ -159,6 +164,8 @@ function Toast({
         announce={false}
         message={toast.message}
         tone={tone}
+        {...(toast.icon === undefined ? {} : { icon: toast.icon })}
+        {...(toast.action === undefined ? {} : { undoLabel: toast.action })}
         {...(toast.undo
           ? {
               onUndo: () => {
@@ -181,7 +188,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     alignItems: "center",
     gap: space.x2,
   },
-  // A line of text, not a card. `ground` is the only fill, and it is there so
+  // A line of text, not a card. The page's own colour is the only fill, and it is there so
   // the words stay legible over whatever the editor is showing beneath them;
   // it is sized to the line (the host centres it), so it never becomes a bar.
   toast: {
@@ -192,6 +199,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     marginHorizontal: space.x4,
     paddingVertical: space.x2,
     paddingHorizontal: space.x3,
-    backgroundColor: colors.ground,
+    backgroundColor: colors.noteSheet,
   },
 });

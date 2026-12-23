@@ -26,7 +26,7 @@ export function PhoneNoteSay({ data, entry, onOpenSync }: { data: ConsoleData; e
   const files = data.files;
   const say = noteSays({
     sync: files.sync,
-    save: files.editor.path === entry.path ? saveChip({ editor: files.editor, now: Date.now() }) : null,
+    save: files.editor.path === entry.path ? saveChip({ editor: files.editor, now: Date.now(), trashed: files.trashed != null }) : null,
     canEdit: files.canEdit,
     readOnly: entry.readOnly === true,
     owner: null,

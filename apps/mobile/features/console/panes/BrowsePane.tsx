@@ -492,13 +492,13 @@ export function BrowsePane({
           you={data.viewer?.name ?? null}
           say={noteSays({
             sync: files.sync,
-            save: held ? saveChip({ editor: files.editor, now: Date.now() }) : null,
+            save: held ? saveChip({ editor: files.editor, now: Date.now(), trashed: files.trashed != null }) : null,
             canEdit: files.canEdit,
             readOnly: selected.readOnly === true,
             owner: ownerNameOf(data.members.members),
             wide: true,
           })}
-          {...(held && trashedViewOf(files) !== undefined ? { trashed: trashedViewOf(files) } : {})}
+          {...(held && trashedViewOf(files) !== undefined ? { trashed: trashedViewOf(files, data.members?.members) } : {})}
           onShare={
             // The homepage's visitor copies a link; see `VisitorActions`.
             data.visitor !== undefined ? data.visitor.share : files.canShare ? setSharing : undefined

@@ -8,7 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useWindowDimensions } from "react-native";
-import { ToastHost } from "../design/components/Toast";
+import { FrameToastHost } from "../app/FrameToastHost";
 import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
@@ -243,7 +243,7 @@ export function ConsoleFrame({
   // because a subfolder of the context you left is never loaded in the one you
   // arrive at — and the strip showed one context's note names under another
   // context's name.
-  const tabs = useTabs(data.files, data.selectedContextId);
+  const tabs = useTabs(data.files, data.selectedContextId, densityFor(width) === "compact");
   const texSeen = useTexSeen(data, () => tabs.state.tabs.map((t) => t.path));
   const { history, step } = useConsoleHistory({
     data,
@@ -677,11 +677,9 @@ export function ConsoleFrame({
           toolbar and the keyboard — and a toast that lives inside the pane
           would be absent on the one layout where the tree is a drawer over it.
 
-          `bottomInset` is left at its default: this renders inside `AppFrame`'s
-          editor region, which already ends where the toolbar begins, and the
-          toolbar already owns the safe area. See `ToastHost`.
+          Clear of the phone's floating toolbar: see `FrameToastHost`.
         */}
-        <ToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
+        <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
 
         {/*
           The panel, opened by anything above the frame that cannot reach

@@ -497,7 +497,7 @@ describe("renaming, moving and deleting on the train", () => {
     expect(names("1-projects")).not.toContain(PLAN);
     expect(browser.pending?.operations?.map((op) => op.text)).toEqual(["Delete old-notes", "Delete plan"]);
     const toast = browser.toasts?.at(-1);
-    expect(toast?.message).toBe("Moved 2 items to trash. Waiting to sync.");
+    expect(toast?.message).toBe("Will move 2 items to trash when online");
 
     toast?.undo?.();
     await settle();

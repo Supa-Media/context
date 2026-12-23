@@ -41,9 +41,12 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { OpenNoteValues } from "./useOpenNote";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
-import type { TrashedNoteValues } from "./useTrashedNote";
+import type { FileBrowserOptions } from "./types";
+import { useDestroy } from "./useDestroy";
+import type { LeavingValues } from "./useLeaving";
 
 type RowCommandsDeps =
+  & { options: FileBrowserOptions }
   & Pick<
     FileActionsValues,
     | "archiveEntry"
@@ -69,6 +72,7 @@ type RowCommandsDeps =
     BrowserStateValues,
     | "beginOnlineCreate"
     | "drawLocally"
+    | "collaborationPaths"
     | "drawRemoval"
     | "beginOnlineMove"
     | "isLeaving"
@@ -90,7 +94,7 @@ type RowCommandsDeps =
   & Pick<OpenNoteValues, "followRename" | "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">
-  & Pick<TrashedNoteValues, "clearTrashed" | "markTrashed" | "settleTrashed">
+  & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "reopen">
   & Pick<
     CreateAndMoveValues,
     | "drawListingMove"
@@ -107,7 +111,6 @@ export function useRowCommands(deps: RowCommandsDeps) {
     queueRemovalOf, readNote, readNotesAction, renamingRef, restoreTrashEntry, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, trashEntry, viaQueue, workspaceId,
     writeNote, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
-    clearTrashed, markTrashed, settleTrashed,
   } = deps;
 
   /**
@@ -447,50 +450,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, workspaceId],
   );
 
-  const destroy = useCallback(
-    (path: string) => {
-      if (viaQueue(path)) return queueRemovalOf(path, "trash");
-      /*
-        The note on screen stays there, as a trashed note with Restore in
-        Share's place (`useTrashedNote`), and that replaces the toast: the way
-        back is on the page. Marked before the call, so the tab strip and the
-        follow timer already know when the listing drops it.
-      */
-      const open = selectedPath === path && editorRef.current.path === path && isMarkdown(path);
-      if (open) markTrashed({ path, trash: null, at: Date.now(), byYou: true, byName: null });
-      const row = drawRemoval(path);
-      void run(async () => {
-        const result = await trashEntry({ workspaceId: workspaceId!, path });
-        if (open) {
-          settleTrashed(path, result.to);
-          return { touched: [path, result.to], drawn: true };
-        }
-        return {
-          drawn: true,
-          touched: [path, result.to],
-          message: `Moved ${folderLabel(baseName(path))} to trash.`,
-          undo: () => {
-            void run(async () => {
-              await restoreTrashEntry({
-                workspaceId: workspaceId!,
-                from: result.to,
-                to: path,
-              });
-              return {
-                touched: [result.to, path],
-                message: `Restored to ${folderLabel(parentPath(path))}.`,
-              };
-            });
-          },
-        };
-      }, () => {
-        row.refused();
-        if (open) clearTrashed(path);
-      }, row.landed, { leaving: path });
-      if (!open) closeWithin(path);
-    },
-    [clearTrashed, closeWithin, drawRemoval, markTrashed, queueRemovalOf, restoreTrashEntry, run, selectedPath, settleTrashed, trashEntry, viaQueue, workspaceId],
-  );
+  const destroy = useDestroy({ ...deps, writeHeld });
 
   const paste = useCallback(
     (destinationFolder: string) => {

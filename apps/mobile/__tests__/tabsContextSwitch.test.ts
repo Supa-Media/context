@@ -496,7 +496,7 @@ describe("the console frame keys its tabs on the open context", () => {
     // passed all 1496 checks with the console permanently keyed on a constant,
     // which is the bug this whole change exists to remove. So a name is
     // accepted only when the file also assigns it from `data.selectedContextId`.
-    const call = code.match(/useTabs\s*\(\s*data\.files\s*,\s*([^,)]+?)\s*,?\s*\)/);
+    const call = code.match(/useTabs\s*\(\s*data\.files\s*,\s*([^,)]+?)\s*[,)]/);
     expect(call).not.toBeNull();
     const arg = call![1].trim();
     if (arg !== "data.selectedContextId") {

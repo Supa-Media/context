@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import type { ToastSpec } from "../../../design/components/Toast";
 import { toFileError } from "../browser";
 import { raceTimeout } from "../../storage/timeout";
 import { findEntry, foldersToRefresh } from "../tree";
@@ -16,6 +17,8 @@ type OperationResult = {
   cascadeFrom?: string | readonly string[];
   /** What was done: a line that fades, with Undo beside it when there is one. */
   message?: string;
+  /** The brush drawing in front of that line (`quietIcons.ts`). */
+  icon?: ToastSpec["icon"];
   undo?: () => void;
   /** What only partly happened. Stays until dismissed, because the rest is the person's to do. */
   problem?: string;
@@ -30,6 +33,8 @@ interface RunOptions {
    * unless the fresh listing still has it.
    */
   leaving?: string;
+  /** Says the refusal itself, in place of the notice line. Not called when `leaving` was simply already gone. */
+  failed?: () => void;
 }
 type RunOperationDeps =
   & { options: FileBrowserOptions }
@@ -119,7 +124,9 @@ export function useRunOperation(deps: RunOperationDeps) {
         const listed = await refresh([folder]).then((answer) => answer.pages, () => null);
         if (listed !== null && findEntry(listed, how.leaving) === null) return false;
       }
-      if (ownsChrome()) setNotice(failure.message);
+      if (how.failed !== undefined) {
+        if (currentContext()) how.failed();
+      } else if (ownsChrome()) setNotice(failure.message);
       return false;
     }
     const result = settled.value;
@@ -143,6 +150,7 @@ export function useRunOperation(deps: RunOperationDeps) {
         nextToastId.current += 1;
         setToasts([{
           id: `op-${nextToastId.current}`, message: result.message,
+          ...(result.icon === undefined ? {} : { icon: result.icon }),
           ...(result.undo === undefined ? {} : { undo: result.undo }),
         }]);
       }
