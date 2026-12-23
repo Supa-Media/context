@@ -92,6 +92,6 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   for (const path of Object.values(notes ?? {})) if (typeof path !== "string" || !canSee(path, scope, rules, overrides, store.objectReading?.names)) return toolError(BUSY);
   // Behind the list, the asks this person's rules fit are closed (`asks/ruleRun.js`); each says so in `rule`.
   runAskRulesBehind(store, session, { person: whose, asks: rest.you });
-  const elsewhere = rest.counts.you > 0 || args.for !== undefined ? [] : sharedElsewhere(store);
+  const elsewhere = args.for !== undefined || rest.counts.you > 0 ? [] : sharedElsewhere(store);
   return toolText(JSON.stringify({ ...rest, ...(elsewhere.length > 0 ? { elsewhere } : {}) }));
 }
