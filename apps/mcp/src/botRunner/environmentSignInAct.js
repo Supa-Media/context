@@ -3,14 +3,18 @@
  * `/app/bots/run` and the MCP door alike (`appRoute.js` `runAct`). They mirror a bot's own sign-in steps and name the
  * environment by one of the person's bots whose folder holds it, as the network secret operations do:
  *
- * - `{op: "environment-status", bot, environment}` → `{environment, signIns: [{harness, connected, updatedAt}]}`:
- *   the check. Never a token or an account.
- * - `{op: "environment-login-start", bot, environment, harness}` → Claude (`claude-code`): `{loginId, url}`; Codex:
- *   `{code, loginId, url, expires?}`, the OpenAI device code. The provider's private handoff, for the person alone.
- * - `{op: "environment-login-finish", bot, environment, harness, loginId, code?}` → `{state: "connected"}` or
- *   `{state: "pending"}` (Codex, until the person approves). Claude takes the `code` its page showed the person; Codex
- *   takes `loginId` only. Finishing over a connected sign-in replaces it: that is the replace.
- * - `{op: "environment-disconnect", bot, environment, harness}` → `{ok, removed}`.
+ * - `{op: "environment-status", bot, environment}` → `{environment, signIns: [{harness, connected, updatedAt,
+ *   connectedCount, healthyCount, resting, accounts: [{account, connected, connectedAt, updatedAt, resting,
+ *   restingUntil}]}]}`: the check. Never a token or a provider account id.
+ * - `{op: "environment-login-start", bot, environment, harness, account?}` → Claude (`claude-code`): `{loginId, url,
+ *   account?}`; Codex: `{code, loginId, url, expires?, account?}`, the OpenAI device code. The provider's private
+ *   handoff, for the person alone.
+ * - `{op: "environment-login-finish", bot, environment, harness, account?, loginId, code?}` → `{state: "connected",
+ *   account}` or `{state: "pending"}` (Codex, until the person approves). Claude takes the `code` its page showed the
+ *   person; Codex takes `loginId` only. Omitting `account` appends the next free slot (`account-1`, `account-2`, ...);
+ *   passing an existing `account` replaces/re-auths that slot.
+ * - `{op: "environment-disconnect", bot, environment, harness, account?}` → `{ok, removed, account?, removedAccounts}`.
+ *   Passing `account` disconnects only that slot; omitting it disconnects all live slots for that harness.
  *
  * Only the environment's owner, in the workspace whose vault holds it: the bot must be the caller's own, and the
  * environment's note must be there in that person's bots folder for the session to read
@@ -23,21 +27,22 @@ import { readNoteForGateway } from "../tools/dispatch.js";
 import { environmentOf } from "./environment.js";
 import {
   ENVIRONMENT_HARNESSES,
-  connectEnvironmentCodex,
   disconnectEnvironmentSignIn,
   environmentSignInFacts,
   environmentSignInsOn,
   loginBoxOf,
   saveEnvironmentClaude,
+  saveEnvironmentCodex,
+  validAccount,
 } from "./environmentSignIns.js";
 import { callRunner } from "./runnerClient.js";
 
 export const ENVIRONMENT_SIGN_IN_OPS = Object.freeze(["environment-status", "environment-login-start", "environment-login-finish", "environment-disconnect"]);
 const FIELDS = {
   "environment-status": ["environment"],
-  "environment-login-start": ["environment", "harness"],
-  "environment-login-finish": ["environment", "harness", "loginId", "code"],
-  "environment-disconnect": ["environment", "harness"],
+  "environment-login-start": ["environment", "harness", "account"],
+  "environment-login-finish": ["environment", "harness", "account", "loginId", "code"],
+  "environment-disconnect": ["environment", "harness", "account"],
 };
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CLAUDE_LOGIN_ID = /^[a-z0-9]{8,64}$/;
@@ -50,13 +55,14 @@ export function isEnvironmentSignInAsk(ask) {
   return ask !== null && typeof ask === "object" && ENVIRONMENT_SIGN_IN_OPS.includes(ask.op);
 }
 
-/** The ask's shape: known keys only, a valid environment name, a harness an environment holds, a login id per harness. */
+/** The ask's shape: known keys only, a valid environment name, a harness an environment holds, optional account slot. */
 export function validEnvironmentSignInAsk(ask) {
   const keys = FIELDS[ask?.op];
   if (!keys || Object.keys(ask).some((key) => !["op", "bot", ...keys].includes(key))) return false;
   if (typeof ask.environment !== "string" || !ENVIRONMENT.test(ask.environment)) return false;
   if (ask.op === "environment-status") return true;
   if (!ENVIRONMENT_HARNESSES.includes(ask.harness)) return false;
+  if (ask.account !== undefined && !validAccount(ask.account)) return false;
   if (ask.op !== "environment-login-finish") return true;
   if (ask.harness === "codex") return ask.code === undefined && typeof ask.loginId === "string" && CODEX_LOGIN_ID.test(ask.loginId);
   return typeof ask.loginId === "string" && CLAUDE_LOGIN_ID.test(ask.loginId) && typeof ask.code === "string" && CODE.test(ask.code.trim());
@@ -79,41 +85,43 @@ export async function environmentSignInAct(ask, store, session, env, card, { rea
   const found = await environmentOf({ props: { environment: ask.environment }, path: card.path }, { store, session, readNote }).catch(() => ({ skip: "no environment" }));
   if (found.skip || found.environment?.name !== ask.environment) return refused(`No ${ask.environment} environment is in your bots folder.`);
   const environment = found.environment.name;
-  log({ op: ask.op, workspaceId, bot: ask.bot, harness: ask.harness ?? null });
+  log({ op: ask.op, workspaceId, bot: ask.bot, harness: ask.harness ?? null, account: ask.account ?? null });
 
   if (ask.op === "environment-status") return ok({ environment, signIns: await environmentSignInFacts(store, environment) });
   if (ask.op === "environment-disconnect") {
-    const done = await disconnectEnvironmentSignIn(store, environment, ask.harness).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
+    const done = await disconnectEnvironmentSignIn(store, environment, ask.harness, { account: ask.account }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
     return done.error ? refused(done.error) : ok(done);
   }
-  const box = await loginBoxOf(store, environment, ask.harness);
+  const box = await loginBoxOf(store, environment, ask.harness, ask.account);
   if (box === null) return refused("Sign in again, then try again.");
   const where = { workspaceId, bot: box };
+  const echoAccount = ask.account !== undefined ? { account: ask.account } : {};
   if (ask.harness === "codex") {
     if (ask.op === "environment-login-start") {
       const started = await callRunner(env, "/codex/start", { ...where, owner: userId }, { timeoutMs: 65_000 });
       if (started?.status !== 200 || typeof started.code !== "string" || !DEVICE_CODE.test(started.code) || typeof started.loginId !== "string" || !CODEX_LOGIN_ID.test(started.loginId)) {
         return refused("ChatGPT sign-in didn't start. Try again.");
       }
-      return ok({ code: started.code, loginId: started.loginId, url: "https://auth.openai.com/codex/device", ...(Number.isFinite(started.expires) ? { expires: started.expires } : {}) });
+      return ok({ code: started.code, loginId: started.loginId, url: "https://auth.openai.com/codex/device", ...(Number.isFinite(started.expires) ? { expires: started.expires } : {}), ...echoAccount });
     }
     const result = await callRunner(env, "/codex/check", { ...where, owner: userId, loginId: ask.loginId });
     if (result?.status !== 200) return refused("Couldn't check the sign-in. Try again with the same loginId.");
     if (result.state === "pending") return ok({ state: "pending" });
-    if (result.state !== "connected" || !(await connectEnvironmentCodex(store, environment, result).catch(() => false))) {
-      return refused("Sign-in ended. Enable device login in ChatGPT and try again.");
-    }
-    return ok({ state: "connected" });
+    const saved = result.state === "connected"
+      ? await saveEnvironmentCodex(store, environment, result, { account: ask.account }).catch(() => ({ ok: false, account: null }))
+      : { ok: false, account: null };
+    if (!saved.ok) return refused("Sign-in ended. Enable device login in ChatGPT and try again.");
+    return ok({ state: "connected", account: saved.account });
   }
   if (ask.op === "environment-login-start") {
     const answer = await callRunner(env, "/login/start", where, { timeoutMs: 90_000 });
     if (answer === null || typeof answer.url !== "string" || typeof answer.loginId !== "string") return refused("Claude's sign-in couldn't be started. Try again.");
-    return ok({ loginId: answer.loginId, url: answer.url });
+    return ok({ loginId: answer.loginId, url: answer.url, ...echoAccount });
   }
   const answer = await callRunner(env, "/login/finish", { ...where, loginId: ask.loginId, code: ask.code.trim() }, { timeoutMs: 90_000 });
   if (answer === null || typeof answer.token !== "string") return refused("That code didn't work. Start the sign-in again.");
-  const saved = await saveEnvironmentClaude(store, environment, answer.token).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
-  return saved.error ? refused(saved.error) : ok({ state: "connected" });
+  const saved = await saveEnvironmentClaude(store, environment, answer.token, { account: ask.account }).catch(() => ({ error: "The vault couldn't be reached. Sign in again." }));
+  return saved.error ? refused(saved.error) : ok({ state: "connected", account: saved.account });
 }
 
 /** Ids only: never a token, a code or a login link. */
