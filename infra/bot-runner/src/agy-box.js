@@ -91,7 +91,7 @@ export async function agyAction(runner, ctx, ask) {
       ctx.waitUntil(box.monitor().catch(() => null));
       const start = [
         `umask 077; mkdir -m 700 "$HOME" ${AGY_LOGIN_DIR} && mkfifo -m 600 ${AGY_LOGIN_DIR}/answer || exit 1`,
-        `(exec 3<>${AGY_LOGIN_DIR}/answer; timeout -k 3 300 agy login --no-browser <&3 2>&1 | sed -un '/https:\\/\\/accounts.google.com\\//p' > ${AGY_LOGIN_DIR}/url; echo ${PIPESTATUS[0]} > ${AGY_LOGIN_DIR}/ended) </dev/null >/dev/null 2>&1 &`,
+        `(exec 3<>${AGY_LOGIN_DIR}/answer; timeout -k 3 300 agy login --no-browser <&3 2>&1 | sed -un '/https:\\/\\/accounts.google.com\\//p' > ${AGY_LOGIN_DIR}/url; echo \${PIPESTATUS[0]} > ${AGY_LOGIN_DIR}/ended) </dev/null >/dev/null 2>&1 &`,
       ].join("\n");
       await (
         await box.exec(["bash", "-c", start], {
