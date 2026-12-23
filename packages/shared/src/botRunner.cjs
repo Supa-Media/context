@@ -14,7 +14,7 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
- * - `helper_limit:` maximum concurrent helpers per run, from 1 to 10 (default 6).
+ * - `helper_limit:` maximum concurrent helpers per run, from 1 to 20 (default 6).
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
  *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts
  *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
@@ -50,8 +50,10 @@ const MAX_WARM_MINUTES = 60;
 const MIN_HELPER_LIMIT = 1;
 // Six fits one standard-1 container (4 GiB): about 0.5 GiB per Claude Code helper plus about 1 GiB for the run. Ten
 // helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers"). Ten is
-// allowed again now that a bot above 6 helpers gets a bigger box (BOX_SCALING, Seyi, 12:05 PM ET Dec 23, 2026).
-const MAX_HELPER_LIMIT = 10;
+// allowed again now that a bot above 6 helpers gets a bigger box (BOX_SCALING, Seyi, 12:05 PM ET Dec 23, 2026). Twenty
+// is allowed since Seyi's 3:24 PM ET Dec 23, 2026 approval ("Ok lets just do it, we need Torvalds working harder") of 20
+// helpers for Torvalds on Standard-4 (12 GiB, rated for 22).
+const MAX_HELPER_LIMIT = 20;
 const DEFAULT_HELPER_LIMIT = 6;
 
 /**

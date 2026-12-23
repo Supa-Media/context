@@ -9,6 +9,7 @@ import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section,
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
+import { sameSides } from "./names";
 import { join, keepOrder, orderChats } from "./words";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
@@ -61,6 +62,9 @@ export class MailStore {
   /** First pages on their way for an opening, asked ahead or by the press itself: the second takes the first's answer. */
   private readonly opening = new Map<string, Promise<void>>();
   private readonly ahead = new ReadAhead();
+  private isAway = false;
+  /** Something came while the page was away, so what it shows is behind. */
+  private missedAway = false;
 
   constructor(
     private readonly api: MailApi,
@@ -100,7 +104,10 @@ export class MailStore {
     for (const listener of this.listeners) listener();
   }
   private meet(people: PeopleMap | undefined): PeopleMap {
-    return people === undefined ? this.state.people : { ...this.state.people, ...people };
+    const held = this.state.people;
+    // Nobody new or changed: the same map, so no row is drawn again for it.
+    if (people === undefined || Object.entries(people).every(([id, each]) => held[id] !== undefined && sameSides([held[id]], [each]))) return held;
+    return { ...held, ...people };
   }
   /** Whether this answer is still the newest one asked for. */
   private asking(name: string): () => boolean {
@@ -223,8 +230,20 @@ export class MailStore {
     if (this.poll === null) this.poll = setInterval(() => this.refresh(), POLL_MS);
   }
 
+  /** Nobody can see the page (a tab behind another): what arrives is read once, when it is in front again. */
+  away(is: boolean): void {
+    this.isAway = is;
+    if (is || !this.missedAway) return;
+    this.missedAway = false;
+    this.refresh();
+  }
+
   /** Everything on screen, asked for again: after a dropped connection, or on a poll. */
   refresh(): void {
+    if (this.isAway) {
+      this.missedAway = true;
+      return;
+    }
     void this.readChats("inbox", { live: true });
     if (this.view === "team") void this.readChats("team", { live: true });
     void this.readAsks();
@@ -252,12 +271,14 @@ export class MailStore {
   hear(frame: MailFrame): void {
     if (frame.t === "asks") {
       this.set({ asks: { ...this.state.asks, counts: frame.counts } });
-      void this.joined("asks", () => this.readAsks());
+      if (this.isAway) this.missedAway = true;
+      else void this.joined("asks", () => this.readAsks());
     } else if (frame.t === "back") {
       this.stopPoll();
       this.refresh();
     }
     else if (frame.t === "not_served") this.pollInstead();
+    else if (this.isAway) this.missedAway = true;
     else {
       const { chat, thread } = frame;
       void this.joined("inbox", () => this.readChats("inbox", { live: true }));

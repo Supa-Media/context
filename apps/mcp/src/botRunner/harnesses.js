@@ -5,11 +5,11 @@ import { harnessInjection } from "./credential.js";
 import { openEnvironmentClaude, openEnvironmentCodex } from "./environmentSignIns.js";
 import { unifiedInbox } from "./unified.js";
 
-// `environmentCredential` opens the run's environment's sign-in for the harness (SUPA-300); the gate calls it only
-// when the bot has none of its own. Antigravity has none: its profile would sit on the container's disk.
+// `environmentCredential` opens a healthy sign-in from the run's environment's pool for the harness (SUPA-300); the
+// gate calls it only when the bot has none of its own. Antigravity has none: its profile would sit on the container's disk.
 const claude = {
   credential: ({ openKey, store, bot }) => openKey(store, bot),
-  environmentCredential: ({ openEnvironmentKey = openEnvironmentClaude, store, environment }) => openEnvironmentKey(store, environment),
+  environmentCredential: ({ openEnvironmentKey = openEnvironmentClaude, store, environment, bot }) => openEnvironmentKey(store, environment, { bot }),
   inject: harnessInjection,
 };
 
@@ -17,7 +17,7 @@ const codex = {
   unavailable: "codex unavailable",
   eligible: ({ body }) => body.codex === true,
   credential: ({ openChatGPT = openCodex, env, fetcher, store, bot }) => openChatGPT(store, bot, codexFetch(env, fetcher)).catch(() => null),
-  environmentCredential: ({ openEnvironmentChatGPT = openEnvironmentCodex, env, fetcher, store, environment }) => openEnvironmentChatGPT(store, environment, codexFetch(env, fetcher)),
+  environmentCredential: ({ openEnvironmentChatGPT = openEnvironmentCodex, env, fetcher, store, environment, bot }) => openEnvironmentChatGPT(store, environment, codexFetch(env, fetcher), undefined, { bot }),
   inject: harnessInjection,
 };
 

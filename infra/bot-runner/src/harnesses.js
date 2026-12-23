@@ -6,6 +6,7 @@ import { CODEX, codexSetup } from "./codex.js";
 import { AGY_HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
+import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, humanReplyCommandOf } from "./humanReplyPlan.mjs";
 
 /**
  * How long before the model's stop the helper pool stops helpers still running: 5 minutes, or a tenth of a short run.
@@ -19,7 +20,8 @@ export function helperStopLead(seconds) {
 
 // Start only after provider setup, so children inherit this run's scoped
 // environment. No task, model or credential is interpolated into the script.
-function withPool(helper, main, seconds) {
+function withPool(helper, main, seconds, humanHarness = null) {
+  const humanCommand = humanHarness ? humanReplyCommandOf(humanHarness) : null;
   return [
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
     // Helpers still running are stopped helperStopLead() before `timeout` stops the model, whether or not it has
@@ -29,8 +31,25 @@ function withPool(helper, main, seconds) {
     "  node /usr/local/lib/helperPool.mjs '" + helper.replaceAll("'", "'\\''") + "' &",
     '  pool=$!',
     'fi',
+    ...(humanCommand ? [
+      'if [ "${HUMAN_REPLY_SLOT:-0}" = 1 ]; then',
+      `  mkdir -p ${HUMAN_INBOX} ${HUMAN_ACTIVE} ${HUMAN_DONE}`,
+      `  ( flock -n 9 || exit 0; exec node /usr/local/lib/humanReply.mjs '${humanHarness}' '${humanCommand.replaceAll("'", "'\\''")}' ) 9>${HUMAN_LOCK} &`,
+      '  human_slot=$!',
+      'fi',
+    ] : []),
     main,
     'status=$?',
+    ...(humanCommand ? [
+      'if [ -n "${human_slot:-}" ]; then',
+      `  touch ${HUMAN_STOP}`,
+      `  ( sleep ${STOP_WAIT_SECONDS}; kill -TERM "$human_slot" 2>/dev/null || true ) &`,
+      '  human_killer=$!',
+      '  wait "$human_slot" 2>/dev/null || true',
+      '  kill "$human_killer" 2>/dev/null || true',
+      '  wait "$human_killer" 2>/dev/null || true',
+      'fi',
+    ] : []),
     'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
     '  echo "$status" > /tmp/botrun/model-exit',
     '  if ! wait "$pool"; then',
@@ -46,11 +65,11 @@ const claude = {
   prompt: promptOf,
   readEvents: claudeCodeEventsOf,
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
-  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task',
+  helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
   command: seconds => "(\n" + withPool(claude.helper,
     `  timeout --kill-after=30 ${seconds} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
     ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
-    ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`, seconds) + "\n)",
+    ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`, seconds, "claude-code") + "\n)",
 };
 
 const codex = {
@@ -64,7 +83,7 @@ const codex = {
   command: seconds => [
     "(",
     codexSetup(true),
-    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds),
+    withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds, "codex"),
     ")",
   ].join("\n"),
 };

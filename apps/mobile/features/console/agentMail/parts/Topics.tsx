@@ -1,6 +1,6 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import type { ReactNode } from "react";
+import { useDeferredValue, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
@@ -11,9 +11,10 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
-import { namesOf, shownSides } from "../data/names";
+import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
-import { lookedWords } from "../data/looked";
+import { FIRST_ROWS, useRows } from "../data/useRows";
+import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
 import { DidNotLoad, Head, Working } from "./Bits";
 import { useMailLook } from "./look";
@@ -124,6 +125,12 @@ export function AskRows({
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const press = useSteady(onAsk);
+  const expect = useSteady((thread: string) => onExpect?.(thread));
+  const known = peopleKnown();
+  const drawn = useRows();
+  // A thread opening beside the list makes every row narrower: those past the first screen just after it is drawn.
+  const later = useDeferredValue(narrow);
   const mineHead = (end?: ReactNode) => <Head words="Waiting on you" end={end} first inset={narrow ? space.x3 : 0} />;
   if (asks.sections === null) {
     return (
@@ -135,11 +142,12 @@ export function AskRows({
     );
   }
   const { you, directs, team } = asks.sections;
-  const line = (ask: AskRow, mine: boolean) => {
+  const line = (ask: AskRow, mine: boolean, at: number) => {
+    if (at >= drawn) return null;
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
     const parties = ask.chat === null ? (people[ask.from] === undefined ? [] : [people[ask.from]!]) : (ask.with ?? sides(ask.chat, people));
     const on = open !== null && (open === ask.thread || open === ask.ask);
-    return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={narrow} note={mine ? lookedWords(ask) : null} acts={acts} onPress={() => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect?.(ask.thread)} />;
+    return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={at < FIRST_ROWS ? narrow : later} known={known} acts={acts} onAsk={press} onExpect={expect} />;
   };
   const all = (of: Section) => {
     const left = asks.next !== null || asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask));
@@ -149,11 +157,11 @@ export function AskRows({
     <>
       {mineHead(all("you"))}
       {first}
-      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each) => line(each, true))}
+      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each, at) => line(each, true, at))}
       {directs.length === 0 ? null : <Head words="Waiting on your directs" end={all("directs")} inset={narrow ? space.x3 : 0} />}
-      {orderAsks(directs).map((each) => line(each, false))}
+      {orderAsks(directs).map((each, at) => line(each, false, you.length + at))}
       {team.length === 0 ? null : <Head words="Waiting on your team" end={all("team")} inset={narrow ? space.x3 : 0} />}
-      {orderAsks(team).map((each) => line(each, false))}
+      {orderAsks(team).map((each, at) => line(each, false, you.length + directs.length + at))}
       {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Working words="Loading more" /> : null}
     </>
   );

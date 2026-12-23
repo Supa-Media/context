@@ -9,7 +9,7 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
-import { canBeWritten, namesOf, seatLine, shownName } from "../data/names";
+import { canBeWritten, namesOf, peopleKnown, seatLine, shownName } from "../data/names";
 import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Working } from "./Bits";
@@ -136,7 +136,7 @@ export function FindList({
           <>
             {recent.length > 0 ? <Head words="Recent" first inset={10} /> : null}
             {recent.map((row) => (
-              <ChatLine key={row.chat} row={row} people={people} seat={false} on={false} onPress={() => onChat(row)} />
+              <ChatLine key={row.chat} row={row} people={people} known={peopleKnown()} seat={false} on={false} onChat={onChat} />
             ))}
           </>
         ) : failed ? (

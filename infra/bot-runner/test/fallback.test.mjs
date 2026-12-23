@@ -72,3 +72,15 @@ test("a failed, timed-out or limited run on the card's own harness rests it; a c
   assert.equal(restingAt(now, now), false);
   assert.equal(restingAt(0, now), false);
 });
+
+test("a rate limit on an environment account with healthy peers does not rest the whole harness", () => {
+  const now = 1000;
+  const pooled = { backup: true, environmentAccount: "account-1", environmentHealthyPeers: true };
+  assert.equal(restAfter(pooled, { exit: 0, result: { limited: true } }, now), null);
+  assert.equal(restAfter(pooled, { exit: 1, result: { codexFailure: "rate" } }, now), null);
+  // Once no healthy peer remains, a rate limit rests the harness so the next run falls back to the next harness.
+  const lastAccount = { backup: true, environmentAccount: "account-2", environmentHealthyPeers: false };
+  assert.equal(restAfter(lastAccount, { exit: 0, result: { limited: true } }, now), now + FALLBACK_MS);
+  // Non-rate-limit failures still rest normally.
+  assert.equal(restAfter(pooled, { exit: 1, result: { is_error: true } }, now), now + FALLBACK_MS);
+});

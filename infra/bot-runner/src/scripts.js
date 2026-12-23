@@ -26,6 +26,7 @@ export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
 import { helperAgentsOf } from "./prompts.js";
 import { reliableAsksOf } from "./reliableAsks.js";
 import { personFirstOn } from "./personFirst.mjs";
+import { HUMAN_ACTIVE, HUMAN_INBOX, humanReplySlotOn } from "./humanReplyPlan.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
@@ -35,10 +36,15 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
   return {
     INBOX_BOT: who.bot,
+    INBOX_BOT_NAME: botName ?? who.bot,
+    INBOX_CARD_PATH: cardPath,
     INBOX_HELPER_LIMIT: String(helperLimit),
     // The small, medium and large models a helper starts on (`modelClasses.cjs`); none, and every helper runs MODEL.
     HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
+    HELPER_NOTES_CARD: cardPath,
+    HELPER_NOTES: run.helperNotes === true ? "1" : "0",
+    HELPER_HARNESS: run.harness ?? "claude-code",
     PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
@@ -122,7 +128,7 @@ export function inboxCommand() {
  * short-run cutoff held background work back for the next run (`personFirst.mjs`).
  */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json ${HUMAN_INBOX}/*.json ${HUMAN_ACTIVE}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
 }
 
 /**
@@ -186,6 +192,8 @@ export function runEnvOf(run, extra, worker) {
     RELIABLE_ASKS: reliableAsksOf(worker),
     // The person-first switch, the runner Worker's PERSON_FIRST: only "1" or "0" reaches the box (`personFirst.mjs`).
     PERSON_FIRST: personFirstOn(worker?.PERSON_FIRST) ? "1" : "0",
+    // Reserved parallel human-reply slot (`humanReply.mjs`), on unless "0" or "off".
+    HUMAN_REPLY_SLOT: humanReplySlotOn(worker?.HUMAN_REPLY_SLOT) ? "1" : "0",
     // SUPA-309's box-wide build lock (`heavy-lock.sh`) and the code steps it lets run at once (`work.mjs` `buildLimit`):
     // the runner Worker's HEAVY_LOCK, on unless "0" or "off". Only "1" or "0" reaches the box.
     HEAVY_LOCK: restartRetryOf(worker?.HEAVY_LOCK),

@@ -88,7 +88,7 @@ describe("the binding route leaves an object-home workspace's rules to the objec
       expect(body.privacy, mode).toMatchObject({ folders: expect.any(Array) });
       expect(body.privacyFrom, mode).toBeUndefined();
     }
-    // No row at all: off for a workspace with no staff in it (the flag is staff-first in code).
+    // No row at all: off for a workspace with no staff in it (the flag is off in code).
     const t = setupTest();
     const { workspaceId, accessToken } = await connected(t, "flagabsent");
     await putOnObject(t, workspaceId);

@@ -22,7 +22,9 @@ import {
   openEnvironmentClaude,
   openEnvironmentCodex,
   ownSignInPresent,
+  restEnvironmentAccount,
   saveEnvironmentClaude,
+  saveEnvironmentCodex,
 } from "../src/botRunner/environmentSignIns.js";
 import { environmentSignInAct, validEnvironmentSignInAsk } from "../src/botRunner/environmentSignInAct.js";
 import { askOfBody } from "../src/botRunner/appRoute.js";
@@ -111,7 +113,7 @@ const modelSecret = (run) => run?.secrets?.find((each) => each.host === "api.ant
 test("own first: a bot with its own Claude sign-in runs on it even when its environment has one", async () => {
   const store = vaultStore();
   await saveCredential(store, { bot: "ledger", name: "Ledger", billing: "subscription", secret: OWN_CLAUDE });
-  assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE), { ok: true });
+  assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE), { ok: true, account: "account-1" });
   const { answer } = await startRun(store);
   assert.equal(answer.run?.harness, "claude-code", answer.skip);
   assert.equal(modelSecret(answer.run), `Bearer ${OWN_CLAUDE}`);
@@ -249,19 +251,19 @@ test("an environment the card names that is not there starts nothing and opens n
 
 // ── Replace, disconnect, concurrency ──
 
-test("replaced and disconnected: the newest sign-in is used, and after a disconnect none is", async () => {
+test("replaced and disconnected: explicit account replaces, omitting appends, and disconnect removes all when omitted", async () => {
   const store = vaultStore();
-  await saveEnvironmentClaude(store, "web", ENV_CLAUDE);
-  await saveEnvironmentClaude(store, "web", ENV_CLAUDE_2);
+  assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE), { ok: true, account: "account-1" });
+  assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE_2, { account: "account-1" }), { ok: true, account: "account-1" });
   assert.equal(modelSecret((await startRun(store)).answer.run), `Bearer ${ENV_CLAUDE_2}`);
-  assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: true });
+  assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: true, removedAccounts: ["account-1"] });
   assert.equal(await openEnvironmentClaude(store, "web"), null);
   assert.equal((await startRun(store)).answer.skip, "no key");
-  assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: false });
+  assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: false, removedAccounts: [] });
   const facts = await environmentSignInFacts(store, "web");
   assert.deepEqual(facts.map((each) => [each.harness, each.connected]), [["claude-code", false], ["codex", false]]);
   // Signing in again after a disconnect works.
-  await saveEnvironmentClaude(store, "web", ENV_CLAUDE);
+  assert.deepEqual(await saveEnvironmentClaude(store, "web", ENV_CLAUDE), { ok: true, account: "account-1" });
   assert.equal(modelSecret((await startRun(store)).answer.run), `Bearer ${ENV_CLAUDE}`);
 });
 
@@ -272,7 +274,7 @@ test("a disconnect that lands while a refresh is under way wins: the revoked tok
   const fetcher = async (url) => {
     assert.equal(new URL(url).origin, "https://auth.openai.com");
     // The person disconnects between the read and the refresh's write.
-    assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "codex"), { ok: true, removed: true });
+    assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "codex"), { ok: true, removed: true, removedAccounts: ["account-1"] });
     return Response.json(renewed);
   };
   assert.equal(await openEnvironmentCodex(store, "web", fetcher), null);
@@ -292,8 +294,12 @@ test("a refresh renews the environment's ChatGPT sign-in in place; a replace rac
   assert.equal(opened?.token, renewed.access_token);
   const { answer } = await startRun(store, { props: CODEX_CARD });
   assert.equal(modelSecret(answer.run), `Bearer ${renewed.access_token}`);
-  // Two replaces at once: never both written over each other unseen; the one that says saved is the one kept.
-  const results = await Promise.all([saveEnvironmentClaude(store, "web", ENV_CLAUDE), saveEnvironmentClaude(store, "web", ENV_CLAUDE_2)]);
+  // Two replaces at once on the same slot: never both written over each other unseen; the one that says saved is the one kept.
+  await saveEnvironmentClaude(store, "web", ENV_CLAUDE, { account: "account-1" });
+  const results = await Promise.all([
+    saveEnvironmentClaude(store, "web", ENV_CLAUDE, { account: "account-1" }),
+    saveEnvironmentClaude(store, "web", ENV_CLAUDE_2, { account: "account-1" }),
+  ]);
   assert.ok(results.some((result) => result.ok));
   const kept = (await openEnvironmentClaude(store, "web")).token;
   assert.ok([ENV_CLAUDE, ENV_CLAUDE_2].includes(kept));
@@ -323,7 +329,7 @@ test("a disconnect removes every live copy, so a duplicate from two first sign-i
   await duplicate(ENV_CLAUDE, 1);
   await duplicate(ENV_CLAUDE_2, 2);
   assert.equal((await openEnvironmentClaude(store, "web")).token, ENV_CLAUDE_2);
-  assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: true });
+  assert.deepEqual(await disconnectEnvironmentSignIn(store, "web", "claude-code"), { ok: true, removed: true, removedAccounts: ["account-1"] });
   assert.equal(await openEnvironmentClaude(store, "web"), null);
   assert.equal((await startRun(store)).answer.skip, "no key");
 });
@@ -446,10 +452,10 @@ test("the operations sign an environment in, check it, replace it and disconnect
     return [body, status];
   };
   assert.deepEqual(await run({ op: "environment-login-start", harness: "claude-code" }), [{ loginId: "abcd1234", url: "https://claude.example.invalid/oauth?state=x" }, 200]);
-  assert.deepEqual(await run({ op: "environment-login-finish", harness: "claude-code", loginId: "abcd1234", code: "code-from-claude" }), [{ state: "connected" }, 200]);
+  assert.deepEqual(await run({ op: "environment-login-finish", harness: "claude-code", loginId: "abcd1234", code: "code-from-claude" }), [{ state: "connected", account: "account-1" }, 200]);
   assert.deepEqual(await run({ op: "environment-login-start", harness: "codex" }), [{ code: "ABCD-EFGH", loginId: "a".repeat(32), url: "https://auth.openai.com/codex/device", expires: 900 }, 200]);
   assert.deepEqual(await run({ op: "environment-login-finish", harness: "codex", loginId: "b".repeat(32) }), [{ state: "pending" }, 200]);
-  assert.deepEqual(await run({ op: "environment-login-finish", harness: "codex", loginId: "a".repeat(32) }), [{ state: "connected" }, 200]);
+  assert.deepEqual(await run({ op: "environment-login-finish", harness: "codex", loginId: "a".repeat(32) }), [{ state: "connected", account: "account-1" }, 200]);
   const [status] = await run({ op: "environment-status" });
   assert.deepEqual(status.signIns.map((each) => [each.harness, each.connected]), [["claude-code", true], ["codex", true]]);
   assert.equal((await openEnvironmentClaude(store, "web")).token, ENV_CLAUDE);
@@ -460,11 +466,11 @@ test("the operations sign an environment in, check it, replace it and disconnect
   assert.notEqual(box, await loginBoxOf(as(store, "user_lin"), "web", "claude-code"));
   assert.ok(calls.every((call) => call.body.bot !== "ledger" && call.body.bot.startsWith("env-")));
   assert.equal(calls.find((call) => call.path === "/codex/start").body.owner, NORA);
-  // Replace: finishing again over a connected sign-in.
+  // Replace explicit slot: finishing with account: "account-1" replaces it.
   env.BOT_RUNNER = runnerEnv({ "/login/finish": { token: ENV_CLAUDE_2 } }).BOT_RUNNER;
-  assert.deepEqual(await run({ op: "environment-login-finish", harness: "claude-code", loginId: "abcd1234", code: "code-two" }), [{ state: "connected" }, 200]);
+  assert.deepEqual(await run({ op: "environment-login-finish", harness: "claude-code", account: "account-1", loginId: "abcd1234", code: "code-two" }), [{ state: "connected", account: "account-1" }, 200]);
   assert.equal((await openEnvironmentClaude(store, "web")).token, ENV_CLAUDE_2);
-  assert.deepEqual(await run({ op: "environment-disconnect", harness: "codex" }), [{ ok: true, removed: true }, 200]);
+  assert.deepEqual(await run({ op: "environment-disconnect", harness: "codex" }), [{ ok: true, removed: true, removedAccounts: ["account-1"] }, 200]);
   assert.equal(await openEnvironmentCodex(store, "web", async () => new Response("{}", { status: 500 })), null);
   // No answer carries a token, a refresh token or an account.
   const said = JSON.stringify(answers);
@@ -494,6 +500,8 @@ test("the operations refuse another person's bot, an environment not in the bots
     { op: "environment-login-finish", bot: "ledger", environment: "web", harness: "claude-code", loginId: "abcd1234" },
     { op: "environment-status", bot: "ledger", environment: "Web Site" },
     { op: "environment-disconnect", bot: "ledger", environment: "web" },
+    { op: "environment-login-start", bot: "ledger", environment: "web", harness: "claude-code", account: "Bad Account" },
+    { op: "environment-disconnect", bot: "ledger", environment: "web", harness: "claude-code", account: "../other" },
   ]) {
     assert.equal(validEnvironmentSignInAsk(ask), false, JSON.stringify(ask));
     assert.equal(askOfBody(ask), null, JSON.stringify(ask));

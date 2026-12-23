@@ -83,7 +83,7 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
   const shown =
     helper === undefined
       ? view
-      : { ...view, helper: { title: helper.task, status: `${bot.shown} · ${isLive(helper) ? statusWords(helper, Date.now()) : helper.status === "done" ? "Done" : "Stopped"}`, steps, ended: isLive(helper) ? null : endedWords(helper) } };
+      : { ...view, helper: { title: helper.task, status: `${bot.shown} · ${isLive(helper) ? statusWords(helper, Date.now()) : helper.status === "done" ? "Done" : "Stopped"}`, steps, ended: isLive(helper) ? null : endedWords(helper), seenAt: helper.seenAt ?? null, afterFinish: helper.live === false } };
   return (
     <BotChatView
       view={shown}
