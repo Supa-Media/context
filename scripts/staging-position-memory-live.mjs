@@ -194,9 +194,9 @@ try {
   const { held, other, marker } = layout;
   console.log(`      run folders ${held.folder} and ${other.folder}`);
 
-  // -- Alpha, the owner, lays out the two positions and their records, team-visible so both members read them.
+  // -- Alpha, the owner, lays out the two positions and their records.
   const lay = async (path, content) => {
-    const saved = await tool(alpha, "write", { path, content, visibility: "team" });
+    const saved = await tool(alpha, "write", { path, content });
     assert.ok(saved.ok, `laying out ${path} failed: ${saved.text.slice(0, 200)}`);
   };
   await lay(held.note, positionNote({ title: `QA held ${marker}`, actor: beta.userId }));
@@ -205,11 +205,16 @@ try {
     await lay(seat.lesson, lessonNote());
     await lay(seat.sheet, SHEET);
   }
+  // Lumio is shared, so a new note there is team-visible by default (`write` takes no visibility of its own); check
+  // that both members read what was laid out before judging any write.
+  for (const path of [held.lesson, other.lesson, held.sheet, other.sheet]) {
+    for (const who of [beta, gamma]) assert.ok(await readNote(who, path), `${who.persona} cannot read ${path}`);
+  }
   check("setup: the owner laid out both positions, lessons and sheets", true);
 
   // The chart is read from the position notes on the next call; wait until Beta's write to `held` is let through.
   const probe = `${held.folder}/handovers/ready.md`;
-  const ready = await until(() => tool(beta, "write", { path: probe, content: "# Ready\n", visibility: "team" }), (answer) => answer.ok, 60);
+  const ready = await until(() => tool(beta, "write", { path: probe, content: "# Ready\n" }), (answer) => answer.ok, 60);
   check("setup: the chart names Beta as held's holder", ready.ok, ready.ok ? "" : ready.text.slice(0, 160));
 
   // -- Reading is unchanged: a position adds no note reach.
