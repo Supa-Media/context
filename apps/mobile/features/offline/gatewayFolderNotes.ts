@@ -114,13 +114,15 @@ export async function postWithGrant(options: {
   return answer;
 }
 
-/** What one folder page asked of the gateway came to: the page, handed back (`409`: notes not in the object), or none. */
+/** What one folder page asked of the gateway came to: the page, handed back (no grant, or `409`: notes not in the object), or none. */
 export type GatewayFolderPage = { page: FolderNotesPage } | { handedBack: true } | null;
 
 /**
- * One page through the gateway with the console grant: refused once, re-minted once, never a loop. `handedBack` only
- * for the gateway's `409 not_object` (a workspace whose notes are not in its object yet): the one answer the control
- * plane may give instead. Anything else that fails is `null`, never a reason to ask the control plane the same thing.
+ * One page through the gateway with the console grant: refused once, re-minted once, never a loop. `handedBack` for
+ * the two cases the control plane may answer instead: the gateway's `409 not_object` (a workspace whose notes are not
+ * in its object yet), and no grant to ask with, so the gateway was never asked (2026-12-23: a person's hourly grants
+ * ran out, and every page opened after drew its folder empty). Anything else that fails is `null`, never a reason to
+ * ask the control plane the same thing.
  */
 export async function folderPageThroughGateway(options: {
   url: string;
@@ -145,8 +147,17 @@ export async function folderPageThroughGateway(options: {
     ...(level && options.fronts === true ? { fronts: true } : {}),
     ...(level && options.words === true ? { words: true } : {}),
   });
-  const answer = await postWithGrant({ url: options.url, token: options.token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
-  if (answer?.status === 409) return { handedBack: true };
+  let ungranted = false;
+  const token = async (refresh: false | { rejected: string }) => {
+    try {
+      return await options.token(refresh);
+    } catch (error) {
+      if (refresh === false) ungranted = true;
+      throw error;
+    }
+  };
+  const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
+  if (ungranted || answer?.status === 409) return { handedBack: true };
   const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
   return page === null ? null : { page };
 }

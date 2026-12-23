@@ -163,6 +163,21 @@ describe("a folder page's levels", () => {
     expect(await folderPageThroughGateway({ url: URL_, token, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([]) })).toBeNull();
   });
 
+  // 2026-12-23: once a person's hourly grants ran out, every page opened after drew its folder as "0 active".
+  test("with no grant to ask with, the page is handed back too: the gateway was never asked", async () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const none = async (): Promise<string> => { throw new Error("Too many console grants"); };
+    const fetchImpl = fakeFetch([], sent);
+    expect(await folderPageThroughGateway({ url: URL_, token: none, folder: "x", subfolders: true, cursor: undefined, depth: 2, fetchImpl })).toEqual({ handedBack: true });
+    expect(await frontNotesThroughGateway({ url: URL_, token: none, folders: ["a"], fetchImpl })).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  test("a grant the gateway refused and that could not be replaced is a failure, not handed back", async () => {
+    const once = async (refresh: false | { rejected: string }): Promise<string> => { if (refresh === false) return "t1"; throw new Error("Too many console grants"); };
+    expect(await folderPageThroughGateway({ url: URL_, token: once, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([{ status: 401, body: null }]) })).toBeNull();
+  });
+
   test("front notes throw when the gateway fails, so nobody asks the control plane instead", async () => {
     await expect(frontNotesThroughGateway({ url: URL_, token, folders: ["a"], fetchImpl: fakeFetch([{ status: 503, body: {} }]) })).rejects.toThrow();
     expect(await frontNotesThroughGateway({ url: URL_, token, folders: ["a"], fetchImpl: fakeFetch([{ status: 409, body: {} }]) })).toBeNull();

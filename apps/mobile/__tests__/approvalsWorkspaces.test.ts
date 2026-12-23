@@ -42,13 +42,10 @@ const RECORD = (id: string) => ({ id, summary: `share ${id}`, tool: "create_link
 
 /** Answers each request in turn; a `Promise` answer is held until resolved. */
 let mockAnswers: Array<Answer | Promise<Answer>> = [];
-let asked = 0;
 let root: Root;
 
 beforeEach(() => {
-  asked = 0;
   (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => {
-    asked += 1;
     const answer = await mockAnswers.shift();
     if (answer === undefined) throw new TypeError("network down");
     return { status: answer.status, json: async () => answer.body } as Response;
@@ -77,7 +74,7 @@ describe("the person's workspaces changing", () => {
   const MAKES = { workspaceId: "ws_1", workspaceIds: ["ws_1"], endpoint: MCP, enabled: true };
   const APPROVED = { status: 200, body: { status: "approved", summary: "made a workspace", tool: "manage", result: { ok: true, message: "Made it." } } };
 
-  test.each([true, false])("a workspace the yes itself makes does not lose the answer (others on open: %s)", async (othersOnOpen) => {
+  test("a workspace the yes itself makes does not lose the answer", async () => {
     let answer: (value: Answer) => void = () => {};
     mockAnswers = [
       { status: 200, body: { approvals: [RECORD("a")] } },
@@ -87,12 +84,12 @@ describe("the person's workspaces changing", () => {
       { status: 200, body: { approvals: [] } },
       { status: 200, body: { approvals: [] } },
     ];
-    const h = harness({ ...MAKES, othersOnOpen });
+    const h = harness(MAKES);
     await flush();
     act(() => h.view().decide("a", "approve"));
     await flush();
     // The new workspace is on the person's list before the gateway has answered.
-    h.rerender({ ...MAKES, workspaceIds: ["ws_1", "ws_new"], othersOnOpen });
+    h.rerender({ ...MAKES, workspaceIds: ["ws_1", "ws_new"] });
     await flush();
     expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
     expect(h.view().busyId).toBe("a");
@@ -101,29 +98,21 @@ describe("the person's workspaces changing", () => {
     expect(h.view().items).toEqual([]);
     expect(h.view().decided.map((each) => [each.approval.id, each.outcome])).toEqual([["a", "approved"]]);
     // And one more, after it: what was answered still says so.
-    h.rerender({ ...MAKES, workspaceIds: ["ws_1", "ws_new", "ws_newer"], othersOnOpen });
+    h.rerender({ ...MAKES, workspaceIds: ["ws_1", "ws_new", "ws_newer"] });
     expect(h.view().decided.map((each) => each.outcome)).toEqual(["approved"]);
   });
 
+  const BESIDE = (workspace: string, id: string) => ({ status: 200, body: { approvals: [RECORD("a")], also: [{ workspace, approvals: [RECORD(id)] }] } });
+
   test("one held in a workspace the person has left goes at once, and a new one's are listed", async () => {
-    mockAnswers = [{ status: 200, body: { approvals: [RECORD("a")] } }, { status: 200, body: { approvals: [RECORD("b")] } }];
+    mockAnswers = [BESIDE("ws_2", "b")];
     const h = harness({ ...MAKES, workspaceIds: ["ws_1", "ws_2"] });
     await flush();
     expect(h.view().items.map((item) => item.id)).toEqual(["a", "b"]);
-    mockAnswers = [{ status: 200, body: { approvals: [RECORD("a")] } }, { status: 200, body: { approvals: [RECORD("c")] } }];
+    mockAnswers = [BESIDE("ws_3", "c")];
     h.rerender({ ...MAKES, workspaceIds: ["ws_1", "ws_3"] });
     expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
     await flush();
     expect(h.view().items.map((item) => item.id)).toEqual(["a", "c"]);
-  });
-
-  test("where only the shown one is asked, a change of the others asks nothing", async () => {
-    mockAnswers = [{ status: 200, body: { approvals: [RECORD("a")] } }];
-    const h = harness({ ...MAKES, othersOnOpen: true });
-    await flush();
-    h.rerender({ ...MAKES, workspaceIds: ["ws_1", "ws_new"], othersOnOpen: true });
-    await flush();
-    expect(asked).toBe(1);
-    expect(h.view().items.map((item) => item.id)).toEqual(["a"]);
   });
 });

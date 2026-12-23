@@ -76,9 +76,18 @@ export interface OwnListing {
   texts: TexText[];
 }
 
-/** What a listing answers with: the held calls, or a sentence for why not. `own` is null where it was not asked for or did not answer. */
+/** The listing's question: the person's own workspace beside the shown one, and the others to read on the same token. */
+export function listingQuery(own: boolean, also: readonly string[]): string {
+  const asked = [...(own ? ["own=1"] : []), ...also.map((id) => `also=${encodeURIComponent(id)}`)];
+  return asked.length === 0 ? "" : `?${asked.join("&")}`;
+}
+
+/**
+ * What a listing answers with: the held calls, or a sentence for why not. `own` is null where it was not asked for or
+ * did not answer; `also` has each other workspace asked for, null for one that did not answer.
+ */
 export type ListingRead =
-  | { kind: "listed"; approvals: Approval[]; own: OwnListing | null }
+  | { kind: "listed"; approvals: Approval[]; own: OwnListing | null; also: ReadonlyMap<string, Approval[] | null> }
   | { kind: "failed"; sentence: string };
 
 /** What an approve or deny settled as. */
@@ -219,7 +228,13 @@ export function readListing(status: number, body: unknown): ListingRead {
   const own = objectOf(objectOf(body)?.own);
   const held = everyOne(own?.approvals, approvalFrom);
   const texts = everyOne(own?.texts, texTextFrom);
-  return { kind: "listed", approvals, own: held === null || texts === null ? null : { approvals: held, texts } };
+  const also = new Map<string, Approval[] | null>();
+  const others = objectOf(body)?.also;
+  for (const raw of Array.isArray(others) ? others : []) {
+    const id = nonEmptyString(objectOf(raw)?.workspace);
+    if (id !== null) also.set(id, everyOne(objectOf(raw)?.approvals, approvalFrom));
+  }
+  return { kind: "listed", approvals, own: held === null || texts === null ? null : { approvals: held, texts }, also };
 }
 
 /** Each record of a list read, or null when it is not a list or one of them cannot be read. */

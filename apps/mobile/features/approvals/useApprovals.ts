@@ -10,6 +10,7 @@ import {
   UNREACHABLE_SENTENCE,
   approvalsEndpoint,
   decisionRequest,
+  listingQuery,
   readDecision,
   readListing,
   type Approval,
@@ -53,7 +54,7 @@ export interface ApprovalsView {
   /** What happened after the last decision, or `null`. */
   notice: { tone: "ok" | "warn"; text: string } | null;
   refresh: () => void;
-  /** Ask again for what is listed now, and no further: no other workspace, no loading mark. */
+  /** Ask again in the background: what is shown stays when no answer comes back. */
   relist: () => void;
   decide: (id: string, action: DecisionAction) => void;
 }
@@ -130,18 +131,16 @@ export function useApprovals(options: {
    * Every workspace this person is in. An approval is held in the context of
    * the connection that asked, which is usually their personal one, not the
    * one the console is showing; listing only the shown one hid them (Dev2,
-   * 2026-10-10: "i dont see anything"). Absent: the shown one alone.
+   * 2026-10-10: "i dont see anything"). All read in one request on the shown
+   * one's token (`GET /approvals?also=`): a person may mint a hundred an hour,
+   * and one for each workspace used that up in a dozen pages (2026-12-23).
+   * Absent: the shown one alone.
    */
   workspaceIds?: readonly string[];
   /** The MCP endpoint the console already shows. */
   endpoint: string | null;
   /** False where there is no panel to show this in, or nothing to ask about. */
   enabled: boolean;
-  /**
-   * List the workspaces other than the shown one only once the Tex chat is opened (`refresh`). Each needs a grant of
-   * its own, and a person may mint only so many an hour, so a page about one workspace asks for that one alone.
-   */
-  othersOnOpen?: boolean;
   /**
    * The person's own workspace, to read beside the shown one on the shown one's token (`GET /approvals?own=1`): most
    * approvals are held there, an email's always, and what Tex asked in their chat. For Agent Mail's Asks.
@@ -160,8 +159,6 @@ export function useApprovals(options: {
   const ownKept = useRef<Approval[]>([]);
   /** Which workspace holds each listed approval, so its decision goes back to the same one. */
   const heldIn = useRef(new Map<string, string>());
-  /** Whether the other workspaces are listed yet (`othersOnOpen`). */
-  const othersDue = useRef(false);
   const [state, setState] = useState<State>(EMPTY);
 
   const epoch = useRef(0);
@@ -226,45 +223,35 @@ export function useApprovals(options: {
     const mark = epoch.current;
     const mine = ++listing.current;
     setState((s) => ({ ...s, loading: true }));
-    const asked = othersDue.current ? every : every.slice(0, 1);
-    const answers = await Promise.all(asked.map((id, k) => send("GET", id, undefined, k === 0 && ownId !== null ? "?own=1" : "")));
+    const others = every.slice(1).filter((id) => id !== ownId);
+    const answer = await send("GET", every[0]!, undefined, listingQuery(ownId !== null, others));
     // A listing that a newer one has overtaken, or that belongs to a context
     // already left, is not what the screen should show.
     if (mark !== epoch.current || mine !== listing.current) return;
-    const reads = answers.map((answer) =>
-      answer === null
-        ? { kind: "failed" as const, sentence: UNREACHABLE_SENTENCE }
-        : readListing(answer.status, answer.body),
-    );
+    const read = answer === null ? { kind: "failed" as const, sentence: UNREACHABLE_SENTENCE } : readListing(answer.status, answer.body);
     // One workspace that cannot be read leaves the others' approvals showing;
-    // when none can, or when nothing was listed beside one that could not be, the listing failed.
+    // when the shown one cannot, or when nothing was listed beside one that could not be, the listing failed.
     const items: Approval[] = [];
     const held = new Map<string, string>();
-    let listed = false;
-    reads.forEach((read, k) => {
-      if (read.kind !== "listed") return;
-      listed = true;
-      for (const item of read.approvals) {
+    const hold = (id: string, approvals: readonly Approval[]) => {
+      for (const item of approvals) {
         if (held.has(item.id)) continue;
-        held.set(item.id, asked[k]!);
+        held.set(item.id, id);
         items.push(item);
       }
-    });
-    const beside = ownId !== null && reads[0]?.kind === "listed" ? reads[0].own : null;
-    if (beside !== null) ownKept.current = beside.approvals;
-    // Listed by itself as well, once the Tex chat is opened: then that answer is the one shown.
-    const alone = reads.some((read, k) => read.kind === "listed" && asked[k] === ownId);
-    if (ownId !== null && !alone) {
-      for (const item of ownKept.current) {
-        if (held.has(item.id)) continue;
-        held.set(item.id, ownId);
-        items.push(item);
-      }
+    };
+    if (read.kind === "listed") {
+      hold(every[0]!, read.approvals);
+      for (const [id, approvals] of read.also) hold(id, approvals ?? []);
     }
-    const failure = reads.find((read) => read.kind !== "listed");
+    const beside = ownId !== null && read.kind === "listed" ? read.own : null;
+    if (beside !== null) ownKept.current = beside.approvals;
+    if (ownId !== null) hold(ownId, ownKept.current);
+    // Agent Mail lists the shown workspace and the person's own (`ownFailed`): another that did not answer is not its failure.
+    const unread = read.kind === "listed" && ownId === null && [...read.also.values()].includes(null);
     // Nothing listed while a workspace could not be read is not "nothing waiting":
     // that workspace may be the one holding it, and an empty list hides the tab.
-    const shown = listed && !(failure !== undefined && items.length === 0);
+    const shown = read.kind === "listed" && !(unread && items.length === 0);
     if (!shown && quiet) {
       setState((s) => ({ ...s, loading: false }));
       return;
@@ -292,7 +279,7 @@ export function useApprovals(options: {
             loading: false,
             items: answering(s),
             texts: [],
-            error: failure && failure.kind === "failed" ? failure.sentence : UNREACHABLE_SENTENCE,
+            error: read.kind === "failed" ? read.sentence : UNREACHABLE_SENTENCE,
           },
     );
   }, [send, every, ownId]);
@@ -306,7 +293,6 @@ export function useApprovals(options: {
     everyRef.current = everyKey;
   }, [list, everyKey]);
 
-  const othersOnOpen = options.othersOnOpen === true;
   // Not the other workspaces: a yes to making one adds it to that list, and starting over would lose that yes's answer.
   const scope = live ? `${workspaceId}\n${route}\n${ownId ?? ""}` : null;
   /** The workspaces this scope last knew of, so only a change to them asks again. */
@@ -323,7 +309,6 @@ export function useApprovals(options: {
         epoch.current += 1;
       };
     }
-    othersDue.current = !othersOnOpen;
     known.current = everyRef.current;
     void listRef.current();
     /*
@@ -346,20 +331,13 @@ export function useApprovals(options: {
     };
   }, [scope]);
 
-  // The other workspaces' turn, once this is no longer a page about one of them.
-  useEffect(() => {
-    if (scope === null || othersOnOpen || othersDue.current) return;
-    othersDue.current = true;
-    void listRef.current(true);
-  }, [scope, othersOnOpen]);
-
   // A workspace joined or left. One held where the person no longer is goes at once; the rest stay as they are.
   useEffect(() => {
     if (scope === null || known.current === everyKey) return;
     known.current = everyKey;
     const still = new Set([...everyKey.split("\n"), ownId]);
     setState((s) => ({ ...s, items: s.items.filter((item) => item.id === s.busyId || still.has(heldIn.current.get(item.id) ?? null)) }));
-    if (othersDue.current) void listRef.current(true);
+    void listRef.current(true);
   }, [scope, everyKey, ownId]);
 
   const decide = useCallback(
@@ -404,9 +382,7 @@ export function useApprovals(options: {
       busyId: state.busyId,
       notice: state.notice,
       refresh: () => {
-        if (!live) return;
-        othersDue.current = true;
-        void listRef.current();
+        if (live) void listRef.current();
       },
       relist: () => {
         if (live) void listRef.current(true);
