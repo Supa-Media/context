@@ -13,6 +13,7 @@ import { botCommentItems } from "./serveComments.js";
 import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
+import { asksForPeople } from "./asks/forPerson.js";
 
 const { mailJoinName } = areaBots;
 
@@ -20,8 +21,9 @@ const { mailJoinName } = areaBots;
  * @param {any} store the workspace object's store, with `areaRoutines.inbox`
  * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown, work?: boolean}} fields
  * @param {(path: string) => boolean} sees this reader's clearance
+ * @param {{judge?: any}} options `judge`: the same clearance over rows, for a person's asks their assistant goes through
  */
-export async function serveBotCheck(store, fields, sees, { now = Date.now, wait } = {}) {
+export async function serveBotCheck(store, fields, sees, { now = Date.now, wait, judge = null } = {}) {
   const inbox = store.areaRoutines.inbox;
   const bot = typeof fields.bot === "string" ? fields.bot.trim().slice(0, 80) : "";
   if (bot === "") return { served: true, items: [] };
@@ -87,7 +89,15 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   } catch {
     console.log(JSON.stringify({ event: "obligation_log_check_failed" }));
   }
-  return { served: true, previousAt, ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  // The asks waiting on whoever this bot is the assistant of, until it closes one or leaves it for them (`asks/forPerson.js`).
+  let forPeople = [];
+  try {
+    forPeople = judge === null ? [] : asksForPeople(store, name, judge, { now: now() });
+  } catch (error) {
+    // Somebody else's list never fails a bot's own check-in.
+    console.log(JSON.stringify({ event: "asks_for_person_failed", reason: String(error?.name ?? "Error") }));
+  }
+  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
