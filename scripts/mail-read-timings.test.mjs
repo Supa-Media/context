@@ -7,8 +7,8 @@ const from = Date.parse("2026-12-23T03:30:00Z");
 const event = (more = {}, at = from) => ({ timestamp: at, $metadata: { id: "e1" }, source: { event: "mail_notes", outcome: "served", ms: 120, parts: { object: 90, secret: 5 }, ...more } });
 
 test("only numbers are kept of a line, and only of a mail read's", () => {
-  assert.deepEqual(lineOf(event({ workspaceId: "w1", reason: "x" })), { at: from, ms: 120, served: true, parts: { object: 90 } });
-  assert.deepEqual(lineOf({ ...event(), source: JSON.stringify(event().source) }), { at: from, ms: 120, served: true, parts: { object: 90 } });
+  assert.deepEqual(lineOf(event({ workspaceId: "w1", reason: "x", surface: "asks" })), { at: from, ms: 120, served: true, surface: "asks", parts: { object: 90 } });
+  assert.deepEqual(lineOf({ ...event(), source: JSON.stringify(event({ surface: "projects/a.md" }).source) }), { at: from, ms: 120, served: true, surface: null, parts: { object: 90 } });
   assert.equal(lineOf(event({ event: "other" })), null);
   assert.equal(lineOf(event({ ms: "<b>120</b>" })), null);
   assert.equal(lineOf({ timestamp: from, source: "not json" }), null);
@@ -16,12 +16,13 @@ test("only numbers are kept of a line, and only of a mail read's", () => {
 
 test("each ten minutes has its own row, with the slow and the refused counted", () => {
   const stretch = { from, to: from + 20 * 60_000 };
-  const lines = [event(), event({ ms: 4_000 }, from + 11 * 60_000), event({ ms: 30, outcome: "refused", parts: {} }, from + 12 * 60_000)].map(lineOf);
+  const lines = [event(), event({ ms: 4_000, surface: "team" }, from + 11 * 60_000), event({ ms: 30, outcome: "refused", parts: {} }, from + 12 * 60_000)].map(lineOf);
   const rows = table(lines, stretch).split("\n").slice(2);
   assert.equal(rows[0], "| 03:30 | 1 | 120 | 120 | 120 | 0 | 0 |");
   assert.equal(rows[1], "| 03:40 | 2 | 30 | 4000 | 4000 | 1 | 1 |");
   assert.equal(rows[2], "| all | 3 | 120 | 4000 | 4000 | 1 | 1 |");
-  assert.equal(rows[3], "| part: object | 2 | 90 | 90 | 90 | 0 |  |");
+  assert.equal(rows[3], "| team | 1 | 4000 | 4000 | 4000 | 1 | 0 |");
+  assert.equal(rows[4], "| part: object | 2 | 90 | 90 | 90 | 0 |  |");
 });
 
 test("a row can be one minute", () => {

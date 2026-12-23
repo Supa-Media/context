@@ -22,12 +22,16 @@ press may wait for one where the page could have asked before:
   when the live channel comes up, and a first visit marks read only what came before they were asked for;
 - a read refused with 403 or 404 takes away the words that were held.
 
-The gateway times each read (`mail_notes`, with the time of each part), and Actions → Mail read timings prints
-production's for any hour of the last week, in numbers only.
+The gateway times each read (`mail_notes`): the time of each part, and one fixed word for the part of the page it was
+for (`surfaceOf`: `inbox`, `team`, `asks`, `chat`, `thread`, `page`, `closed`, `search`, and `names`, `ahead` and
+`act`), never a word of the request. Actions → Mail read timings prints production's for any hour of the last week, in
+numbers only.
 
 `infra/router/src/mailAhead.test.ts` and `agentMail/mailAhead.test.ts` cover the early start.
 
-The first list ever and a search wait for the server. Tests:
+A search draws what the page already holds, matched as the server matches, until the server's answer takes its place
+(`agentMail/data/foundHeld.ts`); "Nothing holds" waits for the server. Only the first load waits for the server by its
+nature, and it has a budget of its own on a preview, 2.5 seconds. Tests:
 `agentMail/speed.test.ts` fails when a surface waits on a read it should not,
 `agentMail/ahead.test.ts` covers the limits and the forgetting, and
 `packages/sandbox/src/mail-speed.mjs` times the real app on a preview.
