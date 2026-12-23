@@ -126,5 +126,6 @@ test("the list says where a new rule goes and what is wrong with one that can't 
   assert.deepEqual(answer.folders, [{ position: "pos-1", folder: HOME }]);
   assert.match(answer.rules[0].problems.join(), /"abuot" is not a setting/);
   assert.deepEqual(answer.said, {});
-  assert.equal(serveAskRules(w.store, { asks: [] }, everything).error, "invalid_request");
+  assert.equal(serveAskRules(w.store, { asks: [] }, everything).error, "nobody", "a caller who is no person has no rules");
+  assert.equal(serveAskRules(w.store, { person: "u-ada", asks: Array(51).fill({}) }, everything).error, "invalid_request");
 });

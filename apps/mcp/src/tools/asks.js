@@ -5,6 +5,8 @@
  * note for the caller; each note it drew on is judged again here by the rules this session reads, and where the two
  * differ, which only a rule changing that moment can cause, the whole answer is refused, as `mail/rowsRead.js` does.
  *
+ * `rules` and `teach`, the person's standing rules for asks, are `askRules.js`.
+ *
  * Who is calling is the session's, never an argument. A group chat and a guest have no asks to read.
  */
 
@@ -13,6 +15,7 @@ import { readerOf } from "../mail/rowsRead.js";
 import { canSee } from "../privacy/engine.js";
 import { objectReader } from "../store/objectLookup.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
+import { RULE_TAKES, toolAskRules } from "./askRules.js";
 import { toolError, toolText } from "./results.js";
 
 const BUSY = "The workspace could not answer just now. Nothing was changed. Ask again in a moment.";
@@ -29,10 +32,10 @@ const LEAVE_SAY = {
 };
 
 /** The ask's fields each op takes; any other is refused, so nobody thinks a filter was applied. */
-const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"] };
+const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], ...RULE_TAKES };
 
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
-  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list" or "leave".');
+  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "rules" or "teach".');
   const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
   if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
@@ -40,6 +43,7 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
+  if (Object.hasOwn(RULE_TAKES, args.op)) return await toolAskRules({ store, scope, rules, overrides, reader, who }, args);
   if (args.op === "leave") {
     // The workspace's own rule may ask for a reason (`asks/askPolicy.js`).
     const no = typeof args.why === "string" && args.why.trim() !== "" ? null : (await readAskPolicy(store)).refuse({}, { op: "leave", bot: who.helper ?? null, reason: null });
