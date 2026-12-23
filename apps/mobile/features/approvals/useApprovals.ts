@@ -269,14 +269,17 @@ export function useApprovals(options: {
       setState((s) => ({ ...s, loading: false }));
       return;
     }
-    heldIn.current = held;
+    // What was listed before keeps its workspace: an answered one still says where it was held.
+    heldIn.current = new Map([...heldIn.current, ...held]);
+    // One whose answer is on its way is already gone from the gateway's list, and stays here until that answer says how it ended.
+    const answering = (s: State) => s.items.filter((item) => item.id === s.busyId);
     setState((s) =>
       shown
         ? {
             ...s,
             phase: "listed",
             loading: false,
-            items: items
+            items: [...items, ...answering(s).filter((item) => !items.some((each) => each.id === item.id))]
               .filter((item) => !settled.current.has(item.id))
               .sort((a, b) => b.createdAt - a.createdAt),
             texts: beside === null ? s.texts : beside.texts,
@@ -287,7 +290,7 @@ export function useApprovals(options: {
             ...s,
             phase: "failed",
             loading: false,
-            items: [],
+            items: answering(s),
             texts: [],
             error: failure && failure.kind === "failed" ? failure.sentence : UNREACHABLE_SENTENCE,
           },

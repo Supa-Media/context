@@ -632,4 +632,23 @@ describe("the person's own workspace beside the shown one", () => {
     expect(mockFetchCalls.map((call) => call.url)).toEqual([APPROVALS]);
     expect([h.view().ownFailed, h.view().texts]).toEqual([false, []]);
   });
+
+  // The test of the signed-in app, 2026-12-23: a yes that ran read "No longer waiting", for a list landed before its answer.
+  test("a listing that lands while an answer is on its way does not take the card, and it says how it ended", async () => {
+    let answerPost!: (answer: Answer) => void;
+    mockAnswers = [BESIDE(["a"], { approvals: [RECORD("mine")], texts: [] }), new Promise<Answer>((resolve) => (answerPost = resolve)), BESIDE([], { approvals: [RECORD("mine")], texts: [] })];
+    const h = harness(SHOWN);
+    await flush();
+    act(() => h.view().decide("a", "approve"));
+    await flush();
+    act(() => h.view().relist());
+    await flush();
+    expect(mockFetchCalls).toHaveLength(3);
+    expect([h.view().busyId, h.view().items.map((item) => item.id).sort()]).toEqual(["a", ["a", "mine"]]);
+    await act(async () => answerPost({ status: 200, body: { status: "approved", summary: "share a", result: "Shared.", ok: true } }));
+    await flush();
+    expect(h.view().items.map((item) => item.id)).toEqual(["mine"]);
+    expect(h.view().decided.map((each) => [each.approval.id, each.outcome])).toEqual([["a", "approved"]]);
+    expect(h.view().heldIn("a")).toBe("ws_team");
+  });
 });
