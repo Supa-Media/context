@@ -10,12 +10,12 @@ export function areaToolDefinitions() {
       title: "Set up an area",
       description:
         "Manage areas, bots and their Cloudflare runs. Set the owner (@handle or bot name), delegate (the one bot or Tex acting for a " +
-        "person owner in this area), modes, approval rules and its one metric (a metric note's name in the data folder's metrics/, with a " +
+        "person owner in this area: their executive assistant or another), modes, approval rules and its one metric (a metric note's name in the data folder's metrics/, with a " +
         "target). bot makes or changes a bot's card; webhook saves a bot's webhook sealed (never shown again), or with remove: true removes it; test_webhook sends it a signed test call; " +
         "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; unbind_bot takes a binding off this connection, so it is its own person again; " +
         "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
-        "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
+        "seat and dead_letter set your own executive assistant, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
         "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
         "area is needed for everything but a bot's picture, character and color, setup_bot, bind_bot, unbind_bot, bot_logins, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
@@ -24,7 +24,7 @@ export function areaToolDefinitions() {
           area: { type: "string", description: 'The area\'s folder, like "areas/finance". Needed for everything but setup_bot and bind_bot.' },
           owner: { type: ["string", "null"], description: "@handle or bot name; null clears it." },
           delegate: { type: ["string", "null"], description: "The one bot's name (or Tex) that acts for this area's person owner here; never a person, none when a bot owns it; null clears it." },
-          seat: { type: ["string", "null"], description: "Your delegate seat: one of your own bots, acting for you in every area you own. Takes no area; null clears it." },
+          seat: { type: ["string", "null"], description: "Your executive assistant: one of your own bots, acting for you in every area you own. Takes no area; null clears it." },
           dead_letter: { type: ["string", "null"], description: "The one bot of yours that takes your missed asks. Takes no area; null clears it." },
           modes: { type: "array", items: { type: "string" }, description: "Any of Visionary, Manager, Doer; [] clears them." },
           approvals: { type: "array", items: { type: "string" }, description: "One-line rules that need the owner's approval first; [] clears them." },

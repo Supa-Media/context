@@ -131,7 +131,7 @@ test("a person reaches their delegate seat, the line saying for whom", { skip },
   assert.equal(inbox.check("billy").length, 1, "a person named by their aka reaches their delegate too");
   const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 2 * 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their delegate\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
+  assert.match(text, /lifecycle step "Work assigned" \(assign\) of inbox-steps: approve for Ada \(you are their executive assistant\), waiting 4h, due Wed Dec 9 10:00 AM ET: projects\/inbox-steps\/lifecycle.csv/);
   assert.match(text, /only with their own words/);
 });
 

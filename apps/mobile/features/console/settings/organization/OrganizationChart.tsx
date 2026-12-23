@@ -98,7 +98,7 @@ export function OrganizationChart({
           </Text>
         </View>
         <View style={styles.detailSection}>
-          <Text variant="rowTitle" role="heading" aria-level={3}>Delegated authority</Text>
+          <Text variant="rowTitle" role="heading" aria-level={3}>Acting authority</Text>
           {links.length === 0 && <Text variant="rowSub">No direct grants</Text>}
           {links.map((link, index) => (
             <View key={index} style={styles.grant}>
@@ -110,7 +110,7 @@ export function OrganizationChart({
               <Text variant="rowSub">Source · {link.source || "Direct chart grant"}</Text>
               {link.grantor && <Text variant="rowSub">Grantor · {name(link.grantor)}</Text>}
               <Text variant="rowSub">Principal · {name(link.to)} ({link.to})</Text>
-              <Text variant="rowSub">Delegate · {name(link.from)} ({link.from})</Text>
+              <Text variant="rowSub">Acts for them · {name(link.from)} ({link.from})</Text>
               <Text variant="rowSub">Areas · {link.areas.join(", ") || "None specified"}</Text>
               <Text variant="rowSub">Actions · {link.actions.join(", ") || "None specified"}</Text>
               <Text variant="rowSub">Excludes · {link.exclusions?.join(", ") || "None specified"}</Text>

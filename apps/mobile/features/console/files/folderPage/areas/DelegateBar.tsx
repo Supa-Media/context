@@ -35,7 +35,7 @@ export interface SeatIO {
 
 /** The two dropdowns, in the order the mock reads them. */
 export const SEAT_FIELDS: readonly { field: SeatField; label: string }[] = [
-  { field: "seat", label: "Your delegate" },
+  { field: "seat", label: "Your executive assistant" },
   { field: "dead_letter", label: "Missed asks go to" },
 ];
 

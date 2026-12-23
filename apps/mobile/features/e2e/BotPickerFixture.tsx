@@ -108,6 +108,9 @@ const NOTES: ListNote[] = [
       ...(LOGOS[slug] === undefined ? {} : { avatar: `upload-${slug}.png` }),
     },
   })),
+  // Each person's executive assistant, so an area reads that or "Acts for owner" by who its line names.
+  { path: "areas/people/ada.md", properties: { holder: "@ada", kind: "person", delegate: "Atlas" } } as ListNote,
+  { path: "areas/people/lin.md", properties: { holder: "@lin", kind: "person", delegate: "Socials" } } as ListNote,
   ...AREAS.map(([slug, props]) => ({ path: `areas/${slug}/about.md`, properties: props }) as ListNote),
   ...SUB_AREAS.map(([parent, slug, props]) => ({ path: `areas/${parent}/${slug}/about.md`, properties: props }) as ListNote),
 ];

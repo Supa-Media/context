@@ -76,7 +76,7 @@ export function pickerGroups(input: PickerInput): PickGroup[] {
       rows: bots.sort(byName),
     }));
 
-  const nobody: PickRow = { id: NOBODY, name: "Nobody", role: input.which === "owner" ? "No owner here" : "No delegate here", find: "nobody", face: null };
+  const nobody: PickRow = { id: NOBODY, name: "Nobody", role: input.which === "owner" ? "No owner here" : "No one acts for the owner here", find: "nobody", face: null };
   const tex: PickRow = { id: "Tex", name: "Tex", role: "Texting assistant", find: "tex texting assistant", face: input.faceOf("Tex") };
   return [
     { title: "", rows: input.which === "owner" ? [nobody] : [nobody, tex] },

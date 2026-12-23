@@ -54,5 +54,5 @@ export async function lifecycleOwnerProblem(path, previous, next, unreached) {
   const bad = changed.filter((each) => each.names.every((name) => nobody.has(name.toLowerCase())));
   if (bad.length === 0) return null;
   const said = bad.slice(0, 5).map((each) => `step ${each.id} (owner ${each.owner})`).join("; ");
-  return `nothing was written: ${said} ${bad.length === 1 ? "has" : "have"} no inbox. A step's owner must be a bot with a card and mail here, or a person whose delegate bot has one, so its asks and replies reach someone. Name that bot or person in owner, or leave the step to the area's holder, then save again.`;
+  return `nothing was written: ${said} ${bad.length === 1 ? "has" : "have"} no inbox. A step's owner must be a bot with a card and mail here, or a person whose executive assistant has one, so its asks and replies reach someone. Name that bot or person in owner, or leave the step to the area's holder, then save again.`;
 }
