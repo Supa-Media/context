@@ -57,6 +57,8 @@ import type { MailPorts } from "./ports";
 const SPLIT_FROM = 900;
 /** Narrower than this the page is one column at a time, as on a phone. A computer's narrow window can be. */
 const ACROSS_FROM = 620;
+/** As fine as a row's time is said: given another number each time, every row would be drawn again each time. */
+const MINUTE_MS = 60_000;
 
 export function MailApp(props: { ports: MailPorts; onBack: () => void }) {
   return (
@@ -327,7 +329,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     place?.kind === "closed" ? (
       <ClosedForYou closed={closed} me={ports.me} now={now} open={rowOpen(closed.rows ?? [])} narrow={split} onAsk={pressAsk} picks={picks} onReopen={(ask) => void reopen([ask])} onRule={openRule} onRetry={() => void readClosed()} />
     ) : place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={rowOpen(Object.values(state.asks.sections ?? {}).flat())} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} first={promptRows} />
+      <AskRows asks={state.asks} people={people} now={Math.floor(now / MINUTE_MS) * MINUTE_MS} open={rowOpen(Object.values(state.asks.sections ?? {}).flat())} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} first={promptRows} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -474,16 +476,15 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
       <AllClear back={stacked ? back : null}>{toClosed}</AllClear>
-    ) : split ? (
-      <View style={styles.split}>
-        {topicColumn}
-        <View style={styles.thread}>{threadPane}</View>
-        {edge("topics", "Resize the thread")}
-      </View>
-    ) : threadPane !== null ? (
+    ) : threadPane !== null && !split ? (
       threadPane
     ) : (
-      topicColumn
+      // One place for the list whether or not a thread is beside it, so a press keeps its rows and how far it is scrolled.
+      <View style={styles.split}>
+        {topicColumn}
+        {split ? <View style={styles.thread}>{threadPane}</View> : null}
+        {split ? edge("topics", "Resize the thread") : null}
+      </View>
     ));
 
   if (stacked) {

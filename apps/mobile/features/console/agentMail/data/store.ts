@@ -9,6 +9,7 @@ import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section,
 import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
+import { sameSides } from "./names";
 import { join, keepOrder, orderChats } from "./words";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
@@ -103,7 +104,10 @@ export class MailStore {
     for (const listener of this.listeners) listener();
   }
   private meet(people: PeopleMap | undefined): PeopleMap {
-    return people === undefined ? this.state.people : { ...this.state.people, ...people };
+    const held = this.state.people;
+    // Nobody new or changed: the same map, so no row is drawn again for it.
+    if (people === undefined || Object.entries(people).every(([id, each]) => held[id] !== undefined && sameSides([held[id]], [each]))) return held;
+    return { ...held, ...people };
   }
   /** Whether this answer is still the newest one asked for. */
   private asking(name: string): () => boolean {

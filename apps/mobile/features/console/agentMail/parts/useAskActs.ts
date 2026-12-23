@@ -49,6 +49,8 @@ export interface AskActs {
 /** What this close itself ended, which an undo opens again: one that was closed already is somebody else's to open. */
 const closedIn = (results: readonly AskResult[]) => results.filter((each) => each.outcome === "closed");
 
+const NOTHING_PICKED: ReadonlySet<string> = new Set();
+
 const key = (ask: string, kind: AskKind) => `${kind}:${ask}`;
 
 /** The ask under this one as the list is drawn, or the one over it at the end. */
@@ -66,7 +68,7 @@ const because = (problem: string | null | undefined, plain: string) => (problem 
 export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
   const { sections } = asks;
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
-  const picked = useMemo(() => new Set(marked.size === 0 || sections === null ? [] : [...sections.you, ...sections.directs, ...sections.team].map((each) => each.ask).filter((ask) => marked.has(ask))), [marked, sections]);
+  const picked = useMemo(() => (marked.size === 0 || sections === null ? NOTHING_PICKED : new Set([...sections.you, ...sections.directs, ...sections.team].map((each) => each.ask).filter((ask) => marked.has(ask)))), [marked, sections]);
   /** Parts of the list being picked whole, while the rest of them is still being read. */
   const [whole, setWhole] = useState<readonly Section[]>([]);
   useEffect(() => {
@@ -89,7 +91,8 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
     return () => clearTimeout(timer);
   }, [said]);
   const write = useCallback((ask: string, kind: AskKind, words: string) => setDrafts((was) => ({ ...was, [key(ask, kind)]: words })), []);
-  return {
+  // The same one until something in it changes, so a press elsewhere on the page draws no row again.
+  return useMemo(() => ({
     at,
     open: (ask, kind) => {
       setSaid(null);
@@ -179,5 +182,5 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
       setSaid({ words: result.outcome === "already" ? "That one was already closed." : kind === "close" ? `Closed.${told}` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && done.ok ? closedIn(done.results) : [] });
       return null;
     },
-  };
+  }), [at, drafts, failed, next, picked, refused, said, store, write]);
 }

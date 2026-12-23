@@ -5,15 +5,17 @@ import type { AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, Threa
 import { shownName } from "./names";
 import { chatPlainText } from "../../../tex/chat/appChatMarkdown";
 
-const clockOf = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\u202f/g, " ");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Put together here: `toLocaleTimeString` builds a formatter each call, a quarter of the time a list took to draw. */
+const clockOf = (date: Date) => `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")} ${date.getHours() < 12 ? "AM" : "PM"}`;
 
 function dayOf(date: Date, now: number): "Today" | "Yesterday" | string {
   const today = new Date(now);
   if (date.toDateString() === today.toDateString()) return "Today";
   const before = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (date.toDateString() === before.toDateString()) return "Yesterday";
-  const year = date.getFullYear() === today.getFullYear() ? {} : ({ year: "numeric" } as const);
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year });
+  const day = `${MONTHS[date.getMonth()]} ${date.getDate()}`;
+  return date.getFullYear() === today.getFullYear() ? day : `${day}, ${date.getFullYear()}`;
 }
 
 /** Beside a row: the clock today, else the day. */
