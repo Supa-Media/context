@@ -127,6 +127,8 @@ export interface AskRow extends ChatSides {
   since: string;
   due_at: string | null;
   overdue: boolean;
+  /** It wants a yes before something goes ahead: a formal review, or mail sent as an approval. */
+  approval: boolean;
   source: "mail" | "comment" | "review";
   /** False for one that neither an answer nor a close settles: a review needs a decision, a project's step moves on. */
   settles?: boolean;
