@@ -66,6 +66,8 @@ export class MailStore {
   private behind = false;
   /** Each read's latest ask: an older answer landing late is dropped. */
   private readonly turn = new Map<string, number>();
+  /** The reads a live frame has started and not had back, and whether another frame has come since (`joined`). */
+  private readonly running = new Map<string, boolean>();
 
   constructor(
     private readonly api: MailApi,
@@ -121,6 +123,7 @@ export class MailStore {
       this.stopLive?.();
       this.stopLive = null;
       this.stopPoll();
+      this.running.clear();
       // Reads still on their way land nowhere.
       for (const [name, turn] of this.turn) this.turn.set(name, turn + 1);
     };
@@ -156,22 +159,39 @@ export class MailStore {
     }
   }
 
+  /**
+   * A read a live frame asks for: at once, and once more after it if any more came meanwhile. Messages often arrive
+   * together, and one read each would be a dozen of the same list, all but the last thrown away.
+   */
+  private async joined(name: string, read: () => Promise<void>): Promise<void> {
+    if (this.running.has(name)) {
+      this.running.set(name, true);
+      return;
+    }
+    do {
+      this.running.set(name, false);
+      await read();
+    } while (this.running.get(name) === true);
+    this.running.delete(name);
+  }
+
   hear(frame: MailFrame): void {
     if (frame.t === "asks") {
       this.set({ asks: { ...this.state.asks, counts: frame.counts } });
-      void this.readAsks();
+      void this.joined("asks", () => this.readAsks());
     } else if (frame.t === "back") {
       this.stopPoll();
       this.refresh();
     }
     else if (frame.t === "not_served") this.pollInstead();
     else {
-      void this.readChats("inbox", { live: true });
-      if (this.state.chats.team.rows !== null) void this.readChats("team", { live: true });
-      if (this.state.threads[frame.chat] !== undefined) void this.readThreads(frame.chat);
-      if (frame.thread === this.watching) void this.readThread(frame.thread, true);
+      const { chat, thread } = frame;
+      void this.joined("inbox", () => this.readChats("inbox", { live: true }));
+      if (this.state.chats.team.rows !== null) void this.joined("team", () => this.readChats("team", { live: true }));
+      if (this.state.threads[chat] !== undefined) void this.joined(`threads:${chat}`, () => this.readThreads(chat));
+      if (thread === this.watching) void this.joined(`thread:${thread}`, () => this.readThread(thread, true));
       // A thread read earlier and changed since is read again when it is opened.
-      else if (this.state.mail[frame.thread] !== undefined) this.forget(frame.thread);
+      else if (this.state.mail[thread] !== undefined) this.forget(thread);
     }
   }
   private forget(thread: string): void {

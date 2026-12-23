@@ -4,6 +4,7 @@
  * Sabotage, each confirmed to fail a case here:
  *  - use `fresh` in place of `keepOrder` in `readChats` and "the saved copy" fails;
  *  - drop the turn check and "an older answer landing late" fails;
+ *  - read at once for each frame in `joined` and "many messages at once" fails, and with no second read it fails too;
  *  - drop `pollInstead` from `not_served` and "not served" fails.
  */
 
@@ -125,6 +126,24 @@ describe("live", () => {
     const now = store.get().mail[FIRST]!;
     expect(now.rows!.slice(0, had.length)).toEqual(had);
     expect(now.fresh).toEqual({ from: now.rows![had.length]!.message, count: 1 });
+  });
+  test("many messages at once are one read of each list, and one more for what came meanwhile", async () => {
+    const { store, mail } = await opened();
+    await store.readChats("team");
+    store.watch(FIRST);
+    await settle();
+    const before = mail.asked.length;
+    for (let i = 0; i < 13; i += 1) mail.arrive(FIRST, `Message ${i}.`);
+    await settle();
+    await settle();
+    const asked = mail.asked.slice(before);
+    const times = (start: string) => asked.filter((each) => each.startsWith(start)).length;
+    expect([times("chats:inbox"), times("chats:team"), times("thread:")]).toEqual([2, 2, 2]);
+    expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("Message 12.");
+    // And the next one on its own is read as ever.
+    mail.arrive(FIRST, "One more.");
+    await settle();
+    expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more.");
   });
   test("a thread not on screen is read again when it is opened", async () => {
     const { store, mail } = await opened();
