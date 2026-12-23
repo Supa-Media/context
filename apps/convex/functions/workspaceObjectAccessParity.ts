@@ -5,6 +5,11 @@
  * the rules from the set and compares. It also compares the same rules with what the object renders from the set it
  * already holds (`held`): the rows the gateway judges a binding by once it stops asking Convex (SUPA-93 step 1). The object stores nothing from it, and nothing in Convex changes.
  *
+ * With `resync: true` it also queues the ordinary access push (the round an access change sends, `ws.apply` with
+ * `access` and the rules) for each workspace whose object holds no set, holds one at an older version than Convex's,
+ * or holds one that renders other rules. The object keeps it by its own rule (`accessRows.js` `put`: never over a
+ * later version or one it minted), so a held set at a newer version is left as it is and stays counted skipped.
+ *
  * Counts and the workspace's Convex id only, never a path, a name or a message: the workflow's log is public. A
  * workspace whose call fails is recorded with the error's name and counted; the rest are still checked.
  * Internal only; run by `.github/workflows/workspace-object-access-parity.yml`.
@@ -15,6 +20,8 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../_generated/server";
 import { objectDoor } from "./lib/rowWatch/objectDoor";
+import { internalMutation, flushRowChanges } from "./lib/rowWatch/mutations";
+import type { WorkspaceChange } from "./lib/rowWatch/watch";
 
 /** Workspaces per page when the caller names none. Each is one read and one door call. */
 const DEFAULT_LIMIT = 25;
@@ -49,6 +56,8 @@ const resultValidator = v.object({
   differs: v.number(),
   skipped: v.number(),
   failed: v.number(),
+  /** Workspaces whose access push was queued (`resync: true`). */
+  resynced: v.optional(v.number()),
   rows: v.array(rowValidator),
   next: v.union(v.string(), v.null()),
 });
@@ -67,11 +76,15 @@ function audienceWord(audience: Audience | undefined): string {
 
 /**
  * The held-set comparison in one word: `equal`, `differs <audiences>`, `skipped:<why>` (no set held yet, a move part
- * way, or a held set at another access version than Convex's rules), or `absent` from an object that does not answer it.
+ * way, or a held set at another access version than Convex's: `version-older` or `version-newer` than `version`,
+ * Convex's own), or `absent` from an object that does not answer it.
  */
-function heldWord(held: Checked | undefined): string {
+export function heldWord(held: Checked | undefined, version?: number): string {
   if (held === undefined) return "absent";
   if (held.skipped !== undefined) return `skipped:${held.skipped}`;
+  if (version !== undefined && held.version !== undefined && held.version !== version) {
+    return held.version < version ? "skipped:version-older" : "skipped:version-newer";
+  }
   const entries = Object.entries(held.audiences ?? {}).filter((entry): entry is [string, Audience] => entry[1] !== undefined);
   const differ = entries.filter(([, audience]) => !("skipped" in audience) && !audience.equal).map(([name]) => name);
   if (differ.length > 0) return `differs ${differ.join(",")}`;
@@ -113,16 +126,16 @@ async function checkOne(ctx: ActionCtx, workspaceId: Id<"workspaces">) {
  * workspace id of the previous page; `next` is null when the page reached the end.
  */
 export const dryRun = internalAction({
-  args: { after: v.optional(v.string()), limit: v.optional(v.number()) },
+  args: { after: v.optional(v.string()), limit: v.optional(v.number()), resync: v.optional(v.boolean()) },
   returns: resultValidator,
-  handler: async (ctx, { after, limit }) => {
+  handler: async (ctx, { after, limit, resync }) => {
     const size = Math.min(Math.max(Math.floor(limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
     const all: Id<"workspaces">[] = await ctx.runQuery(internal.functions.workspaceObjectsRows.atHome, { home: "object" });
     const start = after === undefined ? 0 : all.indexOf(after as Id<"workspaces">) + 1;
     if (after !== undefined && start === 0) throw new Error("the cursor is not an object-home workspace; start again without it");
     const page = all.slice(start, start + size);
 
-    const result = { checked: 0, equal: 0, differs: 0, skipped: 0, failed: 0 };
+    const result = { checked: 0, equal: 0, differs: 0, skipped: 0, failed: 0, resynced: 0 };
     const rows: {
       workspaceId: string;
       version?: number;
@@ -145,7 +158,7 @@ export const dryRun = internalAction({
         const setup = audienceWord(answer.audiences?.setup);
         const chat = audienceWord(answer.audiences?.chat);
         const chatView = audienceWord(answer.audiences?.chatView);
-        const held = heldWord(answer.held);
+        const held = heldWord(answer.held, answer.version);
         const audiences = Object.values(answer.audiences ?? {});
         const differs = held.startsWith("differs") || audiences.some((audience) => audience !== undefined && !("skipped" in audience) && !audience.equal);
         // A workspace whose held set could not be compared is not proven equal: counted skipped, with the word saying why.
@@ -165,6 +178,10 @@ export const dryRun = internalAction({
           held,
           ...(skipped !== undefined ? { skipped } : {}),
         });
+        if (resync === true && skipped === undefined && needsResync(held)) {
+          await ctx.runMutation(internal.functions.workspaceObjectAccessParity.pushAccess, { workspaceId });
+          result.resynced += 1;
+        }
       } catch (error) {
         result.failed += 1;
         rows.push({ workspaceId: String(workspaceId), member: "unchecked", guest: "unchecked", error: errorName(error) });
@@ -173,5 +190,24 @@ export const dryRun = internalAction({
 
     const next = start + size < all.length && page.length > 0 ? String(page[page.length - 1]) : null;
     return { ...result, rows, next };
+  },
+});
+
+/** Whether the ordinary access push could bring this held set level with Convex's: none held, an older one, or other rules. */
+export function needsResync(held: string): boolean {
+  return held === "skipped:none" || held === "skipped:version-older" || held.startsWith("differs");
+}
+
+/**
+ * Queue one workspace's access push, the same round an access change sends (`chatHomesPush.ts` does this for the
+ * pinned workspace): the object takes Convex's set and rules unless it holds a later or self-minted version.
+ */
+export const pushAccess = internalMutation({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.null(),
+  handler: async (ctx, { workspaceId }) => {
+    const change: WorkspaceChange = { nodeIds: new Set(), access: true, narrows: false, binding: false, born: new Set(), bornPaths: new Set(), goneObjectIds: new Set() };
+    await flushRowChanges(ctx, new Map([[workspaceId, change]]), "workspaceObjectAccessParity");
+    return null;
   },
 });
