@@ -115,7 +115,7 @@ async function measure(page, origin, { phone, rest, workspace }) {
 
   if (!phone) {
     // A row's own keys (Answer, Close) carry its name too. An ask made on a page opens that page.
-    for (const ask of (await ids(ASKS)).filter((each) => !/-(answer|close|more)$/.test(each)).slice(0, 6)) {
+    for (const ask of (await ids(ASKS)).filter((each) => !/-(answer|close|more|pick)$/.test(each)).slice(0, 6)) {
       const opened = await time(page, press(id(ask)), `${id("agent-mail-log")},${id("agent-mail-page")}`);
       add((await page.locator(id("agent-mail-page")).count()) > 0 ? "An ask's page" : "An ask", opened);
       await page.waitForTimeout(400);
