@@ -1,6 +1,6 @@
 /**
  * Asks sorted in a Lab test chat (SUPA-292, 2026-12-23): the list is the person's real one, read as any read is, and a
- * close, a leave or a taught rule is kept in the test chat, so nobody is told, nothing is settled, and "what's left" reads the way it
+ * close, a reopen, a leave or a taught rule is kept in the test chat, so nobody is told, nothing is settled, and "what's left" reads the way it
  * would after a real one. Without this both answered "Done." and the list a turn asked for never came.
  */
 
@@ -26,14 +26,18 @@ export async function sandboxAsks(args, gate) {
     gate.record({ kind: "Note", summary: `asks teach: ${String(rule.name ?? rule.rule ?? "").slice(0, 120)}`, tool: "asks" });
     return said({ saved: true, rule });
   }
-  if (op !== "close" && op !== "leave") return { ...said('op is "list", "leave", "close", "rules" or "teach".'), isError: true };
+  if (op !== "close" && op !== "leave" && op !== "reopen") return { ...said('op is "list", "leave", "close", "reopen", "rules" or "teach".'), isError: true };
   const whole = Array.isArray(asks) && asks.length > 0 && asks.length <= 50 && asks.every((ask) => typeof ask === "string");
-  const words = op === "close" ? reason : (why ?? "");
-  if (!whole || typeof words !== "string" || words.length > 200 || (op === "close" ? words.trim() === "" : !Number.isSafeInteger(seen))) {
-    return { ...said(op === "close" ? "close takes asks (1 to 50 ids from the list) and reason, one line." : "leave takes asks (1 to 50 ids from the list) and seen (the at that list answered)."), isError: true };
+  const words = op === "close" ? reason : ((op === "reopen" ? reason : why) ?? "");
+  if (!whole || typeof words !== "string" || words.length > 200 || (op === "close" ? words.trim() === "" : op === "leave" && !Number.isSafeInteger(seen))) {
+    return { ...said(op === "reopen" ? "reopen takes asks (1 to 50 ids or refs) and may take reason, one line." : op === "close" ? "close takes asks (1 to 50 ids from the list) and reason, one line." : "leave takes asks (1 to 50 ids from the list) and seen (the at that list answered)."), isError: true };
   }
   const sorted = await sortedIn(gate);
   const results = asks.map((ask) => {
+    if (op === "reopen") {
+      delete sorted[ask];
+      return { ask, outcome: "reopened", told: true };
+    }
     if (sorted[ask]?.op === "close") return { ask, outcome: op === "close" ? "already" : "not_found", ...(op === "close" ? { told: false } : {}) };
     sorted[ask] = { op, words, at: Date.now() };
     return op === "close" ? { ask, outcome: "closed", told: true } : { ask, outcome: "left" };

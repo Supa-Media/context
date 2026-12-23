@@ -5,16 +5,18 @@
 
 import type { Listed, MailState } from "./held";
 import type { ChatRow, MailApi, SearchPage } from "./types";
-import { orderAsks } from "./words";
+import { orderMine } from "./words";
 
 /** How many of the top rows of Asks and of the list are read before they are pressed. One read takes at most ten chats. */
 export const AHEAD_ROWS = 8;
+/** And how many threads, for the asks and for the chats of one thread: each is a read of its own, on every opening. */
+export const AHEAD_THREADS = 5;
 
 /** The threads and chats on top, asks first since the page opens on them. A chat not begun yet has nothing to read. */
 export function nextReads({ asks, chats }: MailState): { threads: string[]; chats: string[] } {
-  const waiting = orderAsks(asks.sections?.you ?? []).flatMap((each) => (each.thread === null ? [] : [each.thread]));
+  const waiting = orderMine(asks.sections?.you ?? []).flatMap((each) => (each.thread === null ? [] : [each.thread]));
   const rows = (chats.inbox.rows ?? []).filter((row: ChatRow) => row.last_at !== "").map((row) => row.chat);
-  return { threads: waiting.slice(0, AHEAD_ROWS), chats: rows.slice(0, AHEAD_ROWS) };
+  return { threads: waiting.slice(0, AHEAD_THREADS), chats: rows.slice(0, AHEAD_ROWS) };
 }
 
 const still = <T extends Listed<unknown>>(list: T): T => ({ ...list, loading: false, failed: false });

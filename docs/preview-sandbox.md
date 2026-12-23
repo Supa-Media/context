@@ -161,7 +161,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
    hid eight faults that the first real mailbox showed at once (2026-12-22).
    Then time it: `node packages/sandbox/src/mail-speed.mjs` (`--phone`) presses
    through every surface and fails when more than 5 in 100 presses take over 0.2
-   seconds to show their words.
+   seconds to show their words, or when the first load misses its own budget.
    Then play one person's whole path through their asks on it, with their bots
    signed in as themselves: `node packages/sandbox/src/mail-story.mjs --owner
    alpha.json --other beta.json` (`--phone`, `--only <words>`, `--shots <dir>`).

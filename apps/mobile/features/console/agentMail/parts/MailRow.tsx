@@ -16,6 +16,8 @@ export interface MailRowProps {
   waiting?: boolean;
   /** One more line of plain grey words under it. */
   note?: string | null;
+  /** What follows it after a colon, in the colour of the words people read first. */
+  why?: string | null;
   time: string;
   on: boolean;
   quiet?: boolean;
@@ -32,7 +34,7 @@ export interface MailRowProps {
   testID: string;
 }
 
-export function MailRow({ title, line, waiting = false, note = null, time, on, quiet = false, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
+export function MailRow({ title, line, waiting = false, note = null, why = null, time, on, quiet = false, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const size = narrow ? look.row : look.body;
@@ -44,7 +46,7 @@ export function MailRow({ title, line, waiting = false, note = null, time, on, q
       <View style={styles.words}>
         <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, { fontSize: size, lineHeight: 23 }]}>{title}</Text>
         {waiting ? <Waiting words={line} size={sub} /> : <Text numberOfLines={1} style={quietLine}>{line}</Text>}
-        {note === null ? null : <Text numberOfLines={1} style={quietLine}>{note}</Text>}
+        {note === null ? null : <Text numberOfLines={2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, styles.why]}>{why}</Text></>}</Text>}
       </View>
       <Text style={[styles.muted, styles.time, { fontSize: look.meta, marginRight: room }]}>{time}</Text>
     </PressRow>
@@ -60,6 +62,7 @@ const makeStyles = (colors: Colors) =>
     words: { flex: 1, minWidth: 0 },
     title: { color: colors.text, fontWeight: "600" },
     quiet: { color: colors.text2 },
+    why: { color: colors.text },
     muted: { color: colors.muted },
     time: { lineHeight: 23 },
   });

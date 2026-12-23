@@ -2,16 +2,16 @@
  * A bot's face where a surface draws who did something (Seyi, 2026-12-03: "i need pictures and names"): the logo its
  * card names, else its own character, a keyboard mark with eyes in one of twelve inks (Seyi, 2026-12-22;
  * `botCharacter.ts`), never the generic robot and never a letter tile. A character has no ground and is not cut round. `useBotIdentity` says which bot a name is, drawn
- * again as the directory fills (`botIdentity.ts`, `useBotDirectory.ts`), so a face drawn before its logo was read turns
- * into it.
+ * again as the directory fills (`botIdentity.ts`, `useBotDirectory.ts`). Until a logo its card names is here the face is
+ * a plain circle, never a character that then turns into it.
  */
 
 import { useSyncExternalStore } from "react";
-import { Image, StyleSheet } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { Circle, Ellipse, Path, Svg } from "react-native-svg";
-import { useScheme, useThemedStyles } from "../../design/theme";
+import { useScheme, useThemedStyles, type Colors } from "../../design/theme";
 import { EYE_WHITE, inkOf, isTex, PUPIL, shapeOf } from "./botCharacter";
-import { botIdentityFor, botLookFor, botsVersion, subscribeBots, type BotIdentity } from "./botIdentity";
+import { botIdentityFor, botLookFor, botsVersion, botWaiting, subscribeBots, type BotIdentity } from "./botIdentity";
 import { TexFace } from "./TexFace";
 
 /** The bot a name is in this workspace, or undefined (a person, an app, or a workspace whose bots are not read yet). */
@@ -22,10 +22,12 @@ export function useBotIdentity(name: string | null | undefined): BotIdentity | u
 
 export function BotAvatar({ bot, size }: { bot: BotIdentity; size: number; round?: boolean }) {
   const styles = useThemedStyles(makeStyles);
+  useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
   // Round like every face (the approved mock); `round` is kept for callers and no longer changes the shape.
   const box = { width: size, height: size, borderRadius: size / 2 };
   if (bot.src !== null) return <Image source={{ uri: bot.src }} style={[styles.tile, box]} testID="bot-avatar-logo" aria-hidden />;
   if (isTex(bot.name)) return <TexFace size={size} />;
+  if (botWaiting(bot.name)) return <View style={[styles.tile, styles.waiting, box]} testID="bot-avatar-waiting" aria-hidden />;
   return <BotCharacter name={bot.name} size={size} />;
 }
 
@@ -49,7 +51,8 @@ function BotCharacter({ name, size }: { name: string; size: number }) {
 
 const drawn = StyleSheet.create({ character: { flexShrink: 0 } });
 
-const makeStyles = () =>
+const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    waiting: { backgroundColor: colors.surface3 },
     tile: { overflow: "hidden", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   });

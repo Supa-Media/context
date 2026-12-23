@@ -47,14 +47,14 @@ export function workspaceMailRows(sql, env, deps = {}) {
     current: (noteId) => writer.current(noteId),
     whole: (noteId) => writer.whole(noteId),
     /** Whether `judge`'s reader may see a mail note, by its id: made per call, so access is always judged live. */
-    visible: (judge) => visibleNotes((row) => judge.sees(row), (noteId) => deps.rows?.byNoteId?.(noteId) ?? null),
+    visible: (judge, rowOf = (noteId) => deps.rows?.byNoteId?.(noteId) ?? null) => visibleNotes((row) => judge.sees(row), rowOf),
   };
 }
 
 /** One `ws.mailrows.*` op answered, or `{served: false}` where the rows are off. */
 export function serveMailRows(store, op, fields, judge) {
   if (store.mailRows === null || store.mailRows === undefined) return { served: false };
-  if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge);
+  if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge, { leftFirst: true });
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
   if (op === MAIL_ROW_OPS.CHECK) return checkInShares((cursor) => store.mailRows.writer.check({ ...fields, cursor }), { cursor: fields?.cursor ?? null });

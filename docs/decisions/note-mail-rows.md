@@ -66,6 +66,10 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **A page of chats looks each note up once.** A workspace object does one thing at a time, so what a list costs is what
+  every other reader waits. On mail shaped like a real workspace's (1,200 notes, 33,000 messages) one Inbox read ran 2,411
+  statements, mostly the same few hundred notes found again; it runs 1,021. What was found is kept for that one answer
+  and never for the next: an answer kept longer could outlive a change to who may see a note.
 - **An ask goes with its line.** A mail ask whose thread is no longer in its note is left out of Asks and its counts,
   and is back if the line is. Its ledger row stays open: the read decides, so an undo loses nothing. Only where the
   note's rows are whole (`writer.js` `whole`): while they are filled or behind, a missing thread proves nothing.
@@ -226,14 +230,30 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   the same way it gets through its ask ... but for my asks it should stop showing in its inbox when it marks something as
   ready for me". The person card's `delegate:` says whose assistant a bot is (`asks/forPerson.js`). It is a view: no row
   is added to the bot's queue, so none takes one of its 50 places, counts as owed by it, wakes it or ends a held check.
-  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's.
+  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's. An assistant
+  whose link holds the person's `mail` power has their role mail in its queue already (`positionMail.js`): the check
+  lists that under the person too and once (`listedOnce`), and leaving it for them takes it out of the queue.
+- **An empty list says where else to look.** Asks live in a workspace, and one listed with no `context` reads the
+  person's own, which has none. It names their other shared workspaces (`elsewhere`), so "nothing is waiting on you" is
+  never read off the wrong one.
 - **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
   are finished. The agent reads the thread and decides.
 - **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is
   left, with a line saying why (`op: "leave"`, `asks/looks.js`, `ws_ask_looks`). Anything else is not looked at.
   Every reader of asks, the page and the tool alike, gets it as `looked` on the ask itself, set once in `readAsks`.
+- **On the page, what was left leads.** An ask the assistant left is sorted and only the person can answer it, so it comes
+  before their late ones and the rest (`leftFirst`). The server orders it, since a list has pages. An agent's own reads
+  keep late ones first: it is there for the asks nobody has looked at.
 - **Closing one is `op: "close"`** (`tools/asks.js`), which only names who acts: `closeAsks` decides, tells whoever asked and
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
+- **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
+  it says why, and the bot that closed it is woken.
+- **Many open again as many close: in one save.** Undo after closing 30 was 30 saves and ran out of time. A line that says
+  something to somebody may ride with the first only where it goes to the same reader in the same way, since only the
+  first was checked. One save counts as one send to the hourly limit, and opening an ask again is not held to it.
+- **A group's asks are settled by whoever may edit its note**, a bot outside the group included: it can't write there
+  otherwise, but the right to close is the right to edit (`SETTLES` in `tools/notes/moreLines.js`, a symbol no request can
+  send). A bot that may only read is told to mail whoever asked, since trying again never helps.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 

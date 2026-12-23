@@ -207,9 +207,11 @@ export const STEPS = [
       await mail.id("agent-mail-ask-close").click();
       for (const one of three) await mail.row(one).waitFor({ state: "detached", timeout: 20_000 });
       const undo = mail.page.getByText("Undo", { exact: true }).first();
-      if ((await undo.count()) === 0) throw new stage.NotBuilt("closing several works, and there is no Undo");
-      await undo.click();
-      must(await find(stage, "Label tray 1"), "Undo did not bring it back");
+      await undo.waitFor({ timeout: 15_000 }).catch(() => must(false, "closing several works, and no Undo came"));
+      await stage.timed("undo a close of 3", async () => {
+        await undo.click();
+        for (const n of [1, 2, 3]) must(await find(stage, `Label tray ${n}`), `Undo did not bring back number ${n}`);
+      });
     },
   },
   ...[15, 50].map((many) => ({

@@ -34,7 +34,7 @@ export function sayRefusal(text) {
   if (/not found|names no thread|closed and was moved/i.test(first)) return [SAY.missing, 404];
   if (/^permission denied|read-only|read only|insufficient/i.test(first)) return [SAY.readOnly, 403];
   if (/in the last hour/.test(first)) return ["You've sent a lot here in the last hour. Try again later.", 429];
-  if (/no verified destination|no position in the org chart|no role here/.test(first)) return [SAY.badSeat, 409];
+  if (/no verified destination|mail folder note for position mail|no position in the org chart|no role here/.test(first)) return [SAY.badSeat, 409];
   if (/left this note's mail|nobody joined/.test(first)) return ["They aren't in this conversation any more.", 409];
   // The workspace's own asks policy is written for people too (`asks/askPolicy.js`); its note's path is for an agent.
   const policy = /^refused: (.*\bask\b.*?) \([^()]*asks\.md: \w+\)$/.exec(first);

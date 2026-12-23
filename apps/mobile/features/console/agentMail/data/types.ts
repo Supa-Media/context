@@ -127,6 +127,8 @@ export interface AskRow extends ChatSides {
   comment?: string | null;
   /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
   by?: "line" | "assignee" | null;
+  /** The assistant looked and left it to the reader, or null where it has not since the last message; absent where nothing says. */
+  looked?: { name: string; why: string | null } | null;
   topic: string;
   from: string;
   waiting_on: string;
@@ -205,7 +207,7 @@ export type Sent = { ok: true; thread: string; chat: string; at: string; people?
 /** What one ask came to. */
 export interface AskResult {
   ask: string;
-  outcome: "closed" | "already" | "refused";
+  outcome: "closed" | "reopened" | "already" | "refused";
   /** The ask by its own number, which opens it again. */
   ref: string | null;
   /** Whoever asked was told. */
@@ -227,6 +229,8 @@ export interface MailApi {
   chat(at: string): Promise<ChatAt | null>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
+  /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
+  askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
@@ -235,6 +239,8 @@ export interface MailApi {
   closed(next?: string | null): Promise<ClosedPage>;
   /** Opens a closed ask again; answers why it did not, or null. */
   reopen(ask: string): Promise<string | null>;
+  /** Opens these again, at most 50, each answered for itself. */
+  reopenAsks(asks: readonly string[]): Promise<AsksDone>;
   /** Close these, at most 50, for one reason that whoever asked reads. */
   closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
   /** Answer one where it was asked. */
@@ -257,6 +263,13 @@ export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
   asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
   people: PeopleMap;
+  places?: Readonly<Record<string, MailPlace>>;
+}
+/** The chat one note's mail is shown in. `note_id` is known once a thread of it has been open. */
+export interface MailPlace {
+  chat: string;
+  with: MailParty[];
+  note_id: string | null;
 }
 export interface SavedPort {
   read(): SavedMail | null;
