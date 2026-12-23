@@ -300,12 +300,17 @@ export function useApprovals(options: {
   // The scope effect calls the latest `list` without re-running on every change
   // of the grant's identity, which would list again for no reason.
   const listRef = useRef(list);
+  const everyRef = useRef(everyKey);
   useEffect(() => {
     listRef.current = list;
-  }, [list]);
+    everyRef.current = everyKey;
+  }, [list, everyKey]);
 
   const othersOnOpen = options.othersOnOpen === true;
-  const scope = live ? `${everyKey}\n${route}\n${ownId ?? ""}` : null;
+  // Not the other workspaces: a yes to making one adds it to that list, and starting over would lose that yes's answer.
+  const scope = live ? `${workspaceId}\n${route}\n${ownId ?? ""}` : null;
+  /** The workspaces this scope last knew of, so only a change to them asks again. */
+  const known = useRef(everyKey);
   useEffect(() => {
     epoch.current += 1;
     busy.current = null;
@@ -319,6 +324,7 @@ export function useApprovals(options: {
       };
     }
     othersDue.current = !othersOnOpen;
+    known.current = everyRef.current;
     void listRef.current();
     /*
       Asked again when somebody comes back to the app, and every minute while
@@ -346,6 +352,15 @@ export function useApprovals(options: {
     othersDue.current = true;
     void listRef.current(true);
   }, [scope, othersOnOpen]);
+
+  // A workspace joined or left. One held where the person no longer is goes at once; the rest stay as they are.
+  useEffect(() => {
+    if (scope === null || known.current === everyKey) return;
+    known.current = everyKey;
+    const still = new Set([...everyKey.split("\n"), ownId]);
+    setState((s) => ({ ...s, items: s.items.filter((item) => item.id === s.busyId || still.has(heldIn.current.get(item.id) ?? null)) }));
+    if (othersDue.current) void listRef.current(true);
+  }, [scope, everyKey, ownId]);
 
   const decide = useCallback(
     async (id: string, action: DecisionAction) => {
