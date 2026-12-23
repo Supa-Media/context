@@ -26,7 +26,7 @@ import { isOwnThread } from "../../mail/ownMail.js";
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
-import { chatNotes, readChats, titleOf } from "./chats.js";
+import { chatNamed, chatNotes, readChats, titleOf } from "./chats.js";
 import { countAsks, readAsks } from "./asks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
@@ -179,7 +179,7 @@ function threadOf(ctx, row) {
 function readThreads(ctx, { chat, closed, next }) {
   const from = cursorOf(next);
   if ((ctx.note === null && !text(chat)) || from === null || (closed !== undefined && typeof closed !== "boolean")) return BAD_ASK;
-  const notes = ctx.note === null ? chatNotes(ctx, chat) : [ctx.note];
+  const notes = ctx.note === null ? chatNotes(ctx, chatNamed(ctx, chat)) : [ctx.note];
   if (notes.length === 0) return NOT_FOUND;
   const batch = shareOf(notes.length * (closed ? 4 : 3));
   const rows = merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
@@ -205,8 +205,9 @@ function readThread(ctx, { thread, next }) {
   );
   const { items, last, more } = pageOf(rows, (message) => (ctx.sees(message) ? message : null));
   const shown = threadOf(ctx, row);
+  const chat = ctx.reader.chats.of(row.note_id, row.chat);
   return {
-    thread: { ...shown, chat: row.chat, note: ctx.uses(row.note_id), title: titleOf(ctx, row.chat, row.note_id), may_close: mayClose(ctx, row, shown.state) },
+    thread: { ...shown, chat, note: ctx.uses(row.note_id), title: titleOf(ctx, chat, row.note_id), may_close: mayClose(ctx, row, shown.state) },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };

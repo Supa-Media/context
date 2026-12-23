@@ -8,47 +8,16 @@
  */
 
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { chart, seatOf } from "../positionMail.js";
+import { seatOf } from "../positionMail.js";
 import { mailBots } from "../mailBots.js";
 import { reach } from "../owedList.js";
-import { all } from "./walk.js";
+import { cardsOf, handlesKept, sameChats, seatHeldBy, seatsOf } from "./sameChat.js";
 
 const text = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
 const MAX_HANDLES = 32;
-const { botShownName, cardMailName } = botFolders;
+const { botShownName } = botFolders;
 /** Tex signs mail in its own name and has no card. */
 const TEX = "tex";
-
-/** Each bot's card by the name its mail is signed with (`botDirectory.js`), an owner folder's before an older flat one. */
-function cardsOf(store) {
-  let cards = [];
-  try {
-    cards = store.areaRoutines?.bots?.cards?.() ?? [];
-  } catch {
-    // Nobody is named by a card that can't be read.
-  }
-  const byMail = new Map();
-  for (const card of cards) {
-    const name = cardMailName(card);
-    if (!byMail.has(name) || (byMail.get(name).ownerFolder === null && card.ownerFolder !== null)) byMail.set(name, card);
-  }
-  return { cards, byMail };
-}
-
-function seatsOf(sql) {
-  try {
-    return chart(sql).seats.filter((seat) => seat && typeof seat.id === "string");
-  } catch {
-    return [];
-  }
-}
-
-/** The handles this object has seen people sign comments with, by account (`commentPings.js`); [] where it kept none. */
-function handlesKept(sql) {
-  if (all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ws_comment_people'")).length === 0) return [];
-  // full-scan-ok: one short row per person in the workspace
-  return all(sql.exec("SELECT handle, user_id FROM ws_comment_people")).map((row) => ({ handle: `@${String(row.handle).replace(/^@/, "")}`, account: row.user_id }));
-}
 
 /**
  * @param {any} store the workspace object's store
@@ -68,35 +37,39 @@ export function mailReader(store, fields, judge) {
   const directs = new Set(seats.filter((seat) => team.has(seat.id) && mine.has(seat.parent)).map((seat) => seat.id));
   const held = seats.filter((seat) => mine.has(seat.id));
 
+  let known = null;
+  const cards = () => (known ??= cardsOf(store));
+
   /** One id for a side however a line writes it: a position's permanent id, or the name as it is. */
   const idOf = (name) => {
     if (!text(name)) return null;
     const role = name.startsWith("role:") ? name.slice(5) : name;
-    return seatOf(seats, role)?.id ?? role;
+    const seat = seatOf(seats, role);
+    if (seat) return seat.id;
+    // A note for two bots is named for them as `bot-<name>`, and so are its sides.
+    const bot = role.startsWith("bot-") ? role.slice(4) : null;
+    return bot !== null && !cards().byMail.has(role) && cards().byMail.has(bot) ? bot : role;
   };
   /** The position notes and bot cards this answer took a name from: judged again by the gateway with the mail notes. */
   const titled = new Set();
   const names = new Set([...(person === null ? bots : handles), ...held.flatMap((seat) => [seat.id, ...(seat.aliases ?? [])])]);
   /** Every way a mail line writes this reader, for a lookup by index. */
   const forms = [...names].flatMap((name) => (name.startsWith("@") ? [name] : [name, `role:${name}`]));
-  const isMe = (name) => text(name) && (forms.includes(name) || mine.has(idOf(name)));
+  const isMe = (name) => text(name) && (forms.includes(name) || forms.includes(idOf(name)) || mine.has(idOf(name)));
 
   const personOf = (account) => people.find((each) => each.account === account)?.handle ?? null;
   /** The seat an id is, or the one seat that name holds. */
   const seatFor = (id) => {
     const seat = seatOf(seats, id);
     if (seat) return seat;
-    const holding = seats.filter((each) => each.actor && each.actor === id);
-    return holding.length === 1 ? holding[0] : null;
+    return seatHeldBy(seats, id);
   };
-  let known = null;
   /** The name on a bot's card, or null: it has none, or none this reader may see. */
   const cardName = (name) => {
-    known ??= cardsOf(store);
-    const card = known.byMail.get(name);
+    const card = cards().byMail.get(name);
     if (card === undefined || !judge.sees({ path: card.path })) return null;
     titled.add(card.path);
-    return botShownName(known.cards, card) || null;
+    return botShownName(cards().cards, card) || null;
   };
   const botName = (name) => cardName(name) ?? (name === TEX ? "Tex" : null);
   /** Whether a side is an app or a one-off helper: nobody's handle, no position, and no bot with a card. */
@@ -117,7 +90,9 @@ export function mailReader(store, fields, judge) {
   };
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
-  return { person, actors, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, describe };
+  /** Which chat each note is shown in, the reader's own handles known as well as those kept here. */
+  const chats = sameChats(store, { seats, cards, people: person === null ? people : [...people, ...handles.map((handle) => ({ handle, account: person }))] });
+  return { person, actors, chats, seats, mine, team, directs, forms, me, titled, isMe, isApp, idOf, seatFor, describe };
 }
 
 /** The people an answer names, gathered as it is made: `{ id: { id, name, seat, kind } }`. */
