@@ -171,6 +171,7 @@ jobs:
       # previews only; production is never given them. Absent: no dev sign-in.
       DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
       DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
+      DEV_SIGN_IN_BOT_CLIENT_IDS: ${{ vars.DEV_SIGN_IN_BOT_CLIENT_IDS }}
       # Sign in with Google on the one sign-in door (SUPA-199 step 3,
       # `functions/lib/oneSignIn/`): staging's own Google client, its redirect
       # being this deployment's site URL plus /auth/google/callback. The
