@@ -12,6 +12,7 @@
  * 2026-12-09), from the gateway's list (`/files/lifecycle-unknown`).
  */
 
+import { errorWords } from "../../browser/errorWords";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { StatusWords } from "../../../../design/components/StatusWords";
@@ -135,7 +136,7 @@ export function ProjectLifecycle({
       remember(next);
       return true;
     } catch (error) {
-      setProblem(`${failed}: ${error instanceof Error ? error.message : "the file did not save"}`);
+      setProblem(`${failed}: ${errorWords(error, "the file did not save")}`);
       return false;
     }
   };
@@ -160,7 +161,7 @@ export function ProjectLifecycle({
       await host.io.write(own, copy);
       remember(copy);
     } catch (error) {
-      setProblem(`Couldn't start the lifecycle: ${error instanceof Error ? error.message : "the file did not save"}`);
+      setProblem(`Couldn't start the lifecycle: ${errorWords(error, "the file did not save")}`);
     }
   };
   const moved = "The step has moved on. Open the project again to see where it is.";

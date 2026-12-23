@@ -1,3 +1,4 @@
+import { errorWords } from "../browser/errorWords";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { Button, PressRow } from "../../../design/components/Button";
@@ -289,7 +290,7 @@ export function RecipientPicker({
                   people that were picked. Closing it would make the person
                   re-choose four names to fix one word.
                 */
-                setMakeProblem(error instanceof Error && error.message.length > 0 ? error.message : "That group could not be made.");
+                setMakeProblem(errorWords(error, "That group could not be made."));
               },
             );
           }}

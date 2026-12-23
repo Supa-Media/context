@@ -1,3 +1,4 @@
+import { errorWords } from "../console/files/browser/errorWords";
 import { getDesktopBridge, type DesktopBridge, type MeetingWriteAck } from "@context/desktop-bridge";
 import { QUEUED_ON_THIS_MACHINE } from "./record";
 import { MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type MeetingsGateway } from "./gateway";
@@ -326,8 +327,7 @@ function finalizeBody(to: MeetingAddress): Record<string, string> {
 }
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message !== "") return error.message;
-  return DESKTOP_WRITE_SENTENCES.unreadable;
+  return errorWords(error, DESKTOP_WRITE_SENTENCES.unreadable);
 }
 
 /**

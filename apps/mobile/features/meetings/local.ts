@@ -1,3 +1,4 @@
+import { errorWords } from "../console/files/browser/errorWords";
 import { currentEpoch } from "../offline/epoch";
 import type { KeyValueStore } from "../offline/memory";
 import { meetingKey, meetingKeys, meetingKeysForWorkspace } from "./keys";
@@ -185,6 +186,5 @@ export async function forgetAllMeetings(store: KeyValueStore): Promise<void> {
 }
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message !== "") return error.message;
-  return "This device would not write the meeting down.";
+  return errorWords(error, "This device would not write the meeting down.");
 }

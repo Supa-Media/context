@@ -1,3 +1,4 @@
+import { errorWords } from "../files/browser/errorWords";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
@@ -61,7 +62,7 @@ export function useOrgChart(workspaceId: string, slug: string | undefined): { st
       })
       .catch((issue: unknown) => {
         if (ask !== live.current) return;
-        setState({ kind: "failed", said: issue instanceof Error ? issue.message : "The chart couldn’t be read." });
+        setState({ kind: "failed", said: errorWords(issue, "The chart couldn’t be read.") });
       });
   }, [workspaceId, slug, mint, round]);
   const reload = useCallback(() => {

@@ -1,3 +1,4 @@
+import { errorWords } from "../console/files/browser/errorWords";
 import type { MeetingDestination } from "./destination";
 import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
@@ -442,6 +443,5 @@ function defaultMessageFor(code: string): string {
 }
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message !== "") return error.message;
-  return "The gateway could not be reached.";
+  return errorWords(error, "The gateway could not be reached.");
 }
