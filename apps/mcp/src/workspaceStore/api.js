@@ -296,6 +296,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       check: async (fields) => await ask("ws.mailrows.check", fields),
       // For an owner: the few mail notes whose old threads are next to leave (`mailRows/tidy.js`).
       tidy: async (fields) => await ask("ws.mailrows.tidy", fields),
+      // A person's standing rules for asks, and what they say of some (`asks/rules.js`).
+      rules: async (fields) => await ask("ws.mailrows.rules", fields),
     },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
