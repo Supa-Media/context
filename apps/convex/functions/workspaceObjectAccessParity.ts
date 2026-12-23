@@ -25,13 +25,16 @@ type Compared = {
   notes?: { missing: number; extra: number; differs: number };
 };
 type Audience = Compared | { skipped: string };
-type CheckAnswer = { version: number; skipped?: string; audiences?: Partial<Record<"member" | "guest", Audience>> };
+type CheckAnswer = { version: number; skipped?: string; audiences?: Partial<Record<"member" | "guest" | "setup" | "chat" | "chatView", Audience>> };
 
 const rowValidator = v.object({
   workspaceId: v.string(),
   version: v.optional(v.number()),
   member: v.string(),
   guest: v.string(),
+  setup: v.optional(v.string()),
+  chat: v.optional(v.string()),
+  chatView: v.optional(v.string()),
   skipped: v.optional(v.string()),
   error: v.optional(v.string()),
 });
@@ -68,8 +71,21 @@ async function checkOne(ctx: ActionCtx, workspaceId: Id<"workspaces">) {
   const member = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience: "member" });
   const guest = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, audience: "guest" });
   const access = await ctx.runQuery(internal.functions.nodesPrivacy.accessSet, { workspaceId });
+  // Tex's own readings (SUPA-93 step 1): its setup read, and a chat holding every row it could (to edit) and the same
+  // rows only to view (`readOnly`). The chat's names are the row tokens the guest rules name, never read by a person.
+  const setup = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, setupOnly: true });
+  const tokens = new Set<string>();
+  if (!("folders" in guest)) throw new Error("the guest rules were not rendered");
+  for (const vis of [...guest.folders.map((f) => f.visibility), ...guest.notes.map((n) => n.visibility)]) if (vis.startsWith("@#")) tokens.add(vis);
+  const viewNames = [...tokens];
+  const editNames = [...tokens, ...[...tokens].map((token) => `${token}!edit`)];
+  const chat = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, chatNames: editNames });
+  const chatView = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, chatNames: viewNames });
   const call = objectDoor(ctx, workspaceId);
-  return await call<CheckAnswer>("ws.access.check", { access, rules: { member, guest } });
+  return await call<CheckAnswer>("ws.access.check", {
+    access,
+    rules: { member, guest, setup, chat: { ...chat, chatNames: editNames }, chatView: { ...chatView, chatNames: viewNames } },
+  });
 }
 
 /**
@@ -92,6 +108,9 @@ export const dryRun = internalAction({
       version?: number;
       member: string;
       guest: string;
+      setup?: string;
+      chat?: string;
+      chatView?: string;
       skipped?: string;
       error?: string;
     }[] = [];
@@ -102,7 +121,10 @@ export const dryRun = internalAction({
         const answer = await checkOne(ctx, workspaceId);
         const member = audienceWord(answer.audiences?.member);
         const guest = audienceWord(answer.audiences?.guest);
-        const audiences = [answer.audiences?.member, answer.audiences?.guest];
+        const setup = audienceWord(answer.audiences?.setup);
+        const chat = audienceWord(answer.audiences?.chat);
+        const chatView = audienceWord(answer.audiences?.chatView);
+        const audiences = Object.values(answer.audiences ?? {});
         const differs = audiences.some((audience) => audience !== undefined && !("skipped" in audience) && !audience.equal);
         const skippedAudience = audiences.some((audience) => audience !== undefined && "skipped" in audience);
         const skipped = answer.skipped ?? undefined;
@@ -114,6 +136,9 @@ export const dryRun = internalAction({
           version: answer.version,
           member: skipped !== undefined ? `skipped:${skipped}` : member,
           guest: skipped !== undefined ? `skipped:${skipped}` : guest,
+          setup: skipped !== undefined ? `skipped:${skipped}` : setup,
+          chat: skipped !== undefined ? `skipped:${skipped}` : chat,
+          chatView: skipped !== undefined ? `skipped:${skipped}` : chatView,
           ...(skipped !== undefined ? { skipped } : {}),
         });
       } catch (error) {
