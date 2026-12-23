@@ -42,3 +42,9 @@ before: an approval is usually held in the person's own workspace, so they may b
 Everything else on the page shares the shown workspace's one token: the sidebar's agent marks no longer mint their own,
 a live socket never asks for a new token unless the gateway refused the one it holds, and a renewed sign-in token no
 longer drops the grants held. `apps/mobile/__tests__/agentMail/oneToken.test.ts` counts them.
+
+**After the limit is reached** the app stops asking until it ends. The refusal says how long (`retryAfterMs`); the
+app's grant cache keeps that time for every workspace, because the limit is the person's, and refuses at once without
+calling. Agent Mail's live socket comes back when the limit ends and the page reads everything again, so nobody has to
+reload. A grant already held keeps working meanwhile. Held by `consoleGrantCache.test.ts` ("the hourly limit") and
+`agentMail/live.test.ts`.
