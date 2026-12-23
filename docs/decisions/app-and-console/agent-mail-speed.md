@@ -65,3 +65,10 @@ Inbox's first page and counts its `unread_count`, so the dot and the page cannot
 is forgotten whenever the page opens or closes. An unread thread in a chat past the first page does not light it. Until
 the person's flag is known neither list is asked for and the mail slot stays empty: the older page used to mount for a
 moment on every direct open and send its slow read. `agentMail/newMail.test.ts` and `agentMail/slot.test.ts` hold these.
+
+**One person is judged once, never once a row (2026-12-23).** The sweep that wakes a person's assistant for a new ask
+reads that person's whole ask list, and asked for every row whether they may open its note by working out their
+membership, their grants and the workspace's rules again. In production one sweep held the workspace object for 32
+seconds: every read waited behind it, and 52 of 193 mail reads in ten minutes failed. A list judged for someone who is not
+the caller now makes one `handleReader` (`workspaceStore/commentReach.js`) and asks that for each note; `handleSees` is for
+a single note. `test/personAskWake.test.mjs` fails when a sweep's work on the rules grows with the asks.

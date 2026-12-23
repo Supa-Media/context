@@ -35,7 +35,7 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { WAKE_AFTER_MS } from "../botWake.js";
-import { handleSees } from "../commentReach.js";
+import { handleReader } from "../commentReach.js";
 import { askLine } from "../hookClearance.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { asksOf, assisted, threadOf } from "./forPerson.js";
@@ -216,13 +216,30 @@ export function personAskWake(store, { tell, judgeFor, enabled = () => true, las
 }
 
 /**
+ * One person's clearance for one sweep. Their list asks about every row, often about the same few notes, so what the
+ * person may read is worked out once and each note is judged once: worked out again for every row, a sweep held the whole
+ * workspace for 32 seconds (production, 2026-12-23).
+ */
+function judgeOf(reader) {
+  const known = new Map();
+  return {
+    sees: (row) => {
+      const path = row?.path;
+      if (typeof path !== "string") return false;
+      if (!known.has(path)) known.set(path, reader(path) === true);
+      return known.get(path);
+    },
+  };
+}
+
+/**
  * The workspace object's own wiring (`workspaceStore.js`): its one bot call, the person's clearance as their asks are
- * listed for them (`commentReach.js` `handleSees`), the switch, the assistant's last check-in and a mail ask's line.
+ * listed for them (`commentReach.js` `handleReader`), the switch, the assistant's last check-in and a mail ask's line.
  */
 export function personAskWakeHere(store, { env, tell, inbox, arm }) {
   return personAskWake(store, {
     tell,
-    judgeFor: (handle) => ({ sees: (row) => typeof row?.path === "string" && handleSees(store, store.commentPings, handle, row.path) === true }),
+    judgeFor: (handle) => judgeOf(handleReader(store, store.commentPings, handle)),
     enabled: () => personAskWakeOn(env),
     lastCheck: (bot) => inbox?.lastCheck?.(bot) ?? null,
     line: (ask) => askLine({ objects: store.objects, rows: store.rows }, ask),
