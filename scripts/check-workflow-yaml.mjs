@@ -114,6 +114,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { createRequire } from "node:module";
 
 /**
  * Resolved from this file, not from the working directory.
@@ -223,6 +224,48 @@ function contextsIn(expression) {
 }
 
 /**
+ * The Python probe's answer, worked out in Node with the `yaml` package, or
+ * null when the package is not installed. Used only where python3 is missing.
+ */
+function nodeProbe(text) {
+  let YAML;
+  try {
+    YAML = createRequire(import.meta.url)("yaml");
+  } catch {
+    return null;
+  }
+  let document;
+  try {
+    const parsed = YAML.parseDocument(text, { version: "1.1", uniqueKeys: false });
+    if (parsed.errors.length > 0) return { error: String(parsed.errors[0].message).replace(/\n/g, " ") };
+    document = parsed.toJS({ maxAliasCount: -1 });
+  } catch (error) {
+    return { error: String(error?.message ?? error).replace(/\n/g, " ") };
+  }
+  const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isMap(document) || !("jobs" in document)) return { error: "parsed, but declares no jobs" };
+  const ifs = [];
+  const envs = [];
+  const scalar = (value) => ["string", "number", "boolean"].includes(typeof value);
+  const collectEnv = (scope, where, holder) => {
+    if (!isMap(holder.env)) return;
+    for (const [key, value] of Object.entries(holder.env)) if (scalar(value)) envs.push([scope, where, String(key), String(value)]);
+  };
+  for (const [jobId, job] of Object.entries(isMap(document.jobs) ? document.jobs : {})) {
+    if (!isMap(job)) continue;
+    if ("if" in job) ifs.push(["job", jobId, String(job.if)]);
+    collectEnv("job", jobId, job);
+    (Array.isArray(job.steps) ? job.steps : []).forEach((step, index) => {
+      if (!isMap(step)) return;
+      const where = `${jobId}.${step.name || step.uses || `step ${index + 1}`}`;
+      if ("if" in step) ifs.push(["step", where, String(step.if)]);
+      collectEnv("step", where, step);
+    });
+  }
+  return { error: null, ifs, envs };
+}
+
+/**
  * What Python answers about one document: `null` when it is fine, else why not.
  *
  * A parse failure, a document with no `jobs`, and an `if:` GitHub will not
@@ -271,18 +314,24 @@ function problemWith(text) {
     ],
     { input: text, encoding: "utf8" }
   );
-  if (probe.error || probe.status !== 0) {
+  let answer;
+  if (probe.error?.code === "ENOENT") {
+    // No python3 on this machine (a bot runner): the same probe in Node, with
+    // the `yaml` package the install already has, read as YAML 1.1 as PyYAML
+    // reads it. With neither, the guard still fails below, never passes.
+    answer = nodeProbe(text);
+    if (answer === null) return `could not run the YAML parser: python3 is missing and the \`yaml\` package is not installed`;
+  } else if (probe.error || probe.status !== 0) {
     // The parser itself failing is not "the file is fine". Without this the
     // whole guard reports OK on a runner with no python3 — green because it
     // never executed, the shape this file exists to stop.
     return `could not run the YAML parser: ${probe.error?.message ?? probe.stderr?.trim() ?? `exit ${probe.status}`}`;
-  }
-
-  let answer;
-  try {
-    answer = JSON.parse(probe.stdout);
-  } catch {
-    return `the YAML probe printed something unreadable: ${probe.stdout.trim().slice(0, 200)}`;
+  } else {
+    try {
+      answer = JSON.parse(probe.stdout);
+    } catch {
+      return `the YAML probe printed something unreadable: ${probe.stdout.trim().slice(0, 200)}`;
+    }
   }
   if (answer.error) return answer.error;
 
