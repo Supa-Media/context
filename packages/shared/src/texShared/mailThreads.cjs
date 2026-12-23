@@ -146,12 +146,31 @@ function archiveOld(thread, now) {
 
 const later = (a, b) => (Date.parse(b) > Date.parse(a) ? b : a);
 
+const QUOTED = /^\s*> ?/;
+/** A line that is only an attached picture or file: `![[file-….pdf|Budget.pdf]]`. */
+const ATTACHED = /^\s*!\[\[[^\]|\n]+(?:\|([^\]\n]*))?\]\]\s*$/;
+
+/**
+ * The line a message is shown by: its first with words of its own, past what it quotes and what it attaches
+ * (SUPA-290). One that has none is shown by what it attaches, else by what it quotes.
+ */
+function ownLine(lines) {
+  if (!QUOTED.test(lines[0]) && !ATTACHED.test(lines[0])) return lines[0];
+  const own = lines.find((line) => line.trim() !== "" && !QUOTED.test(line) && !ATTACHED.test(line));
+  if (own !== undefined) return own;
+  const attached = lines.map((line) => ATTACHED.exec(line)).find((match) => match !== null);
+  if (attached !== undefined) return attached[1]?.trim() || "An attachment";
+  return lines[0].replace(QUOTED, "");
+}
+
 /** A message's first words, for a thread with no topic: one line, at most `MAX_TOPIC` characters. */
 function excerptOf(text) {
-  const line = String(text ?? "")
-    .replace(/^\[topic: [^\]\n]*\] ?/, "")
-    .replace(/^\[approval\] ?/, "")
-    .split("\n")[0]
+  const line = ownLine(
+    String(text ?? "")
+      .replace(/^\[topic: [^\]\n]*\] ?/, "")
+      .replace(/^\[approval\] ?/, "")
+      .split("\n"),
+  )
     .replace(/\s+/g, " ")
     .trim();
   if (line.length <= MAX_TOPIC) return line;

@@ -5,8 +5,10 @@ import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES } from "../console/agentMail/fake/busy";
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
+import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
+import { ME } from "../console/agentMail/fake/people";
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
@@ -47,14 +49,14 @@ function BusyWindow() {
 function OnePage({ at }: { at?: string }) {
   const prompts = useFakePrompts();
   const ports = useMemo(() => {
-    const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
+    const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const mail = fakeMail({ threads: drawn, wait: at === "updating" ? 60_000 : 0 });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : {}), tex: { working: false, waiting: at === "tex" }, saved });
+    return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
   }, [at]);
   return (
     <View style={styles.page}>
@@ -87,6 +89,21 @@ const longer = (thread: FakeThread): FakeThread => ({
     ...thread.messages,
   ],
 });
+
+/** Its first messages again, one quoting and one carrying files. */
+function carrying(thread: FakeThread): FakeThread {
+  const [first, second] = [thread.messages[0]!, thread.messages[1]!];
+  const later = (minutes: number) => new Date(Date.parse(first.at) + minutes * 60_000).toISOString();
+  return {
+    ...thread,
+    messages: [
+      ...thread.messages.slice(0, -1),
+      { ...first, message: "carries", at: later(60), kind: "reply", from: "marlow", to: ME, text: `Here it is on the ramp, with the parts we still need.\n\n![[${FAKE_PICTURE}|Ramp at low tide.png]]\n![[${FAKE_SHEET}|Winch parts.csv]]` },
+      { ...second, message: "quotes", at: later(95), kind: "reply", from: ME, to: "marlow", text: "> the parts we still need\n\nAre any of these on the chandler’s shelf?\n\nOrder whatever isn’t today." },
+      thread.messages[thread.messages.length - 1]!,
+    ],
+  };
+}
 
 function FakeTex() {
   return <TexChatView view={useFakeTexChat(false)} />;

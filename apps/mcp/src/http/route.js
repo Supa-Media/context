@@ -66,6 +66,7 @@ import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { handleTreeManifest, TREE_MANIFEST_PATH } from "../live/treeManifestRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { ATTACHMENT_PATH, handleAttachment } from "../live/attachmentRoute.js";
 import { startLaps } from "../live/laps.js";
 import { tidyMailBehind } from "../live/mailTidy.js";
 import { MAIL_SOCKET_PATH, handleMailSocket } from "../live/mailSocketRoute.js";
@@ -319,6 +320,8 @@ export async function route(request, env, ctx) {
     const treeManifestRoute = path === TREE_MANIFEST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
     const mailNotesRoute = path === MAIL_NOTES_PATH;
+    // A file attached to a message on Agent Mail, stored or opened (`live/attachmentRoute.js`).
+    const attachmentRoute = path === ATTACHMENT_PATH;
     // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
     const metricsRoute = path === METRICS_PATH;
     // The bots page's delegate bar: the reader's own seat, read and set through `personSeat.js` (`live/seatRoute.js`).
@@ -344,6 +347,7 @@ export async function route(request, env, ctx) {
       trashListRoute ||
       treeManifestRoute ||
       mailNotesRoute ||
+      attachmentRoute ||
       metricsRoute ||
       seatRoute ||
       grantRoute ||
@@ -481,6 +485,7 @@ export async function route(request, env, ctx) {
         tidyMailBehind(answer, store, session);
         return answer;
       }
+      if (attachmentRoute) return handleAttachment(request, store, session);
       if (metricsRoute) return handleMetrics(request, store, session);
       if (seatRoute) {
         // The seat is the session's own person's (`personSeat.js` reads who from the actor).

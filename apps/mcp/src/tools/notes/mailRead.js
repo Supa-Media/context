@@ -17,6 +17,7 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { askMailRows } from "../../mail/rowsRead.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import { normalizePath } from "../../notes/paths.js";
+import { attachedLine } from "../../notes/noteFiles.js";
 import { toolError, toolText } from "../results.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
@@ -52,6 +53,9 @@ async function fromRows(store, scope, rules, overrides, asked) {
   return answer ?? null;
 }
 
+/** How to open the pictures and files these messages carry, when they do. */
+const attached = (body, path) => attachedLine(body, path, { pictures: true });
+
 const markRead = async (store, mailbox, through) => await store.mail.read(mailbox.mailboxId, through).catch(() => {});
 
 /** What is new for `mailbox`, from the rows; null where the note has to be read. */
@@ -68,7 +72,7 @@ async function newFromRows(store, scope, rules, overrides, path, mailbox) {
   await markRead(store, mailbox, iso(answer.read_through));
   const heading = messages.length === 0 ? 'Nothing new for you. Pass mail: "threads" for the open threads, or mail: "all" to read everything.' : `New for you (${answer.more ? `the newest ${messages.length}` : messages.length}), by thread:`;
   const joined = answer.joined.length ? answer.joined.join(", ") : "nobody yet";
-  return toolText(`etag: ${answer.etag}\npath: ${path}\nmail: joined: ${joined}\nyou: ${mailbox.name}\n\n${heading}${body ? `\n${body}` : ""}`);
+  return toolText(`etag: ${answer.etag}\npath: ${path}\nmail: joined: ${joined}\nyou: ${mailbox.name}${attached(body, path)}\n\n${heading}${body ? `\n${body}` : ""}`);
 }
 
 /** The note's open or closed threads, and one thread's messages, as the rows' answer or as read from the note. */
@@ -82,7 +86,8 @@ function threadsText(path, { threads, closed_count: closedCount, next }, closed)
 
 function threadText(path, thread, messages, next) {
   const more = next ? `\n\nearlier messages: pass next: ${JSON.stringify(next)}` : "";
-  return toolText(`path: ${path}\nthread: ${headOf(thread)}\n\n${messages.map(lineOf).join("\n")}${more}`);
+  const body = messages.map(lineOf).join("\n");
+  return toolText(`path: ${path}\nthread: ${headOf(thread)}${attached(body, path)}\n\n${body}${more}`);
 }
 
 /** Threads or one thread off the note's own mail: the same answer, its newest `READ_LIMIT`, for a note with no rows. */
@@ -171,5 +176,5 @@ export async function toolReadMail(store, scope, rules, overrides, args) {
     const newest = events.reduce((max, event) => (Date.parse(event.at) > Date.parse(max) ? event.at : max), events[0].at);
     await markRead(store, mailbox, newest);
   }
-  return toolText(`${lines.join("\n")}\n\n${heading}${body ? `\n${body}` : ""}`);
+  return toolText(`${lines.join("\n")}${attached(body, path)}\n\n${heading}${body ? `\n${body}` : ""}`);
 }
