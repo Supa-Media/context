@@ -34,7 +34,7 @@ import { flagOnForEveryMember } from "./lib/featureFlags";
  */
 export const PRIVACY_FROM_OBJECT_FLAG = "files.privacy-from-object";
 /** The most members a workspace may have and still be switched by a `people` (staff) row. */
-const PRIVACY_FROM_OBJECT_MAX_MEMBERS = 25;
+export const PRIVACY_FROM_OBJECT_MAX_MEMBERS = 25;
 
 /**
  * Whether the gateway's binding open may skip rendering the rules here: the gateway says it already holds this
