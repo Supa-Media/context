@@ -20,6 +20,8 @@
  *     → "only a literal true marks a test chat, and only the listed actions pass it" fails
  *   `TEST_CHAT_ACTIONS` without `tex_setup` (2026-12-22)
  *     → "a test chat's turn reads Tex's setup as a real turn does, alone or in a batch" fails
+ *   the door's `ASKS_READS` holding "close" (2026-12-23)
+ *     → "a test chat's turn lists asks and rules, and its close, leave and teach are refused" fails
  */
 
 import assert from "node:assert/strict";
@@ -136,6 +138,18 @@ test("a test chat's write is refused at the door, alone or in a batch", async ()
   assert.equal(write.result?.isError, true, JSON.stringify(write));
   assert.match(words(write.result), /test chat's turn only reads/);
   assert.equal(mine.get("todo.md")?.body, TODO, "no note changed");
+});
+
+test("a test chat's turn lists asks and rules, and its close, leave and teach are refused", async () => {
+  for (const op of ["list", "rules"]) {
+    const result = await call("manage", { action: "asks", args: { op } }, MARK);
+    assert.doesNotMatch(words(result), /test chat's turn only reads/, op);
+  }
+  for (const args of [{ op: "close", asks: ["a"], reason: "done" }, { op: "leave", asks: ["a"], seen: 1 }, { op: "teach", name: "x" }, {}, { op: "LIST" }]) {
+    const result = await call("manage", { action: "asks", args }, MARK);
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match(words(result), /test chat's turn only reads/, JSON.stringify(args));
+  }
 });
 
 test("Tex's record-keeping actions are refused on a test chat's turn, alone or in a batch", async () => {
