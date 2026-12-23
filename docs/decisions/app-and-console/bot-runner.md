@@ -191,7 +191,6 @@ Approved by Dev and Seyi on 2026-12-12 (10:55 AM ET, the environments brief, pie
   offers no snapshot delete from a Worker, so a dropped snapshot is left unreachable (only its id restores it) until
   its 30-day expiry; a deleted bot gets no more mail, so its handle stays in its object until then. `bot_run status`
   shows `workspace: {kept, at}`, never the handle or the image.
-- **Stop.** `bot_run { op: "stop", bot }` (same access as reset: the bot's own person, write scope) calls the runner's `/stop`, which destroys the container of the run going now, so a wedged run ends at once instead of at its 2-hour cap. The next poll finishes the run, queued mail starts the next one, and the kept workspace stays. A bot with no run going answers `stopped: false`. A helper that writes no output for `HELPER_IDLE_TIMEOUT_SECONDS` (default 900, 0 off) while still alive is killed on its own and recorded as `killed-idle`, so one hung helper cannot hold the pool until the run's deadline.
 - **A browser.** The image has headless Chromium with Playwright (pinned, browsers in `/opt/pw-browsers`,
   `PLAYWRIGHT_BROWSERS_PATH`), so a bot can screenshot the app it serves on localhost, which Browser Rendering can't
   reach. The runner writes `box-ui` into the run's temporary bin directory. This keeps the command
