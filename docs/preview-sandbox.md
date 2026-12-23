@@ -155,7 +155,9 @@ A preview is the quick way to iterate on a code change: open the pull request as
    Lumio with about 1,200 made-up mail notes and 33,000 messages (notes a dozen
    names wrote in, two bots' own chats, 208 closed threads in one chat, old mail
    with no subject, apps, helpers and leavers), the bots' cards and an org chart
-   with Alpha at its top (`packages/sandbox/src/mail-shape.mjs`). Tidy fixtures
+   with Alpha at its top (`packages/sandbox/src/mail-shape.mjs`). One of
+   Alpha's reports has eight threads waiting on Alpha and one has no mail yet,
+   and four pages ask for something with no mail behind them. Tidy fixtures
    hid eight faults that the first real mailbox showed at once (2026-12-22).
 8. See Clean URLs (SUPA-233) on a preview. They are off by default on every
    preview, as in production. Add the label `preview: clean-urls` to the pull
