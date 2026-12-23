@@ -257,7 +257,7 @@ export class Wire {
         at,
         closed_by: this.id(each.closed_by) ?? "",
         reason: word(each.reason),
-        rule: rule === null || word(rule.name) === null ? null : { name: word(rule.name)!, path: word(rule.path) },
+        rule: rule === null || word(rule.name) === null ? null : { name: word(rule.name)!, path: word(rule.path), ...(rule.company === true ? { company: true } : {}) },
         reopened: again === null ? null : { by: this.id(again.by) ?? "", reason: word(again.reason) },
       };
     };

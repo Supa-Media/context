@@ -135,7 +135,7 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, picks, onP
   return (
     <View onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)} onPointerLeave={() => setOver(false)} testID={`agent-mail-closed-ask-${row.ask}`}>
       {picked ? <View pointerEvents="none" style={[styles.whole, narrow && styles.wholeNarrow]} /> : null}
-      <PressRow accessibilityLabel={[row.topic, why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `By your rule: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={picks.picking && can ? () => picks.pick(row.ask) : onPress} selected={lit} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
+      <PressRow accessibilityLabel={[row.topic, why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `${rule.company ? "By the company rule" : "By your rule"}: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={picks.picking && can ? () => picks.pick(row.ask) : onPress} selected={lit} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
         <View style={styles.face}><ChatFace parties={row.from === "" ? parties : [partyOf(row.from, people)]} size={36} ground={lit ? colors.surface3 : colors.noteSheet} /></View>
         <View style={styles.words}>
           <Text numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: 23 }]}>{row.topic}</Text>
@@ -176,7 +176,7 @@ function ClosedAsk({ row, parties, me, people, time, on, narrow, how, picks, onP
           <TextLink label="Change the rule" accessibilityLabel={`Change the rule: ${rule.name}`} onPress={openRule} style={[small, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
         ) : (
           <Text style={[styles.muted, styles.rule, beside]}>
-            {"By your rule "}
+            {rule.company ? "By the company rule " : "By your rule "}
             <TextLink label={rule.name} accessibilityLabel={`Open the rule: ${rule.name}`} onPress={openRule} style={small} testID={`agent-mail-closed-rule-${row.ask}`} />
           </Text>
         )}

@@ -169,8 +169,8 @@ export interface ClosedRow extends ChatSides {
   at: string;
   closed_by: string;
   reason: string | null;
-  /** The standing rule it was closed by; `path` is null where that note is gone or not the reader's to open. */
-  rule: { name: string; path: string | null } | null;
+  /** The standing rule it was closed by; `path` is null where that note is gone or not the reader's to open. `company`: the workspace's own setting, for an ask nobody answered. */
+  rule: { name: string; path: string | null; company?: boolean } | null;
   /** It is back in Asks: who opened it again, and what they said. */
   reopened: { by: string; reason: string | null } | null;
 }

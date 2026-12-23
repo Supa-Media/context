@@ -60,6 +60,10 @@ test("a close by the reader's own rule is said as the rule, though it is signed 
   const by = { from: "", closed_by: ME, reason: "No reply needed." };
   expect(closedLine({ ...by, rule: { name: "Weekly status", path: null } }, ME, {})).toBe("Your rule closed it: No reply needed.");
   expect(closedLine({ ...by, rule: null }, ME, {})).toBe("You closed it: No reply needed.");
+  // Nobody chose a close for want of a reply, whether it is signed as them or as the bot that asked.
+  const aged = { ...by, reason: "No reply for 3 days.", rule: { name: "No reply for 3 days", path: null, company: true } };
+  expect(closedLine(aged, ME, {})).toMatch(/Closed by itself: No reply for 3 days\.$/);
+  expect(closedLine({ ...aged, closed_by: aged.from }, ME, {})).toMatch(/Closed by itself: No reply for 3 days\.$/);
 });
 
 test("each row says who closed it, why and by which rule, and nothing is asked for before the list opens", async () => {
@@ -228,14 +232,14 @@ test("the wire reads an answer into rows, drops what is half there, and says how
       people: {},
       next: null,
       closed: [
-        { ask: "ob-1", thread: "n:t_1", chat: "pos-1--pos-2", topic: "Budget", from: "pos-2", source: "mail", at: 1_750_000_000_000, closed_by: "atlas", reason: "Settled", rule: { name: "Weekly", path: null }, reopened: { by: "pos-1", reason: null } },
+        { ask: "ob-1", thread: "n:t_1", chat: "pos-1--pos-2", topic: "Budget", from: "pos-2", source: "mail", at: 1_750_000_000_000, closed_by: "atlas", reason: "Settled", rule: { name: "Weekly", path: null, company: true }, reopened: { by: "pos-1", reason: null } },
         { ask: "ob-2", topic: "No time" },
       ],
     },
   };
   const api = liveApi(async (body) => (asked.push(body), answer), new Wire("nora"));
   const page = await api.closed();
-  expect(page.closed.map((each) => [each.ask, each.closed_by, each.rule, each.reopened])).toEqual([["ob-1", "atlas", { name: "Weekly", path: null }, { by: "nora", reason: null }]]);
+  expect(page.closed.map((each) => [each.ask, each.closed_by, each.rule, each.reopened])).toEqual([["ob-1", "atlas", { name: "Weekly", path: null, company: true }, { by: "nora", reason: null }]]);
   answer = { status: 200, body: { ok: true, results: [{ ask: "ob-1", outcome: "reopened" }] } };
   expect(await api.reopenAsks(["ob-1"])).toMatchObject({ ok: true, results: [{ ask: "ob-1", outcome: "reopened" }] });
   expect(asked.at(-1)).toEqual({ reopen: ["ob-1"] });
