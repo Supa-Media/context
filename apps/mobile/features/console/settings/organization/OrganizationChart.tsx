@@ -98,7 +98,7 @@ export function OrganizationChart({
           </Text>
         </View>
         <View style={styles.detailSection}>
-          <Text variant="rowTitle" role="heading" aria-level={3}>Acting authority</Text>
+          <Text variant="rowTitle" role="heading" aria-level={3}>Delegated authority</Text>
           {links.length === 0 && <Text variant="rowSub">No direct grants</Text>}
           {links.map((link, index) => (
             <View key={index} style={styles.grant}>

@@ -562,6 +562,14 @@ export function actingLabel(delegate: string | null, owner: Pick<Card, "assistan
   return delegate === null || delegate.trim() === "" || isAssistant(delegate, owner?.assistant) ? "Executive assistant" : "Acts for owner";
 }
 
+/** The executive assistant a person's card names, or null: who an area of theirs shows when it names no bot. */
+export function assistantOf(owner: Pick<Card, "kind" | "assistant"> | null): string | null {
+  return owner?.kind === "person" ? owner.assistant ?? null : null;
+}
+
+/** Picking no bot for an area whose owner has an executive assistant: the assistant is still shown, so not "Nobody". */
+export const NO_OTHER_BOT = "No other bot";
+
 /** The lines a card writes. A person's card has no access lines and an agent's no phone; empty lines are removed. */
 export function cardChanges(card: Card): Change[] {
   const v = (value: string) => (value.trim() === "" ? null : value.trim());

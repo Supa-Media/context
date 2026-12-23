@@ -18,7 +18,7 @@ import { useColors, useThemedStyles, type Colors } from "../../../../design/them
 import type { OwnerSearch } from "../../owners";
 import { Chip, ReachFields } from "./ReachFields";
 import { SeatAgentPicker, SeatKindPicker, SeatPersonPicker, ownerKindOf, type OwnerKind } from "./SeatOwnerPicker";
-import { MODES, MODE_TIPS, actingLabel, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, MODE_TIPS, NO_OTHER_BOT, actingLabel, assistantOf, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 export interface SeatDialogProps {
   seat: Seat;
@@ -165,7 +165,7 @@ export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canE
 
         {kind === "person" && ownerWord !== "" ? (
           <Block title={actingLabel(delegateWord, cardFor(ownerWord, "person"))} hint="Optional: one bot that acts for them in this area.">
-            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel="None" fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
+            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel={assistantOf(cardFor(ownerWord, "person")) === null ? "None" : NO_OTHER_BOT} fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
             {delegateCard === null ? null : (
               <Block title={`How to reach ${label(delegateWord)}`}>
                 <ReachFields

@@ -34,7 +34,7 @@ import { healthWordsTone, cardPresence, unreachable, useBotHealth, type CardPres
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { KEY_WIDTH, Row } from "./panelFields";
 import { SeatPicker } from "./SeatPicker";
-import { MODES, actingLabel, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
+import { MODES, actingLabel, assistantOf, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
 /** What the panel needs to edit an owner where it is drawn. */
 export interface PanelSeatTools {
@@ -96,7 +96,7 @@ export function PanelOwnerRows({
   // An area a bot owns has no delegate; a person owner has at most one here.
   const delegate = owner === null || ownerIsAgent ? null : seat.delegate;
   // With no line of its own, the area shows the owner's executive assistant from their card, never "Nobody".
-  const acting = delegate ?? (card?.kind === "person" ? card.assistant ?? null : null);
+  const acting = delegate ?? assistantOf(card);
   const delegateBot = delegate === null ? null : bots.find((bot) => same(bot, delegate)) ?? null;
   const writeCard = (patch: Partial<Card>) => {
     if (card === null) return;

@@ -51,6 +51,14 @@ const input = (over: Partial<PickerInput> = {}): PickerInput => ({
 const shape = (query = "", over: Partial<PickerInput> = {}) => findInGroups(pickerGroups(input(over)), query).map((group) => [group.title, group.rows.map((row) => row.name)]);
 
 describe("what the list says", () => {
+  test("with an executive assistant on the owner's card, no pick says so instead of Nobody; an owner's list never does", () => {
+    const cardFor: PickerInput["cardFor"] = (holder, kind) => ({ ...input().cardFor(holder, kind), ...(holder === "@lin" ? { kind: "person" as const, assistant: "Juno" } : {}) });
+    const first = (over: Partial<PickerInput>) => pickerGroups(input({ cardFor, ...over }))[0]!.rows[0]!;
+    expect(first({})).toMatchObject({ id: "__nobody__", name: "No other bot", role: "Juno is @lin's executive assistant" });
+    expect(first({ owner: "@ada" }).name).toBe("Nobody");
+    expect(first({ which: "owner" }).name).toBe("Nobody");
+  });
+
   test("a delegate: Nobody and Tex, the owner's bots, everybody else's, then the plain agents", () => {
     expect(shape()).toEqual([
       ["", ["Nobody", "Tex"]],

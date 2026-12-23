@@ -21,6 +21,7 @@ Say,Not,Why
 workspace (personal workspace / shared workspace),"context (for one), brain","One noun, decided Sep 13; Context is the product"
 note,"doc, file (for a note), page (unless it is a .page)",
 folder,directory,
+executive assistant (the bot a person's own card names),delegate,"Decided by Seyi, Dec 23; any other bot ""acts for"" the owner"
 agent / bot,"AI tool, AI client (in app copy), assistant (except Tex)","A-H10: the live map still says 'AI tools'"
 Tex,"the bot, the AI",Tex is a name
 share / invite,"grant, provision",
