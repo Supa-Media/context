@@ -5,9 +5,9 @@
 //  1. `person !== session?.actorUserId` dropped from `runAskRulesBehind` → "attack: somebody else's page" fails.
 //  2. `RUN_MAX` ignored → "ten at most" fails.
 //  3. `stopRule` never called → "reopened three times" fails.
+//  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
 //  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the page.
 //  6. `ruleApproval` dropped from `closeAsks.js` → the same case fails on the reason it says.
-//  4. `fits` not asked in `closeAsks.js` `refusalOf` → "attack: a rule named by its caller" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
