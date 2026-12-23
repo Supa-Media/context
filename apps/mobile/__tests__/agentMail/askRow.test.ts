@@ -85,6 +85,13 @@ describe("with a pointer", () => {
     expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "close", text: "Tansy opens it" });
   });
+  test("an approval says so on its row and to a screen reader, and an ordinary ask does not", async () => {
+    await show(true);
+    const approval = find(`agent-mail-ask-ob-${FAKE_THREADS.find((each) => each.approval)!.thread}`)!;
+    expect(approval.textContent).toContain("Approval");
+    expect(approval.getAttribute("aria-label")).toContain(". Approval.");
+    expect(find(ASK)!.textContent).not.toContain("Approval");
+  });
   test("a close needs a reason, and one that fails keeps the words and says why", async () => {
     const mail = await show(true);
     await press(`${ASK}-close`);

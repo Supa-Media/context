@@ -13,6 +13,7 @@ export interface FakeThread {
   closed?: boolean;
   unread?: boolean;
   source?: AskRow["source"];
+  approval?: boolean;
   /** Oldest first. */
   messages: MessageRow[];
 }
@@ -42,7 +43,7 @@ export const FAKE_THREADS: FakeThread[] = [
   thread("marlow", ME, "Which timber for the slipway?", [
     [ME, at(9, 5), "How is the slipway plan coming along?"],
     ["marlow", at(11, 52), PLAN, { kind: "ask" }],
-  ], { waiting_on: ME, due_at: at(12, 0), unread: true }),
+  ], { waiting_on: ME, due_at: at(12, 0), unread: true, approval: true }),
   thread("marlow", ME, "Winch parts arrived", [
     ["marlow", at(10, 20), "The winch parts came this morning and all of them fit. Bram starts on it tomorrow."],
     [ME, at(10, 31), "Good. Thank you."],
