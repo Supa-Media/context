@@ -33,6 +33,7 @@
 import { propsOf } from "../tree/props.js";
 import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { isWorkspaceObjectKey } from "./api.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 /** Dirty keys one list read applies at most. */
 export const APPLY_BUDGET = 500;
@@ -99,7 +100,7 @@ export function projectIndex({ sql, objects, read, now = Date.now }) {
     if (row === undefined && id !== undefined) {
       row = all(sql.exec("SELECT path, at FROM ws_rows WHERE note_id = ? AND storage_key IS NULL AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", id))[0];
     }
-    if (row === undefined || typeof row.path !== "string" || !/\.md$/i.test(row.path)) return null;
+    if (row === undefined || typeof row.path !== "string" || !isNotePath(row.path)) return null;
     // Later rows win a path (`facts.js` `notes`): a note shadowed by a newer row at the same path is not listed.
     const top = all(sql.exec("SELECT storage_key, note_id FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", row.path))[0];
     const topKey = top?.storage_key ?? (top?.note_id == null ? null : `notes/${top.note_id}.md`);
