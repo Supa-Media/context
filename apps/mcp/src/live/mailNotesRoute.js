@@ -18,7 +18,7 @@
  * for its read receipts (`mail/reads.js`, `workspaceStore/mailReads.js`; Dev, 2026-11-26).
  *
  * With `{ask}` it is one of Agent Mail's five reads from the workspace's mail rows (SUPA-292,
- * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }`, `thread { thread }`, `asks` or
+ * `workspaceStore/mailRows/reads.js`): `chats { view }`, `threads { chat, closed? }` (or `{ chats }`, up to ten at once), `thread { thread }`, `asks` or
  * `search { q }`, each a page of at most 50 with a `next` to pass back. The answer is `{kind: "mailRows", ask, …, people,
  * me, next}`. Where the rows are off it is 409 `not_object`, and the app asks as it did before.
  *
@@ -47,7 +47,7 @@ const MAX_QUERY = 200;
 const MAX_HITS = 50;
 
 /** What each read from the rows takes besides `ask`. A bot's reads by a note's path come through its tools, not here. */
-const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "closed", "next"], thread: ["thread", "next"], asks: ["next"], search: ["q", "next"] });
+const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], search: ["q", "next"] });
 
 /** `{rows: {ask, …}}` for one of the five reads, or null for a body that is not one: no other key is let through. */
 function rowsAskOf(body, keys) {

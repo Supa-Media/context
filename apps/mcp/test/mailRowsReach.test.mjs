@@ -128,6 +128,8 @@ test("the page's reads come from the rows, for the person the session is, whatev
   assert.equal(chat.waiting, "you");
   const threads = (await page(owner, { ask: "threads", chat: chat.chat, next: null })).body;
   assert.deepEqual(threads.threads.map((thread) => thread.topic), ["Notes", "Launch", "Budget"]);
+  const several = (await page(owner, { ask: "threads", chats: [chat.chat, "pos-7--pos-8"], next: null })).body;
+  assert.deepEqual(several.chats, [{ chat: chat.chat, threads: threads.threads, closed_count: threads.closed_count, next: threads.next }, { chat: "pos-7--pos-8", found: false }]);
   const one = (await page(owner, { ask: "thread", thread: threads.threads[2].thread })).body;
   assert.deepEqual(one.messages.map((message) => [message.from, message.text]), [["planner", "They add up."], ["ada", "Can you check the numbers?"]]);
   assert.equal(one.thread.state, "answered");
