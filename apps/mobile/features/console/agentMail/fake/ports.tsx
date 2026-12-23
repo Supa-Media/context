@@ -124,6 +124,7 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     useBot: useFakeBot,
     Tex,
     tex: { working: false, waiting: false },
+    prompts: null,
     offline: false,
     now: mail.now,
     ...more,
