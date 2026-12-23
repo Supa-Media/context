@@ -28,10 +28,15 @@
  *    see, oldest first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`); `top`
  *    is the highest number any own id names, anywhere and whoever may see it, so the backfill hands none out twice.
  *  - `{ask: "projectIdFind", n, label?}` → `{paths}`: the notes whose own id names `n`, wherever they sit.
- *  - `{ask: "projectList", label?}` → `{projects: [{path, id, updatedAt}]}`: every note the reader may see whose front
- *    matter holds an own id, wherever it sits: the Projects List's rows from outside its folder (`live/projectListRoute.js`).
+ *  - `{ask: "projectList", label?, index?}` → `{projects: [{path, id, updatedAt}], index}`: every note the reader may see
+ *    whose front matter holds an own id, wherever it sits: the Projects List's rows from outside its folder
+ *    (`live/projectListRoute.js`). `index` is the rollback switch (`projectIndexMode`, SUPA-310): `off` reads every
+ *    note row as before; `shadow` (the default) does too and also asks the project index, counting and logging any
+ *    difference while answering the old way; `serve` answers from the index, and the old way whenever the index cannot
+ *    answer for certain. The answer's `index` is the index's health (`projectIndex.js` `health`) and which way answered.
  */
 
+import { projectIndexMode } from "./projectIndex.js";
 import { positionNumber } from "../projects/positionIds.js";
 import { positionSlugOf } from "../projects/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
@@ -55,9 +60,9 @@ function rootsOf(value) {
 
 /**
  * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
- *   `facts.js`'s own helpers over the same object.
+ *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`).
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, index = null }) {
   sql.exec(SCHEMA);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
@@ -225,9 +230,28 @@ export function projectIdAsks({ sql, notes, parsed, stale, read }) {
       return { served: true, paths };
     },
 
-    projectList({ label }, sees) {
+    projectList({ label, index: switched }, sees) {
       const own = isOwn(ownLabels(label));
-      return { served: true, projects: idHolders().filter(({ path, id }) => sees(path) && own(id)) };
+      const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
+      const mode = index === null ? "off" : projectIndexMode(switched);
+      if (mode === "off") return { served: true, projects: listed(idHolders()) };
+      if (mode === "serve") {
+        const indexed = index.holders();
+        if (indexed !== null) return { served: true, projects: listed(indexed), index: { ...index.health(), answered: "index" } };
+        return { served: true, projects: listed(idHolders()), index: { ...index.health(), answered: "fallback" } };
+      }
+      const projects = listed(idHolders());
+      const indexed = index.holders();
+      if (indexed !== null) {
+        const shadow = listed(indexed);
+        const key = ({ path, id, updatedAt }) => `${path}\u0000${id}\u0000${updatedAt}`;
+        const old = new Set(projects.map(key));
+        const fresh = new Set(shadow.map(key));
+        const missing = projects.filter((row) => !fresh.has(key(row))).map(({ path }) => path).slice(0, 20);
+        const extra = shadow.filter((row) => !old.has(key(row))).map(({ path }) => path).slice(0, 20);
+        index.parity(missing.length === 0 && extra.length === 0, { listed: projects.length, indexed: shadow.length, missing, extra });
+      }
+      return { served: true, projects, index: { ...index.health(), answered: indexed === null ? "old, index not ready" : "old, compared" } };
     },
   };
 }

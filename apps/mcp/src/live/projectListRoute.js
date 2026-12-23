@@ -19,6 +19,9 @@
  * would. Anyone else (a member, an editor, a team-tier connection) never writes; their List fills once the owner has
  * opened it, or run `project_ids`.
  *
+ * The object answers from its project index or by reading every note row, by `CONTEXT_PROJECT_INDEX`, read on every
+ * request (`workspaceStore/projectIndex.js` `projectIndexMode`; SUPA-310's rollback switch, on by default as shadow).
+ *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
  * reader may see (`workspaceStore/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
  */
@@ -30,6 +33,7 @@ import { fillProjectIdsPage } from "../projects/projectIds.js";
 import { projectIdPrefix } from "../projects/projectPaths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
+import { projectIndexMode } from "../workspaceStore/projectIndex.js";
 import { onceMore } from "./mailNotesRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
@@ -70,7 +74,7 @@ async function numberUnnumbered(store, session, now) {
 export const forgetProjectListFills = () => filledAt.clear();
 
 /** Serves the List's projects for `session` on `store`, the request's own store (`objectReading` names its object). */
-export async function handleProjectList(request, store, session, now = Date.now()) {
+export async function handleProjectList(request, store, session, now = Date.now(), indexSwitch = undefined) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
 
@@ -80,7 +84,7 @@ export async function handleProjectList(request, store, session, now = Date.now(
 
   await numberUnnumbered(store, session, now);
   const label = projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug);
-  const [privacy, listed] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "projectList", label, ...judged })).catch(() => null)]);
+  const [privacy, listed] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "projectList", label, index: projectIndexMode(indexSwitch), ...judged })).catch(() => null)]);
   if (privacy.error || listed === null) return json({ error: "unavailable" }, 503);
   if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
   const { rules, overrides } = privacy;

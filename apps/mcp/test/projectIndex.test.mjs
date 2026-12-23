@@ -1,0 +1,246 @@
+// The project index behind the Projects List (src/workspaceStore/projectIndex.js; SUPA-310, the brief at
+// projects/project-metadata-index/brief.md in @supa). Each case compares the indexed answer (`index: "serve"`) with the
+// old one (`index: "off"`, every note row read), so parity is what is pinned, not a copy of the expected list.
+//
+// Sabotage record, each confirmed to fail a case here (2026-12-23):
+// - Dropping `sees` from the indexed branch of `projectList` failed "two readers with different grants" and every
+//   serve-vs-old parity case.
+// - Skipping the per-row etag check in `holders` failed "a write no mark saw is never served stale".
+// - Skipping the sweep failed the backfill, shadow and every serve case (the index is never ready).
+// - Serving with an uncertain key left failed "an uncertain key keeps the list on the old path".
+// - Dropping a listed path at read time failed "a move, a delete and a restore".
+// - Letting an older row keep its path over a newer one failed "a newer row at the same path wins it".
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { texObjects } from "../src/texStore/objects.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { workspaceClient, HOMES } from "../src/workspaceStore/api.js";
+import { MAX_TRIES, projectIndexMode } from "../src/workspaceStore/projectIndex.js";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+
+function durableSql() {
+  const db = new DatabaseSync(":memory:");
+  return {
+    exec(query, ...binds) {
+      if (!/^\s*(SELECT|INSERT|UPDATE|DELETE)/i.test(query) && query.includes(";")) {
+        db.exec(query);
+        return { toArray: () => [] };
+      }
+      const statement = db.prepare(query);
+      if (/^\s*SELECT/i.test(query)) {
+        const rows = statement.all(...binds);
+        return { toArray: () => rows };
+      }
+      statement.run(...binds);
+      return { toArray: () => [] };
+    },
+  };
+}
+
+/** One workspace object, wired as `workspaceStore.js` wires it unless `wired` is false (a write no mark saw). */
+function world({ wired = true } = {}) {
+  const sql = durableSql();
+  let facts = null;
+  const kept = texObjects(sql, {
+    onPut: (key, change) => wired && change.changed && facts?.projectIndexNoted(key),
+    onDelete: (key) => wired && facts?.projectIndexNoted(key),
+  });
+  const rows = workspaceRows(sql);
+  facts = workspaceFacts(sql, kept);
+  const store = { objects: kept, rows, members: workspaceMembers(sql), facts };
+  const env = { WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: (request) => serveWorkspaceStore(store, request) }) } };
+  return { sql, ws: workspaceClient(env, "ws_one") };
+}
+
+const ID = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, { prefix: "projects/secret", visibility: "private" }], notes: [] };
+const NOTES = [
+  ["projects/kitchen/about.md", "---\nid: SUPA-7\nstatus: in progress\n---\n# Kitchen\n", 200],
+  ["projects/kitchen/oven/about.md", "---\nid: SUPA-8\nstatus: to do\n---\n# Oven\n", 250],
+  ["projects/quick.md", "---\nid: SUPA-3\nstatus: done\n---\n# Single-note project\n", 100],
+  ["projects/menu/about.md", "---\nstatus: to do\n---\n# No id yet\n", 300],
+  ["projects/secret/about.md", "---\nid: SUPA-12\n---\n# Private\n", 400],
+  ["areas/finance/budget.md", "---\nid: SUPA-9\n---\n# Kept in an area\n", 3],
+  ["inbox/ticket.md", "---\nid: ENG-9\n---\n# Another tracker's id\n", 6],
+];
+
+async function seeded(options) {
+  const made = world(options);
+  await made.ws.rows.put(NOTES.map(([path, , at], i) => ({ id: `n${i}`, noteId: ID(i + 1), path, kind: "file", created: at, at })));
+  await made.ws.rules.put(RULES);
+  for (let i = 0; i < NOTES.length; i++) await made.ws.bodies.put(`notes/${ID(i + 1)}.md`, NOTES[i][1]);
+  await made.ws.setHome(HOMES.OBJECT);
+  return made;
+}
+
+const team = { scope: "team", groups: [], audience: "member" };
+const owner = { scope: "private", groups: [], audience: "member" };
+const list = (ws, index, reader = owner) => ws.facts({ ask: "projectList", label: "SUPA", index, ...reader });
+
+/** The indexed answer, after it is ready, against the old one. */
+async function same(ws, reader = owner) {
+  const old = await list(ws, "off", reader);
+  const indexed = await list(ws, "serve", reader);
+  assert.equal(indexed.index.answered, "index", JSON.stringify(indexed.index));
+  assert.deepEqual(indexed.projects, old.projects);
+  return indexed.projects;
+}
+
+test("the switch: off and serve are named, anything else is shadow", () => {
+  assert.equal(projectIndexMode("off"), "off");
+  assert.equal(projectIndexMode(" Serve "), "serve");
+  assert.equal(projectIndexMode(undefined), "shadow");
+  assert.equal(projectIndexMode("on"), "shadow");
+});
+
+test("shadow (the default) answers the old way, compares, and counts no difference", { skip }, async () => {
+  const { ws } = await seeded();
+  const old = await list(ws, "off");
+  assert.equal(old.index, undefined);
+  for (let i = 0; i < 3; i++) {
+    const shadow = await ws.facts({ ask: "projectList", label: "SUPA", ...owner });
+    assert.deepEqual(shadow.projects, old.projects);
+    assert.equal(shadow.index.answered, "old, compared");
+  }
+  const health = (await list(ws, undefined)).index;
+  assert.equal(health.ready, true);
+  assert.equal(health.parity.differ, 0);
+  assert.ok(health.parity.same >= 4);
+  assert.deepEqual(
+    old.projects.map(({ path }) => path),
+    ["areas/finance/budget.md", "projects/kitchen/about.md", "projects/kitchen/oven/about.md", "projects/quick.md", "projects/secret/about.md"],
+  );
+});
+
+test("serve matches the old answer, sub-projects and single-note projects included", { skip }, async () => {
+  const { ws } = await seeded();
+  const projects = await same(ws);
+  assert.ok(projects.some(({ path }) => path === "projects/quick.md"));
+  assert.ok(projects.some(({ path }) => path === "projects/kitchen/oven/about.md"));
+  assert.ok(!projects.some(({ id }) => id === "ENG-9"));
+});
+
+test("two readers with different grants: each gets only what it may see, before anything is counted", { skip }, async () => {
+  const { ws } = await seeded();
+  const ownerRows = await same(ws, owner);
+  const teamRows = await same(ws, team);
+  assert.ok(ownerRows.some(({ id }) => id === "SUPA-12"));
+  assert.ok(!teamRows.some(({ id }) => id === "SUPA-12"));
+  assert.ok(teamRows.length < ownerRows.length);
+  assert.ok(teamRows.every((row) => ownerRows.some((other) => other.path === row.path)));
+});
+
+test("read-your-writes: a saved id is listed on the next read, and a removed one is gone", { skip }, async () => {
+  const { ws } = await seeded();
+  await same(ws);
+  await ws.bodies.put(`notes/${ID(4)}.md`, "---\nid: SUPA-40\nstatus: to do\n---\n# Now a project\n");
+  assert.ok((await same(ws)).some(({ id, path }) => id === "SUPA-40" && path === "projects/menu/about.md"));
+  await ws.bodies.put(`notes/${ID(1)}.md`, "---\nstatus: in progress\n---\n# Kitchen, id removed\n");
+  assert.ok(!(await same(ws)).some(({ id }) => id === "SUPA-7"));
+});
+
+test("a write no mark saw is never served stale: the row's etag sends that read the old way", { skip }, async () => {
+  const { sql, ws } = await seeded({ wired: false });
+  await same(ws);
+  await ws.bodies.put(`notes/${ID(3)}.md`, "---\nid: SUPA-33\nstatus: done\n---\n# Renumbered\n");
+  // The sweep is past this key, so only the per-row etag check can catch it.
+  sql.exec("UPDATE ws_project_index_state SET v = 'notes/~' WHERE k = 'sweep'");
+  const fallback = await list(ws, "serve");
+  assert.equal(fallback.index.answered, "fallback");
+  assert.ok(fallback.projects.some(({ id }) => id === "SUPA-33"));
+  assert.ok(!fallback.projects.some(({ id }) => id === "SUPA-3"));
+  // Marked by that read, applied by the next.
+  assert.ok((await same(ws)).some(({ id }) => id === "SUPA-33"));
+});
+
+test("a new id no mark saw is found by the sweep", { skip }, async () => {
+  const { ws } = await seeded({ wired: false });
+  await same(ws);
+  await ws.bodies.put(`notes/${ID(4)}.md`, "---\nid: SUPA-41\n---\n# Unmarked\n");
+  // The sweep marks it on the next read, which applies it in the same read.
+  assert.ok((await same(ws)).some(({ id }) => id === "SUPA-41"));
+});
+
+test("a move, a delete and a restore follow the rows with no write to the index", { skip }, async () => {
+  const { sql, ws } = await seeded();
+  await same(ws);
+  sql.exec("UPDATE ws_rows SET path = 'areas/kitchen.md', at = 500 WHERE id = 'n0'");
+  const moved = await same(ws);
+  assert.ok(moved.some(({ id, path }) => id === "SUPA-7" && path === "areas/kitchen.md"));
+  sql.exec("UPDATE ws_rows SET gone = 1 WHERE id = 'n0'");
+  assert.ok(!(await same(ws)).some(({ id }) => id === "SUPA-7"));
+  sql.exec("UPDATE ws_rows SET gone = 0 WHERE id = 'n0'");
+  assert.ok((await same(ws)).some(({ id }) => id === "SUPA-7"));
+  // The text deleted: its row goes, and a recreated key is read again.
+  await ws.bodies.delete(`notes/${ID(1)}.md`);
+  assert.ok(!(await same(ws)).some(({ id }) => id === "SUPA-7"));
+  assert.equal(sql.exec("SELECT key FROM ws_project_index WHERE key = ?", `notes/${ID(1)}.md`).toArray().length, 0);
+  await ws.bodies.put(`notes/${ID(1)}.md`, "---\nid: SUPA-70\n---\n# Recreated\n");
+  assert.ok((await same(ws)).some(({ id }) => id === "SUPA-70"));
+});
+
+test("a newer row at the same path wins it, as the old read decides", { skip }, async () => {
+  const { ws } = await seeded();
+  await ws.rows.put([{ id: "n99", noteId: ID(99), path: "projects/quick.md", kind: "file", created: 900, at: 900 }]);
+  await ws.bodies.put(`notes/${ID(99)}.md`, "# Same path, no id\n");
+  const projects = await same(ws);
+  assert.ok(!projects.some(({ path }) => path === "projects/quick.md"));
+});
+
+test("an uncertain key keeps the list on the old path until it is repaired", { skip }, async () => {
+  const { sql, ws } = await seeded();
+  await same(ws);
+  sql.exec("INSERT INTO ws_project_dirty (key, tries, next_at) VALUES (?, ?, 0)", `notes/${ID(2)}.md`, MAX_TRIES);
+  const held = await list(ws, "serve");
+  assert.equal(held.index.answered, "fallback");
+  assert.equal(held.index.uncertain, 1);
+  assert.deepEqual(held.projects, (await list(ws, "off")).projects);
+  // A new write to it starts it over.
+  await ws.bodies.put(`notes/${ID(2)}.md`, "---\nid: SUPA-8\nstatus: done\n---\n# Oven\n");
+  await same(ws);
+});
+
+test("a key that fails to apply backs off and is never served meanwhile", { skip }, async () => {
+  const { sql, ws } = await seeded();
+  await same(ws);
+  // A dirty key whose retry is not due yet: the list waits on it rather than serve without it.
+  sql.exec("INSERT INTO ws_project_dirty (key, tries, next_at) VALUES (?, 3, ?)", `notes/${ID(2)}.md`, Date.now() + 60_000);
+  assert.equal((await list(ws, "serve")).index.answered, "fallback");
+  sql.exec("UPDATE ws_project_dirty SET next_at = 0");
+  await same(ws);
+});
+
+test("losing the index loses nothing: it is built again and answers the old way meanwhile", { skip }, async () => {
+  const { sql, ws } = await seeded();
+  const before = await same(ws);
+  for (const table of ["ws_project_index", "ws_project_dirty", "ws_project_index_state"]) sql.exec(`DELETE FROM ${table}`);
+  const meanwhile = await list(ws, "serve");
+  // The sweep ran within this read; a small workspace is built again at once.
+  assert.deepEqual(meanwhile.projects, before);
+  assert.deepEqual(await same(ws), before);
+});
+
+test("the backfill runs in bounded steps over a larger workspace", { skip }, async () => {
+  const { ws } = world();
+  const many = 1_200;
+  await ws.rows.put(Array.from({ length: many }, (_, i) => ({ id: `m${i}`, noteId: ID(i + 1), path: `projects/p${i}.md`, kind: "file", created: i, at: i })));
+  await ws.rules.put(RULES);
+  for (let i = 0; i < many; i++) await ws.bodies.put(`notes/${ID(i + 1)}.md`, i % 3 === 0 ? `---\nid: SUPA-${i + 1}\n---\n# P\n` : "# Not one\n");
+  await ws.setHome(HOMES.OBJECT);
+  let answered = [];
+  for (let i = 0; i < 6; i++) answered.push((await list(ws, "serve")).index.answered);
+  assert.equal(answered.at(-1), "index");
+  await same(ws);
+  assert.equal((await list(ws, "off")).projects.length, many / 3);
+});

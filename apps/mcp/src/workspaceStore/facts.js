@@ -30,6 +30,7 @@ import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { projectIdAsks } from "./projectIdFacts.js";
+import { projectIndex } from "./projectIndex.js";
 import { workspaceMailIndex } from "./mailIndex.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
@@ -175,11 +176,16 @@ export function workspaceFacts(sql, objects) {
     return catchUp(byPath) ? byPath : null;
   };
 
+  // Which notes hold a project id, kept as they change, for the Projects List (`projectIndex.js`, SUPA-310).
+  const index = projectIndex({ sql, objects, read });
+
   return {
+    // A note's text changed or went (the object's `onPut` / `onDelete`, `workspaceStore.js`): its project id is read again.
+    projectIndexNoted: index.noted,
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read }),
+    ...projectIdAsks({ sql, notes, parsed, stale, read, index }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
     ...workspaceMailIndex(sql, objects),
 

@@ -475,7 +475,7 @@ export async function route(request, env, ctx) {
       if (projectListRoute) {
         // A writer's open may number projects that have no id yet: recorded as this person's, from the app.
         store.actor = actorFor(session);
-        return handleProjectList(request, store, session);
+        return handleProjectList(request, store, session, Date.now(), env?.CONTEXT_PROJECT_INDEX);
       }
       if (trashListRoute) return handleTrashList(request, store, session);
       if (treeManifestRoute) return handleTreeManifest(request, store, session);
