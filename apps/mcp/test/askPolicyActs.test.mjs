@@ -89,9 +89,13 @@ test("a list with nothing on the caller names the other shared workspaces, and o
   const list = async (who, args = {}) =>
     JSON.parse((await w.called(who, {}, (_request, store, session) => {
       store.contexts = [{ name: "@team", kind: "shared", current: true }, { name: "@kim", kind: "personal", current: false }, { name: "@garden", kind: "shared", current: false }];
-      return toolAsks(store, session.scope, [], {}, { op: "list", ...args }, session);
+      return toolAsks(store, "private", [], new Map(), { op: "list", ...args }, session);
     })).content[0].text);
   const kim = await list("kim");
   assert.deepEqual([kim.counts.you, kim.elsewhere], [0, ["@garden"]]);
   assert.equal("elsewhere" in (await list("nora")), false);
+  const another = await list("kim", { for: "pos-1" });
+  assert.equal("counts" in another, false);
+  assert.equal("elsewhere" in another, false);
+  assert.deepEqual(another.you.map((each) => each.topic), ["Budget"]);
 });
