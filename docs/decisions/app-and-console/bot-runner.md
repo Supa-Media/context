@@ -548,3 +548,34 @@ arriving mid-run joined a run busy with the CTO sweep. Three changes (`infra/bot
 Off switch: the runner Worker's `PERSON_FIRST` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, runs take mail and routines for their whole length and the prompts are as before. Reversing it:
 `infra/bot-runner/test/personFirst.test.mjs` fails.
+
+## Heavy commands take turns, so several code steps run at once (SUPA-309, Seyi, 2026-12-23)
+
+SUPA-241 (Dec 19) capped a bot at one helper group on a code step at a time, because six Claude processes and one
+`expo export` took a standard-1 box's cgroup `memory.peak` to 4.29 GB of 4 GiB: the export alone was 1.375 GiB
+resident, each Claude process about 0.15 GiB. A code step can run an hour or more, so on Dec 23 Forge's one slot was
+taken by latency repair and then runner diagnostics while other projects waited. The memory risk is two heavy commands
+running together, not several helpers editing code, so the limit moved to the command:
+
+- **One heavy command at a time.** The image installs `infra/bot-runner/src/heavy-lock.sh` as `pnpm`, `npm`, `npx` and
+  `yarn` in `/usr/local/bin`, with the real commands moved to `/usr/local/lib/heavy-lock/real`. A call naming install,
+  test, typecheck, build, export, bundle or lint takes `flock` on `/tmp/botrun/heavy.lock`; others wait with
+  `heavy-lock: waiting for another build (...)` and run when it is free. A wrapper on PATH was chosen over a harness
+  hook because Claude Code, Codex and Antigravity all run commands through a shell, and `/usr/local/bin` is first both
+  on the box's PATH and on the one a login shell (`bash -lc`) sets. A helper could still run a tool by its path into
+  `node_modules/.bin`; the prompt (`prompts.js` `BUILDS`) says not to.
+- **Freed by the kernel.** The lock is the open descriptor of the shell that took it, so it is dropped when that shell
+  exits, crashes or is killed; the command runs without it, so a server the command leaves behind never holds it, and
+  a TERM to the shell stops the command. A nested call (a test script that runs `pnpm` again) does not wait for itself.
+  A wait never runs past `POOL_DEADLINE_MS`, when the run's helpers are stopped: it exits 75 and runs nothing.
+- **Three code steps at once** (`work.mjs` `BUILD_LIMIT`), in MiB of a 4096 MiB box: seven Claude processes
+  (orchestrator and six helpers, about 154 each) are 1075, one heavy command 1408, leaving 1613; keep 1024 free for the
+  page cache and the kernel, and give each code step not holding the lock 256 for what it runs outside it (git, a
+  single test file, a script): 589 / 256 is 2, plus the holder is 3. `INBOX_BUILD_LIMIT` (1 to 6) still overrides it.
+- **Own worktrees.** Each code step works in its own `git worktree`, never a checkout another helper may use (prompt).
+
+Off switch: the runner Worker's `HEAVY_LOCK` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
+off, the wrappers pass every command straight through and the code-step cap is 1 again. Reversing it:
+`infra/bot-runner/test/heavyLock.test.mjs` and the SUPA-309 tests in `test/unified.test.mjs` fail. Not covered: a
+dev server (`expo start`) or a browser is not a heavy command, and the 256 MiB per code step is an estimate, not a
+measurement; the session note's `memory_peak` and `helper_memory_peak` are where to check it.
