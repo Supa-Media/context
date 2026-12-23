@@ -313,7 +313,9 @@ export async function createAnalyticsClient({
       });
     },
     screen: (name) => {
-      const page = postHogWebOptions({ apiKey, host, replaySampleRate, pageOrigin: location.origin, pagePath: name });
+      // Navigation must not re-enable DOM collection after the user opts out.
+      const page = postHogWebOptions({ apiKey, host, replaySampleRate, pageOrigin: location.origin,
+        pagePath: preferences().screenCounts ? name : undefined });
       client.set_config({ autocapture: page.autocapture, capture_heatmaps: page.capture_heatmaps });
       client.capture("$screen", { $screen_name: name });
       // Expo Router owns navigation. One explicit pageview per screen also
