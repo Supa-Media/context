@@ -19,7 +19,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, 
 import { densityFor } from "../../../../app/frame";
 import { Icon, type IconName } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -200,7 +200,7 @@ export function PanelOwnerRows({
           {/* A holder picks each mode as a loop; a reader sees only the modes that are on, as plain words. */}
           {canEdit
             ? MODES.map((mode) => (
-                <LoopChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
+                <SwipeChoice key={mode} label={mode} on={seat.modes.includes(mode)} onPress={() => toggleMode(mode)} accessibilityLabel={`${mode} mode`} testID={`area-panel-mode-${mode}`} />
               ))
             : MODES.filter((mode) => seat.modes.includes(mode)).map((mode) => (
                 <Text key={mode} variant="tree" testID={`area-panel-mode-${mode}`}>{mode}</Text>

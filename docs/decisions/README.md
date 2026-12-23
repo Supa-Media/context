@@ -346,9 +346,11 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A named ask reaches a bot that never joined the note](./note-mail.md#a-named-ask-reaches-a-bot-that-never-joined-the-note-hermes-2026-12-04)
 - [Role mail reaches an assistant, and one obligation and receipt covers mail and comments](./note-mail.md#role-mail-reaches-an-assistant-and-one-obligation-and-receipt-covers-mail-and-comments-supa-228-step-0-dev2-2026-12-16) (2026-12-16)
 - [A project's mail lives in the project, and its owner answers it](./note-mail.md#a-projects-mail-lives-in-the-project-and-its-owner-answers-it-dev2-2026-12-16) (2026-12-16)
+- [Threads closed for a week leave the live note](./note-mail.md#threads-closed-for-a-week-leave-the-live-note-supa-292-approved-by-seyi-2026-12-22) (2026-12-22)
 - [Position conversations, and an ask answered by its reference](./note-mail-positions.md) (2026-12-16)
 - [Groups of three or more bots, named first](./note-mail-groups.md) (2026-12-16)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
+- [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
 
 ## [Bucket-backed websites](./websites.md)
 
@@ -375,6 +377,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)
+- [A page's large pictures have their own address](./websites/picture-addresses.md)
+- [A site can choose its link preview picture with `image:`](./websites/preview-image.md)
 - [Every website is also at `<handle>.ctxlc.site`](./websites/sites-domain.md)
 - A page's pasted pictures travel with the page
 - A website page can name a folder, and the folder narrows
@@ -449,6 +453,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)
 - [The vault is a tab on the right rail, and a phone's account sheet button, not a page of Settings](./app-and-console/vault-on-the-rail.md#the-vault-is-a-tab-on-the-right-rail-and-a-phones-account-sheet-button-not-a-page-of-settings-2026-11-23) (2026-11-23)
 - [Approvals are cards in the Tex chat, and there is no Approvals tab](./app-and-console/approvals-in-tex-chat.md#approvals-are-cards-in-the-tex-chat-and-there-is-no-approvals-tab-2026-11-19) (2026-11-19)
+- [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
 - [Each unfinished feature has its own flag, and every flag expires](./app-and-console/feature-flags.md#each-unfinished-feature-has-its-own-flag-and-every-flag-expires-2026-11-08) (2026-11-08)
 - [Vault key use is launched, and the old switches are gone](./app-and-console/feature-flags.md#vault-key-use-is-launched-and-the-old-switches-are-gone-2026-11-08) (2026-11-08)
@@ -529,6 +534,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - One account button at the bottom left replaces the chip and the row
 - The URL is a mirror of the open note, and the phone's copy of it is a pointer
 - A URL is a context and a note, and half of one is not an instruction
+- A saved list cannot close a note the link just opened
 - A note link is a path with a keyword in front, because a scheme has a host
 - A reference follows the note it points at, and a link is something you follow
 - A web link opens on a click, and only a web scheme opens

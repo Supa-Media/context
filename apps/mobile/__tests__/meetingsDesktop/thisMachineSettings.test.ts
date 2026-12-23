@@ -154,8 +154,8 @@ describe("this machine, in settings", () => {
       await Promise.resolve();
     });
 
-    expect(has(mounted.container, "this-machine-title")).toBe(true);
-    expect(mounted.container.textContent).toContain("https://gateway.invalid");
+    expect(has(mounted.container, "this-machine")).toBe(true);
+    expect(mounted.container.textContent).toContain("Connected");
 
     const button = mounted.container.querySelector('[data-testid="this-machine-disconnect"]');
     act(() => {
@@ -203,14 +203,14 @@ describe("this machine, in settings", () => {
       fakeDesktopBridge({ imessage: { ...IMESSAGE_SHELL, enabled: true } }),
     );
 
-    expect(has(mounted.container, "this-machine-title")).toBe(true);
+    expect(has(mounted.container, "this-machine")).toBe(true);
     expect(mounted.container.textContent).not.toContain("iMessage");
     expect(mounted.container.textContent).not.toContain("Texts");
 
     mounted.unmount();
   });
 
-  test("Chats is the connection in the words of texts, without the meetings sentence", async () => {
+  test("Messages is the connection, without the meetings sentence or the way to disconnect", async () => {
     const mounted = await machine(
       "chats",
       fakeDesktopBridge({
@@ -225,7 +225,7 @@ describe("this machine, in settings", () => {
       }),
     );
 
-    expect(mounted.container.textContent).toContain("Texts are copied from this Mac");
+    expect(mounted.container.textContent).toContain("Connected");
     // The machine's own copy is about meetings, because that is what the grant
     // was built for. On the Messages page it answers a question nobody asked.
     expect(mounted.container.textContent).not.toContain("Meetings recorded here go to");
@@ -235,10 +235,10 @@ describe("this machine, in settings", () => {
     mounted.unmount();
   });
 
-  test("...and says an unconnected machine is why nothing is arriving, with the way out", async () => {
+  test("...and says the machine is not connected, with the way out", async () => {
     const mounted = await machine("chats", fakeDesktopBridge({ imessage: IMESSAGE_SHELL }));
 
-    expect(mounted.container.textContent).toContain("nothing is copied until it is connected");
+    expect(mounted.container.textContent).toContain("Not connected");
     // The one control that unblocks the backup is here, unlike Disconnect.
     expect(has(mounted.container, "this-machine-connect")).toBe(true);
 

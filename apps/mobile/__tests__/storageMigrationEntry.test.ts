@@ -224,7 +224,6 @@ const settingsStorage = (data: ConsoleData) =>
     createElement(SettingsPane, {
       data,
       section: "storage",
-      onClose: () => {},
     } as never),
   );
 
@@ -278,33 +277,13 @@ describe("Settings → Storage is the permanent home", () => {
     expect(document.body.textContent ?? "").not.toContain(NOTE_SAFETY);
   });
 
-  test("its row wraps rather than crushing the words on a phone", async () => {
-    /*
-      Found by looking, not by failing: at 390pt the panel's card put a
-      three-line heading in a 110pt column beside a button at its full width,
-      because `Row` does not wrap and `Grow` carries `minWidth: 0`.
-
-      jsdom lays nothing out, so this reads the two CSS properties that decide
-      it off the real react-native-web styles rather than claiming to measure a
-      wrap. Both halves are needed and both are asserted: somewhere to wrap to,
-      and a floor under the text so the layout prefers a second line to a
-      narrower column.
-    */
-    const host = await settingsStorage(console_([]));
-    const card = host.querySelector('[data-testid="settings-storage-migration"]') as HTMLElement;
-    const row = card.firstElementChild as HTMLElement;
-    expect(getComputedStyle(row).flexWrap).toBe("wrap");
-    const grow = row.firstElementChild as HTMLElement;
-    expect(getComputedStyle(grow).minWidth).not.toBe("0px");
-  });
-
   test("and an absent action is an absent row", async () => {
     // `useFileBrowser` hands `updateStorageLayout` to an owner and to nobody
     // else. The section still renders — the positive control is the binding
     // card beside it — so this cannot pass on a panel that drew nothing.
     const host = await settingsStorage(console_([], { updateStorageLayout: undefined }));
     expect(host.querySelector('[data-testid="settings-storage-migration"]')).toBeNull();
-    expect(host.textContent ?? "").toContain("Plain files in storage you own");
+    expect(host.textContent ?? "").toContain("Cloudflare storage");
   });
 });
 
@@ -451,20 +430,19 @@ describe("a recorded outcome, not a flag on one device", () => {
     }
   });
 
-  test("Settings says where it got to instead of offering it again", async () => {
+  test("once it is done, Settings has no row about it", async () => {
     const done = await settingsStorage(console_([], {}, { layoutState: "complete" }));
-    expect(done.querySelector('[data-testid="settings-storage-migration"]')).not.toBeNull();
-    // The row stays — it is the permanent home, and "already done" is exactly
-    // what somebody who went looking came to find out.
-    expect(done.textContent ?? "").toContain("already on the current layout");
+    expect(done.querySelector('[data-testid="settings-storage-migration"]')).toBeNull();
     expect(done.querySelector('[data-testid="settings-storage-migration-run"]')).toBeNull();
+    // The positive control: the page itself drew.
+    expect(done.textContent ?? "").toContain("Cloudflare storage");
   });
 
   test("and says so for a bucket that cannot run it at all", async () => {
     const host = await settingsStorage(console_([], {}, { layoutState: "unsupported" }));
     // `runStorageLayoutMigration` refuses without conflict-safe writes. A
     // button whose only outcome is that refusal is worse than a sentence.
-    expect(host.textContent ?? "").toContain("conflict-safe writes");
+    expect(host.textContent ?? "").toContain("Can't run on this bucket");
     expect(host.querySelector('[data-testid="settings-storage-migration-run"]')).toBeNull();
   });
 

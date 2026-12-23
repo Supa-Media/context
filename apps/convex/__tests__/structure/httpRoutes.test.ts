@@ -463,19 +463,17 @@ describe("the gateway's HTTP routes", () => {
    * made from anything but the visible names themselves.
    */
   /**
-   * A website page's route is four fields wide, on every return: the page's
-   * title, one line of description, the site's name, and a card version that
-   * is a digest of the two names. Nothing else a page resolution carries
+   * A website page's route is seven fields wide, on every return: the page's
+   * title, one line of description, the site's name, a card version that is a
+   * digest of what the card shows, and the type and size of a picture the site
+   * chose for it (`image:`). Nothing else a page resolution carries
    * (the Markdown, the navigation, the audience, the workspace) may leave.
    */
-  test("the website page route returns four fields and no more", () => {
+  test("the website page route returns seven fields and no more", () => {
     const source = routedSource();
     for (const keys of unauthenticatedRouteResponses(source, "sitePreview")) {
       expect(keys, "every sitePreview response returns exactly these fields").toEqual([
-        "cardVersion",
-        "description",
-        "siteName",
-        "title",
+        "cardHeight", "cardType", "cardVersion", "cardWidth", "description", "siteName", "title",
       ]);
     }
     const body = routeImplementation(source, "sitePreview");

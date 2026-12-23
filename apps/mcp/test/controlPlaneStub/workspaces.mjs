@@ -116,7 +116,7 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
             },
           };
         }
-        if (body.who === "@homer") return { members: { ok: false, message: "@homer is an owner of this workspace. Co-owners stay in the Context app → Settings → People & sharing → Members." } };
+        if (body.who === "@homer") return { members: { ok: false, message: "@homer is an owner of this workspace. Co-owners stay in the Context app → Settings → People & sharing." } };
         if (body.op === "set_role") return { members: { ok: true, done: "role", who: body.who, role: body.role } };
         return { members: { ok: true, done: body.op === "remove" ? "removed" : "cancelled", who: body.who } };
       }

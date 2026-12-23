@@ -1,0 +1,215 @@
+/** The five reads and the actions over the made-up mail, 50 at a time as the real ones are. */
+
+import type { AskRow, AsksPage, ChatRow, ChatsPage, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
+import { orderChats } from "../data/words";
+import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
+import { DIRECTS, ME, PARTIES, PEOPLE, sidesOf } from "./people";
+
+export interface FakeMail {
+  api: MailApi;
+  live: MailLive;
+  threads: FakeThread[];
+  /** What a browser would have kept of it. */
+  saved(): SavedMail;
+  /** Send a frame, as the socket would. */
+  push(frame: MailFrame): void;
+  /** Mail arriving from someone else, with its frame. */
+  arrive(thread: string, text: string, more?: Partial<MessageRow>): void;
+  /** Each read asked for, in order. */
+  asked: string[];
+  now(): number;
+}
+
+const page = <T>(rows: readonly T[], next: string | null | undefined, size: number) => {
+  const from = next == null ? 0 : Number(next);
+  return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
+};
+
+export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number } = {}): FakeMail {
+  const threads = given.map((each) => ({ ...each, messages: [...each.messages] }));
+  const ears = new Set<(frame: MailFrame) => void>();
+  const asked: string[] = [];
+  const people: PeopleMap = {
+    ...PEOPLE,
+    ...Object.fromEntries(threads.flatMap((each) => sidesOf(each.chat)).filter((id) => PEOPLE[id] === undefined).map((id) => [id, { id, name: `Guest ${Number(id.replace(/\D/g, "")) + 1}`, seat: "Visitor", kind: "bot" as const }])),
+  };
+  const push = (frame: MailFrame) => ears.forEach((ear) => ear(frame));
+  const answer = async <T>(name: string, value: () => T): Promise<T> => {
+    asked.push(name);
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+    return value();
+  };
+  const last = (each: FakeThread) => each.messages[each.messages.length - 1]!;
+  const askedAt = (each: FakeThread) => (each.messages.filter((message) => message.kind === "ask").pop() ?? last(each)).at;
+  const newest = (a: FakeThread, b: FakeThread) => last(b).at.localeCompare(last(a).at);
+  const overdue = (each: FakeThread) => each.waiting_on !== null && each.due_at != null && Date.parse(each.due_at) < now();
+  const asks = () => threads.filter((each) => each.waiting_on !== null && each.closed !== true);
+  const rowOf = (each: FakeThread): OneThread => ({
+    thread: each.thread,
+    chat: each.chat,
+    note: `inbox/mail/${each.chat}.md`,
+    may_close: sidesOf(each.chat).includes(ME),
+    topic: each.topic,
+    state: each.closed === true ? "closed" : each.waiting_on !== null ? "waiting" : "open",
+    waiting_on: each.closed === true ? null : each.waiting_on,
+    since: each.waiting_on === null ? null : askedAt(each),
+    last_at: last(each).at,
+    last_from: last(each).from,
+    last_app: last(each).app ?? null,
+    excerpt: last(each).text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "").replace(/\s+/g, " ").slice(0, 160),
+    count: each.messages.length,
+    unread: each.unread === true,
+    closed_by: each.closed === true ? (each.closed_by ?? null) : null,
+    reason: null,
+  });
+  const askOf = (each: FakeThread): AskRow => ({
+    note: null,
+    ask: `ob-${each.thread}`,
+    thread: each.thread,
+    chat: each.chat,
+    topic: each.topic,
+    from: last(each).from,
+    waiting_on: each.waiting_on!,
+    since: askedAt(each),
+    due_at: each.due_at ?? null,
+    overdue: overdue(each),
+    source: each.source ?? "mail",
+  });
+  const counts = () => {
+    const all = asks();
+    const you = all.filter((each) => each.waiting_on === ME).length;
+    const directs = all.filter((each) => DIRECTS.includes(each.waiting_on!)).length;
+    return { you, directs, team: all.length - you - directs };
+  };
+  const put = (each: FakeThread, message: Omit<MessageRow, "message">) => {
+    each.messages.push({ ...message, message: `${each.thread.split(":")[0]}:${message.at}:${each.messages.length}` });
+  };
+  const sentAt = () => new Date(now()).toISOString();
+
+  const chats = (view: MailView, next?: string | null): ChatsPage => {
+    const byChat = new Map<string, FakeThread[]>();
+    for (const each of [...threads].sort(newest)) {
+      if (sidesOf(each.chat).includes(ME) !== (view === "inbox")) continue;
+      byChat.set(each.chat, [...(byChat.get(each.chat) ?? []), each]);
+    }
+    const rows = [...byChat].map(([chat, held]): ChatRow => {
+      const sides = sidesOf(chat).filter((id) => id !== ME);
+      const late = held.find(overdue);
+      return {
+        chat,
+        with: sides.map((id) => people[id]!),
+        section: DIRECTS.includes(sides[0]!) ? "directs" : "others",
+        last_at: last(held[0]!).at,
+        waiting_on_you: held.some((each) => each.waiting_on === ME && each.closed !== true),
+        overdue: view === "team" && late !== undefined,
+        waiting_on: late?.waiting_on ?? null,
+        unread: held.some((each) => each.unread === true),
+      };
+    });
+    const cut = page(rows, next, size);
+    return { chats: cut.rows, next: cut.next, people };
+  };
+  const asksNow = (): AsksPage => {
+    const all = asks();
+    const you = all.filter((each) => each.waiting_on === ME).map(askOf);
+    const directs = all.filter((each) => DIRECTS.includes(each.waiting_on!)).map(askOf);
+    const team = all.filter((each) => each.waiting_on !== ME && !DIRECTS.includes(each.waiting_on!)).map(askOf);
+    return { you, directs, team, counts: counts(), next: null, people };
+  };
+  const api: MailApi = {
+    chats: (view, next) => answer(`chats:${view}${next ? `:${next}` : ""}`, () => chats(view, next)),
+    threads: (chat, { closed = false, next } = {}) =>
+      answer(`threads:${chat}${closed ? ":closed" : ""}${next ? `:${next}` : ""}`, () => {
+        const mine = threads.filter((each) => each.chat === chat).sort(newest);
+        const cut = page(mine.filter((each) => (each.closed === true) === closed).map(rowOf), next, size);
+        return { threads: cut.rows, next: cut.next, closed_count: mine.filter((each) => each.closed === true).length, people };
+      }),
+    thread: (thread, next) =>
+      answer(`thread:${thread}${next ? `:${next}` : ""}`, () => {
+        const held = threads.find((each) => each.thread === thread);
+        if (held === undefined) throw new Error("not found");
+        const cut = page([...held.messages].reverse(), next, size);
+        return { thread: rowOf(held), messages: cut.rows, next: cut.next, people };
+      }),
+    asks: () => answer("asks", asksNow),
+    search: (q) =>
+      answer(`search:${q}`, () => {
+        const want = q.trim().toLowerCase();
+        const found = PARTIES.filter((each) => each.id !== ME && `${each.name} ${each.seat}`.toLowerCase().includes(want)).sort((a, b) => a.name.localeCompare(b.name));
+        const hits =
+          want.length < 2
+            ? []
+            : threads.flatMap((each) =>
+                each.messages
+                  .filter((message) => `${each.topic} ${message.text}`.toLowerCase().includes(want))
+                  .map((message) => ({
+                    thread: each.thread,
+                    chat: each.chat,
+                    message: message.message,
+                    at: message.at,
+                    from: message.from,
+                    topic: each.topic,
+                    snippet: (each.topic.toLowerCase().includes(want) ? each.topic : message.text).replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*/g, "").replace(/\s+/g, " "),
+                  })),
+              );
+        return { found, hits, next: null, people };
+      }),
+    seen: (thread) =>
+      answer(`seen:${thread}`, () => {
+        const held = threads.find((each) => each.thread === thread);
+        if (held) held.unread = false;
+      }),
+    start: ({ chat, topic, text }) =>
+      answer("start", (): Sent => {
+        if (topic === "" || text === "") return { ok: false, problem: "Mail needs a subject and a message." };
+        const at = sentAt();
+        const thread = `doc-new${threads.length}:t_new${threads.length}`;
+        const to = sidesOf(chat).find((id) => id !== ME) ?? ME;
+        const made: FakeThread = { thread, chat, topic, waiting_on: null, messages: [] };
+        put(made, { at, from: ME, to, kind: "note", text, reply_to: null });
+        threads.push(made);
+        return { ok: true, thread, chat, at };
+      }),
+    reply: ({ thread, text }) =>
+      answer("reply", (): Sent => {
+        const held = threads.find((each) => each.thread === thread);
+        if (held === undefined) return { ok: false, problem: "This thread is gone." };
+        const at = sentAt();
+        if (held.waiting_on === ME) held.waiting_on = null;
+        held.closed = false;
+        held.closed_by = null;
+        put(held, { at, from: ME, to: sidesOf(held.chat).find((id) => id !== ME)!, kind: "reply", text, reply_to: last(held).message });
+        return { ok: true, thread, chat: held.chat, at };
+      }),
+    close: (thread) =>
+      answer("close", () => {
+        const held = threads.find((each) => each.thread === thread);
+        if (held === undefined) return "This thread is gone.";
+        held.closed = true;
+        held.closed_by = ME;
+        held.waiting_on = null;
+        return null;
+      }),
+  };
+
+  return {
+    api,
+    threads,
+    saved: () => ({ chats: { inbox: orderChats(chats("inbox").chats), team: orderChats(chats("team").chats) }, asks: asksNow(), people }),
+    push,
+    asked,
+    now,
+    live: (hear) => {
+      ears.add(hear);
+      return () => ears.delete(hear);
+    },
+    arrive: (thread, text, more = {}) => {
+      const held = threads.find((each) => each.thread === thread)!;
+      const from = sidesOf(held.chat).find((id) => id !== ME)!;
+      const at = new Date(now() + held.messages.length * 1000).toISOString();
+      put(held, { at, from, to: ME, kind: "note", text, reply_to: null, ...more });
+      held.unread = true;
+      push({ t: "mail", chat: held.chat, thread, at, what: "message" });
+    },
+  };
+}

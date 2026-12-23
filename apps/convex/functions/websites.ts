@@ -108,6 +108,7 @@ const resolvedPageValidator = v.union(
     navigation: navigationValidator,
     emoji: v.optional(v.record(v.string(), v.string())),
     images: v.optional(v.record(v.string(), v.string())),
+    previewImage: v.optional(v.string()),
     design: v.optional(designValidator),
     incomplete: v.optional(v.literal(true)),
   }),

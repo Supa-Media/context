@@ -17,6 +17,7 @@
 import { bearerToken, resolveSession } from "../session.js";
 import { offeredTicket, redeemTicket } from "../live/ticket.js";
 import { TREE_PROTOCOL, TREE_SOCKET_PATH } from "../../../../packages/shared/src/treeFrames.cjs";
+import { MAIL_PROTOCOL, MAIL_SOCKET_PATH } from "../../../../packages/shared/src/mailFrames.cjs";
 import { ACCESS_PROTOCOL, ACCESS_SOCKET_PATH } from "../../../../packages/shared/src/accessFrames.cjs";
 
 export const PRESENCE_PROTOCOL = "context.presence";
@@ -33,6 +34,7 @@ function socketProtocolFor(path) {
   if (path === TREE_SOCKET_PATH) return TREE_PROTOCOL;
   if (path === ACCESS_SOCKET_PATH) return ACCESS_PROTOCOL;
   if (path === TEX_PAGE_SOCKET_PATH) return TEX_PAGE_PROTOCOL;
+  if (path === MAIL_SOCKET_PATH) return MAIL_PROTOCOL;
   return null;
 }
 

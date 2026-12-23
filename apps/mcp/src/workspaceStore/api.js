@@ -153,6 +153,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
     createDecision: ({ decisionId, record, expectedChartVersion }) => ask(DECISION_OPS.CREATE, { decisionId, record, expectedChartVersion }),
     hasDecisionReview: ({ actors, grantId, now }) => ask(DECISION_OPS.HAS_REVIEW, { actors, grantId, now }),
+    decisionReviewCandidates: ({ actors, grantId, now }) => ask(DECISION_OPS.REVIEW_CANDIDATES, { actors, grantId, now }),
     pendingDecisions: ({ limit } = {}) => ask(DECISION_OPS.PENDING, { limit }),
     readDecision: ({ decisionId }) => ask(DECISION_OPS.READ, { decisionId }),
     replaceDecision: ({ decisionId, expectedVersion, record, expectedChartVersion }) => ask(DECISION_OPS.REPLACE, { decisionId, expectedVersion, record, expectedChartVersion }),
@@ -285,6 +286,17 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // One routine sent to its bot now, at that same clearance.
     botsRunNow: async ({ path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.run_now", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // Agent Mail from its rows (`workspaceStore/mailRows/`, SUPA-292): the five reads, and what a person last saw.
+    // `{served: false}` where the rows are off, and the caller does what it did before.
+    mailRows: {
+      ask: async (fields) => await ask("ws.mailrows.ask", fields),
+      seen: async (fields) => await ask("ws.mailrows.seen", fields),
+      // For an owner: how far the rows' fill is, and the rows compared with the notes.
+      status: async (fields) => await ask("ws.mailrows.status", fields),
+      check: async (fields) => await ask("ws.mailrows.check", fields),
+      // For an owner: the few mail notes whose old threads are next to leave (`mailRows/tidy.js`).
+      tidy: async (fields) => await ask("ws.mailrows.tidy", fields),
+    },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {
       since: async (fields) => await ask("ws.mail.since", fields),

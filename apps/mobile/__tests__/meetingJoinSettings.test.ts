@@ -94,13 +94,13 @@ describe("joining from your calendar", () => {
       byTestId("meeting-join-calendar-0").click();
     });
     expect(mockSaves).toEqual([{ calendarsOff: ["work@example.test"], askBeforeMs: 60_000 }]);
-    expect(host!.textContent).toContain("Its meetings are not offered");
+    expect(byTestId("meeting-join-calendar-0").getAttribute("aria-checked")).toBe("false");
   });
 
   test("a saved choice is what the page shows", async () => {
     mockSaved = { calendarsOff: ["work@example.test"], askBeforeMs: 300_000, updatedAt: 1 };
     const view = await render([connection("Work@Example.test")]);
-    expect(view.textContent).toContain("Its meetings are not offered");
+    expect(byTestId("meeting-join-calendar-0").getAttribute("aria-checked")).toBe("false");
     expect(view.textContent).toContain("5 minutes before");
   });
 

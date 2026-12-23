@@ -125,7 +125,7 @@ import { parkedOnBoard } from "./boardLayout";
 import { useFolderTasks } from "./tasks/useFolderTasks";
 import { planNewTask } from "./tasks/taskWrites";
 import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type BoardLoop } from "./projects/boardHead";
-import { LoopChoice } from "../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { SideScroll } from "../../../design/components/SideScroll";
 import { Button } from "../../../design/components/Button";
 
@@ -738,7 +738,7 @@ export function FolderPage({
           // One row that scrolls sideways on a phone instead of wrapping "Done" onto a line of its own (the UI/UX guide, call 4 A).
           <SideScroll style={styles.loopsScroll} contentContainerStyle={styles.loops} room={0} testID="projects-loops">
             {BOARD_LOOPS.map(({ loop: each, label }) => (
-              <LoopChoice
+              <SwipeChoice
                 key={each}
                 label={label}
                 on={each === boardLoop}

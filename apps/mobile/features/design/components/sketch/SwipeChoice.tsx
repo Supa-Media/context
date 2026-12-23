@@ -6,12 +6,14 @@ import { Text } from "../Text";
 import { SketchBox } from "./SketchBox";
 
 /**
- * One choice in a row of filters or scopes: plain words while off, circled in
- * pencil while on (owner, 2026-11-04, shown the pencil loop on "things you
- * switch on": "this looks good"). No capsule and no fill either way, so the
- * row reads as words on paper with the chosen one ringed.
+ * One choice in a row of filters or scopes: plain words while off, swiped with
+ * a highlighter while on (the owner, 2026-12-22, replacing the pencil loop:
+ * "not really a fan of the circled look anymore ... how does highlight look
+ * here", then "this highlight looks fire"). Yellow on paper; on the dark board
+ * a deep blue, where yellow behind light words goes muddy. No capsule either
+ * way, so the row reads as words on paper with the chosen one marked.
  */
-export function LoopChoice({
+export function SwipeChoice({
   label,
   on,
   onPress,
@@ -40,12 +42,13 @@ export function LoopChoice({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={{ top: 7, bottom: 7, left: 3, right: 3 }}
       {...(radio ? { role: "radio" as const, "aria-checked": on } : { accessibilityRole: "button" as const, accessibilityState: { selected: on }, "aria-pressed": on })}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
       {...(testID === undefined ? {} : { testID })}
     >
-      <SketchBox look={on ? "loop" : null} color={colors.text} seed={`choice:${label}`} style={[styles.choice, style]}>
+      <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`choice:${label}`} style={[styles.choice, style]}>
         <Text style={[styles.label, on ? styles.labelOn : null]} numberOfLines={1}>
           {label}
         </Text>
@@ -57,8 +60,8 @@ export function LoopChoice({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    choice: { minHeight: 30, gap: space.x1 + 2, paddingHorizontal: space.x3, justifyContent: "center" },
+    choice: { minHeight: 30, gap: space.x1 + 2, paddingHorizontal: 6, justifyContent: "center" },
     label: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text2 },
-    labelOn: { color: colors.text, fontWeight: "600" },
+    labelOn: { color: colors.pickInk, fontWeight: "600" },
     pressed: { opacity: 0.6 },
   });

@@ -1,0 +1,231 @@
+/** The first column: Tex and Asks pinned, then the chats of Inbox or Team. */
+
+import { useRef, type ReactNode } from "react";
+import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { Icon } from "../../../design/components/Icon";
+import { PressRow } from "../../../design/components/PressRow";
+import { Text } from "../../../design/components/Text";
+import { ViewSwitch } from "../../../design/components/ViewSwitch";
+import { radii, space, touchType } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import type { Listed } from "../data/store";
+import type { ChatRow, MailView, PeopleMap } from "../data/types";
+import { nameOf, namesOf, NOT_GONE } from "../data/words";
+import { Bar, DidNotLoad, Head, Key, Waiting, Working } from "./Bits";
+import { ChatFace, TexFace } from "./Faces";
+import { useMailLook } from "./look";
+
+/** Whether a list has been scrolled to within a screen of its end. */
+export const nearEnd = ({ contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent): boolean =>
+  contentSize.height - layoutMeasurement.height - contentOffset.y < layoutMeasurement.height;
+
+export interface TexTile {
+  /** It is working on something now. */
+  working: boolean;
+  /** It is waiting for a yes. */
+  waiting: boolean;
+}
+
+export function MailList({
+  view,
+  onView,
+  list,
+  people,
+  open,
+  asksOpen,
+  texOpen,
+  asks,
+  tex,
+  status,
+  onBack,
+  onAsks,
+  onTex,
+  onChat,
+  onMore,
+  onRetry,
+  onHold,
+  onFind,
+  onNew,
+}: {
+  view: MailView;
+  onView: (view: MailView) => void;
+  list: Listed<ChatRow>;
+  people: PeopleMap;
+  /** The chat on screen, or null. */
+  open: string | null;
+  asksOpen: boolean;
+  texOpen: boolean;
+  /** How many wait on the reader; null until known. */
+  asks: number | null;
+  tex: TexTile | null;
+  /** "Updating" or "Offline", in the phone's bar. */
+  status: ReactNode;
+  onBack: () => void;
+  onAsks: () => void;
+  onTex: () => void;
+  onChat: (row: ChatRow) => void;
+  onMore: () => void;
+  onRetry: () => void;
+  onHold: (held: boolean) => void;
+  onFind: () => void;
+  onNew: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const look = useMailLook();
+  const resting = useRef(0);
+  const rows = list.rows ?? [];
+  const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} />;
+  const directs = rows.filter((each) => each.section === "directs");
+  const others = rows.filter((each) => each.section !== "directs");
+  const tile = look.compact ? 72 : 60;
+  return (
+    <View
+      style={styles.column}
+      // Under a pointer the rows keep their places; leaving puts them in order.
+      onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && onHold(true)}
+      onPointerLeave={() => onHold(resting.current > 0)}
+      testID="agent-mail-list"
+    >
+      <Bar style={look.compact ? undefined : styles.bar}>
+        <Key icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
+        <ViewSwitch
+          options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
+          value={view}
+          onChange={onView}
+          label="Whose mail"
+          minOptionHeight={look.compact ? 44 : undefined}
+          labelSize={look.compact ? touchType.lede : look.row}
+          style={styles.views}
+          testID="agent-mail-view"
+        />
+        <View style={styles.grow} />
+        {look.compact ? status : null}
+        {look.compact ? null : (
+          <>
+            <Key icon="search" label="Search" onPress={onFind} testID="agent-mail-find" />
+            <Key icon="compose" label="New message" onPress={onNew} testID="agent-mail-new" />
+          </>
+        )}
+      </Bar>
+      <View style={styles.pins}>
+        {tex === null ? null : (
+          <PressRow accessibilityLabel={tex.waiting ? "Tex, waiting on you" : tex.working ? "Tex is working" : "Tex"} onPress={onTex} selected={texOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-tex">
+            <TexFace size={tile} />
+            {tex.waiting ? <Waiting words="Tex" size={look.row} style={styles.middle} /> : <Text style={[styles.ink, { fontSize: look.row }]}>{tex.working ? "Tex is working" : "Tex"}</Text>}
+          </PressRow>
+        )}
+        <PressRow accessibilityLabel={asks === null ? "Asks" : `Asks, ${asks} waiting on you`} onPress={onAsks} selected={asksOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-asks">
+          <View style={[styles.count, { width: tile, height: tile }]}>
+            <Text style={[styles.number, look.compact && styles.numberTouch]}>{asks === null ? "" : asks}</Text>
+          </View>
+          <Text style={[styles.ink, { fontSize: look.row }]}>Asks</Text>
+        </PressRow>
+      </View>
+      <ScrollView
+        style={styles.grow}
+        contentContainerStyle={styles.rows}
+        scrollEventThrottle={64}
+        onScroll={(event) => {
+          resting.current = Math.max(0, event.nativeEvent.contentOffset.y);
+          if (resting.current > 0) onHold(true);
+          else if (look.compact) onHold(false);
+          if (nearEnd(event.nativeEvent)) onMore();
+        }}
+        testID="agent-mail-rows"
+      >
+        {view === "team" ? (
+          rows.map((each) => row(each))
+        ) : (
+          <>
+            {directs.length > 0 ? <Head words="Your directs" first inset={10} /> : null}
+            {directs.map((each) => row(each, true))}
+            {others.length > 0 ? <Head words="Other chats" first={directs.length === 0} inset={10} /> : null}
+            {others.map((each) => row(each))}
+          </>
+        )}
+        {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} /> : null}
+        {list.loading && list.rows === null ? <Working words="Loading your mail" /> : null}
+        {list.loading && list.rows !== null && list.next !== null ? <Working words="Loading more" testID="agent-mail-more" /> : null}
+        {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
+      </ScrollView>
+      {look.compact ? (
+        <View style={styles.keys}>
+          <BottomKey icon="search" label="Search" onPress={onFind} color={colors.text} />
+          <BottomKey icon="compose" label="New" onPress={onNew} color={colors.text} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"; label: string; onPress: () => void; color: string }) {
+  return (
+    <PressRow accessibilityLabel={label} onPress={onPress} radius={radii.control} style={bottom.key} testID={`agent-mail-key-${label.toLowerCase()}`}>
+      <Icon name={icon} size={20} color={color} />
+      <Text style={{ fontSize: touchType.ui, color }}>{label}</Text>
+    </PressRow>
+  );
+}
+
+/** One chat: a face and a name, marked when it waits and heavier when it holds something unread. */
+export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; people: PeopleMap; seat: boolean; on: boolean; onPress: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const look = useMailLook();
+  const name = namesOf(row.with);
+  const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
+  const title = row.with[0]?.seat ?? "";
+  return (
+    <PressRow
+      accessibilityLabel={[name, seat && title !== "" ? title : null, waits, row.unread ? "New mail" : null].filter(Boolean).join(". ")}
+      onPress={onPress}
+      selected={on}
+      radius={radii.card}
+      style={[styles.row, { height: look.compact ? 68 : 56 }]}
+      hoverStyle={styles.hover}
+      selectedStyle={styles.on}
+      testID={`agent-mail-chat-${row.chat}`}
+    >
+      <ChatFace parties={row.with} size={look.compact ? 48 : 40} ground={on ? colors.surface3 : colors.surface} />
+      <View style={styles.words}>
+        {waits !== null ? (
+          <Waiting words={name} size={look.row} bold />
+        ) : (
+          <Text numberOfLines={1} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]}>
+            {name}
+          </Text>
+        )}
+        {seat && title !== "" ? (
+          <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>
+            {title}
+          </Text>
+        ) : null}
+      </View>
+    </PressRow>
+  );
+}
+
+const bottom = StyleSheet.create({ key: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 48, paddingHorizontal: space.x6 } });
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
+    grow: { flex: 1 },
+    bar: { paddingHorizontal: space.x2 },
+    views: { marginLeft: space.x1 },
+    pins: { flexDirection: "row", justifyContent: "center", gap: space.x2, paddingTop: 14, paddingBottom: 18 },
+    tile: { alignItems: "center", gap: 10, minWidth: 112, paddingTop: space.x3, paddingBottom: 14, paddingHorizontal: space.x5, borderRadius: radii.tile },
+    count: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.text },
+    middle: { alignSelf: "center" },
+    numberTouch: { fontSize: touchType.title, lineHeight: 34 },
+    number: { fontSize: touchType.h2, lineHeight: 28, fontWeight: "600", color: colors.text, fontVariant: ["tabular-nums"] },
+    rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: 10, borderRadius: radii.card },
+    hover: { backgroundColor: colors.surface2 },
+    on: { backgroundColor: colors.surface3 },
+    words: { flex: 1, minWidth: 0 },
+    ink: { color: colors.text },
+    bold: { fontWeight: "600" },
+    muted: { color: colors.muted },
+    keys: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 64, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line },
+  });

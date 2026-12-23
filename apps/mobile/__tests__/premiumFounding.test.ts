@@ -175,7 +175,7 @@ describe("what counts as no charge", () => {
 
 describe("Settings > Premium for a founder", () => {
   test("no upgrade button, no price, one founding line, and the exit", () => {
-    const screen = render(createElement(PremiumBody, { view: view(), section: "premium" }));
+    const screen = render(createElement(PremiumBody, { view: view() }));
     const text = screen.textContent ?? "";
     expect(screen.querySelector('[data-testid="premium-upgrade"]')).toBeNull();
     expect(screen.querySelector('[data-testid="premium-price"]')).toBeNull();
@@ -195,7 +195,6 @@ describe("Settings > Premium for a founder", () => {
     const screen = render(
       createElement(PremiumBody, {
         view: view({ status: founder({ hasStripeCustomer: true }) }),
-        section: "premium",
       }),
     );
     expect(screen.querySelector('[data-testid="premium-price"]')?.textContent).toBe("$5 a month");
@@ -207,7 +206,6 @@ describe("Settings > Premium for a founder", () => {
     const screen = render(
       createElement(PremiumBody, {
         view: view({ status: founder({ hasStripeCustomer: true, subscriptionLive: false }) }),
-        section: "premium",
       }),
     );
     expect(screen.querySelector('[data-testid="premium-manage"]')).toBeNull();
@@ -283,7 +281,7 @@ describe("the founders' deal keeps the 1,000-note cap", () => {
   test("the usage line names the founders' deal, not the free plan", () => {
     const screen = render(createElement(FreeTierNudge, { status: capped() }));
     expect(screen.querySelector('[data-testid="premium-free-usage"]')?.textContent).toBe(
-      "Founding member: 412 of 1,000 notes.",
+      "Founding member412 of 1,000 notes",
     );
   });
 

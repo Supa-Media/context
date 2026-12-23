@@ -10,6 +10,7 @@
  *                       resolved by the app only when no page owns the path
  *   /_expo/...       -> the web bundle, identical for every host
  *   /_site/page      -> one page's answer for the app (`sitePages.ts`)
+ *   /_site/picture/* -> one published page's pictures (`sitePictures.ts`)
  *   /icon.png, ...   -> the handful of static files the page itself loads
  *   /robots.txt      -> "Disallow: /", because nothing here is indexed
  *   everything else  -> 404, without asking anybody

@@ -114,6 +114,30 @@ It dies with the tab and is cleared at sign-out and on leaving a
 context. A tab re-walks a context at most once per 15 seconds however often the
 tree signal fires.
 
+**Agent Mail's lists are kept the same way** (SUPA-290, 2026-12-22). The page
+opens on the Inbox, Team and Asks it last showed, says "Saved copy, updating",
+and replaces them with the server's. The copy (`offline/savedMail.ts`) is who
+each chat is with and what each ask is called, never a message's words. It is in
+`sessionStorage`, so it lasts through a reload and ends with the tab; it is keyed
+by reader and clearance, and cleared at sign-out and on leaving a workspace.
+Writing it to `localStorage` would leave a copy on the device, which a browser
+does not keep. Tests: `agentMail/live.test.ts` ("the saved copy") and
+`offlineForget.test.ts` ("Agent Mail's first drawing").
+
+**Mail written offline is kept on the device and sent once** (SUPA-290,
+2026-12-22). It is the person's own typing, so it is filed as a draft is
+(`offline/mailOutbox.ts`, kind `mail` in `keys.ts`): never swept by age, counted
+before a sign-out, cleared by one. `useSendWaitingMail` sends it at launch and
+on reconnection, in order within a thread, whether or not Agent Mail is open,
+and one tab at a time. The gateway has no key that tells one message sent twice
+from two alike, so what the thread already held is written down before each
+send; when an answer is lost, the next pass looks for the message there before
+sending again. Retrying without looking would post it twice. What the server
+refuses stays, with its reason, for the person to send again or remove. Only
+mail sent while the device is known to be offline waits: a send that fails
+online still says "That didn't send. Your words are still here." Test:
+`agentMail/outbox.test.ts`.
+
 Search was already server-first online (`useDeviceSearch`). The phone app's
 Home still counts from its copy, which is the app's offline copy by design.
 

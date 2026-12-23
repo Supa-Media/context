@@ -29,7 +29,7 @@ import { Button } from "../../../../design/components/Button";
 import { SideScroll } from "../../../../design/components/SideScroll";
 import { Menu } from "../../../../design/components/Menu";
 import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { LoopChoice } from "../../../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
@@ -213,9 +213,9 @@ export function RankedList(props: RankedListProps) {
     if (kind === "owner" || kind === "status" || kind === "area") toggle(kind, value);
   };
 
-  // The quick filters as words, the pick circled in pencil (the UI/UX guide, section 3: LoopChoice; no capsule chips).
+  // The quick filters as words, the pick swiped with the highlighter (the UI/UX guide, section 3: SwipeChoice; no capsule chips).
   const chips = counts.map((each) => (
-    <LoopChoice
+    <SwipeChoice
       key={each.quick}
       label={each.label}
       on={each.quick === quick}
@@ -522,7 +522,7 @@ function RankedRow({
       </View>
     ) : undefined;
   return (
-    <View ref={card as never} style={[styles.rowLine, open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
+    <View ref={card as never} style={[open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
       <View ref={rowDrop as never}>
         <FolderRow
           row={row}
@@ -555,7 +555,6 @@ const makeStyles = (colors: Colors) =>
     group: { marginBottom: space.x4 },
     /** An empty priority: its head alone, closer to the next. */
     groupQuiet: { marginBottom: space.x2 },
-    rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     // Under the name: the priority's 28 and the row's gaps before it (the words carry no side padding).
     healthLine: { paddingLeft: 60, marginTop: -space.x2, paddingBottom: space.x2 },
     rowOpen: { backgroundColor: colors.surface3 },

@@ -1,39 +1,29 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Text } from "../../design/components/Text";
-import { TextLink } from "../../design/components/TextLink";
-import { space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
-import { useArming } from "../useArming";
+import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } from "./rows/SettingsRow";
+
+/** The three buttons under the warning are one size, the width of the longest label. */
+const ONE_WIDTH = { minWidth: 128 };
 
 /**
- * Deletion is two presses, the second one expires, and the button sits beside
- * Sign out. What it does is behind "How this works", because the button is the
- * only thing most people need to see.
+ * Delete account, the last row on Profile: Delete opens what it will do, and
+ * the solid red button there does it (the settings board, approved by the
+ * owner, 2026-12-22). Two presses in two places, so the second is never blind
+ * and a double press cannot delete anything.
  *
- * What the disclosure says, in order:
+ * What it says before the second press:
  *
- *  - **Notes in your own storage stay exactly where they are.** They are not
- *    ours to delete. This is the fact people fear getting wrong.
  *  - **Every context you solely own is destroyed, even where editors and
- *    members remain.** `account.ts` states that edge deliberately — "an
+ *    members remain.** `account.ts` states that edge deliberately ("an
  *    ownerless context has nobody who can rebind storage or revoke a grant,
- *    which is not a state to leave anybody in" — so somebody you invited loses
+ *    which is not a state to leave anybody in"), so somebody you invited loses
  *    access.
- *  - **Your name is released**, and because ingestion is on the apex that
- *    includes your capture address: `you@context.lc` becomes claimable.
- *
  *  - **Notes in storage we run are erased** (decided by the owner,
  *    2026-10-15): nobody could reach them once the account is gone. The
  *    workspaces this applies to are named, each with its download (or a way
- *    to open it and download), before the second press.
- *
- * The arming window is `useArming`'s, which expires, so an armed Delete does
- * not stay armed until something presses it.
- *
- * It lives under `settings/` because the account scope of the settings overlay
- * is its only caller.
+ *    to open it and download).
+ *  - **Notes in a bucket of your own stay there.** They are not ours to
+ *    delete.
+ *  - **Your name is released**, and somebody else can claim it.
  */
 /** A workspace this deletion erases: on storage we run, owned by nobody else. */
 export interface ErasedWorkspace {
@@ -57,84 +47,67 @@ export function DeleteAccountCard({
   /** Open another workspace, so its download is one press away. */
   onOpen?: (id: string) => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
-  const arming = useArming(deleteAccount);
-  const [explained, setExplained] = useState(false);
-  const erasing = erased.length > 0;
+  const [open, setOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const here = erased.find((workspace) => workspace.current);
+  const others = erased.filter((workspace) => !workspace.current);
+  const run = () => {
+    if (working) return;
+    setWorking(true);
+    setFailed(false);
+    void deleteAccount()
+      .catch(() => setFailed(true))
+      .finally(() => setWorking(false));
+  };
   return (
-    <View style={styles.wrap}>
-      <View style={styles.row}>
-        <Button
-          label={
-            arming.stage === "working"
-              ? "Deleting…"
-              : arming.stage === "armed"
-                ? erasing
-                  ? "Press again to delete and erase"
-                  : "Press again to delete"
-                : "Delete account"
-          }
-          variant="danger"
-          disabled={arming.stage === "working"}
-          testID="delete-account"
-          onPress={arming.press}
-        />
-        <TextLink
-          label={explained ? "Hide" : "How this works"}
-          onPress={() => setExplained((open) => !open)}
-          testID="delete-account-explain"
-        />
-      </View>
-      {/* Always shown once armed: the second press must not be blind to what it deletes. */}
-      {explained || arming.stage === "armed" ? (
-        <Text variant="rowSub" style={styles.explain} testID="delete-account-explanation">
-          Notes in your own bucket stay exactly where they are — they are not
-          ours to delete. Notes and attachments in storage Context runs for you are
-          permanently erased, so download a copy first. What else goes is everything
-          Context knows: your workspaces, storage connections, memberships and sign-in.
-          Any workspace you are the only owner of is deleted with it, so people you
-          invited lose access. Your name is released, and somebody else can then
-          claim it.
-        </Text>
-      ) : null}
-      {erasing && (explained || arming.stage === "armed") ? (
-        <View style={styles.erased} testID="delete-account-erased">
-          <Text variant="rowSub" style={styles.erasedHead}>
-            Erased permanently with your account:
-          </Text>
-          {erased.map((workspace) => (
-            <View key={workspace.id} style={styles.row}>
-              <Text variant="rowSub">@{workspace.slug}</Text>
-              {workspace.current && onDownload !== undefined ? (
-                <Button
-                  variant="mini"
-                  label="Download everything"
-                  accessibilityLabel={`Download every note in @${workspace.slug}, as a .zip`}
-                  onPress={onDownload}
-                  testID={`delete-account-download-${workspace.slug}`}
-                />
-              ) : onOpen !== undefined ? (
-                <Button
-                  variant="mini"
-                  label="Open to download"
-                  accessibilityLabel={`Open @${workspace.slug} to download its notes`}
-                  onPress={() => onOpen(workspace.id)}
-                  testID={`delete-account-open-${workspace.slug}`}
-                />
-              ) : null}
-            </View>
+    <>
+      <SettingsRow
+        icon="trash"
+        title="Delete account"
+        value="Can't be undone"
+        control={open ? null : <RowButton tone="danger" label="Delete" accessibilityLabel="Delete account" onPress={() => setOpen(true)} testID="delete-account-open" />}
+      />
+      {open ? (
+        <RowDetail testID="delete-account-explanation">
+          <RowNote>
+            This erases your account, your personal workspace and any workspace only you own, with every note in them.
+            People you invited to those lose access. Notes in a bucket of your own stay there, and your name is free for
+            somebody else to claim.
+          </RowNote>
+          {others.map((workspace) => (
+            <SettingsRow
+              key={workspace.id}
+              title={`@${workspace.slug}`}
+              value="Erased too"
+              control={
+                onOpen === undefined ? null : (
+                  <RowButton
+                    label="Open"
+                    accessibilityLabel={`Open @${workspace.slug} to download its notes`}
+                    onPress={() => onOpen(workspace.id)}
+                    testID={`delete-account-open-${workspace.slug}`}
+                  />
+                )
+              }
+            />
           ))}
-        </View>
+          <RowButtons stack>
+            <RowButton style={ONE_WIDTH} confirm label={working ? "Deleting" : "Delete account"} disabled={working} onPress={run} testID="delete-account" />
+            <RowButton style={ONE_WIDTH} label="Cancel" disabled={working} onPress={() => setOpen(false)} testID="delete-account-cancel" />
+            {onDownload === undefined ? null : (
+              <RowButton
+                style={ONE_WIDTH}
+                label={here === undefined || others.length === 0 ? "Download a copy" : `Download @${here.slug}`}
+                accessibilityLabel={here === undefined ? "Download a copy" : `Download every note in @${here.slug}, as a .zip`}
+                onPress={onDownload}
+                testID="delete-account-download"
+              />
+            )}
+          </RowButtons>
+          {failed ? <RowProblem>That didn't work. Nothing was deleted. Try again.</RowProblem> : null}
+        </RowDetail>
       ) : null}
-    </View>
+    </>
   );
 }
-
-const makeStyles = (_colors: Colors) =>
-  StyleSheet.create({
-    wrap: { flexShrink: 1, gap: space.x2 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, flexWrap: "wrap" },
-    explain: { maxWidth: 420 },
-    erased: { gap: space.x1, maxWidth: 420 },
-    erasedHead: { fontWeight: "600" },
-  });

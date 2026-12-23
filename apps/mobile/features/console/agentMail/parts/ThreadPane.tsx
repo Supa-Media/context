@@ -1,0 +1,153 @@
+/** One thread: its subject, its messages, and the box to answer it. A page it links to opens over the messages. */
+
+import { useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { PressRow } from "../../../design/components/PressRow";
+import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { pointerType, radii, space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import type { HeldThread } from "../data/store";
+import type { MailParty, PeopleMap } from "../data/types";
+import { namesOf } from "../data/words";
+import type { PageBody } from "../ports";
+import { Key } from "./Bits";
+import { Composer, type Draft } from "./Composer";
+import { useMailLook } from "./look";
+import type { PageLink } from "./MailWords";
+import { PagePane } from "./PagePane";
+import { ThreadLog } from "./ThreadLog";
+
+export function ThreadPane({
+  held,
+  parties,
+  me,
+  people,
+  now,
+  names,
+  page,
+  Page,
+  draft,
+  note,
+  status,
+  alone,
+  onDraft,
+  onNames,
+  onBack,
+  onHide,
+  onOlder,
+  onEnd,
+  onRetry,
+  onPage,
+  onFull,
+  onClose,
+  onSend,
+  offline,
+  onUnsent,
+}: {
+  held: HeldThread | undefined;
+  parties: MailParty[];
+  me: string;
+  people: PeopleMap;
+  now: number;
+  names: boolean;
+  page: PageLink | null;
+  Page: PageBody;
+  draft: Draft;
+  note: string | null;
+  /** "Updating" or "Offline", on a phone. */
+  status: ReactNode;
+  /** Nothing is beside it, so it has a way back to its topics. */
+  alone: boolean;
+  onDraft: (draft: Draft) => void;
+  onNames: () => void;
+  onBack: () => void;
+  onHide: () => void;
+  onOlder: () => void;
+  onEnd: () => void;
+  onRetry: () => void;
+  onPage: (page: PageLink | null) => void;
+  onFull: (page: PageLink) => void;
+  onClose: () => Promise<string | null>;
+  /** Null for a thread begun offline: it takes a reply once it has gone. */
+  onSend: ((draft: Draft) => Promise<string | null>) | null;
+  offline: boolean;
+  onUnsent: (id: string, what: "retry" | "drop") => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const [closing, setClosing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const thread = held?.thread ?? null;
+  const who = namesOf(parties);
+  const closed = thread?.state === "closed";
+  const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
+  const close = async () => {
+    setClosing(true);
+    setProblem(await onClose());
+    setClosing(false);
+  };
+  return (
+    <View style={styles.pane} accessibilityLabel={thread?.topic} testID="agent-mail-thread">
+      <View style={styles.pane}>
+      {/*
+        The messages stay mounted, at their place, under a page opened from them: Back finds the same spot. Hidden from
+        the keyboard and a screen reader while they are under it.
+      */}
+      <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
+        <View style={[styles.head, alone && styles.headTouch]}>
+          {alone ? <Key icon="chevronLeft" label="All topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
+          <View style={styles.titles}>
+            {names || alone ? (
+              <PressRow accessibilityLabel={`${who}, details`} onPress={onNames} hitSlop={8} testID="agent-mail-thread-who">
+                <Text numberOfLines={1} style={styles.names}>{who}</Text>
+              </PressRow>
+            ) : null}
+            <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
+          </View>
+          {look.compact ? status : null}
+          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : space.x1 }} testID="agent-mail-close" />}
+          {alone ? null : <Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" />}
+        </View>
+        {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
+        <ThreadLog held={held} me={me} people={people} two={parties.length > 1} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+      </View>
+      {page === null ? null : (
+        <View style={styles.over}>
+          <PagePane page={page} Page={Page} onBack={() => onPage(null)} onFull={() => onFull(page)} onClose={alone ? null : onHide} />
+        </View>
+      )}
+      </View>
+      {onSend === null ? null : (
+        <WriteBox start={!alone}>
+          <Composer subject={false} draft={draft} onDraft={onDraft} placeholder={placeholder} label={placeholder} note={note} onSend={onSend} />
+        </WriteBox>
+      )}
+    </View>
+  );
+}
+
+/** Where a composer sits: the width of the words above it. */
+export function WriteBox({ start = false, children }: { start?: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  return <View style={[styles.write, start && styles.writeStart, look.compact && styles.writeTouch]}>{children}</View>;
+}
+WriteBox.Composer = Composer;
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    pane: { flex: 1, minHeight: 0 },
+    // Still laid out, so it keeps its scroll; on the web it also leaves the tab order.
+    under: { opacity: 0, pointerEvents: "none", visibility: "hidden" } as never,
+    over: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+    head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, flexShrink: 0, paddingTop: 11, paddingBottom: space.x2, paddingLeft: space.x6, paddingRight: space.x2 },
+    headTouch: { alignItems: "center", gap: space.x2, paddingTop: 6, paddingLeft: space.x1, paddingRight: space.x4 },
+    titles: { flex: 1, minWidth: 0 },
+    title: { color: colors.text, fontWeight: "600", lineHeight: 26 },
+    names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 18, borderRadius: radii.sm },
+    problem: { color: colors.warnText, fontSize: pointerType.ui, paddingHorizontal: space.x6 },
+    write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x4 },
+    writeStart: { alignSelf: "flex-start" },
+    writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },
+  });

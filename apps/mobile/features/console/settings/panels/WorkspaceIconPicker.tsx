@@ -1,15 +1,15 @@
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useAction, useMutation } from "convex/react";
 
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { WORKSPACE_ICON_EMOJI } from "@context/shared";
 import { pickSquarePhoto } from "./pickSquarePhoto";
-import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { pointerType as t, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { RowButton, RowButtons } from "../rows/SettingsRow";
 import type { MarkIcon } from "../../useWorkspaceIcons";
 
 /**
@@ -23,7 +23,7 @@ import type { MarkIcon } from "../../useWorkspaceIcons";
  *
  * ## Why it is collapsed until asked for
  *
- * It sits under the identity block and opens on a press of the monogram, which
+ * It sits under the identity block and opens on a press of the picture, which
  * is the thing it changes. Left open it would be a 48-cell grid at the top of
  * the first screen of settings — above Storage and Sharing, which are what
  * people actually come here for — and an icon is chosen roughly once per
@@ -123,10 +123,10 @@ export function WorkspaceIconPicker({
         })}
       </View>
 
-      <View style={styles.actions}>
+      <RowButtons>
         {allowPhoto ? (
-          <Button
-            label="Choose a photo…"
+          <RowButton
+            label="Choose a photo"
             onPress={() => void pickPhoto()}
             disabled={busy}
             testID="workspace-icon-photo"
@@ -138,7 +138,7 @@ export function WorkspaceIconPicker({
           happening — the same rule the settings catalogue applies to rows.
         */}
         {icon === undefined ? null : (
-          <Button
+          <RowButton
             label="Use the letter"
             onPress={() =>
               void choose(() =>
@@ -149,7 +149,7 @@ export function WorkspaceIconPicker({
             testID="workspace-icon-clear"
           />
         )}
-      </View>
+      </RowButtons>
 
       {error === null ? null : (
         <Text variant="rowSub" style={styles.error} testID="workspace-icon-error">
@@ -160,56 +160,9 @@ export function WorkspaceIconPicker({
   );
 }
 
-/**
- * The mark as this panel draws it: 46pt, so it is an identity rather than a pip.
- *
- * Deliberately not `WorkspaceMark`, which is 18pt and whose own header says why
- * it is not shared with `AccountBlock`'s 26pt `Avatar`: a component with a size
- * prop used at three values in three places is three components wearing one
- * name. What *is* shared is the rule — photo, else emoji, else the letter — and
- * it is one expression in both files rather than a second drawing here.
- */
-export function WorkspaceMonogram({
-  slug,
-  icon,
-  style,
-}: {
-  slug: string;
-  icon?: MarkIcon;
-  style?: object;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  if (icon?.kind === "photo") {
-    return (
-      <View style={[styles.monogram, style]} aria-hidden>
-        <Image source={{ uri: icon.uri }} style={styles.monogramPhoto} resizeMode="cover" />
-      </View>
-    );
-  }
-  return (
-    <View style={[styles.monogram, style]} aria-hidden>
-      {icon?.kind === "emoji" ? (
-        <Text style={styles.monogramEmoji}>{icon.emoji}</Text>
-      ) : (
-        <Text variant="noteTitle" style={styles.monogramLetter}>
-          {slug.slice(0, 1).toUpperCase()}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    card: {
-      marginTop: space.x3,
-      padding: space.x3,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-      gap: space.x3,
-    },
+    card: { gap: space.x3 },
     /*
       Wraps, and deliberately does not scroll. A vertical scroller inside the
       settings panel's own vertical scroller is two responders fighting for one
@@ -233,20 +186,5 @@ const makeStyles = (colors: Colors) =>
       `features/`, and the cell was sized to the scale rather than the reverse.
     */
     cellGlyph: { fontSize: t.title, lineHeight: 36 },
-    actions: { flexDirection: "row", gap: space.x2, flexWrap: "wrap" },
     error: { color: colors.crit },
-    monogram: {
-      width: 46,
-      height: 46,
-      borderRadius: radii.tile,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.accentDim,
-      borderWidth: 1,
-      borderColor: colors.accent,
-      overflow: "hidden",
-    },
-    monogramLetter: { color: colors.accentText },
-    monogramEmoji: { fontSize: t.title, lineHeight: 36 },
-    monogramPhoto: { width: "100%", height: "100%" },
   });

@@ -334,7 +334,7 @@ function useOpenAtOnce(name: string | undefined) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.pageSurface },
+    screen: { flex: 1, backgroundColor: colors.noteSheet },
     page: { paddingHorizontal: space.x6, paddingVertical: space.x8 },
     toasts: { position: "absolute", left: 0, right: 0, bottom: space.x6, alignItems: "center", gap: space.x2 },
     toast: { flexDirection: "row", gap: space.x4, alignItems: "center", paddingHorizontal: space.x4, paddingVertical: space.x2, borderRadius: 8, backgroundColor: colors.text },

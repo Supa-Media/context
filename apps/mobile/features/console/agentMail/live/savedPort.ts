@@ -1,0 +1,36 @@
+/** The saved copy Agent Mail first draws from (`features/offline/savedMail.ts`), checked before it is drawn. */
+
+import type { CacheScope } from "../../../offline/keys";
+import { savedMailCopy } from "../../../offline/savedMail";
+import type { SavedMail, SavedPort } from "../data/types";
+import type { Wire } from "./wire";
+
+/** Rows kept of each list: what a first page holds. */
+const KEPT = 50;
+
+/** A copy written by an older version of the app may lack something a row now needs; it is then no copy at all. */
+function whole(mail: SavedMail | null): mail is SavedMail {
+  if (mail === null || typeof mail !== "object" || typeof mail.people !== "object" || mail.people === null) return false;
+  const { chats, asks } = mail;
+  if (typeof chats !== "object" || chats === null) return false;
+  if (![chats.inbox, chats.team].every((rows) => rows === undefined || (Array.isArray(rows) && rows.every((each) => Array.isArray(each?.with))))) return false;
+  return asks === undefined || ([asks.you, asks.directs, asks.team].every(Array.isArray) && typeof asks.counts?.you === "number");
+}
+
+export function savedFor(workspaceId: string, scope: CacheScope, me: string, wire: Wire): SavedPort {
+  const copy = savedMailCopy<SavedMail>(workspaceId, scope, me);
+  return {
+    read: () => {
+      const mail = copy.read();
+      if (!whole(mail)) return null;
+      wire.recall([...(mail.chats.inbox ?? []), ...(mail.chats.team ?? [])]);
+      return mail;
+    },
+    keep: ({ chats, asks, people }) =>
+      copy.keep({
+        chats: { inbox: chats.inbox?.slice(0, KEPT), team: chats.team?.slice(0, KEPT) },
+        ...(asks === undefined ? {} : { asks: { counts: asks.counts, you: asks.you.slice(0, KEPT), directs: asks.directs.slice(0, KEPT), team: asks.team.slice(0, KEPT) } }),
+        people,
+      }),
+  };
+}

@@ -47,7 +47,8 @@ export function testChatTurn(meta, session = null) {
  * of the person's records or the turn's own bookkeeping: the session its token stands for (`tex_session`), the turn's
  * name and the words its sharing judge reads (`tex_turn` `open`, kept by Context for the turn alone), a web search
  * (`tex_web`), whether the team sees a path, the tree's jobs and the tree itself, which a check-in run in a test chat
- * tells what changed from (`tex_notes`), and the desk read (`tex_desk` `read`).
+ * tells what changed from (`tex_notes`), the desk read (`tex_desk` `read`), and one note of Tex's setup (`tex_setup`
+ * `read`), which every real turn reads: refused, a test turn ran on the built-in words with none of Tex's skills.
  * The op is read from the field each action names it by.
  */
 const TEST_CHAT_ACTIONS = Object.freeze(
@@ -57,6 +58,7 @@ const TEST_CHAT_ACTIONS = Object.freeze(
     ["tex_turn", { field: "op", ops: new Set(["open"]) }],
     ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_changed", "tree_entries", "tree_jobs"]) }],
     ["tex_desk", { field: "op", ops: new Set(["read"]) }],
+    ["tex_setup", { field: "op", ops: new Set(["read"]) }],
   ]),
 );
 
@@ -68,7 +70,7 @@ function testChatMayAct(params) {
 
 /**
  * The refusal for one of Tex's actions on a test chat's turn (`_meta.testChat`), or null. Tex's actions keep the
- * person's own records (ledger, asks, setup, desk, notes), so a test turn may only make the reads listed above.
+ * person's own records (ledger, asks, desk, notes), so a test turn may only make the reads listed above.
  */
 export function texMcpTestChatActionRefusal(params, meta, session = null) {
   if (!testChatTurn(meta, session) || testChatMayAct(params)) return null;

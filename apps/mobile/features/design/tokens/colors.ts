@@ -197,6 +197,7 @@ export const darkColors = {
    */
   statusWarn: "#DFAC52",
   critSwipe: "#7A2E24",
+  warnSwipe: "rgba(223,172,82,0.32)",
 
   /**
    * Iris — "somebody else's access" — `graphColors.shared`'s family, as a
@@ -243,7 +244,7 @@ export const darkColors = {
    */
   chromeSurface: "#191715",
   pageSurface: "#100F0E",
-  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22). Screens outside it keep `pageSurface`. */
   noteSheet: "#1C1A17",
   /** Links to notes: regular weight, no underline at rest. */
   noteLink: "#657CE6",
@@ -304,6 +305,13 @@ export const darkColors = {
   hintText: "#B9C3F7",
   hintStrong: "#D6DCFA",
   hereWash: "#2E45BF",
+  /** The highlighter behind the pick in a row of words (`SwipeChoice`), and the pick's own ink on it. */
+  pickWash: "#2E45BF",
+  pickInk: "#FFFDF9",
+
+  /** A switch that is on, and its knob. */
+  switchOn: "#3550E0",
+  switchKnob: "#FFFDF9",
 
   /** Syntax tints in the note preview. */
   codeKey: "#A3B0F5",
@@ -517,6 +525,7 @@ export const lightColors: Colors = {
   critWash: "rgba(178,58,43,0.08)",
   statusWarn: "#C27C0E",
   critSwipe: "#F7B3A8",
+  warnSwipe: "rgba(222,168,62,0.42)",
 
   sharedWash: "rgba(106,70,184,0.10)",
   sharedText: "#55329E",
@@ -526,7 +535,7 @@ export const lightColors: Colors = {
   /** Beige, a step darker than the page (Dev, 2026-12-22). Do not flatten it to the page's paper again. */
   chromeSurface: "#F4F1EA",
   pageSurface: "#FFFDF9",
-  /** The sheet behind an open note (not a folder page); the rest of the app keeps `pageSurface`. */
+  /** Every page inside the console: a note, a folder, mail, activity (Dev, 2026-12-22). Screens outside it keep `pageSurface`. */
   noteSheet: "#FBF8F1",
   /** Links to notes: regular weight, no underline at rest. */
   noteLink: "#3B5BDB",
@@ -574,6 +583,12 @@ export const lightColors: Colors = {
   hintText: "#2A45CF",
   hintStrong: "#18287A",
   hereWash: "#C3CDFA",
+  /** See the dark palette's note: yellow on paper (the owner, 2026-12-22). */
+  pickWash: "rgba(255,229,0,0.5)",
+  pickInk: "#1A1714",
+
+  switchOn: "#2A45CF",
+  switchKnob: "#FFFDF9",
 
   /** Syntax tints in the note preview. */
   codeKey: "#22389F",

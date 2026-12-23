@@ -1,0 +1,219 @@
+/**
+ * What the gateway's mail answers carry, read into the page's own shapes (SUPA-292). Three things are settled here so
+ * nothing above has to ask: a time is an ISO string (the rows keep milliseconds), the reader is one id however many
+ * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
+ */
+
+import type { AskRow, AsksPage, ChatRow, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+
+type Raw = Record<string, unknown>;
+const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
+const word = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+const count = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+const list = <T>(value: unknown, read: (each: Raw) => T | null): T[] =>
+  Array.isArray(value) ? value.map((each) => raw(each)).map((each) => (each === null ? null : read(each))).filter((each): each is T => each !== null) : [];
+
+export function timeOf(value: unknown): string | null {
+  const ms = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+  // A Date holds at most this many milliseconds; one past it throws when written.
+  return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : null;
+}
+
+/** The key of a chat that does not exist yet, until its first message makes one, and who it would be with. */
+const NEW = "new:";
+export const newChatWith = (id: string) => `${NEW}${id}`;
+export const newWith = (chat: string): string | null => (chat.startsWith(NEW) ? chat.slice(NEW.length) : null);
+
+/** An answer that is not one: the caller treats it as a read that failed. */
+export class NotMail extends Error {
+  constructor(
+    words: string,
+    /** The status it came with, or undefined where nothing answered. */
+    readonly status?: number,
+  ) {
+    super(words);
+  }
+}
+
+const STATES: readonly ThreadState[] = ["open", "waiting", "answered", "closed"];
+const KINDS: readonly MessageKind[] = ["ask", "reply", "note", "close", "topic"];
+
+/** Reads answers for one reader, whom every id of theirs is turned into. */
+export class Wire {
+  /** Every id that has turned out to be the reader: their name, and the seats they hold. */
+  private readonly mine: Set<string>;
+  /** Who each chat is with, as the reads said; the key alone does not say which side is the reader. */
+  private readonly withs = new Map<string, MailParty[]>();
+
+  constructor(readonly me: string) {
+    this.mine = new Set([me]);
+  }
+
+  private learn(answer: Raw): void {
+    if (Array.isArray(answer.me)) for (const id of answer.me) if (word(id) !== null) this.mine.add(id as string);
+  }
+  private id = (value: unknown): string | null => {
+    const id = word(value);
+    return id !== null && this.mine.has(id) ? this.me : id;
+  };
+  private party = (value: Raw): MailParty | null => {
+    const id = this.id(value.id);
+    if (id === null) return null;
+    const seat = word(value.seat) ?? "";
+    // A seat nobody holds still has a title, which is then its name.
+    return { id, name: word(value.name) ?? (seat || id), seat: word(value.name) === null ? "" : seat, kind: value.kind === "person" ? "person" : "bot" };
+  };
+  private people(answer: Raw): PeopleMap {
+    const map = raw(answer.people);
+    const each = map === null ? [] : list(Object.values(map), this.party);
+    return Object.fromEntries(each.map((party) => [party.id, party]));
+  }
+  private begin(value: unknown): { answer: Raw; page: { next: string | null; people: PeopleMap } } {
+    const answer = raw(value);
+    if (answer === null) throw new NotMail("not an answer");
+    this.learn(answer);
+    return { answer, page: { next: word(answer.next), people: this.people(answer) } };
+  }
+
+  /** Learn who the chats of a saved copy are with, before any read has said. */
+  recall(chats: readonly ChatRow[]): void {
+    for (const each of chats) if (!this.withs.has(each.chat)) this.withs.set(each.chat, each.with);
+  }
+
+  /** Who a chat is with. Before a read has said, the key's own two sides, less the reader. */
+  sides(chat: string, people: PeopleMap): MailParty[] {
+    const known = this.withs.get(chat);
+    if (known !== undefined) return known;
+    // A chat not begun yet is named by who it would be with.
+    const ids = [...new Set((newWith(chat) ?? chat).split("--").map((each) => this.id(each)!))].filter((id) => id !== this.me);
+    return ids.map((id) => people[id] ?? { id, name: id, seat: "", kind: "bot" });
+  }
+  /** The chat that is between the reader and only this one, where a read has shown it. */
+  chatOf(id: string): string | null {
+    for (const [chat, sides] of this.withs) if (sides.length === 1 && sides[0]!.id === id) return chat;
+    return null;
+  }
+
+  chats(value: unknown): ChatsPage {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.chats)) throw new NotMail("no chats");
+    const chats = list(answer.chats, (each): ChatRow | null => {
+      const chat = word(each.chat);
+      const last_at = timeOf(each.last_at);
+      const sides = list(each.with, this.party).filter((party) => party.id !== this.me);
+      if (chat === null || last_at === null || sides.length === 0) return null;
+      this.withs.set(chat, sides);
+      return {
+        chat,
+        with: sides,
+        section: each.section === "directs" ? "directs" : "others",
+        last_at,
+        waiting_on_you: each.waiting === "you",
+        overdue: each.overdue === true,
+        waiting_on: this.id(each.waiting_on),
+        unread: each.unread === true,
+      };
+    });
+    return { ...page, chats, first: answer.first === true };
+  }
+
+  private thread = (each: Raw): ThreadRow | null => {
+    const thread = word(each.thread);
+    const last_at = timeOf(each.last_at);
+    if (thread === null || last_at === null) return null;
+    return {
+      thread,
+      topic: word(each.topic) ?? "",
+      state: STATES.includes(each.state as ThreadState) ? (each.state as ThreadState) : "open",
+      waiting_on: this.id(each.waiting_on),
+      since: timeOf(each.since),
+      last_at,
+      last_from: this.id(each.last_from) ?? "",
+      last_app: word(each.last_app),
+      excerpt: word(each.excerpt) ?? "",
+      count: count(each.count),
+      unread: each.unread === true,
+      closed_by: this.id(each.closed_by),
+      reason: word(each.reason),
+    };
+  };
+  threads(value: unknown): ThreadsPage {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.threads)) throw new NotMail("no threads");
+    return { ...page, threads: list(answer.threads, this.thread), closed_count: count(answer.closed_count) };
+  }
+
+  one(value: unknown): ThreadPage {
+    const { answer, page } = this.begin(value);
+    const held = raw(answer.thread);
+    const row = held === null ? null : this.thread(held);
+    const chat = held === null ? null : word(held.chat);
+    if (held === null || row === null || chat === null || !Array.isArray(answer.messages)) throw new NotMail("no thread");
+    const thread: OneThread = { ...row, chat, note: word(held.note) ?? "", may_close: held.may_close === true };
+    const messages = list(answer.messages, (each): MessageRow | null => {
+      const message = word(each.message);
+      const at = timeOf(each.at);
+      const from = this.id(each.from);
+      if (message === null || at === null || from === null) return null;
+      return {
+        message,
+        at,
+        from,
+        to: this.id(each.to) ?? "",
+        kind: KINDS.includes(each.kind as MessageKind) ? (each.kind as MessageKind) : "note",
+        text: typeof each.text === "string" ? each.text : "",
+        reply_to: word(each.reply_to),
+        app: word(each.app),
+        to_seat: word(each.to_seat),
+        comment_on: word(each.comment_on),
+      };
+    });
+    return { ...page, thread, messages };
+  }
+
+  asks(value: unknown): AsksPage {
+    const { answer, page } = this.begin(value);
+    const counts = raw(answer.counts);
+    if (counts === null) throw new NotMail("no asks");
+    const row = (each: Raw): AskRow | null => {
+      const [thread, chat, note, since] = [word(each.thread), word(each.chat), word(each.note), timeOf(each.since)];
+      const ask = word(each.ask) ?? word(each.key);
+      if (ask === null || since === null || ((thread === null || chat === null) && note === null)) return null;
+      return {
+        ask,
+        thread,
+        chat,
+        note,
+        topic: word(each.topic) ?? "",
+        from: this.id(each.from) ?? "",
+        waiting_on: this.id(each.waiting_on) ?? "",
+        since,
+        due_at: timeOf(each.due_at),
+        overdue: each.overdue === true,
+        source: each.source === "comment" || each.source === "review" ? each.source : "mail",
+      };
+    };
+    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team) } };
+  }
+
+  search(value: unknown): SearchPage {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.hits)) throw new NotMail("no hits");
+    const hits = list(answer.hits, (each) => {
+      const [thread, chat, message, at] = [word(each.thread), word(each.chat), word(each.message), timeOf(each.at)];
+      if (thread === null || chat === null || message === null || at === null) return null;
+      return { thread, chat, message, at, from: this.id(each.from) ?? "", topic: word(each.topic) ?? "", snippet: word(each.snippet) ?? "" };
+    });
+    return { ...page, found: list(answer.found, this.party).filter((party) => party.id !== this.me), hits };
+  }
+
+  /** What a send, a reply or a close came to. */
+  sent(value: unknown, otherwise: string): Sent {
+    const answer = raw(value);
+    if (answer?.ok !== true) return { ok: false, problem: (answer === null ? null : word(answer.problem)) ?? otherwise };
+    this.learn(answer);
+    const [thread, chat] = [word(answer.thread), word(answer.chat)];
+    if (thread === null || chat === null) return { ok: false, problem: otherwise };
+    return { ok: true, thread, chat, at: timeOf(answer.at) ?? "", people: this.people(answer) };
+  }
+}

@@ -193,6 +193,11 @@ export function expiryLabel(expiresAt: number, now: number): string {
   return `expires in ${days} days`;
 }
 
+/** The same, short enough for a People row: "6 days left", and "expires today" once it is close. */
+export function expiryLine(expiresAt: number, now: number): string {
+  return expiryLabel(expiresAt, now).replace(/^expires in (\d+ days)$/, "$1 left");
+}
+
 export interface MembersFailure {
   headline: string;
   next?: string;

@@ -3,11 +3,15 @@
  * it (Dev2, 2026-12-16: "should be able to in panel send mail either a bots position or directly to the bot, but
  * position first"). Mail to a position reaches whoever holds the job now and next.
  *
- * The body is `{workspaceId, to: "pos-N", text}`. It runs the same `write mail` an agent uses (`tools/notes/mailPosition.js`):
+ * The body is `{workspaceId, to: "pos-N", text, topic?}`. The panel has no subject field, so with new Agent Mail on, where
+ * a new thread needs one, a line without a `topic` is named by its first words, as its thread was always shown; the
+ * same words sent again go into that thread. It runs the same `write mail` an agent uses (`tools/notes/mailPosition.js`):
  * a line in the one conversation between the reader's seat and that seat, `inbox/mail/direct/pos-A--pos-B.md`, signed
  * as the reader's seat. A reader who holds several seats writes as the first the chart lists. The answer is
  * `{ok, path, from}`, or `{error}` with the reason the mail tool gave. The Context app only, for its own workspace.
  */
+import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
+import threads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { json } from "./responses.js";
 import { actorFor } from "../context/identity.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -19,6 +23,7 @@ export const POSITION_MAIL_PATH = "/files/position-mail";
 const CONSOLE_CLIENT_ID = "context_console";
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_TEXT = 4000;
+const MAX_TOPIC = 200;
 const SEAT = /^pos-[1-9]\d{0,5}$/;
 
 async function bodyOf(request) {
@@ -35,6 +40,14 @@ async function bodyOf(request) {
 
 const textOf = (result) => (result?.content ?? []).map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n").trim();
 
+/** The thread's name: the one given, else the line's first words where a new thread needs one. */
+function subjectOf(topic, text, env) {
+  if (topic !== undefined) return { topic };
+  if (!mailRowsOn(env)) return {};
+  const named = threads.cleanTopic(threads.excerptOf(text.trim()));
+  return named.error ? {} : { topic: named.topic, standing: true };
+}
+
 /** `deps` stands in for the privacy read and the mail tool in tests. */
 export async function handlePositionMail(request, store, session, _path, _env, deps = {}) {
   const privacy = deps.privacy ?? loadPrivacyState;
@@ -46,7 +59,8 @@ export async function handlePositionMail(request, store, session, _path, _env, d
   if (typeof body.workspaceId !== "string" || body.workspaceId !== session.workspaceId) {
     return typeof body.workspaceId === "string" ? json({ error: "wrong_workspace" }, 409) : json({ error: "invalid_request" }, 400);
   }
-  const { to, text } = body;
+  const { to, text, topic } = body;
+  if (topic !== undefined && (typeof topic !== "string" || topic.length > MAX_TOPIC)) return json({ error: "invalid_request" }, 400);
   if (typeof to !== "string" || !SEAT.test(to) || typeof text !== "string" || text.trim() === "" || text.length > MAX_TEXT) {
     return json({ error: "invalid_request" }, 400);
   }
@@ -64,7 +78,7 @@ export async function handlePositionMail(request, store, session, _path, _env, d
   const state = await privacy(store);
   if (state?.error) return json({ error: "unavailable" }, 503);
   store.actor = actorFor(session);
-  const result = await send(store, session.scope, state.rules, state.overrides, { path: "inbox/mail/direct", mail: { to: `role:${acts.to}`, text, position: acts.position } }, session);
+  const result = await send(store, session.scope, state.rules, state.overrides, { path: "inbox/mail/direct", mail: { to: `role:${acts.to}`, text, position: acts.position, ...subjectOf(topic, text, store.env) } }, session);
   if (result?.isError) return json({ error: textOf(result) || "refused" }, 400);
   return json({ ok: true, path: directPathOf(acts.position, acts.to), from: acts.position }, 200, { "Cache-Control": "no-store" });
 }

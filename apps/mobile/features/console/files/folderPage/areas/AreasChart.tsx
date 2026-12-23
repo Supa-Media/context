@@ -599,14 +599,14 @@ const makeStyles = (colors: Colors) =>
     spineOn: { bottom: 0 },
     elbow: { position: "absolute", left: -10, top: 25, width: 10, height: LINE, backgroundColor: colors.lineStrong },
 
-    rootBox: { borderRadius: radii.card, backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
+    rootBox: { borderRadius: radii.card, backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
     rootBoxPhone: { borderRadius: radii.tile, padding: 16 },
     rootTop: { flexDirection: "row", alignItems: "center", gap: 8 },
     rootName: { flexGrow: 1, flexShrink: 1, fontSize: areasType.value, lineHeight: 20, color: colors.text },
     rootOwner: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, color: colors.text2 },
     ownerRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
 
-    box: { position: "relative", backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, minWidth: 0 },
+    box: { position: "relative", backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, minWidth: 0 },
     boxPhone: { borderRadius: radii.tile },
     boxHover: { borderColor: colors.lineStrong },
     body: { paddingVertical: 10, paddingHorizontal: 12, gap: 8 },

@@ -123,15 +123,15 @@ describe("the account's own settings have a home", () => {
       Account-scoped content on a context-scoped page, deliberately: what
       somebody wants from "Integrations" is everything talking to this context
       without being typed into it, and an MCP client is the first of those.
-      The block keeps the sentence that says a connection reaches every
-      workspace its person is a live member of.
+      The home keeps it under its own heading, outside the workspace's: one
+      connection reaches every workspace its person is a live member of.
     */
     const text = overlay("integrations").textContent ?? "";
     expect(text).toContain("AI apps");
-    expect(text).toContain("Connect an app");
-    expect(text).toContain("Your address for any other app");
+    expect(text).toContain("Another app");
+    expect(text).toContain("Connect by address");
     // And it is not the storage screen wearing another name.
-    expect(text).not.toContain("Plain files in storage you own");
+    expect(text).not.toContain("Cloudflare storage");
   });
 
   test("Connect an app opens every client's own setup, and the connected list is not a second grid", () => {
@@ -165,20 +165,19 @@ describe("the account's own settings have a home", () => {
     expect(text).not.toContain("Forward mail to");
   });
 
-  test("both ways out of a session are controls at the foot of Profile", () => {
+  test("leaving: Sign out is the home's last row, Delete account is Profile's", () => {
     let signedOut = 0;
     const host = overlay("profile", () => {}, () => {}, {
       onSignOut: () => {
         signedOut += 1;
       },
     });
-    const remove = host.querySelector('[data-testid="delete-account"]');
+    expect(host.querySelector('[data-testid="delete-account-open"]')).not.toBeNull();
+    act(() => {
+      (host.querySelector('[data-testid="settings-overlay-back"]') as HTMLElement).click();
+    });
     const out = host.querySelector('[data-testid="settings-sign-out"]');
-    expect(remove).not.toBeNull();
     expect(out).not.toBeNull();
-    // Sign-out was a glyph in the rail, then a section of its own paired with
-    // account deletion. Neither is a place somebody looks: it is under the
-    // identity it ends, and the section that used to hold it is gone.
     act(() => {
       (out as HTMLElement).click();
     });
@@ -219,11 +218,14 @@ describe("the account's own settings have a home", () => {
     expect(tokens).toEqual(["invite-token"]);
   });
 
-  test("profile offers Light, Dark and Device as one Look row", () => {
+  test("the home offers Light, Dark and Device as one Appearance row", () => {
     // The person's own choice, not only the device's (Dev2, 2026-10-14).
     const host = overlay("profile");
+    act(() => {
+      (host.querySelector('[data-testid="settings-overlay-back"]') as HTMLElement).click();
+    });
     const text = host.textContent ?? "";
-    expect(text).toContain("Look");
+    expect(text).toContain("Appearance");
     expect(text).not.toContain("Follows your device");
     for (const key of ["light", "dark", "system"]) {
       expect(host.querySelector(`[data-testid="appearance-${key}"]`)).not.toBeNull();
@@ -237,19 +239,6 @@ describe("the account's own settings have a home", () => {
     const text = overlay("profile").textContent ?? "";
     expect(text).not.toContain("Your Macs");
     expect(text).not.toContain("Loading…");
-  });
-
-  test("profile offers feedback as a row that opens its own page", () => {
-    const opened: string[] = [];
-    const host = overlay("profile", (next) => {
-      opened.push(next);
-    });
-    const choose = host.querySelector('[data-testid="profile-feedback-choose"]');
-    expect(choose).not.toBeNull();
-    act(() => {
-      (choose as HTMLElement).click();
-    });
-    expect(opened).toEqual(["feedback"]);
   });
 
   test("profile states the name and does not pretend it can be changed", () => {

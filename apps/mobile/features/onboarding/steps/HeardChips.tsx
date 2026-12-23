@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Text } from "../../design/components/Text";
-import { LoopChoice } from "../../design/components/sketch/LoopChoice";
+import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { firstTouch } from "../../auth/firstTouch";
 import { useSignupChannel } from "../../auth/useSignupChannel";
@@ -56,7 +56,7 @@ export function HeardChipsView({ answered, onAnswer }: { answered: Answer | null
       </Text>
       <View style={styles.chips} role="radiogroup" aria-labelledby="welcome-heard-question">
         {HEARD_CHOICES.map((choice) => (
-          <LoopChoice
+          <SwipeChoice
             key={choice.answer}
             label={choice.label}
             on={chosen === choice.answer}
@@ -79,6 +79,6 @@ const makeStyles = (colors: Colors) =>
     wrap: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
     question: { color: colors.text2 },
     optional: { color: colors.muted },
-    // Plain words, the pick circled in pencil (guide R9: choice chips are words, never capsules).
+    // Plain words, the pick swiped with the highlighter (guide R9: choice chips are words, never capsules).
     chips: { marginTop: 6, marginLeft: -12, flexDirection: "row", flexWrap: "wrap", rowGap: 2 },
   });

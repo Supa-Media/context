@@ -17,7 +17,7 @@
  * genuinely administers their colleagues' clients, and the list they appear in
  * sits under the heading "Your endpoint", one card below a sentence promising
  * that every client *you* add appears below. An unmarked row there is a
- * colleague's laptop with a Revoke button beside it and nothing saying so.
+ * colleague's laptop with a Remove button beside it and nothing saying so.
  *
  * Two assertions, because the mark can be lost in two independent places: the
  * row can stop drawing it, and the hook can stop carrying it. The second is
@@ -38,13 +38,13 @@ import { useLiveConsoleData } from "../features/console/useLiveConsoleData";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const MARK = "another member's";
+const MARK = "Another member's";
 
 const BASE: ConsoleClient = {
   id: "g1",
   name: "Claude Desktop",
   context: "@nora",
-  detail: "Full access · last used 4 minutes ago",
+  detail: "Full access · last used 4 min ago",
   mine: true,
   status: "ok",
 };
@@ -68,18 +68,18 @@ function renderRow(client: ConsoleClient): { text: string; labels: string[] } {
 describe("a connected client says whose it is", () => {
   test("your own row is unmarked", () => {
     const { text, labels } = renderRow(BASE);
-    expect(text).toContain("Claude Desktop");
+    expect(text).toContain("@nora");
     expect(text).not.toContain(MARK);
-    expect(labels.join(" ")).toContain("Revoke Claude Desktop's access to @nora");
+    expect(labels.join(" ")).toContain("Remove Claude Desktop's access to @nora");
   });
 
-  test("somebody else's row is marked, and its Revoke says so too", () => {
+  test("somebody else's row is marked, and its Remove says so too", () => {
     const { text, labels } = renderRow({ ...BASE, mine: false });
     expect(text).toContain(MARK);
     // The label matters more than the pill: a screen reader gets the button's
-    // name and nothing of the row above it, so an unqualified "Revoke Claude
+    // name and nothing of the row above it, so an unqualified "Remove Claude
     // Desktop" is the same button with none of the warning.
-    expect(labels.join(" ")).toContain("Revoke another member's Claude Desktop");
+    expect(labels.join(" ")).toContain("Remove another member's Claude Desktop");
   });
 });
 

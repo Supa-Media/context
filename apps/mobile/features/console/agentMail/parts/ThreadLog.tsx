@@ -1,0 +1,126 @@
+/**
+ * A thread's messages, oldest at the top. It opens at its end; older ones load above without moving what is being
+ * read, and one that arrives lands under a "1 new" line and moves nothing.
+ */
+
+import { useEffect, useRef } from "react";
+import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { Button } from "../../../design/components/Button";
+import { Text } from "../../../design/components/Text";
+import { pointerType, radii, space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
+import type { HeldThread } from "../data/store";
+import type { MessageRow, PeopleMap } from "../data/types";
+import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../data/words";
+import { DidNotLoad, Working } from "./Bits";
+import { useMailLook } from "./look";
+import type { PageLink } from "./MailWords";
+import { Message } from "./Message";
+
+/** This close to the end is at the end. */
+const END_PX = 20;
+/** This close to the top asks for the older ones. */
+const TOP_PX = 120;
+/** For a minute a message sent from here says so. */
+const JUST_NOW_MS = 60_000;
+
+export function ThreadLog({ held, me, people, two, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const log = useRef<ScrollView>(null);
+  const seen = useRef({ y: 0, height: 0, view: 0 });
+  const placed = useRef(false);
+  const first = useRef<string | null>(null);
+  const last = useRef<string | null>(null);
+  const rows = held?.rows ?? null;
+  const fresh = held?.fresh ?? null;
+  const thread = held?.thread ?? null;
+  const atEnd = () => seen.current.height - seen.current.view - seen.current.y <= END_PX;
+  const toEnd = () => log.current?.scrollToEnd({ animated: false });
+  const onScroll = (event: NativeScrollEvent) => {
+    seen.current = { y: event.contentOffset.y, height: event.contentSize.height, view: event.layoutMeasurement.height };
+    if (event.contentOffset.y < TOP_PX) onOlder();
+    if (atEnd()) onEnd();
+  };
+  const grew = (height: number) => {
+    const before = seen.current.height;
+    seen.current.height = height;
+    const top = rows?.[0]?.message ?? null;
+    const end = rows?.[rows.length - 1] ?? null;
+    if (!placed.current) {
+      if (rows === null) return;
+      placed.current = true;
+      toEnd();
+    } else if (top !== first.current && end?.message === last.current) {
+      // Older ones came in above: what is being read stays where it is.
+      log.current?.scrollTo({ y: seen.current.y + height - before, animated: false });
+    } else if (end !== null && end.message !== last.current && end.from === me) toEnd();
+    first.current = top;
+    last.current = end?.message ?? null;
+  };
+  // A short thread shows all of what arrived, with nothing to scroll.
+  const newest = rows?.[rows.length - 1]?.message ?? null;
+  useEffect(() => {
+    if (fresh === null) return;
+    const timer = setTimeout(() => atEnd() && onEnd(), 0);
+    return () => clearTimeout(timer);
+    // Only a new message asks this again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newest]);
+  const line = (message: MessageRow, more: { sentNow?: string | null; wait?: string | null; answered?: string | null } = {}) => (
+    <Message message={message} me={me} people={people} two={two} now={now} sentNow={more.sentNow ?? null} wait={more.wait ?? null} answered={more.answered ?? null} offline={offline} onOpenPage={onOpenPage} onUnsent={onUnsent} />
+  );
+  if (rows === null || thread === null) {
+    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Working words="Loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
+  }
+  const talk = rows.filter((each) => each.kind !== "close" && each.kind !== "topic");
+  const waits = thread.state === "closed" ? null : waitedMessage(talk, thread.waiting_on);
+  const tail = tailWords(thread, me, people, now);
+  const answers = answerWords(talk, me, now);
+  const newWords = `${fresh?.count ?? 0} new`;
+  return (
+    <View style={styles.log}>
+      <ScrollView
+        ref={log}
+        style={[styles.log, styles.steady]}
+        contentContainerStyle={[styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}
+        scrollEventThrottle={32}
+        onLayout={(event) => {
+          seen.current.view = event.nativeEvent.layout.height;
+        }}
+        onContentSizeChange={(_width, height) => grew(height)}
+        onScroll={(event) => onScroll(event.nativeEvent)}
+        role="log"
+        accessibilityLabel="Conversation"
+        testID="agent-mail-log"
+      >
+        {held?.loading && held.next !== null ? <Working words="Loading more" /> : null}
+        {held?.failed ? <DidNotLoad what="The latest" retry={onRetry} /> : null}
+        {talk.map((message, i) => (
+          <View key={message.message}>
+            {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
+            {line(message, {
+              sentNow: message.from === me && i === talk.length - 1 && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? "both" : nameOf(message.to, people)) : null,
+              wait: waits === message.message ? tail : null,
+              answered: answers[message.message] ?? null,
+            })}
+          </View>
+        ))}
+        {thread.state === "closed" ? <Text style={styles.day}>{closedWords(thread, me, people)}</Text> : null}
+      </ScrollView>
+      {fresh !== null && thread.unread ? <Button kind="quiet" size={look.compact ? "lg" : "sm"} label={newWords} accessibilityLabel={`${newWords}. Go to the end`} onPress={toEnd} style={styles.jump} testID="agent-mail-jump" /> : null}
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    log: { flex: 1, minHeight: 0 },
+    // The page keeps its own place when older mail loads, so the browser must not move it too.
+    steady: { overflowAnchor: "none", maskImage: "linear-gradient(transparent, black 24px)" } as never,
+    column: { width: "100%", maxWidth: 688, paddingHorizontal: space.x6, paddingTop: space.x5, paddingBottom: space.x6 },
+    columnWide: { alignSelf: "center" },
+    columnTouch: { paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x5 },
+    day: { alignSelf: "center", textAlign: "center", fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, marginBottom: space.x4 },
+    jump: { position: "absolute", bottom: 10, alignSelf: "center", backgroundColor: colors.surface, borderRadius: radii.pill },
+  });

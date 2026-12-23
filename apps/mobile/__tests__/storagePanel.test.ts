@@ -68,10 +68,12 @@ import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 import { SettingsOverlay } from "../features/console/settings/SettingsOverlay";
 import type { ConsoleData, ConsoleStorage } from "../features/console/types";
 import {
+  storageChecked,
   storageCompany,
   storageLine,
+  storageName,
   storageVerdict,
-} from "../features/console/settings/panels/StorageHealth";
+} from "../features/console/settings/panels/storageHealth";
 
 const roots: (() => void)[] = [];
 afterEach(() => {
@@ -180,7 +182,7 @@ describe("what the store can do is its own block", () => {
     const body = openDetails(storagePane({ connected: true, conditionalWrite: true }));
     const capabilities = find(body, "storage-capabilities");
     expect(capabilities).not.toBeNull();
-    expect(capabilities!.textContent).toContain("can't overwrite each other");
+    expect(capabilities!.textContent).toContain("Healthy");
 
     const binding = find(body, "storage-binding");
     expect(binding!.contains(capabilities)).toBe(false);
@@ -188,14 +190,13 @@ describe("what the store can do is its own block", () => {
 
   test("a store that cannot do conditional writes says so rather than going quiet", () => {
     const body = storagePane({ connected: true, conditionalWrite: false });
-    expect(find(body, "storage-capabilities")!.textContent).toContain(
-      "This provider can't stop two saves at once",
-    );
+    expect(find(body, "storage-capabilities")!.textContent).toContain("Working, with one limit");
+    expect(body.textContent).toContain("Two saves at onceCan overwrite each other here");
   });
 
-  test("the page leads with one word, and says Healthy only when both checks are green", () => {
+  test("the first row says Healthy only when both checks are green", () => {
     const body = storagePane({ connected: true, conditionalWrite: true });
-    expect(find(body, "storage-verdict")!.textContent).toBe("Healthy");
+    expect(find(body, "storage-capabilities")!.textContent).toContain("Healthy");
     const word = (connected: boolean, conditionalWrite: boolean, failed = false) =>
       storageVerdict({ connected, conditionalWrite }, failed).title;
     expect(word(true, false)).toBe("Working, with one limit");
@@ -203,7 +204,7 @@ describe("what the store can do is its own block", () => {
     expect(word(true, true, true)).toBe("Not working");
   });
 
-  test("the health card comes before the connection fields", () => {
+  test("the health row comes before the connection fields", () => {
     const body = openDetails(storagePane({ connected: true, conditionalWrite: true }));
     const health = find(body, "storage-capabilities")!;
     const binding = find(body, "storage-binding")!;
@@ -217,7 +218,7 @@ describe("the exit is stated, and never mocked up", () => {
     export card, this fails — and the right answer is to build the capability
     first, not to delete this.
   */
-  test("Download everything is the real download, and absent where there is none", () => {
+  test("Download a copy is the real download, and absent where there is none", () => {
     const download = jest.fn();
     const live = storagePane({ connected: true }, (base) => ({
       ...base,
@@ -242,27 +243,30 @@ describe("the exit is stated, and never mocked up", () => {
     }
   });
 
-  test("the exit that is real is still stated in words", () => {
-    expect(storagePane({ provider: "r2" }).textContent).toContain(
-      "Remove our key at Cloudflare and we lose access right away",
-    );
+  test("the way to turn older versions on is still stated in words, behind How", () => {
+    const body = storagePane({ provider: "r2", versioningOn: false });
+    expect(body.textContent).toContain("Not kept · turn on at Cloudflare");
+    act(() => find(body, "storage-versions-how")!.click());
+    expect(body.textContent).toContain("Open this bucket at Cloudflare and turn on versioning.");
   });
 });
 
-describe("the line under the verdict", () => {
+describe("the row's name and value", () => {
   const binding = (over: Partial<ConsoleStorage>) =>
     ({ provider: "r2", connected: true, conditionalWrite: true, ...over }) as ConsoleStorage;
 
   test("names the company, the files and the check, each only when measured", () => {
     const now = Date.UTC(2026, 8, 30, 12);
-    expect(storageLine(binding({ objectCount: "1,284", lastVerifiedAt: now - 5 * 60_000 }), now)).toBe(
-      "Your own Cloudflare storage · 1,284 files · checked 5 minutes ago",
-    );
-    // Nothing counted and never verified: the kind alone, no "0 files", no 1970.
-    expect(storageLine(binding({ lastVerifiedAt: 0 }), now)).toBe("Your own Cloudflare storage");
+    expect(storageName(binding({}))).toBe("Cloudflare storage");
+    expect(storageLine(binding({ objectCount: "1,284" }), false)).toBe("Healthy · 1,284 files");
+    expect(storageLine(binding({ objectCount: "1" }), true)).toBe("Not working · 1 file");
+    expect(storageChecked(binding({ lastVerifiedAt: now - 5 * 60_000 }), now)).toBe("5 minutes ago");
+    // Nothing counted and never verified: the verdict alone, no "0 files", no 1970.
+    expect(storageLine(binding({}), false)).toBe("Healthy");
+    expect(storageChecked(binding({ lastVerifiedAt: 0 }), now)).toBeNull();
     // An S3-compatible endpoint could be anybody's; it is not guessed at.
-    expect(storageLine(binding({ provider: "s3-compatible" }), now)).toBe("Your own storage");
-    expect(storageLine(binding({ managed: true }), now)).toBe("Storage Context runs for you");
+    expect(storageName(binding({ provider: "s3-compatible" }))).toBe("Your own storage");
+    expect(storageName(binding({ managed: true }))).toBe("Context storage");
     expect(storageCompany({ provider: "r2" })).toBe("Cloudflare");
   });
 

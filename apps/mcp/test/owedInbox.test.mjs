@@ -6,7 +6,8 @@
  *
  * Dropping the `sees` check fails "a note the reader cannot open is left out". Offering "On it" on a team row fails
  * "team: ... never theirs to claim". Answering the reader's own id instead of "you" fails "yours: ..." and "a bound
- * bot's inbox". Dropping the overdue rank fails "overdue first".
+ * bot's inbox". Dropping the overdue rank fails "overdue first". Paging from the start each time (`after` ignored) fails
+ * "past 200, the rest come with next".
  */
 
 import assert from "node:assert/strict";
@@ -197,4 +198,25 @@ test("a position review is a row of its own: its rv- id, its topic, owed by posi
   // Deciding clears the row.
   assert.equal(reviews.vote({ actors: [ME], as: "pos-1", id: "rv-plan", revision: 4, outcome: "approve", at: NOW }).status, "approved");
   assert.equal(list(w).yours.some((item) => item.path === "rv-plan"), false);
+});
+
+test("past 200, the rest come with next: each once, in order, counted the same on every page (SUPA-292)", () => {
+  const w = world();
+  for (let n = 0; n < 450; n += 1) w.owed.open({ source: "mail", noteId: "n-open", thread: `t${n}`, position: "pos-1", owedBy: ME, at: NOW - (n + 1) * MIN, due: n % 9 === 0 ? NOW - MIN : NOW + MIN });
+  for (let n = 0; n < 210; n += 1) w.owed.open({ source: "mail", noteId: "n-open", thread: `p${n}`, position: "pos-2", owedBy: "planner", at: NOW - (n + 1) * MIN });
+  const store = { sql: w.sql, rows: { byNoteId: (id) => (PATHS[id] ? { path: PATHS[id] } : null) } };
+  const got = { yours: [], team: [] };
+  let pages = 0;
+  for (let next = undefined; next !== null; pages += 1) {
+    const answer = serveOwed(store, { actors: [ME], ...(next === undefined ? {} : { next }) }, sees);
+    assert.equal(answer.ok, true);
+    assert.equal(answer.counts.yours.open, 450);
+    assert.equal(answer.more, typeof answer.next === "string");
+    for (const key of ["yours", "team"]) got[key].push(...answer[key].map((item) => item.id));
+    next = answer.next ?? null;
+  }
+  assert.equal(pages, 3);
+  assert.deepEqual([got.yours.length, new Set(got.yours).size, got.team.length, new Set(got.team).size], [450, 450, 210, 210]);
+  for (const next of ["", "nonsense", "{}", 7, JSON.stringify({ now: NOW, yours: ["x"] })]) assert.equal(serveOwed(store, { actors: [ME], next }, sees).error, "bad-call", String(next));
+  assert.equal(validateArguments(authoritySchema, { action: "owed", next: "c" }) ?? null, null);
 });

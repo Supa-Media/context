@@ -50,7 +50,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/map/live/webview/entry.ts": "2b5a304a2fc06ca8f00cc99e06ec8baa526f6733e3778323c9927e00145e8f73",
   "apps/mobile/features/console/map/live/webview/guest.ts": "2e888eee072032103976049c2bd6d06f89d5d7fa634972ca38418cebbb2d5773",
   "apps/mobile/features/console/map/live/webview/protocol.ts": "f8b5da9629fc6e5d851124dfb55f405b57308015f7c1c9d51e1ca19d1403c7d7",
-  "apps/mobile/features/design/tokens/colors.ts": "7fbfef50dc081c4675b2b0e990c416a5d884fdaabc4a3bcd22e330225141d3eb",
+  "apps/mobile/features/design/tokens/colors.ts": "cfe96d3874c85f526581092812b23200459ea98edfe853be16ed9a5323f05eff",
   "packages/shared/src/displayText.cjs": "e17e34ce77bea235296d3f8806505f19391e1bb1019212f47fc2772797b65d50"
 };
 

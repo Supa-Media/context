@@ -1,0 +1,307 @@
+import { createContext, useContext, type ReactNode } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { densityFor } from "../../../app/frame";
+import { Button, type ButtonProps } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
+import { PageTitle } from "../../../design/components/PageTitle";
+import { Text } from "../../../design/components/Text";
+import { fonts, leading, pointerType, settingsRowType, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { AppLogo } from "./AppLogo";
+import type { AppLogoName } from "./appLogos";
+import { SettingsIcon, SETTINGS_ICON_SIZE } from "./SettingsIcon";
+import type { SettingsIconName } from "./settingsDrawings";
+
+/**
+ * The pieces every settings page is made of, the home included (the settings
+ * board, approved by the owner, 2026-12-22): a serif title, bold group names,
+ * and rows of a drawn icon, a name, its value and one control. No helper
+ * paragraphs, no cards, no sidebar: what a setting is worth is its value, and
+ * anything that must be read before a choice is said where the choice is made.
+ *
+ * The home and its pages draw these same parts, so they cannot drift apart
+ * (`__tests__/settingsRows.test.ts`).
+ */
+
+/** Whether settings is drawn for a thumb: larger type and controls. */
+export function useCompactSettings(): boolean {
+  return densityFor(useWindowDimensions().width) === "compact";
+}
+
+/** A settings page: its title, then its groups, the same distance apart on every page. */
+export function SettingsPage({ title, children, titleTestID }: { title: ReactNode; children: ReactNode; titleTestID?: string }) {
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.page}>
+      <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
+        {title}
+      </PageTitle>
+      {children}
+    </View>
+  );
+}
+
+/**
+ * A group: a bold name, an optional fact on its right ("4 on, 1 off"), and its
+ * rows. Every row draws the hairline above it and the group covers the first
+ * one, so a row that decides on its own to draw nothing leaves no stray line.
+ */
+export function SettingsGroup({ title, aside, children, testID }: { title?: string; aside?: string; children: ReactNode; testID?: string }) {
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View testID={testID}>
+      {title === undefined ? null : (
+        <View style={styles.groupHead}>
+          <Text role="heading" aria-level={3} style={[styles.groupName, compact ? styles.groupNameTouch : null]}>
+            {title}
+          </Text>
+          {aside === undefined ? null : <Text style={styles.aside}>{aside}</Text>}
+        </View>
+      )}
+      <View>
+        {children}
+        <View style={styles.firstLine} pointerEvents="none" />
+      </View>
+    </View>
+  );
+}
+
+export interface SettingsRowProps {
+  title: string;
+  /** The setting's value, one line: "3 people", never a sentence about the setting. */
+  value?: string | null;
+  icon?: SettingsIconName;
+  /** An app's own mark, in place of the icon. */
+  logo?: AppLogoName;
+  /** Somebody's picture, or a workspace's, in place of the icon. */
+  picture?: ReactNode;
+  /** The row's one control: a `RowButton`, a switch, a pick of words. */
+  control?: ReactNode;
+  /** Pressing anywhere on the row does what its button does. */
+  onPress?: () => void;
+  /** What pressing the row's name opens under it, when its one control is for something else. */
+  disclosure?: { open: boolean; label: string; onToggle: () => void; testID?: string };
+  /** Wraps the value instead of cutting it, for a refusal or an error that must be read. */
+  wrap?: boolean;
+  /** Indents a row under the one it belongs to. */
+  nested?: boolean;
+  testID?: string;
+  valueTestID?: string;
+}
+
+export function SettingsRow({
+  title,
+  value,
+  icon,
+  logo,
+  picture,
+  control,
+  onPress,
+  disclosure,
+  wrap = false,
+  nested = false,
+  testID,
+  valueTestID,
+}: SettingsRowProps) {
+  const colors = useColors();
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} /> : null);
+  const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />;
+  const words = (
+    <>
+      <Text style={[styles.name, compact ? styles.nameTouch : null]} numberOfLines={wrap ? undefined : 2}>
+        {title}
+      </Text>
+      {value === undefined || value === null || value === "" ? null : (
+        <Text style={[styles.value, compact ? styles.valueTouch : null]} numberOfLines={wrap ? undefined : 1} testID={valueTestID}>
+          {value}
+        </Text>
+      )}
+    </>
+  );
+  const body = (
+    <>
+      {mark === null ? null : (
+        <View style={styles.mark} aria-hidden>
+          {mark}
+        </View>
+      )}
+      {disclosure === undefined ? (
+        <View style={styles.words}>{words}</View>
+      ) : (
+        <Pressable
+          role="button"
+          aria-expanded={disclosure.open}
+          accessibilityLabel={disclosure.label}
+          onPress={disclosure.onToggle}
+          style={[styles.words, styles.opens]}
+          testID={disclosure.testID}
+        >
+          {/* A folder leads with its chevron, as the board draws it; a row with an icon keeps the chevron after its words. */}
+          {mark === null ? chevron : null}
+          <View style={styles.opensWords}>{words}</View>
+          {mark === null ? null : chevron}
+        </Pressable>
+      )}
+      {control === undefined || control === null ? null : <View style={styles.control}>{control}</View>}
+    </>
+  );
+  const style = [styles.row, compact ? styles.rowTouch : null, nested ? styles.nested : null];
+  if (onPress === undefined) {
+    return (
+      <View style={style} testID={testID}>
+        {body}
+      </View>
+    );
+  }
+  /*
+    The whole row is the target a thumb lands on, and the button inside it is
+    the control a keyboard and a screen reader get: one stop, not two.
+  */
+  return (
+    <Pressable accessible={false} focusable={false} onPress={onPress} style={style} testID={testID}>
+      {body}
+    </Pressable>
+  );
+}
+
+/** Whether what is drawn is inside a `RowDetail`, which already sits past the icon. */
+const InDetail = createContext(false);
+
+/** What a row opens in place, under it: a field, a short list, a confirm. */
+export function RowDetail({ children, testID }: { children: ReactNode; testID?: string }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <InDetail.Provider value>
+      <View style={styles.detail} testID={testID}>
+        {children}
+      </View>
+    </InDetail.Provider>
+  );
+}
+
+/** Whether the buttons around are stacked on a phone, where each fills the width. */
+const Stacked = createContext(false);
+
+/** Two or three `RowButton`s under a detail: one width, side by side, stacked on a phone when there are three. */
+export function RowButtons({ children, stack = false }: { children: ReactNode; stack?: boolean }) {
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  const stacked = compact && stack;
+  return (
+    <Stacked.Provider value={stacked}>
+      <View style={stacked ? styles.buttonsStacked : styles.buttons}>{children}</View>
+    </Stacked.Provider>
+  );
+}
+
+/** A row's controls where it can need two: side by side, one over the other on a phone. */
+export function RowControls({ children }: { children: ReactNode }) {
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  return <View style={compact ? styles.controlsStacked : styles.controls}>{children}</View>;
+}
+
+/** The words somebody has to read before a choice they are about to make. Never a description of a setting. */
+export function RowNote({ children, testID }: { children: ReactNode; testID?: string }) {
+  const compact = useCompactSettings();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Text style={[styles.note, compact ? styles.noteTouch : null]} testID={testID}>
+      {children}
+    </Text>
+  );
+}
+
+/** Why something did not work, under the row it is about. */
+export function RowProblem({ children, testID }: { children: ReactNode; testID?: string }) {
+  const inDetail = useContext(InDetail);
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Text role="status" style={[styles.problem, inDetail ? null : styles.problemUnderRow]} testID={testID}>
+      {children}
+    </Text>
+  );
+}
+
+/** The size every row's button is drawn at, so a column of them lines up. */
+export const ROW_BUTTON_WIDTH = { pointer: 88, touch: 100 } as const;
+
+/**
+ * A row's button: the shared quiet Button at one width on every row. `tone`
+ * "danger" is red words in a red outline; the solid red is `confirm`, kept for
+ * the last step of something that cannot be undone, and a solid blue (`kind`
+ * "primary") is for the yes after a question read in full.
+ */
+export function RowButton({
+  confirm = false,
+  kind = "quiet",
+  style,
+  ...button
+}: Omit<ButtonProps, "kind" | "size" | "variant" | "icon"> & { confirm?: boolean; kind?: "quiet" | "primary" }) {
+  const compact = useCompactSettings();
+  const stacked = useContext(Stacked);
+  return (
+    <Button
+      {...button}
+      kind={confirm ? "primary" : kind}
+      {...(confirm ? { tone: "danger" as const } : {})}
+      size={compact ? "md" : "sm"}
+      labelSize={compact ? settingsRowType.touchValue : pointerType.ui}
+      style={{ minWidth: compact ? ROW_BUTTON_WIDTH.touch : ROW_BUTTON_WIDTH.pointer, alignSelf: stacked ? "stretch" : "center", flexShrink: 0, ...style }}
+    />
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    // Its own box, so a switch sits on the row's middle line however it aligns itself.
+    control: { flexShrink: 0 },
+    page: { gap: 28 },
+    /* The phone's large title, the size its other top pages have. */
+    titleTouch: { fontSize: pointerType.page, lineHeight: leading(pointerType.page, 1.15) },
+    groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: space.x3, marginBottom: space.x1 },
+    groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "700", color: colors.text, flexShrink: 1 },
+    groupNameTouch: { fontSize: pointerType.body, lineHeight: 22 },
+    aside: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "500", color: colors.muted },
+    firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1, backgroundColor: colors.ground },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      minHeight: 56,
+      paddingVertical: 9,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+    },
+    rowTouch: { minHeight: 60 },
+    nested: { paddingLeft: SETTINGS_ICON_SIZE + 14 },
+    mark: { width: SETTINGS_ICON_SIZE, alignItems: "center", flexShrink: 0 },
+    words: { flex: 1, minWidth: 0 },
+    opens: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    opensWords: { flexShrink: 1, minWidth: 0 },
+    name: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, color: colors.text },
+    nameTouch: { fontSize: pointerType.body, lineHeight: 22 },
+    value: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
+    valueTouch: { fontSize: settingsRowType.touchValue, lineHeight: 20 },
+    /* Under the row's words, past its icon. */
+    detail: {
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      paddingTop: 14,
+      paddingBottom: space.x4,
+      paddingLeft: SETTINGS_ICON_SIZE + 14,
+      gap: space.x3,
+    },
+    note: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 22, color: colors.text },
+    noteTouch: { fontSize: pointerType.body, lineHeight: 23 },
+    problem: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, color: colors.critText },
+    problemUnderRow: { paddingLeft: SETTINGS_ICON_SIZE + 14, paddingBottom: space.x3 },
+    controls: { flexDirection: "row", gap: space.x2, flexShrink: 0 },
+    controlsStacked: { gap: space.x2, flexShrink: 0 },
+    buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
+    buttonsStacked: { gap: space.x2 },
+  });
