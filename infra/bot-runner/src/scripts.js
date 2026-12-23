@@ -26,7 +26,7 @@ export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
 import { helperAgentsOf } from "./prompts.js";
 import { reliableAsksOf } from "./reliableAsks.js";
 import { personFirstOn } from "./personFirst.mjs";
-import { HUMAN_ACTIVE, HUMAN_INBOX, humanReplySlotOn } from "./humanReply.mjs";
+import { HUMAN_ACTIVE, HUMAN_INBOX, humanReplySlotOn } from "./humanReplyPlan.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.

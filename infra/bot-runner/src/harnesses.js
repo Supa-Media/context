@@ -6,7 +6,7 @@ import { CODEX, codexSetup } from "./codex.js";
 import { AGY_HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
-import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, humanReplyCommandOf } from "./humanReply.mjs";
+import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, humanReplyCommandOf } from "./humanReplyPlan.mjs";
 
 /**
  * How long before the model's stop the helper pool stops helpers still running: 5 minutes, or a tenth of a short run.
