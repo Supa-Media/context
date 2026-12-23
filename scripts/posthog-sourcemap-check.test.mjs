@@ -8,6 +8,7 @@ import {
   bundleFrame,
   chunkIdOf,
   exceptionEvent,
+  readBackBody,
   refusalLines,
   resolvedVerdict,
 } from "./posthog-sourcemap-check.mjs";
@@ -61,4 +62,12 @@ test("a refusal is printed without the request URL or colour codes", () => {
   const said = refusalLines(stderr);
   assert.match(said, /status='403'/);
   assert.doesNotMatch(said, /12345|https:|\u001b/);
+});
+
+test("the read-back skips PostHog's query cache and asks for this check only", () => {
+  const body = readBackBody("check-my00x84m");
+  assert.equal(body.refresh, "force_blocking");
+  assert.equal(body.query.kind, "HogQLQuery");
+  assert.match(body.query.query, /sourcemap_check_id = 'check-my00x84m'/);
+  assert.throws(() => readBackBody("x' or 1=1"));
 });
