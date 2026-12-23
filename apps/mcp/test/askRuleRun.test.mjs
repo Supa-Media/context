@@ -9,6 +9,9 @@
 //  5. `isApproval` dropped from `asks/rules.js` `factsOf` → "a rule never closes an approval" fails at the list.
 //  6. `ruleApproval` dropped from `closeAsks.js` → the same case fails on the reason it says.
 //  7. `runAskRulesForPeople` never called by the check-in → "their assistant's own check-in" fails.
+//  9. The rule dropped from `closedByHand` in `mailRows/closedAsks.js`, for a close or for one opened again → "what a rule
+//     closed behind their own page" fails, each in its own line.
+// 10. `fought` read from the asks a rule fits, not from the rules → the same case fails on the note.
 //  8. The test-chat line dropped from `runAskRulesBehind` → "a Lab test chat" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -49,6 +52,26 @@ test("opening Asks closes what a rule fits: the asker is told, the receipt names
   assert.deepEqual(w.receipts().map((each) => [each.by, each.reason, each.rule, each.rule_name]), [["unora", "No reply needed.", w.idAt(NOTE), "Weekly status"]]);
   assert.deepEqual((await w.opened()).you.map((ask) => ask.topic), ["Budget"]);
   assert.equal(w.receipts().length, 1);
+});
+
+test("what a rule closed behind their own page is in Closed for you, new to them, and three reopens from there stop the rule", async () => {
+  const w = await office({ topics: ["Weekly status 0", "Weekly status 1", "Weekly status 2", "Budget"] });
+  await w.page("nora", { seen: "closed", at: Date.now() - 60_000 });
+  await w.opened();
+  const closed = async () => (await w.page("nora", { ask: "closed" })).closed;
+  const rows = await closed();
+  assert.deepEqual(rows.map((row) => row.topic).sort(), ["Weekly status 0", "Weekly status 1", "Weekly status 2"]);
+  for (const row of rows) assert.deepEqual([row.closed_by, row.reason, row.rule, row.reopened], ["@nora", "No reply needed.", { name: "Weekly status", path: NOTE }, null]);
+  assert.equal((await w.opened()).counts.closed_new, 3);
+  for (const row of rows) assert.equal((await w.act("nora", { reopen: [row.ask] })).status, 200);
+  assert.deepEqual((await closed()).map((row) => row.reopened?.by), ["@nora", "@nora", "@nora"], "opened again by her, each stays with its rule");
+  await w.opened();
+  assert.match(w.textAt(NOTE), /^rule: off$/m);
+  // One she closes by hand is her own, and not here.
+  const budget = (await w.opened()).you.find((ask) => ask.topic === "Budget");
+  await w.act("nora", { closeAsks: { asks: [budget.ask], reason: "Done" } });
+  assert.equal(w.states().Budget, "closed");
+  assert.equal((await closed()).some((row) => row.topic === "Budget"), false);
 });
 
 test("their assistant's list closes them signed as the assistant, for the person", async () => {

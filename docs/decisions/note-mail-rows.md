@@ -268,7 +268,9 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
 
 - **The list** (`workspaceStore/mailRows/closedAsks.js`, the `closed` read): asks that were on the reader and were closed
   by somebody else in the last 30 days, with who, why and by which standing rule, and asks opened again that are still
-  open. An answer given for the reader is not a close and is not listed. It is judged as Asks is: an ask in a note the
+  open. An answer given for the reader is not a close and is not listed. A close by one of the reader's own standing
+  rules is listed even though a rule run behind their page signs as them: they pressed nothing, and this list is where
+  they see what the rule took and undo it. It is judged as Asks is: an ask in a note the
   reader may not open is left out and counted nowhere, a rule's note they may not open is named and never linked, and
   nobody is named by account id.
 - **Reopening** (`asks/reopenAsks.js`, `{ reopen: [asks], reason? }` on `POST /files/mail`) takes the same right as
