@@ -1,7 +1,8 @@
 /**
  * Agent Mail's asks (SUPA-292): everything that waits on the reader, then on their directs, then on everyone below them:
  * each open obligation, and each mail thread that says it waits (`waits.js`) and has none, so Asks and the threads agree,
- * past-due ones first in each and then the newest. The rows and the rules are the unified inbox's (`owedList.js`): an
+ * past-due ones first in each and then the newest. On the page (`ctx.leftFirst`), what an assistant left for the reader
+ * comes before the rest of their own: it was sorted, and what is left is theirs to answer. The rows and the rules are the unified inbox's (`owedList.js`): an
  * ask whose note the reader cannot open is left out and counted nowhere, a handle never names its debtor, no message's
  * words are said, and a person is never named by account id. A mail ask carries its thread's id, chat and topic from
  * the thread's own row.
@@ -12,7 +13,7 @@
 
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import { looksFor } from "../asks/looks.js";
+import { leftAmong, looksFor } from "../asks/looks.js";
 import { authorKey } from "../commentRecipients.js";
 import { docAskKey } from "../docAskLines.js";
 import { obligations } from "../obligations.js";
@@ -115,12 +116,20 @@ function openAsks(ctx, now) {
     const path = store.rows.byNoteId(wait.noteId)?.path ?? null;
     if (path !== null) found.push({ ref: wait.id, section: wait.section, path, seat: wait.seat, at: wait.at, late: 1, wait });
   }
+  for (const each of found) each.left = 1;
+  if (ctx.leftFirst === true) {
+    const mine = new Map(found.filter((each) => each.section === 0).map((each) => [askId(each.ref), each]));
+    for (const id of leftAmong(store, [...mine.keys()], now)) mine.get(id).left = 0;
+  }
   return found;
 }
 
+/** The id an ask is known by: an obligation's by its row, a wait's by its thread. */
+const askId = (ref) => (typeof ref === "number" ? refOf(ref) : `wait-${ref}`);
+
 /** An obligation's row number, newest first, then a thread's id. */
 const byRef = (a, b) => (typeof a === "number" && typeof b === "number" ? b - a : typeof a === typeof b ? (a < b ? 1 : a > b ? -1 : 0) : typeof a === "number" ? -1 : 1);
-const ordered = (a, b) => a.section - b.section || a.late - b.late || b.at - a.at || byRef(a.ref, b.ref);
+const ordered = (a, b) => a.section - b.section || a.left - b.left || a.late - b.late || b.at - a.at || byRef(a.ref, b.ref);
 
 /** A wait with no obligation, as an obligation's row reads. */
 export const rowOfWait = ({ id, noteId, waitingOn, at }) => ({ ref: id, source: "mail", note_id: noteId, thread: id.slice(noteId.length + 1), owed_by: waitingOn.replace(/^role:/, ""), power: null, via: null, opened_at: at, due_at: null });
@@ -186,7 +195,7 @@ export function askOf(ctx, found, row, now) {
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   return {
-    ask: typeof row.ref === "number" ? refOf(row.ref) : `wait-${row.ref}`,
+    ask: askId(row.ref),
     source: row.source,
     // Where it opens: a mail thread by its id, anything else by its note and its key there.
     thread: mailThread,
@@ -207,9 +216,11 @@ export function askOf(ctx, found, row, now) {
 }
 
 export function readAsks(ctx, { next }) {
-  const from = cursorOf(next);
+  const at = cursorOf(next);
+  // A list being read as this shipped has a place that says nothing of what was left.
+  const from = at === null || at === START ? at : { left: 1, ...at };
   const pinned = from !== null && from !== START;
-  if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late)))) return { served: true, error: "invalid_request" };
+  if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late) && [0, 1].includes(from.left)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
   const now = pinned ? from.now : ctx.now;
   const found = openAsks(ctx, now);
@@ -223,5 +234,5 @@ export function readAsks(ctx, { next }) {
   for (const each of items) if (rows.has(each.ref)) answer[SECTIONS[each.section]].push(askOf(ctx, each, rows.get(each.ref), now));
   // Whether an assistant has been through each one, and why it was left (`asks/looks.js`); a review says nothing of it.
   looksFor(ctx.store, ctx.reader, [...answer.you, ...answer.directs, ...answer.team], { now: ctx.now });
-  return { ...answer, counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, now }) : null };
+  return { ...answer, counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
 }
