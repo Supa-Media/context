@@ -15,17 +15,17 @@
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
  * position or bot here; and `work`, the projects its subject, words or note name, with their status and whether that
  * says finished; beside them `looked`, whether an assistant left it for the person (`looks.js`, which takes `at` back as
- * `seen`). Null is not known. No fact is a verdict: the agent reads them, and the thread, and decides.
+ * `seen`), and `rule`, what one of the person's standing rules says of it, where one fits (`rules.js`). Null is not known. No fact is a verdict: the agent reads them, and the thread, and decides.
  */
 
 import { isFinished } from "../ownedProjects.js";
-import { seatOf } from "../positionMail.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
-import { cardsOf, handlesKept, seatsOf } from "../mailRows/sameChat.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
 import { all } from "../mailRows/walk.js";
 import { withLooks } from "./looks.js";
+import { readerNamed } from "./named.js";
+import { rulesFor } from "./rules.js";
 
 export const ASKS_LIST_OP = "ws.asks.list";
 const SECTIONS = ["you", "directs", "team"];
@@ -36,20 +36,6 @@ const PROJECT_ID = /\b[A-Z][A-Z0-9-]{0,40}-[1-9]\d{0,6}\b/g;
 const PROJECT_FOLDER = /(?:^|[\s([`"'<])((?:[\w-]+\/)?projects\/[\w-]+)(?=\/|[\s)\]`"'>|.,;:]|$)/g;
 
 const text = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
-const name = (value) => value.trim().toLowerCase().replace(/^role:/, "");
-
-/** Whoever `asked` names, as `mailRows/reader.js` takes a reader: a person by account, a bot by its mail name; or null. */
-function readerNamed(store, asked, caller) {
-  const wanted = name(asked);
-  if (wanted.startsWith("@")) {
-    const own = caller.handles.some((handle) => name(handle) === wanted);
-    const account = own ? caller.userId : (handlesKept(store.sql).find((each) => each.handle.toLowerCase() === wanted)?.account ?? null);
-    return account === null ? null : { userId: account, handles: own ? caller.handles : [wanted] };
-  }
-  const seat = seatOf(seatsOf(store.sql), wanted);
-  if (seat) return !text(seat.actor) ? null : seat.kind === "human" ? { userId: seat.actor, handles: seat.actor === caller.userId ? caller.handles : [] } : { helper: seat.actor };
-  return cardsOf(store).byMail.has(wanted) ? { helper: wanted } : null;
-}
 
 /** The project notes some words name: their ids, and the folders of `projects/<name>`. */
 function namedIn(words) {
@@ -132,6 +118,18 @@ function withFacts(store, judge, answer, now) {
   });
 }
 
+/** `rule` on each of the person's own asks one of their standing rules fits: what it would do, and which rule it is. */
+function withRules(store, judge, named, answer, now) {
+  const { person } = mailReader(store, named, judge);
+  if (person === null) return;
+  const said = rulesFor({ sql: store.sql, store, judge, now }, { person, asks: answer.you });
+  for (const ask of answer.you) {
+    if (!said.has(ask.ask)) continue;
+    ask.rule = said.get(ask.ask);
+    for (const rule of [ask.rule.rule, ...(ask.rule.conflict ?? [])]) answer.notes[rule.note] = rule.note;
+  }
+}
+
 /** `ws.asks.list`, for the reader `judge` was made for; `fields` carries who they are, from the session. */
 export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
   if (!store?.mailRows || !store.sql || !judge) return { served: false };
@@ -148,6 +146,7 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
     delete answer.counts;
   }
   withFacts(store, judge, answer, now);
+  withRules(store, judge, named, answer, now);
   const reader = mailReader(store, caller, judge);
   withLooks(store, reader, SECTIONS.flatMap((section) => answer[section]), { now });
   for (const path of reader.titled) answer.notes[path] = path;

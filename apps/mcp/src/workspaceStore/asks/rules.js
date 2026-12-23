@@ -19,6 +19,8 @@ import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
 import { seatsOf } from "../mailRows/sameChat.js";
 import { all } from "../mailRows/walk.js";
+import { seatOf } from "../positionMail.js";
+import { readerNamed } from "./named.js";
 
 /** Rules read for one person at most; more than this is a list nobody keeps in their head. */
 export const MAX_RULES = 100;
@@ -139,11 +141,31 @@ export function ruleAllows(ctx, { rule, person, ask }) {
   return { matches: true, name: found.rule.name, say: found.say };
 }
 
-/** `ws.mailrows.rules`: `{ person, asks? }` → the rules, and what they say of those asks. */
+/**
+ * Whose rules are asked for: `person`, an account; or `for`, a name as the Asks list takes it, the caller's own when left
+ * out. Naming a position answers that position's rules alone.
+ */
+function whose(store, fields, judge) {
+  if (fields.person !== undefined) return name(fields.person) ? { person: fields.person } : null;
+  const caller = { userId: fields.userId ?? null, grantId: fields.grantId ?? null, helper: fields.helper ?? null, handles: Array.isArray(fields.handles) ? fields.handles.filter(name) : [] };
+  const named = fields.for === undefined ? caller : name(fields.for) ? readerNamed(store, fields.for, caller) : null;
+  const person = named && mailReader(store, named, judge).person;
+  if (!person) return null;
+  const seat = fields.for === undefined || fields.for.trim().startsWith("@") ? null : seatOf(seatsOf(store.sql), fields.for.trim().toLowerCase().replace(/^role:/, ""));
+  return { person, position: seat?.id };
+}
+
+/** `ws.mailrows.rules`: `{ person | for?, asks? }` → the rules, where a new one goes, and what they say of those asks. */
 export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
-  const { person, asks = [] } = fields ?? {};
-  if (!name(person) || !Array.isArray(asks) || asks.length > 50) return { served: true, error: "invalid_request" };
+  const { asks = [] } = fields ?? {};
+  if (!store?.mailRows || !store.sql || !judge) return { served: false };
+  if (!Array.isArray(asks) || asks.length > 50) return { served: true, error: "invalid_request" };
+  const found = whose(store, fields ?? {}, judge);
+  if (found === null) return { served: true, error: fields?.person === undefined ? "nobody" : "invalid_request" };
+  const { person, position } = found;
+  const here = (id) => position === undefined || position === id;
   const ctx = { sql: store.sql, store, judge, now };
-  const rules = rulesOf(ctx, person).map(({ note, path, position, ...rule }) => ({ id: note, note: path, position, ...rule }));
-  return { served: true, folders: heldBy(store.sql, person).map((seat) => ({ position: seat.id, folder: `${POSITIONS_ROOT}/${folderOfSeat(seat)}/${RULES_PART}` })), rules, said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+  const rules = rulesOf(ctx, person).filter((rule) => here(rule.position)).map(({ note, path, ...rule }) => ({ id: note, note: path, ...rule }));
+  const folders = heldBy(store.sql, person).filter((seat) => here(seat.id)).map((seat) => ({ position: seat.id, folder: `${POSITIONS_ROOT}/${folderOfSeat(seat)}/${RULES_PART}` }));
+  return { served: true, folders, rules, said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
 }
