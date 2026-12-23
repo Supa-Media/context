@@ -272,7 +272,9 @@ describe("on a phone", () => {
     expect(row().textContent).toMatch(/^Tide logbookIn a comment/);
     await press(row());
     expect(openFull).not.toHaveBeenCalled();
-    expect(find("agent-mail-page")!.textContent).toContain("Tide logbook");
+    expect(find("agent-mail-page")!.getAttribute("aria-label")).toBe("Tide logbook");
+    // Its own heading says it; the bar above does not say it again.
+    expect(find("agent-mail-page")!.textContent).not.toContain("Tide logbook");
     expect(find("agent-mail-topics")).not.toBeNull();
     expect(find("agent-mail-page-back")).toBeNull();
     // Escape, X and a second press each hide it; opening a thread takes its place.

@@ -17,11 +17,12 @@ export function PagePane({ page, Page, onBack, back = "Back to the thread", onFu
   const [head, setHead] = useState<PageHead>({});
   const [hint, setHint] = useState(false);
   return (
-    <View style={styles.pane} testID="agent-mail-page">
+    <View style={styles.pane} accessibilityLabel={head.title ?? page.title} testID="agent-mail-page">
       <View style={[styles.head, look.compact && styles.headTouch]}>
         {onBack === null ? null : <Key icon="chevronLeft" label={back} onPress={onBack} testID="agent-mail-page-back" />}
-        <Text role="heading" aria-level={2} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>
-          {head.title ?? page.title}
+        {/* A page that opens with its own heading is not named twice. */}
+        <Text role="heading" aria-level={2} aria-hidden={head.title !== undefined} numberOfLines={1} style={[styles.title, { fontSize: look.title }]}>
+          {head.title === undefined ? page.title : ""}
         </Text>
         {head.comment === undefined ? null : <TextLink label="Comment" onPress={() => setHint(!head.comment!())} style={{ fontSize: look.sub }} testID="agent-mail-page-comment" />}
         <TextLink label="Full page" onPress={onFull} style={{ fontSize: look.sub }} testID="agent-mail-page-full" />
