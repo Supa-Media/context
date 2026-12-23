@@ -56,6 +56,7 @@ import { delegateOfPrincipal } from "./principals.js";
 import { parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
+import { darkRelay } from "./darkRelay.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -278,9 +279,11 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
  *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, now = Date.now }) {
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   addNoteColumns(sql);
+  // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
+  const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
   // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`).
@@ -438,6 +441,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       sql.exec("DELETE FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, each.step, each.bot);
       queue?.dropDoc?.(each.bot, where, `${LIFECYCLE_THREAD}${each.step}`);
       queue?.states?.settle?.(each.bot, where);
+      relay?.forget(noteId, each.step, each.bot);
       dropped += 1;
     }
     // A handover can change the recipient without changing the watch's original assignment.
@@ -472,6 +476,8 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         queue?.add?.({ bot: each.bot, noteId, note: project.path, kind: "doc", from: senderOf(each.step, project.path, each.bot), at, ask: true, addressed: "one", thread, threadKey: thread, due: dueAt });
         added += 1;
       }
+      // A seat dark over 2 hours: one relay line to its position's manager, once per ask (SUPA-301, `darkRelay.js`).
+      relay?.relay({ noteId, note: project.path, step: each.step.id, stepName: each.step.step, bot: each.bot, thread, from: senderOf(each.step, project.path, each.bot) });
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       sql.exec(
