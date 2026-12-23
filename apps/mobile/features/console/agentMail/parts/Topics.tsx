@@ -19,13 +19,13 @@ interface Shape {
   narrow: boolean;
 }
 
-function Row({ title, line, waiting, time, on, quiet = false, face, label, onPress, narrow, testID }: Shape & { title: string; line: string; waiting: boolean; time: string; on: boolean; quiet?: boolean; face?: React.ReactNode; label: string; onPress: () => void; testID: string }) {
+function Row({ title, line, waiting, time, on, quiet = false, face, label, onPress, onIntent, narrow, testID }: Shape & { title: string; line: string; waiting: boolean; time: string; on: boolean; quiet?: boolean; face?: React.ReactNode; label: string; onPress: () => void; onIntent?: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const size = narrow ? look.row : look.body;
   const sub = narrow ? look.sub : look.compact ? look.sub + 1 : look.row;
   return (
-    <PressRow accessibilityLabel={label} onPress={onPress} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={testID}>
+    <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={testID}>
       {face === undefined ? null : <View style={styles.face}>{face}</View>}
       <View style={styles.words}>
         <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, { fontSize: size, lineHeight: 23 }]}>{title}</Text>
@@ -46,6 +46,7 @@ export function TopicRows({
   closedShown,
   narrow,
   onThread,
+  onExpect,
   onClosed,
   onRetry,
 }: Shape & {
@@ -57,6 +58,8 @@ export function TopicRows({
   open: string | null;
   closedShown: boolean;
   onThread: (row: ThreadRow) => void;
+  /** A pointer rests on this thread, or a finger is on it. */
+  onExpect?: (thread: string) => void;
   onClosed: () => void;
   onRetry: () => void;
 }) {
@@ -68,7 +71,7 @@ export function TopicRows({
   const line = (row: ThreadRow) => {
     const { words, waiting } = threadLine(row, me, people, two);
     const time = rowTime(row.last_at, now);
-    return <Row key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} narrow={narrow} label={[row.topic, words, time, row.unread ? "New mail" : null].filter(Boolean).join(". ")} onPress={() => onThread(row)} testID={`agent-mail-topic-${row.thread}`} />;
+    return <Row key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} narrow={narrow} label={[row.topic, words, time, row.unread ? "New mail" : null].filter(Boolean).join(". ")} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
   };
   if (threads === null) {
     return (
@@ -108,6 +111,7 @@ export function AskRows({
   narrow,
   sides,
   onAsk,
+  onExpect,
   onRetry,
 }: Shape & {
   asks: HeldAsks;
@@ -117,6 +121,7 @@ export function AskRows({
   open: string | null;
   sides: (chat: string, people: PeopleMap) => MailParty[];
   onAsk: (ask: AskRow, parties: MailParty[]) => void;
+  onExpect?: (thread: string) => void;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -133,7 +138,7 @@ export function AskRows({
     const words = !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : ask.overdue && ask.due_at !== null ? dueWords(ask.due_at, now) : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
     const time = rowTime(ask.since, now);
     const on = open !== null && (open === ask.thread || open === ask.ask);
-    return <Row key={ask.ask} title={title} line={words} waiting={mine && ask.overdue && ask.due_at !== null} time={time} on={on} narrow={narrow} face={parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} color={colors.muted} /></View> : <ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} />} label={[title, names, words === names ? null : words, time].filter(Boolean).join(". ")} onPress={() => onAsk(ask, parties)} testID={`agent-mail-ask-${ask.ask}`} />;
+    return <Row key={ask.ask} title={title} line={words} waiting={mine && ask.overdue && ask.due_at !== null} time={time} on={on} narrow={narrow} face={parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} color={colors.muted} /></View> : <ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} />} label={[title, names, words === names ? null : words, time].filter(Boolean).join(". ")} onPress={() => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect?.(ask.thread)} testID={`agent-mail-ask-${ask.ask}`} />;
   };
   return (
     <>

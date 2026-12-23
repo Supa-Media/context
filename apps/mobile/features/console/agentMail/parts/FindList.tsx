@@ -10,6 +10,7 @@ import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
 import { canBeWritten, namesOf, seatLine, shownName } from "../data/names";
+import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Working } from "./Bits";
 import { ChatFace, MailFace, TexFace } from "./Faces";
@@ -52,7 +53,7 @@ export function FindList({
   const look = useMailLook();
   const fieldFont = useFieldFont(areasType.value);
   const [q, setQ] = useState("");
-  const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(null);
+  const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(() => (mode === "new" ? everyone.held(api) : null));
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   const loadingMore = useRef(false);
@@ -67,6 +68,7 @@ export function FindList({
           (page) => {
             if (!live) return;
             setAnswer({ q: words, page });
+            if (words === "") everyone.keep(api, page);
             setFailed(false);
           },
           () => live && setFailed(true),

@@ -129,7 +129,7 @@ describe("live", () => {
   });
   test("many messages at once are one read of each list, and one more for what came meanwhile", async () => {
     const { store, mail } = await opened();
-    await store.readChats("team");
+    store.show("team");
     store.watch(FIRST);
     await settle();
     const before = mail.asked.length;
@@ -138,23 +138,23 @@ describe("live", () => {
     await settle();
     const asked = mail.asked.slice(before);
     const times = (start: string) => asked.filter((each) => each.startsWith(start)).length;
-    expect([times("chats:inbox"), times("chats:team"), times("thread:")]).toEqual([2, 2, 2]);
+    expect([times("chats:inbox"), times("chats:team"), times(`thread:${FIRST}`)]).toEqual([2, 2, 2]);
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("Message 12.");
     // And the next one on its own is read as ever.
     mail.arrive(FIRST, "One more.");
     await settle();
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more.");
   });
-  test("a thread not on screen is read again when it is opened", async () => {
+  test("a held thread that changes off screen is read behind it, and opens at once with no new line", async () => {
     const { store, mail } = await opened();
     store.watch(FIRST);
     await settle();
     store.watch(null);
     mail.arrive(FIRST, "One more thing.");
     await settle();
-    expect(store.get().mail[FIRST]).toBeUndefined();
+    expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more thing.");
+    expect(mail.threads.find((each) => each.thread === FIRST)!.unread).toBe(true);
     store.watch(FIRST);
-    await settle();
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more thing.");
     expect(store.get().mail[FIRST]!.fresh).toBeNull();
   });

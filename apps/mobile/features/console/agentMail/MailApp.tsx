@@ -65,6 +65,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
   const [view, setView] = useState<MailView>("inbox");
+  useEffect(() => store.show(view), [store, view]);
   const [place, setPlace] = useState<Place>(compact ? null : { kind: "asks" });
   const [mode, setMode] = useState<"find" | "new" | null>(null);
   const [page, setPage] = useState<PageLink | null>(null);
@@ -117,7 +118,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const openChat = (key: string, with_: MailParty[]) => {
     go({ kind: "chat", chat: key, parties: with_ });
     lone.current = key;
-    void store.readThreads(key);
+    void store.openThreads(key);
   };
   const showThread = (next: OpenThread) => {
     lone.current = null;
@@ -167,7 +168,6 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const changeView = (next: MailView) => {
     if (next === view) return;
     setView(next);
-    void store.readChats(next);
     if (compact) return;
     if (next === "inbox") return go({ kind: "asks" });
     const first = state.chats.team.rows?.find((each) => each.overdue !== true) ?? state.chats.team.rows?.[0];
@@ -273,6 +273,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         onAsks={() => go({ kind: "asks" })}
         onTex={() => go({ kind: "tex" })}
         onChat={(row) => openChat(row.chat, row.with)}
+        onExpect={(row) => store.expect({ chat: row.chat })}
         onMore={() => void store.moreChats(view)}
         onRetry={() => void store.readChats(view)}
         onHold={(held) => store.hold(held)}
@@ -285,7 +286,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const allClear = place?.kind === "asks" && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
   const topics =
     place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
+      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} onAsk={pressAsk} onExpect={(thread) => store.expect({ thread })} onRetry={() => void store.readAsks()} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -297,6 +298,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
         closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
         narrow={split}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
+        onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {
           const was = closedShown[place.chat] === true;
           setClosedShown({ ...closedShown, [place.chat]: !was });

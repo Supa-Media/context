@@ -296,7 +296,7 @@ describe("the live socket", () => {
   test("the store polls while nothing is pushed, and stops once the socket is back", async () => {
     let hear: (frame: MailFrame) => void = () => {};
     let reads = 0;
-    const api = liveApi(async (body) => (body.ask === "chats" && (reads += 1), { status: 200, body: { ...chats, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } } }), new Wire("ada"));
+    const api = liveApi(async (body) => (body.view === "inbox" && (reads += 1), { status: 200, body: { ...chats, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } } }), new Wire("ada"));
     const store = new MailStore(api, (ear) => ((hear = ear), () => {}), null, "ada");
     const stop = store.open();
     await tick();

@@ -54,7 +54,8 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
     } else if (top !== first.current && end?.message === last.current) {
       // Older ones came in above: what is being read stays where it is.
       log.current?.scrollTo({ y: seen.current.y + height - before, animated: false });
-    } else if (end !== null && end.message !== last.current && end.from === me) toEnd();
+      // Mine, or what came since this was last open: nobody has read past the end yet, so it stays at the end.
+    } else if (end !== null && end.message !== last.current && (end.from === me || fresh === null)) toEnd();
     first.current = top;
     last.current = end?.message ?? null;
   };

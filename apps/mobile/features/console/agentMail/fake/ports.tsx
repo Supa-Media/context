@@ -69,7 +69,8 @@ function useFakeBot(party: MailParty | null): BotView | null {
 /** A saved copy kept in memory. */
 export function fakeSaved(first: ReturnType<SavedPort["read"]> = null): SavedPort {
   let kept = first;
-  return { read: () => kept, keep: (mail) => void (kept = mail) };
+  let held: ReturnType<SavedPort["held"]> = null;
+  return { read: () => kept, keep: (mail) => void (kept = mail), held: () => held, hold: (page) => void (held = page) };
 }
 
 /** Mail written offline, kept in memory; `online` sends it. */

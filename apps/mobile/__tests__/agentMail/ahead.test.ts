@@ -1,0 +1,169 @@
+/**
+ * What Agent Mail reads before it is pressed and holds while it is closed (`agentMail/data/ahead.ts`, `store.ts`,
+ * `offline/savedMail.ts`), over made-up mail.
+ *
+ * Sabotage, each confirmed to fail a case here:
+ *  - raise `AHEAD_AT_ONCE` and "a few at a time" fails;
+ *  - read directly in `openThreads`, past `once`, and "pressing what is already on its way" fails;
+ *  - drop `notTheirs` and "taken away" fails;
+ *  - drop `over()` from `hold` and "a page closed after a sign-out" fails.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { AHEAD_AT_ONCE, AHEAD_ROWS } from "../../features/console/agentMail/data/ahead";
+import { MailStore } from "../../features/console/agentMail/data/store";
+import type { MailState } from "../../features/console/agentMail/data/held";
+import type { SavedMail } from "../../features/console/agentMail/data/types";
+import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
+import { FAKE_THREADS, manyThreads } from "../../features/console/agentMail/fake/mail";
+import { fakeSaved } from "../../features/console/agentMail/fake/ports";
+import { ME } from "../../features/console/agentMail/fake/people";
+import { endSession } from "../../features/offline/epoch";
+import { forgetSavedMail, forgetSavedMailOf, savedMailCopy } from "../../features/offline/savedMail";
+
+const settle = async () => {
+  for (let i = 0; i < 400; i += 1) await Promise.resolve();
+};
+const stops: (() => void)[] = [];
+function start(mail: FakeMail, saved = fakeSaved()) {
+  const store = new MailStore(mail.api, mail.live, saved, ME);
+  const stop = store.open();
+  stops.push(stop);
+  return { store, stop };
+}
+afterEach(() => stops.splice(0).forEach((stop) => stop()));
+const refused = (status: number) => Object.assign(new Error("refused"), { status });
+const count = (mail: FakeMail, start: string) => mail.asked.filter((each) => each.startsWith(start)).length;
+
+/** The mail with each read of a chat's threads held until `let go`. */
+function slowThreads(mail: FakeMail) {
+  const waiting: (() => void)[] = [];
+  const threads = mail.api.threads;
+  mail.api.threads = async (...of) => {
+    const answer = threads(...of);
+    await new Promise<void>((done) => waiting.push(done));
+    return answer;
+  };
+  return waiting;
+}
+
+describe("read before it is pressed", () => {
+  test("the top rows only, a few at a time", async () => {
+    const mail = fakeMail({ threads: manyThreads(60) });
+    const waiting = slowThreads(mail);
+    start(mail);
+    await settle();
+    expect(waiting).toHaveLength(AHEAD_AT_ONCE);
+    for (let i = 0; i < 40; i += 1) {
+      waiting.splice(0).forEach((done) => done());
+      await settle();
+      expect(waiting.length).toBeLessThanOrEqual(AHEAD_AT_ONCE);
+    }
+    expect(count(mail, "threads:")).toBe(AHEAD_ROWS);
+  });
+
+  test("it marks nothing read", async () => {
+    const mail = fakeMail();
+    const marked: string[] = [];
+    mail.api.seen = async (thread) => void marked.push(thread);
+    start(mail);
+    await settle();
+    expect(count(mail, "thread:")).toBeGreaterThan(0);
+    expect(marked).toEqual([]);
+  });
+
+  test("pressing what is already on its way waits for that answer, and asks once", async () => {
+    const mail = fakeMail({ threads: manyThreads(20) });
+    const waiting = slowThreads(mail);
+    const { store } = start(mail);
+    await settle();
+    const chat = mail.asked.find((each) => each.startsWith("threads:"))!.slice("threads:".length);
+    void store.openThreads(chat);
+    waiting.splice(0).forEach((done) => done());
+    await settle();
+    expect(store.get().threads[chat]!.open.rows).toHaveLength(1);
+    expect(count(mail, `threads:${chat}`)).toBe(1);
+  });
+
+  test("a row under the pointer goes before the ones already waiting", async () => {
+    const mail = fakeMail({ threads: manyThreads(60) });
+    const waiting = slowThreads(mail);
+    const { store } = start(mail);
+    await settle();
+    const chat = store.get().chats.inbox.rows![40]!.chat;
+    store.expect({ chat });
+    waiting.shift()!();
+    await settle();
+    expect(mail.asked.filter((each) => each.startsWith("threads:"))[AHEAD_AT_ONCE]).toBe(`threads:${chat}`);
+  });
+});
+
+describe("what was held", () => {
+  test("a thread taken away since is not drawn any more once the server says so", async () => {
+    const mail = fakeMail();
+    const { store } = start(mail);
+    await settle();
+    const thread = FAKE_THREADS[0]!.thread;
+    store.watch(thread);
+    await settle();
+    expect(store.get().mail[thread]!.rows).not.toBeNull();
+    for (const status of [404, 403]) {
+      mail.api.thread = async () => Promise.reject(refused(status));
+      store.refresh();
+      await settle();
+      expect(store.get().mail[thread]).toMatchObject({ rows: null, thread: null, failed: true });
+    }
+  });
+
+  test("a read that only fails takes no words away", async () => {
+    const mail = fakeMail();
+    const { store } = start(mail);
+    await settle();
+    const thread = FAKE_THREADS[0]!.thread;
+    store.watch(thread);
+    await settle();
+    mail.api.thread = async () => Promise.reject(refused(503));
+    store.refresh();
+    await settle();
+    expect(store.get().mail[thread]!.rows).not.toBeNull();
+  });
+
+  describe("across closing the page", () => {
+    const copy = (workspace = "w1", scope: Parameters<typeof savedMailCopy>[1] = "private") => savedMailCopy<SavedMail, MailState>(workspace, scope, ME);
+    beforeEach(() => forgetSavedMail());
+
+    test("it opens on everything it held, with nothing still loading", async () => {
+      const first = start(fakeMail(), copy());
+      await settle();
+      const thread = FAKE_THREADS[0]!.thread;
+      first.store.watch(thread);
+      await settle();
+      first.stop();
+      const { store } = start(fakeMail(), copy());
+      const { chats, mail } = store.get();
+      expect(chats.inbox.rows!.length).toBeGreaterThan(0);
+      expect(mail[thread]!.rows!.length).toBeGreaterThan(0);
+      expect(mail[thread]).toMatchObject({ loading: false, fresh: null });
+    });
+
+    test("another workspace, or another role in it, gets none of it", async () => {
+      const { stop } = start(fakeMail(), copy());
+      await settle();
+      stop();
+      expect(copy().held()).not.toBeNull();
+      expect(copy("w2").held()).toBeNull();
+      expect(copy("w1", "team").held()).toBeNull();
+    });
+
+    test("a page closed after a sign-out, or after leaving the workspace, puts nothing back", async () => {
+      for (const forget of [forgetSavedMail, () => forgetSavedMailOf("w1"), () => void endSession()]) {
+        forgetSavedMail();
+        const { stop } = start(fakeMail(), copy());
+        await settle();
+        forget();
+        stop();
+        expect(copy().held()).toBeNull();
+      }
+    });
+  });
+});

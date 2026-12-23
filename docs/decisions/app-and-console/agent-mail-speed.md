@@ -1,0 +1,21 @@
+# Agent Mail shows a press within 0.2 seconds, 95 times in 100
+
+(SUPA-292, 2026-12-23; Seyi: "clicking through the app is not as fast as I'd like things to
+be"). A read of the mail can take longer than that on the server alone, so no
+press may wait for one where the page could have asked before:
+
+- what was read stays in memory for the visit, and is drawn at once while the
+  current answer is fetched behind it. "Updating" shows only after a second;
+- when the first lists are in, the page reads Team, New message's names and what
+  the top eight asks and chats open on, two at a time
+  (`agentMail/data/ahead.ts`), and any other row once a pointer rests on it.
+  None of this marks anything read, and it uses the token the page already has;
+- closing Agent Mail keeps all of it, messages too, **in memory only**
+  (`savedMail.ts`, `hold`). It never reaches `sessionStorage`. A sign-out or
+  leaving the workspace ends it, and a page closed after that puts nothing back;
+- a read refused with 403 or 404 takes away the words that were held.
+
+The first list ever and a search wait for the server. Tests:
+`agentMail/speed.test.ts` fails when a surface waits on a read it should not,
+`agentMail/ahead.test.ts` covers the limits and the forgetting, and
+`packages/sandbox/src/mail-speed.mjs` times the real app on a preview.
