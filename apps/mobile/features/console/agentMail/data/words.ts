@@ -46,9 +46,13 @@ export const nameOf = (id: string | null | undefined, people: PeopleMap): string
   return party === undefined ? "someone" : shownName(party);
 };
 
-/** Whether a message was written by an app for its person: "Claude · @ada" is Claude's. */
+/**
+ * Whether a message was written by an app for its person: "Claude · @ada" is Claude's. What a person sends from this
+ * page is signed too, "Context this app · @ada", and those are their own words.
+ */
 export function appOf(app: string | null | undefined): string | null {
   const first = (app ?? "").split(" · ")[0]?.trim() ?? "";
+  if (/^context \(?this app\)?$/i.test(first)) return null;
   return /^claude\b/i.test(first) ? "Claude" : first === "" ? null : first;
 }
 

@@ -72,6 +72,20 @@ describe("reading the gateway's answers", () => {
     expect(read.you.map(({ ask: id, thread, note }) => [id, thread, note])).toEqual([["a1", "n1:t_1", null], ["k1", null, "team/logbook.md"]]);
   });
 
+  test("an ask, a hit and a thread say who they are with, whatever the chat's key; an older answer still reads", () => {
+    const sides = [{ id: "ada", name: "Ada", kind: "person" }, { id: "pos-3", name: "Marlow", seat: "Shipwright", kind: "bot" }];
+    const chat = "doc-1234";
+    const wire = new Wire("ada");
+    const ask = { ask: "a1", from: "pos-3", waiting_on: "ada", topic: "Deck", since: AT, thread: "n1:t_1", chat, title: null, with: sides };
+    const read = wire.asks({ ...base, you: [ask, { ...ask, ask: "a2", thread: null, chat: null, note: "team/logbook.md", with: [] }], directs: [], team: [], counts: { you: 2, directs: 0, team: 0 } });
+    expect(read.you.map((each) => each.with?.map((party) => party.name))).toEqual([["Marlow"], undefined]);
+    expect(wire.sides(chat, {}).map((each) => each.name)).toEqual(["Marlow"]);
+    const hit = { thread: "n1:t_1", chat, message: "m1", at: AT, from: "pos-3", topic: "Deck", snippet: "Larch" };
+    const { hits } = wire.search({ ...base, found: [], hits: [{ ...hit, title: "Harbor plan", with: sides }, { ...hit, message: "m2" }] });
+    expect(hits.map((each) => [each.title, each.with?.length])).toEqual([["Harbor plan", 1], [null, undefined]]);
+    expect(wire.one({ ...base, thread: { ...row, chat, title: "Harbor plan", with: sides }, messages: [] }).thread).toMatchObject({ title: "Harbor plan", with: [{ name: "Marlow" }] });
+  });
+
   test("something that is no answer is a failed read, never an empty mailbox", () => {
     const wire = new Wire("ada");
     for (const bad of [null, "no", [], {}, { chats: "x" }]) expect(() => wire.chats(bad)).toThrow();

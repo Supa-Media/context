@@ -133,6 +133,34 @@ describe("the page", () => {
     const [hit] = host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-hit-"]');
     expect(hit!.textContent).toContain("Low tide on Saturday");
   });
+  test("Asks and search name a chat as the list does, whatever its key", async () => {
+    const made = mail();
+    const { asks, search } = made.api;
+    made.api.asks = async (...all) => {
+      const page = await asks(...all);
+      return { ...page, you: page.you.map((each) => ({ ...each, chat: "doc-1234" })) };
+    };
+    made.api.search = async (...all) => {
+      const page = await search(...all);
+      return { ...page, hits: page.hits.map((each) => ({ ...each, chat: "doc-1234" })) };
+    };
+    act(() => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(createElement(ThemeProvider, null, createElement(MailApp, { ports: fakePorts(made), onBack: () => {} }))));
+    await settle();
+    expect(text("agent-mail")).toContain("Knot Checker and Tide Keeper");
+    expect(text("agent-mail")).not.toMatch(/doc-1234|Doc 1234|Someone/);
+    await press("agent-mail-find");
+    await act(async () => {
+      const box = find("agent-mail-q") as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "gauge");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((done) => setTimeout(done, 250));
+    });
+    await settle();
+    expect(host.querySelector('[data-testid^="agent-mail-hit-"]')!.textContent).toContain("Tide gauge");
+    expect(text("agent-mail-find")).not.toMatch(/doc-1234|Doc 1234|Someone/);
+  });
   test("the box names the chat as the list does", async () => {
     await press(`agent-mail-chat-${CROWD}`);
     expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Buoy, Deckhand +7");

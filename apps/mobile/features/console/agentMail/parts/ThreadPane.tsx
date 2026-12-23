@@ -79,7 +79,7 @@ export function ThreadPane({
   const [closing, setClosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
-  const who = namesOf(parties);
+  const who = namesOf(parties, held?.thread?.title ?? null);
   const closed = thread?.state === "closed";
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
   const close = async () => {

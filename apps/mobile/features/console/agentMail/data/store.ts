@@ -385,12 +385,21 @@ export class MailStore {
     if (!sent.ok) return sent;
     this.set({ people: this.meet(sent.people) });
     await Promise.all([this.readThread(sent.thread, true), this.readThreads(sent.chat), this.readChats("inbox", { live: true }), this.readAsks()]);
-    return sent;
+    return { ...sent, chat: await this.chatRead(sent.thread, sent.chat) };
+  }
+  /**
+   * The chat a thread was read back in. A send answers with the note it landed in, and a chat can be several notes read
+   * as one under another key: that is the one on screen, so its threads are read too.
+   */
+  private async chatRead(thread: string, chat: string): Promise<string> {
+    const read = this.state.mail[thread]?.thread?.chat ?? chat;
+    if (read !== chat) await this.readThreads(read);
+    return read;
   }
   /** One that waited has gone: read back its thread, then the lists it changed. */
   async landed({ thread, chat }: { thread: string; chat: string }): Promise<void> {
     await this.readThread(thread, true);
-    void Promise.all([this.readThreads(chat), this.readChats("inbox", { live: true }), this.readAsks()]);
+    void Promise.all([this.readThreads(this.state.mail[thread]?.thread?.chat ?? chat), this.readChats("inbox", { live: true }), this.readAsks()]);
   }
   async start(chat: string, topic: string, text: string): Promise<Sent> {
     return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: NOT_SENT })));
