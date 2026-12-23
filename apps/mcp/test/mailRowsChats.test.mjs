@@ -10,6 +10,10 @@
 //  5. `judge.sees` dropped from `cardName` → "attack: a card the reader may not see" fails.
 //  6. `readGone` leaving `gone` null → "rows from before" fails.
 //  7. The leavers not told apart in `withOf` → "whoever left is dropped" fails.
+//  8. `sameChats` `of` answering the row's own key → "one bot is one row" and "two bots are one row" fail.
+//  9. The app filter dropped from `whoMatches` → "New message offers" fails.
+// 10. `idOf` leaving `bot-<name>` as it is → the same case fails.
+// 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -154,4 +158,74 @@ test("attack: a card the reader may not see gives no name, and the cards that di
   const said = JSON.stringify([answer, inbox]);
   assert.ok(said.includes("Bug Basher") && !said.includes("Scribe") && !said.includes(hidden));
   assert.equal(inbox.notes["bots/ada/bug-basher/about.md"], "bots/ada/bug-basher/about.md");
+});
+
+const OLD_NOTE = "bots/ada/planner/mail/ada.md";
+const PAIR_NOTE = "inbox/mail/direct/pos-1--pos-2.md";
+/** The reader and a bot of theirs in both places: the bot's own folder long ago, and the positions' note since. */
+const twoPlaces = () => ({
+  [PAIR_NOTE]: note([line(at(4), "planner", "role:pos-1", "[topic: Week] Ready?", { kind: "ask" })]),
+  [OLD_NOTE]: note([line(at(1, OLD), "@ada", "planner", "No subject here."), line(at(2), "planner", "role:pos-1", "[topic: Old place] Still here?", { kind: "ask" })]),
+});
+
+test("one bot is one row, holding its mail from both places", async () => {
+  const w = await office(twoPlaces());
+  const inbox = w.list("inbox");
+  assert.deepEqual(inbox.map((chat) => [chat.chat, ids(chat), chat.section, chat.title, chat.last_at]), [["pos-1--pos-2", ["pos-2"], "directs", null, Date.parse(at(4))]]);
+  assert.deepEqual(w.list("team"), []);
+  const open = w.ask({ ask: "threads", chat: "pos-1--pos-2" });
+  assert.deepEqual([open.threads.map((thread) => thread.topic), open.closed_count], [["Week", "Old place"], 1]);
+  assert.deepEqual(w.ask({ ask: "threads", chat: idOf(2) }).threads, open.threads, "the key it had before still opens it");
+  const thread = w.ask({ ask: "thread", thread: open.threads[1].thread }).thread;
+  assert.deepEqual([thread.chat, thread.note, thread.title], ["pos-1--pos-2", OLD_NOTE, null]);
+  assert.deepEqual([...new Set(w.ask({ ask: "search", q: "still" }).hits.map((hit) => hit.chat))], ["pos-1--pos-2"]);
+});
+
+test("a chat is unread for a new line in either place, and read once both are", async () => {
+  const w = await office(twoPlaces());
+  const seen = (thread, minute) => w.side.seen?.mark?.(ME, thread, Date.parse(at(minute))) ?? w.space.sql.exec("INSERT OR REPLACE INTO ws_mail_seen (who, thread, seen_at) VALUES (?, ?, ?)", ME, thread, Date.parse(at(minute)));
+  const unread = () => w.list("inbox")[0].unread;
+  seen("", 1);
+  seen(w.space.threads(idOf(1))[0].id, 5);
+  assert.equal(unread(), true, "the older place holds one");
+  seen("", 5);
+  assert.equal(unread(), false);
+});
+
+test("two bots are one row, whichever of their notes they wrote in, and a bot with no position keeps its own name", async () => {
+  const said = (from, to, topic, minute) => note([line(at(minute), from, to, `[topic: ${topic}] Hello.`)]);
+  const w = await office({
+    "inbox/mail/direct/pos-2--pos-3.md": said("planner", "role:pos-3", "Seats", 4),
+    "inbox/mail/direct/bot-bug-basher--bot-planner.md": said("planner", "bug-basher", "Names", 3),
+    "bots/ada/planner/mail/bug-basher.md": said("bug-basher", "planner", "Folder", 2),
+    "inbox/mail/direct/bot-planner--bot-scribe.md": said("planner", "scribe", "Ink", 1),
+    "bots/ada/scribe/mail/planner.md": said("planner", "scribe", "Pens", 0),
+  });
+  const team = w.list("team");
+  assert.deepEqual(team.map((chat) => [chat.chat, ids(chat)]), [["pos-2--pos-3", ["pos-2", "pos-3"]], ["bot-planner--bot-scribe", ["planner", "scribe"]]]);
+  const topics = (chat) => w.ask({ ask: "threads", chat }).threads.map((thread) => thread.topic);
+  assert.deepEqual([topics("pos-2--pos-3"), topics("bot-planner--bot-scribe")], [["Seats", "Names", "Folder"], ["Ink", "Pens"]]);
+});
+
+test("New message offers positions and bots with a card, and no raw id, app, helper or bot that is gone", async () => {
+  const w = await office({
+    "inbox/mail/direct/bot-courier--bot-scribe.md": note([line(at(1), "scribe", "everyone", "[topic: Ink] Out.")]),
+    "projects/a/mail.md": note([line(at(1), "claude", "everyone", "[topic: Bye] Filed."), line(at(1, OLD), "sweeper-via-planner", "planner", "Swept."), line(at(2), "old-hand", "everyone", "[topic: Bye] Leaving."), `- ${at(3)} old-hand (Codex) left`]),
+  });
+  const found = (q) => w.ask({ ask: "search", q }).found.map((each) => each.id).sort();
+  assert.deepEqual(found(""), ["courier", "pos-2", "pos-3", "scribe"]);
+  assert.deepEqual([found("sweeper"), found("claude"), found("old-hand"), found("scri")], [[], [], [], ["scribe"]]);
+});
+
+test("attack: a hidden note adds nothing to the chat it belongs to, and does not open by its own key", async () => {
+  const w = await office(twoPlaces());
+  for (const [hidden, id, topics, closed] of [[OLD_NOTE, idOf(2), ["Week"], 0], [PAIR_NOTE, idOf(1), ["Old place"], 1]]) {
+    const judge = { sees: (row) => row.path !== hidden };
+    const [chat] = w.list("inbox", { judge });
+    assert.deepEqual([chat.chat, chat.waiting_on_you], ["pos-1--pos-2", 1]);
+    const open = w.ask({ ask: "threads", chat: "pos-1--pos-2" }, { judge });
+    assert.deepEqual([open.threads.map((thread) => thread.topic), open.closed_count], [topics, closed]);
+    assert.ok(!JSON.stringify(open).includes(hidden) && !JSON.stringify(open).includes(id));
+    if (hidden === OLD_NOTE) assert.equal(w.ask({ ask: "threads", chat: id }, { judge }).found, false);
+  }
 });

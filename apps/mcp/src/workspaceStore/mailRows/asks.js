@@ -95,7 +95,7 @@ function askOf(ctx, found, row, now) {
     source: row.source,
     // Where it opens: a mail thread by its id, anything else by its note and its key there.
     thread: mail,
-    chat: thread?.chat ?? null,
+    chat: thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat),
     note: found.path,
     key: mail === null ? row.thread : null,
     topic: thread?.topic ?? (review ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null),

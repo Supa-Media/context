@@ -61,7 +61,8 @@ function whoMatches(ctx, words) {
   const add = (id) => {
     if (found.size >= PAGE || found.has(id) || id === "everyone" || reader.isMe(id)) return false;
     const person = reader.describe(id);
-    if (!holds(person)) return false;
+    // An app or a one-off helper, a bot that is gone among them, reads no mail, so nobody writes to it.
+    if (person.kind === "app" || !holds(person)) return false;
     found.set(id, person);
     return true;
   };
@@ -102,7 +103,7 @@ export function readSearch(ctx, { q, next }) {
     hits: items.map((row) => {
       ctx.draws(row);
       const topic = all(ctx.sql.exec(`SELECT topic FROM ${T.threads} WHERE id = ?`, row.thread))[0]?.topic ?? null;
-      return { thread: row.thread, chat: row.chat, note: ctx.uses(row.note_id), message: row.id, at: row.sent, from: ctx.id(row.sender), topic, snippet: snippetOf(row.text, asked.words) };
+      return { thread: row.thread, chat: ctx.reader.chats.of(row.note_id, row.chat), note: ctx.uses(row.note_id), message: row.id, at: row.sent, from: ctx.id(row.sender), topic, snippet: snippetOf(row.text, asked.words) };
     }),
     next: more ? nextOf(last.at, "") : null,
   };

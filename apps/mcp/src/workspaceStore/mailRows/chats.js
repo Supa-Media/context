@@ -16,6 +16,7 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { overdueIn } from "./asks.js";
+import { pairOf } from "./sameChat.js";
 
 const { alsoOf } = mail;
 const { noteTitleOf } = notePreview;
@@ -27,17 +28,18 @@ const list = (values) => JSON.stringify([...values]);
 
 /** A chat's notes this reader may see, newest first; [] for a chat that is not there or not theirs to see. */
 export function chatNotes(ctx, chat) {
-  return all(ctx.sql.exec(`SELECT note_id, chat, last_at, threads, gone FROM ${T.notes} WHERE chat = ?`, chat))
+  return ctx.reader.chats
+    .notesOf(chat)
     .filter((note) => ctx.sees(note))
     .sort((a, b) => b.last_at - a.last_at || (a.note_id < b.note_id ? 1 : -1));
 }
 
 const sidesOf = (ctx, noteId) => all(ctx.sql.exec(`SELECT side FROM ${T.sides} WHERE note_id = ?`, noteId)).map((row) => row.side);
 
-/** The two sides a chat is named for (`pos-1--pos-3`), or null for a chat that is a note. */
-function pairOf(chat) {
-  const sides = chat.split("--");
-  return sides.length === 2 && sides.every((side) => side !== "") ? sides : null;
+/** The chat a caller named, as it is shown now: it may hold a key from before its notes were one (`sameChat.js`). */
+export function chatNamed(ctx, chat) {
+  const row = all(ctx.sql.exec(`SELECT note_id FROM ${T.notes} WHERE chat = ?`, chat)).find((note) => ctx.sees(note));
+  return row === undefined ? chat : ctx.reader.chats.of(row.note_id, chat);
 }
 
 /** What a chat that is a note is called: the note's own title, its heading, or its file's name. Null for a pair. */
@@ -116,9 +118,10 @@ function callsReader(ctx, notes) {
 /** Whether a chat is in the reader's Inbox; `sides` is `withOf`'s. */
 function isInbox(ctx, chat, notes, sides) {
   const mine = notes.filter((note) => sidesOf(ctx, note.note_id).some((side) => ctx.reader.isMe(side)));
+  if (mine.length === 0) return false;
   const pair = pairOf(chat);
-  if (pair !== null ? pair.some((side) => ctx.reader.isMe(side)) : mine.length > 0 && sides.parties.length <= 1) return true;
-  return mine.length > 0 && callsReader(ctx, mine);
+  if (pair !== null ? pair.some((side) => ctx.reader.isMe(side)) : sides.parties.length <= 1) return true;
+  return callsReader(ctx, mine);
 }
 
 function chatOf(ctx, chat, notes, { parties, apps }) {
@@ -140,7 +143,9 @@ function chatOf(ctx, chat, notes, { parties, apps }) {
   }
   let unread = false;
   if (reader.person !== null) {
-    const newest = all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? ORDER BY last_at DESC, id DESC LIMIT ?`, chat, UNREAD_LOOK));
+    const newest = [...new Set(notes.map((note) => note.chat))].flatMap((written) =>
+      all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? ORDER BY last_at DESC, id DESC LIMIT ?`, written, UNREAD_LOOK)),
+    );
     unread = newest.some((row) => ctx.sees(row) && ctx.unread(row));
   }
   return {
@@ -181,8 +186,9 @@ export function readChats(ctx, { view, next }) {
     if (row.id === before) return null;
     before = row.id;
     if (!ctx.sees(row)) return null;
-    const chat = row.chat ?? all(sql.exec(`SELECT chat FROM ${T.notes} WHERE note_id = ?`, row.note_id))[0]?.chat;
-    if (chat === undefined) return null;
+    const written = row.chat ?? all(sql.exec(`SELECT chat FROM ${T.notes} WHERE note_id = ?`, row.note_id))[0]?.chat;
+    if (written === undefined) return null;
+    const chat = reader.chats.of(row.note_id, written);
     const notes = chatNotes(ctx, chat);
     const speaks = view === "team" ? notes[0] : notes.find(isMine);
     if (speaks?.note_id !== row.note_id) return null;
