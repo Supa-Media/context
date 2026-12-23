@@ -16,6 +16,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
   const styles = useThemedStyles(makeStyles);
   const [signIns, setSignIns] = useState<SignIn[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [login, setLogin] = useState<{ harness: string; loginId: string; account?: string; code?: string; deviceCode?: string; url: string } | null>(null);
   const managed = io.managed;
@@ -28,7 +29,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
   useEffect(() => { void refresh(); }, [refresh]);
   const act = async (key: string, body: Record<string, string>) => {
     if (!managed || !bot || !environment) return;
-    setBusy(key); setProblem(null);
+    setBusy(key); setProblem(null); setStatus(null);
     const answer = await managed({ ...body, bot, environment });
     if ("error" in answer) setProblem(answer.error);
     else if (body.op === "environment-login-start" && typeof answer.url === "string" && typeof answer.loginId === "string") {
@@ -43,7 +44,7 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
     setBusy(login.harness);
     const answer = await managed({ op: "environment-login-finish", bot, environment, harness: login.harness, loginId: login.loginId, ...(login.account ? { account: login.account } : {}), ...(login.code ? { code: login.code.trim() } : {}) });
     if ("error" in answer) setProblem(answer.error);
-    else if (answer.state === "connected") { setLogin(null); setProblem("Account connected."); }
+    else if (answer.state === "connected") { setLogin(null); setProblem(null); setStatus("Account connected."); }
     else setProblem(answer.state === "pending" ? "Sign-in is still pending. Check again shortly." : "Sign-in ended. Start again.");
     await refresh(); setBusy(null);
   };
@@ -63,11 +64,12 @@ export function EnvironmentAccounts({ io, bot, environment }: { io: BotRunIO; bo
     })}
     {login ? <View style={styles.group} testID="env-account-login">
       <Text variant="treeMeta">{login.deviceCode ? `Enter device code ${login.deviceCode} in the opened window.` : "Complete sign-in in the opened window."}</Text>
-      {login.harness === "claude-code" ? <TextField label="Paste the code Claude shows" value={login.code ?? ""} onChangeText={(code) => setLogin((old) => old ? { ...old, code } : old)} autoCapitalize="none" autoCorrect={false} testID="env-account-code" /> : null}
+      {login.harness === "claude-code" || login.harness === "antigravity" ? <TextField label={login.harness === "antigravity" ? "One-time Google code" : "Paste the code Claude shows"} value={login.code ?? ""} onChangeText={(code) => setLogin((old) => old ? { ...old, code } : old)} autoCapitalize="none" autoCorrect={false} testID="env-account-code" /> : null}
       <View style={styles.row}><Button label={busy === login.harness ? "Checking…" : login.harness === "claude-code" ? "Save account" : "Check sign-in"} kind="quiet" size="sm" disabled={busy !== null} onPress={() => void finish()} testID="env-account-finish" /><Button label="Cancel" kind="quiet" size="sm" disabled={busy !== null} onPress={() => setLogin(null)} testID="env-account-cancel" /></View>
     </View> : null}
     <Button label="Refresh account status" kind="quiet" size="sm" disabled={busy !== null || !bot || !environment} onPress={() => void refresh()} testID="env-accounts-refresh" />
     {problem ? <Text variant="treeMeta" role="alert" style={styles.problem}>{problem}</Text> : null}
+    {status ? <Text variant="treeMeta" testID="env-accounts-status">{status}</Text> : null}
   </View>;
 }
 
