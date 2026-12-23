@@ -86,7 +86,7 @@ export function mailReader(store, fields, judge) {
     const human = id.startsWith("@") || (isSeat && seat.kind === "human");
     const holder = !isSeat ? (human ? id : (botName(id) ?? id)) : human ? personOf(seat.actor) : text(seat.actor) ? (botName(seat.actor) ?? seat.actor) : null;
     const vacant = isSeat && !text(seat.actor);
-    return { id, name: holder ?? title ?? id, seat: vacant ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot" };
+    return { id, name: holder ?? title ?? id, seat: vacant || holder === null ? "" : (title ?? ""), kind: human ? "person" : isApp(id) ? "app" : "bot" };
   };
   /** The reader's own ids as an answer writes them: their names and each position they hold. */
   const me = [...new Set([...(person === null ? bots : handles), ...mine])];
