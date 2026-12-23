@@ -52,6 +52,14 @@ function world(env = { CONTEXT_MAIL_ROWS: "on" }) {
 
 const send = (text, entry) => mail.appendMail(text, entry).changes.reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to), text);
 
+test("one check ask goes past the notes one share looks at, to the workspace's end", async () => {
+  const w = world();
+  for (let n = 0; n < 250; n += 1) await w.store.objects.put(`notes/a${String(n).padStart(3, "0")}.md`, "# Plain\n");
+  await w.store.objects.put("notes/b.md", note([ASK]));
+  const answer = await w.check();
+  assert.deepEqual([answer.notes, answer.messages, answer.next], [1, 1, null]);
+});
+
 test("a new mail note, a reply and an erased note reach the rows through the object's own save and delete", async () => {
   const w = world();
   const heard = [];

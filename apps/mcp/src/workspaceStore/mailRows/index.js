@@ -14,6 +14,7 @@ import { mailChanges, visibleNotes } from "./seams.js";
 import { mailRowWriter } from "./writer.js";
 import { serveMailRowAsk } from "./reads.js";
 import { serveMailSeen } from "./seen.js";
+import { checkInShares } from "./check.js";
 import { nextToTidy } from "./tidy.js";
 
 export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy" });
@@ -52,7 +53,7 @@ export function serveMailRows(store, op, fields, judge) {
   if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge);
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
-  if (op === MAIL_ROW_OPS.CHECK) return store.mailRows.writer.check(fields, judge);
+  if (op === MAIL_ROW_OPS.CHECK) return checkInShares((cursor) => store.mailRows.writer.check({ ...fields, cursor }), { cursor: fields?.cursor ?? null });
   if (op === MAIL_ROW_OPS.TIDY) return store.mailRows.tidy(fields, judge);
   return { served: false };
 }

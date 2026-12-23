@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/texShared/mail.cjs";
 import { archiveRootFor, planArchive } from "../src/mail/archive.js";
 import { FILL_BYTES, MAX_NOTE_BYTES } from "../src/workspaceStore/mailRows/writer.js";
+import { CHECK_MS, checkInShares } from "../src/workspaceStore/mailRows/check.js";
 import { at, line, ms, note, workspace } from "./mailRowsFixture.mjs";
 
 const DIRECT = "inbox/mail/direct/pos-1--pos-3.md";
@@ -280,6 +281,51 @@ test("the check names what is wrong, by id and field, and never a word of the ma
   ]);
   assert.deepEqual(space.mail.check({ scope: "team" }), { served: true, ok: false, reason: "owner" });
   assert.deepEqual(space.mail.status({}), { served: true, ok: false, reason: "owner" });
+});
+
+/** 1,000 notes, most without mail, with a mail note every 100 and two of those whose rows are wrong. */
+async function crowded() {
+  const space = workspace();
+  const id = (n) => `n${String(n).padStart(4, "0")}`;
+  for (let n = 0; n < 1000; n += 1) await space.make(id(n), n % 100 === 50 ? `inbox/mail/direct/c${n}.md` : `docs/d${n}.md`, n % 100 === 50 ? note([ASK, REPLY]) : "# Plain\n");
+  for (const n of [150, 950]) space.sql.exec("UPDATE ws_mail_messages SET text = 'wrong' WHERE id = ?", `${id(n)}:${ms(5)}`);
+  const share = (cursor) => space.mail.check({ scope: "private", cursor });
+  return { space, share, wrong: [150, 950].map(id) };
+}
+const wrongText = (answer) => answer.differences.filter((each) => each.what === "differs").map((each) => each.note_id);
+
+test("one ask checks a whole workspace of mostly other notes, letting other work in between", async () => {
+  const { share, wrong } = await crowded();
+  assert.equal(typeof share(null).next, "string", "one share is not enough");
+  let turns = 0;
+  const whole = await checkInShares(share, { pause: async () => void (turns += 1) });
+  assert.equal(whole.next, null);
+  assert.deepEqual([whole.notes, whole.messages], [10, 20]);
+  assert.deepEqual(wrongText(whole), wrong);
+  assert.ok(turns >= 4, `${turns} turns`);
+});
+
+test("a check out of time says where to go on, and the asks together say what one would", async () => {
+  const { share, wrong } = await crowded();
+  const answers = [];
+  let cursor = null;
+  do {
+    let time = 0;
+    // Each turn takes over half of what an ask has: two shares an ask.
+    answers.push(await checkInShares(share, { cursor, clock: () => time, pause: async () => void (time += CHECK_MS * 0.6) }));
+    cursor = answers.at(-1).next;
+  } while (cursor !== null);
+  assert.ok(answers.length > 1 && answers.length < 6, `${answers.length} asks`);
+  assert.equal(answers.reduce((sum, answer) => sum + answer.notes, 0), 10);
+  assert.deepEqual(answers.flatMap(wrongText), wrong);
+});
+
+test("every difference is counted, and at most fifty are named", async () => {
+  const page = (n, next) => ({ notes: 1, threads: 1, messages: 1, differ: n, differences: Array.from({ length: Math.min(n, 50) }, (_, id) => ({ note_id: `n${id}`, what: "behind" })), next });
+  const answers = { "": page(30, "a"), a: page(60, "b"), b: page(1, null) };
+  const whole = await checkInShares((cursor) => structuredClone(answers[cursor ?? ""]), { pause: async () => {} });
+  assert.deepEqual([whole.differ, whole.differences.length, whole.notes, whole.next], [91, 50, 3, null]);
+  assert.deepEqual(await checkInShares(() => ({ served: true, ok: false, reason: "owner" })), { served: true, ok: false, reason: "owner" });
 });
 
 test("rows that could not be written are made again on the alarm, and the save still lands", async () => {

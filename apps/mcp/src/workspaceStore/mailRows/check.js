@@ -17,6 +17,10 @@ const { joinedNames } = mail;
 const CHECK_BYTES = 1024 * 1024;
 const CHECK_NOTES = 50;
 const NAMED = 50;
+/** How long one ask goes on taking shares: a whole workspace in a few asks, well inside what a caller waits. */
+export const CHECK_MS = 10_000;
+/** A real turn between shares: other asks get in, and the clock, which stands still while SQL runs, moves on. */
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const noteIdOf = (key) => key.slice("notes/".length, -".md".length);
@@ -112,6 +116,25 @@ export function checkMailRows(sql, { objects, placeOf, copyRows, now }, { cursor
     if (Number(all(sql.exec("SELECT (SELECT COUNT(*) FROM ws_mail_words) - (SELECT COUNT(*) FROM ws_mail_messages) AS extra"))[0].extra) > 0) differ({ what: "words_extra" });
     // full-scan-ok: an owner's launch check, run by hand, whose last page must look at every row for strays
     for (const { note_id: noteId } of all(sql.exec("SELECT note_id FROM ws_mail_sources WHERE NOT EXISTS (SELECT 1 FROM objects WHERE key = 'notes/' || note_id || '.md')"))) differ({ note_id: noteId, what: "no_note" });
+  }
+  return answer;
+}
+
+/**
+ * Share after share (`share(cursor)` is the writer's `check`) until the notes end or `CHECK_MS` is up, added into one
+ * answer of the same shape; a refusal has no `next` and is answered as it is. The notes are still found from their own
+ * bytes, not from the Mail page's index: a note both that index and the rows missed is a difference this has to name.
+ */
+export async function checkInShares(share, { cursor = null, clock = Date.now, pause = turn } = {}) {
+  const until = clock() + CHECK_MS;
+  const answer = share(cursor);
+  while (typeof answer.next === "string") {
+    await pause();
+    if (clock() >= until) break;
+    const more = share(answer.next);
+    for (const count of ["notes", "threads", "messages", "differ"]) answer[count] += more[count];
+    answer.differences.push(...more.differences.slice(0, NAMED - answer.differences.length));
+    answer.next = more.next;
   }
   return answer;
 }
