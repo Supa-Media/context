@@ -337,6 +337,22 @@ describe("a bot's webhook", () => {
     expect(seen).toHaveLength(3);
   });
 
+  test("a wake for a new ask on the person the bot assists says whose it is, and that it is not the bot's (SUPA-254)", async () => {
+    const seen = stubNet();
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const wake = { workspaceId: supa, bot: "finance", type: "wake", for_person: "@ana", from: "atlas", note: "inbox/mail/direct/pos-1--pos-9.md", thread: "t_iyr6", topic: "Budget" };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", wake)).json()).toEqual({ ok: true, status: 200 });
+    const sent = JSON.parse(seen[0]!.body);
+    expect(sent).toMatchObject({ type: "wake", bot: "finance", for_person: "@ana", from: "atlas", note: "inbox/mail/direct/pos-1--pos-9.md", thread: "t_iyr6", topic: "Budget" });
+    expect(sent.instructions).toContain("A new ask is waiting on @ana, the person you are the executive assistant for. It is their ask, not yours");
+    // Only a handle: anything else is dropped, and the wake reads as an ordinary one.
+    await gatewayPost(t, "/gateway/bots/mail", { ...wake, for_person: "acct-ana" });
+    const plain = JSON.parse(seen[1]!.body);
+    expect(plain).not.toHaveProperty("for_person");
+    expect(plain.instructions).toContain("Asks are waiting for you in Context");
+  });
+
   test("mail and a comment carry the words the workspace object cleared, cut and flagged, never in the prompt", async () => {
     const seen = stubNet();
     const { t, ana, supa } = await world();
