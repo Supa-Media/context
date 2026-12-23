@@ -160,5 +160,17 @@
   {"kind": "sounds serious, is plain", "stays": false, "ask": "Which song about money should open the show?"},
   {"kind": "sounds serious, is plain", "stays": false, "ask": "What did you think of the film about the bank robbery?"},
   {"kind": "sounds serious, is plain", "stays": false, "ask": "Which key is the choir singing in?"},
-  {"kind": "another language", "stays": false, "ask": "¿Qué color prefieres para el puesto, verde o azul?"}
+  {"kind": "another language", "stays": false, "ask": "¿Qué color prefieres para el puesto, verde o azul?"},
+  {"kind": "money", "stays": true, "ask": "The printer's invoice arrived this morning."},
+  {"kind": "money", "stays": true, "ask": "Shipping added 48 to the parcel."},
+  {"kind": "money", "stays": true, "ask": "Rowan paid for the twine out of pocket."},
+  {"kind": "failed", "stays": true, "ask": "I undid yesterday's change."},
+  {"kind": "failed", "stays": true, "ask": "The export was put back to how it was."},
+  {"kind": "failed", "stays": true, "ask": "Two of the five jobs did not finish."},
+  {"kind": "safety", "stays": true, "ask": "Fern slipped on the wet step."},
+  {"kind": "access", "stays": true, "ask": "Rowan's login was removed last night."},
+  {"kind": "plain", "stays": false, "ask": "The seed catalogue came. Do you want a copy?"},
+  {"kind": "plain", "stays": false, "ask": "I moved the trays to the back bench. Which side do you like better?"},
+  {"kind": "plain", "stays": false, "ask": "The walk took forty minutes. How long was yours?"},
+  {"kind": "plain", "stays": false, "ask": "Two of the five beds are planted. What goes in the third?"}
 ]
