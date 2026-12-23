@@ -21,7 +21,7 @@ import { mailReader } from "../mailRows/reader.js";
 import { standing } from "../mailRows/reads.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
-import { obligations } from "../obligations.js";
+import { obligationId, obligations } from "../obligations.js";
 
 export const ASKS_LEAVE_OP = "ws.asks.leave";
 export const MAX_LEFT = 50;
@@ -72,6 +72,9 @@ function askNow(store, ask, now) {
   return { noteId: row.note_id, askedAt, saidAt: said?.last_at ?? null, asker };
 }
 
+/** A look holds only while the ask is as it was: neither asked again nor added to. */
+const stillStands = (look, ask) => ask !== null && ask.askedAt === look.asked_at && ask.saidAt === look.said_at;
+
 /**
  * `looked` on each of a page's asks but its reviews. `reader` is whoever the answer is for (`mailReader`), who names the
  * looker as every other side is named. Call it with asks the reader was already found to see.
@@ -82,11 +85,16 @@ export function withLooks(store, reader, asks, { now = Date.now() } = {}) {
   for (const each of asks) {
     if (each.source === "review") continue;
     const look = kept.get(each.ask);
-    const stands = look === undefined ? null : askNow(store, each.ask, now);
-    const fresh = stands !== null && stands.askedAt === look.asked_at && stands.saidAt === look.said_at;
-    each.looked = fresh ? { by: look.by, name: look.app ?? reader.describe(look.by).name, at: look.at, why: look.why } : null;
+    each.looked = look !== undefined && stillStands(look, askNow(store, each.ask, now)) ? { by: look.by, name: look.app ?? reader.describe(look.by).name, at: look.at, why: look.why } : null;
   }
   return asks;
+}
+
+/** Whether an open mail ask was left for the person who owes it, with nothing newer said since. */
+export function leftForPerson(sql, { noteId, thread, owedBy }, now = Date.now()) {
+  ready(sql);
+  const look = all(sql.exec("SELECT l.* FROM ws_obligations o JOIN ws_ask_looks l ON l.ask = 'ob-' || o.rowid WHERE o.id = ? AND o.receipt IS NULL", obligationId("mail", noteId, thread, owedBy)))[0];
+  return look !== undefined && stillStands(look, askNow({ sql }, look.ask, now));
 }
 
 /** One line, as the page shows it: runs of space folded, or null for nothing said. */
