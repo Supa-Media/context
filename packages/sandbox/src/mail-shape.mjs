@@ -44,7 +44,7 @@ const EMPTY_SEATS = [
 ];
 /** The reader's newest report: a card and a seat, and no mail with anybody yet. */
 export const NEWCOMER = { id: "nettle", name: "Nettle", pos: "pos-18", title: "Night watch", parent: "pos-1" };
-/** The report with `WAITING_IN_ONE` threads waiting on the reader, of which one was sent as an ask. */
+/** The report with `WAITING_IN_ONE` threads from the bot to the reader, of which one was sent as an ask (only that one waits on them). */
 export const MANY_WAITING = "pos-5";
 export const WAITING_IN_ONE = 8;
 /** The report with old asks of the reader: one from before subjects, which ended by itself, and two that still wait. */

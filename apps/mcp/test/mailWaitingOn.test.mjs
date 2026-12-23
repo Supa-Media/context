@@ -182,3 +182,44 @@ test("a conversation's sides are read from its lines", () => {
   assert.equal(sides.otherSideOf("grok-bot"), "role:pos-1");
   assert.equal(sides.same("grok-bot", "role:pos-9"), true);
 });
+
+// Seyi, 2026-12-23, t_iih2 in pos-1--pos-26: a bot's status update addressed to him, with no ask tag, showed as
+// waiting on him, and so did its plain follow-up replies addressed to him. "can we fix that behavior".
+const T1 = "2026-12-23T09:00:00.000Z";
+const T2 = "2026-12-23T09:10:00.000Z";
+const T3 = "2026-12-23T09:20:00.000Z";
+const states = (lines, place = PAIR) => threads.threadsOf(noteOf(lines), NOW, place).map((t) => [t.kind, t.state, t.waitingOn]);
+
+test("a bot's plain update that opens a thread to the person is a note, not an ask on them", () => {
+  assert.deepEqual(states([line(O, "@ana", "role:pos-9", "ask"), line(T1, "grok-bot", "role:pos-1", null)]), [
+    ["ask", "waiting", "role:pos-9"],
+    ["note", "open", null],
+  ]);
+});
+
+test("a bot's plain reply addressed to the person does not put the thread back on them, and answers when it waited on the bot", () => {
+  // The bot opened a plain update to the person, the person asked why it waits on them, the bot answered to the person.
+  assert.deepEqual(states([
+    line(O, "@ana", "role:pos-9", "ask"),
+    line(T1, "grok-bot", "role:pos-1", null),
+    line(T2, "@ana", "role:pos-9", null, T1),
+    line(T3, "grok-bot", "role:pos-1", null, T1),
+  ])[1], ["note", "answered", null]);
+  // A plain follow-up to the person after the bot's own ask to them leaves that ask waiting on them.
+  assert.deepEqual(states([
+    line(O, "@ana", "role:pos-9", "ask"),
+    line(T1, "grok-bot", "role:pos-1", "ask"),
+    line(T2, "grok-bot", "role:pos-1", null, T1),
+  ])[1], ["ask", "waiting", "role:pos-1"]);
+  // The bot's ask back, addressed to the person, still waits on them.
+  assert.deepEqual(states([
+    line(O, "@ana", "role:pos-9", "ask"),
+    line(T1, "grok-bot", "role:pos-1", "ask", O),
+  ])[0], ["ask", "waiting", "role:pos-1"]);
+});
+
+test("a person's plain line to the bot still waits on the bot, and between two bots a named plain line still waits", () => {
+  assert.deepEqual(states([line(O, "@ana", "role:pos-9", null), line(T1, "@ana", "role:pos-9", null, O)])[0], ["ask", "waiting", "role:pos-9"]);
+  const bots = "inbox/mail/direct/pos-2--pos-9.md";
+  assert.deepEqual(states([line(O, "atlas", "role:pos-9", null)], bots)[0], ["ask", "waiting", "role:pos-9"]);
+});

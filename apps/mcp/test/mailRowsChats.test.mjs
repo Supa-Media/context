@@ -374,7 +374,7 @@ const waitsWorld = () =>
   office({
     [PAIR_NOTE]: note([
       line(at(1), "planner", "role:pos-1", "[topic: One] Which?", { kind: "ask" }),
-      line(at(2), "planner", "role:pos-1", "[topic: Two] And this?"),
+      line(at(2), "planner", "role:pos-1", "[topic: Two] And this?", { kind: "ask" }),
       line(at(3), "@ada", "role:pos-2", "[topic: Three] Ready?", { kind: "ask" }),
       line(at(4), "@ada", "planner", "[topic: Four] By name?", { kind: "ask" }),
       line(at(5), "planner", "role:pos-1", "[topic: Five] Done?", { kind: "ask" }),
