@@ -109,6 +109,8 @@ export function FindList({
         <TextInput
           value={q}
           onChangeText={setQ}
+          // The field keeps its keys from the page, so the page's own Escape never hears this one.
+          onKeyPress={(event) => event.nativeEvent.key === "Escape" && onClose()}
           autoFocus
           autoCorrect={false}
           accessibilityLabel={mode === "new" ? "Who is it for?" : "Search Agent Mail"}

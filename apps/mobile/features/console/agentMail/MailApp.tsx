@@ -21,6 +21,8 @@ import { chatName, namesOf, reachWords, seatLine, shownName, shownSides, useBotC
 import { makeStyles } from "./parts/appStyles";
 import { Bar, Key, Named, Waiting } from "./parts/Bits";
 import { Details, type OpenFile } from "./parts/Details";
+import { ColumnEdge } from "./parts/ColumnEdge";
+import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ChatFace, TexFace } from "./parts/Faces";
 import { FindList } from "./parts/FindList";
 import { useMailLook } from "./parts/look";
@@ -231,11 +233,18 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const status = ports.offline ? <Waiting words="Offline" size={look.sub} style={CENTRE} /> : state.updating ? <Text style={[styles.muted, { fontSize: look.sub }]} testID="agent-mail-updating">Updating</Text> : null;
   const split = !stacked && width >= SPLIT_FROM && open !== null;
 
+  const { columns, drag, step, keep } = useColumns();
+  const fit = fitColumns(columns, width, width >= SPLIT_FROM, mode !== null);
+  const edge = (column: Column, label: string, from: "left" | "right" = "left") => (
+    <ColumnEdge label={label} width={fit[column]} from={from} onResize={(to) => drag(column, to)} onStep={(way) => step(column, fit[column], way)} onDone={keep} testID={`agent-mail-edge-${column}`} />
+  );
+
   const listColumn =
     mode !== null ? (
       <FindList mode={mode} api={ports.api} recent={(state.chats.inbox.rows ?? []).slice(0, 4)} people={people} now={now} sides={ports.sides} onClose={closeMode} onTex={ports.Tex === null ? null : () => { closeMode(); go({ kind: "tex" }); }} onPerson={toPerson} onHit={toHit} onChat={toChat} />
     ) : (
       <MailList
+        faces={!stacked && fit.faces}
         view={view}
         onView={changeView}
         list={state.chats[view]}
@@ -307,7 +316,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const startKey = chat === null ? "" : `chat:${chat}`;
   const topicColumn = (
-    <View style={split ? styles.topics : styles.middle} testID="agent-mail-topics">
+    <View style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
       <ScrollView style={styles.grow} contentContainerStyle={split ? styles.topicsNarrow : [styles.column, compact && styles.columnTouch]} scrollEventThrottle={64} onScroll={(event) => {
         if (!nearEnd(event.nativeEvent)) return;
@@ -451,6 +460,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       <View style={styles.split}>
         {topicColumn}
         <View style={styles.thread}>{threadPane}</View>
+        {edge("topics", "Resize the thread")}
       </View>
     ) : open !== null ? (
       threadPane
@@ -467,12 +477,14 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   }
   return (
     <View onLayout={measure} style={[styles.page, styles.across]} testID="agent-mail">
-      <View style={styles.list}>
+      <View style={[styles.list, { width: fit.list }]}>
         <View style={styles.grow}>{listColumn}</View>
-        {state.updating && !ports.offline ? <Text style={[styles.muted, styles.foot, { fontSize: look.sub }]} testID="agent-mail-foot">Saved copy, updating</Text> : null}
+        {state.updating && !ports.offline && !fit.faces ? <Text style={[styles.muted, styles.foot, { fontSize: look.sub }]} testID="agent-mail-foot">Saved copy, updating</Text> : null}
       </View>
       <View style={[styles.grow, styles.sheet]}>{width < SPLIT_FROM ? (filePane ?? details ?? middle) : middle}</View>
-      {details === null || width < SPLIT_FROM ? null : <View style={styles.side}>{details}</View>}
+      {details === null || width < SPLIT_FROM ? null : <View style={[styles.side, { width: fit.side }]}>{details}</View>}
+      {edge("list", "Resize the chat list")}
+      {details === null || width < SPLIT_FROM ? null : edge("side", "Resize the details", "right")}
       {/* Heard as well as seen: the line above for the saved copy, the console's own status bar for "Offline". */}
       <Text role="status" style={styles.hidden}>{ports.offline ? "Offline" : state.updating ? "Saved copy, updating" : ""}</Text>
     </View>
