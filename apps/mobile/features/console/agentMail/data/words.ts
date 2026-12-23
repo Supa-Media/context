@@ -150,7 +150,8 @@ export const closeReason = (text: string): string | null => (/^(closed)?$/i.test
 export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason" | "rule">, me: string, people: PeopleMap): string {
   const closer = row.rule !== null && row.closed_by === me ? "Your rule" : whoOf(row.closed_by, me, people);
   const own = row.from === row.closed_by;
-  const by = own ? `${closer} closed their own ask` : `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}${closer} closed it`;
+  // Nobody chose this one: whoever it is signed as, it closed for want of a reply.
+  const by = row.rule?.company === true ? `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}Closed by itself` : own ? `${closer} closed their own ask` : `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}${closer} closed it`;
   const why = chatPlainText(row.reason ?? "").replace(/\s+/g, " ").trim();
   return why === "" ? by : `${by}: ${why}`;
 }

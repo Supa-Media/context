@@ -115,7 +115,15 @@ const answerOf = (found) =>
 /** Whether an ask no rule speaks of closes for want of a reply (`unanswered.js`). A rule of theirs this reader can't open that keeps it still does. */
 function byAge(ctx, unanswered, person, facts) {
   if (facts.fixed || facts.reopened || facts.source !== "mail" || !closesUnanswered(ctx, unanswered, { threadId: facts.thread, person })) return false;
-  return settle(rulesOf({ ...ctx, judge: { sees: () => true } }, person), facts, ctx.now) === null;
+  return ownRule(ctx, person, facts) === null;
+}
+
+const ownRule = (ctx, person, facts) => settle(rulesOf({ ...ctx, judge: { sees: () => true } }, person), facts, ctx.now);
+
+/** Whether a rule of the person's own speaks of an ask that would close by age, so age never closes it. */
+function keptByRule(ctx, { ask, from, whose: person }) {
+  const facts = factsOf(ctx, mailReader(ctx.store, { userId: person }, ctx.judge), { ask, from });
+  return facts === null || ownRule(ctx, person, facts) !== null;
 }
 
 /**
@@ -161,10 +169,13 @@ function whose(store, fields, judge) {
   return { person, position: seat?.id };
 }
 
-/** What closes by age here, and the asks of everyone's that would close now: `{ after_days, on, note, asks, count }`. */
-function preview(ctx, setting) {
-  const asks = unansweredAsks(ctx, setting);
-  return { after_days: setting.days, on: setting.on, note: setting.note, count: asks.length, asks: asks.slice(0, MAX_UNANSWERED).map(({ whose: _whose, ...ask }) => ask) };
+/**
+ * What closes by age here, and the asks of everyone's that would close now: `{ after_days, on, note, count, asks, kept,
+ * unread }`. `kept` and `unread` count the ones past the days that stay, as said and as not read yet.
+ */
+function preview(ctx, setting, { closing, kept, waiting }) {
+  const mine = closing.filter((each) => !keptByRule(ctx, each));
+  return { after_days: setting.days, on: setting.on, note: setting.note, count: mine.length, asks: mine.slice(0, MAX_UNANSWERED).map(({ whose: _whose, ...ask }) => ask), kept: kept + closing.length - mine.length, unread: waiting };
 }
 
 /** `ws.mailrows.rules`: `{ person | for?, asks? }` → the rules, where a new one goes, and what they say of those asks. */
@@ -179,6 +190,21 @@ export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
   const ctx = { sql: store.sql, store, judge, now };
   const rules = rulesOf(ctx, person).filter((rule) => here(rule.position)).map(({ note, path, ...rule }) => ({ id: note, note: path, ...rule }));
   const folders = heldBy(store.sql, person).filter((seat) => here(seat.id)).map((seat) => ({ position: seat.id, folder: `${POSITIONS_ROOT}/${folderOfSeat(seat)}/${RULES_PART}` }));
-  const unanswered = unansweredSetting(store, judge);
-  return { served: true, folders, rules, ...(unanswered === null ? {} : { unanswered: preview(ctx, unanswered) }), said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+  const setting = unansweredSetting(store, judge);
+  // A run behind somebody's own asks reads theirs; asked for the rules, everyone's that this reader sees.
+  const aged = setting === null ? null : unansweredAsks(ctx, setting, { whose: fields?.person ?? null });
+  return { served: true, folders, rules, ...(aged === null ? {} : { unanswered: preview(ctx, setting, aged), unread: aged.unread }), said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+}
+
+/** What a bot asked that closes by age now, by the person asked, and what is still to be read, for its own check-in to do behind its answer. */
+export function unansweredFrom(store, bot, judge, { now = Date.now() } = {}) {
+  if (!store?.mailRows || !store.sql || !judge) return null;
+  const setting = unansweredSetting(store, judge);
+  if (setting === null) return null;
+  const ctx = { sql: store.sql, store, judge, now };
+  const { closing, unread } = unansweredAsks(ctx, setting, { from: bot });
+  const asks = setting.on ? closing.filter((each) => !keptByRule(ctx, each)).slice(0, MAX_UNANSWERED) : [];
+  if (asks.length === 0 && unread.length === 0) return null;
+  const { rule } = unansweredRule(setting);
+  return { rule: rule.id, days: setting.days, asks: asks.map(({ ask, topic, note, whose }) => ({ ask, topic, note, whose })), unread };
 }
