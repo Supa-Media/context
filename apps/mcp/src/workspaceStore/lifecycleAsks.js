@@ -56,7 +56,7 @@ import { delegateOfPrincipal } from "./principals.js";
 import { parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
-import { darkRelay } from "./darkRelay.js";
+import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
 
 const { mailJoinName } = areaBots;
 const { cardMailName } = botFolders;
@@ -584,6 +584,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     describe(bot, items) {
       const name = mailJoinName(bot ?? "");
       return items.map((item) => {
+        if (item?.kind === "doc" && typeof item.thread === "string" && item.thread.startsWith(RELAY_THREAD)) {
+          const [step, ...rest] = item.thread.slice(RELAY_THREAD.length).split(":");
+          const dark = rest.join(":");
+          const noteId = rows.byPath?.(item.note)?.noteId ?? null;
+          const held = noteId === null ? undefined : all(sql.exec("SELECT project, step_name FROM ws_lifecycle_asks WHERE note_id = ? AND step = ? AND bot = ?", noteId, step, dark))[0];
+          return { ...item, relay: relayLine({ bot: dark, step, stepName: held?.step_name ?? "", project: held?.project ?? "", thread: `${LIFECYCLE_THREAD}${step}`, note: item.note }) };
+        }
         if (item?.kind !== "doc" || typeof item.thread !== "string" || !item.thread.startsWith(LIFECYCLE_THREAD)) return item;
         const noteId = rows.byPath?.(item.note)?.noteId ?? null;
         const step = item.thread.slice(LIFECYCLE_THREAD.length);

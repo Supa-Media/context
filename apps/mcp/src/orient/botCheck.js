@@ -61,6 +61,7 @@ function itemLine(item, now = Date.now()) {
 
 function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc" && typeof item.relay === "string") return `- ${item.relay}`;
   if (item.kind === "doc" && item.lifecycle) return lifecycleLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
