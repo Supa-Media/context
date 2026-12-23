@@ -98,3 +98,44 @@ test("resultCommand flags Antigravity limited:true and quota/429 error text", ()
   assert.ok(runner.includes("quotaUnavailable"));
   assert.ok(runner.includes("environmentHealthyPeers === true"));
 });
+
+test("agyAction login-start builds valid bash with literal PIPESTATUS and returns pending URL without throwing", async () => {
+  const { agyAction } = await import("../src/agy-box.js");
+  const { execFileSync } = await import("node:child_process");
+  const recorded = [];
+  const storeMap = new Map();
+  const runner = {
+    endLogin: async () => { storeMap.delete("login"); },
+    storage: {
+      put: async (entries) => { for (const [k, v] of Object.entries(entries)) storeMap.set(k, v); },
+      setAlarm: async () => {},
+    },
+    read: async (k) => storeMap.get(k),
+  };
+  const box = {
+    running: true,
+    start: () => {},
+    setInactivityTimeout: async () => {},
+    monitor: async () => {},
+    exec: async (argv, opts) => {
+      recorded.push({ argv, opts });
+      const cmd = argv[2];
+      if (cmd.includes("mkfifo")) {
+        // Must contain literal bash PIPESTATUS expansion and parse cleanly with bash -n.
+        assert.ok(cmd.includes("echo $" + "{PIPESTATUS[0]} > " + AGY_LOGIN_DIR + "/ended"), cmd);
+        execFileSync("bash", ["-n", "-c", cmd]);
+        return { exitCode: Promise.resolve(0) };
+      }
+      const stdout = cmd.includes("cat " + AGY_LOGIN_DIR + "/url")
+        ? "https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=x&response_type=code&code_challenge=y&code_challenge_method=S256"
+        : "";
+      return { output: async () => ({ stdout: new TextEncoder().encode(stdout), exitCode: 0 }) };
+    },
+  };
+  const out = await agyAction(runner, { container: box, waitUntil: () => {} }, { op: "login-start", loginId: "a".repeat(32) });
+  assert.equal(out.state, "pending");
+  assert.equal(out.loginId, "a".repeat(32));
+  assert.equal(out.url, "https://accounts.google.com/o/oauth2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=x&response_type=code&code_challenge=y&code_challenge_method=S256");
+  assert.ok(recorded.length >= 2);
+  assert.ok(recorded.every((call) => call.opts.user === AGY_USER));
+});
