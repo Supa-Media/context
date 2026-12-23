@@ -18,6 +18,8 @@ import type { ConsoleGrant } from "../../agent/consoleGrantCache";
 
 /** An answer older than this is not the page opening any more. */
 export const MAIL_AHEAD_MS = 20_000;
+/** A token that is not here this long after it was asked for has stalled: the app asks for its own. It takes about a second. */
+export const GRANT_STALLED_MS = 4_000;
 
 type Answer = { status: number; body: unknown } | null;
 interface Left {
@@ -87,7 +89,10 @@ export function createMailAhead(host: { __mailAhead?: unknown }, now: () => numb
       const [jwt, of] = await Promise.all([from.signedIn, from.workspaceId]);
       if (!grantLeft || of !== workspaceId || session === null || sessionOfToken(typeof jwt === "string" ? jwt : null) !== session) return null;
       grantLeft = false;
-      const grant = grantOf(await from.grant);
+      let late: ReturnType<typeof setTimeout> | undefined;
+      const stalled = new Promise<null>((done) => (late = setTimeout(() => done(null), Math.max(0, from.startedAt + GRANT_STALLED_MS - now()))));
+      const grant = grantOf(await Promise.race([from.grant, stalled]));
+      clearTimeout(late);
       if (grant === null) left = null;
       else taken = workspaceId;
       return grant;

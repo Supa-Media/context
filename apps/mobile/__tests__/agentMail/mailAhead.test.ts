@@ -3,8 +3,8 @@
  * workspace, while the page is opening.
  */
 
-import { describe, expect, test } from "@jest/globals";
-import { createMailAhead, MAIL_AHEAD_MS } from "../../features/console/mailPage/mailAhead";
+import { describe, expect, jest, test } from "@jest/globals";
+import { createMailAhead, GRANT_STALLED_MS, MAIL_AHEAD_MS } from "../../features/console/mailPage/mailAhead";
 
 const SESSION = "session1234";
 const jwt = `h.${btoa(JSON.stringify({ sub: `u|${SESSION}` }))}.s`;
@@ -38,6 +38,19 @@ test("once a list is taken, it says when that was asked for, to that workspace, 
   await landing;
   wait(MAIL_AHEAD_MS);
   expect(ahead.askedAt("w1")).toBeNull();
+});
+
+test("a token that stalls is given up on, and its lists with it", async () => {
+  jest.useFakeTimers();
+  try {
+    const { ahead } = left({ grant: new Promise(() => {}) });
+    const grant = ahead.grant("w1", SESSION);
+    await jest.advanceTimersByTimeAsync(GRANT_STALLED_MS);
+    expect(await grant).toBeNull();
+    expect(await ahead.answer("w1", INBOX)).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 describe("it gives nothing", () => {

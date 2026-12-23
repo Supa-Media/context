@@ -22,6 +22,12 @@ press may wait for one where the page could have asked before:
   when the live channel comes up, and a first visit marks read only what came before they were asked for;
 - after a dropped connection each page asks for its lists at its own moment within two seconds. A deploy drops them
   all at once, and pages reading together made the slowest reads of 2026-12-22;
+- **what is sent is on screen at once.** Replies and new threads all go through the device's waiting mail
+  (`offline/mailOutbox.ts`), online too: drawn as they are sent, "Sending" until the server has them, "Didn't send" with
+  Try again if it refuses. An ask answered or closed from its row leaves at once, and comes back with its box open, the
+  words in it, if it would not. A device that can't keep the message sends it the old way, which waits;
+- a read not answered in three seconds is asked once more beside the first, and the first answer wins: one stalled
+  request held the page until it timed out at eight. An access token asked for early is given up on after four;
 - a read refused with 403 or 404 takes away the words that were held.
 
 The gateway times each read (`mail_notes`): the time of each part, and one fixed word for the part of the page it was
