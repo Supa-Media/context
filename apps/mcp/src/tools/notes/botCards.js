@@ -15,7 +15,7 @@ import fileKinds from "../../../../../packages/shared/src/fileKinds.cjs";
 
 const { isNotePath } = fileKinds;
 
-const { PEOPLE_FOLDER, botCardPaths, botsHome, isBotCardPath } = areaRoutines;
+const { PEOPLE_FOLDER, botCardPaths, botsHome, isBotCardPath, legacyBotsFolder } = areaRoutines;
 const { botCardsOf, cardByMailName, findBotCard } = botFolders;
 
 /** A card is a bot's when it says `bot:` or `kind: agent` (a person's card in `people/` shares the shape). */
@@ -40,9 +40,9 @@ export async function areasRootOf(store) {
  */
 /** Every card path the tree lists under `areas` and its bots home, or throws where the tree cannot be listed. */
 async function listedCardPaths(store, areas) {
-  // Cards live under the bots folder and, older ones, under the areas folder: a narrow listing reads those alone
-  // (`treeEntriesUnder`, flag `mcp.orient-narrow-listing`), never the whole tree.
-  const entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([areas, botsHome(areas)]) : await store.treeEntries();
+  // Cards live in the bots folder and, older ones, in the areas folder's own `bots/` and `people/`: a narrow listing
+  // reads those alone (`treeEntriesUnder`: a mail send, and orient under `mcp.orient-narrow-listing`), never the tree.
+  const entries = typeof store.treeEntriesUnder === "function" ? await store.treeEntriesUnder([botsHome(areas), legacyBotsFolder(areas), `${areas}/${PEOPLE_FOLDER}`]) : await store.treeEntries();
   const people = `${areas}/${PEOPLE_FOLDER}/`;
   return entries
     .map(({ key }) => key)

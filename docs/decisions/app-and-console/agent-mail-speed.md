@@ -47,3 +47,12 @@ nature, and it has a budget of its own on a preview, 3 seconds in a browser with
 `agentMail/speed.test.ts` fails when a surface waits on a read it should not,
 `agentMail/ahead.test.ts` covers the limits and the forgetting, and
 `packages/sandbox/src/mail-speed.mjs` times the real app on a preview.
+
+**A send asks for one position and the bots' folders (2026-12-23).** The first live morning, every new thread and reply
+took about 12 seconds (33 of 33 over one second, the slowest 36), and closing one took 1.4. To say who holds the position
+written to, the gateway read the whole org chart as the sender sees it: each position's note and each area's, a call at a
+time to a busy workspace object, then listed every note in the workspace to find one bot's card. The object now answers
+for that one position (`ws.bots.position` `seat`), naming it only to a reader who may open its note, and only the folders
+bot cards live in are listed. Anything but a clear answer still reads the whole chart, which says why.
+`apps/mcp/test/mailSendCost.test.mjs` fails when a send's calls grow with the organization. Test copies had missed it:
+three positions make it look quick. Actions → Mail read timings has a row for each kind of act.
