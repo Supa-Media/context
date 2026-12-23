@@ -2,8 +2,8 @@
  * Fills the bot directory (`botIdentity.ts`) from the workspace's bot cards, once for the console: the bots folder
  * beside the Areas folder, the older one inside it, through the same folder cache the mention menu and the bots page
  * read (`pageCache.ts`), then each card's logo (its `avatar:`, or `avatar-dark:` on a dark screen) read through the
- * card, which is its gate, as Agent Mail reads it (`useBotFaces.ts`). A workspace with no bots, or a read that fails,
- * leaves the directory empty and every surface draws what it drew before.
+ * card, which is its gate, as Agent Mail reads it (`useBotFaces.ts`). A workspace with no bots leaves
+ * the directory empty and every surface draws what it drew before; a read that fails is asked for again.
  */
 
 import { useAction } from "convex/react";
@@ -48,6 +48,35 @@ export function directoryOf(root: string, notes: readonly ListNote[], scheme: "l
 
 const foldersOf = (root: string) => [botsFolder(root), legacyBotsFolder(root), peopleFolder(root)];
 
+/** How long each further try waits for a folder that could not be read. */
+const AGAIN_MS = [2_000, 10_000, 30_000];
+
+/**
+ * Reads every folder and hands `apply` all their notes. A folder that fails keeps what was cached for it and is asked
+ * for again, so one lost read does not leave every bot without its face until the next reload.
+ */
+export async function readBotFolders(
+  folders: readonly string[],
+  read: (folder: string) => Promise<readonly ListNote[]>,
+  cached: (folder: string) => readonly ListNote[],
+  live: () => boolean,
+  apply: (notes: readonly ListNote[]) => void,
+): Promise<void> {
+  const found = new Map<string, readonly ListNote[]>();
+  let left = folders;
+  for (let tries = 0; ; tries += 1) {
+    const had = found.size;
+    await Promise.all(left.map((folder) => read(folder).then((notes) => found.set(folder, notes)).catch(() => {})));
+    if (!live()) return;
+    if (found.size > had) apply(folders.flatMap((folder) => found.get(folder) ?? cached(folder)));
+    left = folders.filter((folder) => !found.has(folder));
+    const wait = AGAIN_MS[tries];
+    if (left.length === 0 || wait === undefined) return;
+    await new Promise((done) => setTimeout(done, wait));
+    if (!live()) return;
+  }
+}
+
 export function useBotDirectory(source: FolderListSource | undefined, workspaceId: string | null): void {
   const readNoteImage = useAction(api.functions.files.readNoteImage);
   const scheme = useScheme();
@@ -77,12 +106,9 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
         });
       }
     };
-    apply(foldersOf(root).flatMap((folder) => cachedFolder(source, folder)?.notes ?? []));
-    void Promise.all(foldersOf(root).map((folder) => readFolder(source, folder).then((read) => read.notes).catch(() => [] as readonly ListNote[])))
-      .then((reads) => {
-        if (live) apply(reads.flat());
-      })
-      .catch(() => {});
+    const cached = (folder: string) => cachedFolder(source, folder)?.notes ?? [];
+    apply(foldersOf(root).flatMap(cached));
+    void readBotFolders(foldersOf(root), (folder) => readFolder(source, folder).then((read) => read.notes), cached, () => live, apply);
     return () => {
       live = false;
     };
