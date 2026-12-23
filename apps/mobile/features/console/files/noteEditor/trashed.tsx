@@ -3,44 +3,53 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
-import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
-import { PersonFace } from "../../faces/PersonFace";
 import { relativeTime } from "../../format";
 import type { FileBrowser } from "../browser";
-import { eraseSentence } from "../../trash/trashCopy";
+import { eraseLabel, erasedSoon } from "../../trash/trashCopy";
 
 /**
- * The open note, in the trash and still on screen (design A, Dev2 2026-10-14,
- * project file `trashed-note/`): "In trash" beside the path, Restore where
- * Share was, one quiet line under the title saying who moved it and when, and
- * the page dimmed and read-only. No tinted box around any of it — the page
- * itself says it, which is the design's whole argument.
+ * A note in the trash, on screen: one line, "In trash · You, just now · 30
+ * days left", and Restore (Dev, 2026-12-22, replacing design A's red tag,
+ * second line and dimmed page). On a pointer layout the line is level with
+ * Restore at the top. On a phone it is over the title, or, when somebody else
+ * deleted the note while it was being read, pinned over Restore, where it is
+ * seen however far the page is scrolled. The words are at full strength and
+ * read-only.
  */
 export interface TrashedView {
   byYou: boolean;
-  /** "@ana", or `null` when the mover has no name to show. */
+  /** "Ana", or `null` when the mover has no name to show. */
   byName: string | null;
   at: number;
-  /** When the trash erases it for good, said in bold red under the byline (design A, 2026-10-17). */
+  /** When the trash erases it for good; absent until the server has said. */
   eraseAt?: number | null;
-  /** Put it back. Absent while there is nothing to restore from yet. */
+  /** It went while the person was reading it. */
+  whileOpen: boolean;
+  /** Put it back. Absent for somebody who may not. */
   onRestore?: () => void;
   restoring?: boolean;
 }
 
+/** A person as the members list has them: what turns "@ana" into "Ana". */
+type Named = { name?: string; handle?: string };
+
 /** What the editor draws for the open note when it is in the trash, or `undefined` when it is not. */
-export function trashedViewOf(files: Pick<FileBrowser, "editor" | "trashed" | "restoreTrashed" | "restoringTrashed">): TrashedView | undefined {
+export function trashedViewOf(
+  files: Pick<FileBrowser, "canEdit" | "editor" | "trashed" | "restoreTrashed" | "restoringTrashed">,
+  members: readonly Named[] = [],
+): TrashedView | undefined {
   const trashed = files.trashed ?? null;
   if (trashed === null || files.editor.path !== trashed.path) return undefined;
+  const handle = trashed.byName?.replace(/^@/, "") ?? null;
   return {
     byYou: trashed.byYou,
-    byName: trashed.byName,
+    byName: handle === null ? null : members.find((member) => member.handle === handle)?.name || handle,
     at: trashed.at,
     eraseAt: trashed.eraseAt ?? null,
-    // A delete still in this device's queue is taken back out of it (`useTrashedNote`).
-    onRestore: trashed.trash === null && trashed.undoQueued === undefined ? undefined : files.restoreTrashed,
+    whileOpen: trashed.whileOpen === true,
+    onRestore: files.canEdit ? files.restoreTrashed : undefined,
     restoring: files.restoringTrashed === true,
   };
 }
@@ -62,66 +71,77 @@ export function roomPathOf(files: Pick<FileBrowser, "editor" | "trashed">): stri
 /** How often "2 minutes ago" is worked out again while the note is on screen. */
 const TICK_MS = 30_000;
 
-/** "You moved this to trash · just now", "@ana moved this to trash · 3 minutes ago". */
-export function trashedLine(trashed: Pick<TrashedView, "byYou" | "byName" | "at">, now: number): { who: string; rest: string } {
+/** A dot with air either side, as wide as the properties row's; it may still wrap after. */
+const DOT = "\u00a0\u00a0·\u00a0 ";
+
+/** "In trash · Ana, just now", and when it is erased, apart because that turns red in its last week. */
+export function trashedLine(
+  trashed: Pick<TrashedView, "byYou" | "byName" | "at" | "eraseAt">,
+  now: number,
+): { said: string; erase: string | null; soon: boolean } {
   const who = trashed.byYou ? "You" : (trashed.byName ?? "Someone");
-  return { who, rest: ` moved this to trash · ${relativeTime(trashed.at, now)}` };
+  const eraseAt = trashed.eraseAt ?? null;
+  return {
+    said: `In trash${DOT}${who}, ${relativeTime(trashed.at, now)}`,
+    erase: eraseAt === null ? null : eraseLabel(eraseAt, now),
+    soon: eraseAt !== null && erasedSoon(eraseAt, now),
+  };
 }
 
-/** The line under the title, with the mover's face. */
-export function TrashedByline({ trashed, viewer, style }: { trashed: TrashedView; viewer?: string | null; style?: StyleProp<ViewStyle> }) {
+/** Said once to a screen reader when the note goes, in words the clock does not change; not drawn. */
+function Announced({ words }: { words: string }) {
+  const styles = useThemedStyles(makeStyles);
+  const [said, setSaid] = useState("");
+  // After it mounts: a live region is only heard when it changes.
+  useEffect(() => setSaid(words), [words]);
+  return (
+    <Text variant="meta" role="status" accessibilityLiveRegion="polite" style={styles.unseen}>
+      {said}
+    </Text>
+  );
+}
+
+/** The one line. It wraps rather than losing its end, which is the part with a deadline in it. */
+export function TrashedLine({ trashed, style }: { trashed: TrashedView; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(makeStyles);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
   }, []);
-  const { who, rest } = trashedLine(trashed, now);
-  const face = trashed.byYou ? viewer : trashed.byName;
+  const { said, erase, soon } = trashedLine(trashed, now);
   return (
-    <View style={[styles.bylineBlock, style]}>
-      <View style={styles.byline} testID="trashed-byline">
-        <PersonFace name={face ?? null} size={18} />
-        <Text variant="meta" style={styles.bylineText} numberOfLines={1}>
-          <Text variant="meta" style={styles.who}>{who}</Text>
-          {rest}
-        </Text>
-      </View>
-      {/* A one-way door, said inline in bold red, never in a box. */}
-      {trashed.eraseAt == null ? null : (
-        <Text variant="meta" style={styles.erase} testID="trashed-erase">
-          {eraseSentence(trashed.eraseAt)}
-        </Text>
-      )}
+    <View style={style} testID="trashed-line">
+      {trashed.whileOpen ? <Announced words={`${trashed.byYou ? "You" : (trashed.byName ?? "Someone")} moved this note to trash`} /> : null}
+      <Text variant="meta" style={trashed.whileOpen ? styles.centred : undefined}>
+        {said}
+        {erase === null ? null : DOT}
+        {erase === null ? null : (
+          <Text variant="meta" style={soon ? styles.soon : undefined} testID="trashed-erase">
+            {erase}
+          </Text>
+        )}
+      </Text>
     </View>
-  );
-}
-
-/** "In trash", beside the path on a pointer layout and over the title on a phone. */
-export function InTrashPill({ style }: { style?: ViewStyle }) {
-  const colors = useColors();
-  return (
-    <StatusWords tone="blocked" leading={<Icon name="trash" size={12} color={colors.critText} />} style={style} testID="in-trash-pill">
-      In trash
-    </StatusWords>
   );
 }
 
 /**
  * Restore, solid in the accent: the header's, where Share was, or the
- * phone's, full width at the foot of the note.
+ * phone's, full width at the foot of the note. Nothing for somebody who may
+ * not restore.
  */
 export function RestoreButton({ trashed, wide = false }: { trashed: TrashedView; wide?: boolean }) {
   const colors = useColors();
-  const disabled = trashed.onRestore === undefined || trashed.restoring === true;
+  if (trashed.onRestore === undefined) return null;
   return (
     <Button
       label={trashed.restoring === true ? "Restoring…" : "Restore"}
       kind="primary"
       size={wide ? "lg" : "sm"}
-      accessibilityLabel="Restore"
-      leading={<Icon name="undo" size={wide ? 18 : 14} color={colors.ink} />}
-      disabled={disabled}
+      accessibilityLabel={trashed.restoring === true ? "Restoring…" : "Restore"}
+      leading={wide ? <Icon name="undo" size={20} color={colors.ink} /> : undefined}
+      disabled={trashed.restoring === true}
       onPress={trashed.onRestore}
       style={wide ? { alignSelf: "stretch" } : { alignSelf: "center" }}
       testID={wide ? "trashed-restore-wide" : "trashed-restore"}
@@ -133,22 +153,27 @@ export function RestoreButton({ trashed, wide = false }: { trashed: TrashedView;
 export function TrashedRestoreBar({ trashed }: { trashed: TrashedView }) {
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  if (trashed.onRestore === undefined && !trashed.whileOpen) return null;
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <View style={[styles.bar, trashed.whileOpen && styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      {trashed.whileOpen ? <TrashedLine trashed={trashed} style={styles.pinned} /> : null}
       <RestoreButton trashed={trashed} wide />
     </View>
   );
 }
 
 /** Room at the foot of a phone's note, so its last line scrolls clear of the bar. */
-export const RESTORE_BAR_ROOM = 88;
+export function restoreBarRoom(trashed: TrashedView): number {
+  return trashed.whileOpen ? 120 : 88;
+}
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    bylineBlock: { gap: 6, minWidth: 0 },
-    byline: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-    erase: { color: colors.critText, fontWeight: "700" },
-    bylineText: { flexShrink: 1 },
-    who: { color: colors.text, fontWeight: "600" },
-    bar: { position: "absolute", left: 16, right: 16, bottom: 0, pointerEvents: "box-none" },
+    unseen: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
+    centred: { textAlign: "center" },
+    soon: { color: colors.critText },
+    bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, pointerEvents: "box-none" },
+    // The page's own sheet, so the note's words do not run through the line.
+    sheet: { backgroundColor: colors.noteSheet },
+    pinned: { alignItems: "center", paddingVertical: 8 },
   });

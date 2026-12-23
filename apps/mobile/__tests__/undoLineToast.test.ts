@@ -5,12 +5,13 @@
 /**
  * THE UNDO IS A LINE, NOT A CARD (the owner's pick, Dec 8, 2026).
  *
- * "Undo message: a quiet line of text with Undo as an underlined word. No
+ * "Undo message: a quiet line of text with Undo after it. No
  * floating box." The guide asks for an action that stays eight seconds, where
  * the person acted, and a success that never opens a dialog. The toast carries
  * no surface, border, shadow or radius of its own; its one fill is the page's
- * `ground`, so the words stay legible over whatever is beneath them, and the
- * action is an underlined word in full ink with no box around it.
+ * own sheet, so the words stay legible over whatever is beneath them, and the
+ * action is a bold word in full ink, with no underline and no box around it (Dev,
+ * 2026-12-22).
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -50,18 +51,18 @@ const byTestId = (id: string) => {
 };
 const css = (node: HTMLElement) => getComputedStyle(node);
 
-/** Reads the real ground token from the theme, so the test does not hard-code a hex. */
-function GroundProbe() {
+/** Reads the real sheet token from the theme, so the test does not hard-code a hex. */
+function SheetProbe() {
   const colors = useColors();
-  return createElement("div", { "data-testid": "ground-ref", style: { backgroundColor: colors.ground } });
+  return createElement("div", { "data-testid": "sheet-ref", style: { backgroundColor: colors.noteSheet } });
 }
 
 const undoable: ToastSpec = { id: "moved", message: "Moved note.md", undo: () => {} };
 const plain: ToastSpec = { id: "saved", message: "Saved" };
 
 describe("Toast as a line of text", () => {
-  test("the container has no border, radius or shadow, and its only fill is ground", () => {
-    mount(createElement(GroundProbe));
+  test("the container has no border, radius or shadow, and its only fill is the page's sheet", () => {
+    mount(createElement(SheetProbe));
     mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
     const toast = byTestId("toast-moved");
     const style = css(toast);
@@ -69,17 +70,29 @@ describe("Toast as a line of text", () => {
     // jsdom reports an unset radius as "", a zero one as "0px"; both are square.
     expect(["", "0px"]).toContain(style.borderTopLeftRadius);
     expect(style.boxShadow).toBe("");
-    expect(style.backgroundColor).toBe(css(byTestId("ground-ref")).backgroundColor);
+    expect(style.backgroundColor).toBe(css(byTestId("sheet-ref")).backgroundColor);
   });
 
-  test("the action is an underlined word, not a button box", () => {
+  test("the action is a bold word, not underlined and not a button box", () => {
     mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
     const undo = byTestId("toast-undo-moved");
     expect(undo.textContent).toBe("Undo");
-    expect(css(undo).textDecoration).toContain("underline");
+    expect(css(undo).textDecoration).not.toContain("underline");
+    expect(css(undo).fontWeight).toBe("600");
     expect(css(undo).borderTopWidth).toBe("0px");
     expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(css(undo).backgroundColor);
     expect(undo.getAttribute("role")).toBe("button");
+  });
+
+  test("a line leads with its brush drawing, and the action can be another word", () => {
+    const failed: ToastSpec = { id: "failed", message: "Couldn't move plan to trash", icon: "bang", action: "Try again", undo: () => {} };
+    mount(createElement(ToastHost, { toasts: [failed, { ...undoable, icon: "trash" }, { ...plain, icon: "offline" }], onDismiss: () => {} }));
+    expect(byTestId("toast-undo-failed").textContent).toBe("Try again");
+    const stroke = (name: string) => byTestId(`quiet-icon-${name}`).querySelector("g")!.getAttribute("stroke");
+    // One blue for what happened, the failure's own colour for what did not; the words stay muted.
+    expect(stroke("trash")).toBe(stroke("offline"));
+    expect(stroke("bang")).not.toBe(stroke("trash"));
+    expect(byTestId("quiet-icon-trash").querySelectorAll("path").length).toBeGreaterThan(1);
   });
 
   test("with no action there is no Undo at all", () => {

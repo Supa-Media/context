@@ -115,7 +115,8 @@ import type { VoicePage } from "../voice/VoiceButton";
 export function E2EFixtureScreen({
   returned = null,
   note = null,
-  trashed = false,
+  trashed = null,
+  line = null,
 }: {
   /** What a return from Stripe said, read by the route and handed down. */
   returned?: CheckoutOutcome | null;
@@ -125,10 +126,11 @@ export function E2EFixtureScreen({
    * message a channel-day scrolls to — `commsInbox.spec.ts`'s anchor case.
    */
   note?: string | null;
-  /** `?trashed=1`: the open note drawn as moved to the trash (`trashedFixture.ts`). */
-  trashed?: boolean;
+  /** `?trashed=1`, `opened`, `soon` and `?line=deleted`, `refused`, `offline` (`trashedFixture.ts`). */
+  trashed?: string | null;
+  line?: string | null;
 } = {}) {
-  const data = useTrashedFixture(useE2EFixtureConsoleData(), trashed);
+  const data = useTrashedFixture(useE2EFixtureConsoleData(), trashed, line);
   const notePath = noteFromQuery(note ?? undefined);
   const anchor = anchorFromQuery(note ?? undefined);
   const select = data.files.select;
