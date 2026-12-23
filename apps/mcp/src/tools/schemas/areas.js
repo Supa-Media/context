@@ -17,7 +17,7 @@ export function areaToolDefinitions() {
         "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
         "seat and dead_letter set your own delegate seat, on your person card: the one bot of yours that every area you own reaches, and the one that takes your missed asks (no area). " +
         "bot_run is a bot's Run and Spend, its own person's (no area): status, wake (check the inbox now without sending mail), raise (today's limit up one step), reset (its next run starts from a fresh workspace), login-start and login-finish (Claude sign-in: hand the person the link, then pass the code they paste back), and key (a link where the person pastes the API key; never take a key yourself). " +
-        "area is needed for everything but a bot's picture, character and color, setup_bot, bind_bot, unbind_bot, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
+        "area is needed for everything but a bot's picture, character and color, setup_bot, bind_bot, unbind_bot, bot_logins, run_routine, start_helper, end_helper, seat, dead_letter and bot_run.",
       inputSchema: {
         type: "object",
         properties: {
@@ -115,6 +115,10 @@ export function areaToolDefinitions() {
             type: ["string", "boolean"],
             description:
               "This connection stops being a bot it bound itself as: one bot's mail name, or true for every bot. It is then its own person again, signing with their name, and owner-only steps (publishing the org chart, switching a bot's harness) work from it. Refused for a managed bot run, a helper or Tex. Needs no area; pass nothing else with it.",
+          },
+          bot_logins: {
+            type: "boolean",
+            description: "true says how many bot logins this workspace holds, of how many it can: counts only, never a name. Owner only; needs no area; pass nothing else with it.",
           },
           setup_bot: {
             type: "string",
