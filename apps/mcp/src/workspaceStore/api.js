@@ -296,6 +296,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
       check: async (fields) => await ask("ws.mailrows.check", fields),
       // For an owner: the few mail notes whose old threads are next to leave (`mailRows/tidy.js`).
       tidy: async (fields) => await ask("ws.mailrows.tidy", fields),
+      // Asks closed or answered from the Asks list (`askCloses.js`): what each one is, then its receipt.
+      look: async (fields) => await ask("ws.mailrows.look", fields),
+      settle: async (fields) => await ask("ws.mailrows.settle", fields),
     },
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
     mail: {

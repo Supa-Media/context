@@ -120,7 +120,7 @@ function commenterOf(ctx, row) {
 }
 
 /** Who asked: the mail line that opened it, or the comment it was written in; null where nothing kept says. */
-function askerOf(ctx, row, thread) {
+export function askerOf(ctx, row, thread) {
   if (row.source === "mail") return all(ctx.sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? thread?.opened_by ?? null;
   return row.source === "comment" ? commenterOf(ctx, row) : null;
 }
