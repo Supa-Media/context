@@ -7,7 +7,13 @@
 export function startLaps(clock = Date.now) {
   let last = clock();
   const parts = {};
+  let surface = null;
   return {
+    /** Which part of the page asked: one of a route's own fixed names, never anything a caller sent. */
+    of(name) {
+      surface = name;
+    },
+    surface: () => surface,
     lap(name) {
       const now = clock();
       parts[name] = (parts[name] ?? 0) + now - last;

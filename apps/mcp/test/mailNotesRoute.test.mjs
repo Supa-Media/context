@@ -29,7 +29,8 @@ import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
-import { MAIL_NOTES_PATH, handleMailNotes } from "../src/live/mailNotesRoute.js";
+import { MAIL_NOTES_PATH, handleMailNotes, surfaceOf } from "../src/live/mailNotesRoute.js";
+import { SURFACES } from "../../../scripts/mail-read-timings.mjs";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { mailSummaryOf, LAST_TEXT } from "../src/workspaceStore/mailIndex.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -453,4 +454,25 @@ test("search finds the lines a word is in, replies' threads named, never in a no
   // A search that is not one is refused.
   assert.equal((await ask(w, w.alice, { q: 5 })).status, 400);
   assert.equal((await ask(w, w.alice, { q: "x".repeat(201) })).status, 400);
+});
+
+test("each read is logged under one fixed word for the part of the page it is for, and never a word it was sent", { skip }, async () => {
+  const words = [[{ ask: "chats", view: "inbox" }, "inbox"], [{ ask: "chats", view: "team" }, "team"], [{ ask: "threads", chat: "a--b" }, "chat"], [{ ask: "threads", chats: ["a--b"] }, "ahead"], [{ ask: "thread", thread: "t" }, "thread"], [{ ask: "asks" }, "asks"], [{ ask: "closed" }, "closed"], [{ ask: "chat", at: "n.md" }, "page"], [{ ask: "search", q: "secret" }, "search"], [{ ask: "search", q: " " }, "names"]];
+  for (const [body, word] of words) assert.equal(surfaceOf(body), word);
+  // The timings script reads these words and no other.
+  assert.deepEqual([...words.map(([, word]) => word), "act"].sort(), [...SURFACES].sort());
+  assert.equal(surfaceOf({ ask: "chats", view: "projects/secret.md" }), "inbox");
+
+  const w = await world();
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await ask(w, w.alice, { ask: "search", q: "secret" });
+  } finally {
+    console.log = log;
+  }
+  const line = lines.map((each) => String(each)).find((each) => each.includes('"mail_notes"'));
+  assert.equal(JSON.parse(line).surface, "search");
+  assert.ok(!line.includes("secret"));
 });

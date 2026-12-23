@@ -53,6 +53,14 @@ const MAX_HITS = 50;
 /** What each read from the rows takes besides `ask`. A bot's reads by a note's path come through its tools, not here. */
 const ROW_ASKS = Object.freeze({ chats: ["view", "next"], threads: ["chat", "chats", "closed", "next"], thread: ["thread", "next"], asks: ["next"], closed: ["next"], search: ["q", "next"], chat: ["at"] });
 
+/** What a read is for on the page, in one of these words only: the live timings are kept for each (`agent-mail-speed.md`). */
+export function surfaceOf({ ask, view, chats, q }) {
+  if (ask === "chats") return view === "team" ? "team" : "inbox";
+  if (ask === "threads") return Array.isArray(chats) ? "ahead" : "chat";
+  if (ask === "search") return typeof q === "string" && q.trim() !== "" ? "search" : "names";
+  return { thread: "thread", asks: "asks", closed: "closed", chat: "page" }[ask] ?? null;
+}
+
 /** `{rows: {ask, …}}` for one of those reads, or null for a body that is not one: no other key is let through. */
 function rowsAskOf(body, keys) {
   const takes = typeof body.ask === "string" && Object.hasOwn(ROW_ASKS, body.ask) ? ROW_ASKS[body.ask] : null;
@@ -183,9 +191,9 @@ export async function handleMailNotes(request, store, session, laps = startLaps(
   laps.lap("answer");
   if (response.status !== 200) {
     const reason = await response.clone().json().then((body) => (typeof body?.error === "string" ? body.error : null)).catch(() => null);
-    console.log(JSON.stringify({ event: "mail_notes", outcome: "refused", status: response.status, reason, ms: Date.now() - started, parts: laps.parts() }));
+    console.log(JSON.stringify({ event: "mail_notes", outcome: "refused", status: response.status, reason, ms: Date.now() - started, surface: laps.surface(), parts: laps.parts() }));
   } else {
-    console.log(JSON.stringify({ event: "mail_notes", outcome: "served", status: 200, ms: Date.now() - started, parts: laps.parts() }));
+    console.log(JSON.stringify({ event: "mail_notes", outcome: "served", status: 200, ms: Date.now() - started, surface: laps.surface(), parts: laps.parts() }));
   }
   return timed(response, laps);
 }
@@ -195,9 +203,13 @@ async function serveMailNotes(request, store, session, laps) {
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   // What a person does on the page: start, reply, close, rename, seen. It answers null for anything else.
   const acted = await handleMailAct(request, store, session);
-  if (acted !== null) return acted;
+  if (acted !== null) {
+    laps.of("act");
+    return acted;
+  }
   const asked = await askOf(request);
   if (asked === null) return json({ error: "invalid_request" }, 400);
+  if (asked.rows !== undefined) laps.of(surfaceOf(asked.rows));
   if (asked.rows !== undefined) return rowsRead(asked.rows, store, session, laps);
   if (asked.read !== undefined) return receipts(asked.read, store, session);
 
