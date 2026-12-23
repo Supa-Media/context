@@ -72,6 +72,9 @@ way to answer:
 - **prompts are joined on the page and are no part of the mail's asks read.** So no bot, rule or teammate reads one or
   the count, `closeAsks` cannot reach one, and nothing of them is written to the shown workspace or the saved copy;
 - one that ran out, or was answered elsewhere, leaves the list and the count.
+- a change to the person's list of workspaces never starts the approvals over (`useApprovals`, its `scope`). A yes to
+  making a workspace adds it to that list before the gateway answers, and starting over lost the answer, so the card
+  said "No longer waiting" to somebody who had just said yes.
 
 **What a simplification of this would cost.** Putting them in the gateway's asks (`mailRows/asks.js`) hands every
 assistant that reads its asks what the person is being asked to allow, and how often. Answering Tex's asks here would
