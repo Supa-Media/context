@@ -53,7 +53,7 @@ const seatOf = (seats, name) => seats.find((s) => s.id === name) ?? seats.find((
 const namesOf = (seat) => [seat.id, ...(seat.aliases ?? []), ...(seat.kind === "bot" && seat.actor ? [seat.actor] : [])];
 
 /** The positions above `seat`, nearest first. */
-function above(seats, seat) {
+export function above(seats, seat) {
   const byId = new Map(seats.map((s) => [s.id, s]));
   const chain = [];
   for (let at = seat.parent ? byId.get(seat.parent) : null, hops = 0; at && hops < MAX_HOPS; at = at.parent ? byId.get(at.parent) : null, hops += 1) {

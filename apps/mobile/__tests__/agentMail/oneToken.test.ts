@@ -80,7 +80,7 @@ beforeEach(async () => {
   (globalThis as { WebSocket: unknown }).WebSocket = Socket;
   (globalThis as { fetch: unknown }).fetch = jest.fn(async (url: unknown, init?: RequestInit) => {
     bearers.add(String((init?.headers as Record<string, string> | undefined)?.Authorization ?? (init?.headers as Record<string, string> | undefined)?.authorization));
-    const body = String(url).includes("/approvals") ? { approvals: [] } : String(url).includes("/presence/ticket") ? { ticket: `t${"0".repeat(40)}` } : {};
+    const body = String(url).includes("/approvals") ? { approvals: [], own: { here: false, approvals: [], texts: [] } } : String(url).includes("/presence/ticket") ? { ticket: `t${"0".repeat(40)}` } : {};
     return { ok: true, status: 200, json: async () => body } as Response;
   });
   root = createRoot(document.createElement("div"));

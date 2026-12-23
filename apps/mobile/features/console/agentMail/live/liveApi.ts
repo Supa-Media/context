@@ -48,6 +48,15 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
     threads: async (chat, { closed = false, next } = {}) =>
       newWith(chat) !== null ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
+    several: async (chats) => {
+      try {
+        return wire.several(await read({ ask: "threads", chats }, null));
+      } catch (error) {
+        // A gateway from before this read refuses it: each chat is then asked for alone.
+        if (error instanceof NotMail && error.status === 400) return {};
+        throw error;
+      }
+    },
     thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
     asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
     search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),

@@ -15,6 +15,7 @@ import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { settle } from "../../asks/ruleMatch.js";
 import { readRule, RULES_PART } from "../../asks/ruleNote.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../../projects/positionPaths.js";
+import { isApproval } from "../mailRows/asks.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
 import { seatsOf } from "../mailRows/sameChat.js";
@@ -64,9 +65,6 @@ function rowOf(sql, id) {
   return row === undefined ? null : { source: "mail", note_id: row.note_id, thread: row.id.slice(row.note_id.length + 1), position: row.waiting_on, opened_at: row.since ?? row.last_at, due_at: null };
 }
 
-/** Whether any line of a mail thread is marked as asking for a yes: that is the person's to give, never a rule's. */
-const asksForYes = (sql, thread) => all(sql.exec(`SELECT 1 FROM ${T.messages} WHERE thread = ? AND text LIKE '%[approval]%' LIMIT 1`, thread)).length > 0;
-
 /** What a rule is judged by, for one ask as the list or the close names it; null for one that is not open. */
 function factsOf({ sql, now }, reader, given) {
   const row = name(given?.ask) ? rowOf(sql, given.ask) : null;
@@ -88,7 +86,8 @@ function factsOf({ sql, now }, reader, given) {
     lastAt: thread?.last_at ?? null,
     overdue: Number.isSafeInteger(row.due_at) && row.due_at < now,
     reopened: (row.reopened_at ?? null) !== null,
-    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:") || (mail && asksForYes(sql, id)),
+    // An approval waits for a yes that no rule can give, whatever the asks policy says of who else may close it.
+    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:") || (mail && isApproval(sql, id)),
   };
 }
 
