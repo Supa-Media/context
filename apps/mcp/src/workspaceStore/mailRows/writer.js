@@ -24,7 +24,7 @@
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import { MESSAGE_FIELDS, THREAD_FIELDS, chatOf, copiedFrom, differingFields, isRecord, linesOf, mayHoldMail, prefixHash, rowsOf } from "./shapes.js";
+import { MESSAGE_FIELDS, THREAD_FIELDS, chatOf, copiedFrom, differingFields, goneNames, isRecord, linesOf, mayHoldMail, prefixHash, rowsOf } from "./shapes.js";
 import { mailRowTables } from "./keep.js";
 import { mailNotesAfter } from "./scan.js";
 import { checkMailRows } from "./check.js";
@@ -73,6 +73,9 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
   const failing = new Set(all(sql.exec("SELECT substr(name, 8) AS id FROM ws_mail_fill WHERE name > 'failed:' AND name < 'failed;'")).map((row) => row.id));
   let repairAt = failedNotes(1).length > 0 ? now() : null;
   let fillAt = now();
+  // Rows from before `gone` was kept are read once more for it, after the fill.
+  const ungone = (limit) => all(sql.exec("SELECT note_id AS id FROM ws_mail_notes WHERE gone IS NULL ORDER BY note_id LIMIT ?", limit)).map((row) => row.id);
+  let goneLeft = ungone(1).length > 0;
 
   /** Notes still to be tried again, fewest tries first. */
   function failedNotes(limit) {
@@ -246,7 +249,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
       const threads = kept.rank === 0 ? threadsIn(noteId) : [];
       dropRows(noteId);
       applyCopiesOf(kept.home, kept.rank);
-      refresh(kept.home, kept.chat, kept.rank === 0 ? { joined: [] } : {});
+      refresh(kept.home, kept.chat, kept.rank === 0 ? { joined: [], gone: [] } : {});
       return threads.length > 0 ? { chat: kept.chat, threads, at: now(), what: "state" } : null;
     }
     const path = rows.byNoteId(noteId)?.path ?? null;
@@ -269,7 +272,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
     // A copy's rank is kept before its rows are weighed against another copy's.
     if (place.archived !== null) applyCopy(noteId, read, place);
     else if (moved) applyCopiesOf(noteId);
-    refresh(place.home, place.chat, place.archived === null ? { joined: joinedNames(read.events), added: change.added } : {});
+    refresh(place.home, place.chat, place.archived === null ? { joined: joinedNames(read.events), gone: goneNames(read.events), added: change.added } : {});
     return change;
   }
 
@@ -279,6 +282,25 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
     const change = apply(noteId, found?.body ?? null, found?.etag ?? "", options);
     if (options?.full && failing.has(noteId)) recovered(noteId);
     return change;
+  }
+
+  /** One share of the notes whose rows don't yet say who left: read for that alone, no row of theirs is written again. */
+  function readGone() {
+    fillAt = now() + FILL_GAP_MS;
+    let bytes = 0;
+    for (const noteId of ungone(FILL_NOTES)) {
+      if (bytes >= FILL_BYTES) return;
+      let gone = [];
+      try {
+        const body = objects.get(keyOf(noteId), {})?.body ?? null;
+        bytes += body?.byteLength ?? 0;
+        if (body !== null && body.byteLength <= MAX_NOTE_BYTES) gone = goneNames(linesOf(new TextDecoder().decode(body)).events);
+      } catch (error) {
+        console.log(JSON.stringify({ event: "mail_rows_gone_failed", noteId, reason: String(error?.name ?? "Error") }));
+      }
+      sql.exec("UPDATE ws_mail_notes SET gone = ? WHERE note_id = ?", JSON.stringify(gone), noteId);
+    }
+    goneLeft = ungone(1).length > 0;
   }
 
   function recovered(noteId) {
@@ -374,7 +396,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
 
     /** When `run` is next due, or null with nothing left to read. */
     wake() {
-      return filled ? repairAt : Math.min(repairAt ?? Infinity, fillAt);
+      return filled && !goneLeft ? repairAt : Math.min(repairAt ?? Infinity, fillAt);
     },
 
     /** One share of the notes not read yet, or whose rows failed. */
@@ -390,7 +412,7 @@ export function mailRowWriter(sql, { rows, objects, changes, now = Date.now, def
         }
         if (repairAt === null && failedNotes(1).length > 0) repairAt = now() + FILL_GAP_MS;
       }
-      if (filled) return;
+      if (filled) return goneLeft ? readGone() : undefined;
       fillAt = now() + FILL_GAP_MS;
       const page = mailNotesAfter(sql, metaOf("cursor"), { maxBytes: FILL_BYTES, maxNotes: FILL_NOTES });
       for (const { key } of page.notes) {

@@ -4,7 +4,7 @@
  * counted (`seams.js`).
  *
  *   ws.mailrows.ask { ask, …, next? } → { served, …, people, notes, next }
- *     chats   { view: "inbox" | "team" }  → { chats, first }          one row a chat, newest first
+ *     chats   { view: "inbox" | "team" }  → { chats, first }          one row a chat, newest first (`chats.js`)
  *     threads { chat | path, closed? }    → { threads, closed_count } open ones, or closed ones
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
  *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
@@ -26,7 +26,8 @@ import { isOwnThread } from "../../mail/ownMail.js";
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
-import { countAsks, overdueIn, readAsks } from "./asks.js";
+import { chatNamed, chatNotes, readChats, titleOf } from "./chats.js";
+import { countAsks, readAsks } from "./asks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { spoken } from "./words.js";
@@ -35,11 +36,8 @@ const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
 
 export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "new"]);
-/** How many of a chat's newest threads are looked at for one this person has not read. */
-const UNREAD_LOOK = 5;
 
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 512;
-const list = (values) => JSON.stringify([...values]);
 export const NOT_FOUND = Object.freeze({ served: true, found: false });
 export const BAD_ASK = Object.freeze({ served: true, error: "invalid_request" });
 
@@ -75,6 +73,10 @@ function contextOf(store, fields, judge, now) {
     },
     stands: (row) => standing(row, now),
     seen: seenBy(sql, reader.person),
+    /** Whether this person has not read a thread. */
+    unread(row) {
+      return unreadOf(this, row);
+    },
   };
 }
 
@@ -143,108 +145,6 @@ function closedCount(ctx, note) {
   return Math.max(0, note.threads - open - hidden);
 }
 
-/** A chat's notes this reader may see, newest first; [] for a chat that is not there or not theirs to see. */
-function chatNotes(ctx, chat) {
-  return all(ctx.sql.exec(`SELECT note_id, chat, last_at, threads FROM ${T.notes} WHERE chat = ?`, chat))
-    .filter((note) => ctx.sees(note))
-    .sort((a, b) => b.last_at - a.last_at || (a.note_id < b.note_id ? 1 : -1));
-}
-
-const sidesOf = (ctx, noteId) => all(ctx.sql.exec(`SELECT side FROM ${T.sides} WHERE note_id = ?`, noteId)).map((row) => row.side);
-
-/** Who a chat is with: its sides less the reader, a bot and the position it holds as one. */
-function withOf(ctx, notes) {
-  const ids = new Set();
-  for (const note of notes) for (const side of sidesOf(ctx, note.note_id)) if (!ctx.reader.isMe(side)) ids.add(ctx.reader.idOf(side));
-  ids.delete("everyone");
-  for (const id of [...ids]) {
-    const seat = ctx.reader.seatFor(id);
-    if (seat !== null && seat.id !== id && ids.has(seat.id)) ids.delete(id);
-  }
-  return [...ids].filter((id) => id !== null).sort();
-}
-
-function chatOf(ctx, chat, notes) {
-  const { sql, now, reader } = ctx;
-  const ids = list(notes.map((note) => note.note_id));
-  const mine = all(
-    sql.exec(
-      `SELECT COUNT(*) AS n, MIN(waiting_on) AS who FROM ${T.threads} WHERE state = 'waiting' AND waiting_on IN (SELECT value FROM json_each(?)) AND note_id IN (SELECT value FROM json_each(?)) AND (closes_at IS NULL OR closes_at > ?)`,
-      list(reader.forms), ids, now,
-    ),
-  )[0];
-  // Whom it waits on when it isn't the reader: the newest waiting thread's.
-  let other = null;
-  if (mine.n === 0) {
-    for (const note of notes) {
-      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now))[0]?.waiting_on ?? null;
-      if (other !== null) break;
-    }
-  }
-  let unread = false;
-  if (reader.person !== null) {
-    const newest = all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? ORDER BY last_at DESC, id DESC LIMIT ?`, chat, UNREAD_LOOK));
-    unread = newest.some((row) => ctx.sees(row) && unreadOf(ctx, row));
-  }
-  const sides = withOf(ctx, notes);
-  const direct = sides.some((id) => reader.directs.has(reader.seatFor(id)?.id));
-  return {
-    chat,
-    with: sides.map((id) => reader.describe(ctx.id(id))),
-    section: direct ? "directs" : "others",
-    last_at: notes[0].last_at,
-    waiting_on_you: mine.n,
-    waiting: mine.n > 0 ? "you" : other === null ? null : "other",
-    waiting_on: ctx.id(mine.n > 0 ? mine.who : other),
-    overdue: overdueIn(sql, ids, now),
-    unread,
-  };
-}
-
-/**
- * Inbox: the chats where a side is the reader or a position they hold. Team: every other chat they may see. A chat may
- * span several notes and is shown once, at its newest: each note asks whether a newer one already spoke for the chat,
- * so a chat never comes twice, on one page or across two.
- */
-function readChats(ctx, { view, next }) {
-  if (view !== "inbox" && view !== "team") return BAD_ASK;
-  const from = cursorOf(next);
-  if (from === null) return BAD_ASK;
-  const { sql, reader } = ctx;
-  const rows =
-    view === "team"
-      ? walk((cursor, limit) => all(sql.exec(`SELECT note_id, chat, last_at, last_at AS at, note_id AS id FROM ${T.notes} WHERE (last_at, note_id) < (?, ?) ORDER BY last_at DESC, note_id DESC LIMIT ?`, cursor.at, cursor.id, limit)), from)
-      : merged(
-          reader.forms.map((side) =>
-            walk((cursor, limit) => all(sql.exec(`SELECT note_id, last_at AS at, note_id AS id FROM ${T.sides} WHERE side = ? AND (last_at, note_id) < (?, ?) ORDER BY last_at DESC, note_id DESC LIMIT ?`, side, cursor.at, cursor.id, limit)), from, shareOf(2)),
-          ),
-        );
-  const isMine = (note) => sidesOf(ctx, note.note_id).some((side) => reader.isMe(side));
-  let before = null;
-  const { items, last, more } = pageOf(rows, (row) => {
-    // Two of the reader's names on one note come one after the other.
-    if (row.id === before) return null;
-    before = row.id;
-    if (!ctx.sees(row)) return null;
-    const chat = row.chat ?? all(sql.exec(`SELECT chat FROM ${T.notes} WHERE note_id = ?`, row.note_id))[0]?.chat;
-    if (chat === undefined) return null;
-    const notes = chatNotes(ctx, chat);
-    const own = notes.filter(isMine);
-    if (view === "team" ? own.length > 0 : own.length === 0) return null;
-    const speaks = view === "team" ? notes[0] : own[0];
-    return speaks?.note_id === row.note_id ? { chat, notes } : null;
-  });
-  return {
-    chats: items.map(({ chat, notes }) => {
-      for (const note of notes) ctx.uses(note.note_id);
-      return chatOf(ctx, chat, notes);
-    }),
-    // Nothing is known of what this person has read: the page marks everything read once, so only later mail is new.
-    first: ctx.reader.person !== null && !ctx.seen.known,
-    next: more ? nextOf(last.at, last.id) : null,
-  };
-}
-
 /**
  * Whether this reader may close a thread: it is still open and it is their own mail, by the rule a close itself is held
  * to (`mail/ownMail.js`, over every name on the thread's lines). Only one thread's own lines are ever read for it.
@@ -272,14 +172,14 @@ function threadOf(ctx, row) {
     last_app: all(ctx.sql.exec(`SELECT app FROM ${T.messages} WHERE thread = ? ORDER BY seq DESC LIMIT 1`, row.id))[0]?.app ?? null,
     excerpt: row.excerpt,
     count: row.count,
-    unread: unreadOf(ctx, row),
+    unread: ctx.unread(row),
   };
 }
 
 function readThreads(ctx, { chat, closed, next }) {
   const from = cursorOf(next);
   if ((ctx.note === null && !text(chat)) || from === null || (closed !== undefined && typeof closed !== "boolean")) return BAD_ASK;
-  const notes = ctx.note === null ? chatNotes(ctx, chat) : [ctx.note];
+  const notes = ctx.note === null ? chatNotes(ctx, chatNamed(ctx, chat)) : [ctx.note];
   if (notes.length === 0) return NOT_FOUND;
   const batch = shareOf(notes.length * (closed ? 4 : 3));
   const rows = merged(notes.flatMap((note) => threadWalks(ctx, note.note_id, closed === true, from, batch)));
@@ -305,8 +205,9 @@ function readThread(ctx, { thread, next }) {
   );
   const { items, last, more } = pageOf(rows, (message) => (ctx.sees(message) ? message : null));
   const shown = threadOf(ctx, row);
+  const chat = ctx.reader.chats.of(row.note_id, row.chat);
   return {
-    thread: { ...shown, chat: row.chat, note: ctx.uses(row.note_id), may_close: mayClose(ctx, row, shown.state) },
+    thread: { ...shown, chat, note: ctx.uses(row.note_id), title: titleOf(ctx, chat, row.note_id), may_close: mayClose(ctx, row, shown.state) },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };

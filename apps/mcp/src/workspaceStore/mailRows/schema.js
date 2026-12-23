@@ -62,10 +62,11 @@ const STATEMENTS = [
   // The live threads by when each closed or will, for `tidy.js` alone.
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_ended ON ws_mail_threads (CASE WHEN state = 'closed' THEN since ELSE closes_at END, note_id) WHERE archived IS NULL",
   // One row per note holding mail: what a list of chats pages over, so listing 50 chats never groups every thread.
-  // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON.
+  // `threads` is the note's total, archived ones included, and `open` those not closed; `joined` is its names as JSON,
+  // and `gone` those who left and have not come back: null on a row from before it was kept, until `writer.js` reads it.
   `CREATE TABLE IF NOT EXISTS ws_mail_notes (
      note_id TEXT PRIMARY KEY, chat TEXT NOT NULL, last_at INTEGER NOT NULL, threads INTEGER NOT NULL DEFAULT 0,
-     open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL
+     open INTEGER NOT NULL DEFAULT 0, joined TEXT NOT NULL DEFAULT '[]', etag TEXT NOT NULL, gone TEXT
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_last ON ws_mail_notes (last_at DESC, note_id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_notes_chat ON ws_mail_notes (chat)",
@@ -100,6 +101,9 @@ const made = new WeakSet();
 export function ensureMailRows(sql) {
   if (made.has(sql)) return;
   for (const statement of STATEMENTS) sql.exec(statement);
+  const columns = sql.exec("SELECT name FROM pragma_table_info('ws_mail_notes')").toArray().map((column) => column.name);
+  if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
+  sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_notes_gone ON ws_mail_notes (note_id) WHERE gone IS NULL");
   made.add(sql);
 }
 

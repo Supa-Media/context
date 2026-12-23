@@ -68,6 +68,19 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
 - **Asks still come from the obligations ledger**, never from mail text, with every rule `owed` has. Their three counts
   need every open ask once; that walks one narrow index of open asks and never what was answered.
+- **A chat is with its parties, not with everyone who ever signed a line** (`mailRows/chats.js`). A pair is its two named
+  sides. In any other note an app or a one-off helper (no card, no position) is marked `kind: "app"` and counted as
+  nobody, and whoever left the note's mail (`gone` on the note's row) is dropped. A bot is called by the name on its card.
+- **One conversation is one chat, whichever note it was written in** (`mailRows/sameChat.js`). Two sides may have mail in
+  each other's bot folder, in the note for two bot names and in the note for two positions. Where both hold a position it
+  is the positions' chat (`pos-1--pos-2`), listed once at its newest, its threads and counts from every one of those notes
+  the reader may see. The key comes from the note's place, the org chart and the bot cards, never from which other notes
+  exist, so it hints at none. Rows keep the key they were written with, because the chart changes; every read and live
+  frame answers the shown key, and a key from before still opens the chat.
+- **Search names only who can be written to**: positions, people and bots with a card. An app, a one-off helper and a bot
+  that is gone are left out, and `bot-<name>` in an older note is that bot.
+- **Inbox is one-to-one mail.** A note with more than two parties is Team's, except while a thread still open in it waits
+  on the reader or was sent to them by name. A chat is under directs only when its one other party reports to the reader.
 - **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The
   gateway judges every note the answer drew on again; if they disagree, which only a rule changing that moment can
   cause, the whole answer is refused as busy. Dropping rows there would leave counts and a cursor that hint at them.
@@ -143,5 +156,6 @@ Held by `apps/mcp/test/mailTidy.test.mjs`.
 
 Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the writer, the fill and the check),
 `mailRowsObject.test.mjs` (the same through the real workspace object, and the tidy), `mailRowsReads.test.mjs` (the
-reads, their cost and who may see what), `mailRowsReach.test.mjs` (the same through the gateway), `mailRowsLive.test.mjs`,
-`mailRowsSeen.test.mjs`, `mailSubjects.test.mjs`, `mailActRoute.test.mjs` and each part's own tests.
+reads, their cost and who may see what), `mailRowsChats.test.mjs` (who a chat is with, and which view it is in),
+`mailRowsReach.test.mjs` (the same through the gateway), `mailRowsLive.test.mjs`, `mailRowsSeen.test.mjs`,
+`mailSubjects.test.mjs`, `mailActRoute.test.mjs` and each part's own tests.

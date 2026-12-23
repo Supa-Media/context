@@ -49,6 +49,12 @@ describe("reading the gateway's answers", () => {
     expect(read.chats[1]!.with[0]).toEqual({ id: "pos-9", name: "Net mender", seat: "", kind: "bot" });
   });
 
+  test("a chat kept on a note has its title, and an app is told from a bot", () => {
+    const claude = { id: "claude", name: "claude", seat: "", kind: "app" };
+    const read = new Wire("ada").chats({ ...base, chats: [{ ...chats.chats[0]!, title: "Slipway plan", with: [marlow, claude] }, chats.chats[1]] });
+    expect(read.chats.map((each) => [each.title, each.with.map((party) => party.kind)])).toEqual([["Slipway plan", ["bot", "app"]], [null, ["bot"]]]);
+  });
+
   test("a chat's other side comes from the read, else from its key less the reader", () => {
     const wire = new Wire("ada");
     wire.asks({ ...base, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } });

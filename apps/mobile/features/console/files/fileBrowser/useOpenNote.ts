@@ -101,6 +101,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
   */
   const refuse = (error: unknown, path: string) => {
     noteReaderHandoff().dismiss();
+    // A browser copy never outlives a refusal: access gone or note gone, and the saved words go with it.
+    if (offlineRef.current.browserCopy === true) offlineRef.current.forgetNote(offlineRef.current.serverPathOf(path));
     dispatch({ type: "closed" });
     if (isUnreadable(error)) setUnreadable(path);
     else if (toFileError(error).code === "FILE_NOT_FOUND") setNotFound(path);
@@ -268,7 +270,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
           */
           // In the apps the copy does not wait (owner, 2026-11-09); a read already answered still wins.
           const quick = await raceTimeout(reading, {
-            ms: offline.deviceFirst === true ? 0 : INSTANT_OPEN_MS,
+            ms: offline.deviceFirst === true || offline.browserCopy === true ? 0 : INSTANT_OPEN_MS,
             schedule: (fn, ms) => setTimeout(fn, ms),
             cancel: (handle) => clearTimeout(handle),
           });

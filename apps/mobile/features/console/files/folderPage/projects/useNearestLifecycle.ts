@@ -4,11 +4,17 @@
  * panel reads any note (`usePanelBody`, `pageCache.readAbout`). Its own copy when it has one, else the folder's
  * above it, which the panel shows as not started. Read again whenever the device's notes change. What the page's
  * level read already holds is used as it is (Dev2, 2026-12-16: one bulk read, not one per row).
+ *
+ * On a change, the page re-reads its folder at once, and that one read brings every row's sheet back
+ * (`pageCache.rememberLifecycles`). So a row waits for it and reads by name only a sheet it did not refresh, at most
+ * `FRESH_READS` at a time across the page, one read per path however many rows ask (SUPA-203, 2026-12-23: every row
+ * re-read its own sheet on every change, about 150 `/files/read` calls at once into the workspace object, which
+ * overloaded it).
  */
 
 import { useEffect, useState } from "react";
 import type { FolderListSource } from "../../listBlock/model";
-import { cachedBody, readAbout } from "../pageCache";
+import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
 
 export interface NearestLifecycle {
@@ -16,6 +22,9 @@ export interface NearestLifecycle {
   readonly path: string;
   readonly body: PanelBody;
 }
+
+/** Sheets read by name at once after a change, across every row of every page. */
+export const FRESH_READS = 6;
 
 const found = (body: PanelBody | undefined) => body !== undefined && (body.kind === "text" || body.kind === "locked");
 
@@ -27,6 +36,61 @@ function kept(source: FolderListSource, paths: readonly string[]): NearestLifecy
     if (found(body)) return { path, body };
   }
   return { path: paths[0]!, body: { kind: "missing" } };
+}
+
+let running = 0;
+const queue: (() => void)[] = [];
+
+/** `read`, once fewer than `FRESH_READS` others run. */
+async function limited<T>(read: () => Promise<T>): Promise<T> {
+  if (running >= FRESH_READS) await new Promise<void>((resolve) => queue.push(resolve));
+  running += 1;
+  try {
+    return await read();
+  } finally {
+    running -= 1;
+    queue.shift()?.();
+  }
+}
+
+/**
+ * Counts fresh reads as they start. Every row seeing one change runs its effect before any read for it starts, so they
+ * all see the same count, and a read that started after it is one they may share.
+ */
+let started = 0;
+
+interface FreshRead {
+  /** `started` when the read began; null while it waits for a turn, so it will begin after any change seen now. */
+  at: number | null;
+  body: Promise<PanelBody>;
+}
+
+/** Fresh reads in flight per source and path. */
+let freshReads = new WeakMap<FolderListSource, Map<string, FreshRead>>();
+
+/** `path` read again for a change seen when `started` was `seen`: joins a read begun after that, else starts one. */
+function readFresh(source: FolderListSource, path: string, seen: number): Promise<PanelBody> {
+  const byPath = freshReads.get(source) ?? new Map<string, FreshRead>();
+  freshReads.set(source, byPath);
+  const going = byPath.get(path);
+  if (going !== undefined && (going.at === null || going.at > seen)) return going.body;
+  const entry: FreshRead = { at: null, body: Promise.resolve<PanelBody>({ kind: "missing" }) };
+  entry.body = limited(() => {
+    started += 1;
+    entry.at = started;
+    return readAbout(source, path, true);
+  }).finally(() => {
+    if (byPath.get(path) === entry) byPath.delete(path);
+  });
+  byPath.set(path, entry);
+  return entry.body;
+}
+
+/** Forget the reads in flight and the queue (tests). */
+export function forgetFreshLifecycleReads(): void {
+  freshReads = new WeakMap();
+  running = 0;
+  queue.length = 0;
 }
 
 export function useNearestLifecycle(source: FolderListSource | undefined, paths: readonly string[] | null): NearestLifecycle | null {
@@ -51,10 +115,20 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
       return;
     }
     let current = true;
+    // The change is seen now: a sheet kept after `since`, or a read begun after `seen`, answers it.
+    const since = bodyClock();
+    const seen = started;
     void (async () => {
+      if (changes > 0) await folderReadsSettled(source);
       for (const path of list) {
-        const fresh = changes > 0;
-        const body = await readAbout(source, path, fresh);
+        if (!current) return;
+        const refreshed = changes > 0 && bodyKeptAt(source, path) > since ? cachedBody(source, path) : undefined;
+        const body =
+          refreshed !== undefined && refreshed.kind !== "loading"
+            ? refreshed
+            : changes > 0
+              ? await readFresh(source, path, seen)
+              : await readAbout(source, path, false);
         if (!current) return;
         if (found(body)) {
           setRead({ key, nearest: { path, body } });
