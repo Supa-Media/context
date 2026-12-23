@@ -134,7 +134,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     lone.current = key;
     void store.openThreads(key);
   };
-  const follow = useMailAddress(ports, state, { view, place, open, asked, page, find: mode === "find" ? words : null }, compact, (next, alone) => {
+  const follow = useMailAddress(ports, store, state, { view, place, open, asked, page, find: mode === "find" ? words : null }, compact, (next, alone) => {
     setView(next.view);
     if (next.view === "team") void store.readChats("team");
     go(next.place);
@@ -250,7 +250,8 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     setInfo(!info);
   };
 
-  const opened = open !== null || asked !== null || prompts.opened;
+  // From a list of asks, the list stays while the thread beside it is found.
+  const opened = open !== null || asked !== null || prompts.opened || (follow.finding !== null && fromAsks);
   // Escape closes the topmost thing. The editor and any menu take it first, by preventing it.
   useEscape(() => {
     if (mode !== null) closeMode();
@@ -385,8 +386,9 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   );
 
   const threadKey = open === null ? "" : `thread:${open.thread}`;
+  const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
-    prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
+    finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
       <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Back to Closed for you" : "Back to Asks"} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
@@ -454,9 +456,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
 
   const texPane = ports.Tex === null ? null : <TexPane Tex={ports.Tex} back={stacked ? back : null} status={status} />;
   const middle =
-    follow.finding !== null ? (
-      <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />
-    ) : filePane ??
+    (fromAsks ? null : finding) ?? filePane ??
     (place?.kind === "tex" ? (
       texPane
     ) : place === null || (allClear && threadPane === null) ? (

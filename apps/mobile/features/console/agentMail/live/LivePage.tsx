@@ -22,6 +22,15 @@ import { PageEditor } from "../parts/PageEditor";
 import type { PageHead } from "../ports";
 import { headingOf, workspaceOf } from "./pageLink";
 
+function NotHere({ onHead }: { onHead: (head: PageHead) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  useEffect(() => {
+    onHead({ missing: true });
+    return () => onHead({});
+  }, [onHead]);
+  return <View style={styles.say}><Text style={styles.muted}>This page isn’t here, or isn’t shared with you.</Text></View>;
+}
+
 export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (head: PageHead) => void; presence: Presence | undefined }) {
   const styles = useThemedStyles(makeStyles);
   const data = useOptionalConsoleData();
@@ -51,7 +60,7 @@ export function LivePage({ page, onHead, presence }: { page: PageLink; onHead: (
     );
   }
   if (files === undefined || refused || files.unreadable === path) return <DidNotLoad what="This page" retry={() => setRound((n) => n + 1)} />;
-  if (files.notFound === path) return <View style={styles.say}><Text style={styles.muted}>This page isn’t here, or isn’t shared with you.</Text></View>;
+  if (files.notFound === path) return <NotHere onHead={onHead} />;
   if (files.editor.path !== path) return <View style={styles.say}><Working words="Loading" /></View>;
   if (files.conflict !== null) return <ConflictResolver review={files.conflict} onKeepTheirs={files.useTheirs} onResolveWith={files.resolveWith} />;
   // Without the room the console keeps for this note, typing here could be written over by it.

@@ -236,6 +236,17 @@ test("each read walks an index: no statement scans or sorts a mail table", () =>
   }
 });
 
+test("a page of chats asks few questions: each runs on the one thread every reader of the workspace waits for", () => {
+  // Every statement counts, however few rows it gives: 447 for Inbox and 384 for Team before each note was looked up once.
+  for (const name of ["inbox", "team"]) {
+    const { asked, items } = costOf(big, READS(big)[name]);
+    assert.equal(items, PAGE);
+    assert.ok(asked.length <= PAGE * 6 + 10, `${name}: ${asked.length} statements for ${items} chats`);
+    const twice = asked.map(({ query, binds }) => JSON.stringify([query, binds])).filter((each, at, every) => /ws_mail_sides|FROM ws_rows WHERE note_id/.test(each) && every.indexOf(each) !== at);
+    assert.deepEqual(twice, [], `${name}: a note, or who is in it, looked up again`);
+  }
+});
+
 test("each read costs about its page, and no more at ten times the mail", () => {
   for (const name of Object.keys(READS(big))) {
     const [one, ten] = [costOf(small, READS(small)[name]), costOf(big, READS(big)[name])];

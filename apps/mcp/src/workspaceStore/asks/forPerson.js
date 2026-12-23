@@ -21,7 +21,7 @@ import { mailReader } from "../mailRows/reader.js";
 import { handlesKept } from "../mailRows/sameChat.js";
 import { all } from "../mailRows/walk.js";
 import { delegateOfPrincipal } from "../principals.js";
-import { withLooks } from "./looks.js";
+import { cardsIn, withLooks } from "./looks.js";
 
 /** Asks one check-in lists for one person; `more` says how many others wait. */
 export const MAX_FOR_PERSON = 20;
@@ -30,8 +30,8 @@ const MAX_PAGES = 8;
 
 /** Each person whose assistant is `bot`, once, as `{ account, handle }`. */
 function peopleOf(store, bot) {
-  const where = { bots: store.areaRoutines?.bots, facts: store.facts, areasRoot: store.facts?.jobs?.({}, null, () => true)?.jobs?.areas ?? null };
-  if (!where.bots || !where.facts || where.areasRoot === null) return [];
+  const where = cardsIn(store);
+  if (where === null) return [];
   const found = new Map();
   for (const { handle, account } of handlesKept(store.sql)) if (!found.has(account) && delegateOfPrincipal(where, handle) === bot) found.set(account, { account, handle });
   return [...found.values()];

@@ -16,6 +16,9 @@ but just a different UI on top of it".
   (`{ask: "chat", at}`), as the reader. A note that isn't there, one held back and one with no mail are one answer, and
   the page then opens it beside Asks, where it says what the console says. A thread's id is made only from the note id
   the server gave back, so an address can't name another note's thread.
+- **What is already here answers first.** The saved copy keeps which chat each of the last 50 notes opened shows in, and
+  its asks name theirs, so a refresh opens from it and the server is asked only for a note neither names. It shows
+  nothing the reader had not been given already, and the words still come from a read that checks who is asking.
 - **Old links keep working.** `?mail=1` on the console moves to `/mail/<workspace>`, at the edge and in the app.
 - **`mail` is a reserved name**, for a workspace and for the site at the top of the address.
 - **The page is drawn by the workspace layout**, not by the route, which draws nothing. The router remakes a route's
