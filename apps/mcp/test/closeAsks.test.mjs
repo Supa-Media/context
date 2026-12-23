@@ -13,10 +13,11 @@
  *  5. a shared thread closed whole in `closeAsks` → "where somebody else still owes an answer in the thread";
  *  6. the bot's name not checked in `open` → "a bot closes its own ask and anybody else's, signed as itself";
  *  7. a review let through `refusalOf` → "a review and a project's pinned step are refused";
- *  8. a `rule` let through `closeAsks` → "a rule closes nothing until the act can check it";
+ *  8. `fits` not asked in `refusalOf` → "a rule closes nothing on its caller's word";
  *  9. `MORE` not read in `mail.js`, two lines given one time in `moreLines.js`, or a wake for each thread in `wakesOf` →
  *     "thirty old asks from one sender in one note close together";
- *  10. `MORE` not read in `comment.js` → "a bot closing several in a note it shares with another bot saves it once".
+ *  10. `MORE` not read in `comment.js` → "a bot closing several in a note it shares with another bot saves it once";
+ *  11. `askerGone` not asked in `settleAll` → "nobody is said to have been told".
  */
 
 import assert from "node:assert/strict";
@@ -96,6 +97,20 @@ test("someone who may edit the note but never owed the ask closes it: the receip
   assert.deepEqual(woken.map((each) => each.bot), ["atlas"]);
   // No answer to a person names anybody's account.
   assert.doesNotMatch(JSON.stringify(answer), /unora|ukim/);
+});
+
+test("nobody is said to have been told where whoever asked is no longer here, or has left that mail", async () => {
+  const w = await world();
+  const asked = (from, topic, minutes) => ({ at: ago(minutes), from, to: "role:pos-1", text: `[topic: ${topic}] Ok?`, mailKind: "ask" });
+  const text = mailNote("Founder and Builder", [asked("bramble", "Moss", 30), asked("atlas", "Budget", 20)]);
+  await w.put(PAIR, text);
+  const [gone, here] = [waitOf(w, PAIR, 0), waitOf(w, PAIR, 1)];
+  const answer = await close(w, "nora", [gone, here]);
+  assert.deepEqual(answer.results.map((each) => [each.ask, each.outcome, each.told]), [[gone, "closed", false], [here, "closed", true]]);
+  const left = await world();
+  const lines = mailNote("Founder and Builder", [asked("atlas", "Budget", 20)]);
+  await left.put(PAIR, comments.applyChanges(lines, mail.appendMail(lines, { kind: "left", from: "atlas", at: ago(5) }).changes));
+  assert.deepEqual((await close(left, "nora", [waitOf(left, PAIR)])).results.map((each) => [each.outcome, each.told]), [["closed", false]]);
 });
 
 test("someone who may only read the note closes nothing, and no line is written", async () => {
@@ -293,11 +308,29 @@ test("a bot closes its own ask and anybody else's, signed as itself and never as
   assert.deepEqual(receipts(other), []);
 });
 
-test("a rule closes nothing until the act can check it", async () => {
+test("manage asks closes them through the same act, signed as the bot whose login it is", async () => {
+  const w = await world();
+  await askNora(w);
+  await w.bind("nora", "birch");
+  const close = (extra) => w.tool("noraAi", "manage", { action: "asks", args: { op: "close", asks: [waitOf(w, PAIR)], reason: "Already paid", ...extra } });
+  const posed = await close({ from: "atlas" });
+  assert.match(posed.text, /bot/, "a login says only the bots it is");
+  const unsaid = await close({ reason: " " });
+  assert.deepEqual([posed.isError, unsaid.isError], [true, true]);
+  assert.match(unsaid.text, /why/i, "a close says why");
+  assert.deepEqual(receipts(w), []);
+  const answer = await close({});
+  assert.equal(answer.isError, false, answer.text);
+  assert.match(answer.text, /"outcome":"closed"/);
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.from, line.mailKind, line.text], ["birch", "close", "Already paid"]);
+});
+
+test("a rule closes nothing on its caller's word", async () => {
   const w = await world();
   await askNora(w);
   const answer = await w.closeAs("nora", "birch", { asks: [waitOf(w, PAIR)], reason: "By rule", acting: { rule: "rules/spend.md", ruleName: "Spend" } });
-  assert.match(answer.problem, /rule/);
+  assert.deepEqual(answer.results.map((each) => [each.outcome, each.problem]), [["refused", "That rule doesn't close this ask."]]);
   assert.deepEqual(receipts(w), []);
 });
 

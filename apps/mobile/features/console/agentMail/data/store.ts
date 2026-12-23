@@ -275,7 +275,7 @@ export class MailStore {
       const put = (of: Section) => (more && old !== null ? join(old[of], staying[of], askKey) : staying[of]);
       this.set({
         people: this.meet(page.people),
-        asks: { ...this.state.asks, sections: each(put), counts: each((of) => Math.max(0, page.counts[of] - (page[of].length - staying[of].length))), next: page.next, loading: false },
+        asks: { ...this.state.asks, sections: each(put), counts: { ...page.counts, ...each((of) => Math.max(0, page.counts[of] - (page[of].length - staying[of].length))) }, next: page.next, loading: false },
       });
     } catch {
       if (current()) this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
@@ -450,7 +450,7 @@ export class MailStore {
   private take(gone: ReadonlySet<string>): Record<Section, AskRow[]> {
     const { sections, counts } = this.state.asks;
     const taken = each((of) => sections?.[of].filter((row) => gone.has(row.ask)) ?? []);
-    if (sections !== null) this.set({ asks: { ...this.state.asks, sections: each((of) => sections[of].filter((row) => !gone.has(row.ask))), counts: counts && each((of) => Math.max(0, counts[of] - taken[of].length)) } });
+    if (sections !== null) this.set({ asks: { ...this.state.asks, sections: each((of) => sections[of].filter((row) => !gone.has(row.ask))), counts: counts && { ...counts, ...each((of) => Math.max(0, counts[of] - taken[of].length)) } } });
     return taken;
   }
   /** Rows that did not close, back where they were: the list is drawn in its own order. */
@@ -458,7 +458,7 @@ export class MailStore {
     const { sections, counts } = this.state.asks;
     if (sections === null) return;
     const back = each((of) => taken[of].filter((row) => stayed.has(row.ask) && !sections[of].some((had) => had.ask === row.ask)));
-    this.set({ asks: { ...this.state.asks, sections: each((of) => [...sections[of], ...back[of]]), counts: counts && each((of) => counts[of] + back[of].length) } });
+    this.set({ asks: { ...this.state.asks, sections: each((of) => [...sections[of], ...back[of]]), counts: counts && { ...counts, ...each((of) => counts[of] + back[of].length) } } });
   }
   /** The asks that are settled leave the list at once; then what they changed is read again. `had`: rows taken out before. */
   private settled(done: AsksDone, had: AskRow[] = []): AsksDone {

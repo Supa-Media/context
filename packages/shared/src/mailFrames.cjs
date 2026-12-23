@@ -61,8 +61,10 @@ function mailChange(change) {
 }
 
 function askCounts(counts) {
-  const { you, directs, team } = counts ?? {};
-  return count(you) && count(directs) && count(team) ? { you, directs, team } : null;
+  const { you, directs, team, closed_new: fresh } = counts ?? {};
+  if (!count(you) || !count(directs) || !count(team)) return null;
+  // How many asks others closed for them since they last looked, said only where there are any.
+  return { you, directs, team, ...(count(fresh) && fresh > 0 ? { closed_new: fresh } : {}) };
 }
 
 /** An object's frame as the page reads it, or null when it is not one. */

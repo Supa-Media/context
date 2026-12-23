@@ -64,7 +64,9 @@ describe("a thread's line", () => {
 describe("a conversation", () => {
   const talk = [message("q1", "marlow", "ada", "ask", at(9)), message("a1", "ada", "marlow", "reply", at(10)), message("q2", "marlow", "ada", "ask", at(11)), message("n", "marlow", "ada", "note", at(12))];
   test("the wait sits under the last question, and an answered one says when", () => {
-    expect(waitedMessage(talk, "ada")).toBe("q2");
+    expect(waitedMessage(talk, "ada")?.message).toBe("q2");
+    // Her own line opening it again asks her nothing.
+    expect(waitedMessage([...talk, message("r", "ada", "ada", "ask", at(13))], "ada")?.message).toBe("q2");
     expect(waitedMessage(talk, null)).toBeNull();
     expect(answeredAt(talk, "ada")).toEqual({ q1: at(10) });
   });
