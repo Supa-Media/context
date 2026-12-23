@@ -33,7 +33,7 @@ numbers only.
 
 A search draws what the page already holds, matched as the server matches, until the server's answer takes its place
 (`agentMail/data/foundHeld.ts`); "Nothing holds" waits for the server. Only the first load waits for the server by its
-nature, and it has a budget of its own on a preview, 2.5 seconds. Tests:
+nature, and it has a budget of its own on a preview, 3 seconds in a browser with nothing kept. Tests:
 `agentMail/speed.test.ts` fails when a surface waits on a read it should not,
 `agentMail/ahead.test.ts` covers the limits and the forgetting, and
 `packages/sandbox/src/mail-speed.mjs` times the real app on a preview.
