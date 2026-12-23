@@ -11,7 +11,7 @@
   It draws nothing. Whatever fails here answers null, and the app asks for itself as it always has. The token and the
   answers are in memory only: never stored, never logged.
 
-  Plain, dependency-free and not built. `infra/router/src/mailAheadScript.test.ts` runs it.
+  Plain, dependency-free and not built. `infra/router/src/mailAhead.test.ts` runs it.
 */
 /* global window, document, URL */
 (function () {

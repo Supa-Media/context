@@ -214,6 +214,8 @@ export interface MailApi {
   search(q: string, next?: string | null): Promise<SearchPage>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
+  /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
+  askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;

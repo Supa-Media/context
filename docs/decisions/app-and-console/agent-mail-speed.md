@@ -13,10 +13,18 @@ press may wait for one where the page could have asked before:
 - closing Agent Mail keeps all of it, messages too, **in memory only**
   (`savedMail.ts`, `hold`). It never reaches `sessionStorage`. A sign-out or
   leaving the workspace ends it, and a page closed after that puts nothing back;
+- the first load asks before the app has started. At Agent Mail's address the router adds a small script to the shell
+  (`infra/router/src/mailAhead.ts`, `apps/mobile/public/mail-ahead.js`) that signs in as the note reader does, gets the
+  access token and asks for the inbox and Asks; the app takes the answers in place of asking
+  (`mailPage/mailAhead.ts`), for the same session and workspace only, once, and for 20 seconds. The app goes on as the
+  same console, so the token is not minted twice. These lists are older than the page, so they are asked for again
+  when the live channel comes up, and a first visit marks read only what came before they were asked for;
 - a read refused with 403 or 404 takes away the words that were held.
 
 The gateway times each read (`mail_notes`, with the time of each part), and Actions → Mail read timings prints
 production's for any hour of the last week, in numbers only.
+
+`infra/router/src/mailAhead.test.ts` and `agentMail/mailAhead.test.ts` cover the early start.
 
 The first list ever and a search wait for the server. Tests:
 `agentMail/speed.test.ts` fails when a surface waits on a read it should not,

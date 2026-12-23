@@ -25,7 +25,19 @@ test("the token and each list are taken once, and nothing stays on the page", as
   expect(await ahead.grant("w1", SESSION)).toBeNull();
   expect(await ahead.answer("w1", INBOX)).toEqual({ status: 200, body: "inbox" });
   expect(await ahead.answer("w1", INBOX)).toBeNull();
+  expect([ahead.has(INBOX), ahead.has({ ask: "asks" }), ahead.has({ ask: "thread", thread: "t" })]).toEqual([false, true, false]);
   expect(await ahead.answer("w1", { ask: "asks" })).toEqual({ status: 200, body: "asks" });
+});
+
+test("once a list is taken, it says when that was asked for, to that workspace, while the page opens", async () => {
+  const { ahead, wait } = left();
+  await ahead.grant("w1", SESSION);
+  expect(ahead.askedAt("w1")).toBeNull();
+  const landing = ahead.answer("w1", INBOX);
+  expect([ahead.askedAt("w1"), ahead.askedAt("w2")]).toEqual([0, null]);
+  await landing;
+  wait(MAIL_AHEAD_MS);
+  expect(ahead.askedAt("w1")).toBeNull();
 });
 
 describe("it gives nothing", () => {

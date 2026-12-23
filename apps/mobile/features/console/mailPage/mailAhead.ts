@@ -35,8 +35,12 @@ export interface MailAhead {
   instanceId(): string | undefined;
   /** The token asked for ahead, once, when it is this session's and this workspace's. */
   grant(workspaceId: string, session: string | null): Promise<ConsoleGrant | null>;
+  /** Whether this ask went out ahead and is not taken yet. */
+  has(body: Readonly<Record<string, unknown>>): boolean;
   /** The answer to this ask of `/files/mail`, once. */
   answer(workspaceId: string, body: Readonly<Record<string, unknown>>): Promise<Answer>;
+  /** When this workspace's lists were asked for, once one is taken: mail after that may be in neither the list nor a frame. */
+  askedAt(workspaceId: string): number | null;
 }
 
 /** Fields are read by name and never spread. Anything of another shape was not left by the script. */
@@ -72,6 +76,8 @@ export function createMailAhead(host: { __mailAhead?: unknown }, now: () => numb
   /** The workspace whose token was taken, which is whose lists may be. */
   let taken: string | null = null;
   const lists = new Map<string, Promise<unknown>>(left === null ? [] : [["inbox", left.inbox], ["asks", left.asks]]);
+  /** Whether a list was asked of it. Set before it lands: the live channel may come up first. */
+  let given = false;
   const opening = () => left !== null && now() - left.startedAt < MAIL_AHEAD_MS;
   return {
     instanceId: () => instance,
@@ -86,15 +92,21 @@ export function createMailAhead(host: { __mailAhead?: unknown }, now: () => numb
       else taken = workspaceId;
       return grant;
     },
+    has(body) {
+      const kind = kindOf(body);
+      return kind !== null && lists.has(kind) && opening();
+    },
     async answer(workspaceId, body) {
       const kind = kindOf(body);
       const answer = kind === null ? undefined : lists.get(kind);
       if (kind === null || answer === undefined || taken !== workspaceId || !opening()) return null;
       lists.delete(kind);
+      given = true;
       const value = (await answer) as { status?: unknown; body?: unknown } | null;
       // Anything but an answer is asked for again, with the page's own way of trying twice.
       return value?.status === 200 ? { status: 200, body: value.body } : null;
     },
+    askedAt: (workspaceId) => (left !== null && given && taken === workspaceId && opening() ? left.startedAt : null),
   };
 }
 
