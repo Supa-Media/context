@@ -38,7 +38,7 @@ import { fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, strip } from "./projectPage/fixtures";
 
 describe("the box table", () => {
-  test("ships on (Seyi, Dec 23, 2026): a limit up to 6 stays on standard-1, a higher one gets a bigger box", () => {
+  test("ships on (Seyi, 2026-12-23): a limit up to 6 stays on standard-1, a higher one gets a bigger box", () => {
     expect(BOX_SCALING).toBe(true);
     expect([1, 6, 7, 10, 22, 99].map((limit) => realBoxFor(limit).instance)).toEqual([
       "standard-1", "standard-1", "standard-2", "standard-3", "standard-4", "standard-4",

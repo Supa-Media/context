@@ -391,7 +391,7 @@ test("all project launchers can find tools installed by setup in the bot home", 
 
 import { boxFor } from "../src/container.js";
 test("boxFor: off is always standard-1; on picks the smallest box that holds the limit", () => {
-  // The shared flag is on (Seyi, Dec 23, 2026), so a run with no argument follows its helper limit.
+  // The shared flag is on (Seyi, 2026-12-23), so a run with no argument follows its helper limit.
   assert.equal(boxFor(6), "standard-1");
   assert.equal(boxFor(10), "standard-3");
   assert.equal(boxFor(22), "standard-4");
