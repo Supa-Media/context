@@ -56,6 +56,8 @@ const STATEMENTS = [
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_chat ON ws_mail_threads (chat, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_note ON ws_mail_threads (note_id, state, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waiting ON ws_mail_threads (waiting_on, note_id, since) WHERE state = 'waiting'",
+  // The waits still open on a name, for Asks: those with no end, then those that end after now (`waits.js`).
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_waits ON ws_mail_threads (waiting_on, closes_at, note_id, since, last_at, archived) WHERE state = 'waiting'",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
   // Which archive copies a note's threads moved to, so those a reader may not see are never in their counts.
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_copies ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",
