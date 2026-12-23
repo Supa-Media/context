@@ -138,6 +138,7 @@ describe("what a report may contain", () => {
       [{ activity: "14:02  opened  /note/:context/nora-secret-plan.md" }, "activity"],
       [{ activity: Array.from({ length: 201 }, () => "14:02  opened  /").join("\n") }, "activity"],
       [{ errorEventId: "not-an-id-nora-secret" }, "errorEventId"],
+      [{ errorEventId: "01234567-89ab-cdef-0123-456789abcdef-secret" }, "errorEventId"],
       [{ clientReportId: "nora-secret" }, "clientReportId"],
       [{ screenshot: new Uint8Array(2 * 1024 * 1024 + 1).buffer }, "screenshot"],
       [{ screenshot: new TextEncoder().encode("nora-secret not a picture").buffer }, "screenshot"],
@@ -160,6 +161,11 @@ describe("what a report may contain", () => {
       expect(text, field).toContain(field);
       expect(text, field).not.toMatch(/nora|secret|xxxxxxxx/);
     }
+  });
+
+  test("accepts the PostHog exception UUID without changing the reference", () => {
+    const errorEventId = "01234567-89ab-cdef-0123-456789abcdef";
+    expect(parseFeedbackReport(report({ errorEventId }) as never).errorEventId).toBe(errorEventId);
   });
 
   test("an unknown browser becomes other, and a PNG is accepted as a PNG", () => {
