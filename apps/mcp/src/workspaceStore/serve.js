@@ -32,6 +32,7 @@ import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens
 import { grantCall } from "./grantView.js";
 import { isWriteOp, serveWrites } from "./serveWrites.js";
 import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
+import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
 import { withOpen } from "./sessionOpen.js";
@@ -228,20 +229,6 @@ function treeListing(store, fields) {
 }
 
 /**
- * A note read by its path, with its clocks beside the text (`dateFacts.js` `dates`, clocks only): the read's date
- * header lines without a second call (`notes/addedDates.js`). The reader was judged before the read was asked.
- */
-function withReadClocks(store, fields, answer) {
-  if (answer?.served !== true || !answer.markdown || fields?.byPath !== true || typeof fields.path !== "string" || typeof store.facts?.dates !== "function") return answer;
-  try {
-    const dates = store.facts.dates({ path: fields.path, clocksOnly: true }, () => true)?.dates;
-    return dates ? { ...answer, clocks: { created: dates.created ?? null, saved: dates.saved ?? null } } : answer;
-  } catch {
-    return answer;
-  }
-}
-
-/**
  * A note facts ask (`workspaceStore/facts.js`), judged like a read: the reader's audience, scope and row tokens over
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
@@ -350,7 +337,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           console.log(JSON.stringify({ event: "doc_bootstrap_failed" }));
         }
       }
-      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted });
+      const read = await readAhead(store, binding, behind, fields);
+      return Response.json({ ...binding, waitedMs: Date.now() - waitStarted, ...(read !== null ? { read } : {}) });
     }
     if (opened !== null) return opened;
     // The grant rows and the rules rendered from them (`serveAccess.js`).

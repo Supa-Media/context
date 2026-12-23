@@ -19,6 +19,7 @@ import { objectFirstMail } from "./store/objectMail.js";
 import { objectFirstBots } from "./store/objectBots.js";
 import { objectFirstComments } from "./store/objectComments.js";
 import { openedFromObject } from "./store/objectBinding.js";
+import { takeReadAhead } from "./store/readAhead.js";
 import { mayRefresh, refreshEnded } from "./store/bindingRefresh.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { treeNoteCount } from "./tree/names.js";
@@ -326,6 +327,7 @@ async function openSessionStore(session, env, controlPlane) {
       workspaceStore: (workspaceId) => workspaceClient(env, workspaceId),
       texChats: texChatsOf(session),
       texHomeChat: texHomeChatOf(session, controlPlane),
+      readAhead: takeReadAhead(session),
     }),
     authority,
     // Every tool judges a path as this session reads it: with the names the control plane gave it (`READER_NAMES`).

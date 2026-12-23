@@ -93,7 +93,7 @@ export const REMIRROR_PER_SAVE = 5;
  *   control plane carried on the binding (`notesHome`, `notesBackfilledAt`): when it names a home the object is not asked.
  *   `defer` lets the bucket's backup write finish after the response (`ctx.waitUntil`); without it the write is awaited.
  */
-export function withWorkspaceRouting(store, { workspaceId, client = null, known = null, now = Date.now, defer = null, log = () => {} } = {}) {
+export function withWorkspaceRouting(store, { workspaceId, client = null, known = null, now = Date.now, defer = null, log = () => {}, readAhead = null } = {}) {
   if (!store || !client || typeof workspaceId !== "string" || workspaceId === "") return store;
   const object = client.bodies;
 
@@ -418,9 +418,23 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    * note's editing history if nothing has yet (the app's open, `live/noteReadRoute.js`). `null` when the object
    * did not serve it, and the caller reads the Markdown and the history through this store, as before.
    */
+  // A fetch's read that came back beside the open (`store/readAhead.js`): its writes copied as any read's are, used or
+  // not, and its answer served once, to the plain by-path read of that same path.
+  let ahead = readAhead && typeof readAhead.path === "string" && readAhead.answer && typeof readAhead.answer === "object" ? readAhead : null;
+  const aheadCopied = ahead === null || held.home !== HOMES.OBJECT ? null : copyHandedBack(ahead.answer);
+  aheadCopied?.catch(() => {});
   if (typeof client.collab?.read === "function") {
     wrapped.readInObject = async ({ path, key, noteId, start = false, whole = false, byPath = false }) => {
       if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
+      if (ahead !== null && byPath && start !== true && whole !== true && ahead.path === path) {
+        const { answer } = ahead;
+        ahead = null;
+        await aheadCopied;
+        const markdown = answer.markdown;
+        if (answer.served === true && typeof markdown?.etag === "string" && typeof markdown.text === "string") return { ...answer, ahead: true };
+        if (answer.reason === "absent") return { miss: true };
+        // Anything else asks the object as before.
+      }
       // Only a workspace note's own key: a Tex note's (`tex/…`) lives in Tex's store, so asking would be a wasted trip.
       // `byPath` resolves the key in the object, one call instead of a lookup and then this (`collabRead.js`).
       if (!byPath && (typeof key !== "string" || !OBJECT_NOTE_KEY.test(key))) return null;
