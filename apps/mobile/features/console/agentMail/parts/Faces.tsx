@@ -17,12 +17,27 @@ export function MailFace({ party, size }: { party: MailParty; size: number }) {
   return <BotAvatar bot={bot ?? { name: shownName(party), src: null }} size={size} />;
 }
 
+/** Whether a side is drawn as a bot's character: a bot with no picture of its own. */
+const isCharacter = (party: MailParty): boolean => party.kind !== "person" && !(isApp(party) && isClaudeApp(party.name)) && (botOf(party)?.src ?? null) === null;
+
 /** A chat's face: one, or the first two overlapping for a chat with more. `ground` is what they sit on. */
 export function ChatFace({ parties, size, ground }: { parties: readonly MailParty[]; size: number; ground: string }) {
   useBotCards();
   const [first, second] = shownSides(parties);
   if (first === undefined) return null;
   if (second === undefined) return <MailFace party={first} size={size} />;
+  if (isCharacter(first) || isCharacter(second)) {
+    // A character has no ground to be cut out of, so the two stand apart instead of overlapping in a ring.
+    const half = Math.round(size * 0.62);
+    return (
+      <View style={{ width: size, height: size }}>
+        <MailFace party={first} size={half} />
+        <View style={[styles.beside, { right: 0, bottom: 0 }]}>
+          <MailFace party={second} size={half} />
+        </View>
+      </View>
+    );
+  }
   const each = Math.round(size * 0.68);
   const ring = 2;
   return (
@@ -54,6 +69,7 @@ export function AppFace({ size }: { size: number }) {
 }
 
 const styles = StyleSheet.create({
+  beside: { position: "absolute" },
   round: { borderRadius: radii.pill, overflow: "hidden" },
   second: { position: "absolute", borderRadius: radii.pill, overflow: "hidden" },
 });

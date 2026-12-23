@@ -1,16 +1,17 @@
 /**
  * A bot's face where a surface draws who did something (Seyi, 2026-12-03: "i need pictures and names"): the logo its
- * card names, else the Supa mark on a ground colour from its name, never the generic robot and never a letter tile
- * (Sayo, Dec 10: no letter tiles for faces; the shared face's fallback, `defaultFace.ts`). `useBotIdentity` says which bot a name is, drawn
+ * card names, else its own character, a keyboard mark with eyes in one of twelve inks (Seyi, 2026-12-22;
+ * `botCharacter.ts`), never the generic robot and never a letter tile. A character has no ground and is not cut round. `useBotIdentity` says which bot a name is, drawn
  * again as the directory fills (`botIdentity.ts`, `useBotDirectory.ts`), so a face drawn before its logo was read turns
  * into it.
  */
 
 import { useSyncExternalStore } from "react";
-import { Image, StyleSheet, View } from "react-native";
-import { useThemedStyles } from "../../design/theme";
-import { defaultFace } from "./defaultFace";
-import { botIdentityFor, botsVersion, subscribeBots, type BotIdentity } from "./botIdentity";
+import { Image, StyleSheet } from "react-native";
+import { Circle, Ellipse, Path, Svg } from "react-native-svg";
+import { useScheme, useThemedStyles } from "../../design/theme";
+import { EYE_WHITE, inkOf, PUPIL, shapeOf } from "./botCharacter";
+import { botIdentityFor, botLookFor, botsVersion, subscribeBots, type BotIdentity } from "./botIdentity";
 
 /** The bot a name is in this workspace, or undefined (a person, an app, or a workspace whose bots are not read yet). */
 export function useBotIdentity(name: string | null | undefined): BotIdentity | undefined {
@@ -23,13 +24,28 @@ export function BotAvatar({ bot, size }: { bot: BotIdentity; size: number; round
   // Round like every face (the approved mock); `round` is kept for callers and no longer changes the shape.
   const box = { width: size, height: size, borderRadius: size / 2 };
   if (bot.src !== null) return <Image source={{ uri: bot.src }} style={[styles.tile, box]} testID="bot-avatar-logo" aria-hidden />;
-  const drawn = defaultFace(bot.name);
+  return <BotCharacter name={bot.name} size={size} />;
+}
+
+function BotCharacter({ name, size }: { name: string; size: number }) {
+  const scheme = useScheme();
+  useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
+  const look = botLookFor(name);
+  const { body, eyes } = shapeOf(look);
   return (
-    <View style={[styles.tile, box, { backgroundColor: drawn.ground }]} testID="bot-avatar-drawn" aria-hidden>
-      <Image source={{ uri: drawn.logo }} style={{ width: size, height: size }} />
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 100 100" style={drawn.character} testID="bot-avatar-drawn" aria-hidden>
+      <Path d={body} fill={inkOf(look, scheme)} fillRule="evenodd" />
+      {eyes.map(([x, y, rx, ry]) => (
+        <Ellipse key={`${x} ${y}`} cx={x} cy={y} rx={rx} ry={ry} fill={EYE_WHITE} />
+      ))}
+      {eyes.map(([x, y, , , px, py, r]) => (
+        <Circle key={`${x} ${y}`} cx={px} cy={py} r={r} fill={PUPIL} />
+      ))}
+    </Svg>
   );
 }
+
+const drawn = StyleSheet.create({ character: { flexShrink: 0 } });
 
 const makeStyles = () =>
   StyleSheet.create({

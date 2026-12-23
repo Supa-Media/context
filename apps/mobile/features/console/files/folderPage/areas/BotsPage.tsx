@@ -18,7 +18,7 @@ import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
-import { type Face } from "../Glyphs";
+import { OwnerFace, type Face } from "../Glyphs";
 import { DelegateBar, type SeatIO } from "./DelegateBar";
 import { threadOf, type Thread } from "./areaMail";
 import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
@@ -30,7 +30,7 @@ import { panelSlot, PanelSlotView, type EnvironmentHeld } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
 import { BotLookupsScope, MailCounts, UnreadDot, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
-import { BotFace, healthTone } from "./BotHelpers";
+import { healthTone } from "./BotHelpers";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
@@ -434,7 +434,7 @@ function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { 
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
-      <BotFace face={face} size={24} />
+      <OwnerFace face={face} size={24} />
       <View style={styles.rowText}>
         <Text variant="tree" numberOfLines={1} style={styles.name}>
           {bot.shown}

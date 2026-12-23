@@ -106,3 +106,31 @@ Tests: `apps/mcp/test/agentActivityBots.test.mjs`,
 `apps/mcp/test/commentBotIdentity.test.mjs`,
 `apps/mcp/test/botHelpers.test.mjs`,
 `apps/mobile/__tests__/botIdentityEverywhere.test.ts`.
+
+## A bot with no picture is a keyboard character (Seyi, 2026-12-22)
+
+A bot whose card names no picture is drawn as one of 22 keyboard characters
+with eyes, in one of 12 inks, wherever a bot has a face: Agent Mail, the Bots
+page, Areas, comments, carets, the pile and the live map. This replaces the
+initial on a tile and the plain grey face named above. `#` is Tex's and is not
+one of them.
+
+- **The same bot is always the same one.** Its name picks the character and the
+  ink. Within a workspace a bot whose character is taken gets the next free
+  one, the oldest card first, so a new bot never changes an older one's face,
+  and none is shared until all 22 are used.
+- **Each ink is a pair, light and dark.** A web view is told the hex it draws,
+  not which scheme it is in.
+- **It is drawn whole, never cut into a circle.** A map tile or a caret flag, which
+  has a background of its own, sets it on a pale disc.
+- **A picture always wins.** `avatar:` on the card is drawn as before.
+- **A bot can choose.** `manage area`'s `bot.character` and `bot.color` take
+  a name, a mark or `random`, and write one line on the card,
+  `character: plus sky`. A random pick avoids what other cards picked. Choosing
+  a character clears the card's picture; `bot.avatar` sets a picture.
+  `setup_bot`'s picture step says so.
+
+The names are `packages/shared/src/botCharacters.cjs`, the drawings
+`faces/botCharacterShapes.ts`. Both lists are in one order, which is
+identity: add at the end, never reorder. Held by
+`apps/mobile/__tests__/botCharacter.test.ts` and `apps/mcp/test/setArea.test.mjs`.

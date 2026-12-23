@@ -27,7 +27,11 @@ export interface DefaultFace {
  * whole point is that it never changes.
  */
 export function faceIndex(name: string | null | undefined): number {
-  const key = (name ?? "").trim().replace(/^@/, "").toLowerCase();
+  return nameHash((name ?? "").trim().replace(/^@/, "").toLowerCase()) % DEFAULT_FACE_GROUNDS.length;
+}
+
+/** The hash itself, unsigned, for whatever else is picked from a name for good (`botCharacter.ts`). */
+export function nameHash(key: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < key.length; i += 1) {
     hash ^= key.charCodeAt(i);
@@ -38,7 +42,7 @@ export function faceIndex(name: string | null | undefined): number {
   hash ^= hash >>> 13;
   hash = Math.imul(hash, 0xc2b2ae35) >>> 0;
   hash ^= hash >>> 16;
-  return (hash >>> 0) % DEFAULT_FACE_GROUNDS.length;
+  return hash >>> 0;
 }
 
 export function defaultFace(name: string | null | undefined): DefaultFace {
