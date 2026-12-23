@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import botRunner from "../packages/shared/src/botRunner.cjs";
@@ -54,4 +58,33 @@ test("nothing new reports nothing, and every Claude model in the real picker lis
   const claude = botRunner.MODELS.filter((model) => model.provider === "anthropic");
   const rows = claude.map((model) => [model.label, model.inPerM, model.outPerM]);
   assert.deepEqual(newModels(modelsOnPage(page(...rows)), botRunner.MODELS), []);
+});
+
+/** The issue step's own shell from `new-claude-models.yml`, run with a stub `gh`; answers the `gh` calls it made. */
+function issueStep({ report, open = "" }) {
+  const workflow = readFileSync(new URL("../.github/workflows/new-claude-models.yml", import.meta.url), "utf8");
+  const step = workflow.split("- name: Open, update or close the issue")[1];
+  const script = step.split("run: |\n")[1].replace(/^ {10}/gm, "");
+  const dir = mkdtempSync(join(tmpdir(), "new-claude-models-"));
+  try {
+    writeFileSync(join(dir, "report.md"), report);
+    writeFileSync(join(dir, "calls"), "");
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash\necho "$*" >> calls\nif [ "$1 $2" = "issue list" ]; then echo "${open}"; fi\n`, { mode: 0o755 });
+    execFileSync("bash", ["-c", script], { cwd: dir, env: { PATH: `${dir}:${process.env.PATH}` } });
+    return readFileSync(join(dir, "calls"), "utf8").split("\n").filter((call) => call && !call.startsWith("issue list"));
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+test("the workflow opens one issue, updates the open one, and closes it once the list has caught up", () => {
+  const opened = issueStep({ report: "a model" });
+  assert.match(opened[0], /^label create new-claude-model /);
+  assert.match(opened[1], /^issue create .*--label new-claude-model .*--body-file report\.md$/);
+  assert.equal(opened.length, 2);
+  assert.deepEqual(issueStep({ report: "a model", open: "7" }), ["issue edit 7 --body-file report.md"]);
+  const closed = issueStep({ report: "", open: "7" });
+  assert.equal(closed.length, 1);
+  assert.match(closed[0], /^issue close 7 /);
+  assert.deepEqual(issueStep({ report: "" }), []);
 });
