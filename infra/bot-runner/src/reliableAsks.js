@@ -49,7 +49,7 @@ export function isPersonAsk(item) {
 
 /**
  * The scope of a fast run: the people whose lines woke it and the exact threads it owes. A work row is in scope when
- * it is from a person and either names one of them or sits in one of those threads (`work.mjs` `inScope`).
+ * it names one of those people or sits in an exact triggering thread (`work.mjs` `inScope`).
  */
 export function scopeOf(items) {
   const people = new Set();

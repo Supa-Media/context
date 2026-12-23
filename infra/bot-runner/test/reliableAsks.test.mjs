@@ -14,7 +14,7 @@ import test from "node:test";
 register(new URL("./stubs/loader.mjs", import.meta.url).href);
 const { BotRunner } = await import("../src/runner.js");
 const { FOLLOW_UP, OWED_RETRY_CAP, OWED_STREAK_CAP, fastPath, isPersonAsk, reliableAsksOf, reliableAsksOn, settleOwed } = await import("../src/reliableAsks.js");
-const { work, inScope, scopeFrom } = await import("../src/work.mjs");
+const { work, inScope, scopeFrom, owedOf } = await import("../src/work.mjs");
 const { leftoverCommand, orchestrationEnv, runEnvOf, itemsOf } = await import("../src/scripts.js");
 const { harnessOf } = await import("../src/harnesses.js");
 
@@ -332,4 +332,21 @@ test("a person's waking line starts a fast run; the sweep and bot mail run right
   await quietly(() => bot.runner.alarm());
   assert.equal(bot.launched().RUN_SCOPE, "", "the follow-up is an ordinary run");
   assert.equal(bot.launched().ITEMS.split("\n").length, 3);
+});
+
+test("fast-run triggering thread remains scoped and owed for a human proxy", async (t) => {
+  const note = "bots/seyi/steve-jobs/mail/seyis-driver.md";
+  const item = { type: "mail", note, thread: "t_fnmz", from: "seyis-driver", human: "1", urgency: "urgent", unified: "1" };
+  const { scope } = fastPath([item], { on: true, unified: true });
+  const task = row("proxy", { note, thread: item.thread, from: item.from });
+  assert.equal(inScope(scope, task), true);
+  assert.equal(inScope(scope, { ...task, thread: "t_other" }), false);
+  assert.equal(owedOf({ scope, view: { tasks: [task] } }).length, 1);
+  assert.equal(owedOf({ scope, view: { tasks: [{ ...task, state: "accepted" }] } }).length, 0);
+  const b = box(t, { RUN_SCOPE: JSON.stringify(scope), RELIABLE_ASKS: "1" });
+  b.set([task, { ...task, id: "other", thread: "t_other" }]);
+  assert.equal(await work(b.dir, b.call, ["start"]), "pending");
+  assert.deepEqual((await work(b.dir, b.call, ["overview"])).map((r) => r.claim), ["proxy:v1"]);
+  await work(b.dir, b.call, ["end"]);
+  assert.equal(itemsOf(readFileSync(join(b.dir, "owed"), "utf8"))[0].thread, item.thread);
 });
