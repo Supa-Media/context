@@ -106,7 +106,7 @@ describe("the workspace object's access dry run", () => {
     await setHome(t, workspaceId, "object");
     await holdConvexSet(t, stores, workspaceId);
     // The object's own access write at Convex's current version, whose Convex side came out otherwise.
-    const store = stores.get(`workspace:${workspaceId}`) as HeldStore;
+    const store = stores.get(`workspace:${workspaceId}`) as unknown as HeldStore;
     const held = store.access.set() as { version: number; rows: { token: string; kind: string; path: string; base: string | null; grantees: unknown[] }[] };
     const row = held.rows.find((entry) => entry.base === "team");
     if (row === undefined) throw new Error("the fixture holds a team row");
