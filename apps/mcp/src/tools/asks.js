@@ -8,6 +8,7 @@
  * Who is calling is the session's, never an argument. A group chat and a guest have no asks to read.
  */
 
+import { readAskPolicy } from "../asks/askPolicy.js";
 import { readerOf } from "../mail/rowsRead.js";
 import { canSee } from "../privacy/engine.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -40,6 +41,9 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
   if (args.op === "leave") {
+    // The workspace's own rule may ask for a reason (`asks/askPolicy.js`).
+    const no = typeof args.why === "string" && args.why.trim() !== "" ? null : (await readAskPolicy(store)).refuse({}, { op: "leave", bot: who.helper ?? null, reason: null });
+    if (no !== null) return toolError(no);
     const { op: _op, ...given } = args;
     const app = session?.actorClientId === TEXTS_CLIENT_ID ? "Tex" : (session?.actorClientName ?? undefined);
     const left = await reader.client.asks.leave({ ...given, ...(app === undefined ? {} : { app }), ...who }).catch(() => null);

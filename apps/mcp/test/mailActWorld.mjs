@@ -180,5 +180,5 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return held?.body ? new TextDecoder().decode(held.body) : null;
   };
   const lines = (path) => mail.parseMail(textAt(path) ?? "").events.filter((event) => event.kind === "mail");
-  return { env, team, put, act, closeAs, closeDirect, page, idAt, textAt, lines };
+  return { env, team, put, called, act, closeAs, closeDirect, page, idAt, textAt, lines };
 }

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
+import { toolAsks } from "../src/tools/asks.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
@@ -67,4 +68,18 @@ test("an ordinary ask, and an approval where no policy is in place, close as bef
   assert.equal((await close(await world({ approval: false }), "kim")).outcome, "closed");
   assert.equal((await close(await world({ policy: null }), "kim")).outcome, "closed");
   assert.equal((await close(await world({ policy: FRONT.replace("enforced: true", "enforced: false") }), "kim")).outcome, "closed");
+});
+
+test("leaving an ask for its person needs a reason only where the policy says so", async () => {
+  const leave = (w, why) => w.called("nora", {}, (_request, store, session) =>
+    toolAsks(store, session.scope, {}, {}, { op: "leave", asks: [`wait-${w.id}`], seen: Date.now(), ...(why === undefined ? {} : { why }) }, session));
+  const said = (answer) => answer.content[0].text;
+  const w = await world({ policy: FRONT.replace("reason_required", "left_for_you_needs_reason: true\nreason_required") });
+  const no = await leave(w);
+  assert.equal(no.isError, true, said(no));
+  assert.match(said(no), /needs a reason.*left_for_you_needs_reason/);
+  assert.match(said(await leave(w, "  ")), /needs a reason/);
+  assert.doesNotMatch(said(await leave(w, "Needs your budget call")), /needs a reason/);
+  assert.notEqual((await leave(w, "Needs your budget call")).isError, true);
+  assert.notEqual((await leave(await world())).isError, true);
 });
