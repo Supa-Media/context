@@ -267,6 +267,14 @@ describe("the live socket", () => {
     expect(socket.closed).toBe(true);
   });
 
+  test("lists asked for before the page opened are asked for again as soon as this is up", async () => {
+    const stop = liveMail({ gatewayOrigin: "https://gateway.test", token: async () => "secret-token", ticket: async () => "once", askedEarlier: () => true, open: (url, protocols) => new Socket(url, protocols) })((frame) => void heard.push(frame));
+    await tick();
+    Socket.all[0]!.onopen!({});
+    expect(heard).toEqual([{ t: "back" }]);
+    stop();
+  });
+
   test("a grant to check again reconnects at once, and what was missed is asked for", async () => {
     const stop = start();
     await tick();

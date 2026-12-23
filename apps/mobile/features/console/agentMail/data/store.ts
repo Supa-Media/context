@@ -282,7 +282,7 @@ export class MailStore {
       const page = await this.api.chats(view);
       if (!current()) return;
       // Someone's first opening ever: what came before it is read, so only mail from now on shows as new.
-      if (page.first === true && opened !== undefined) void this.api.seen("all", opened).catch(() => {});
+      if (page.first === true && opened !== undefined) void this.api.seen("all", this.api.askedAt?.() ?? opened).catch(() => {});
       const had = this.state.chats[view].rows;
       const fresh = orderChats(page.chats);
       // Rows past the first page were read by scrolling; the first page alone must not take them away.
