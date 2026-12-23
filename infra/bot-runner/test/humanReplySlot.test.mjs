@@ -28,8 +28,8 @@ const {
   runHumanReplyDaemon,
 } = await import("../src/humanReply.mjs");
 
-const WHO = { workspaceId: "ws_1", bot: "torvalds", owner: "@seyi", botName: "Torvalds" };
-const PERSON_MAIL = { type: "mail", note: "inbox/mail/direct/pos-1--pos-3.md", thread: "t_fast1", from: "@seyi", human: "1", unified: "1", version: "v1" };
+const WHO = { workspaceId: "ws_1", bot: "torvalds", owner: "@nora", botName: "Torvalds" };
+const PERSON_MAIL = { type: "mail", note: "inbox/mail/direct/pos-1--pos-3.md", thread: "t_fast1", from: "@nora", human: "1", unified: "1", version: "v1" };
 const PERSON_MAIL_2 = { ...PERSON_MAIL, thread: "t_fast2", version: "v2" };
 const URGENT_PERSON_MAIL = { ...PERSON_MAIL, urgency: "urgent" };
 const URGENT_PERSON_MAIL_2 = { ...PERSON_MAIL_2, urgency: "urgent" };
@@ -144,7 +144,7 @@ test("flag, model choice, commands, and prompt stay minimal and safe", () => {
 
   const prompt = humanReplyPrompt(
     { ...PERSON_MAIL, text: "SECRET_SHOULD_NOT_APPEAR" },
-    { bot: "torvalds", botName: "Torvalds", cardPath: "bots/seyi/torvalds/about.md" },
+    { bot: "torvalds", botName: "Torvalds", cardPath: "bots/nora/torvalds/about.md" },
   );
   assert.match(prompt, /Skip orient/);
   assert.match(prompt, /never dispatch helpers/);
@@ -165,9 +165,9 @@ test("flag, model choice, commands, and prompt stay minimal and safe", () => {
   const agyRun = runCommand("antigravity")[2];
   assert.doesNotMatch(agyRun, /humanReply\.mjs/);
 
-  const env = orchestrationEnv(harnessOf("claude-code"), WHO, { helperLimit: 6, botName: "Torvalds", cardPath: "bots/seyi/torvalds/about.md" }, true);
+  const env = orchestrationEnv(harnessOf("claude-code"), WHO, { helperLimit: 6, botName: "Torvalds", cardPath: "bots/nora/torvalds/about.md" }, true);
   assert.equal(env.INBOX_BOT_NAME, "Torvalds");
-  assert.equal(env.INBOX_CARD_PATH, "bots/seyi/torvalds/about.md");
+  assert.equal(env.INBOX_CARD_PATH, "bots/nora/torvalds/about.md");
 
   const leftover = leftoverCommand()[2];
   assert.ok(leftover.includes(`${HUMAN_INBOX}/*.json`));
@@ -248,7 +248,7 @@ test("runner: Antigravity uses main inbox only", async () => {
 });
 
 test("runner: scoped fast run defers mid-run arrivals so it never double-replies its active thread", async () => {
-  const bot = fakeRunner({ HUMAN_REPLY_SLOT: "1" }, { scope: { people: ["@seyi"], threads: [[PERSON_MAIL.note, PERSON_MAIL.thread]] } });
+  const bot = fakeRunner({ HUMAN_REPLY_SLOT: "1" }, { scope: { people: ["@nora"], threads: [[PERSON_MAIL.note, PERSON_MAIL.thread]] } });
   await quietly(() => bot.runner.deliver({ ...WHO, item: PERSON_MAIL, urgent: true }));
   assert.deepEqual(bot.toSlot, []);
   assert.deepEqual(bot.toMain, []);
