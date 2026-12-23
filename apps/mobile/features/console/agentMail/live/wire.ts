@@ -279,7 +279,7 @@ export class Wire {
     const results = list(answer.results, (each): AskResult | null => {
       const ask = word(each.ask);
       if (ask === null) return null;
-      const outcome = each.outcome === "closed" || each.outcome === "already" ? each.outcome : "refused";
+      const outcome = each.outcome === "closed" || each.outcome === "reopened" || each.outcome === "already" ? each.outcome : "refused";
       return { ask, outcome, ref: word(each.ref), told: each.told === true, problem: word(each.problem) };
     });
     return { ok: true, results };

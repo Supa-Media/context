@@ -18,7 +18,8 @@
  */
 
 import { SAY } from "../live/mailSay.js";
-import { MAX_ASKS, MAX_REASON, open as openAct } from "./closeAsks.js";
+import { MAX_ASKS, MAX_REASON } from "../workspaceStore/askCloses.js";
+import { open as openAct } from "./closeAsks.js";
 
 const SAID = {
   asks: `Pick between 1 and ${MAX_ASKS} asks.`,

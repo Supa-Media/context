@@ -74,4 +74,6 @@ test("asks sorted in a Lab test chat stay in it, and its list shows them gone or
   const list = parsed(await afterRead("asks", { op: "list" }, real, gate));
   assert.deepEqual([list.you.map((each) => each.ask), list.counts.you, list.you[0].looked.why], [["b", "c"], 2, "Pick a room"]);
   assert.deepEqual(writes.map((write) => write.tool), ["asks", "asks", "asks", "asks"]);
+  assert.equal(parsed(await toolAnswer("asks", { op: "reopen", asks: ["a"], reason: "Still open" }, gate)).results[0].outcome, "reopened");
+  assert.ok(parsed(await afterRead("asks", { op: "list" }, real, gate)).you.some((each) => each.ask === "a"), "and one opened again is back in it");
 });

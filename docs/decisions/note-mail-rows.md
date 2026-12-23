@@ -231,6 +231,8 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   Every reader of asks, the page and the tool alike, gets it as `looked` on the ask itself, set once in `readAsks`.
 - **Closing one is `op: "close"`** (`tools/asks.js`), which only names who acts: `closeAsks` decides, tells whoever asked and
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
+- **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
+  it says why, and the bot that closed it is woken.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 

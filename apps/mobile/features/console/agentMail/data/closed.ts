@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MailApi, ClosedRow, PeopleMap } from "./types";
 import { join } from "./words";
+import { NOT_REOPENED } from "./store";
 
 /** How one Reopen went: on its way, done, or why not. */
 export type Reopened = { state: "opening" } | { state: "open" } | { state: "failed"; problem: string };
@@ -21,7 +22,6 @@ export interface ClosedAsks {
 }
 
 const NOTHING: ClosedAsks = { rows: null, people: {}, next: null, loading: false, failed: false, reopened: {} };
-export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
 const askKey = (row: ClosedRow) => row.ask;
 
 /** `on`: the list is on screen. `changed` is anything that changes when the asks do; the list is then read again. */

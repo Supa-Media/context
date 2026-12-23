@@ -40,12 +40,11 @@ import { toolMailNote } from "../tools/notes/mail.js";
 import { sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
 import { MORE, landed } from "../tools/notes/moreLines.js";
-import { MAX_ASKS } from "../workspaceStore/askCloses.js";
+import { MAX_ASKS, MAX_REASON } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
 import { mayEditNote } from "./mayEdit.js";
 
-export { MAX_ASKS };
-export const MAX_REASON = 200;
+export { MAX_ASKS, MAX_REASON };
 /** How many notes are written at once: as many requests as one Worker call keeps open. */
 const NOTES_AT_ONCE = 6;
 

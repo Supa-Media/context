@@ -326,6 +326,25 @@ test("manage asks closes them through the same act, signed as the bot whose logi
   assert.deepEqual([line.from, line.mailKind, line.text], ["birch", "close", "Already paid"]);
 });
 
+test("manage asks opens one again for the bot that asked: whoever it was on is asked again, and the bot that closed it is woken", async () => {
+  const w = await world();
+  await askNora(w);
+  const { results } = await w.closeAs("nora", "birch", { asks: [waitOf(w, PAIR)], reason: "Already paid" });
+  assert.equal(results[0].outcome, "closed", JSON.stringify(results));
+  const woken = wakes(w);
+  await w.bind("kim", "atlas");
+  const reopen = (extra) => w.tool("kimAi", "manage", { action: "asks", args: { op: "reopen", asks: [results[0].ref], reason: "The invoice came back", ...extra } });
+  assert.equal((await reopen({ from: "birch" })).isError, true, "a login says only the bots it is");
+  assert.equal(threadOf(w, PAIR).state, "closed");
+  const answer = await reopen({});
+  assert.equal(answer.isError, false, answer.text);
+  assert.match(answer.text, /"outcome":"reopened"/);
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.from, line.to, line.text], ["atlas", "role:pos-1", "Opened this ask again: The invoice came back"]);
+  assert.deepEqual([threadOf(w, PAIR).state, threadOf(w, PAIR).waitingOn], ["waiting", "role:pos-1"]);
+  assert.deepEqual(woken.map((each) => [each.bot, each.from]), [["birch", "atlas"]]);
+});
+
 test("a rule closes nothing on its caller's word", async () => {
   const w = await world();
   await askNora(w);

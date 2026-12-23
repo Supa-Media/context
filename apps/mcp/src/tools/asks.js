@@ -1,8 +1,8 @@
 /**
  * `manage asks` (SUPA-292): `{ op: "list", for?, next? }`, someone's asks with the facts to sort them by, and
  * `{ op: "leave", asks, seen, why?, from? }`, those looked at and left for the person to decide, and
- * `{ op: "close", asks, reason, from? }`, those settled. For Tex, a
- * person's assistant or any other agent. The workspace object answers (`workspaceStore/asks/list.js`), judging every
+ * `{ op: "close", asks, reason, from? }`, those settled, and `{ op: "reopen", asks, reason?, from? }`, those closed that
+ * somebody still needs. For Tex, a person's assistant or any other agent. The workspace object answers (`workspaceStore/asks/list.js`), judging every
  * note for the caller; each note it drew on is judged again here by the rules this session reads, and where the two
  * differ, which only a rule changing that moment can cause, the whole answer is refused, as `mail/rowsRead.js` does.
  *
@@ -13,6 +13,7 @@
 
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
+import { reopenAsks } from "../asks/reopenAsks.js";
 import { runAskRulesBehind } from "../asks/ruleRun.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { readerOf } from "../mail/rowsRead.js";
@@ -36,30 +37,31 @@ const LEAVE_SAY = {
 };
 
 /** The ask's fields each op takes; any other is refused, so nobody thinks a filter was applied. */
-const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], ...RULE_TAKES };
+const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], reopen: ["asks", "reason", "from"], ...RULE_TAKES };
 
 /**
- * `close`: through the one act every close goes through (`asks/closeAsks.js`), which decides who may, tells whoever asked
- * and keeps the receipt. A bot's close is signed by the bot; a person's own app closes as the person.
+ * `close` and `reopen`: through the one act every close goes through (`asks/closeAsks.js`) and the one that undoes it
+ * (`asks/reopenAsks.js`), which decide who may, tell whoever asked and keep the receipt. A bot's is signed by the bot; a
+ * person's own app does it as the person.
  */
-async function closeFor(store, session, { asks, reason, from }) {
+async function settleFor(store, session, { op, asks, reason, from }) {
   const helper = store.actor?.helper?.mail;
   const bots = typeof helper === "string" ? [helper] : (await boundBotsOf(store)).map((each) => each.bot);
   const bot = from === undefined ? (bots[0] ?? null) : from;
   if (from === undefined ? bots.length > 1 : !bots.includes(from)) return toolError(LEAVE_SAY.from);
-  const closed = await closeAsks(store, session, { asks, reason, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
-  return closed.problem === undefined ? toolText(JSON.stringify({ results: closed.results })) : toolError(closed.problem);
+  const done = await (op === "reopen" ? reopenAsks : closeAsks)(store, session, { asks, reason, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
+  return done.problem === undefined ? toolText(JSON.stringify({ results: done.results })) : toolError(done.problem);
 }
 
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
-  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "rules" or "teach".');
+  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "reopen", "rules" or "teach".');
   const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
   if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
   if (store?.actor?.groupChat === true) return toolError("A group chat has no asks of its own to list.");
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
-  if (args.op === "close") return await closeFor(store, session, args);
+  if (args.op === "close" || args.op === "reopen") return await settleFor(store, session, args);
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
   if (Object.hasOwn(RULE_TAKES, args.op)) return await toolAskRules({ store, scope, rules, overrides, reader, who }, args);
   if (args.op === "leave") {
