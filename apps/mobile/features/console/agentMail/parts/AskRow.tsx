@@ -14,7 +14,7 @@ import { Menu } from "../../../design/components/Menu";
 import { anchorFromEvent } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { TextLink } from "../../../design/components/TextLink";
-import { radii, space } from "../../../design/tokens";
+import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
 import { namesOf } from "../data/names";
