@@ -1,0 +1,224 @@
+// The gateway judges an object-home workspace's privacy from the object's own rules on a binding miss too (SUPA-93,
+// `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Where the object answered this reader's rules
+// and only a usable binding was missing (`store/objectBinding.js`), `/gateway/binding` is asked with
+// `privacyFromObject`, and an answer of `privacyFrom: "object"` builds the store on the object's rules. A control
+// plane that still renders the rules (the flag off) is used as before, and one that says `object` to a request that
+// held none fails closed: no rules at all, never another reader's.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { texObjects } from "../src/texStore/objects.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { bindingRows } from "../src/workspaceStore/bindingRows.js";
+import { workspaceMarks } from "../src/workspaceStore/marks.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+
+function durableSql() {
+  const db = new DatabaseSync(":memory:");
+  return {
+    exec(query, ...binds) {
+      const statement = db.prepare(query);
+      if (/^\s*SELECT/i.test(query)) {
+        const all = statement.all(...binds);
+        return { toArray: () => all };
+      }
+      statement.run(...binds);
+      return { toArray: () => [] };
+    },
+  };
+}
+
+function namespace() {
+  const objects = new Map();
+  return {
+    stores: objects,
+    idFromName: (name) => ({ name }),
+    get(id) {
+      if (!objects.has(id.name)) {
+        const sql = durableSql();
+        const store = { objects: texObjects(sql), rows: workspaceRows(sql), members: workspaceMembers(sql), binding: bindingRows(sql), marks: workspaceMarks(sql) };
+        objects.set(id.name, { store, fetch: (request) => serveWorkspaceStore(store, request) });
+      }
+      return objects.get(id.name);
+    },
+  };
+}
+
+import { FRESH_MS, openedFromObject } from "../src/store/objectBinding.js";
+
+const SECRET = "gateway-secret-for-tests-only-0123456789";
+/** The object's rules for a member, and the control plane's (another etag), so the test can tell which one judged. */
+const OBJECT_RULES = { etag: "object.4", accessVersion: 4, folders: [{ prefix: "", visibility: "team" }], notes: [] };
+const CONVEX_RULES = { etag: "convex.4", accessVersion: 4, folders: [{ prefix: "", visibility: "team" }], notes: [] };
+const MEMBER = { userId: "user_a", personalWorkspaceId: "ws_pa", role: "editor", groups: [], at: 1 };
+
+function answerFor(workspaceId) {
+  return {
+    binding: {
+      workspaceId,
+      provider: "r2",
+      bucket: `bucket-${workspaceId}`,
+      accessKeyId: `key-${workspaceId}`,
+      secretAccessKey: `secret-${workspaceId}`,
+      endpoint: "https://r2.example.test",
+      region: "auto",
+      capabilities: { conditionalWrite: true },
+      notesHome: "object",
+      status: "active",
+    },
+    searchIndex: null,
+    meaningIndex: null,
+    encryptionKey: null,
+    rotation: null,
+    noteCap: 1000,
+    managedEncryption: null,
+    idLayout: "keys",
+    keyed: true,
+  };
+}
+
+/**
+ * A workspace on its object with `user_a` a member and no binding kept yet. The control plane answers as
+ * `/gateway/binding` does with the flag on (`mode: "object"`: no rules, `privacyFrom: "object"` when asked) or off
+ * (`mode: "convex"`: its own rules always), and records each ask and the rules each store was built on.
+ */
+async function world({ mode }) {
+  const workspaceId = "ws_one";
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET };
+  const client = workspaceClient(env, workspaceId);
+  await client.setHome("object");
+  await client.setEncryption("none");
+  await client.rules.put(OBJECT_RULES, "member");
+  const object = ns.get(ns.idFromName(`workspace:${workspaceId}`));
+  object.store.members.put("members", [MEMBER]);
+  object.store.members.setHome("object");
+  const asks = [];
+  const built = [];
+  const controlPlane = {
+    mode,
+    objectBehind: async () => false,
+    getStorageBinding: async (_token, _workspace, _rotation, options) => {
+      // What the gateway asked beyond the token: `null` for a plain ask.
+      asks.push(options ?? null);
+      options ??= {};
+      const answer = answerFor(workspaceId);
+      if (controlPlane.mode === "lie") return { ...answer, privacyFrom: "object" };
+      if (controlPlane.mode === "object" && options.privacyFromObject === true) return { ...answer, privacyFrom: "object" };
+      return { ...answer, privacy: CONVEX_RULES };
+    },
+    privacyAuthority: (_proof, _workspace, rules) => {
+      built.push(rules);
+      return { rules };
+    },
+  };
+  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) controlPlane[name] = async () => null;
+  const session = { workspaceId, actorUserId: "user_a", scope: "team", grantedGroups: [], accessToken: "token" };
+  return { ns, env, client, object, controlPlane, asks, built, session, workspaceId };
+}
+
+async function openStore(w, session = w.session) {
+  const { storeForSession } = await import("../src/session.js");
+  const deferred = [];
+  const store = await storeForSession(session, w.env, w.controlPlane);
+  store.backupBehind.defer = (work) => deferred.push(work);
+  await Promise.all(deferred);
+  return store;
+}
+
+/**
+ * Sabotage: dropping `rules` from `objectBinding.js`'s misses, or the `privacyFrom` swap in `sessionStore.js`, fails
+ * this test (the ask is not sent, or the store is built on no rules).
+ */
+test("a binding miss asks the control plane not to render the rules, and the store judges by the object's", { skip }, async () => {
+  const w = await world({ mode: "object" });
+  const store = await openStore(w);
+  assert.equal(store.bindingFrom.source, "control_plane");
+  assert.equal(store.bindingFrom.reason, "none_kept");
+  assert.deepEqual(w.asks, [{ privacyFromObject: true }]);
+  assert.deepEqual(w.built, [OBJECT_RULES], "the store is built on the object's rules for this reader");
+  // The answer was kept without any rules, and the next request is served from the object, as before.
+  const next = await openStore(w);
+  assert.equal(next.bindingFrom.source, "object");
+  assert.equal(w.asks.length, 1);
+  assert.deepEqual(w.built[1], OBJECT_RULES);
+});
+
+test("with the flag off the control plane's rules are used, as before", { skip }, async () => {
+  const w = await world({ mode: "convex" });
+  await openStore(w);
+  assert.deepEqual(w.asks, [{ privacyFromObject: true }]);
+  assert.deepEqual(w.built, [CONVEX_RULES]);
+});
+
+test("ATTACK: a reader the object holds no rules for is never told the object judges, and fails closed on a lying answer", { skip }, async () => {
+  const w = await world({ mode: "lie" });
+  // A member the object does not know: the object answers no rules for them, so the control plane decides.
+  const stranger = { ...w.session, actorUserId: "user_b" };
+  const first = await openedFromObject(stranger, w.env, w.controlPlane);
+  assert.equal(first.reason, "not_a_member");
+  assert.equal(first.rules, undefined, "a miss before the reader's rules carries none");
+  await openStore(w, stranger);
+  assert.deepEqual(w.asks, [null], "no privacyFromObject ask without the object's rules in hand");
+  // The control plane answered `privacyFrom: "object"` anyway: the store holds no rules, never the member's.
+  assert.deepEqual(w.built, [null]);
+});
+
+test("ATTACK: a change still coming (behind) carries no rules, and the control plane renders them", { skip }, async () => {
+  const w = await world({ mode: "object" });
+  w.controlPlane.objectBehind = async () => true;
+  w.env.OBJECT_BEHIND_FROM_CONTROL_PLANE = "on";
+  const first = await openedFromObject(w.session, w.env, w.controlPlane);
+  assert.equal(first.reason, "behind");
+  assert.equal(first.rules, undefined);
+  await openStore(w);
+  assert.deepEqual(w.asks, [null], "asked as before");
+  assert.deepEqual(w.built, [CONVEX_RULES]);
+});
+
+test("a refresh behind a stale-served open asks for the binding alone", { skip }, async () => {
+  const w = await world({ mode: "object" });
+  await openStore(w);
+  const row = w.object.store.binding.get();
+  w.object.store.binding.put({ sealed: row.sealed, at: Date.now() - FRESH_MS - 1000, epoch: row.epoch });
+  const store = await openStore(w);
+  assert.equal(store.bindingFrom.reason, "stale_served");
+  assert.deepEqual(w.asks, [{ privacyFromObject: true }, { privacyFromObject: true }]);
+  assert.deepEqual(w.built, [OBJECT_RULES, OBJECT_RULES]);
+});
+
+test("Tex's setup read still says it is one, beside the rules it holds", () => {
+  // The ask's shape, read off the request body the control-plane client sends (`controlPlane/session.js`).
+  return import("../src/controlPlane/index.js").then(async ({ createControlPlane }) => {
+    const bodies = [];
+    const fetchImpl = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      // `privacyFrom` beside rules, or rules alone: either way an answer with rules is read as the rules.
+      const answer = body.privacyFromObject === true ? { ...answerFor("ws_one"), privacyFrom: "object" } : { ...answerFor("ws_one"), privacy: CONVEX_RULES, privacyFrom: "object" };
+      return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const cp = createControlPlane({ CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: SECRET }, { fetchImpl });
+    const answer = await cp.getStorageBinding("token", "ws_one", undefined, { setupRead: true, privacyFromObject: true });
+    assert.equal(bodies[0].setupRead, true);
+    assert.equal(bodies[0].privacyFromObject, true);
+    assert.equal(answer.privacyFrom, "object");
+    assert.equal(answer.privacy, null);
+    // An answer carrying rules is never read as the object's.
+    bodies.length = 0;
+    const plain = await cp.getStorageBinding("token", "ws_one");
+    assert.equal(bodies[0].privacyFromObject, undefined);
+    assert.equal(plain.privacyFrom, undefined);
+    assert.deepEqual(plain.privacy, CONVEX_RULES);
+  });
+});

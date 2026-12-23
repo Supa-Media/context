@@ -10,7 +10,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { internalQuery } from "../_generated/server";
+import { internalQuery, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { accessVersionOf } from "./lib/nodes/accessRows";
@@ -23,6 +23,31 @@ import { setupRules } from "./lib/texSetupRead";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { objectAccessSet } from "./lib/nodes/accessSet";
 import { copyStale } from "./lib/nodes/treeCopyStop";
+import { objectHomeNow } from "./lib/nodes/listing";
+import { flagOnForEveryMember } from "./lib/featureFlags";
+
+/**
+ * The gateway judges an object-home workspace's privacy from the object's own rules (SUPA-93;
+ * `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Staff first: on for a workspace whose every
+ * member has it; `everyone` is every object-home workspace, whatever its size.
+ */
+export const PRIVACY_FROM_OBJECT_FLAG = "files.privacy-from-object";
+/** The most members a workspace may have and still be switched by a `people` (staff) row. */
+const PRIVACY_FROM_OBJECT_MAX_MEMBERS = 25;
+
+/**
+ * Whether the gateway's binding open may skip rendering the rules here: the gateway says it already holds this
+ * reader's rules from the object, the workspace is at `home: object`, and the flag is on for it. Off, the rules are
+ * rendered here as before. Nothing about who may see what changes: the object's rules are the ones every request it
+ * opens is already judged by (`apps/mcp/src/store/objectBinding.js`).
+ */
+export async function privacyFromObject(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">): Promise<boolean> {
+  if (!(await objectHomeNow(ctx.db, workspaceId))) return false;
+  return await flagOnForEveryMember(ctx, workspaceId, PRIVACY_FROM_OBJECT_FLAG, {
+    maxMembers: PRIVACY_FROM_OBJECT_MAX_MEMBERS,
+    everyoneUnbounded: true,
+  });
+}
 
 const folders = v.array(v.object({ prefix: v.string(), visibility: v.string() }));
 const notes = v.array(v.object({ path: v.string(), visibility: v.string() }));
@@ -74,9 +99,18 @@ export const authority = internalQuery({
      * `privacy` out and the gateway fails closed until the object's own rules serve the request. Absent: unchanged.
      */
     failWhenCopyStopped: v.optional(v.literal(true)),
+    /**
+     * The gateway holds this reader's rules from the workspace object (`/gateway/binding`'s `privacyFromObject`).
+     * Where `privacyFromObject` allows it, or the copy has stopped (the object's rules are then the only current ones),
+     * nothing is rendered and the answer is `{fromObject: true}`; otherwise as without it.
+     */
+    objectJudges: v.optional(v.literal(true)),
   },
-  returns: heldValidator,
-  handler: async (ctx, { workspaceId, audience, chatNames, setupOnly, failWhenCopyStopped }) => {
+  returns: v.union(heldValidator, v.object({ fromObject: v.literal(true) })),
+  handler: async (ctx, { workspaceId, audience, chatNames, setupOnly, failWhenCopyStopped, objectJudges }) => {
+    if (objectJudges === true && ((await privacyFromObject(ctx, workspaceId)) || (await copyStale(ctx, workspaceId)))) {
+      return { fromObject: true as const };
+    }
     if (failWhenCopyStopped === true && (await copyStale(ctx, workspaceId))) {
       throw new ConvexError({ code: "COPY_STOPPED" });
     }
