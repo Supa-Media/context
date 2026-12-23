@@ -7,8 +7,8 @@
  *
  * Sign in as `alpha` and fill Lumio first (`mail-shape-seed.mjs`; `docs/preview-sandbox.md`, step 7). Each press is
  * timed in the page itself, from the pointer going down to the frame its words are in. `--rest` is how long the pointer
- * is on a row before the press, in ms. What waits for the server by its nature (the first list ever, a search) is
- * printed and has no budget. Run it more than once: a preview's network varies. The part that must hold whatever the
+ * is on a row before the press, in ms. The first load waits
+ * for the server by its nature, so it has a budget of its own: the middle of three, each in a browser with nothing kept. Run it more than once: a preview's network varies. The part that must hold whatever the
  * network does is checked on every pull request (`apps/mobile/__tests__/agentMail/speed.test.ts`).
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -20,6 +20,9 @@ import { sessionOf } from "./mail-shape-seed.mjs";
 
 /** 95 of every 100 presses show within this. */
 export const BUDGET_MS = 200;
+/** The first load, to the first chat on screen: 2.2 to 2.9 seconds in four runs on 2026-12-23. Bring it down as the load gets faster. */
+export const FIRST_LOAD_MS = 3_000;
+const FIRST_LOADS = 3;
 const SHARE = 0.95;
 const GIVE_UP_MS = 20_000;
 
@@ -28,6 +31,9 @@ export function within(times, share = SHARE) {
   const sorted = times.map((each) => each ?? Infinity).sort((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)];
 }
+
+/** Whether the first loads miss their budget. One that never showed is over. */
+export const slowFirst = (times) => times.length === 0 || within(times, 0.5) > FIRST_LOAD_MS;
 
 /** `{ rows, over }`: each surface's middle and slowest time, and whether the presses together miss the budget. */
 export function judge(results) {
@@ -103,12 +109,13 @@ async function measure(page, origin, { phone, rest, workspace }) {
     }
   };
 
-  add("First list, nothing kept", await listed(() => page.goto(`${origin}/console/${workspace}?mail=1`, { waitUntil: "commit" })), false);
+  await page.goto(`${origin}/console/${workspace}?mail=1`, { waitUntil: "commit" });
+  await page.waitForSelector(LIST, { timeout: 60_000 });
   await page.waitForTimeout(4_000);
 
   if (!phone) {
     // A row's own keys (Answer, Close) carry its name too. An ask made on a page opens that page.
-    for (const ask of (await ids(ASKS)).filter((each) => !/-(answer|close|more)$/.test(each)).slice(0, 6)) {
+    for (const ask of (await ids(ASKS)).filter((each) => !/-(answer|close|more|pick)$/.test(each)).slice(0, 6)) {
       const opened = await time(page, press(id(ask)), `${id("agent-mail-log")},${id("agent-mail-page")}`);
       add((await page.locator(id("agent-mail-page")).count()) > 0 ? "An ask's page" : "An ask", opened);
       await page.waitForTimeout(400);
@@ -138,11 +145,27 @@ async function measure(page, origin, { phone, rest, workspace }) {
   add("New message", await time(page, press(id(phone ? "agent-mail-key-new" : "agent-mail-new")), `${starting("agent-mail-to-")}:not(${id("agent-mail-to-tex")}):not(${id("agent-mail-to-list")}):not(${id("agent-mail-to-topics")})`));
   await page.locator(id("agent-mail-find-close")).click();
   await page.locator(id(phone ? "agent-mail-key-search" : "agent-mail-find")).click();
-  add("Search, three letters", await time(page, () => page.keyboard.type("the", { delay: 20 }), starting("agent-mail-hit-")), false);
+  add("Search, three letters", await time(page, () => page.keyboard.type("the", { delay: 20 }), starting("agent-mail-hit-")));
   await page.locator(id("agent-mail-find-close")).click();
   await page.waitForTimeout(500);
   add("First list after a reload", await listed(() => page.reload({ waitUntil: "commit" })), false);
   return results;
+}
+
+/** How long the page takes to show its first chat, by its own clock, in a browser with nothing kept but the sign-in. */
+async function firstLoad(open, address) {
+  const context = await open();
+  try {
+    const page = await context.newPage();
+    await page.addInitScript((list) => {
+      const look = () => (document.querySelector(list) ? (window.__listed = Math.round(performance.now())) : requestAnimationFrame(look));
+      look();
+    }, starting("agent-mail-chat-"));
+    await page.goto(address, { waitUntil: "commit" });
+    return await page.waitForFunction(() => window.__listed, null, { timeout: 30_000 }).then((found) => found.jsonValue(), () => null);
+  } finally {
+    await context.close();
+  }
 }
 
 async function main(args) {
@@ -155,13 +178,19 @@ async function main(args) {
   const { chromium } = createRequire(new URL("../../../apps/mobile/package.json", import.meta.url))("@playwright/test");
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   try {
-    const context = await browser.newContext({ storageState: state, hasTouch: phone, viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
-    const results = await measure(await context.newPage(), origin, { phone, rest: Number(flag("--rest", 60)), workspace: flag("--workspace", "lumio") });
+    const open = () => browser.newContext({ storageState: state, hasTouch: phone, viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
+    const workspace = flag("--workspace", "lumio");
+    const first = [];
+    for (let n = 0; n < FIRST_LOADS; n += 1) first.push(await firstLoad(open, `${origin}/console/${workspace}?mail=1`));
+    const results = await measure(await (await open()).newPage(), origin, { phone, rest: Number(flag("--rest", 60)), workspace });
+    for (const ms of first) results.push({ name: "First load, nothing kept", ms, budget: false });
     const { rows, over } = judge(results);
-    for (const row of rows) console.log(`${row.name.padEnd(28)} ${String(row.middle).padStart(6)} ms middle  ${String(row.slowest).padStart(6)} ms slowest  ${row.presses}x${row.budget ? "" : "  no budget"}`);
+    for (const row of rows) console.log(`${row.name.padEnd(28)} ${String(row.middle).padStart(6)} ms middle  ${String(row.slowest).padStart(6)} ms slowest  ${row.presses}x${row.budget ? "" : "  not one of the 100"}`);
     if (args.includes("--out")) writeFileSync(flag("--out"), JSON.stringify({ phone, results }, null, 1));
     console.log(over ? `Over budget: 95 of 100 presses take up to ${within(results.filter((each) => each.budget).map((each) => each.ms))} ms, and may take ${BUDGET_MS}.` : `Within budget: 95 of 100 presses show in ${BUDGET_MS} ms.`);
-    if (over) process.exitCode = 1;
+    const slow = slowFirst(first);
+    console.log(`First load: ${slow ? "over" : "within"} its own budget of ${FIRST_LOAD_MS} ms (middle ${within(first, 0.5)} ms).`);
+    if (over || slow) process.exitCode = 1;
   } finally {
     await browser.close();
   }
