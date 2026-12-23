@@ -158,11 +158,11 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return response === null ? null : { status: response.status, ...(await response.json()) };
   };
   /** The act itself, for `who`'s own app and past the route's own checks. */
-  const closeDirect = async (who, fields) => await called(who, {}, async (_request, store, session) => await closeAsks(store, session, fields));
+  const closeDirect = async (who, fields, run = closeAsks) => await called(who, {}, async (_request, store, session) => await run(store, session, fields));
   /** `bot` closing asks from its own login, which is `who`'s AI app bound as that bot (`asks/closeAsks.js`). */
-  const closeAs = async (who, bot, fields) => {
+  const closeAs = async (who, bot, fields, run = closeAsks) => {
     await client.mail.bind({ grantId: `g${who}Ai`, bot, name: bot, scope: "private", groups: [], audience: "member", userId: `u${who}` });
-    return await called(`${who}Ai`, {}, async (_request, store, session) => await closeAsks(store, session, { ...fields, acting: { bot, person: `u${who}`, ...fields.acting } }));
+    return await called(`${who}Ai`, {}, async (_request, store, session) => await run(store, session, { ...fields, acting: { bot, person: `u${who}`, ...fields.acting } }));
   };
   /** The app's Agent Mail page asking for its list (or `body`: a row read, an act), through the gateway's own route, and everything left behind it. */
   const page = async (who, body = {}) => {

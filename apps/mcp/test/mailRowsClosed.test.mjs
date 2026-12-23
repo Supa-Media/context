@@ -3,6 +3,14 @@
 // Invented people, bots and mail only.
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. A close whose note is held back kept in `add` → "attack: a close in a note the reader may not open" fails.
+//  2. `ctx.sees` dropped from `threadsOnReader` → the same case fails, on the archive copy.
+//  3. `judge.sees` dropped from `ruleOf` → the same case fails, on the rule.
+//  4. The reader's own receipts kept, a `reply` counted as a close, or the members check dropped from `nameOf` → "an ask
+//     on a page closed for the reader" fails, each in its own line.
+//  5. The reader's own closes left out of what was opened again → "what the reader closed" fails.
+//  6. The reader's own reopen listed at its new time, or counted as new → "opened again" fails.
+//  7. `since` dropped from `threadsOnReader` → "only the last 30 days" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mailFrames from "../../../packages/shared/src/mailFrames.cjs";
@@ -87,6 +95,9 @@ test("opened again: who pushed back and why, in its new place; gone once it is a
   assert.deepEqual(rows.map((row) => [row.key, row.at, row.reopened]), [["l0000000a", ago(10), { by: "atlas", reason: "I still need a yes." }], ["l0000000b", ago(100), { by: "@nora", reason: null }]]);
   assert.deepEqual(rows[0].rule, { name: "Weekly notes need no answer", path: "areas/ops/quiet.md" });
   assert.deepEqual([rows[0].closed_by, rows[0].reason], ["birch", "Stale"]);
+  // Hers is not news to her: only the one somebody else opened is new.
+  await w.page("nora", { seen: "closed", at: ago(50) });
+  assert.equal((await countsOf(w, "nora")).closed_new, 1);
   // Closed again, it is a plain close; answered, it is off the list.
   obligations(sql).settle(first, { by: "birch", kind: "close", at: ago(3) });
   obligations(sql).settle(second, { by: "unora", kind: "reply", at: ago(2) });
@@ -114,12 +125,16 @@ test("attack: a close in a note the reader may not open is not listed, and nothi
   const other = await w.put("areas/ops/tide.md", "# Tide book\n");
   const again = obligations(w.team.sql).open({ source: "comment", noteId: other, thread: "l0000000b", position: "pos-4", owedBy: "ukim", at: ago(40) });
   noteReopen(w.team.sql, { obligation: again, by: "atlas", at: ago(20), closed: { by: "birch", at: ago(25), rule: hidden, ruleName: "A rule" } });
+  // Its live note is open to her, and the archive copy its words moved to is not.
+  const moved = await w.put("inbox/mail/moved.md", note(asked(45, "Moved", { to: "role:pos-4" })));
+  await w.page("kim", { ask: "closed" });
+  w.team.sql.exec("UPDATE ws_mail_threads SET archived = ? WHERE note_id = ?", hidden, moved);
   await w.page("kim", { seen: "closed", at: ago(55) });
   const answer = await closedOf(w, "kim");
   assert.deepEqual(topics(answer), ["Tide book", "Plain"]);
   // The rule's own note is held back too: the name kept with the close is said, and never where it is.
   assert.deepEqual(answer.closed[0].rule, { name: "A rule", path: null });
-  assert.doesNotMatch(JSON.stringify(answer), /Hush|hush/);
+  assert.doesNotMatch(JSON.stringify(answer), /Hush|hush|Moved/);
   assert.equal((await countsOf(w, "kim")).closed_new, 2);
 });
 
@@ -141,7 +156,7 @@ test("what is new is counted from the reader's own last look, and nothing is new
 
 test("50 a page with every row once, and only the last 30 days", async () => {
   const w = await actWorld();
-  await w.put(CHAT, note(Array.from({ length: 70 }, (_, i) => asked(1000 - i * 10, `Ask ${i}`)).flat()));
+  await w.put(CHAT, note([...asked(60 * 24 * 40, "Long ago", { closed: 60 * 24 * 31 }), ...Array.from({ length: 70 }, (_, i) => asked(1000 - i * 10, `Ask ${i}`)).flat()]));
   const old = await w.put("areas/ops/tide.md", "# Tide book\n");
   pageAsk(w, old, "l0000000a", { opened: ago(60 * 24 * 40), by: "birch", closed: ago(60 * 24 * 31) });
   const first = await closedOf(w, "nora");

@@ -72,7 +72,7 @@ function actingOf(acting) {
 }
 
 /** The session's own reach and names, as every ask of this act is judged and signed, or null where nothing serves it. */
-async function open(store, session, acting) {
+export async function open(store, session, acting) {
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.look !== "function") return null;
   const privacy = await loadPrivacyState(store);
@@ -101,6 +101,7 @@ async function open(store, session, acting) {
     // As the asker's wake names the closer: a bot, or a person's handle, never an account id.
     signed: acting?.bot ?? speakerOf(able),
     names: new Set(acting === null ? speakersOf(able) : [acting.bot]),
+    ask,
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     /** Whether this session may write the note, by the same rules a save of it is held to (`tools/notes/write.js`). */

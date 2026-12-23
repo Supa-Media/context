@@ -5,8 +5,9 @@
  * rule) is copied here: Closed for you still shows that close and who pushed back, and a standing rule that is reopened
  * again and again can be stopped (`reopensOfRule`).
  *
- * `obligation` is the ask's obligation id, or `wait-<thread id>` for a mail thread that waited with no obligation. `by`
- * and `closed_by` are a bot's mail name, a person's account id or their `@handle`. The one thing kept in a person's own
+ * `obligation` is the ask's obligation id (a thread that waited with none is given one as it is opened again). `by` and
+ * `closed_by` are a bot's mail name, a person's account id or their `@handle`;
+ * `signed` and `closed_signed` are the name each act was signed with, for a person no position here names. The one thing kept in a person's own
  * words is the reason each gave, as the receipt keeps its own.
  */
 
@@ -14,8 +15,8 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 
 const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS ws_ask_reopens (
-     id INTEGER PRIMARY KEY, obligation TEXT NOT NULL, by TEXT NOT NULL, reason TEXT, at INTEGER NOT NULL,
-     closed_by TEXT NOT NULL, closed_for TEXT, closed_at INTEGER NOT NULL, close_reason TEXT, rule TEXT, rule_name TEXT
+     id INTEGER PRIMARY KEY, obligation TEXT NOT NULL, by TEXT NOT NULL, signed TEXT, reason TEXT, at INTEGER NOT NULL,
+     closed_by TEXT NOT NULL, closed_signed TEXT, closed_for TEXT, closed_at INTEGER NOT NULL, close_reason TEXT, rule TEXT, rule_name TEXT
    )`,
   "CREATE INDEX IF NOT EXISTS ws_ask_reopens_ask ON ws_ask_reopens (obligation, at)",
   "CREATE INDEX IF NOT EXISTS ws_ask_reopens_rule ON ws_ask_reopens (rule, at) WHERE rule IS NOT NULL",
@@ -30,12 +31,18 @@ export function readyReopens(sql) {
   made.add(sql);
 }
 
+/** The name a close was signed with: kept with its receipt, or its own line's in the mail thread. */
+export function signerOf(sql, noteId, receipt) {
+  if (typeof receipt.signed === "string") return receipt.signed;
+  return receipt.line_at == null ? null : (all(sql.exec("SELECT sender FROM ws_mail_messages WHERE id = ?", `${noteId}:${receipt.line_at}`))[0]?.sender ?? null);
+}
+
 /** Keeps one reopen and the close it undid. */
-export function noteReopen(sql, { obligation, by, reason = null, at, closed }) {
+export function noteReopen(sql, { obligation, by, signed = null, reason = null, at, closed }) {
   readyReopens(sql);
   sql.exec(
-    "INSERT INTO ws_ask_reopens (obligation, by, reason, at, closed_by, closed_for, closed_at, close_reason, rule, rule_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    obligation, by, reason, at, closed.by, closed.forWhom ?? null, closed.at, closed.reason ?? null, closed.rule ?? null, closed.ruleName ?? null,
+    "INSERT INTO ws_ask_reopens (obligation, by, signed, reason, at, closed_by, closed_signed, closed_for, closed_at, close_reason, rule, rule_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    obligation, by, signed, reason, at, closed.by, closed.signed ?? null, closed.forWhom ?? null, closed.at, closed.reason ?? null, closed.rule ?? null, closed.ruleName ?? null,
   );
 }
 

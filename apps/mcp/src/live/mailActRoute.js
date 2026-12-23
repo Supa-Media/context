@@ -5,10 +5,11 @@
  *   { reply: { thread, text } }             a line in a thread
  *   { close: thread }                       a thread closed by its id
  *   { rename: { thread, topic } }           a thread renamed by its id
- *   { seen: thread | "all", at }            read up to `at`, in milliseconds, on every device of the person's
+ *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
  *   { answerAsk: { ask, text } }            one ask answered where it sits
+ *   { reopen: asks, reason? }               closed asks opened again (`asks/reopenAsks.js`)
  *     → { ok: true, results: [{ ask, outcome, ref, told, problem? }] }, one for each ask
  *
  * Nothing is written here. A line goes through the same `write mail` a bot uses (`tools/notes/mail.js`), so its rules
@@ -24,6 +25,7 @@
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { actorFor } from "../context/identity.js";
 import { answerAsk, closeAsks } from "../asks/closeAsks.js";
+import { reopenAsks } from "../asks/reopenAsks.js";
 import { json } from "../http/responses.js";
 import { isArchivedPath } from "../mail/archive.js";
 import { positionsOf } from "../mail/ownMail.js";
@@ -47,7 +49,7 @@ const { MAX_TOPIC, mailName, parseMail } = mail;
 export { sayRefusal };
 
 
-export const MAIL_ACTS = Object.freeze(["start", "reply", "close", "rename", "seen", "closeAsks", "answerAsk"]);
+export const MAIL_ACTS = Object.freeze(["start", "reply", "close", "rename", "seen", "closeAsks", "answerAsk", "reopen"]);
 /** A message of `MAX_TEXT` characters, each up to six bytes as JSON may escape it, and the short fields beside it. */
 const MAX_BODY_BYTES = MAX_TEXT * 6 + 4096;
 
@@ -76,7 +78,7 @@ async function actOf(request) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const act = MAIL_ACTS.find((name) => Object.hasOwn(body, name));
   if (act === undefined) return null;
-  const allowed = act === "seen" ? ["seen", "at"] : [act];
+  const allowed = act === "seen" ? ["seen", "at"] : act === "reopen" ? ["reopen", "reason"] : [act];
   return Object.keys(body).every((key) => allowed.includes(key)) ? { act, body } : { act: null };
 }
 
@@ -245,9 +247,9 @@ async function perform(store, session, act, body) {
   if (session?.actorClientId !== CONSOLE_CLIENT_ID || typeof session.actorUserId !== "string" || session.actorUserId === "") return stop(SAY.readOnly, 403);
   if (act === "seen") return await seen(store, body);
   if (!hasScope(session, SCOPE_WRITE)) return stop(SAY.readOnly, 403);
-  if (act === "closeAsks" || act === "answerAsk") {
+  if (act === "closeAsks" || act === "answerAsk" || act === "reopen") {
     store.actor = actorFor(session);
-    const answer = await settleAsks(store, session, act, body[act]);
+    const answer = act === "reopen" ? await reopenAsks(store, session, { asks: body.reopen, reason: body.reason }) : await settleAsks(store, session, act, body[act]);
     return answer.problem === undefined ? { ok: true, ...answer } : stop(answer.problem);
   }
   const open = await openAct(store, session);

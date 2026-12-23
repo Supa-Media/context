@@ -17,7 +17,7 @@
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import { lastReopens } from "../asks/reopens.js";
+import { lastReopens, signerOf } from "../asks/reopens.js";
 import { obligations, OBLIGATIONS_KEPT_MS } from "../obligations.js";
 import { placeOf, seatOfRow } from "../owedList.js";
 import { askOf, rowOfWait } from "./asks.js";
@@ -45,14 +45,15 @@ function ready(sql) {
 /** Whether a name on a row is the reader: their account, their bots, a handle or a position they hold. */
 const isReader = (ctx, name) => typeof name === "string" && (ctx.reader.actors.includes(name) || ctx.reader.isMe(name));
 
-/** Someone as an answer may name them: a position, a handle or a mail name; null for an account nothing here names. */
-function nameOf(ctx, who) {
+/** Someone as an answer may name them: a position, a handle or a mail name, else the handle they signed with; null for an account nothing here names. */
+function nameOf(ctx, { by: who, signed = null }) {
   const { reader } = ctx;
   if (reader.person !== null && who === reader.person) return ctx.id(reader.me[0] ?? null);
   const seat = reader.seats.find((each) => each.kind === "human" && each.actor === who);
   if (seat !== undefined) return ctx.id(seat.id);
   const handle = reader.handlesOf(who)[0];
   if (handle !== undefined) return ctx.id(handle);
+  if (typeof signed === "string" && signed.startsWith("@")) return ctx.id(signed);
   if (typeof who !== "string" || ctx.store.members?.member?.(who)) return null;
   return who.startsWith("@") || mailName(who) === who || /^(role:)?pos-\d+$/.test(who) ? ctx.id(who) : null;
 }
@@ -82,30 +83,28 @@ function closes(ctx, since) {
     if (isReader(ctx, receipt.by)) continue;
     const row = all(sql.exec(`${OWED} WHERE id = ? AND receipt = ?`, receipt.obligation, receipt.id))[0];
     if (row === undefined || !onReader(ctx, row, seatOfRow(reader.seats, row))) continue;
-    add(row, { by: receipt.by, at: receipt.at, reason: receipt.reason ?? null, rule: receipt.rule ?? null, ruleName: receipt.rule_name ?? null });
+    add(row, { by: receipt.by, signed: signerOf(sql, row.note_id, receipt), at: receipt.at, reason: receipt.reason ?? null, rule: receipt.rule ?? null, ruleName: receipt.rule_name ?? null });
   }
 
-  const { closed, waiting } = threadsOnReader(ctx, since);
-  for (const { thread, asked } of closed) {
+  for (const { thread, asked } of threadsOnReader(ctx, since)) {
     if (all(sql.exec("SELECT 1 FROM ws_obligations WHERE source = 'mail' AND note_id = ? AND thread = ? LIMIT 1", thread.note_id, thread.id.slice(thread.note_id.length + 1))).length > 0) continue;
     add(rowOfWait({ id: thread.id, noteId: thread.note_id, waitingOn: asked.recipient, at: asked.at }), { by: thread.closed_by, at: thread.since, reason: thread.reason, rule: null, ruleName: null });
   }
 
   for (const again of lastReopens(sql, since)) {
-    const wait = again.obligation.startsWith("wait-") ? waiting(again.obligation.slice("wait-".length)) : undefined;
-    const row = wait === undefined ? all(sql.exec(`${OWED} WHERE id = ? AND receipt IS NULL`, again.obligation))[0] : wait === null ? undefined : wait;
-    if (row === undefined || row === null) continue;
+    const row = all(sql.exec(`${OWED} WHERE id = ? AND receipt IS NULL`, again.obligation))[0];
+    if (row === undefined) continue;
     const mine = isReader(ctx, again.closed_by);
     // The reader's own close, opened again by the reader, is nobody's business but theirs.
     if (mine ? isReader(ctx, again.by) : !onReader(ctx, row, seatOfRow(reader.seats, row))) continue;
-    add(row, { by: again.closed_by, at: again.closed_at, reason: again.close_reason, rule: again.rule, ruleName: again.rule_name }, { by: again.by, reason: again.reason, at: again.at });
+    add(row, { by: again.closed_by, signed: again.closed_signed, at: again.closed_at, reason: again.close_reason, rule: again.rule, ruleName: again.rule_name }, { by: again.by, signed: again.signed, reason: again.reason, at: again.at });
   }
   return found.sort(newer);
 }
 
 /**
- * The closed threads that last waited on the reader and were closed by someone else, and how to find a waiting one. Only
- * lines sent to the reader are walked, off the index on who a line is to.
+ * The closed threads that last waited on the reader and were closed by someone else. Only lines sent to the reader are
+ * walked, off the index on who a line is to.
  */
 function threadsOnReader(ctx, since) {
   const { sql, reader, now } = ctx;
@@ -126,12 +125,7 @@ function threadsOnReader(ctx, since) {
     if (isReader(ctx, asked.sender)) continue;
     closed.push({ thread, asked });
   }
-  const waiting = (id) => {
-    const thread = all(sql.exec(`SELECT id, note_id, waiting_on, since, archived FROM ${T.threads} WHERE id = ? AND state = 'waiting'`, id))[0];
-    if (thread === undefined || !ctx.sees(thread)) return null;
-    return rowOfWait({ id: thread.id, noteId: thread.note_id, waitingOn: thread.waiting_on, at: thread.since });
-  };
-  return { closed, waiting };
+  return closed;
 }
 
 /** The standing rule a close was made by: its note's title now, with where it is; or the name it had, once it is gone or not the reader's to open. */
@@ -153,10 +147,10 @@ export function readClosed(ctx, { next }) {
       ask, source, thread, chat, title, with: sides, note, key, topic,
       from: asker,
       at: each.at,
-      closed_by: nameOf(ctx, each.close.by),
+      closed_by: nameOf(ctx, each.close),
       reason: each.close.reason ?? null,
       rule: ruleOf(ctx, each.close),
-      reopened: each.reopened === null ? null : { by: nameOf(ctx, each.reopened.by), reason: each.reopened.reason ?? null },
+      reopened: each.reopened === null ? null : { by: nameOf(ctx, each.reopened), reason: each.reopened.reason ?? null },
     };
   });
   return { closed, next: more ? nextOf(last.at, last.id) : null };
