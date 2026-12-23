@@ -23,9 +23,7 @@ import { seatOf } from "../positionMail.js";
 import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { cardsOf, handlesKept, seatsOf } from "../mailRows/sameChat.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
-import { mailReader } from "../mailRows/reader.js";
 import { all } from "../mailRows/walk.js";
-import { withLooks } from "./looks.js";
 
 export const ASKS_LIST_OP = "ws.asks.list";
 const SECTIONS = ["you", "directs", "team"];
@@ -148,8 +146,5 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
     delete answer.counts;
   }
   withFacts(store, judge, answer, now);
-  const reader = mailReader(store, caller, judge);
-  withLooks(store, reader, SECTIONS.flatMap((section) => answer[section]), { now });
-  for (const path of reader.titled) answer.notes[path] = path;
   return { ...answer, at: now, ok: true };
 }
