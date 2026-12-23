@@ -283,7 +283,7 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       opacity: 0.7,
     },
-    fields: { paddingTop: space.x2, paddingHorizontal: space.x3, gap: 2 },
+    fields: { paddingTop: space.x2, paddingBottom: space.x1, paddingHorizontal: space.x3, gap: 2 },
     field: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     label: { width: 56, fontSize: pointerType.meta, lineHeight: 17, color: colors.chromeMuted },
     value: { flex: 1, minWidth: 0, fontSize: pointerType.meta, lineHeight: 17, color: colors.text2, ...WRAP_ANYWHERE },
