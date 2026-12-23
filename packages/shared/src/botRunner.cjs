@@ -14,7 +14,7 @@
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
- * - `helper_limit:` maximum concurrent helpers per run, from 1 to 6 (default 6).
+ * - `helper_limit:` maximum concurrent helpers per run, from 1 to 10 (default 6).
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
  *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts
  *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
@@ -46,8 +46,9 @@ const DEFAULT_BATCH_MINUTES = 15;
 const MAX_WARM_MINUTES = 60;
 const MIN_HELPER_LIMIT = 1;
 // Six fits one standard-1 container (4 GiB): about 0.5 GiB per Claude Code helper plus about 1 GiB for the run. Ten
-// helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers").
-const MAX_HELPER_LIMIT = 6;
+// helpers failed about half their helpers and crashed Workhorse runs (Dev2, 2026-12-17: "cap it at 6 helpers"). Ten is
+// allowed again now that a bot above 6 helpers gets a bigger box (BOX_SCALING, Seyi, 12:05 PM ET Dec 23, 2026).
+const MAX_HELPER_LIMIT = 10;
 const DEFAULT_HELPER_LIMIT = 6;
 
 /**
@@ -58,15 +59,18 @@ const DEFAULT_HELPER_LIMIT = 6;
  */
 const BOXES = Object.freeze([
   Object.freeze({ instance: "standard-1", label: "Standard-1", vcpu: 0.5, memoryGiB: 4, helpers: 6, perHour: 0.07 }),
-  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 10, perHour: 0.13 }),
+  // Nine, not the rule of thumb's ten: 10 helpers go to standard-3 (8 GiB), which has room for heavy builds and tests
+  // beside the helpers (Seyi, 12:05 PM ET Dec 23, 2026: "lets get bigger boxes and raise the cap to 10").
+  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 9, perHour: 0.13 }),
   Object.freeze({ instance: "standard-3", label: "Standard-3", vcpu: 2, memoryGiB: 8, helpers: 14, perHour: 0.22 }),
   Object.freeze({ instance: "standard-4", label: "Standard-4", vcpu: 4, memoryGiB: 12, helpers: 22, perHour: 0.4 }),
 ]);
 /**
- * The off switch: while false every run gets BOXES[0], today's box. It stays false until a memory peak from a heavy
- * run is recorded; any box above standard-1 is its own spend line, and over $20 a month needs Seyi's yes.
+ * The off switch: while false every run gets BOXES[0], today's box. Turned on by Seyi at 12:05 PM ET on Dec 23, 2026
+ * ("yeah lets get bigger boxes and raise the cap to 10"), so a bot whose helper_limit is above 6 runs on a bigger box.
+ * Set it back to false to put every run on standard-1.
  */
-const BOX_SCALING = false;
+const BOX_SCALING = true;
 
 /** The smallest box that holds a helper limit; BOXES[0] whenever `scaling` is off. */
 function boxFor(helperLimit, scaling = BOX_SCALING) {

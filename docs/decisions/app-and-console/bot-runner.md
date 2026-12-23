@@ -236,7 +236,7 @@ as new sends.
 The unified runner plans from a compact overview across every page. It groups
 related assignments by outcome and claims their exact versions together. It
 runs one helper per group and verifies each member independently. The owner's
-bot panel and MCP manage area setting `bot.helper_limit` select 1–12 concurrent
+bot panel and MCP manage area setting `bot.helper_limit` select 1–10 concurrent
 groups per bot for its next run. Set it to null to restore six. This limit
 controls dispatch only. One group may cover any number of related assignments.
 The platform's physical capacity and the bot's spending limits still apply.
@@ -513,6 +513,9 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
 - **Fast path.** A person's urgent line, or an ask a run left owed, starts a run of its own scoped to that person's
   threads (`RUN_SCOPE`; `work.mjs` `inScope`): no sweep, no bot backlog, no helpers (`work dispatch` refuses). The rest
   of the queue waits, and a follow-up run for it is queued as soon as the fast run ends. A fast run takes no mail live.
+  Its exact triggering threads are in scope and owed whoever sent the row, so mail from a person's proxy (a queued
+  item marked `human: "1"` whose inbox row is from a mailbox like `seyis-driver`, not an `@handle`) is not dropped
+  (`work.mjs` `scopedThread`; Dec 23, a fast run ended with `owed: 0` and the reply came from a later run).
 - **Disposition.** A person ask counts as done only when the final inbox read shows a reply or a close (the row left
   the work list) or an ack (`state: "accepted"`), whatever the run recorded about it locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
@@ -533,7 +536,8 @@ arriving mid-run joined a run busy with the CTO sweep. Three changes (`infra/bot
   else" while a person's message waits on the bot: a signal not yet read, or a row from a person Context still lists
   as unanswered. A held answer returns at once when one arrives. It clears when a reply or a close takes the row out
   of the work list, or an acknowledgement marks it accepted (`work.mjs` `waitingOf`). One definition of a person's
-  message serves this, the fast path and the owed check (`fromPerson`).
+  message serves this, the fast path and the owed check (`fromPerson`); the owed check also counts a fast run's
+  triggering thread, above.
 - **Short runs.** From 15 minutes into a run (`SHORT_RUN_MS`) it takes no new background work: the runner keeps bot
   mail and routines queued instead of handing them to the box (`runner.js` `#forward`), and the box holds back every
   unclaimed row that is not a person's (`work.mjs` `heldBack`; `work claim` and `work dispatch` refuse it as "Short
