@@ -123,7 +123,7 @@ test("a wait ends at the run's deadline, and nothing runs once it has passed", a
   assert.match(waiter.stderr, /gave up waiting for another build at the run's deadline; npm typecheck did not run/);
   const late = await run(["npm", "ci"], { FAKE_ID: "c", POOL_DEADLINE_MS: String(Date.now() - 1000) }).done;
   assert.equal(late.code, 75);
-  assert.match(late.stderr, /deadline has passed/);
+  assert.match(late.stderr, /deadline passed \d+ ms ago/);
   assert.ok(!events().some((e) => e.id !== "a"), "a command ran after giving up");
 });
 

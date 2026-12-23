@@ -44,9 +44,11 @@ if ! { exec 9>>"$lock"; } 2>/dev/null; then exec "$real" "$@"; fi
 if ! flock -n 9; then
   holder=$(head -c 120 "$lock.who" 2>/dev/null | tr -cd 'A-Za-z0-9 ,:._-')
   if [[ "${POOL_DEADLINE_MS:-}" =~ ^[0-9]+$ ]]; then
-    left_ms=$(( POOL_DEADLINE_MS - $(date +%s%3N) ))
+    # Bash's own clock in microseconds, not `date`: some builds of date ignore %3N's width and print nanoseconds.
+    now_us=${EPOCHREALTIME//[.,]/}
+    left_ms=$(( POOL_DEADLINE_MS - 10#$now_us / 1000 ))
     if [ "$left_ms" -le 0 ]; then
-      echo "heavy-lock: not starting $name $heavy: another build (${holder:-unknown}) holds the box and the run's deadline has passed." >&2
+      echo "heavy-lock: not starting $name $heavy: another build (${holder:-unknown}) holds the box and the run's deadline passed $(( -left_ms )) ms ago." >&2
       exit 75
     fi
     echo "heavy-lock: waiting for another build (${holder:-unknown}) to finish before $name $heavy; one heavy command runs at a time on this box, and this wait ends by the run's deadline." >&2
