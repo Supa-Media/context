@@ -6,16 +6,19 @@
  * `ConvexError`), and a sentence this app threw itself. Anything else is the caller's `fallback`.
  */
 
-/** Marks of text a runtime, a proxy or Convex wrote, rather than a sentence of ours. */
+/**
+ * Marks of text a runtime, a proxy or Convex wrote, rather than a sentence of ours. The runtime's own error kinds
+ * (`TypeError`, `DOMException`) are refused by their class below, so this only names what arrives as a plain `Error`.
+ */
 const RAW =
-  /\[CONVEX|\[Request ID|Server Error|\bUncaught\b|Called by client|\bat \S+ \(|\n|https?:\/\/|failed to fetch|load failed|networkerror|network request failed|fetch failed|is not a function|is not defined|cannot read propert|undefined|\bnull\b|\[object |unexpected (token|end)|^\s*[[{<]|^\W*\d{3}\b/i;
+  /[[{<\n]|server error|uncaught|called by|https?:|failed to fetch|load failed|(request|fetch) failed|networkerror|is not (a f|def)|cannot read|undefined|\bnull\b|unexpected (token|end)|^\W*\d{3}\b/i;
 
 /** Error kinds the runtime throws, whatever their message says. */
-const RUNTIME = new Set(["TypeError", "ReferenceError", "SyntaxError", "RangeError", "URIError", "EvalError", "AggregateError"]);
+const RUNTIME = /^(Type|Reference|Syntax|Range|URI|Eval|Aggregate)Error$/;
 
 function readable(text: unknown): text is string {
   // A sentence has a space in it: this keeps out codes, and `RAW` keeps out the rest.
-  return typeof text === "string" && text.trim() !== "" && /\s/.test(text.trim()) && !RAW.test(text);
+  return typeof text === "string" && /\S\s+\S/.test(text) && !RAW.test(text);
 }
 
 export function errorWords(error: unknown, fallback: string): string {
@@ -24,6 +27,6 @@ export function errorWords(error: unknown, fallback: string): string {
     const said = (data as { message?: unknown } | null)?.message;
     return readable(said) ? said : fallback;
   }
-  if (!(error instanceof Error) || RUNTIME.has(error.name) || (typeof DOMException !== "undefined" && error instanceof DOMException)) return fallback;
+  if (!(error instanceof Error) || RUNTIME.test(error.name) || (typeof DOMException !== "undefined" && error instanceof DOMException)) return fallback;
   return readable(error.message) ? error.message : fallback;
 }
