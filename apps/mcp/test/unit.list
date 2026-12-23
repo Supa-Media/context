@@ -685,6 +685,7 @@ test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
+test/orgGuide-latency.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs
