@@ -88,7 +88,6 @@ import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
-import { obligationLogOn, setObligationLog } from "./workspaceStore/obligationLog.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
@@ -163,8 +162,6 @@ export class WorkspaceStore {
     if (this.store !== null) return this.store;
     this.meter = meteredSql(this.state.storage.sql);
     const sql = this.meter.sql;
-    // The obligation log's rollback flag (SUPA-255): `CONTEXT_OBLIGATION_LOG = "off"` stops it; on for everyone else.
-    setObligationLog(sql, obligationLogOn(this.env));
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
