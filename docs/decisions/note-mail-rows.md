@@ -192,15 +192,22 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   nothing. The assistant reads the same list the page shows (`manage asks { op: "list" }`, `asks/list.js`).
 - **Reading and leaving need no power.** Who may open an ask's note may list it, for whoever it waits on. Naming someone
   never widens what is read: the caller is judged, not the person named. Another person's reviews are left out.
+- **They show in the assistant's own inbox check, as the person's** (2026-12-23). Seyi: "assistant should go through my ask
+  the same way it gets through its ask ... but for my asks it should stop showing in its inbox when it marks something as
+  ready for me". The person card's `delegate:` says whose assistant a bot is (`asks/forPerson.js`). It is a view: no row
+  is added to the bot's queue, so none takes one of its 50 places, counts as owed by it, wakes it or ends a held check.
+  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's.
 - **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
   are finished. The agent reads the thread and decides.
 - **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is
   left, with a line saying why (`op: "leave"`, `asks/looks.js`, `ws_ask_looks`). Anything else is not looked at.
   Every reader of asks, the page and the tool alike, gets it as `looked` on the ask itself, set once in `readAsks`.
+- **Closing one is `op: "close"`** (`tools/asks.js`), which only names who acts: `closeAsks` decides, tells whoever asked and
+  keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 
-The tests are `asksList.test.mjs` and the `manage asks` cases in `mailRowsReach.test.mjs`; each names what breaks it.
+The tests are `asksList.test.mjs`, `asksForPerson.test.mjs` and the `manage asks` cases in `mailRowsReach.test.mjs`; each names what breaks it.
 
 ## Three switches, all off to begin with
 
@@ -227,3 +234,28 @@ Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the wr
 reads, their cost and who may see what), `mailRowsChats.test.mjs` (who a chat is with, and which view it is in),
 `mailRowsReach.test.mjs` (the same through the gateway), `mailRowsLive.test.mjs`, `mailRowsSeen.test.mjs`,
 `mailSubjects.test.mjs`, `mailActRoute.test.mjs` and each part's own tests.
+
+## Closed for you, and opening an ask again (2026-12-22)
+
+Whoever may edit a note may close the asks in it, so the person an ask was on has to be able to see that it happened and
+undo it, and whoever still needs it has to be able to fight back (Seyi, 2026-12-22: "the agent can fight back and be
+like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Reopen is that act.
+
+- **The list** (`workspaceStore/mailRows/closedAsks.js`, the `closed` read): asks that were on the reader and were closed
+  by somebody else in the last 30 days, with who, why and by which standing rule, and asks opened again that are still
+  open. An answer given for the reader is not a close and is not listed. It is judged as Asks is: an ask in a note the
+  reader may not open is left out and counted nowhere, a rule's note they may not open is named and never linked, and
+  nobody is named by account id.
+- **Reopening** (`asks/reopenAsks.js`, `{ reopen: [asks], reason? }` on `POST /files/mail`) takes the same right as
+  closing: whoever may edit the note, narrowed only by the asks policy. It puts the ask back as it was, the same
+  obligation with the time it was asked and when it was due, rather than making a new one, so an old ask cannot look new
+  by being closed and opened. In mail it writes one line in the thread to whoever it was on, so the thread waits on them
+  again with no new kind of mail line for readers of the note to learn. The bots that asked it and closed it are woken
+  once each. An ask that was answered is not reopened: a reply does that.
+- **A reopen keeps the close it undid** (`ws_ask_reopens`), so the list can still say who closed it and who pushed back,
+  and a rule whose closes keep being opened again can be stopped (`reopensOfRule`). `reopened_at` on the obligation says
+  the ask was opened again since it was asked.
+- **What is new** is counted from the person's own last look at the list (`ws_mail_seen`, under `closed`), and is said in
+  words beside the way in. Nothing is new to someone who has never opened Agent Mail.
+
+Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.

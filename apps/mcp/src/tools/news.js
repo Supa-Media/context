@@ -43,6 +43,12 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-23",
     text:
+      'manage action asks takes op "close": args { op: "close", asks: ["<id from the list>"], reason } settles asks that need nobody any more, and tells whoever asked, who can reopen one. ' +
+      "A bot named as someone's delegate on their person card also sees that person's asks in its own inbox check, until it closes one or leaves it for them.",
+  },
+  {
+    date: "2026-12-23",
+    text:
       'manage action asks keeps standing rules: when the person says how a kind of ask is settled, { op: "teach", name, from, about, then: "close" or "ask me", say } saves it as a plain note with their position, and answers the open asks it fits. ' +
       '{ op: "rules" } lists them, teach with rule changes one or turns it off (on: false), and rule on an ask in the list names the one that fits.',
   },
@@ -772,7 +778,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "c27ee19c";
+export const TOOL_SHAPE = "e8446eca";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

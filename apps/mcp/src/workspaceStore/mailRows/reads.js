@@ -10,6 +10,7 @@
  *     thread  { thread } or { path, thread: "t_…" } → { thread, messages }   messages newest first
  *     new     { path, name, since }       → { joined, etag, … }       a bot's new mail in one note (`fresh.js`)
  *     asks    {}                          → { you, directs, team, counts }   (`asks.js`)
+ *     closed  {}                          → { closed }   what others closed for the reader (`closedAsks.js`)
  *     search  { q }                       → { found, hits }        `found` are people, on the first page (`search.js`)
  *
  * `people` names every id the answer uses, and `me` lists the reader's own; `notes` is each note it draws on with its path, which the gateway judges
@@ -28,13 +29,14 @@ import { mailReader, peopleOf } from "./reader.js";
 import { readChats } from "./chats.js";
 import { chatNamed, chatNotes, headOf } from "./chatSides.js";
 import { countAsks, readAsks } from "./asks.js";
+import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { spoken } from "./words.js";
 
 const { AUTO_CLOSE_MS } = mailThreads;
 
-export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "search", "new"]);
+export const MAIL_ROW_ASKS = Object.freeze(["chats", "threads", "thread", "asks", "closed", "search", "new"]);
 
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 512;
 export const NOT_FOUND = Object.freeze({ served: true, found: false });
@@ -224,7 +226,17 @@ function readThread(ctx, { thread, next }) {
   };
 }
 
-const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsks, search: readSearch, new: readNew };
+/** The asks' counts, with how many closes the reader has not seen beside them where there are any. */
+const withCloses = (ctx, counts) => {
+  const fresh = newCloses(ctx);
+  return fresh > 0 ? { ...counts, closed_new: fresh } : counts;
+};
+function readAsksCounted(ctx, fields) {
+  const answer = readAsks(ctx, fields);
+  return answer.error === undefined ? { ...answer, counts: withCloses(ctx, answer.counts) } : answer;
+}
+
+const READS = { chats: readChats, threads: readThreads, thread: readThread, asks: readAsksCounted, closed: readClosed, search: readSearch, new: readNew };
 
 /** One ask, for the reader `judge` was made for. `fields` carries who they are from the session (`reader.js`). */
 export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {}) {
@@ -249,5 +261,6 @@ export function serveMailRowAsk(store, fields, judge, { now = Date.now() } = {})
  */
 export function askCounts(store, judge, who = {}, { now = Date.now() } = {}) {
   if (!store?.sql || !judge) return { you: 0, directs: 0, team: 0 };
-  return countAsks(contextOf(store, who, judge, now));
+  const ctx = contextOf(store, who, judge, now);
+  return withCloses(ctx, countAsks(ctx));
 }

@@ -1,0 +1,146 @@
+// A person's asks in their assistant's own check-in (`src/workspaceStore/asks/forPerson.js`, `src/orient/forPeople.js`,
+// SUPA-292), from the workspace object to the words the bot reads. Made-up mail only.
+//
+// Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. `looked === null` dropped from `asksOf` → "leaves the inbox when it is left" fails.
+//  2. `delegateOfPrincipal(...) === bot` made always true → "only the bot their card names" fails.
+//  3. `each.from !== bot` dropped → "its own ask to them is not here" fails.
+//  4. `judge` replaced by one that sees all → "a note it can't open" fails.
+//  5. `reopened_at` dropped from `askNow` in `looks.js` → "reopening it brings it back" fails.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { seedSeats } from "./orgSeats.mjs";
+import { at, line, note, workspace } from "./mailRowsFixture.mjs";
+import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { objectFirstBots } from "../src/store/objectBots.js";
+import { asksForPeople, MAX_FOR_PERSON } from "../src/workspaceStore/asks/forPerson.js";
+import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
+import { botInbox } from "../src/workspaceStore/botInbox.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
+import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
+import { mailBots } from "../src/workspaceStore/mailBots.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
+import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
+
+const MAIL = "inbox/mail/direct/pos-1--pos-2.md";
+const NOTE = "0199a000-0000-7000-8000-000000000001";
+const seat = (id, kind, actor, parent) => ({ id, kind, actor, parent, title: id, areas: [], path: `organization/positions/${id}.md` });
+const card = (slug, owner = "ada") => ({ path: `bots/${owner}/${slug}/about.md`, folder: `bots/${owner}/${slug}`, slug, ownerFolder: owner, props: { bot: slug, holder: slug, belongs_to: `@${owner}` } });
+const SEES = { sees: () => true };
+
+async function office({ asks = [[1, "Stall colours"], [2, "Tent"]] } = {}) {
+  const space = workspace();
+  seedSeats(space.sql, [seat("pos-1", "human", "acct-ada", null), seat("pos-2", "bot", "planner", "pos-1"), seat("pos-3", "bot", "helper", "pos-1")]);
+  const body = (more = []) => note([...asks.map(([minute, topic, from = "planner"]) => line(at(minute), from, "role:pos-1", `[topic: ${topic}] Which one?`, { kind: "ask" })), ...more]);
+  await space.make(NOTE, MAIL, body());
+  const people = commentPings(space.sql);
+  people.learn("@ada", "acct-ada");
+  people.learn("@kim", "acct-kim");
+  const cards = [card("planner"), card("helper"), card("stranger", "kim")];
+  const props = { "areas/people/ada.md": { kind: "person", delegate: "helper" }, "areas/people/kim.md": { kind: "person", delegate: "helper" } };
+  const facts = {
+    jobs: () => ({ jobs: { areas: "areas" } }),
+    props: ({ paths }) => ({ props: paths.filter((path) => props[path]).map((path) => ({ path, props: JSON.stringify({ properties: props[path] }) })) }),
+    projectList: () => ({ projects: [] }),
+  };
+  const bots = { cards: () => cards, cardOf: (name) => cards.find((each) => each.slug === name) ?? null, cardOfMail: (name) => cards.find((each) => each.slug === name) ?? null };
+  const mailRows = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
+  const store = { sql: space.sql, rows: space.rows, objects: space.objects, mailRows, facts, mailBots: mailBots(space.sql), areaRoutines: { bots, inbox: botInbox(space.sql, { rows: space.rows }) } };
+  const owed = obligations(space.sql);
+  for (const row of space.threads(NOTE)) owed.open({ source: "mail", noteId: NOTE, thread: row.id.split(":")[1], position: "pos-1", owedBy: "acct-ada", at: row.since });
+  const now = () => space.clock.now;
+  const shown = (bot = "helper", judge = SEES) => asksForPeople(store, bot, judge, { now: now() });
+  const topics = (...args) => shown(...args).flatMap((each) => each.asks.map((ask) => ask.topic)).sort();
+  const leave = (ask) => serveAsksLeave(store, { helper: "helper", asks: [ask], seen: now(), why: "Yours" }, SEES, { now: now() });
+  const check = async (options = {}, hold = {}) => {
+    const client = { botsState: async () => null, botsCheck: async (fields) => await serveBotCheck(store, fields, () => true, { now, judge: SEES, ...options }) };
+    const session = { env: {}, objectBots: objectFirstBots({ client, home: "object", scope: "private", names: new Set(), workspaceId: "ws_fake", userId: "acct-ada" }) };
+    return (await botCheckAnswer(session, "helper", null, now(), async () => [{ bot: "helper", name: "Helper" }], hold)).content[0].text;
+  };
+  return { space, store, body, shown, topics, leave, check, props, owed };
+}
+
+test("an ask on the person is in their assistant's inbox, and leaves the inbox when it is left for them", async () => {
+  const w = await office();
+  assert.deepEqual(w.topics(), ["Stall colours", "Tent"]);
+  const [ada] = w.shown();
+  assert.equal(ada.person, "@ada");
+  const tent = ada.asks.find((ask) => ask.topic === "Tent");
+  assert.equal(w.leave(tent.ask).results[0].outcome, "left");
+  assert.deepEqual(w.topics(), ["Stall colours"]);
+  await w.space.put(NOTE, w.body([line(at(9), "planner", "role:pos-1", "It is windy.", { re: at(2) })]));
+  assert.deepEqual(w.topics(), ["Stall colours", "Tent"], "a new message brings it back");
+});
+
+test("reopening it brings it back", async () => {
+  const w = await office();
+  const tent = w.shown()[0].asks.find((ask) => ask.topic === "Tent");
+  w.leave(tent.ask);
+  if (!w.space.all("SELECT name FROM pragma_table_info('ws_obligations')").some((column) => column.name === "reopened_at")) w.space.sql.exec("ALTER TABLE ws_obligations ADD COLUMN reopened_at INTEGER");
+  w.space.sql.exec("UPDATE ws_obligations SET reopened_at = ? WHERE rowid = ?", w.space.clock.now, Number(tent.ask.slice(3)));
+  assert.deepEqual(w.topics(), ["Stall colours", "Tent"]);
+});
+
+test("attack: only the bot their card names, and only one that is theirs", async () => {
+  const w = await office();
+  assert.deepEqual(w.shown("planner"), []);
+  assert.deepEqual(w.shown("stranger"), []);
+  // Kim's card names Ada's bot: that is not Kim's to give, so nobody is `helper`'s but Ada.
+  assert.deepEqual(w.shown().map((each) => each.person), ["@ada"]);
+  w.props["areas/people/ada.md"].delegate = "stranger";
+  assert.deepEqual([...w.shown("helper"), ...w.shown("stranger")], []);
+});
+
+test("attack: an ask in a note it can't open, and its own ask to them, are not here", async () => {
+  const w = await office({ asks: [[1, "Tent"], [2, "Mine", "helper"]] });
+  assert.deepEqual(w.topics(), ["Tent"], "its own ask to them is not here");
+  assert.deepEqual(w.shown("helper", { sees: () => false }), []);
+  w.space.sql.exec("UPDATE ws_obligations SET handled_by = 'helper'");
+  assert.deepEqual(w.topics(), [], "nor one its own queue already lists");
+});
+
+test("nothing is added to the assistant's queue, and its check says whose they are and how to end one", async () => {
+  const w = await office();
+  await w.check();
+  const said = await w.check();
+  assert.match(said, /^Nothing new of your own\./);
+  assert.match(said, /Asks on @ada, not on you \(2\)/);
+  assert.match(said, /- ob-\d+ "Tent" from planner, .*: inbox\/mail\/direct\/pos-1--pos-2\.md \(thread t_/);
+  assert.match(said, /op: "leave"/);
+  assert.ok(!said.includes("Which one?"), "never a message's words");
+  assert.deepEqual(w.space.all("SELECT * FROM ws_bot_asks"), []);
+  for (const { ask } of w.shown()[0].asks) w.leave(ask);
+  const after = await w.check();
+  assert.match(after, /^Nothing new\./);
+  assert.ok(!after.includes("@ada"));
+});
+
+test("a held check is not ended by them, and a long list says how many more", async () => {
+  const w = await office({ asks: Array.from({ length: MAX_FOR_PERSON + 5 }, (_, n) => [n, `Ask ${n}`]) });
+  const [ada] = w.shown();
+  assert.deepEqual([ada.asks.length, ada.more], [MAX_FOR_PERSON, 5]);
+  await w.check();
+  let waits = 0;
+  await w.check({ wait: async () => void (waits += 1, (w.space.clock.now += 60_000)) }, { wait: 60 });
+  assert.ok(waits > 0, "it waited for something of its own");
+});
+
+test("in a managed run's work list each is the person's, with how to end it, and its version holds between checks", async () => {
+  const w = await office();
+  const list = async () => JSON.parse(await w.check({}, { work: true }));
+  const first = await list();
+  const tasks = first.tasks.filter((task) => task.kind === "for_person");
+  assert.deepEqual(tasks.map((task) => [task.person, task.disposition, task.topic]).sort(), [["@ada", "review", "Stall colours"], ["@ada", "review", "Tent"]]);
+  assert.match(tasks[0].how, /on @ada, not you/);
+  w.space.clock.now += 60_000;
+  assert.equal((await list()).snapshot, first.snapshot, "the time of the check is no change");
+});
+
+test("a list that can't be read never fails the assistant's own check", async () => {
+  const w = await office();
+  await w.check();
+  w.store.facts.jobs = () => {
+    throw new Error("no");
+  };
+  assert.match(await w.check(), /^Nothing new\./);
+});
