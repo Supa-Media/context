@@ -145,19 +145,19 @@ test("a wake names the most urgent ask the bot reads: a person's first, with its
   const told = [];
   const reads = (bot, path) => bot === "finance" && !path.startsWith("private/");
   const line = (ask) => (ask.note === "inbox/mail/direct/pos-1--pos-9.md" ? { text: "Are you there?", topic: "Budget" } : { text: "fyi" });
-  // Seyi's line was staged by his own session (`mailUrgency.js`); Ana's is only signed "@ana".
+  // Nora's line was staged by her own session (`mailUrgency.js`); Ana's is only signed "@ana".
   const urgent = (bot, ask) => bot === "finance" && ask.note === "inbox/mail/direct/pos-1--pos-9.md" && ask.thread === "t_iyr6";
   const wake = botWake(sql, { inbox, tell: (message) => told.push(message), now, reads, line, urgent });
   inbox.add({ bot: "finance", noteId: "n-atlas", note: "areas/ops/mail/atlas.md", kind: "mail", area: "areas/ops", from: "atlas", at: T0, addressed: "one", thread: "t_aaaa" });
-  inbox.add({ bot: "finance", noteId: "n-hidden", note: "private/seyi.md", kind: "mail", area: "private", from: "@ana", at: T0, addressed: "one", thread: "t_bbbb" });
-  inbox.add({ bot: "finance", noteId: "n-seyi", note: "inbox/mail/direct/pos-1--pos-9.md", kind: "mail", area: "inbox/mail/direct", from: "@seyi", at: T0 + MIN, addressed: "one", thread: "t_iyr6" });
+  inbox.add({ bot: "finance", noteId: "n-hidden", note: "private/nora.md", kind: "mail", area: "private", from: "@ana", at: T0, addressed: "one", thread: "t_bbbb" });
+  inbox.add({ bot: "finance", noteId: "n-nora", note: "inbox/mail/direct/pos-1--pos-9.md", kind: "mail", area: "inbox/mail/direct", from: "@nora", at: T0 + MIN, addressed: "one", thread: "t_iyr6" });
   clock = T0 + WAKE_AFTER_MS + MIN;
   assert.deepEqual(wake.run(), [{ bot: "finance" }]);
   assert.deepEqual(told, [{
-    type: "wake", bot: "finance", from: "@seyi", note: "inbox/mail/direct/pos-1--pos-9.md", thread: "t_iyr6", topic: "Budget", text: "Are you there?", urgent: true,
-    notes: ["inbox/mail/direct/pos-1--pos-9.md", "areas/ops/mail/atlas.md"], senders: ["@seyi", "atlas"],
+    type: "wake", bot: "finance", from: "@nora", note: "inbox/mail/direct/pos-1--pos-9.md", thread: "t_iyr6", topic: "Budget", text: "Are you there?", urgent: true,
+    notes: ["inbox/mail/direct/pos-1--pos-9.md", "areas/ops/mail/atlas.md"], senders: ["@nora", "atlas"],
   }]);
-  assert.doesNotMatch(JSON.stringify(told), /private\/seyi|@ana/);
+  assert.doesNotMatch(JSON.stringify(told), /private\/nora|@ana/);
 });
 
 test("a wake for asks the bot reads none of names only the bot, as before", { skip }, () => {
