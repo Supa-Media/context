@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const has = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) !== null;
-const shown = () => ({ tree: has("frame-toggle-explorer"), bar: has("app-top-bar"), rail: has("aside-strip-search"), status: has("console-status") });
+const shown = () => ({ tree: has("status-toggle-explorer"), bar: has("app-top-bar"), rail: has("aside-strip-search"), status: has("console-status") });
 
 test("open, only the right rail and the bottom bar are left", () => {
   mockConsoleState.query = { mail: "1" };
