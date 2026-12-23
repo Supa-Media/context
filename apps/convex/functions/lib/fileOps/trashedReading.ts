@@ -12,8 +12,10 @@
  * <path>`), and the one caller (`trashedNotes.readTrashedNote`) sends the key
  * the audit trail named, never one a client chose.
  *
- * The trash's row is where the note is now (`rowTrash.ts`): the read follows
- * its key, and nothing is moved.
+ * The trash's row is where the note is now (`rowTrash.ts`), and its bytes are
+ * still at the row's own key: a trash name is plumbing, which the store never
+ * looks up, so the caller sends that key (`trashedNoteFor`). A trash made as
+ * bytes moved in the bucket has no such row and is read at its name.
  */
 
 import { isEncryptedNote } from "../noteEncryption";
@@ -29,7 +31,7 @@ const TRASH_KEY = /^\.context\/trash\/[^/]+\/(.+)$/;
 
 export async function readTrashedText(
   store: FileStore,
-  options: { path: string; trash: string; clearance: Clearance },
+  options: { path: string; trash: string; key?: string; clearance: Clearance },
 ): Promise<{ kind: "trashedText"; path: string; text: string; encrypted: boolean }> {
   const path = requirePath(options.path);
   assertWritablePath(path);
@@ -37,7 +39,7 @@ export async function readTrashedText(
   if (match === null || match[1] !== path) throw notFound();
   const state = await loadPrivacyState(store);
   if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
-  const object = await store.get(options.trash);
+  const object = await store.get(options.key ?? options.trash);
   if (object === null) throw notFound();
   const text = await object.text();
   return { kind: "trashedText", path, text, encrypted: isEncryptedNote(text) };

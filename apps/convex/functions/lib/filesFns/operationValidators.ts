@@ -485,7 +485,7 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("trash"), path: v.string(), expectedEtag: v.optional(v.string()) }),
   v.object({ kind: v.literal("restoreTrash"), from: v.string(), to: v.string() }),
   /** Sent only by `trashedNotes.readTrashedNote`, with the key the audit trail named. */
-  v.object({ kind: v.literal("readTrashed"), path: v.string(), trash: v.string() }),
+  v.object({ kind: v.literal("readTrashed"), path: v.string(), trash: v.string(), key: v.optional(v.string()) }),
   /** Sent only by `oldCopies.hideWorkspace`. */
   v.object({ kind: v.literal("hideOldCopies"), cursor: v.optional(v.string()) }),
   /** Sent only by `oldCopies.readForExport`, for an owner. */

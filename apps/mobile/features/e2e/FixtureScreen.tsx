@@ -118,6 +118,7 @@ export interface FixtureParams {
   fork?: string | string[];
   /** No `screen`: `1` draws the open note as moved to the trash. */
   trashed?: string | string[];
+  line?: string | string[];
   /**
    * Which of the visual board's optional surfaces to draw.
    *
@@ -278,6 +279,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
         nextMeeting={first(params.meeting) === "soon"}
+        trashed={first(params.trashed) ?? null}
+        line={first(params.line) ?? null}
         shape={{
           ...(tabs === undefined ? {} : { tabs: fixtureTabs(Number(tabs)) }),
           // The empty states drawn in the real window: a missing note, and nothing open (guide 7).
@@ -336,6 +339,6 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
   // The console, and whatever a return from Stripe said on the way in.
   return (
-    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) === "1"} />
+    <E2EFixtureScreen returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))} note={first(params.note) ?? null} trashed={first(params.trashed) ?? null} line={first(params.line) ?? null} />
   );
 }

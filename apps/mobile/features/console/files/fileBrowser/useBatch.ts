@@ -14,7 +14,7 @@
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback } from "react";
 import { toFileError } from "../browser";
-import { baseName, describeMoveProblem, isMarkdown, moveTargetFor, parentPath, restoreTargetFor } from "../paths";
+import { baseName, describeMoveProblem, moveTargetFor, parentPath, restoreTargetFor } from "../paths";
 import { canDrop as planDrop } from "../dnd";
 import { findEntry, namesIn } from "../tree";
 import { announceDid } from "../../map/live/announce";
@@ -30,7 +30,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RowCommandsValues } from "./useRowCommands";
 import type { RunOperationValues } from "./useRunOperation";
-import type { TrashedNoteValues } from "./useTrashedNote";
+import type { LeavingValues } from "./useLeaving";
 
 type BatchDeps =
   & Pick<
@@ -42,22 +42,22 @@ type BatchDeps =
     | "trashEntry"
     | "workspaceId"
   >
-  & Pick<BrowserStateValues, "autosave" | "dispatch" | "drawRemoval" | "editorRef" | "selectedPathRef" | "setNotice" | "setSelectedPath">
+  & Pick<BrowserStateValues, "autosave" | "dispatch" | "drawRemoval" | "selectedPathRef" | "setNotice" | "setSelectedPath">
   & Pick<OfflineQueueValues, "listings" | "offlineRef">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
   & Pick<CreateAndMoveValues, "drawMove" | "move" | "moveResult">
   & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy">
-  & Pick<TrashedNoteValues, "clearTrashed" | "markTrashed" | "restoredInPlace" | "settleTrashed">;
+  & Pick<LeavingValues, "leave" | "reopen">;
 
 /** One item of a batch, as the offline queue takes it. */
 type QueuedStep = { kind: "move"; from: string; to: string } | { kind: "trash" | "archive"; path: string };
 
 export function useBatch(deps: BatchDeps) {
   const {
-    archive, archiveEntry, autosave, clearTrashed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, editorRef, listings, markTrashed, move,
-    moveEntry, moveResult, offlineRef, restoredInPlace, restoreTrashEntry, run, selectedPathRef, setNotice,
-    setSelectedPath, settleTrashed, trashEntry, viaQueue, workspaceId,
+    archive, archiveEntry, autosave, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, leave, listings, move,
+    moveEntry, moveResult, offlineRef, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
+    setSelectedPath, trashEntry, viaQueue, workspaceId,
   } = deps;
 
   /* ------------------------------------------------------------------ */
@@ -129,11 +129,21 @@ export function useBatch(deps: BatchDeps) {
             undos.push(queued.undo);
           }
         }
+        const trashing = steps.flatMap((step) => (step.kind === "trash" ? [step.path] : []));
+        if (trashing.length > 0) {
+          const open = leave(trashing);
+          const waits = offlineRef.current.reachability === "offline";
+          const count = countOf(trashing.length);
+          queuedToast(waits ? `Will move ${count} to trash when online` : `Moved ${count} to trash`, takeBack, () => {
+            if (open !== null) reopen(open);
+          }, waits ? "offline" : "trash");
+          return;
+        }
         closeIfWithin(steps.flatMap((step) => (step.kind === "move" ? [] : [step.path])));
         queuedToast(`${message} Waiting to sync.`, takeBack);
       })();
     },
-    [closeIfWithin, deviceEtag, isFolderPath, queuedToast],
+    [closeIfWithin, deviceEtag, isFolderPath, leave, queuedToast, reopen],
   );
 
   /**
@@ -160,6 +170,7 @@ export function useBatch(deps: BatchDeps) {
       words: {
         done: (count: number) => string;
         undone: (count: number) => string;
+        icon?: "trash";
       },
       options: {
         drawn?: readonly (() => void)[];
@@ -200,7 +211,7 @@ export function useBatch(deps: BatchDeps) {
                 // Nothing went when the ones before it had already gone.
                 problem: inverses.length === 0
                   ? `${step.name}: ${toFileError(error).message}`
-                  : `${words.done(inverses.length)} ${step.name} did not: ${toFileError(error).message}`,
+                  : `${words.done(inverses.length).replace(/\.?$/, ".")} ${step.name} did not: ${toFileError(error).message}`,
                 ...(options.cascadeFrom === undefined
                   ? {}
                   : { cascadeFrom: options.cascadeFrom.slice(0, index) }),
@@ -211,6 +222,7 @@ export function useBatch(deps: BatchDeps) {
           return {
             ...settled(),
             message: words.done(inverses.length),
+            ...(words.icon === undefined ? {} : { icon: words.icon }),
             ...(options.cascadeFrom === undefined ? {} : { cascadeFrom: options.cascadeFrom }),
             undo: () => {
               void run(async () => {
@@ -432,19 +444,15 @@ export function useBatch(deps: BatchDeps) {
       if (paths.length === 1) return destroy(paths[0]!);
       if (paths.length === 0) return;
       if (paths.some(viaQueue)) {
-        return queueMany(paths.map((path) => ({ kind: "trash", path })), `Moved ${countOf(paths.length)} to trash.`);
+        return queueMany(paths.map((path) => ({ kind: "trash", path })), "");
       }
       /*
-        The open note, picked or inside a picked folder, stays on screen as a
-        trashed note (`useTrashedNote`), as a single delete leaves it: marked
-        before the batch, settled with the key its own step's trash put it at,
-        and cleared if that step never ran or was refused. The toast is for
-        the rest, and its Undo brings the open note back in place too.
+        The open note, picked or inside a picked folder, closes on the press as
+        a single delete's does (`useLeaving`). Its own step refused, or Undo,
+        opens it again where it was.
       */
-      const open = selectedPathRef.current;
-      const shown = open !== null && editorRef.current.path === open && isMarkdown(open);
-      const holding = shown ? paths.find((path) => open === path || open.startsWith(`${path}/`)) : undefined;
-      if (holding !== undefined) markTrashed({ path: open!, trash: null, at: Date.now(), byYou: true, byName: null });
+      const open = leave(paths);
+      const holding = open === null ? undefined : paths.find((path) => open === path || open.startsWith(`${path}/`));
       const rows = paths.map(drawRemoval);
       runBatch(
         paths.map((path) => ({
@@ -452,32 +460,31 @@ export function useBatch(deps: BatchDeps) {
           removing: path,
           work: async () => {
             const result = await trashEntry({ workspaceId: workspaceId!, path });
-            if (path === holding) settleTrashed(open!, `${result.to}${open!.slice(path.length)}`);
             return {
               touched: [path, result.to],
               undo: async () => {
                 await restoreTrashEntry({ workspaceId: workspaceId!, from: result.to, to: path });
-                if (path === holding) restoredInPlace(open!);
+                if (path === holding) reopen(open!);
               },
             };
           },
         })),
         {
-          done: (count) => `Moved ${countOf(count)} to trash.`,
+          done: (count) => `Moved ${countOf(count)} to trash`,
+          icon: "trash",
           undone: (count) => `Restored ${countOf(count)}.`,
         },
         // The step holding the open note did not land: it never left.
         {
           drawn: paths.map((path, index) => () => {
             rows[index]!.refused();
-            if (path === holding) clearTrashed(open!);
+            if (path === holding) reopen(open!);
           }),
           landed: rows.map((row) => row.landed),
         },
       );
-      if (holding === undefined) closeIfWithin(paths);
     },
-    [clearTrashed, closeIfWithin, destroy, drawRemoval, markTrashed, queueMany, restoredInPlace, restoreTrashEntry, runBatch, settleTrashed, trashEntry, viaQueue, workspaceId],
+    [destroy, drawRemoval, leave, queueMany, reopen, restoreTrashEntry, runBatch, trashEntry, viaQueue, workspaceId],
   );
 
   return { moveMany, copyManyTo, archiveMany, restoreMany, destroyMany };

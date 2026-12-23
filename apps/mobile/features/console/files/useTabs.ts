@@ -56,6 +56,8 @@ export function useTabs(
    * context for it must not keep the strip either.
    */
   contextKey: string | null,
+  /** A phone: deleting the open note goes back to its folder, not on to another note. */
+  phone = false,
 ): {
   state: TabsState;
   activate: (path: string) => void;
@@ -86,6 +88,8 @@ export function useTabs(
    */
   const openPath = files.editor.path;
   const status = files.editor.status;
+  /** Where each deleted note's tab was, until it is opened again. */
+  const placeOf = useRef(new Map<string, number>());
   // A note lent to a folder page's side peek is not opened in a tab: the page is still the folder.
   const lent = files.beside ?? null;
 
@@ -97,7 +101,11 @@ export function useTabs(
     // of it: with the last-tab rule added at the foot of this file, a phantom
     // tab appearing and vanishing is a *deselect* nobody asked for.
     if (openPath === null || openPath === "" || openPath === lent) return;
-    dispatch({ type: "opened", path: openPath, mode: "preview" });
+    // Undo of a delete: the tab goes back where it was, and is not taken by the next preview.
+    const place = placeOf.current.get(openPath);
+    placeOf.current.delete(openPath);
+    if (place !== undefined) dispatch({ type: "opened", path: openPath, mode: "pinned", at: place });
+    else dispatch({ type: "opened", path: openPath, mode: "preview" });
   }, [openPath, lent]);
 
   // Typing pins the tab; saving clears its dot. Both are derived from the
@@ -122,6 +130,23 @@ export function useTabs(
     if (renamed === null) return;
     dispatch({ type: "renamed", from: renamed.from, to: renamed.to });
   }, [renamed]);
+
+  /** This person deleted the open note: on to the next tab, or back in its folder on a phone. */
+  const left = files.left ?? null;
+  useEffect(() => {
+    if (left === null) return;
+    const place = state.tabs.findIndex((tab) => tab.path === left.path);
+    if (place >= 0) placeOf.current.set(left.path, place);
+    const removed = { type: "removed", path: left.path, next: !phone } as const;
+    dispatch(removed);
+    // Opened here, in the same step as the strip moves, so the address never passes through "nothing open".
+    const next = phone
+      ? left.folder === "" ? null : left.folder
+      : state.activePath === left.path ? tabsReducer(state, removed).activePath : null;
+    files.landed?.(next !== null && files.select(next) ? next : null);
+    // Once for each delete: the rest is read as it stood on the press.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left]);
 
   /**
    * A note that stopped existing cannot stay open.
@@ -191,6 +216,7 @@ export function useTabs(
     // first key, A->B resets and B->A does not — which is this file's own bug
     // back, on the most ordinary navigation a context rail produces.
     openContext.current = contextKey;
+    placeOf.current.clear();
     dispatch({ type: "reset" });
   }, [contextKey]);
 

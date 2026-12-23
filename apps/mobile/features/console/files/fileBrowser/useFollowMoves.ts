@@ -75,7 +75,7 @@ export function useFollowMoves(deps: FollowDeps): void {
             const trashed = await lookUpTrashed(path);
             if (!still()) return;
             if (trashed === null) setNotice(MOVED_ELSEWHERE);
-            else markTrashed({ ...trashed, path });
+            else markTrashed({ ...trashed, path, whileOpen: true });
             return;
           }
           // Still at the same name: it came back, or the listing was briefly behind.

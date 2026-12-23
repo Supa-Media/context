@@ -47,16 +47,6 @@ export function daysLeftLabel(eraseAt: number, now: number): string {
   return `${days} ${days === 1 ? "day" : "days"} left`;
 }
 
-/** "Nov 16": the day, in the reader's own calendar. */
-export function eraseDay(eraseAt: number): string {
-  return new Date(eraseAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-/** The line on an open trashed note. */
-export function eraseSentence(eraseAt: number): string {
-  return `Erased for good on ${eraseDay(eraseAt)} unless you restore it.`;
-}
-
 /** The name a row shows: a note's without its extension, a folder's without its sort number. */
 export function trashName(item: Pick<TrashItem, "path" | "kind">): string {
   const name = baseName(item.path);

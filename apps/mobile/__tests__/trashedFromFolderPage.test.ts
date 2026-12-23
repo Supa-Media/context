@@ -195,7 +195,7 @@ describe("a note deleted from a folder page", () => {
     expect(browser.trashed).toBeNull();
     expect(url).toBe(FOLDER);
     expect(history).toEqual([]);
-    expect(browser.toasts.map((toast) => toast.message)).toEqual(["Moved kings-9.md to trash."]);
+    expect(browser.toasts.map((toast) => toast.message)).toEqual(["Moved kings-9 to trash"]);
   });
 
   test("the active tab going opens no neighbour and pushes nothing", async () => {

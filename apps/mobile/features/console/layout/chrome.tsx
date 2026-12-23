@@ -186,7 +186,7 @@ export function Status({
     state would be the bar saying the same thing twice. The homepage's visitor
     keeps the mark, whose words say the device, not the bucket.
   */
-  const save = data.visitor === undefined && aboutNote ? saveChip({ editor: data.files.editor, now: Date.now() }) : null;
+  const save = data.visitor === undefined && aboutNote ? saveChip({ editor: data.files.editor, now: Date.now(), trashed: data.files.trashed != null }) : null;
   const withSave = save === null ? segments : [save, ...segments];
   const withMirror = withMirrorSegment(withSave, data.files.sync, Date.now()).map((segment) =>
     onOpenSync !== undefined && (segment.id === "queue" || segment.id === "connection")
@@ -200,7 +200,7 @@ export function Status({
     link's reader edits nothing, so there is no save to mark.
   */
   const saveMark =
-    save !== null || !aboutNote || (data.visitor !== undefined && !data.files.canEdit) ? null : (
+    save !== null || !aboutNote || data.files.trashed != null || (data.visitor !== undefined && !data.files.canEdit) ? null : (
       <SaveMark editor={data.files.editor} local={data.visitor !== undefined} />
     );
   return (
