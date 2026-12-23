@@ -12,6 +12,7 @@
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { positionReviews } from "../positionReviews.js";
+import { headOf } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
@@ -89,13 +90,16 @@ function askOf(ctx, found, row, now) {
   const thread = mail === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by FROM ${T.threads} WHERE id = ?`, mail))[0] ?? null;
   const review = row.source === "review" && found.path === row.note_id;
   if (!review) ctx.uses(row.note_id);
+  const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   return {
     ask: refOf(row.ref),
     source: row.source,
     // Where it opens: a mail thread by its id, anything else by its note and its key there.
     thread: mail,
-    chat: thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat),
+    chat,
+    // Who that chat is with and what it is called, as its row in the list says; nobody for an ask that is not mail.
+    ...(chat === null ? { title: null, with: [] } : headOf(ctx, chat)),
     note: found.path,
     key: mail === null ? row.thread : null,
     topic: thread?.topic ?? (review ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null),

@@ -14,11 +14,14 @@
 //  9. The app filter dropped from `whoMatches` → "New message offers" fails.
 // 10. `idOf` leaving `bot-<name>` as it is → the same case fails.
 // 11. `ctx.sees` dropped from `chatNotes` → "attack: a hidden note" fails.
+// 12. `headOf` left out of a search hit, and of an ask → "a hit, an ask and an open thread" fails for each.
+// 13. `listedAs` answering `reader.idOf(side)` → "a reader who can't open the positions" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
 
@@ -228,4 +231,31 @@ test("attack: a hidden note adds nothing to the chat it belongs to, and does not
     assert.ok(!JSON.stringify(open).includes(hidden) && !JSON.stringify(open).includes(id));
     if (hidden === OLD_NOTE) assert.equal(w.ask({ ask: "threads", chat: id }, { judge }).found, false);
   }
+});
+
+test("a hit, an ask and an open thread say who their chat is with and what it is called, as the list does", async () => {
+  const w = await office({
+    ...twoPlaces(),
+    "projects/fair/mail.md": "---\ntitle: The fair\n---\n" + note([line(at(1), "scribe", "courier", "[topic: Stalls] Pick a stall."), line(at(2), "claude", "everyone", "Stall noted.")]),
+  });
+  const heads = Object.fromEntries([...w.list("inbox"), ...w.list("team")].map((chat) => [chat.chat, { title: chat.title, with: chat.with }]));
+  const head = ({ title, with: sides }) => ({ title, with: sides });
+  const hits = ["stall", "still"].flatMap((q) => w.ask({ ask: "search", q }).hits);
+  assert.equal(new Set(hits.map((hit) => hit.chat)).size, 2);
+  for (const hit of hits) {
+    assert.deepEqual(head(hit), heads[hit.chat]);
+    assert.deepEqual(head(w.ask({ ask: "thread", thread: hit.thread }).thread), heads[hit.chat]);
+  }
+  for (const n of [1, 3]) obligations(w.store.sql).open({ source: "mail", noteId: idOf(n), thread: w.space.threads(idOf(n))[0].id.split(":")[1], position: "pos-1", owedBy: ME, at: Date.parse(at(1)) });
+  const asked = w.ask({ ask: "asks" }).you;
+  assert.deepEqual(asked.map((each) => each.chat).sort(), [idOf(3), "pos-1--pos-2"].sort());
+  for (const each of asked) assert.deepEqual(head(each), heads[each.chat]);
+  assert.deepEqual([heads[idOf(3)].title, heads[idOf(3)].with.map((each) => each.name)], ["The fair", ["Courier", "Scribe", "claude"]]);
+});
+
+test("a reader who can't open the positions is offered each bot once, by its own name, and no bare position", async () => {
+  const w = await office({ ...twoPlaces(), "inbox/mail/direct/pos-2--pos-3.md": note([line(at(3), "planner", "role:pos-3", "[topic: Fix] Please fix."), line(at(4), "bug-basher", "planner", "Done.")]) });
+  const judge = { sees: (row) => !row.path?.startsWith("organization/") };
+  const { found } = w.ask({ ask: "search", q: "" }, { who: { userId: "acct-reader-02", handles: ["@lin"] }, judge });
+  assert.deepEqual(found.map(({ id, name, seat: title }) => [id, name, title]), [["@ada", "@ada", ""], ["bug-basher", "Bug Basher", ""], ["planner", "Planner", ""]]);
 });

@@ -26,7 +26,8 @@ import { isOwnThread } from "../../mail/ownMail.js";
 import { MAIL_ROW_TABLES as T, SEEN_ALL } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { mailReader, peopleOf } from "./reader.js";
-import { chatNamed, chatNotes, readChats, titleOf } from "./chats.js";
+import { readChats } from "./chats.js";
+import { chatNamed, chatNotes, headOf } from "./chatSides.js";
 import { countAsks, readAsks } from "./asks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
@@ -58,6 +59,8 @@ function contextOf(store, fields, judge, now) {
     reader,
     people: named.people,
     id: named.id,
+    /** Each chat's title and sides, once said (`chatSides.js`). */
+    heads: new Map(),
     notes,
     /** Whether the reader may see a row: its live note, and the archive copy its words moved to. */
     sees: (row) => visible.sees(row.note_id) && (row.archived === null || row.archived === undefined || visible.sees(row.archived)),
@@ -207,7 +210,7 @@ function readThread(ctx, { thread, next }) {
   const shown = threadOf(ctx, row);
   const chat = ctx.reader.chats.of(row.note_id, row.chat);
   return {
-    thread: { ...shown, chat, note: ctx.uses(row.note_id), title: titleOf(ctx, chat, row.note_id), may_close: mayClose(ctx, row, shown.state) },
+    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: mayClose(ctx, row, shown.state) },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used };

@@ -9,6 +9,7 @@
 
 import { mailQueryOf } from "../mailIndex.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
+import { headOf } from "./chatSides.js";
 import { spoken } from "./words.js";
 import { all, cursorOf, merged, nextOf, pageOf, START, walk } from "./walk.js";
 
@@ -67,11 +68,19 @@ function whoMatches(ctx, words) {
     return true;
   };
   for (const seat of reader.seats) if (judge.sees({ path: seat.path })) add(seat.id);
+  /** The one id a side is listed by: a bot whose position the reader can't open is offered as the bot, never by both. */
+  const listedAs = (side) => {
+    const id = reader.idOf(side);
+    const seat = reader.seatFor(id);
+    if (seat === null || judge.sees({ path: seat.path })) return id;
+    return seat.kind === "human" || !seat.actor ? (seat.id === id ? null : id) : seat.actor;
+  };
   let side = "";
   for (let looked = 0; looked < NAMES_LOOK && found.size < PAGE; looked += 1) {
     side = all(sql.exec(`SELECT side FROM ${T.sides} WHERE side > ? ORDER BY side LIMIT 1`, side))[0]?.side;
     if (side === undefined) break;
-    const id = reader.idOf(side);
+    const id = listedAs(side);
+    if (id === null) continue;
     // A position is listed by its seat above, and a bot that holds one by that seat.
     if (reader.seatFor(id) !== null && found.has(reader.seatFor(id).id)) continue;
     if (!holds(reader.describe(id)) || found.has(id)) continue;
@@ -103,7 +112,8 @@ export function readSearch(ctx, { q, next }) {
     hits: items.map((row) => {
       ctx.draws(row);
       const topic = all(ctx.sql.exec(`SELECT topic FROM ${T.threads} WHERE id = ?`, row.thread))[0]?.topic ?? null;
-      return { thread: row.thread, chat: ctx.reader.chats.of(row.note_id, row.chat), note: ctx.uses(row.note_id), message: row.id, at: row.sent, from: ctx.id(row.sender), topic, snippet: snippetOf(row.text, asked.words) };
+      const chat = ctx.reader.chats.of(row.note_id, row.chat);
+      return { thread: row.thread, chat, ...headOf(ctx, chat), note: ctx.uses(row.note_id), message: row.id, at: row.sent, from: ctx.id(row.sender), topic, snippet: snippetOf(row.text, asked.words) };
     }),
     next: more ? nextOf(last.at, "") : null,
   };
