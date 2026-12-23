@@ -109,7 +109,7 @@ const FLAGS = Object.freeze({
     label: "Tree copy stopped",
     description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
     added: "2026-12-09",
-    expires: "2026-12-24",
+    expires: "2027-01-20",
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
