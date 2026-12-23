@@ -5,7 +5,7 @@
  */
 
 import { commentFromQuery } from "../../files/comments/wantedThread";
-import type { AskRow, AsksPage, ChatRow, ChatSides, ChatsPage, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import type { AskRow, AsksPage, ChatRow, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -210,6 +210,39 @@ export class Wire {
       };
     };
     return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team) } };
+  }
+
+  closed(value: unknown): ClosedPage {
+    const { answer, page } = this.begin(value);
+    if (!Array.isArray(answer.closed)) throw new NotMail("no closed asks");
+    const row = (each: Raw): ClosedRow | null => {
+      const [ask, thread, chat, note, at] = [word(each.ask), word(each.thread), word(each.chat), word(each.note), timeOf(each.at)];
+      if (ask === null || at === null) return null;
+      const [rule, again] = [raw(each.rule), raw(each.reopened)];
+      return {
+        ...this.sidesOf(each, chat),
+        ask,
+        thread,
+        chat,
+        note,
+        comment: commentFromQuery(word(each.key) ?? undefined),
+        topic: word(each.topic) ?? "",
+        from: this.id(each.from) ?? "",
+        source: each.source === "comment" || each.source === "review" ? each.source : "mail",
+        at,
+        closed_by: this.id(each.closed_by) ?? "",
+        reason: word(each.reason),
+        rule: rule === null || word(rule.name) === null ? null : { name: word(rule.name)!, path: word(rule.path) },
+        reopened: again === null ? null : { by: this.id(again.by) ?? "", reason: word(again.reason) },
+      };
+    };
+    return { ...page, closed: list(answer.closed, row) };
+  }
+
+  /** How opening one ask again went: null, or why it did not. */
+  reopened(value: unknown, ref: string, otherwise: string): string | null {
+    const one = list(raw(value)?.results, (each) => each).find((each) => each.ask === ref);
+    return one?.outcome === "reopened" || one?.outcome === "already" ? null : (word(one?.problem) ?? otherwise);
   }
 
   search(value: unknown): SearchPage {

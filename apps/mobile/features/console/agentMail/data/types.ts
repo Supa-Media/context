@@ -140,6 +140,30 @@ export interface AsksPage extends Paged {
   counts: AskCounts;
 }
 
+/** An ask somebody else closed for the reader. */
+export interface ClosedRow extends ChatSides {
+  ask: string;
+  thread: string | null;
+  chat: string | null;
+  note: string | null;
+  comment: string | null;
+  topic: string;
+  from: string;
+  source: "mail" | "comment" | "review";
+  /** What it is listed by: when it was closed, or when somebody else opened it again. */
+  at: string;
+  closed_by: string;
+  reason: string | null;
+  /** The standing rule it was closed by; `path` is null where that note is gone or not the reader's to open. */
+  rule: { name: string; path: string | null } | null;
+  /** It is back in Asks: who opened it again, and what they said. */
+  reopened: { by: string; reason: string | null } | null;
+}
+/** Newest first. */
+export interface ClosedPage extends Paged {
+  closed: ClosedRow[];
+}
+
 export interface SearchHit extends ChatSides {
   thread: string;
   chat: string;
@@ -171,6 +195,10 @@ export interface MailApi {
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
   close(thread: string): Promise<string | null>;
+  /** What others closed for the reader. */
+  closed(next?: string | null): Promise<ClosedPage>;
+  /** Opens a closed ask again; answers why it did not, or null. */
+  reopen(ask: string): Promise<string | null>;
 }
 
 /** What the live socket sends. A frame says which thread changed and never what was written. */

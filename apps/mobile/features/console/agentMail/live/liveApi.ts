@@ -1,6 +1,7 @@
 /** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
 
 import type { MailApi } from "../data/types";
+import { NOT_REOPENED } from "../data/closed";
 import { NOT_SENT } from "../data/store";
 import { newWith, NotMail, Wire } from "./wire";
 
@@ -54,6 +55,11 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     close: async (thread) => {
       const said = await act({ close: thread }, NOT_CLOSED);
       return said.ok ? null : said.problem;
+    },
+    closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
+    reopen: async (ref) => {
+      const answer = await ask({ reopen: [ref] });
+      return wire.reopened(answer?.status === 200 ? answer.body : null, ref, NOT_REOPENED);
     },
   };
 }

@@ -1,8 +1,9 @@
 /** The five reads and the actions over the made-up mail, 50 at a time as the real ones are. */
 
-import type { AskRow, AsksPage, ChatRow, ChatsPage, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
+import type { AskRow, AsksPage, ChatRow, ChatsPage, ClosedRow, MailApi, MailFrame, MailLive, MailView, MessageRow, OneThread, PeopleMap, SavedMail, Sent } from "../data/types";
 import { orderChats } from "../data/words";
 import { FAKE_NOW, FAKE_THREADS, type FakeThread } from "./mail";
+import { FAKE_CLOSED } from "./closed";
 import { DIRECTS, ME, PEOPLE, sidesOf } from "./people";
 
 export interface FakeMail {
@@ -25,7 +26,7 @@ const page = <T>(rows: readonly T[], next: string | null | undefined, size: numb
   return { rows: rows.slice(from, from + size), next: from + size < rows.length ? String(from + size) : null };
 };
 
-export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, titles = {} }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; titles?: Readonly<Record<string, string>> } = {}): FakeMail {
+export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, now = () => FAKE_NOW, named = PEOPLE, directs: mine = DIRECTS, titles = {}, closed: closedRows = FAKE_CLOSED }: { threads?: readonly FakeThread[]; size?: number; wait?: number; now?: () => number; named?: PeopleMap; directs?: readonly string[]; titles?: Readonly<Record<string, string>>; closed?: readonly ClosedRow[] } = {}): FakeMail {
   const threads = given.map((each) => ({ ...each, messages: [...each.messages] }));
   const ears = new Set<(frame: MailFrame) => void>();
   const asked: string[] = [];
@@ -119,6 +120,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     const team = all.filter((each) => each.waiting_on !== ME && !mine.includes(each.waiting_on!)).map(askOf);
     return { you, directs, team, counts: counts(), next: null, people };
   };
+  const shut = closedRows.map((each) => ({ ...each }));
   const api: MailApi = {
     chats: (view, next) => answer(`chats:${view}${next ? `:${next}` : ""}`, () => chats(view, next)),
     threads: (chat, { closed = false, next } = {}) =>
@@ -192,6 +194,18 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         held.closed = true;
         held.closed_by = ME;
         held.waiting_on = null;
+        return null;
+      }),
+    closed: (next) =>
+      answer(`closed${next ? `:${next}` : ""}`, () => {
+        const cut = page(shut, next, size);
+        return { closed: cut.rows, next: cut.next, people };
+      }),
+    reopen: (ask) =>
+      answer(`reopen:${ask}`, () => {
+        const held = shut.find((each) => each.ask === ask);
+        if (held === undefined) return "That ask isn’t here any more.";
+        held.reopened = { by: ME, reason: null };
         return null;
       }),
   };

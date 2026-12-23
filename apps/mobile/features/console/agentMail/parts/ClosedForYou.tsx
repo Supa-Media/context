@@ -1,0 +1,168 @@
+/**
+ * What others closed for the reader: who closed each ask, why, by which rule, and Reopen. A row opened again stays in
+ * its place and says so, and offers its rule, so one that is wrong can be put right there and then.
+ */
+
+import { Fragment, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { EmptyState } from "../../../design/components/EmptyState";
+import { PressRow } from "../../../design/components/PressRow";
+import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
+import { radii, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import type { ClosedAsks, Reopened } from "../data/closed";
+import { namesOf } from "../data/names";
+import type { ClosedRow, MailParty, PeopleMap } from "../data/types";
+import { clockAt, closedLine, dayAt, reopenedLine } from "../data/words";
+import { makeStyles as appStyles } from "./appStyles";
+import { Bar, DidNotLoad, Head, Key, Waiting, Working } from "./Bits";
+import { ChatFace } from "./Faces";
+import { useMailLook } from "./look";
+import type { PageLink } from "./MailWords";
+
+/** How long a closed ask and its receipt are kept (`obligations.js` `OBLIGATIONS_KEPT_MS`). */
+const KEPT = "Closed asks are listed for 30 days.";
+
+/** The way in, from Asks: there with nothing left to answer too. */
+export function ToClosed({ onPress }: { onPress: () => void }) {
+  const look = useMailLook();
+  return <TextLink label="Closed for you" onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
+}
+
+export function ClosedBar({ onBack, status }: { onBack: () => void; status: ReactNode }) {
+  const styles = useThemedStyles(appStyles);
+  const look = useMailLook();
+  return (
+    <Bar style={styles.middleBar}>
+      <Key icon="chevronLeft" label="Back to Asks" onPress={onBack} testID="agent-mail-closed-back" />
+      <Text role="heading" aria-level={1} style={[styles.name, { fontSize: look.row }]}>Closed for you</Text>
+      <View style={styles.grow} />
+      {status}
+    </Bar>
+  );
+}
+
+export function ClosedForYou({
+  closed,
+  me,
+  now,
+  open,
+  narrow,
+  onAsk,
+  onReopen,
+  onRule,
+  onRetry,
+}: {
+  closed: ClosedAsks;
+  me: string;
+  now: number;
+  /** What is beside the list: a thread, or the ask whose page it is. */
+  open: string | null;
+  narrow: boolean;
+  onAsk: (row: ClosedRow, parties: MailParty[]) => void;
+  onReopen: (ask: string) => void;
+  onRule: (page: PageLink) => void;
+  onRetry: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  const { rows, people } = closed;
+  if (rows === null) return closed.failed ? <DidNotLoad what="This list" retry={onRetry} /> : <Working words="Loading" />;
+  if (rows.length === 0) return <EmptyState headline="Nothing closed" detail="When a bot closes an ask for you, it shows here with the reason, and you can reopen it." testID="agent-mail-closed-none" />;
+  const inset = narrow ? space.x3 : 0;
+  return (
+    <>
+      {rows.map((row, index) => {
+        const day = dayAt(row.at, now);
+        const parties = row.with !== undefined && row.with.length > 0 ? row.with : [partyOf(row.from, people)];
+        const on = open !== null && (open === row.thread || open === row.ask);
+        return (
+          <Fragment key={row.ask}>
+            {index > 0 && day === dayAt(rows[index - 1]!.at, now) ? null : <Head words={day} first={index === 0} inset={inset} />}
+            <ClosedAsk row={row} parties={parties} me={me} people={people} time={clockAt(row.at)} on={on} narrow={narrow} how={closed.reopened[row.ask]} onPress={() => onAsk(row, parties)} onReopen={() => onReopen(row.ask)} onRule={onRule} />
+          </Fragment>
+        );
+      })}
+      {closed.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : closed.loading && closed.next !== null ? <Working words="Loading more" /> : null}
+      {closed.next === null ? <Text style={[styles.muted, styles.kept, { fontSize: look.meta, paddingHorizontal: inset }]}>{KEPT}</Text> : null}
+    </>
+  );
+}
+
+const partyOf = (id: string, people: PeopleMap): MailParty => people[id] ?? { id, name: "Someone", seat: "", kind: "bot" };
+
+function ClosedAsk({ row, parties, me, people, time, on, narrow, how, onPress, onReopen, onRule }: { row: ClosedRow; parties: MailParty[]; me: string; people: PeopleMap; time: string; on: boolean; narrow: boolean; how: Reopened | undefined; onPress: () => void; onReopen: () => void; onRule: (page: PageLink) => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const look = useMailLook();
+  const size = narrow ? look.row : look.body;
+  const sub = narrow ? look.sub : look.compact ? look.sub + 1 : look.row;
+  const why = closedLine(row, me, people);
+  const rule = row.rule;
+  const again = row.reopened ?? (how?.state === "open" ? { by: me, reason: null } : null);
+  const openRule = rule?.path == null ? null : () => onRule({ path: rule.path!, href: "", title: rule.name });
+  const small = { fontSize: sub, lineHeight: 21 };
+  return (
+    <View testID={`agent-mail-closed-ask-${row.ask}`}>
+      <PressRow accessibilityLabel={[row.topic, namesOf(parties, row.title ?? null), why, again === null ? null : reopenedLine(again, me, people), again?.reason, rule === null ? null : `By your rule: ${rule.name}`, time].filter(Boolean).join(". ")} onPress={onPress} selected={on} radius={radii.tile} style={[styles.row, narrow && styles.rowNarrow]} hoverStyle={styles.on} selectedStyle={styles.on} testID={`agent-mail-closed-open-${row.ask}`}>
+        <View style={styles.face}><ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} /></View>
+        <View style={styles.words}>
+          <Text numberOfLines={1} style={[styles.title, { fontSize: size, lineHeight: 23 }]}>{row.topic}</Text>
+          <Text numberOfLines={2} style={[styles.muted, small]}>{why}</Text>
+        </View>
+        <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 23 }]}>{time}</Text>
+      </PressRow>
+      <View style={[styles.under, narrow && styles.underNarrow]}>
+        {again !== null && again.by !== me ? (
+          // Pushed back on by whoever still needs it: the one line here that asks for something.
+          <View style={styles.back} testID={`agent-mail-reopened-${row.ask}`}>
+            <Waiting words={reopenedLine(again, me, people)} size={sub} />
+            {again.reason === null ? null : <Text numberOfLines={3} style={[styles.said, small]}>{again.reason}</Text>}
+          </View>
+        ) : again !== null ? (
+          <Text role="status" style={[styles.said, small]} testID={`agent-mail-reopened-${row.ask}`}>{reopenedLine(again, me, people)}</Text>
+        ) : how?.state === "opening" ? (
+          <Text role="status" style={[styles.muted, small]}>Opening again</Text>
+        ) : (
+          <>
+            {how?.state === "failed" ? <Waiting words={how.problem} size={sub} /> : null}
+            <TextLink label={how?.state === "failed" ? "Try again" : "Reopen"} accessibilityLabel={`Reopen ${row.topic}`} onPress={onReopen} style={[small, look.compact && styles.touch]} testID={`agent-mail-reopen-${row.ask}`} />
+          </>
+        )}
+        {rule === null ? null : openRule === null ? (
+          <Text numberOfLines={1} style={[styles.muted, styles.rule, small]}>{`By a rule since removed: ${rule.name}`}</Text>
+        ) : again !== null ? (
+          <TextLink label="Change the rule" accessibilityLabel={`Change the rule: ${rule.name}`} onPress={openRule} style={[small, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
+        ) : (
+          <View style={styles.rule}>
+            <Text style={[styles.muted, small]}>By your rule </Text>
+            <TextLink label={rule.name} accessibilityLabel={`Open the rule: ${rule.name}`} onPress={openRule} style={[small, styles.shrink, look.compact && styles.touch]} testID={`agent-mail-closed-rule-${row.ask}`} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Under the row's words: past its face and the gap beside it. */
+const WORDS = 36 + space.x3;
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    row: { flexDirection: "row", gap: space.x3, marginHorizontal: -space.x4, paddingTop: space.x3, paddingBottom: space.x1, paddingHorizontal: space.x4, borderRadius: radii.tile },
+    rowNarrow: { marginHorizontal: 0, paddingTop: 10, paddingHorizontal: space.x3 },
+    on: { backgroundColor: colors.surface3 },
+    face: { marginTop: 3 },
+    words: { flex: 1, minWidth: 0 },
+    title: { color: colors.text, fontWeight: "600" },
+    muted: { color: colors.muted },
+    said: { color: colors.text2 },
+    under: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x4, paddingLeft: WORDS, marginBottom: space.x1 },
+    underNarrow: { paddingLeft: WORDS + space.x3, paddingRight: space.x3 },
+    back: { flexGrow: 1, flexShrink: 1, flexBasis: "100%", gap: space.x1, paddingTop: space.x1, paddingBottom: space.x3 },
+    rule: { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 },
+    shrink: { flexShrink: 1 },
+    touch: { paddingVertical: 11 },
+    kept: { marginTop: space.x5, lineHeight: 18 },
+  });

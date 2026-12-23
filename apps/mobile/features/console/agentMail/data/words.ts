@@ -1,7 +1,7 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
 import { baseName, displayName } from "../../files/paths";
-import type { AskRow, ChatRow, MessageRow, PeopleMap, ThreadRow } from "./types";
+import type { AskRow, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
 
 const clockOf = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\u202f/g, " ");
@@ -30,6 +30,13 @@ export function messageTime(at: string, now: number): string {
   const day = dayOf(date, now);
   return day === "Today" ? clockOf(date) : `${day}, ${clockOf(date)}`;
 }
+
+/** "1:12 PM", under a day's own heading. */
+export function clockAt(at: string): string {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? "" : clockOf(date);
+}
+export const dayAt = (at: string, now: number): string => dayOf(new Date(at), now);
 
 /** "noon", "3 PM", or "yesterday" for a deadline already past. */
 export function dueWords(at: string, now: number): string {
@@ -114,6 +121,21 @@ export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: b
 export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
   if (row.closed_by === null) return "Closed after a quiet day";
   return `Closed by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
+}
+
+/** Who closed an ask that was on the reader, and why: "Juniper closed it: the berth is booked." */
+export function closedLine(row: Pick<ClosedRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
+  const by = `${whoOf(row.closed_by, me, people)} closed it`;
+  const why = row.reason?.trim() ?? "";
+  return why === "" ? by : `${by}: ${why}`;
+}
+/** Who opened it again. What they said is drawn under it. */
+export const reopenedLine = (how: NonNullable<ClosedRow["reopened"]>, me: string, people: PeopleMap): string =>
+  how.by === me ? "Open again, back in Asks" : `${whoOf(how.by, me, people)} opened it again`;
+
+function whoOf(id: string, me: string, people: PeopleMap): string {
+  const name = id === me ? "you" : nameOf(id, people);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
 
 /** Over this many characters a message is cut, with "Show all" under it. */

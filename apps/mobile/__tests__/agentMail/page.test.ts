@@ -213,7 +213,7 @@ describe("on a desktop", () => {
   });
   test("with nothing waiting anywhere it says so", async () => {
     await show(1400, {}, fakeMail({ threads: FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) }));
-    expect(find("agent-mail-clear")!.textContent).toBe("All caught up");
+    expect(find("agent-mail-clear")!.textContent).toBe("All caught upClosed for you");
   });
 });
 
