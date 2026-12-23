@@ -193,8 +193,7 @@ export function noteDocument(view: NoteView) {
   };
   return (
     <View
-      // A note in the trash is dimmed, and reads as one that is not being written.
-      style={[compact ? undefined : styles.document, view.trashed !== undefined && styles.trashedDocument]}
+      style={compact ? undefined : styles.document}
       /*
         The column's width, so the Properties row can start where the note's
         own first character does. Measured rather than derived from the
