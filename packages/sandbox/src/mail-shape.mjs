@@ -122,7 +122,7 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
    * One thread's lines. `sides` are `[name on the line, address]`; `state` is how it stands now: `closed` (said so, or
    * gone quiet), `waiting` (its last line is owed by the other side) or `answered`.
    */
-  function thread(sides, opened, state, { subject, replies, opener } = {}) {
+  function thread(sides, opened, state, { subject, replies, opener, ask } = {}) {
     const [from, ...rest] = opener === undefined ? some(sides, sides.length) : [opener, ...some(sides.filter((side) => side !== opener), sides.length)];
     // Some threads are talked through to everyone and just go quiet; the rest name whom they wait on until closed.
     const quietly = state === "closed" && next() < 0.45;
@@ -130,7 +130,7 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
     const asked = rest[0][0].startsWith("@") || next() < 0.6 ? rest[0][1] : rest[0][0];
     const to = quietly ? "everyone" : asked;
     const about = subject === undefined ? (now - opened > SUBJECTS_SINCE * DAY ? "" : `[topic: ${pick(SUBJECTS).slice(0, 70)}] `) : subject === null ? "" : `[topic: ${subject}] `;
-    const lines = [line(opened, from[0], to, `${about}${words(1, 6)}`, { kind: next() < 0.6 && to !== "everyone" ? "ask" : undefined })];
+    const lines = [line(opened, from[0], to, `${about}${words(1, 6)}`, { kind: ask || (next() < 0.6 && to !== "everyone") ? "ask" : undefined })];
     let at = opened;
     const step = state === "closed" ? HOUR : 9 * MINUTE;
     const count = state === "waiting" ? 0 : (replies ?? Math.floor(next() * 3));
@@ -146,13 +146,13 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
     return lines;
   }
 
-  function add(path, title, threads, { joined = [], left = [], intro = "" } = {}) {
+  function add(path, title, threads, { joined = [], left = [], intro = "", after = "" } = {}) {
     const mail = threads.flat().filter((each) => each.at <= now);
     const first = Math.min(...mail.map((each) => each.at), now);
     const marks = [...joined.map((who) => ({ at: first - 1000, raw: `- ${new Date(first - 1000).toISOString()} ${who}${app(who)} joined` })), ...left.map((who) => ({ at: now - 2 * DAY, raw: `- ${new Date(now - 2 * DAY).toISOString()} ${who} (Codex) left` }))];
     const all = [...marks, ...mail].sort((a, b) => a.at - b.at);
     const last = all.at(-1)?.at ?? now;
-    out.push({ path, threads: threads.length, messages: mail.length, text: `---\ncreated: ${day(first)}\nmodified: ${day(last)}\n---\n# ${title}\n\n${intro}\`\`\`mail\n${all.map((each) => `${each.raw}\n`).join("")}\`\`\`\n` });
+    out.push({ path, threads: threads.length, messages: mail.length, text: `---\ncreated: ${day(first)}\nmodified: ${day(last)}\n---\n# ${title}\n\n${intro}\`\`\`mail\n${all.map((each) => `${each.raw}\n`).join("")}\`\`\`\n${after}` });
     written += mail.length;
   }
 
@@ -161,6 +161,8 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
   const ago = (ms) => now - ms + (salt = (salt + 137) % 50_000);
   const past = () => ago(QUIET + 3 * HOUR + Math.floor(next() ** 1.4 * (SPAN - 2) * DAY));
   const today = () => ago(20 * MINUTE + Math.floor(next() * 18 * HOUR));
+  /** Within the last hour: the workspace opens an ask for a line only when it lands about when it says it was sent. */
+  const justNow = () => ago(5 * MINUTE + Math.floor(next() * 30 * MINUTE));
   const closed = (sides, n, options) => Array.from({ length: n }, () => thread(sides, past(), "closed", options));
   const me = [handle, "role:pos-1"];
   const bot = (each) => [each.id, each.pos === null ? each.id : `role:${each.pos}`];
@@ -169,7 +171,7 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
   for (const each of seated) {
     const sides = [me, bot(each)];
     const mine = each.parent === "pos-1";
-    const open = mine ? [thread(sides, today(), "waiting", { opener: bot(each) }), thread(sides, today(), "answered", { replies: 5 }), thread(sides, today(), "waiting", { opener: me })] : next() < 0.3 ? [thread(sides, today(), "answered")] : [];
+    const open = mine ? [thread(sides, today(), "waiting", { opener: bot(each) }), thread(sides, today(), "answered", { replies: 5 }), thread(sides, justNow(), "waiting", { opener: me, ask: true })] : next() < 0.3 ? [thread(sides, today(), "answered")] : [];
     add(`inbox/mail/direct/pos-1--${each.pos}.md`, `Mail between Garden lead and ${each.title}`, [...closed(sides, mine ? 14 : 3), ...open]);
   }
 
@@ -184,7 +186,7 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
     const heavy = index === 0 ? 900 : index < 30 ? 60 + Math.floor(next() * 60) : Math.floor(next() ** 2 * 45) + 1;
     const sides = [bot(a), bot(b)];
     const extra = index % 6 === 1 ? [[pick(APPS), "everyone"]] : [];
-    const open = seats && next() < 0.45 ? [thread(sides, today(), pick(["waiting", "answered"]))] : [];
+    const open = seats && next() < 0.45 ? [index % 2 === 0 ? thread(sides, justNow(), "waiting", { ask: true }) : thread(sides, today(), pick(["waiting", "answered"]))] : [];
     // The reader wrote a line in a few of them.
     const mine = index % 9 === 2 ? closed([me, sides[0]], 1) : [];
     const [x, y] = seats ? [a.pos, b.pos].sort((p, q) => Number(p.slice(4)) - Number(q.slice(4))) : [`bot-${a.id}`, `bot-${b.id}`].sort();
@@ -219,6 +221,8 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
     // What is left of the message count is shared between the notes that are left.
     const share = Math.max(1, Math.round(((size - written) / (filler - n) / 2.2) * (0.4 + next() * 1.2)));
     add(path, title[0].toUpperCase() + title.slice(1), [...closed(sides, share), ...(n % 7 === 0 ? closed([me, sides[0]], 1) : []), ...(next() < 0.06 ? [thread(sides, today(), pick(["waiting", "answered"]))] : [])], {
+      // Three people's comments ask the reader something.
+      after: n < 3 ? `\n\`\`\`comments\nk${n}ab "Status"\n- ${new Date(justNow()).toISOString()} @beta: ${handle} ${["which colour should the roof be?", "is this still wanted before spring?", "who should hold the spare key?"][n]}\n\`\`\`\n` : "",
       intro: `${words(2, 6)}\n\n## Status\n\n- ${day(now - 3 * DAY)}: ${words(1, 2)}\n\n`,
       left: next() < 0.15 ? [LEAVERS[1]] : [],
     });

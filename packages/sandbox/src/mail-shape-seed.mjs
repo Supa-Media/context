@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import { mailNotes, peopleNotes } from "./mail-shape.mjs";
 
 const SLUG = "lumio";
-const AT_ONCE = 6;
+const AT_ONCE = 16;
 const TRIES = 5;
 /** Refusals that mean the note is there already: an earlier run wrote it. */
 const THERE = new Set(["CONFLICT"]);

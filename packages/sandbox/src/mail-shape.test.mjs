@@ -43,11 +43,11 @@ test("every note says when it was made and changed, as production's saves do, an
 });
 
 const jwt = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.x`;
-const state = (origin) => ({ origins: [{ origin, localStorage: [{ name: "__convexAuthJWT_httpshappyotter1convexcloud", value: jwt({ sub: "acct|session", iss: "https://happy-otter-1.convex.site" }) }] }] });
+const state = (origin) => ({ origins: [{ origin, localStorage: [{ name: "__convexAuthJWT_httpsexampledeploymentconvexcloud", value: jwt({ sub: "acct|session", iss: "https://example-deployment.convex.site" }) }] }] });
 
 test("only a preview's session is taken", () => {
   assert.deepEqual(sessionOf(state("https://context-router-pr12.example.workers.dev")).account, "acct");
-  assert.equal(sessionOf(state("https://context-router-pr12.example.workers.dev")).convexUrl, "https://happy-otter-1.convex.cloud");
+  assert.equal(sessionOf(state("https://context-router-pr12.example.workers.dev")).convexUrl, "https://example-deployment.convex.cloud");
   for (const origin of ["https://context.lc", "https://context-router-staging.example.workers.dev", "https://context-router-pr12.example.workers.dev.evil.test"]) assert.throws(() => sessionOf(state(origin)), /not a preview/);
 });
 
