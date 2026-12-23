@@ -65,6 +65,10 @@
  *   {"type":"wake","workspace":"@supa","bot":"grok-bot","from":"@seyi","at":"…","sender_type":"human","urgent":true,
  *    "note":"inbox/mail/direct/pos-1--pos-9.md","thread":"t_iyr6","text":"Are you there?",
  *    "notes":["inbox/mail/direct/pos-1--pos-9.md"],"senders":["@seyi"],"instructions":"… Asks are waiting …"}
+ *
+ * A wake for a new ask on the person the bot is the executive assistant of (SUPA-254) says whose it is in `for_person`,
+ * and its instructions say the ask is theirs, not the bot's:
+ *   {"type":"wake","workspace":"@supa","bot":"grok-bot","for_person":"@seyi","from":"linus","note":"…","thread":"t_ab12",…}
  */
 
 const { RELAY_PROMPT } = require("./botRelay.cjs");
@@ -121,7 +125,7 @@ function answerIn({ type, note, answer_in: given }) {
  * asks for in so many words, so a bot whose prompt is out of date still knows a routine is work, not mail (the
  * Capabilities bot, 2026-11-27: a routine wake was read as mail with nothing to answer, and dropped). Never the message.
  */
-function hookInstructions({ type, workspace, note, area, bot, answer_in, thread, form, csv, rows, from, urgent, sender_type }) {
+function hookInstructions({ type, workspace, note, area, bot, answer_in, thread, form, csv, rows, from, urgent, sender_type, for_person }) {
   const args = openArgs(workspace);
   if (type === "form") return formInstructions({ workspace, note, bot, form, csv, rows });
   if (type === "test") return `This is a test call from Context to check your webhook works; there is nothing to relay. ${RELAY_PROMPT}`;
@@ -130,6 +134,11 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread,
     // nothing the bot's own check would not show it at its own clearance.
     const forWake = typeof bot === "string" && bot !== "" ? `This call is only for the bot whose Context mail name is ${JSON.stringify(bot)}: if that is not your mail name, stop here and wake nobody. ` : "";
     const name = typeof bot === "string" && bot !== "" ? JSON.stringify(bot) : '"<your mail name>"';
+    // A new ask on the person this bot is the executive assistant of (SUPA-254, `workspaceStore/asks/personWake.js`):
+    // it is theirs, never the bot's, so the bot goes through it as their assistant and does not answer as if asked.
+    if (typeof for_person === "string" && PERSON.test(for_person)) {
+      return `${forWake}${RELAY_PROMPT} A new ask is waiting on ${for_person}, the person you are the executive assistant for. It is their ask, not yours: nobody asked you, so do not answer it as if you were asked. Run your check with orient ${args}for: ${name}, check: true }: it lists their asks under their name. Read each one's thread, then close it for them if it is settled, or leave it for them with why, as the check says.`;
+    }
     return `${forWake}${RELAY_PROMPT} Asks are waiting for you in Context that you have not read yet. Run your check with orient ${args}for: ${name}, check: true }, open each note it lists, and answer each ask in its own thread.`;
   }
   // Only a relay (Dev, 2026-11-26: "Make the webhook routine a pure relay that wakes the main bot, never a
@@ -180,6 +189,8 @@ const FORM_ROW_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const THREAD_ID = /^t_[a-z0-9]{4}$/;
 /** A comments thread id (`texShared/comments.cjs` `ID`). */
 const COMMENT_THREAD = /^[a-z0-9]{4,12}$/;
+/** A person's handle, as a wake names whose ask it is for (`for_person`). */
+const PERSON = /^@[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 /** Who sent, as the control plane takes a sender (`apps/convex/functions/botHooks.ts` `WHO`). */
 const WHO = /^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 /** The most characters of a message a call carries; the rest is the note's, read with `fetch`. */
@@ -278,6 +289,8 @@ function hookPayload(input) {
   // Typed in the Context app by the person `from` names (the route sends `sender_type: "human"` for that, only then).
   const typed = out.type === "mail" && input.sender_type === "human";
   if (typed) out.sender_type = "human";
+  // Whose ask a wake is about, when it is a person's and not the bot's own (SUPA-254): said in the prompt too.
+  if (out.type === "wake" && typeof input.for_person === "string" && PERSON.test(input.for_person)) out.for_person = input.for_person;
   out.at = new Date(input.at ?? Date.now()).toISOString();
   // Worked out before any structured field below is added, from the fields above only: a message's words, a wake's
   // sender or note never reach the prompt (GB-276).

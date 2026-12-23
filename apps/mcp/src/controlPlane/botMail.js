@@ -18,10 +18,12 @@ export function createBotMailMethods({ post }) {
      * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; `"comment"` for a comment
      * that tagged the bot, with its `thread`; mail otherwise.
      */
-    async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment, form, csv, rows, kinds, batched, urgent, typed, text, notes, senders }) {
+    async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment, form, csv, rows, kinds, batched, urgent, typed, text, notes, senders, for_person }) {
       // A wake (`workspaceStore/botWake.js`): asks wait for the bot unread. It names the most urgent one the bot reads,
       // where there is one (GB-276); the control plane clears it as a wake on the bot alone.
       if (type === "wake") {
+        // A new ask on the person the bot assists says whose it is (SUPA-254, `asks/personWake.js`): a handle only.
+        const whose = typeof for_person === "string" && for_person.startsWith("@") ? { for_person } : {};
         const ask = typeof note === "string" && note !== ""
           ? {
               ...(typeof from === "string" && from !== "" ? { from } : {}),
@@ -34,7 +36,7 @@ export function createBotMailMethods({ post }) {
               ...(Array.isArray(senders) ? { senders } : {}),
             }
           : {};
-        return await post("/gateway/bots/mail", { workspaceId, bot, type, ...ask }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
+        return await post("/gateway/bots/mail", { workspaceId, bot, type, ...whose, ...ask }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
       }
       // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its comment thread, and the comment's key,
       // which the webhook call carries as its idempotency key so a retry is recognised as the same comment.

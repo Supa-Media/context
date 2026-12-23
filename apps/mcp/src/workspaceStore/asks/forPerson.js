@@ -10,7 +10,10 @@
  * - **Which**: the asks waiting on that person that nobody has left for them since the last message (`looks.js`), late
  *   ones first, then newest. Closing one or leaving it takes it off; a new message, or asking again, brings it back.
  * - **A view, never a handover.** Nothing is written: the ask stays the person's and on their page the whole time, takes
- *   no place in the bot's queue (`botInbox.js` `MAX_PER_BOT`), is not counted as owed by it and wakes nobody.
+ *   no place in the bot's queue (`botInbox.js` `MAX_PER_BOT`) and is not counted as owed by it.
+ * - **A new one wakes the assistant** (SUPA-254, Seyi 2026-12-23: "lets have a new ask wake my EA whoever it is"): an ask
+ *   that newly shows here, or has a new message, wakes the bot once by its own wake path (`personWake.js`), which reads
+ *   this same list, so the wake and the list never disagree. `CONTEXT_PERSON_ASK_WAKE=off` turns the wake off.
  * - `whose` is their account, for the gateway to run their standing rules by (`asks/ruleRun.js`); no answer says it.
  * - Judged for the connection checking in, so an ask in a note it can't open is not here. Reviews are the person's to
  *   decide, and an ask the bot made itself is not here.
@@ -30,6 +33,19 @@ export const MAX_FOR_PERSON = 20;
 /** Pages of the person's list read to fill that. */
 const MAX_PAGES = 8;
 
+/** Each assistant bot here and each person it assists, once a pair, as `{ bot, account, handle }`, as `peopleOf` finds them. */
+export function assisted(store) {
+  const where = cardsIn(store);
+  if (where === null) return [];
+  const found = new Map();
+  for (const { handle, account } of handlesKept(store.sql)) {
+    const bot = delegateOfPrincipal(where, handle);
+    const key = JSON.stringify([bot, account]);
+    if (bot !== null && !found.has(key)) found.set(key, { bot, account, handle });
+  }
+  return [...found.values()];
+}
+
 /** Each person whose assistant is `bot`, once, as `{ account, handle }`. */
 function peopleOf(store, bot) {
   const where = cardsIn(store);
@@ -39,7 +55,8 @@ function peopleOf(store, bot) {
   return [...found.values()];
 }
 
-function asksOf(store, bot, { account, handle }, judge, now) {
+/** One person's asks as their assistant `bot` is shown them, before the list's cut (`personWake.js` reads these). */
+export function asksOf(store, bot, { account, handle }, judge, now) {
   const who = { userId: account, grantId: null, helper: null, handles: [handle] };
   const reader = mailReader(store, who, judge);
   const waiting = [];
@@ -59,7 +76,7 @@ function asksOf(store, bot, { account, handle }, judge, now) {
 const waitingOn = (store, bot, judge, now) =>
   !store?.mailRows || !store.sql || !judge ? [] : peopleOf(store, bot).map((person) => ({ person, waiting: asksOf(store, bot, person, judge, now) })).filter(({ waiting }) => waiting.length > 0);
 
-const threadOf = ({ thread, key }) => (thread === null ? key : thread.slice(thread.indexOf(":") + 1));
+export const threadOf = ({ thread, key }) => (thread === null ? key : thread.slice(thread.indexOf(":") + 1));
 
 const shownFor = (found, now) =>
   found.map(({ person, waiting }) => {

@@ -499,6 +499,8 @@ export const callBotHook = internalAction({
       text: v.optional(v.string()),
       notes: v.optional(v.array(v.string())),
       senders: v.optional(v.array(v.string())),
+      /** A wake for a new ask on the person the bot assists (SUPA-254): their `@handle`. */
+      for_person: v.optional(v.string()),
       /** A comment call's comment key, sent again as `Idempotency-Key` on every attempt of this call. */
       comment_id: v.optional(v.string()),
       /** A form call's form note, answers sheet, row ids and how each arrived; never a value. */

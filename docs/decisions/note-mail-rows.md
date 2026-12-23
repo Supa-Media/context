@@ -237,10 +237,21 @@ my inbox first", with "an indicator to see if my EA has read something, and want
 - **They show in the assistant's own inbox check, as the person's** (2026-12-23). Seyi: "assistant should go through my ask
   the same way it gets through its ask ... but for my asks it should stop showing in its inbox when it marks something as
   ready for me". The person card's `delegate:` says whose assistant a bot is (`asks/forPerson.js`). It is a view: no row
-  is added to the bot's queue, so none takes one of its 50 places, counts as owed by it, wakes it or ends a held check.
+  is added to the bot's queue, so none takes one of its 50 places, counts as owed by it or ends a held check.
   Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's. An assistant
   whose link holds the person's `mail` power has their role mail in its queue already (`positionMail.js`): the check
   lists that under the person too and once (`listedOnce`), and leaving it for them takes it out of the queue.
+- **A new one wakes the assistant** (SUPA-254, 2026-12-23, reversing "wakes nobody" above). Seyi: "ok, lets have a new
+  ask wake my EA whoever it is, thats important". `asks/personWake.js` reads the same list (`forPerson.js`) a few seconds
+  after a save, on the object's alarm, and wakes each assistant with something new on it once, by its own path (webhook,
+  Context's runner), with `for_person` saying whose it is so it is not answered as the bot's own. New means asked, or a
+  line in its mail thread from someone other than the assistant or the person, and not an ack, close or topic; only
+  within the last hour, so a backlog or a changed assistant is the check's to show. Several together are one wake. Role
+  mail the assistant already gets through the `mail` power is left out, so it is never woken twice. One that has not
+  checked in five minutes later is woken once more. Every call passes `hookClearance.js`: a note the assistant can't read
+  is never named. Comments that tag the person already reach the assistant at once (`commentTags.js`), and a lifecycle
+  step goes to its own queue (`lifecycleAsks.js`); neither is in this list. Tex as an assistant is not woken: Tex's Worker
+  has no signal for it yet. `CONTEXT_PERSON_ASK_WAKE=off` turns it off. Held by `apps/mcp/test/personAskWake.test.mjs`.
 - **An empty list says where else to look.** Asks live in a workspace, and one listed with no `context` reads the
   person's own, which has none. It names their other shared workspaces (`elsewhere`), so "nothing is waiting on you" is
   never read off the wrong one.
