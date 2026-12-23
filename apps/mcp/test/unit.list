@@ -622,6 +622,7 @@ test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs
 test/botTranscript.test.mjs
 test/botEnvironment.test.mjs
+test/botEnvironmentAntigravity.test.mjs
 test/botEnvironmentGate.test.mjs
 test/botEnvironmentSignIns.test.mjs
 test/botEnvironmentMultiAccount.test.mjs
