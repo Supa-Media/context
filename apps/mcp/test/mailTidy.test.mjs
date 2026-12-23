@@ -13,7 +13,8 @@ import { actWorld, mailNote } from "./mailActWorld.mjs";
 const DAY = 24 * 60 * 60 * 1000;
 const start = Date.now();
 const daysAgo = (days, minutes = 0) => new Date(start - days * DAY + minutes * 60_000).toISOString();
-const TIDY = { CONTEXT_MAIL_TIDY: "on" };
+// Every save adds a `created` and a `modified` date, as in production: the copy is never stored exactly as sent.
+const TIDY = { CONTEXT_MAIL_TIDY: "on", CONTEXT_NOTE_DATES: "on" };
 
 /** A conversation with one thread answered `days` ago, and one asked an hour ago. */
 const chat = (days) =>
@@ -54,6 +55,7 @@ test("an owner opening Agent Mail moves two notes' old threads, whole, and the r
   assert.deepEqual(w.left(), [at(3), at(4), at(5)]);
   assert.match(w.textAt(at(1)), /And this\?/);
   assert.match(w.textAt(w.copy(at(1))), /Yes, done\./);
+  assert.match(w.textAt(w.copy(at(1))), /^---\ncreated: /, "dates are on, as in production");
   const check = w.team.mailRows.writer.check({ scope: "private" });
   assert.deepEqual(check.differences, []);
   const rows = w.team.sql.exec("SELECT topic, state, archived FROM ws_mail_threads WHERE note_id = ? ORDER BY last_at", w.idAt(at(1))).toArray();

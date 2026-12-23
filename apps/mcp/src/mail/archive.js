@@ -141,6 +141,19 @@ const sameEntry = (event) => `${event.at}|${event.from}|${event.to}|${event.mail
 const wordsOf = (event) => event.text.replace(/^\[topic: [^\]\n]*\] ?/, "").replace(/\nEarlier mail in this note: archive\/[^\n]*$/, "");
 
 /**
+ * Whether `saved` holds the very mail of `wanted`, line for line. The rest of the note is not asked about: a save adds
+ * to its front matter (`created` and `modified`, `notes/addedDates.js`).
+ */
+export function sameMail(wanted, saved) {
+  if (typeof wanted !== "string" || typeof saved !== "string") return false;
+  const [mine, theirs] = [wanted, saved].map((text) => {
+    const { block } = parseMail(text);
+    return block === null ? null : text.slice(block.bodyStart, block.bodyEnd);
+  });
+  return mine !== null && mine === theirs;
+}
+
+/**
  * An archive copy with `lines` added: `{ text, added }`, or `{ full: true }` when they belong in the next part, because
  * this one has no room or holds another message at one of their times. A line the copy has already (a run that wrote
  * the copy and then lost the race for the live note) is not added twice. `copy` is the copy's text, or null for none.

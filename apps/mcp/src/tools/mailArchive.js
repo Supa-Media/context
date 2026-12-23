@@ -28,7 +28,7 @@
 
 import { toolMailRows } from "./mailRowsCheck.js";
 import { recordChange } from "../activity/record.js";
-import { ARCHIVE_ROOT, addToCopy, archiveRootFor, copyPath, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
+import { ARCHIVE_ROOT, addToCopy, archiveRootFor, copyPath, isAgentMailNote, planArchive, sameMail, threadCounts } from "../mail/archive.js";
 import { toolReadNote } from "./notes/read.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
@@ -117,20 +117,20 @@ async function copyFor(store, scope, rules, overrides, { root, path, lines }, de
 
 /**
  * Archive one note's old threads, or say why not: a row of `{ path, archivePath, openBefore, openAfter, closedArchived }`
- * with `skipped` or `archived: true` (or, in a dry run, `wouldArchive: true`).
+ * with `skipped` or `archived: true` (or, in a dry run, `wouldArchive: true`). `step` is where one that was left stopped.
  */
 export async function archiveOne(store, scope, rules, overrides, { path, root, dryRun, now }, deps) {
   const row = { path, archivePath: copyPath(root, path), openBefore: 0, openAfter: 0, closedArchived: 0 };
   const source = await deps.read(store, scope, rules, overrides, path);
-  if (source.missing || source.error) return { ...row, skipped: source.missing ? "not found" : `the note ${source.error}` };
+  if (source.missing || source.error) return { ...row, skipped: source.missing ? "not found" : `the note ${source.error}`, step: "read" };
   const plan = planArchive(source.text, { now });
   Object.assign(row, { openBefore: plan.openBefore ?? 0, openAfter: plan.openAfter ?? 0, closedArchived: plan.closedArchived ?? 0 });
   // Nothing old (the listing said otherwise a moment ago): nothing to do, and the archive copy is not read.
   if (plan.skip) return { ...row, skipped: plan.skip };
-  const left = (why) => ({ ...row, openAfter: row.openBefore, skipped: why });
-  if (plan.mismatch) return left(`left as it is: ${plan.mismatch}`);
+  const left = (why, step) => ({ ...row, openAfter: row.openBefore, skipped: why, step });
+  if (plan.mismatch) return left(`left as it is: ${plan.mismatch}`, "plan");
   const copy = await copyFor(store, scope, rules, overrides, { root, path, lines: plan.lines }, deps);
-  if (copy.skipped) return left(copy.skipped);
+  if (copy.skipped) return left(copy.skipped, "copy");
   row.archivePath = copy.archivePath;
   if (dryRun) return { ...row, wouldArchive: true };
 
@@ -145,14 +145,14 @@ export async function archiveOne(store, scope, rules, overrides, { path, root, d
       ...(copy.was.etag ? { expected_etag: copy.was.etag } : {}),
       summary: "archived mail threads closed for a week",
     });
-    if (put.isError) return left(`the archive copy could not be written: ${refusalOf(put)}`);
+    if (put.isError) return left(`the archive copy could not be written: ${refusalOf(put)}`, "copy_save");
     const back = await deps.read(store, scope, rules, overrides, copy.archivePath);
-    if (back.text !== copy.text) return left("the archive copy did not read back the same");
+    if (!sameMail(copy.text, back.text)) return left("the archive copy did not read back with the same mail", "read_back");
   }
   const live = await deps.write(store, scope, rules, overrides, { path, content: plan.text, expected_etag: source.etag, summary: "moved mail threads closed for a week to the archive" });
   if (live.isError) {
     const said = live.content?.[0]?.text ?? "";
-    return left(/^conflict/.test(said) ? "the note changed meanwhile: its copy is archived, run again to finish it" : `the live note could not be written: ${refusalOf(live)}`);
+    return left(/^conflict/.test(said) ? "the note changed meanwhile: its copy is archived, run again to finish it" : `the live note could not be written: ${refusalOf(live)}`, "note_save");
   }
   return { ...row, archived: true, ...(plan.oldLeft > 0 ? { oldLeft: plan.oldLeft } : {}) };
 }
