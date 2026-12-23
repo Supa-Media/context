@@ -10,6 +10,7 @@
  *  - give `AskLine` or `ChatLine` a function made in the render, or drop its `memo`, and "draws only" fails;
  *  - return a new object from `useAskActs` each time and "draws only" fails;
  *  - return a new map from `meet` for people already known and "a read that says nothing new" fails;
+ *  - draw the list somewhere else once a thread is beside it (`MailApp`) and "draws only" fails;
  *  - start `useRows` at every row and "a screenful first" fails.
  */
 
@@ -72,7 +73,10 @@ afterEach(() => {
 
 test("a press draws only the rows it changes: the one pressed and the one left", async () => {
   expect(asks().length).toBeGreaterThan(FIRST_ROWS);
+  const list = host.querySelector('[data-testid="agent-mail-topics"]');
   await press(asks()[0]!);
+  // The same list, so it is still scrolled to where it was.
+  expect(host.querySelector('[data-testid="agent-mail-topics"]')).toBe(list);
   // The first opens a thread beside the list, which makes each row narrower; the chats have nothing to say about it.
   expect(again("agent-mail-chat-")).toBe(0);
   await press(asks()[1]!);

@@ -476,16 +476,15 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       texPane
     ) : place === null || (allClear && threadPane === null) ? (
       <AllClear back={stacked ? back : null}>{toClosed}</AllClear>
-    ) : split ? (
-      <View style={styles.split}>
-        {topicColumn}
-        <View style={styles.thread}>{threadPane}</View>
-        {edge("topics", "Resize the thread")}
-      </View>
-    ) : threadPane !== null ? (
+    ) : threadPane !== null && !split ? (
       threadPane
     ) : (
-      topicColumn
+      // One place for the list whether or not a thread is beside it, so a press keeps its rows and how far it is scrolled.
+      <View style={styles.split}>
+        {topicColumn}
+        {split ? <View style={styles.thread}>{threadPane}</View> : null}
+        {split ? edge("topics", "Resize the thread") : null}
+      </View>
     ));
 
   if (stacked) {
