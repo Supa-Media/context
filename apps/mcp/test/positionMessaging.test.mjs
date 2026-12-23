@@ -16,6 +16,7 @@ import { isWorking, obligations } from "../src/workspaceStore/obligations.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 import { seedChart, replaceChart } from "./orgSeats.mjs";
+import { stagePersonLine } from "../src/workspaceStore/personLines.js";
 
 const RULES = [{ prefix: "inbox", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@ana"\nreach: webhook\n---\n\n# ${holder}\n`;
@@ -278,4 +279,35 @@ test("the object takes a person's account only from the reader, and never lets a
   assert.equal(ask({ by: "u1", userId: "u1" }).ok, false);
   // And a person can't act as a bot's position by naming its bot.
   assert.equal(servePositionMail(sql, bots, { action: "acts", as: "pos-2", by: "atlas", userId: "atlas", human: true, audience: "member" }, { sees: () => true, pathOf: () => null, routing: { hold: [] } }).ok, false);
+});
+
+// Seyi, 2026-12-23: his 18:53Z and 18:55Z follow-up questions to Torvalds in "Team Output" were plain replies in the
+// pos-1--pos-3 conversation. They woke Torvalds, but a plain reply in a conversation opened nothing, so no run saw them
+// as owed and they went unanswered.
+test("a person's plain follow-up in a position conversation is owed by the bot again", async () => {
+  const { store, sync, as, text, sql, bots, pathOf } = await world();
+  const PAIR = "inbox/mail/direct/pos-2--pos-5.md";
+  const inbox = () => servePositionMail(sql, bots, { action: "inbox", by: "atlas", as: "pos-2" }, { sees: () => true, pathOf, routing: { hold: [] } });
+  await as(null);
+  const asked = await write(store, "inbox/mail/direct", { to: "role:cto", kind: "ask", topic: "Team output", text: "Why so slow?" });
+  assert.equal(asked.isError, undefined, said(asked));
+  await sync();
+  const [ask] = inbox().items;
+  assert.ok(ask, "the person's ask is owed");
+  await as("atlas");
+  const answered = await write(store, "inbox/mail/direct", { reply_to: ask.ref, text: "Here is the status." });
+  assert.equal(answered.isError, undefined, said(answered));
+  await sync();
+  assert.equal(inbox().items.length, 0, "the bot's answer settles the ask");
+  // The person follows up in the same thread without marking it an ask.
+  await as(null);
+  const followUp = await write(store, PAIR, { to: "role:cto", reply_to: ask.thread, text: "ok so what is the blocker?" });
+  assert.equal(followUp.isError, undefined, said(followUp));
+  // As the gateway does for a line a person sends from their own connection (`personLines.js`).
+  const mine = (await lines(text, PAIR)).at(-1);
+  const id = sql.exec("SELECT note_id FROM ws_position_mail WHERE thread = ?", ask.thread).toArray()[0].note_id;
+  stagePersonLine(sql, { noteId: id, sender: mine.from, at: mine.at, account: "u1" });
+  await sync();
+  const last = (await lines(text, PAIR)).at(-1);
+  assert.equal(inbox().items.length, 1, "the person's follow-up is owed by the bot again");
 });

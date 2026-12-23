@@ -174,15 +174,19 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     const addressed = seatOf(seats, id);
     if (!addressed || done.has(addressed.id)) continue;
     done.add(addressed.id);
-    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path });
+    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path, person });
     if (bot && !told.includes(bot)) told.push(bot);
   }
   return told;
 }
 
 /** One position a line is addressed to: its entry, reference and obligation; the bot to wake, or null. */
-function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path }) {
-  if (conversation && !["ask", "interrupt"].includes(line.mailKind)) {
+function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path, person = null }) {
+  // A person's own line is never an FYI to the bot it is addressed to (Seyi, 2026-12-23: his 18:53Z and 18:55Z
+  // follow-up questions in "Team Output" were plain replies, so they woke Torvalds but reopened nothing, and no run
+  // saw them as owed). It is owed like an ask until that position answers in the thread.
+  const personLine = person !== null || (typeof line.from === "string" && line.from.startsWith("@"));
+  if (conversation && !personLine && !["ask", "interrupt"].includes(line.mailKind)) {
     // An answer in a thread still reaches whoever works the position it is addressed to; a fresh FYI wakes nobody.
     if (!line.replyTo) return null;
     if (!routedSeat(addressed)) return addressed.actor;
