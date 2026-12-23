@@ -15,6 +15,9 @@
  *   - Mail to a role reads the seat first (`seatOfPerson`), as the workspace object does for area mail
  *     (`workspaceStore/botDirectory.js` `seatOf`).
  *
+ * Tex may hold the seat too (Seyi, 2026-12-23: "Tex should be able to be my EA"): it is the person's own app, so nothing
+ * is routed to it and their asks stay on them, for their Tex to go through.
+ *
  * The seat only ever names the person's own bot (`principals.js` `ownedBot`): a card anyone may edit must never send
  * one person's asks to another person's bot.
  */
@@ -26,6 +29,7 @@ import { noteProperties } from "../../lists/properties.js";
 import { toolError, toolText } from "../results.js";
 import { areasRootOf, lookUpBot, speakerOf, speakersOf } from "./botCards.js";
 import { cutOverSeat, mailAssistants } from "../../projects/assistantSeat.js";
+import { withTexSeats } from "../../workspaceStore/orgChart.js";
 import { orgRouting } from "../../workspaceStore/positionMail.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
@@ -104,11 +108,23 @@ export async function seatChangeRefusal(store, path, content, storedBody) {
 export async function seatOfPerson(store, handle) {
   const assistant = await cutOverSeatOf(store, handle);
   if (assistant !== null) return assistant;
-  if (!seatsOn(store, handle)) return null;
+  if (!seatsOn(store, handle) || (await texPositionOf(store, handle)) !== null) return null;
   const root = await areasRootOf(store);
   const path = personCardPath(root, handle);
   if (path === null) return null;
   return await seatOnCard(store, handle, (await factProps(store, [path]))?.get(path)?.props?.properties ?? null);
+}
+
+/**
+ * Whether Tex is this person's assistant: their card says `delegate: Tex`, or Tex holds the position under theirs. Then no
+ * bot answers for them, so an area's old `delegate:` line is not read in the seat's place (`mailRoles.cjs` `holderOfArea`).
+ */
+export async function texSeated(store, handle, properties = undefined) {
+  if (!seatsOn(store, handle)) return false;
+  if ((await texPositionOf(store, handle)) !== null) return true;
+  const path = properties === undefined ? personCardPath(await areasRootOf(store), handle) : null;
+  const card = properties ?? (path === null ? null : (await factProps(store, [path]).catch(() => null))?.get(path)?.props?.properties);
+  return card?.kind === "person" && String(card.delegate ?? "").trim().toLowerCase() === "tex";
 }
 
 /** The seat a person card's `properties` name for `handle`, as `seatOfPerson` reads it, or null. */
@@ -123,6 +139,22 @@ async function seatOnCard(store, handle, properties) {
   return typeof mail === "string" && mail !== "" && mail !== "tex" ? { mail, name: cardName(found.card) } : null;
 }
 
+/** The org chart, read once per request, or null where it can't be. */
+const chartOnce = (store) => (store.seatChart ??= store.mailPositionChart(undefined).then((view) => view ?? null, () => null));
+
+/**
+ * The position Tex holds straight under this person's own, which makes Tex their assistant whatever bot their card
+ * names (`workspaceStore/texAssistant.js`, the same rule inside the workspace object), or null.
+ */
+async function texPositionOf(store, handle) {
+  // Read where `cutOverSeatOf` reads it, once for both: a chart costs a read of every position note.
+  if (!orgRouting(store?.env, store?.actor?.workspaceSlug) || typeof store?.mailPositionChart !== "function") return null;
+  const positions = (await chartOnce(store))?.chart?.positions ?? [];
+  const who = `@${bareHandle(handle)}`;
+  const mine = new Set(positions.filter((seat) => seat.kind === "human" && String(seat.handle ?? "").toLowerCase() === who).map((seat) => seat.id));
+  return withTexSeats(positions).find((seat) => seat.tex === true && mine.has(seat.parent)) ?? null;
+}
+
 /**
  * The person's Executive assistant holding their `mail` power in the org chart, as `{mail, name}`, or null
  * (`projects/assistantSeat.js`). Found, it retires their person card's and areas' delegate lines. Read once per
@@ -131,12 +163,10 @@ async function seatOnCard(store, handle, properties) {
 export async function cutOverSeatOf(store, handle) {
   const routing = orgRouting(store?.env, store?.actor?.workspaceSlug);
   if (!routing || typeof store?.mailPositionChart !== "function") return null;
-  store.cutOverCandidates ??= store.mailPositionChart(undefined).then(
-    (view) =>
-      view?.authorityStale === false && !view.issues?.length && view.chart
-        ? mailAssistants({ positions: view.chart.positions ?? [], links: view.chart.links ?? [] }, { hold: routing.hold, now: Date.now() })
-        : [],
-    () => [],
+  store.cutOverCandidates ??= chartOnce(store).then((view) =>
+    view?.authorityStale === false && !view.issues?.length && view.chart
+      ? mailAssistants({ positions: view.chart.positions ?? [], links: view.chart.links ?? [] }, { hold: routing.hold, now: Date.now() })
+      : [],
   );
   const candidates = await store.cutOverCandidates;
   const cardsOf = async () => {
@@ -165,6 +195,7 @@ export async function seatNames(store, owners) {
   for (const owner of people) {
     const seat = await seatOfPerson(store, owner).catch(() => null);
     if (seat !== null) seats.set(owner, seat.name);
+    else if (await texSeated(store, owner).catch(() => false)) seats.set(owner, "Tex");
   }
   return seats;
 }
@@ -186,7 +217,12 @@ async function seatsTogether(store, people, seats) {
   const paths = new Map(cards.map((owner) => [owner, personCardPath(root, owner)]).filter(([, path]) => path !== null));
   const facts = paths.size === 0 ? null : await factProps(store, [...paths.values()]).catch(() => null);
   for (const [owner, path] of paths) {
-    const seat = await seatOnCard(store, owner, facts?.get(path)?.props?.properties ?? null).catch(() => null);
+    const properties = facts?.get(path)?.props?.properties ?? null;
+    if (await texSeated(store, owner, properties).catch(() => false)) {
+      seats.set(owner, "Tex");
+      continue;
+    }
+    const seat = await seatOnCard(store, owner, properties).catch(() => null);
     if (seat !== null) seats.set(owner, seat.name);
   }
   return seats;
@@ -238,7 +274,14 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
     if (typeof said !== "string" || said.includes("\n")) return toolError(`invalid: ${label} is one bot's name on one line, or null. Pass it that way, then try again.`);
     const name = said.trim();
     if (name.startsWith("@")) return toolError(`refused: a person is never a delegate seat. Pass one of your own bots as ${label}, then try again.`);
-    if (name.toLowerCase() === "tex") return toolError(`refused: Tex is never a delegate seat. Pass one of your own bots as ${label}, then try again.`);
+    // Tex is the person's own app, not a bot that checks in: it goes through their asks as them (`principals.js`
+    // `texAssists`), and takes no missed ask, which only a bot's own check would ever read.
+    if (name.toLowerCase() === "tex") {
+      if (field === "dead_letter") return toolError("refused: Tex has no inbox check to find missed asks in. Pass one of your own bots as dead_letter, then try again.");
+      changes.push([field, "Tex"]);
+      shown.push("seat: Tex, which goes through your asks. They stay on you, and so does your areas' mail");
+      continue;
+    }
     const found = await lookUpBot(store, name, { owner: me });
     if (found.ambiguous || !found.card) return toolError(`refused: you have no bot called ${name}. Pass one of your own bots, as the bots page lists them, as ${label}, then try again.`);
     if (cardOwner(found.card).toLowerCase() !== me) {
@@ -254,5 +297,7 @@ export async function toolSetSeat(store, scope, rules, overrides, args, change) 
   if (kind === undefined) changes.unshift(["kind", "person"]);
   const wrote = await change(store, scope, rules, overrides, path, changes, { create: true });
   if (wrote.error) return toolError(wrote.error);
-  return toolText(`${me}'s delegate seat (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}. Every area ${me} owns now reaches it.`);
+  const seated = args.seat && String(args.seat).trim().toLowerCase() !== "tex" ? await texPositionOf(store, me) : null;
+  const still = seated === null ? "" : ` Tex still holds ${seated.title ?? seated.id} (${seated.id}) in the org chart, which comes first: change \`actor\` in ${seated.path} for ${args.seat} to take over.`;
+  return toolText(`${me}'s delegate seat (${path}): ${wrote.unchanged ? "already so" : "set"}. ${shown.join(" · ")}.${String(args.seat ?? "").trim().toLowerCase() === "tex" ? "" : ` Every area ${me} owns now reaches it.`}${still}`);
 }

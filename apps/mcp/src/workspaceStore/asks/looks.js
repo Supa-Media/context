@@ -24,7 +24,7 @@ import { standing } from "../mailRows/reads.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
 import { obligationId, obligations } from "../obligations.js";
-import { delegateOfPrincipal } from "../principals.js";
+import { delegateOfPrincipal, texAssists } from "../principals.js";
 
 export const ASKS_LEAVE_OP = "ws.asks.leave";
 export const MAX_LEFT = 50;
@@ -114,6 +114,9 @@ export function cardsIn(store) {
   return !where.bots || !where.facts || where.areasRoot === null ? null : where;
 }
 
+/** Who goes through this person's asks, as a mail name: their own bot, `tex`, or null for nobody. */
+export const assistantOf = (cards, handle) => (texAssists(cards, handle) ? "tex" : delegateOfPrincipal(cards, handle));
+
 /**
  * `withLooks` for a page of asks going to `reader`: a person with no assistant hears only of looks somebody took, and
  * nobody hears that their assistant hasn't looked at what it asked them itself, which it never can (`outcomeOf`).
@@ -122,7 +125,7 @@ export function looksFor(store, reader, asks, options) {
   withLooks(store, reader, asks, options);
   const cards = reader.person === null ? null : cardsIn(store);
   if (cards === null) return;
-  const assistants = new Set(reader.handlesOf(reader.person).map((handle) => delegateOfPrincipal(cards, handle)).filter((name) => name !== null));
+  const assistants = new Set(reader.handlesOf(reader.person).map((handle) => assistantOf(cards, handle)).filter((name) => name !== null));
   for (const each of asks) if (each.looked === null && (assistants.size === 0 || assistants.has(each.from))) delete each.looked;
 }
 

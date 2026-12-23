@@ -12,7 +12,7 @@
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
-import { delegateOfPrincipal } from "./principals.js";
+import { delegateOfPrincipal, texAssists } from "./principals.js";
 
 const { PEOPLE_FOLDER, botsHome, isBotCardPath, legacyBotsFolder } = areaRoutines;
 const { botCardsOf, cardByMailName, findBotCard, mailNameFor } = botFolders;
@@ -31,7 +31,7 @@ const isBot = (properties) => (typeof properties?.bot === "string" && properties
  *
  * @param {{rows: any, facts: any, areasRoot: () => string | null, seats?: () => string | undefined, now?: () => number}} deps
  */
-export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, now = Date.now }) {
+export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, cutOver = () => null, texSits = () => false, now = Date.now }) {
   let memo = null;
 
   function cards() {
@@ -73,6 +73,8 @@ export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, 
     },
     /** The card whose bot signs `mail`, or null. */
     cardOfMail: (mail) => cardByMailName(cards(), mail),
+    /** Whether the org chart seats Tex as this person's assistant (`texAssistant.js`). */
+    texSits,
     /**
      * The person's delegate seat as a mail name: their person card's `delegate:`, only when that bot is theirs
      * (`principals.js`), and only while the seat is on. Null otherwise. One seat per person (SUPA-194).
@@ -83,6 +85,8 @@ export function botDirectory({ rows, facts, areasRoot, seats = () => undefined, 
       const assistant = cutOver(handle, directory);
       if (assistant) return assistant;
       if (!seatOn(seats(), handle)) return null;
+      // Tex answers no mail of its own: said, so an area's old delegate line is not read in its place (`holderOfArea`).
+      if (texAssists({ bots: directory, facts, areasRoot }, handle)) return "tex";
       return delegateOfPrincipal({ bots: directory, facts, areasRoot }, handle);
     },
     /** Forget the memo (the tree changed). */

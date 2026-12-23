@@ -4,7 +4,8 @@
  * { seat, dead_letter }` runs, so the app and an agent are held by one guard and one flag.
  *
  * `{}` answers `{ kind: "seat", on, seat, dead_letter, bots }`: whether `CONTEXT_DELEGATE_SEAT` is on for the reader,
- * the two names their card holds now ("" for none), and their own bots, the only ones a seat may name. `{ seat }`,
+ * the two names their card holds now ("" for none), and their own bots, the only ones a seat may name beside Tex, which
+ * the menu adds itself (their seat only, never missed asks). `{ seat }`,
  * `{ dead_letter }` or both (a bot's name, or null to take it away) set them, then answer the same shape. While the
  * seat is off for the reader the answer is `on: false` and nothing else, and a set is refused; the bar is not drawn.
  */

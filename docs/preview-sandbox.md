@@ -84,10 +84,6 @@ A preview is the quick way to iterate on a code change: open the pull request as
    start, stops after twenty minutes unused; its console grant is kept in the Actions cache and reused across runs for 40 minutes, so restarts do not spend the preview's mint budget). The console sign-in counts as a
    Tex developer only on an isolated preview (`labWho.ts`, Context #765): on main
    and staging it stays refused, so a preview needs a branch that contains #765.
-   When Tex answers there as if it never saw its own last text, check what
-   history it read: seen on 2026-12-23, a test chat on a preview read the
-   signed-in persona's real chat instead of its own texts. Name the subject
-   again in each text when a try depends on the one before.
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
    Cloudflare Access with your supa.media account, and pick a persona
    (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same

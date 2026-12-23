@@ -525,7 +525,8 @@ Every area that person owns is reached through the seat, so this reverses
   still read until it is migrated away. The workspace object's
   `botDirectory.seatOf` (area mail, routines, hand-overs, bug routes), mail to
   a role (`mailRoleTo.js`) and orient's area lines all call it.
-- **Only your own bot, only by you.** The seat names a bot whose card is that
+- **Only your own bot or Tex, only by you.** Tex may hold it since 2026-12-23
+  ([tex-as-assistant](../identity-and-access/tex-as-assistant.md)). Else the seat names a bot whose card is that
   person's (`principals.js` `ownedBot`). `manage area { seat, dead_letter }`
   sets the connection's own person's card and takes no area. A write that
   changes `delegate:` or `dead_letter:` on someone else's person card is

@@ -74,6 +74,7 @@ import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
+import { texAssists } from "./workspaceStore/principals.js";
 import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
@@ -447,7 +448,7 @@ export class WorkspaceStore {
       objects,
       inbox: () => routines.inbox,
       isBot: (name) => (routines.bots?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
-      delegateOf: (handle) => delegateOf(routines.bots, store.facts, areasRootNow, handle),
+      delegateOf: (handle) => (texAssists({ bots: routines.bots, facts: store.facts, areasRoot: areasRootNow }, handle) ? "tex" : delegateOf(routines.bots, store.facts, areasRootNow, handle)),
       enabled: () => assigneeRoutingOn(this.env),
       orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()),
     });

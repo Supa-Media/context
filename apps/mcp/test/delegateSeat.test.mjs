@@ -25,7 +25,7 @@ import { toolMailNote } from "../src/tools/notes/mail.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { noteProperties } from "../src/lists/properties.js";
-import { seatNames } from "../src/tools/notes/personSeat.js";
+import { seatNames, seatOfPerson } from "../src/tools/notes/personSeat.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -161,9 +161,9 @@ test("manage area { seat } makes the person card when there is none", async () =
   assert.equal((await props("areas/people/ana.md")).delegate, "Rex");
 });
 
-test("a seat is only ever your own bot: another person's bot, a person and Tex are refused", async () => {
+test("a seat is only ever your own bot: another person's bot, and a person are refused", async () => {
   const { store, props } = await world();
-  for (const seat of ["Tally", "@ben", "Tex", "Nobody"]) {
+  for (const seat of ["Tally", "@ben", "Nobody"]) {
     const refused = await manage(store, { seat });
     assert.equal(refused.isError, true, `${seat} was taken`);
   }
@@ -277,4 +277,33 @@ test("with the seat on for @ana only, @ben's areas and card are as before", asyn
   const bots = { ...directory("@ana") };
   assert.equal(bots.seatOf("@ana"), "rex");
   assert.equal(directory("@ben").seatOf("@ana"), null);
+});
+
+test("Tex may hold your seat, never take your missed asks; no bot, and no old area line, answers in its place", async () => {
+  const { store, props } = await world();
+  const refused = await manage(store, { dead_letter: "Tex" });
+  assert.equal(refused.isError, true);
+  assert.match(said(refused), /no inbox check/);
+  const done = await manage(store, { seat: "tex" });
+  assert.equal(done.isError, undefined, said(done));
+  assert.match(said(done), /They stay on you/);
+  assert.equal((await props("areas/people/ana.md")).delegate, "Tex");
+  assert.equal(await seatOfPerson(store, "@ana"), null);
+  assert.deepEqual([...(await seatNames(store, ["@ana"]))], [["@ana", "Tex"]]);
+  assert.deepEqual([...(await seatNames(Object.assign(Object.create(store), { orientBatchedReads: true }), ["@ana"]))], [["@ana", "Tex"]]);
+  CARD_PROPS["areas/people/cal.md"] = { kind: "person", holder: "@cal", delegate: "Tex" };
+  assert.equal(botOfArea(area({ owner: "@cal", delegate: "Quill" }), directory("on")), null);
+});
+
+test("Tex in the position under yours comes before the bot you name, and the answer says how to change that", async () => {
+  const { store } = await world();
+  const positions = [
+    { id: "pos-1", kind: "human", actor: "acct-ana", handle: "@ana", parent: null, title: "Lead", path: "organization/positions/lead/about.md" },
+    { id: "pos-2", kind: "bot", actor: "tex", parent: "pos-1", title: "Executive assistant", path: "organization/positions/ea/about.md" },
+  ];
+  store.env.CONTEXT_ORG_CORE = "on";
+  store.mailPositionChart = async () => ({ version: 1, authorityStale: false, issues: [], chart: { positions, links: [] } });
+  assert.equal(await seatOfPerson(store, "@ana"), null);
+  const done = await manage(store, { seat: "Rex" });
+  assert.match(said(done), /Tex still holds Executive assistant \(pos-2\).*organization\/positions\/ea\/about\.md.*for Rex to take over/);
 });

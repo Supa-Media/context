@@ -296,3 +296,18 @@ test("a parked row doesn't pin anyone; a waiting row still does", { skip }, () =
   assert.equal(watch.pinnedIn("steve-jobs", noteId).length, 1, "unparked, it pins again");
 });
 
+
+test("a step waiting on a person whose assistant is Tex is an ask on them, flagged as reaching nobody no more, and clears as the sheet moves", { skip }, () => {
+  const { sql, inbox, watch, save, properties } = world();
+  properties.set("areas/people/ada.md", { kind: "person", delegate: "Tex" });
+  const open = () => sql.exec("SELECT thread, owed_by, due_at FROM ws_obligations WHERE receipt IS NULL ORDER BY thread").toArray().map((row) => ({ ...row }));
+  const step = "assign,Work assigned,blocking,Steve Jobs,Ada,2026-12-09 9:00 AM ET,active,,,,";
+  save(sheet(step));
+  assert.deepEqual(open(), [{ thread: "lifecycle:assign", owed_by: "@ada", due_at: Date.parse("2026-12-09T14:00:00.000Z") }]);
+  assert.equal(inbox.check("grok-bot").length, 0);
+  assert.deepEqual(watch.unknown(), []);
+  save(sheet(step, ""));
+  assert.equal(open().length, 1, "saved again, still one");
+  save(sheet(`${step}Ada`));
+  assert.deepEqual(open(), []);
+});

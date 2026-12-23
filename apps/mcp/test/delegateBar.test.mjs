@@ -75,9 +75,9 @@ test("the bar sets both, and null takes one away", async () => {
   assert.equal(cleared.dead_letter, "");
 });
 
-test("the bar refuses another person's bot, a person and Tex, with the tool's words", async () => {
+test("the bar refuses another person's bot, and a person, with the tool's words", async () => {
   const { store, props } = await world();
-  for (const seat of ["Tally", "@ben", "Tex"]) {
+  for (const seat of ["Tally", "@ben"]) {
     const refused = await ask(store, { seat });
     assert.equal(refused.status, 409, seat);
     assert.match((await refused.json()).message, /refused/);

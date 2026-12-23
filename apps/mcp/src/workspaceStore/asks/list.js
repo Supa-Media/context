@@ -11,6 +11,9 @@
  * caller, never for whoever is named. For somebody else a position review is left out, since who may know of one is
  * decided by position and not by a note, and so are the counts, which would say one was left out.
  *
+ * **Whose job.** `assistant` is who goes through this person's asks: "Tex", a bot of theirs, or null (`looks.js`
+ * `assistantOf`), so Tex knows from the list alone whether that is its position.
+ *
  * **Facts.** On each ask: `age_days`; `last_at`, `last_from` and `messages` from its thread's row; `last_text`, the start
  * of its newest message where that is not the ask itself, since an answer nobody closed on is what settles most; `asker_waiting`,
  * whether the thread still stands waiting; `asker_gone`, whether whoever asked has left that mail or is no person,
@@ -25,6 +28,7 @@ import { serveMailRowAsk, standing } from "../mailRows/reads.js";
 import { mailReader } from "../mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
+import { assistantOf, cardsIn } from "./looks.js";
 import { readerNamed } from "./named.js";
 import { rulesFor } from "./rules.js";
 
@@ -134,6 +138,15 @@ function withRules(store, judge, named, answer, now) {
   return person;
 }
 
+/** Who goes through these for the person they wait on, by name: "Tex", their own bot, or null for nobody. */
+function assistantFor(store, judge, named) {
+  const reader = mailReader(store, named, judge);
+  const cards = reader.person === null ? null : cardsIn(store);
+  if (cards === null) return null;
+  const names = [...new Set(reader.handlesOf(reader.person).map((handle) => assistantOf(cards, handle)).filter((name) => name !== null))];
+  return names.length === 1 ? reader.describe(names[0]).name : null;
+}
+
 /** `ws.asks.list`, for the reader `judge` was made for; `fields` carries who they are, from the session. */
 export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
   if (!store?.mailRows || !store.sql || !judge) return { served: false };
@@ -152,5 +165,5 @@ export function serveAsksList(store, fields, judge, { now = Date.now() } = {}) {
   withFacts(store, judge, answer, now);
   // Whose asks these are, by account, for the gateway to run their rules by; it is never shown (`tools/asks.js`).
   const whose = withRules(store, judge, named, answer, now);
-  return { ...answer, whose, at: now, ok: true };
+  return { ...answer, assistant: assistantFor(store, judge, named), whose, at: now, ok: true };
 }
