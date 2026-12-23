@@ -206,6 +206,7 @@ export class Wire {
         since,
         due_at: timeOf(each.due_at),
         overdue: each.overdue === true,
+        approval: each.approval === true,
         source: each.source === "comment" || each.source === "review" ? each.source : "mail",
       };
     };

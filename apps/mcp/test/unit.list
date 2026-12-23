@@ -587,6 +587,7 @@ test/mailRoles.test.mjs
 test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
 test/askPolicy.test.mjs
+test/askPolicyActs.test.mjs
 test/mailReach.test.mjs
 test/positionMail.test.mjs
 test/positionMailRoute.test.mjs

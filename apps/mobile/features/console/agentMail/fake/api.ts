@@ -75,6 +75,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
     since: askedAt(each),
     due_at: each.due_at ?? null,
     overdue: overdue(each),
+    approval: each.source === "review",
     source: each.source ?? "mail",
   });
   const counts = () => {

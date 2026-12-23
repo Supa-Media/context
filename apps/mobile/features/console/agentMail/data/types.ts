@@ -126,6 +126,8 @@ export interface AskRow extends ChatSides {
   since: string;
   due_at: string | null;
   overdue: boolean;
+  /** It wants a yes before something goes ahead: a formal review, or mail sent as an approval. */
+  approval: boolean;
   source: "mail" | "comment" | "review";
 }
 export interface AskCounts {

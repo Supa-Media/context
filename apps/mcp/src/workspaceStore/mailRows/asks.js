@@ -11,6 +11,7 @@
  */
 
 import comments from "../../../../../packages/shared/src/comments.cjs";
+import mail from "../../../../../packages/shared/src/mail.cjs";
 import { authorKey } from "../commentRecipients.js";
 import { docAskKey } from "../docAskLines.js";
 import { obligations } from "../obligations.js";
@@ -22,6 +23,7 @@ import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
 const { parseComments } = comments;
+const { approvalOf } = mail;
 
 const SECTIONS = Object.freeze(["you", "directs", "team"]);
 const INDEXES = [
@@ -132,6 +134,11 @@ function aboutOf(ctx, row, found, thread, now) {
   return row.source === "review" && found.path === row.note_id ? topicOf(() => positionReviews(ctx.sql), found.path, ctx.reader.actors, now) : null;
 }
 
+/** Whether a mail thread asks for a yes before something goes ahead: a line in it was sent as one (`mail.cjs` `approvalOf`). */
+export function isApproval(sql, threadId) {
+  return all(sql.exec(`SELECT text FROM ${T.messages} WHERE thread = ? AND text LIKE '%[approval]%'`, threadId)).some(({ text }) => approvalOf(text));
+}
+
 /** Whoever an ask waits on, by a name that may be said: a position's id, a bot, a handle; never an account id. */
 function waitingOn(ctx, row, seat) {
   if (seat !== null) return seat.id;
@@ -140,8 +147,8 @@ function waitingOn(ctx, row, seat) {
 }
 
 function askOf(ctx, found, row, now) {
-  const mail = row.source === "mail" ? `${row.note_id}:${row.thread}` : null;
-  const thread = mail === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by FROM ${T.threads} WHERE id = ?`, mail))[0] ?? null;
+  const mailThread = row.source === "mail" ? `${row.note_id}:${row.thread}` : null;
+  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
   const review = row.source === "review" && found.path === row.note_id;
   if (!review) ctx.uses(row.note_id);
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
@@ -150,16 +157,18 @@ function askOf(ctx, found, row, now) {
     ask: typeof row.ref === "number" ? refOf(row.ref) : `wait-${row.ref}`,
     source: row.source,
     // Where it opens: a mail thread by its id, anything else by its note and its key there.
-    thread: mail,
+    thread: mailThread,
     chat,
     // Who that chat is with and what it is called, as its row in the list says; nobody for an ask that is not mail.
     ...(chat === null ? { title: null, with: [] } : headOf(ctx, chat)),
     note: found.path,
-    key: mail === null ? row.thread : null,
+    key: mailThread === null ? row.thread : null,
     topic: aboutOf(ctx, row, found, thread, now),
     from: ctx.id(askerOf(ctx, row, thread)),
     waiting_on: ctx.id(waitingOn(ctx, row, found.seat)),
     since: row.opened_at,
+    // A formal review is one with no marking.
+    approval: row.source === "review" || (thread !== null && isApproval(ctx.sql, thread.id)),
     due_at: due,
     overdue: due !== null && due < now,
   };

@@ -29,6 +29,7 @@ import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { botCardOf } from "./botBind.js";
+import { speakersOf } from "./botCards.js";
 import { followUpRole, roleRecipient } from "./mailRoleTo.js";
 import { alsoOfRequest, resolveAlso } from "./mailAlso.js";
 import { isDmNote, privateLine, privateOfRequest } from "./mailPrivate.js";
@@ -48,6 +49,7 @@ import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/share
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
+import { mailAskRefusal } from "../../asks/askPolicy.js";
 import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
 import { archivedReply } from "./mailArchived.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
@@ -238,7 +240,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   const device = request.device === undefined ? undefined : typeof request.device === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(request.device) ? request.device : null;
   if (device === null) return toolError("mail.device is not a device id: run `context-machine status --json` and pass the device id it names");
   if (device !== undefined && !joining) return toolError("mail.device goes with join: drop device, or add join");
-  const mailKind = request.kind === undefined ? "note" : request.kind;
+  // An approval is an ask for a yes (`mail.cjs` `approvalOf`), so it needs no `kind` beside it, and somebody to give it.
+  if (request.approval !== undefined && typeof request.approval !== "boolean") return toolError("mail.approval is true or left out");
+  const approval = request.approval === true;
+  if (approval && (joining || (request.kind !== undefined && request.kind !== "ask"))) return toolError('mail.approval goes with text and kind "ask"');
+  if (approval && (request.to === undefined || request.to === EVERYONE)) return toolError("mail.approval needs mail.to: name whose yes you need");
+  const mailKind = approval ? "ask" : request.kind === undefined ? "note" : request.kind;
   // `close` and `topic` lines come only from `close` and `rename` (`mailThread.js`), never from a kind a caller names.
   const ownKind = asLine.request !== args.mail;
   if (!joining && !["note", "ask", "interrupt", "ack"].includes(mailKind) && !ownKind) return toolError('mail.kind must be "note", "ask", "interrupt" or "ack"; pass one of those');
@@ -476,6 +483,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (current?.error) return toolError(current.error);
         if (current) to = current.mail;
       }
+      // The workspace's asks policy (`asks/askPolicy.js`): an ask's thread closes, and an approval is answered, by whom it allows.
+      const speaker = helper ? helper.bot : (speakingBot?.bot ?? null);
+      const notAllowed = await mailAskRefusal(store, { events, root, mailKind, reason: args.mail.reason, actor: { bot: speaker, person: store.actor?.userId ?? null, names: speaker === null ? [from, ...speakersOf(store)] : [] } });
+      if (notAllowed) return toolError(notAllowed);
       // Who a bot may mail (Dev2, 2026-12-16; `organization/policies/company/mail.md`): the org chart and the policy note, read now.
       const reach = await reachCheck(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, events, root, escalation: escalation.reason });
       if (reach.error) return toolError(reach.error);
@@ -497,7 +508,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (reached.warn) warnings.push(reached.warn);
         if (reached.copy && !escalationCopy) escalationCopy = reached.copy;
       }
-      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
+      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(request.approval === true ? { approval: true } : {}), ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
     const at = new Date().toISOString();
