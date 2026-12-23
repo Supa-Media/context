@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { mailNotes, peopleNotes } from "./mail-shape.mjs";
+import { BOTS, facePng, mailNotes, peopleNotes } from "./mail-shape.mjs";
 
 const SLUG = "lumio";
 const AT_ONCE = 16;
@@ -74,7 +74,12 @@ async function main(args) {
   const reader = { owner: "alpha", handle: "@alpha", now };
   const mail = mailNotes({ ...reader, notes: Number(flag("--notes", 1200)), messages: Number(flag("--messages", 33_000)) });
   const write = (path, text) => client.action(ref("functions/files:writeNote"), { workspaceId: workspace.workspaceId, path, text });
-  const people = await saveAll(peopleNotes({ ...reader, account: session.account }), write);
+  // Every fourth bot keeps the default face, as some do in a real workspace.
+  const faces = Object.fromEntries(await Promise.all(BOTS.filter((_, n) => n % 4 !== 3).map(async ({ id }) => {
+    const { leaf } = await client.action(ref("functions/files:storeNoteImage"), { workspaceId: workspace.workspaceId, bytes: new Uint8Array(facePng(id)).buffer, contentType: "image/png" });
+    return [id, leaf];
+  })));
+  const people = await saveAll(peopleNotes({ ...reader, account: session.account, faces }), write);
   const saved = await saveAll(mail, write, { log: console.log });
   console.log(`People: ${people.written} written, ${people.there} already there. Mail as of ${new Date(now).toISOString()}: ${saved.written} notes written, ${saved.there} already there, ${mail.reduce((sum, note) => sum + note.messages, 0)} messages in ${mail.reduce((sum, note) => sum + note.threads, 0)} threads.`);
 }

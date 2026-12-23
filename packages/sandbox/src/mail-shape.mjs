@@ -7,6 +7,7 @@
  * Only the shape and the counts were taken from a real workspace. Every name, subject and word is invented here: this
  * repository is public, and no real mail ever goes into it. The same `seed` and `now` give the same notes.
  */
+import { crc32, deflateSync } from "node:zlib";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -73,15 +74,37 @@ function random(seed) {
   };
 }
 
+/** A bot's own picture: a 64 px PNG of a mirrored 8 by 8 pattern in two colours, the same each time for the same `id`. */
+export function facePng(id) {
+  const next = random([...id].reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) >>> 0, 7));
+  const colour = (from) => [0, 1, 2].map(() => from + Math.floor(next() * 90));
+  const [ink, paper] = [colour(0), colour(160)];
+  const half = Array.from({ length: 8 }, () => Array.from({ length: 4 }, () => next() < 0.5));
+  const rows = Buffer.concat(Array.from({ length: 64 }, (_, y) => Buffer.from([0, ...Array.from({ length: 64 }, (_, x) => (half[y >> 3][Math.min(x >> 3, 7 - (x >> 3))] ? ink : paper)).flat()])));
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const framed = Buffer.alloc(body.length + 8);
+    framed.writeUInt32BE(data.length, 0);
+    body.copy(framed, 4);
+    framed.writeUInt32BE(crc32(body), body.length + 4);
+    return framed;
+  };
+  const header = Buffer.from([0, 0, 0, 64, 0, 0, 0, 64, 8, 2, 0, 0, 0]);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const slugOf = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
-/** The cards, the positions and their folders: what says who is a bot, who holds a seat and who reports to the reader. */
-export function peopleNotes({ owner, handle, account, now }) {
+/**
+ * The cards, the positions and their folders: what says who is a bot, who holds a seat and who reports to the reader.
+ * `faces` is each bot's stored picture, by its id; a bot with none draws the default face.
+ */
+export function peopleNotes({ owner, handle, account, now, faces = {} }) {
   const dates = `created: ${day(now - 30 * DAY)}\nmodified: ${day(now)}`;
   const notes = [
     { path: "organization/positions/garden-lead/about.md", text: `---\nid: garden-lead\npos: pos-1\ntitle: Garden lead\nkind: human\nactor: ${account}\nholder: "${handle}"\n${dates}\n---\n# Garden lead\n` },
-    { path: "organization/positions/market-lead/about.md", text: `---\nid: market-lead\npos: pos-14\ntitle: Market and catalogue\nkind: human\nactor: "@beta"\nholder: "@beta"\nreports_to: garden-lead\n${dates}\n---\n# Market and catalogue\n` },
+    { path: "organization/positions/market-lead/about.md", text: `---\nid: market-lead\npos: pos-14\ntitle: Market and catalogue\nkind: human\nactor: "@beta-preview"\nholder: "@beta-preview"\nreports_to: garden-lead\n${dates}\n---\n# Market and catalogue\n` },
   ];
   const seats = [...BOTS.filter((bot) => bot.pos !== null), ...EMPTY_SEATS];
   for (const { id, name, pos, title, parent } of seats) {
@@ -91,7 +114,7 @@ export function peopleNotes({ owner, handle, account, now }) {
     });
   }
   for (const { id, name } of BOTS) {
-    notes.push({ path: `bots/${owner}/${id}/about.md`, text: `---\nholder: ${name}\nkind: agent\nbot: claude\nreach: mail\nmail_name: ${id}\nbelongs_to: "${handle}"\n${dates}\n---\n# ${name}\n\n${name} keeps its corner of the garden in order.\n` });
+    notes.push({ path: `bots/${owner}/${id}/about.md`, text: `---\nholder: ${name}\nkind: agent\nbot: claude\nreach: mail\nmail_name: ${id}\nbelongs_to: "${handle}"\n${faces[id] ? `avatar: ${faces[id]}\n` : ""}${dates}\n---\n# ${name}\n\n${name} keeps its corner of the garden in order.\n` });
   }
   return notes;
 }

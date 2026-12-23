@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APPS, BOTS, CLOSED_IN_CROWD, CROWD_PATH, LEAVERS, mailNotes, peopleNotes } from "./mail-shape.mjs";
+import { inflateSync } from "node:zlib";
+import { APPS, BOTS, CLOSED_IN_CROWD, CROWD_PATH, facePng, LEAVERS, mailNotes, peopleNotes } from "./mail-shape.mjs";
 import { saveAll, sessionOf } from "./mail-shape-seed.mjs";
 import { linesOf, rowsOf } from "../../../apps/mcp/src/workspaceStore/mailRows/shapes.js";
 
@@ -62,4 +63,15 @@ test("a note that is there is left, a dropped save is tried again, and a refusal
   const pause = async () => {};
   assert.deepEqual(await saveAll([{ path: "a" }, { path: "there" }, { path: "dropped" }], write, { pause }), { written: 2, there: 1 });
   await assert.rejects(saveAll([{ path: "refused" }], write, { pause }), /refused: FORBIDDEN/);
+});
+
+test("a bot's picture is a PNG of its own, named on its card, and a bot without one names none", () => {
+  const face = facePng("fern");
+  assert.equal(face.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(inflateSync(face.subarray(41, face.length - 16)).length, 64 * (1 + 64 * 3));
+  assert.deepEqual(face, facePng("fern"));
+  assert.notDeepEqual(face, facePng("otto"));
+  const cards = new Map(peopleNotes({ owner: "alpha", handle: "@alpha", account: "a1", now, faces: { fern: "paste-1.png" } }).map((note) => [note.path, note.text]));
+  assert.match(cards.get("bots/alpha/fern/about.md"), /^avatar: paste-1\.png$/m);
+  assert.doesNotMatch(cards.get("bots/alpha/otto/about.md"), /avatar/);
 });
