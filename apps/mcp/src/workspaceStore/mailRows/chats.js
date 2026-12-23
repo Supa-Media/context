@@ -11,83 +11,19 @@
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
-import notePreview from "../../../../../packages/shared/src/texShared/notePreview.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { overdueIn } from "./asks.js";
+import { chatNotes, headOf, sidesOf, withOf } from "./chatSides.js";
 import { pairOf } from "./sameChat.js";
 
 const { alsoOf } = mail;
-const { noteTitleOf } = notePreview;
 const { AUTO_CLOSE_MS } = mailThreads;
 
 /** How many of a chat's newest threads are looked at for one this person has not read. */
 const UNREAD_LOOK = 5;
 const list = (values) => JSON.stringify([...values]);
-
-/** A chat's notes this reader may see, newest first; [] for a chat that is not there or not theirs to see. */
-export function chatNotes(ctx, chat) {
-  return ctx.reader.chats
-    .notesOf(chat)
-    .filter((note) => ctx.sees(note))
-    .sort((a, b) => b.last_at - a.last_at || (a.note_id < b.note_id ? 1 : -1));
-}
-
-const sidesOf = (ctx, noteId) => all(ctx.sql.exec(`SELECT side FROM ${T.sides} WHERE note_id = ?`, noteId)).map((row) => row.side);
-
-/** The chat a caller named, as it is shown now: it may hold a key from before its notes were one (`sameChat.js`). */
-export function chatNamed(ctx, chat) {
-  const row = all(ctx.sql.exec(`SELECT note_id FROM ${T.notes} WHERE chat = ?`, chat)).find((note) => ctx.sees(note));
-  return row === undefined ? chat : ctx.reader.chats.of(row.note_id, chat);
-}
-
-/** What a chat that is a note is called: the note's own title, its heading, or its file's name. Null for a pair. */
-export function titleOf(ctx, chat, noteId) {
-  if (pairOf(chat) !== null) return null;
-  const path = ctx.uses(noteId);
-  if (path === null) return null;
-  let props = null;
-  try {
-    props = JSON.parse(ctx.store.facts?.props?.({ paths: [path] }, (each) => ctx.judge.sees({ path: each }))?.props?.[0]?.props ?? "null");
-  } catch {
-    // A note whose facts can't be read is called by its file's name.
-  }
-  const said = [props?.properties?.title, props?.heading].find((each) => typeof each === "string" && each.trim() !== "");
-  return said?.trim().slice(0, 200) ?? (noteTitleOf(path, null) || null);
-}
-
-/**
- * Who a chat is with, less the reader, as ids: `{ parties, apps }`, a bot and the position it holds as one. Where
- * everyone else has left, they are still who it was with.
- */
-function withOf(ctx, chat, notes) {
-  const { reader } = ctx;
-  const pair = pairOf(chat);
-  const here = new Set();
-  const left = new Set();
-  if (pair !== null) for (const side of pair) here.add(side);
-  else {
-    for (const note of notes) {
-      const gone = new Set(JSON.parse(note.gone ?? "[]"));
-      for (const side of sidesOf(ctx, note.note_id)) (gone.has(side) ? left : here).add(side);
-    }
-  }
-  const others = (names) => {
-    const ids = new Set([...names].filter((name) => !reader.isMe(name)).map((name) => reader.idOf(name)));
-    ids.delete("everyone");
-    ids.delete(null);
-    for (const id of [...ids]) {
-      const seat = reader.seatFor(id);
-      if (seat !== null && seat.id !== id && ids.has(seat.id)) ids.delete(id);
-    }
-    const sorted = [...ids].sort();
-    const apps = pair === null ? sorted.filter((id) => reader.isApp(id)) : [];
-    return { parties: sorted.filter((id) => !apps.includes(id)), apps };
-  };
-  const now = others(here);
-  return now.parties.length > 0 || left.size === 0 ? now : others([...here, ...left]);
-}
 
 /** The threads of a note open now, one index range each, as `standing` (`reads.js`) has it. */
 const OPEN = ["t.state = 'waiting' AND (t.closes_at IS NULL OR t.closes_at > ?)", "t.state = 'answered' AND t.last_at > ?", "t.state = 'open' AND t.last_at > ?"];
@@ -124,7 +60,7 @@ function isInbox(ctx, chat, notes, sides) {
   return callsReader(ctx, mine);
 }
 
-function chatOf(ctx, chat, notes, { parties, apps }) {
+function chatOf(ctx, chat, notes, { parties }) {
   const { sql, now, reader } = ctx;
   const ids = list(notes.map((note) => note.note_id));
   const mine = all(
@@ -150,9 +86,7 @@ function chatOf(ctx, chat, notes, { parties, apps }) {
   }
   return {
     chat,
-    title: titleOf(ctx, chat, notes[0].note_id),
-    // The parties first, then the apps that wrote for somebody.
-    with: [...parties, ...apps].map((id) => reader.describe(ctx.id(id))),
+    ...headOf(ctx, chat, notes),
     section: parties.length === 1 && reader.directs.has(reader.seatFor(parties[0])?.id) ? "directs" : "others",
     last_at: notes[0].last_at,
     waiting_on_you: mine.n,
@@ -196,10 +130,7 @@ export function readChats(ctx, { view, next }) {
     return isInbox(ctx, chat, notes, sides) === (view === "inbox") ? { chat, notes, sides } : null;
   });
   return {
-    chats: items.map(({ chat, notes, sides }) => {
-      for (const note of notes) ctx.uses(note.note_id);
-      return chatOf(ctx, chat, notes, sides);
-    }),
+    chats: items.map(({ chat, notes, sides }) => chatOf(ctx, chat, notes, sides)),
     // Nothing is known of what this person has read: the page marks everything read once, so only later mail is new.
     first: reader.person !== null && !ctx.seen.known,
     next: more ? nextOf(last.at, last.id) : null,

@@ -77,8 +77,11 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   the reader may see. The key comes from the note's place, the org chart and the bot cards, never from which other notes
   exist, so it hints at none. Rows keep the key they were written with, because the chart changes; every read and live
   frame answers the shown key, and a key from before still opens the chat.
+- **Every answer that names a chat says who it is with and what it is called** (`mailRows/chatSides.js` `headOf`): a row of
+  the list, a search hit, an ask and an open thread all carry `title` and `with`, so nothing is named from a chat's key.
 - **Search names only who can be written to**: positions, people and bots with a card. An app, a one-off helper and a bot
-  that is gone are left out, and `bot-<name>` in an older note is that bot.
+  that is gone are left out, and `bot-<name>` in an older note is that bot. A reader who can't
+  open a bot's position is offered the bot by its own name.
 - **Inbox is one-to-one mail.** A note with more than two parties is Team's, except while a thread still open in it waits
   on the reader or was sent to them by name. A chat is under directs only when its one other party reports to the reader.
 - **Two judges, and the second refuses instead of trimming.** The object judges each note before it counts. The
