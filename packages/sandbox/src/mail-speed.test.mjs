@@ -13,7 +13,7 @@ test("95 of 100 presses have to be within the budget", () => {
 
 test("a press that never showed anything is the slowest there is, and nothing timed is not a pass", () => {
   assert.equal(within([10, null, 20], 1), Infinity);
-  assert.equal(judge(presses(10, null)).over, true);
+  assert.equal(judge(presses(...Array.from({ length: 40 }, () => 10), null)).over, true);
   assert.equal(judge([]).over, true);
 });
 

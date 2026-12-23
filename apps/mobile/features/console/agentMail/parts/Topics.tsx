@@ -67,7 +67,7 @@ export function TopicRows({
     );
   }
   const count = chat?.closedCount ?? 0;
-  if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]}>{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
+  if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
   return (
     <>
       {threads.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}

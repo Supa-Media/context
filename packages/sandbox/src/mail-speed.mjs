@@ -3,7 +3,7 @@
  * Times Agent Mail in the whole signed-in app on a pull request's preview, press to words on screen, and fails when it
  * is over budget (SUPA-292; Seyi, 2026-12-22: "clicking through the app is not as fast as I'd like things to be"):
  *
- *   node packages/sandbox/src/mail-speed.mjs [--state FILE] [--phone] [--rest 60] [--out FILE]
+ *   node packages/sandbox/src/mail-speed.mjs [--state FILE] [--phone] [--workspace lumio] [--rest 60] [--out FILE]
  *
  * Sign in as `alpha` and fill Lumio first (`mail-shape-seed.mjs`; `docs/preview-sandbox.md`, step 7). Each press is
  * timed in the page itself, from the pointer going down to the frame its words are in. `--rest` is how long the pointer
@@ -37,8 +37,8 @@ export function judge(results) {
     return { name, budget: mine[0].budget, presses: mine.length, middle: within(mine.map((each) => each.ms), 0.5), slowest: within(mine.map((each) => each.ms), 1) };
   });
   const pressed = results.filter((each) => each.budget).map((each) => each.ms);
-  // Nothing timed is a page that did not open, never a fast one.
-  return { rows, over: pressed.length === 0 || within(pressed) > BUDGET_MS };
+  // Nothing timed is a page that did not open, never a fast one, and one press that never showed is broken, not slow.
+  return { rows, over: pressed.length === 0 || pressed.includes(null) || within(pressed) > BUDGET_MS };
 }
 
 const id = (name) => `[data-testid="${name}"]`;
@@ -74,13 +74,13 @@ async function time(page, press, selector) {
   );
 }
 
-async function measure(page, origin, { phone, rest }) {
+async function measure(page, origin, { phone, rest, workspace }) {
   const results = [];
   const add = (name, ms, budget = true) => results.push({ name, ms, budget });
   const LIST = starting("agent-mail-chat-");
   const ASKS = starting("agent-mail-ask-");
-  /** A chat opens on its topics, or on its one thread. */
-  const CHAT = `${starting("agent-mail-topic-")},${id("agent-mail-log")},${id("agent-mail-none-open")}`;
+  /** A chat opens on its topics, on its one thread, or on a line saying there is nothing. */
+  const CHAT = `${starting("agent-mail-topic-")},${id("agent-mail-log")},${id("agent-mail-none-open")},${id("agent-mail-none-yet")}`;
   const press = (selector) => async () => {
     const row = page.locator(selector).first();
     await row.scrollIntoViewIfNeeded();
@@ -103,7 +103,7 @@ async function measure(page, origin, { phone, rest }) {
     }
   };
 
-  add("First list, nothing kept", await listed(() => page.goto(`${origin}/console/lumio?mail=1`, { waitUntil: "commit" })), false);
+  add("First list, nothing kept", await listed(() => page.goto(`${origin}/console/${workspace}?mail=1`, { waitUntil: "commit" })), false);
   await page.waitForTimeout(4_000);
 
   if (!phone) {
@@ -156,7 +156,7 @@ async function main(args) {
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   try {
     const context = await browser.newContext({ storageState: state, hasTouch: phone, viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 } });
-    const results = await measure(await context.newPage(), origin, { phone, rest: Number(flag("--rest", 60)) });
+    const results = await measure(await context.newPage(), origin, { phone, rest: Number(flag("--rest", 60)), workspace: flag("--workspace", "lumio") });
     const { rows, over } = judge(results);
     for (const row of rows) console.log(`${row.name.padEnd(28)} ${String(row.middle).padStart(6)} ms middle  ${String(row.slowest).padStart(6)} ms slowest  ${row.presses}x${row.budget ? "" : "  no budget"}`);
     if (args.includes("--out")) writeFileSync(flag("--out"), JSON.stringify({ phone, results }, null, 1));
