@@ -4,8 +4,8 @@
  * ask is settled without leaving the list.
  */
 
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { pageOnComputer } from "../../../app/density";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
@@ -14,6 +14,7 @@ import { Menu } from "../../../design/components/Menu";
 import { anchorFromEvent } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { TextLink } from "../../../design/components/TextLink";
+import { focusFromKeyboard } from "../../../design/focusModality";
 import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
@@ -49,6 +50,8 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
   const look = useMailLook();
   const [over, setOver] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [room, setRoom] = useState(0);
+  const holder = useRef<View>(null);
   const [menu, setMenu] = useState<{ anchor: Anchor | undefined } | null>(null);
   const names = namesOf(parties, ask.title ?? null);
   const title = ask.topic !== "" || ask.note === null ? ask.topic : pageName(ask.note);
@@ -63,24 +66,38 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
   // Its thread is open beside the list, with a box of its own to answer in.
   const beside = on && narrow && ask.thread !== null;
   const box = acts.at?.ask !== ask.ask || (beside && acts.at.kind === "answer") ? null : acts.at.kind;
+  // A line of a page, or a page given to somebody, has no comment to answer in: it is answered on the page.
+  const answers = ask.by == null && !beside;
   const asker = ask.from === "" || ask.from === me ? null : nameOf(ask.from, people);
   const shown = pointer && box === null && (over || focused);
   const id = `agent-mail-ask-${ask.ask}`;
+  const wanted = acts.next?.ask === ask.ask ? acts.next : null;
+  useEffect(() => {
+    if (wanted === null) return;
+    acts.arrived();
+    if (Platform.OS !== "web") return;
+    // The keyboard goes back to the key it pressed; a pointer's place is the row, so no key is left showing.
+    const key = pointer ? `${id}-${wanted.from}` : `${id}-more`;
+    const at = (name: string) => (holder.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>(`[data-testid="${name}"]`);
+    ((wanted.from !== null && focusFromKeyboard() ? at(key) : null) ?? at(id))?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
+  }, [wanted]);
   const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} color={colors.muted} /></View> : <ChatFace parties={parties} size={36} ground={on ? colors.surface3 : colors.noteSheet} />;
   const key = (kind: AskKind, label: string) => (
     <Button size="sm" label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={styles.key} testID={`${id}-${kind}`} />
   );
   return (
     <View
+      ref={holder}
       onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)}
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={settles && !pointer ? look.key - space.x2 : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={onPress} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late} note={said} time={shown ? "" : time} on={on || (shown && over)} narrow={narrow} room={!settles ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said, time].filter(Boolean).join(". ")} onPress={onPress} testID={id} />
         {!settles || box !== null ? null : pointer ? (
           // Always there for the keyboard, which shows them by reaching them.
-          <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-            {beside ? null : key("answer", "Answer")}
+          <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+            {answers ? key("answer", "Answer") : null}
             {key("close", "Close")}
           </View>
         ) : (
@@ -92,7 +109,7 @@ export function AskLine({ ask, mine, parties, people, me, now, on, narrow, note 
       {menu === null ? null : (
         <Menu<AskKind>
           items={[
-            ...(beside ? [] : [{ id: "answer" as const, label: "Answer", testID: `${id}-answer` }]),
+            ...(answers ? [{ id: "answer" as const, label: "Answer", testID: `${id}-answer` }] : []),
             { id: "close", label: "Close", testID: `${id}-close` },
           ]}
           anchor={menu.anchor}
