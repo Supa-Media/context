@@ -159,6 +159,12 @@ A preview is the quick way to iterate on a code change: open the pull request as
    Alpha's reports has eight threads waiting on Alpha and one has no mail yet,
    and four pages ask for something with no mail behind them. Tidy fixtures
    hid eight faults that the first real mailbox showed at once (2026-12-22).
+   Then play one person's whole path through their asks on it, with their bots
+   signed in as themselves: `node packages/sandbox/src/mail-story.mjs --owner
+   alpha.json --other beta.json` (`--phone`, `--only <words>`, `--shots <dir>`).
+   Each step prints PASS, FAIL, or WAIT for a part that preview doesn't have
+   yet, and the times are held to a budget. It leaves its own made-up mail
+   behind. Run it after a change to asks, their rules or Agent Mail.
 8. See Clean URLs (SUPA-233) on a preview. They are off by default on every
    preview, as in production. Add the label `preview: clean-urls` to the pull
    request before a push (or run Actions → Preview build on its branch): that
