@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
 import { ScreenScroll } from "../../app/Screen";
@@ -8,10 +8,10 @@ import { FlowBody, FlowGroup, FlowTop } from "../../flow/Flow";
 import { ReportLink } from "../../report/ReportLink";
 import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
-import { PaperContext, SettingsRow } from "../settings/rows/SettingsRow";
+import { PaperContext, RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
-import { useSharedWithMe } from "./useSharedWithMe";
+import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
 import { openKeyOf, type GrantTarget } from "./sharedGrant";
 import { groupByDay, itemTitle, placeLabel, reportPersonOf, reportTargetOf, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
 
@@ -48,8 +48,8 @@ export function SharedPane({
   /** Go to another address: a link inside an open note follows the share's own page. */
   onGo: (href: string) => void;
 }) {
-  const items = useSharedWithMe();
-  const seenAt = useQuery(api.functions.sharedInbox.sharedSeenAt) as number | null | undefined;
+  const { items, failed, retry } = useSharedWithMe();
+  const seenAt = useSharedSeenAt();
   const markSeen = useMutation(api.functions.sharedInbox.markSharedSeen);
   const count = items?.length;
 
@@ -90,6 +90,7 @@ export function SharedPane({
         if (item !== undefined) onOpen(sharedItemHref(item));
       }}
       onBack={onBack}
+      onRetry={failed ? retry : undefined}
     />
   );
 }
@@ -103,6 +104,7 @@ export function SharedList({
   me,
   onOpen,
   onBack,
+  onRetry,
 }: {
   /** `undefined` while the list has not arrived. */
   items: readonly SharedItem[] | undefined;
@@ -113,6 +115,8 @@ export function SharedList({
   /** A row was pressed: its key (`sharedItemKey`), a token for a share. */
   onOpen: (key: string) => void;
   onBack: () => void;
+  /** The list could not be loaded: how to ask for it again. */
+  onRetry?: () => void;
 }) {
   const groups = useMemo(() => groupByDay(items ?? [], now), [items, now]);
   const isNew = (item: SharedItem) => seenAt !== undefined && (seenAt === null || item.createdAt > seenAt);
@@ -123,6 +127,11 @@ export function SharedList({
       {phone ? <FlowTop back={{ label: "Notes", onPress: onBack, testID: "shared-back" }} /> : null}
       <PaperContext.Provider value="noteSheet">
         <FlowBody title="Shared with me">
+          {onRetry !== undefined ? (
+            <FlowGroup testID="shared-failed">
+              <SettingsRow icon="people" title="Shared notes didn’t load" value="Your own notes are fine" wrap control={<RowButton label="Try again" onPress={onRetry} testID="shared-retry" />} />
+            </FlowGroup>
+          ) : null}
           {items?.length === 0 ? (
             <FlowGroup testID="shared-empty">
               <SettingsRow icon="people" title="Nothing shared with you yet" value={`Notes shared with ${me ?? "you"} show up here, from any workspace`} wrap />

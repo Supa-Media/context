@@ -14,23 +14,8 @@ import { type StatusTone } from "../../../../design/components/StatusWords";
 import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { OwnerFace, type Face } from "../Glyphs";
 import type { HealthTone } from "./botHealth";
 import { endedLine, isLive, liveLine, statusWords, type Helper } from "./botHelpers";
-
-/** A bot's face: its own picture where it has one, else a neutral face (a 24 circle and the person icon), never a letter. */
-export function BotFace({ face, size = 24 }: { face: Face; size?: number }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const isBot = face.kind === "bot" || face.kind === "agent";
-  const pictured = (face.kind === "bot" && face.src !== null) || (face.kind === "agent" && face.picture !== undefined);
-  if (!isBot || pictured) return <OwnerFace face={face} size={size} />;
-  return (
-    <View style={[styles.neutral, { width: size, height: size, borderRadius: size / 2 }]} testID="bot-face-neutral" aria-hidden>
-      <Icon name="person" size={Math.round(size * 0.6)} color={colors.muted} />
-    </View>
-  );
-}
 
 /** A bot's health tone as the status words draw it: green underline on track, amber waiting, red highlighter blocked. */
 export function healthTone(tone: HealthTone): StatusTone {
@@ -101,7 +86,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: 0 },
     muted: { color: colors.muted, flexShrink: 1, minWidth: 0 },
-    neutral: { alignItems: "center", justifyContent: "center", backgroundColor: colors.surface3, borderWidth: 1, borderColor: colors.lineStrong },
     row: {
       justifyContent: "center",
       minHeight: 32,

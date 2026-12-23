@@ -1,9 +1,7 @@
 import { useEffect } from "react";
-import { useQuery } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 
 import { unseenCount, type SharedItem } from "./sharedInbox";
-import { useSharedWithMe } from "./useSharedWithMe";
+import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
 
 /**
  * What the account menu needs to draw the @shared row (whether anything is
@@ -18,15 +16,16 @@ export interface SharedEntry {
 }
 
 /**
- * The part of @shared's menu row that talks to the server, mounted only for a
- * signed-in person — `WhatsNewHost`'s reason: the homepage's visitor makes no
+ * The part of @shared's menu row that talks to the server, mounted only while
+ * the account menu is open or you are on @shared, the two places that show the
+ * list: no other screen asks for it. Only for a signed-in person — `WhatsNewHost`'s reason: the homepage's visitor makes no
  * request to the control plane, and a hook cannot be skipped conditionally.
  * It draws nothing and reports the row's dot upward.
  */
 export function SharedInboxHost({ onEntry }: { onEntry: (entry: SharedEntry) => void }) {
-  const items = useSharedWithMe();
-  const seenAt = useQuery(api.functions.sharedInbox.sharedSeenAt) as number | null | undefined;
-  const unseen = unseenCount(items, seenAt);
+  const { items, listed } = useSharedWithMe();
+  const seenAt = useSharedSeenAt();
+  const unseen = unseenCount(listed, seenAt);
   useEffect(() => {
     onEntry({ unseen, items, seenAt });
   }, [unseen, items, seenAt, onEntry]);

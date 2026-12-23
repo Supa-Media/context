@@ -294,7 +294,8 @@ keeps its notes there and knows what its modes ask of it.
   A logo that reads on only one background has a second: `avatar-dark:`
   is drawn on a dark screen and `avatar:` everywhere else (Dev, 2026-11-27:
   Grok Bot's white mark vanished on light); `manage area` takes
-  `bot.avatar_dark` the same way.
+  `bot.avatar_dark` the same way. With no logo it is a character, which it can pick
+  ([agent-identity](./agent-identity.md#a-bot-with-no-picture-is-a-keyboard-character-seyi-2026-12-22)).
   Grok bots of one person share a workspace where each saves its current
   profile picture to one file, so the picture step has each take a lock
   folder, copy the picture to a name of its own, release the lock and upload

@@ -40,8 +40,7 @@ every workspace the person is in and two more, so a few reloads used the hour up
 - the other workspaces' approvals are listed only once the Tex chat is opened (`useApprovals` `othersOnOpen`). The cost:
   Tex's waiting mark does not know of an approval held in another workspace, the person's own included, until then.
   Everywhere else they are all listed at once, as before;
-- the panel's Tex chat, which is the person's own workspace's, loads when it is opened rather than ahead (`warmTex`);
-- the @shared row's mark is not read, because the menu it is drawn in is not on the page.
+- the panel's Tex chat, which is the person's own workspace's, loads when it is opened rather than ahead (`warmTex`).
 
 And everywhere, the console's first selection is the workspace the address names (`openSlug`), not the person's own for
 one commit before it. `openedWorkspace.test.ts` holds that.

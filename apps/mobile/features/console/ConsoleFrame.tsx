@@ -14,6 +14,7 @@ import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
+import { QuietBoundary } from "../app/QuietBoundary";
 import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
 import { onShared, sharedFrameSlots } from "./shared/sharedSlots";
@@ -393,9 +394,10 @@ export function ConsoleFrame({
   const whatsNewShown = data.whatsNew === true && visitor === undefined && !data.demo;
   const [whatsNewEntry, setWhatsNewEntry] = useState<WhatsNewEntry | null>(null);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  // @shared's row, the same way: the host reports whether anything is new.
+  // @shared's row: the host reports whether anything is new, and loads the list only where it shows.
   const sharedShown = data.sharedInbox === true && visitor === undefined && !data.demo;
   const [sharedEntry, setSharedEntry] = useState<SharedEntry>({ unseen: 0 });
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   /*
     One set of handlers, two triggers.
@@ -467,7 +469,7 @@ export function ConsoleFrame({
       whatsNewShown && whatsNewEntry !== null
         ? { ...whatsNewEntry, onOpen: () => setWhatsNewOpen(true) }
         : undefined,
-    shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onOpen: () => router.push(SHARED_HREF) } : undefined,
+    shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onMenu: setAccountMenuOpen, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
   const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen, warmTex: !mailWhole, onNewMeeting: startMeeting, resume: resumeRow });
@@ -495,15 +497,17 @@ export function ConsoleFrame({
         plugin actually asks.
       */}
       {whatsNewShown ? (
-        <WhatsNewHost
-          open={whatsNewOpen}
-          onClose={() => setWhatsNewOpen(false)}
-          onEntry={setWhatsNewEntry}
-        />
+        <QuietBoundary>
+          <WhatsNewHost
+            open={whatsNewOpen}
+            onClose={() => setWhatsNewOpen(false)}
+            onEntry={setWhatsNewEntry}
+          />
+        </QuietBoundary>
       ) : null}
-      {sharedShown && !mailWhole ? <SharedInboxHost onEntry={setSharedEntry} /> : null}
+      {sharedShown && (sharedHere || accountMenuOpen) ? <QuietBoundary><SharedInboxHost onEntry={setSharedEntry} /></QuietBoundary> : null}
       {/* The time zone routines fall back to, kept in step with this device (`routines/TimeZoneSync.tsx`). */}
-      {data.routines === true && visitor === undefined && !data.demo ? <TimeZoneSync /> : null}
+      {data.routines === true && visitor === undefined && !data.demo ? <QuietBoundary><TimeZoneSync /></QuietBoundary> : null}
       <PluginSuggestDialog runtime={data.pluginRuntime} />
       <PluginTextDialog runtime={data.pluginRuntime} />
       <PluginSettingsPane runtime={data.pluginRuntime} />

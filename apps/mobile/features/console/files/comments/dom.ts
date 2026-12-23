@@ -24,8 +24,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
 }
 
 /**
- * A person is their face (`faces/`), Tex its one mark, a bot its own logo (or its initial before the logo is read), any
- * other agent its initial, never the robot. A comment signed "Steve Jobs" or "Billy for @sayo" is that bot's: the gateway signs a bot's
+ * A person is their face (`faces/`), Tex its one mark, a bot its own logo (or its character), any
+ * other agent its character, never the robot. A comment signed "Steve Jobs" or "Billy for @sayo" is that bot's: the gateway signs a bot's
  * comments with its own name (`tools/notes/comment.js`), never the app's.
  */
 export function avatar(author: string): HTMLElement {

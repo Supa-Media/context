@@ -25,6 +25,7 @@ You need,Use,Look (Sayo's picks marked),Never
 "A group of facts",Card + Row + Grow,"Hairline, corner 10, padding 17 × 18",A shadowed card; a card inside a card
 "A row you press",PressRow,Full row is the target,Nested buttons inside a row
 "Someone's picture",Face (Avatar),"20 / 24 / 28; falls back to the Supa mark",Initials in a coloured circle drawn by hand
+"A bot's picture",BotAvatar,"Its own logo, else its keyboard character, whole and never cut round",Its initial or a robot
 "Search and commands",Palette (⌘K),,A second search box
 "A row that appears or goes",Reveal / Settle,See Motion,A row that pops in a single frame
 ```

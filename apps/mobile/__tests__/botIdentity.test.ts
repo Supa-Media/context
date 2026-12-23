@@ -18,7 +18,7 @@
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
-import { botFaceMap, botIdentityFor, botInitial, clearBots, setBotFaceMap, setBots, setBotSrc } from "../features/console/faces/botIdentity";
+import { botFaceMap, botIdentityFor, clearBots, setBotFaceMap, setBots, setBotSrc } from "../features/console/faces/botIdentity";
 import { avatar, message } from "../features/console/files/comments/dom";
 import { folderActivity } from "../features/console/home/folderHead";
 import { lastChangeOf } from "../features/console/activity/lastChange";
@@ -66,11 +66,6 @@ describe("the directory", () => {
     setBotFaceMap(wire);
     expect(botIdentityFor("billy")).toEqual({ name: "Billy", src: LOGO });
     expect(botIdentityFor("steve-jobs")).toEqual({ name: "Steve Jobs", src: null });
-  });
-
-  test("a bot with no logo has an initial, not a robot", () => {
-    expect(botInitial("Steve Jobs")).toBe("S");
-    expect(botInitial("")).toBe("?");
   });
 });
 
