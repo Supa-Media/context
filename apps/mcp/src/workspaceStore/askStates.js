@@ -233,7 +233,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         name,
         key,
         threadKey,
-        JSON.stringify(message),
+        // Kept as names and paths only: a retry carries no words (GB-276); the bot reads them in the note.
+        JSON.stringify(Object.fromEntries(Object.entries(message ?? {}).filter(([field]) => field !== "text"))),
         attempts + 1,
         now() + RETRY_BACKOFF_MS[attempts],
       );

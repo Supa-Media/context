@@ -1,3 +1,4 @@
+test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
 test/orientBatchedReads.test.mjs

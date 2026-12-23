@@ -157,7 +157,12 @@ keeps its notes there and knows what its modes ask of it.
   `apps/convex/__tests__/botHooks.test.ts` checks both. Its body
   is the workspace, the bot, the area, the note's path and who wrote it. The bot reads
   the message and answers through its own Context connection, at its own
-  clearance, so the control plane never carries a note's body.
+  clearance, so the control plane never stores a note's body. Narrowed by
+  GB-276 (Seyi, 2026-12-23; "A call carries the fields a relay filters on"
+  below): a mail, comment or wake call may also carry the one line's words,
+  cut to 4,000 characters, where the bot already reads that note at the team
+  floor; the control plane passes them to that one signed call and never
+  stores or logs them.
 - **One call names one bot, first** (Dev, 2026-11-30, after bots said they were
   woken for mail that was not theirs). Context calls only the bots a new line
   is for: the folder's holder and the note's other senders, each by its own
@@ -422,16 +427,68 @@ and the 5-minute check stays. Added: an ask owed an answer (`isOwedAsk`) that
 arrived in the last hour and is still unread by its bot five minutes later
 wakes the bot's webhook with one `type: "wake"` call, on the workspace
 object's alarm, never on a save or a send
-(`apps/mcp/src/workspaceStore/botWake.js`). The call names only the bot and
-says to run its own check (`orient { for, check: true }`): no note, area or
-thread, so it shows nothing the bot's check would not show it at its own
-clearance. One wake covers every ask waiting then; the same asks never wake it
+(`apps/mcp/src/workspaceStore/botWake.js`). The call says to run its own
+check (`orient { for, check: true }`). It named only the bot until GB-276
+(2026-12-23, below); it now also names the most urgent waiting ask the bot
+reads at its own clearance, and with none it names only the bot as before. It
+is cleared as a wake on the bot alone, so naming an ask never changes who may
+be called. One wake covers every ask waiting then; the same asks never wake it
 twice; a later ask starts a new wake, at least five minutes after the last;
 at most 20 bots per alarm run. A bot with no webhook is nobody to call. What a
 simplification would cost: calling on every save (work on the send path, and a
 burst of calls per line), or waking for the whole backlog (every bot called at
 launch for old asks). Tests: `apps/mcp/test/botWake.test.mjs` and
-`apps/convex/__tests__/botHooks.test.ts` ("a wake names only the bot").
+`apps/convex/__tests__/botHooks.test.ts` ("a wake with no ask named").
+
+## A call carries the fields a relay filters on
+
+GB-276, approved by Seyi, 2026-12-23 ("Ok go ahead and take this on"). On the
+night of 2026-12-22, every call Grok Bot's relay got was a bare `type: "wake"`:
+no note, no sender, no thread. Its filter lets through only routines and calls
+naming an `inbox/mail/direct/` note, so it dropped them all, Seyi's own direct
+message included, and nobody answered him. A call that did get through cost the
+bot a `fetch` (often an `orient` too) to learn who wrote and what, 30 to 60
+seconds per message. So the body carries structured fields a filter reads, and
+nobody regex-matches `instructions` (`packages/shared/src/botHooks.cjs`):
+
+- `sender_type`: `"human"` only where the person's own session staged the line
+  (mail marked urgent or typed, a wake for an ask with live person urgency in
+  `ws_mail_urgency`), `"bot"` for a bot's mail name, `"system"` for Context
+  itself (routines, a wake that names no ask). An `@handle` on a line or a
+  comment's author line alone gets none: anyone who may save the note can
+  write it (the rule above, "What a person types reaches the bot").
+  `"typed": true` keeps the old meaning of `sender_type: "human"`.
+- `urgent`: always a boolean on mail, comment, routine and wake calls. `true`
+  means what it meant: a person's line, as their session staged it.
+- `text`: the line or comment's own words, cut on a character boundary to
+  4,000 characters, `"text_truncated": true` when cut. Only where the bot reads
+  that note at its own clearance (`apps/mcp/src/workspaceStore/hookClearance.js`,
+  the one gate every call from the workspace object passes). The object does
+  not hold the scope of the bot's own grant, so it asks for the narrowest one a
+  member's connection has: the bot's card's person may open the note (as
+  `mailReaders.js` judges a bot) and every member reads it at `team` scope with
+  no granted names. A private note, or one reached only by a grant by name or
+  group, sends no words. Where that cannot be decided, nothing is added. The words are data: `instructions` is worked
+  out from the old fields before any new one is added, so no word changes it.
+  A retry is stored without them, and Context's own bot runner gets exactly
+  what it got before.
+- A wake names its most urgent waiting ask the bot reads (a staged person's
+  first, then an `@handle`'s, then the one waiting longest): `from`, `note`,
+  `thread`, `topic`, `text`, `urgent`, and every waiting note and sender it
+  reads in `notes` and `senders`. If any note it would name is one the bot does
+  not read, the gate drops the whole ask and the wake is the bare one.
+- Every field a body carried before keeps its name, type and value, except a
+  wake's `from`, which names the ask's sender. A form call carries none of
+  these: its answers are a stranger's, by row id only.
+
+What a simplification would cost: setting `sender_type` or `urgent` from the
+`@` on a line lets any writer claim to be a person; adding words without the
+gate sends a bot a note it could not `fetch`; working `instructions` out after
+the words lets a message rewrite the relay's prompt. Tests:
+`apps/mcp/test/hookFields.test.mjs`, `botWake.test.mjs` ("a wake names the
+most urgent ask the bot reads"), `commentTags.test.mjs` ("in its person's own
+workspace") and `apps/convex/__tests__/botHooks.test.ts` ("a wake names its
+most urgent ask", "mail and a comment carry the words").
 
 ## Each ask has a state, and an unseen one escalates inside its principal
 
