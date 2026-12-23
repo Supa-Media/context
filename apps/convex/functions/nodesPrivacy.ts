@@ -23,6 +23,7 @@ import { setupRules } from "./lib/texSetupRead";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { objectAccessSet } from "./lib/nodes/accessSet";
 import { copyStale } from "./lib/nodes/treeCopyStop";
+export { renderedRules } from "./lib/nodes/renderedRules";
 import { objectHomeNow } from "./lib/nodes/listing";
 import { flagOnForEveryMember } from "./lib/featureFlags";
 
