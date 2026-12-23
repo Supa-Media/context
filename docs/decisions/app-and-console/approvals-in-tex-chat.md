@@ -30,3 +30,15 @@ surface back beside the chat splits one decision across two places again.
 `texApprovalCard.test.ts` if a card stops calling the backend or showing its
 outcome, and `approvalsScope.test.ts` and `approvalsHook.test.ts` if the pinned
 context is asked again.
+
+## Agent Mail lists the other workspaces' approvals after 20 seconds (SUPA-292, 2026-12-23)
+
+Each workspace's listing needs an access token of its own, and a person may mint 100 an hour. One load of Agent Mail
+took one for every workspace the person is in and two more, so a few reloads used the hour up and the page said mail
+didn't load. While Agent Mail is open, the shown workspace is listed at once and the others after 20 seconds
+(`useApprovals` `othersAfterMs`), or as soon as the Tex chat is opened. Everywhere else they are all listed at once, as
+before: an approval is usually held in the person's own workspace, so they may be late here and never left out.
+
+Everything else on the page shares the shown workspace's one token: the sidebar's agent marks no longer mint their own,
+a live socket never asks for a new token unless the gateway refused the one it holds, and a renewed sign-in token no
+longer drops the grants held. `apps/mobile/__tests__/agentMail/oneToken.test.ts` counts them.

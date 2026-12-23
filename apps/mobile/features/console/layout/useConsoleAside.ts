@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME_ROUTE } from "../../onboarding/route";
 import { approvalsScope } from "../../approvals/scope";
 import { useApprovals } from "../../approvals/useApprovals";
+import { MAIL_OTHER_APPROVALS_MS } from "../agentMail/fillsWindow";
 import { useCarriesMeeting } from "../../meetings/carried";
 import { RESUME_RECENT_WINDOW_MS, resumeRowFor } from "../../meetings/resume";
 import { useMeetingFlow } from "../../meetings/useMeetingFlow";
@@ -38,7 +39,10 @@ export function useConsoleAside({
   meetingsAsked = null,
   vaultAsked = false,
   texAsked = false,
+  mailWhole = false,
 }: {
+  /** Agent Mail fills the window (`agentMail/fillsWindow.ts`). */
+  mailWhole?: boolean;
   /** `?vault=1` (or an old `?settings=vault`) is on the address. */
   vaultAsked?: boolean;
   /** `?tex=1` is on the address (`aside/texAsk.ts`). */
@@ -229,6 +233,7 @@ export function useConsoleAside({
     workspaceIds: approvalsIn.workspaceIds,
     endpoint: data.endpoint,
     enabled: !phone && !data.demo && approvalsIn.workspaceId !== null,
+    othersAfterMs: mailWhole ? MAIL_OTHER_APPROVALS_MS : 0,
   });
 
   const resumeMeeting = useResumeMeeting();

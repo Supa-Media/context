@@ -3,6 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import type { GrantRefresh } from "../../features/agent/consoleGrantCache";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailFrame } from "../../features/console/agentMail/data/types";
 import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/live/botFiles";
@@ -151,7 +152,7 @@ describe("the live socket", () => {
       this.closed = true;
     }
   }
-  const refreshes: boolean[] = [];
+  const refreshes: GrantRefresh[] = [];
   const heard: MailFrame[] = [];
   const start = (ticket: (token: string) => Promise<string> = async () => "once") =>
     liveMail({ gatewayOrigin: "https://gateway.test", token: async (refresh) => (refreshes.push(refresh), "secret-token"), ticket, open: (url, protocols) => new Socket(url, protocols) })((frame) => void heard.push(frame));
@@ -195,13 +196,23 @@ describe("the live socket", () => {
     Socket.all[0]!.onclose!({ code: 1006 });
     expect(heard).toEqual([{ t: "not_served" }]);
     await tick(500);
-    expect(refreshes).toEqual([false, true]);
+    expect(refreshes).toEqual([false, false]);
     Socket.all[1]!.onopen!({});
     expect(heard[1]).toEqual({ t: "back" });
     stop();
     Socket.all[1]!.onclose!({ code: 1000 });
     await tick(600_000);
     expect(Socket.all).toHaveLength(2);
+  });
+
+  test("a token refused at the ticket is named, so everyone holding it gets one replacement", async () => {
+    const answers = [Promise.reject(Object.assign(new Error("refused"), { status: 401 })), Promise.resolve("once")];
+    const stop = start(() => answers.shift()!);
+    await tick();
+    await tick(500);
+    expect(refreshes).toEqual([false, { rejected: "secret-token" }]);
+    expect(Socket.all).toHaveLength(1);
+    stop();
   });
 
   test("where mail is not live it is asked again only after minutes", async () => {

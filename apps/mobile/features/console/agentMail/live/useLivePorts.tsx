@@ -17,6 +17,7 @@ import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
+import { MAIL_OTHER_APPROVALS_MS } from "../fillsWindow";
 import { LivePage } from "./LivePage";
 import { liveApi } from "./liveApi";
 import { liveOutbox } from "./liveOutbox";
@@ -40,17 +41,10 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     const url = mailNotesUrl(MCP_ENDPOINT);
     const wire = new Wire(me);
     const token = async (refresh: Parameters<typeof mint>[1]) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
-    let last = "";
     return {
       wire,
       api: liveApi(async (body) => (url === null ? null : askMailGatewayFor({ url, token, body })), wire),
-      live:
-        url === null
-          ? null
-          : liveMail({
-              gatewayOrigin: new URL(url).origin,
-              token: async (refresh) => (last = await token(refresh && last !== "" ? { rejected: last } : false)),
-            }),
+      live: url === null ? null : liveMail({ gatewayOrigin: new URL(url).origin, token }),
     };
     // `mint` is read through `grant`; only its type is used here.
   }, [workspaceId, me]);
@@ -68,7 +62,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
 
   const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
   const target = data === null ? null : texChatTarget(data);
-  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null });
+  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersAfterMs: MAIL_OTHER_APPROVALS_MS });
   const held = useRef(approvals);
   held.current = approvals;
   const texId = target?.workspaceId;
