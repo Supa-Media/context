@@ -1,7 +1,7 @@
 /** The first column: Tex and Asks pinned, then the chats of Inbox or Team. */
 
 import { useRef, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -14,6 +14,7 @@ import { chatName, isDirect, namesOf, seatLine } from "../data/names";
 import { nameOf, NOT_GONE } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Named, Waiting, Working } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
+import { asksWords, FaceKeys, FacePins, FaceTile, StripKey, texWords } from "./FaceStrip";
 import { useMailLook } from "./look";
 
 /** Whether a list has been scrolled to within a screen of its end. */
@@ -28,6 +29,7 @@ export interface TexTile {
 }
 
 export function MailList({
+  faces = false,
   view,
   onView,
   list,
@@ -48,6 +50,8 @@ export function MailList({
   onFind,
   onNew,
 }: {
+  /** Faces alone, for a column dragged narrow. */
+  faces?: boolean;
   view: MailView;
   onView: (view: MailView) => void;
   list: Listed<ChatRow>;
@@ -76,7 +80,7 @@ export function MailList({
   const look = useMailLook();
   const resting = useRef(0);
   const rows = list.rows ?? [];
-  const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} />;
+  const row = (each: ChatRow, seat = false) => <ChatLine key={each.chat} faces={faces} row={each} people={people} seat={seat} on={open === each.chat} onPress={() => onChat(each)} />;
   const directs = rows.filter(isDirect);
   const others = rows.filter((each) => !isDirect(each));
   const tile = look.compact ? 72 : 60;
@@ -88,44 +92,56 @@ export function MailList({
       onPointerLeave={() => onHold(resting.current > 0)}
       testID="agent-mail-list"
     >
-      <Bar style={look.compact ? undefined : styles.bar}>
-        <Key icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
-        <ViewSwitch
-          options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
-          value={view}
-          onChange={onView}
-          label="Whose mail"
-          minOptionHeight={look.compact ? 44 : undefined}
-          labelSize={look.compact ? touchType.lede : look.row}
-          style={styles.views}
-          testID="agent-mail-view"
-        />
-        <View style={styles.grow} />
-        {look.compact ? status : null}
-        {look.compact ? null : (
-          <>
-            <Key icon="search" label="Search" onPress={onFind} testID="agent-mail-find" />
-            <Key icon="compose" label="New message" onPress={onNew} testID="agent-mail-new" />
-          </>
-        )}
-      </Bar>
-      <View style={styles.pins}>
-        {tex === null ? null : (
-          <PressRow accessibilityLabel={tex.waiting ? "Tex, waiting on you" : tex.working ? "Tex is working" : "Tex"} onPress={onTex} selected={texOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-tex">
-            <TexFace size={tile} />
-            {tex.waiting ? <Waiting words="Tex" size={look.row} style={styles.middle} /> : <Text style={[styles.ink, { fontSize: look.row }]}>{tex.working ? "Tex is working" : "Tex"}</Text>}
-          </PressRow>
-        )}
-        <PressRow accessibilityLabel={asks === null ? "Asks" : `Asks, ${asks} waiting on you`} onPress={onAsks} selected={asksOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-asks">
-          <View style={[styles.count, { width: tile, height: tile }]}>
-            <Text style={[styles.number, look.compact && styles.numberTouch]}>{asks === null ? "" : asks}</Text>
+      {faces ? (
+        <>
+          <View style={styles.stripTop}>
+            <StripKey icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
           </View>
-          <Text style={[styles.ink, { fontSize: look.row }]}>Asks</Text>
-        </PressRow>
-      </View>
+          <FacePins tex={tex} texOpen={texOpen} onTex={onTex} asks={asks} asksOpen={asksOpen} onAsks={onAsks} />
+        </>
+      ) : (
+        <>
+          <Bar style={look.compact ? undefined : styles.bar}>
+            <Key icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
+            <ViewSwitch
+              options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
+              value={view}
+              onChange={onView}
+              label="Whose mail"
+              minOptionHeight={look.compact ? 44 : undefined}
+              labelSize={look.compact ? touchType.lede : look.row}
+              style={styles.views}
+              testID="agent-mail-view"
+            />
+            <View style={styles.grow} />
+            {look.compact ? status : null}
+            {look.compact ? null : (
+              <>
+                <Key icon="search" label="Search" onPress={onFind} testID="agent-mail-find" />
+                <Key icon="compose" label="New message" onPress={onNew} testID="agent-mail-new" />
+              </>
+            )}
+          </Bar>
+          <View style={styles.pins}>
+            {tex === null ? null : (
+              <PressRow accessibilityLabel={texWords(tex)} onPress={onTex} selected={texOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-tex">
+                <TexFace size={tile} />
+                {tex.waiting ? <Waiting words="Tex" size={look.row} style={styles.middle} /> : <Text style={[styles.ink, { fontSize: look.row }]}>{tex.working ? "Tex is working" : "Tex"}</Text>}
+              </PressRow>
+            )}
+            <PressRow accessibilityLabel={asksWords(asks)} onPress={onAsks} selected={asksOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-asks">
+              <View style={[styles.count, { width: tile, height: tile }]}>
+                <Text style={[styles.number, look.compact && styles.numberTouch]}>{asks === null ? "" : asks}</Text>
+              </View>
+              <Text style={[styles.ink, { fontSize: look.row }]}>Asks</Text>
+            </PressRow>
+          </View>
+        </>
+      )}
       <ScrollView
         style={styles.grow}
-        contentContainerStyle={styles.rows}
+        contentContainerStyle={faces ? styles.stripRows : styles.rows}
+        showsVerticalScrollIndicator={!faces}
         scrollEventThrottle={64}
         onScroll={(event) => {
           resting.current = Math.max(0, event.nativeEvent.contentOffset.y);
@@ -139,17 +155,25 @@ export function MailList({
           rows.map((each) => row(each))
         ) : (
           <>
-            {directs.length > 0 ? <Head words="Your directs" first inset={10} /> : null}
+            {directs.length > 0 && !faces ? <Head words="Your directs" first inset={10} /> : null}
             {directs.map((each) => row(each, true))}
-            {others.length > 0 ? <Head words="Other chats" first={directs.length === 0} inset={10} /> : null}
+            {others.length > 0 && !faces ? <Head words="Other chats" first={directs.length === 0} inset={10} /> : null}
+            {others.length > 0 && directs.length > 0 && faces ? <View style={styles.stripLine} /> : null}
             {others.map((each) => row(each))}
           </>
         )}
-        {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} /> : null}
-        {list.loading && list.rows === null ? <Working words="Loading your mail" /> : null}
-        {list.loading && list.rows !== null && list.next !== null ? <Working words="Loading more" testID="agent-mail-more" /> : null}
-        {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
+        {faces ? (
+          <StripState list={list} onRetry={onRetry} />
+        ) : (
+          <>
+            {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} /> : null}
+            {list.loading && list.rows === null ? <Working words="Loading your mail" /> : null}
+            {list.loading && list.rows !== null && list.next !== null ? <Working words="Loading more" testID="agent-mail-more" /> : null}
+            {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
+          </>
+        )}
       </ScrollView>
+      {faces ? <FaceKeys onFind={onFind} onNew={onNew} /> : null}
       {look.compact ? (
         <View style={styles.keys}>
           <BottomKey icon="search" label="Search" onPress={onFind} color={colors.text} />
@@ -158,6 +182,13 @@ export function MailList({
       ) : null}
     </View>
   );
+}
+
+/** What the list says about itself, in a column too narrow for its words. */
+function StripState({ list, onRetry }: { list: Listed<ChatRow>; onRetry: () => void }) {
+  const colors = useColors();
+  if (list.failed) return <View style={bottom.state} role="alert"><StripKey icon="undo" label={`${list.rows === null ? "Your mail" : "The rest"} didn’t load. Try again`} onPress={onRetry} testID="agent-mail-strip-retry" /></View>;
+  return list.loading && (list.rows === null || list.next !== null) ? <View style={bottom.state} role="status" aria-label="Loading your mail"><ActivityIndicator size="small" color={colors.accent} /></View> : null;
 }
 
 function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"; label: string; onPress: () => void; color: string }) {
@@ -170,7 +201,7 @@ function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"
 }
 
 /** One chat: a face and a name, marked when it waits and heavier when it holds something unread. */
-export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; people: PeopleMap; seat: boolean; on: boolean; onPress: () => void }) {
+export function ChatLine({ row, people, seat, on, onPress, faces = false }: { faces?: boolean; row: ChatRow; people: PeopleMap; seat: boolean; on: boolean; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -178,9 +209,17 @@ export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; peo
   const name = row.title ?? namesOf(row.with);
   const waits = row.refused === true ? NOT_GONE : row.waiting_on_you ? "Waiting on you" : row.overdue === true ? `Waiting on ${nameOf(row.waiting_on, people)}` : null;
   const title = row.with[0] === undefined ? "" : seatLine(row.with[0]);
+  const label = [name, seat && title !== "" ? title : null, waits, row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  if (faces) {
+    return (
+      <FaceTile label={label} on={on} waits={waits !== null} onPress={onPress} testID={`agent-mail-chat-${row.chat}`}>
+        <ChatFace parties={row.with} size={40} ground={on ? colors.surface3 : colors.surface} />
+      </FaceTile>
+    );
+  }
   return (
     <PressRow
-      accessibilityLabel={[name, seat && title !== "" ? title : null, waits, row.unread ? "New mail" : null].filter(Boolean).join(". ")}
+      accessibilityLabel={label}
       onPress={onPress}
       selected={on}
       radius={radii.card}
@@ -206,7 +245,7 @@ export function ChatLine({ row, people, seat, on, onPress }: { row: ChatRow; peo
   );
 }
 
-const bottom = StyleSheet.create({ key: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 48, paddingHorizontal: space.x6 } });
+const bottom = StyleSheet.create({ key: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 48, paddingHorizontal: space.x6 }, state: { alignItems: "center", paddingVertical: space.x3 } });
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
@@ -220,6 +259,9 @@ const makeStyles = (colors: Colors) =>
     numberTouch: { fontSize: touchType.title, lineHeight: 34 },
     number: { fontSize: touchType.h2, lineHeight: 28, fontWeight: "600", color: colors.text, fontVariant: ["tabular-nums"] },
     rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
+    stripTop: { height: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" },
+    stripRows: { gap: space.x1, paddingBottom: space.x3 },
+    stripLine: { height: 1, marginVertical: space.x1, marginHorizontal: space.x4, backgroundColor: colors.line },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: 10, borderRadius: radii.card },
     hover: { backgroundColor: colors.surface2 },
     on: { backgroundColor: colors.surface3 },

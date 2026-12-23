@@ -11,6 +11,7 @@ Part,Size (layout.ts),Rule
 Explorer (file tree),"260 wide, drag 200 to 460","Folds away; the page takes its room. Not on a phone."
 Page,"Centred column; note text 640 (section 12); folder pages 800; settings 600; lists and boards go wide","The title shares the content's left edge (A-H13)"
 Side panel,"340 wide, drag 300 to 520","Opens beside the page and pushes it; never floats over it on desktop"
+"Agent Mail's columns","chat list 300, drag 220 to 460; threads 340; details 300, drag 260 to 520","Dragged narrower, the chat list becomes a 72 strip of faces (Dev, 2026-12-22). The device keeps the widths. Not on a phone."
 Right rail,56,"Apps above the divider open a full page (Search, Map, Agent Mail); apps below open the side panel (Calendar, Tex, Vault, a bot). One list: railApps.ts"
 Status bar,26,"Saved, synced, who is here; never an action that matters"
 Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (section 5), whatever the device"
