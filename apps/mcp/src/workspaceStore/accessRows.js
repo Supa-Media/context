@@ -21,6 +21,8 @@
 
 import { renderAccess } from "../privacy/rowAccess.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { chatRulesFrom, chatTokens } from "./chatRules.js";
+import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
 /**
  * The pinned workspace's chat homes folder (`@context/shared` `CHAT_HOMES_FOLDER`), written out so the object's own
@@ -176,6 +178,20 @@ export function renderedRules(judged, audience) {
   const folders = rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort((a, b) => (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0));
   const notes = [...overrides].map(([path, visibility]) => ({ path, visibility })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return { folders, notes };
+}
+
+/**
+ * What the object renders for one parity audience. `member` and `guest` as `renderedRules`. `setup` is Tex's setup
+ * read (the member rules narrowed to the setup folders, `setupRules.js`). `chat` and `chatView` are a Tex chat's
+ * reading (`chatRules.js`) for the `chatNames` the control plane sends beside its rules: the renderings `ws.open` answers.
+ */
+export function renderedFor(judged, audience, sent) {
+  if (audience === "setup") return setupHeldRules(renderedRules(judged, "member"), membersTokensOf(judged)) ?? { folders: [], notes: [] };
+  if (audience === "chat" || audience === "chatView") {
+    const tokens = chatTokens(sent?.chatNames);
+    return tokens === null ? { folders: [], notes: [] } : chatRulesFrom(renderedRules(judged, "guest"), tokens);
+  }
+  return renderedRules(judged, audience);
 }
 
 /**
@@ -382,7 +398,7 @@ export function workspaceAccess(sql) {
           audiences[audience] = { skipped: "version" };
           continue;
         }
-        audiences[audience] = compareRules(renderedRules(judged, audience), rules);
+        audiences[audience] = compareRules(renderedFor(judged, audience, rules), rules);
       }
       return { version: checked.version, audiences };
     },

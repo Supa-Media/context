@@ -43,7 +43,7 @@ describe("the workspace object's access dry run", () => {
 
     expect(result).toMatchObject({ checked: 1, equal: 1, differs: 0, skipped: 0, failed: 0, next: null });
     expect(result.rows).toEqual([
-      expect.objectContaining({ workspaceId: String(workspaceId), member: "equal", guest: "equal" }),
+      expect.objectContaining({ workspaceId: String(workspaceId), member: "equal", guest: "equal", setup: "equal", chat: "equal", chatView: "equal" }),
     ]);
   });
 
