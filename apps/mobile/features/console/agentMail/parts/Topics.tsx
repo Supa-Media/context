@@ -1,5 +1,6 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
@@ -19,7 +20,7 @@ interface Shape {
   narrow: boolean;
 }
 
-function Row({ title, line, waiting, time, on, quiet = false, face, label, onPress, narrow, testID }: Shape & { title: string; line: string; waiting: boolean; time: string; on: boolean; quiet?: boolean; face?: React.ReactNode; label: string; onPress: () => void; testID: string }) {
+export function Row({ title, line, waiting, time, on, quiet = false, face, label, onPress, narrow, testID }: Shape & { title: string; line: string; waiting: boolean; time: string; on: boolean; quiet?: boolean; face?: React.ReactNode; label: string; onPress: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const size = narrow ? look.row : look.body;
@@ -109,6 +110,7 @@ export function AskRows({
   sides,
   onAsk,
   onRetry,
+  first = null,
 }: Shape & {
   asks: HeldAsks;
   people: PeopleMap;
@@ -118,11 +120,22 @@ export function AskRows({
   sides: (chat: string, people: PeopleMap) => MailParty[];
   onAsk: (ask: AskRow, parties: MailParty[]) => void;
   onRetry: () => void;
+  /** The permission prompts, which are read apart: they show whether or not the asks have. Null where there are none. */
+  first?: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  if (asks.sections === null) return asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Working words="Loading" />;
+  const mineHead = <Head words="Waiting on you" first inset={narrow ? space.x3 : 0} />;
+  if (asks.sections === null) {
+    return (
+      <>
+        {first === null ? null : mineHead}
+        {first}
+        {asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Working words="Loading" />}
+      </>
+    );
+  }
   const { you, directs, team } = asks.sections;
   const line = (ask: AskRow, mine: boolean) => {
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
@@ -137,8 +150,9 @@ export function AskRows({
   };
   return (
     <>
-      <Head words="Waiting on you" first inset={narrow ? space.x3 : 0} />
-      {you.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderAsks(you).map((each) => line(each, true))}
+      {mineHead}
+      {first}
+      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderAsks(you).map((each) => line(each, true))}
       {directs.length === 0 ? null : <Head words="Waiting on your directs" inset={narrow ? space.x3 : 0} />}
       {orderAsks(directs).map((each) => line(each, false))}
       {team.length === 0 ? null : <Head words="Waiting on your team" inset={narrow ? space.x3 : 0} />}

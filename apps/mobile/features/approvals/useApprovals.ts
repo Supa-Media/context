@@ -14,6 +14,7 @@ import {
   readListing,
   type Approval,
   type DecisionAction,
+  type TexText,
 } from "./gateway";
 
 /**
@@ -37,6 +38,12 @@ export interface ApprovalsView {
   loading: boolean;
   /** What is waiting, as the gateway last listed it, minus anything decided here. */
   items: Approval[];
+  /** What Tex asked in the person's own chat and still waits there; only where `ownWorkspaceId` is given. */
+  texts: TexText[];
+  /** The workspace that holds an approval, or null for one not known here. */
+  heldIn: (id: string) => string | null;
+  /** The last try for the person's own workspace did not answer; what it said before still shows. */
+  ownFailed: boolean;
   /** What this console answered since it opened, kept until the scope changes. A re-list never drops it. */
   decided: DecidedApproval[];
   /** The sentence for a failed listing, `null` otherwise. */
@@ -46,6 +53,8 @@ export interface ApprovalsView {
   /** What happened after the last decision, or `null`. */
   notice: { tone: "ok" | "warn"; text: string } | null;
   refresh: () => void;
+  /** Ask again for what is listed now, and no further: no other workspace, no loading mark. */
+  relist: () => void;
   decide: (id: string, action: DecisionAction) => void;
 }
 
@@ -53,6 +62,8 @@ interface State {
   phase: ApprovalsView["phase"];
   loading: boolean;
   items: Approval[];
+  texts: TexText[];
+  ownFailed: boolean;
   decided: DecidedApproval[];
   error: string | null;
   busyId: string | null;
@@ -62,7 +73,7 @@ interface State {
 /** How often an open console asks again, so an approval raised after it opened shows up. */
 export const RELIST_MS = 60_000;
 
-const EMPTY: State = { phase: "idle", loading: false, items: [], decided: [], error: null, busyId: null, notice: null };
+const EMPTY: State = { phase: "idle", loading: false, items: [], texts: [], ownFailed: false, decided: [], error: null, busyId: null, notice: null };
 
 /**
  * Takes an answered approval off the waiting list and onto the decided one.
@@ -131,6 +142,11 @@ export function useApprovals(options: {
    * its own, and a person may mint only so many an hour, so a page about one workspace asks for that one alone.
    */
   othersOnOpen?: boolean;
+  /**
+   * The person's own workspace, to read beside the shown one on the shown one's token (`GET /approvals?own=1`): most
+   * approvals are held there, an email's always, and what Tex asked in their chat. For Agent Mail's Asks.
+   */
+  ownWorkspaceId?: string | null;
 }): ApprovalsView {
   const mint = useConsoleGrant();
   const route = options.endpoint === null ? null : approvalsEndpoint(options.endpoint);
@@ -139,6 +155,9 @@ export function useApprovals(options: {
   // The shown workspace first, then the rest, each once.
   const everyKey = workspaceId === null ? "" : [...new Set([workspaceId, ...(options.workspaceIds ?? [])])].join("\n");
   const every = useMemo(() => (everyKey === "" ? [] : everyKey.split("\n")), [everyKey]);
+  const ownId = options.ownWorkspaceId ?? null;
+  /** What the own workspace last answered, kept while a later try does not. */
+  const ownKept = useRef<Approval[]>([]);
   /** Which workspace holds each listed approval, so its decision goes back to the same one. */
   const heldIn = useRef(new Map<string, string>());
   /** Whether the other workspaces are listed yet (`othersOnOpen`). */
@@ -162,12 +181,12 @@ export function useApprovals(options: {
    * drops it: a thrown error here can carry a URL or a code for an operator.
    */
   const send = useCallback(
-    async (method: "GET" | "POST", inWorkspace: string, body?: unknown): Promise<{ status: number; body: unknown } | null> => {
+    async (method: "GET" | "POST", inWorkspace: string, body?: unknown, query = ""): Promise<{ status: number; body: unknown } | null> => {
       if (route === null) return null;
       const grant = (refresh: GrantRefresh) =>
         mint({ workspaceId: inWorkspace as Id<"workspaces"> }, refresh).then((minted) => minted.accessToken);
       const request = (accessToken: string) =>
-        fetch(route, {
+        fetch(`${route}${query}`, {
           method,
           headers:
             body === undefined
@@ -208,7 +227,7 @@ export function useApprovals(options: {
     const mine = ++listing.current;
     setState((s) => ({ ...s, loading: true }));
     const asked = othersDue.current ? every : every.slice(0, 1);
-    const answers = await Promise.all(asked.map((id) => send("GET", id)));
+    const answers = await Promise.all(asked.map((id, k) => send("GET", id, undefined, k === 0 && ownId !== null ? "?own=1" : "")));
     // A listing that a newer one has overtaken, or that belongs to a context
     // already left, is not what the screen should show.
     if (mark !== epoch.current || mine !== listing.current) return;
@@ -231,6 +250,17 @@ export function useApprovals(options: {
         items.push(item);
       }
     });
+    const beside = ownId !== null && reads[0]?.kind === "listed" ? reads[0].own : null;
+    if (beside !== null) ownKept.current = beside.approvals;
+    // Listed by itself as well, once the Tex chat is opened: then that answer is the one shown.
+    const alone = reads.some((read, k) => read.kind === "listed" && asked[k] === ownId);
+    if (ownId !== null && !alone) {
+      for (const item of ownKept.current) {
+        if (held.has(item.id)) continue;
+        held.set(item.id, ownId);
+        items.push(item);
+      }
+    }
     const failure = reads.find((read) => read.kind !== "listed");
     // Nothing listed while a workspace could not be read is not "nothing waiting":
     // that workspace may be the one holding it, and an empty list hides the tab.
@@ -249,6 +279,8 @@ export function useApprovals(options: {
             items: items
               .filter((item) => !settled.current.has(item.id))
               .sort((a, b) => b.createdAt - a.createdAt),
+            texts: beside === null ? s.texts : beside.texts,
+            ownFailed: ownId !== null && beside === null,
             error: null,
           }
         : {
@@ -256,10 +288,11 @@ export function useApprovals(options: {
             phase: "failed",
             loading: false,
             items: [],
+            texts: [],
             error: failure && failure.kind === "failed" ? failure.sentence : UNREACHABLE_SENTENCE,
           },
     );
-  }, [send, every]);
+  }, [send, every, ownId]);
 
   // The scope effect calls the latest `list` without re-running on every change
   // of the grant's identity, which would list again for no reason.
@@ -269,12 +302,13 @@ export function useApprovals(options: {
   }, [list]);
 
   const othersOnOpen = options.othersOnOpen === true;
-  const scope = live ? `${everyKey}\n${route}` : null;
+  const scope = live ? `${everyKey}\n${route}\n${ownId ?? ""}` : null;
   useEffect(() => {
     epoch.current += 1;
     busy.current = null;
     settled.current = new Set();
     heldIn.current = new Map();
+    ownKept.current = [];
     setState(EMPTY);
     if (scope === null) {
       return () => {
@@ -344,6 +378,9 @@ export function useApprovals(options: {
       phase: state.phase,
       loading: state.loading,
       items: state.items,
+      texts: state.texts,
+      heldIn: (id) => heldIn.current.get(id) ?? null,
+      ownFailed: state.ownFailed,
       decided: state.decided,
       error: state.error,
       busyId: state.busyId,
@@ -352,6 +389,9 @@ export function useApprovals(options: {
         if (!live) return;
         othersDue.current = true;
         void listRef.current();
+      },
+      relist: () => {
+        if (live) void listRef.current(true);
       },
       decide: (id, action) => {
         if (live) void decide(id, action);

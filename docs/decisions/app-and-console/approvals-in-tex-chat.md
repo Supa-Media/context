@@ -38,7 +38,8 @@ every workspace the person is in and two more, so a few reloads used the hour up
 "agent mail is only in 1 workspace at a time" (Seyi, 2026-12-22 10:00 PM ET). While Agent Mail is open:
 
 - the other workspaces' approvals are listed only once the Tex chat is opened (`useApprovals` `othersOnOpen`). The cost:
-  Tex's waiting mark does not know of an approval held in another workspace, the person's own included, until then.
+  Tex's waiting mark does not know of an approval held in another workspace until then. The person's own is the
+  exception, read on the shown one's token (below).
   Everywhere else they are all listed at once, as before;
 - the panel's Tex chat, which is the person's own workspace's, loads when it is opened rather than ahead (`warmTex`).
 
@@ -54,3 +55,26 @@ app's grant cache keeps that time for every workspace, because the limit is the 
 calling. Agent Mail's live socket comes back when the limit ends and the page reads everything again, so nobody has to
 reload. A grant already held keeps working meanwhile. Held by `consoleGrantCache.test.ts` ("the hourly limit") and
 `agentMail/live.test.ts`.
+
+## Permission prompts are in Agent Mail's Asks too (SUPA-292, 2026-12-23)
+
+Asks holds "everything waiting on you" (Seyi agreed, 2026-12-22 11:10 PM ET), so what an AI may not do without the
+person's yes is listed there, first under "Waiting on you", and counted. It is a second place to see one, not a second
+way to answer:
+
+- an AI client's held call opens beside the list as the Tex chat's own card, and a press is the same `POST /approvals`
+  to the workspace that holds it. What Tex asked in the person's chat opens that chat, where its yes is given; the
+  gateway still refuses it here (`askedByText`);
+- it lists the shown workspace's and the person's own, marked "Personal" where another is open, because most prompts,
+  and every email's, are held in their own. A prompt held in any third workspace waits in the Tex chat;
+- `GET /approvals?own=1` reads their own on the shown workspace's token, so the page still mints one. That read is
+  given four seconds, and `own: null` when it does not answer: the rest of Asks never waits on it;
+- **prompts are joined on the page and are no part of the mail's asks read.** So no bot, rule or teammate reads one or
+  the count, `closeAsks` cannot reach one, and nothing of them is written to the shown workspace or the saved copy;
+- one that ran out, or was answered elsewhere, leaves the list and the count.
+
+**What a simplification of this would cost.** Putting them in the gateway's asks (`mailRows/asks.js`) hands every
+assistant that reads its asks what the person is being asked to allow, and how often. Answering Tex's asks here would
+settle one its chat still shows as waiting. `apps/mcp/test/ownPrompts.test.mjs` holds who can read them and that an own
+workspace that hangs holds nothing up; `apps/mobile/__tests__/agentMail/prompts.test.ts` the page, and
+`approvalsHook.test.ts` which workspace a yes goes to.
