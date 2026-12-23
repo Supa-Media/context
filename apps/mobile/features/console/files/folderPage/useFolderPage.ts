@@ -28,6 +28,7 @@ import type { BotRunIO } from "./areas/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
 import { isProjectsFolder } from "./model";
+import { isServerRefusal } from "../browser";
 import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
@@ -97,6 +98,14 @@ export interface FolderNotes {
    * Projects board), so the page draws neither.
    */
   readonly settled: boolean;
+  /**
+   * True once the read failed, or kept answering without any of this folder's notes, through every retry
+   * (`RETRY_AFTER`), or the server refused it: the page says it couldn't load, with `retry`, rather than draw an
+   * empty list ("0 active") from a read that never completed (SUPA-312). A list already drawn is kept instead.
+   */
+  readonly failed: boolean;
+  /** Read the folder again, from the start of the retries. */
+  retry(): void;
   readonly canEdit: boolean;
   /** Why the last choice did not land, or null. */
   readonly problem: string | null;
@@ -111,6 +120,16 @@ export interface FolderNotes {
 
 /** How long a page waits for a folder's notes before it draws what it has. */
 export const SETTLE_AFTER = 1500;
+
+/** How long after each failed or empty incomplete read the page asks again; after the last, it says it couldn't load. */
+export const RETRY_AFTER: readonly number[] = [1000, 3000, 10_000];
+
+/** Whether a read holds anything of this folder's own: a complete read, or at least one note under it. */
+function holdsAny(read: FolderRead, folder: string): boolean {
+  if (holdsFolder({ notes: read.notes, complete: read.complete, missing: read.missing }, folder)) return true;
+  const under = folder === "" ? "" : `${folder}/`;
+  return read.notes.some((note) => note.path.startsWith(under));
+}
 
 type Value = string | readonly string[] | null;
 export type PropertyChanges = readonly (readonly [string, Value])[];
@@ -171,13 +190,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
   const alive = useRef(true);
-  const [waited, setWaited] = useState(false);
-
-  useEffect(() => {
-    setWaited(false);
-    const timer = setTimeout(() => setWaited(true), SETTLE_AFTER);
-    return () => clearTimeout(timer);
-  }, [source, folder]);
+  const [failedFor, setFailed] = useState<{ folder: string; source: FolderListSource | undefined } | null>(null);
+  const failed = failedFor !== null && failedFor.folder === scope && failedFor.source === source;
+  // Bumped by `retry`, which reads the folder again from the first attempt.
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     alive.current = true;
@@ -197,26 +213,59 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
         })
         .catch(() => {});
     }
+    /*
+      A read that failed, or answered none of this folder's notes without being complete, is not a list: drawn, it
+      read as "0 active" on the Projects page (SUPA-312, 2026-12-23). What was drawn stays, the read is asked again
+      (`RETRY_AFTER`), and only after the last try does the page say it couldn't load. A refusal is final and takes
+      the drawn list away, so a reader who lost access never keeps seeing it.
+    */
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let shown: FolderRead | undefined = cachedFolder(source, scope);
+    // A list already drawn stays drawn; only a page with nothing to show says it couldn't load.
+    const giveUp = () => {
+      if (current && (shown === undefined || !holdsAny(shown, scope))) setFailed({ folder: scope, source });
+    };
+    const again = () => {
+      if (!current) return;
+      if (attempt >= RETRY_AFTER.length) return giveUp();
+      timer = setTimeout(() => read(true), RETRY_AFTER[attempt]);
+      attempt += 1;
+    };
     const read = (fresh: boolean) => {
+      clearTimeout(timer);
       void readFolder(source, scope, fresh)
         .then((result) => {
-          if (current) setLoaded({ folder: scope, source, read: result });
+          if (!current) return;
+          if (!holdsAny(result, scope)) return again();
+          attempt = 0;
+          shown = result;
+          setFailed(null);
+          setLoaded({ folder: scope, source, read: result });
         })
-        .catch(() => {
-          // A failed read leaves what was drawn; with nothing drawn, the page draws an empty List.
-          if (current && cachedFolder(source, scope) === undefined) {
+        .catch((error: unknown) => {
+          if (!current) return;
+          if (isServerRefusal(error)) {
+            shown = undefined;
             setLoaded({ folder: scope, source, read: { notes: [], complete: false } });
+            return giveUp();
           }
+          again();
         });
     };
-    read(false);
-    const stop = source.subscribe?.(() => read(true));
+    setFailed(null);
+    read(round > 0);
+    const stop = source.subscribe?.(() => {
+      attempt = 0;
+      read(true);
+    });
     return () => {
       current = false;
       alive.current = false;
+      clearTimeout(timer);
       stop?.();
     };
-  }, [source, scope]);
+  }, [source, scope, round]);
 
   // A project folder is drawn from its statuses, so its notes are fetched now
   // rather than whenever this device's background sync gets to them.
@@ -286,17 +335,16 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     () => loaded !== null && holdsFolder({ notes: loaded.notes, complete: loaded.complete, missing: loaded.missing }, folder),
     [loaded, folder],
   );
-  const settled = useMemo(() => {
-    if (loaded === null) return false;
-    if (complete || waited) return true;
-    const under = folder === "" ? "" : `${folder}/`;
-    return loaded.notes.some((note) => note.path.startsWith(under));
-  }, [loaded, complete, waited, folder]);
+  // Settled only on a list worth drawing: never an empty one from a read that did not complete (`failed` says that).
+  const settled = useMemo(() => loaded !== null && (complete || holdsAny(loaded, folder)), [loaded, complete, folder]);
+  const retry = useCallback(() => setRound((count) => count + 1), []);
   return {
     notes,
     front,
     complete,
     settled,
+    failed,
+    retry,
     canEdit: setProperty !== undefined,
     problem,
     saving: pending > 0,
