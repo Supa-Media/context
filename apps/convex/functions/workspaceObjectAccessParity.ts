@@ -33,7 +33,9 @@ type Compared = {
 type Audience = Compared | { skipped: string };
 type Audiences = Partial<Record<"member" | "guest" | "setup" | "chat" | "chatView", Audience>>;
 type Checked = { version?: number; skipped?: string; audiences?: Audiences };
-type CheckAnswer = Checked & { version: number; held?: Checked };
+/** How the object made the set it holds (`serveAccess.js`): the last version it minted itself, and what it holds. */
+type HeldMade = { minted?: number | null; rows?: number; pending?: number };
+type CheckAnswer = Checked & { version: number; held?: Checked & HeldMade };
 
 const rowValidator = v.object({
   workspaceId: v.string(),
@@ -44,6 +46,8 @@ const rowValidator = v.object({
   chat: v.optional(v.string()),
   chatView: v.optional(v.string()),
   held: v.optional(v.string()),
+  /** For a held set that differs: how it was made and by how much, counts only (`heldDetail`). */
+  heldDetail: v.optional(v.string()),
   skipped: v.optional(v.string()),
   error: v.optional(v.string()),
 });
@@ -91,6 +95,31 @@ export function heldWord(held: Checked | undefined, version?: number): string {
   return entries.length > 0 ? "equal" : "absent";
 }
 
+/**
+ * For a held set that differs, in one line of counts: whether its version is one the object minted itself
+ * (`minted:same`, which a push at that version can never replace, `accessRows.js` `put`; `minted:older` or
+ * `minted:none`), how many rows and pending entries it holds against Convex's, and each differing audience's
+ * `f:<missing>/<extra>/<differs> n:<missing>/<extra>/<differs>`. Undefined for any other held word.
+ */
+export function heldDetail(
+  held: (Checked & HeldMade) | undefined,
+  word: string,
+  convex: { version: number; rows: number; pending: number },
+): string | undefined {
+  if (held === undefined || !word.startsWith("differs")) return undefined;
+  const minted = held.minted === undefined ? "unknown" : held.minted === null ? "none" : held.minted >= convex.version ? "same" : "older";
+  const parts = [
+    `minted:${minted}`,
+    `rows:${held.rows ?? "?"}/${convex.rows}`,
+    `pending:${held.pending ?? "?"}/${convex.pending}`,
+  ];
+  for (const [name, audience] of Object.entries(held.audiences ?? {})) {
+    if (audience === undefined || "skipped" in audience || audience.equal) continue;
+    parts.push(`${name} ${audienceWord(audience).replace(/^differs /, "")}`);
+  }
+  return parts.join(" ");
+}
+
 /** The error's name, never its message: messages can carry paths. */
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "UnknownError";
@@ -112,11 +141,13 @@ async function checkOne(ctx: ActionCtx, workspaceId: Id<"workspaces">) {
   const chat = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, chatNames: editNames });
   const chatView = await ctx.runQuery(internal.functions.nodesPrivacy.authority, { workspaceId, chatNames: viewNames });
   const call = objectDoor(ctx, workspaceId);
-  return await call<CheckAnswer>("ws.access.check", {
+  const sent = { version: access.version, rows: access.rows.length, pending: (access.pending ?? []).length };
+  const answer = await call<CheckAnswer>("ws.access.check", {
     access,
     rules: { member, guest, setup, chat: { ...chat, chatNames: editNames }, chatView: { ...chatView, chatNames: viewNames } },
     held: true,
   });
+  return { answer, sent };
 }
 
 /**
@@ -143,6 +174,7 @@ export const dryRun = internalAction({
       chat?: string;
       chatView?: string;
       held?: string;
+      heldDetail?: string;
       skipped?: string;
       error?: string;
     }[] = [];
@@ -150,13 +182,14 @@ export const dryRun = internalAction({
     for (const workspaceId of page) {
       result.checked += 1;
       try {
-        const answer = await checkOne(ctx, workspaceId);
+        const { answer, sent } = await checkOne(ctx, workspaceId);
         const member = audienceWord(answer.audiences?.member);
         const guest = audienceWord(answer.audiences?.guest);
         const setup = audienceWord(answer.audiences?.setup);
         const chat = audienceWord(answer.audiences?.chat);
         const chatView = audienceWord(answer.audiences?.chatView);
         const held = heldWord(answer.held, answer.version);
+        const detail = heldDetail(answer.held, held, sent);
         const audiences = Object.values(answer.audiences ?? {});
         const differs = held.startsWith("differs") || audiences.some((audience) => audience !== undefined && !("skipped" in audience) && !audience.equal);
         // A workspace whose held set could not be compared is not proven equal: counted skipped, with the word saying why.
@@ -174,6 +207,7 @@ export const dryRun = internalAction({
           chat: skipped !== undefined ? `skipped:${skipped}` : chat,
           chatView: skipped !== undefined ? `skipped:${skipped}` : chatView,
           held,
+          ...(detail !== undefined ? { heldDetail: detail } : {}),
           ...(skipped !== undefined ? { skipped } : {}),
         });
         if (resync === true && skipped === undefined && needsResync(held)) {

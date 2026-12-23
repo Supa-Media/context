@@ -8,6 +8,7 @@
 
 import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
+import { heldDetail } from "../functions/workspaceObjectAccessParity";
 import type { Id } from "../_generated/dataModel";
 import { workspaceAccess } from "../../mcp/src/workspaceStore/accessRows.js";
 import { workspaceRows } from "../../mcp/src/workspaceStore/rows.js";
@@ -93,6 +94,48 @@ describe("the workspace object's access dry run", () => {
     expect(result).toMatchObject({ checked: 1, equal: 0, differs: 1, failed: 0 });
     expect(result.rows[0]).toMatchObject({ member: "equal", guest: "equal" });
     expect(result.rows[0].held).toMatch(/^differs .*member/);
+    // Pushed, never minted here: a push at a later version can level it.
+    expect(result.rows[0].heldDetail).toMatch(/^minted:none rows:(\d+)\/\1 pending:0\/0 member f:/);
+  });
+
+  test("a held set the object minted itself at Convex's version says so, which no push at that version replaces", async () => {
+    const { t, owner, workspaceId, stores } = await world();
+    objectWithAccess(stores, workspaceId);
+    await seedTreeRows(t, workspaceId, ["plans/a.md"]);
+    await setFolder(t, workspaceId, owner, "plans", "team");
+    await setHome(t, workspaceId, "object");
+    await holdConvexSet(t, stores, workspaceId);
+    // The object's own access write at Convex's current version, whose Convex side came out otherwise.
+    const store = stores.get(`workspace:${workspaceId}`) as HeldStore;
+    const held = store.access.set() as { version: number; rows: { token: string; kind: string; path: string; base: string | null; grantees: unknown[] }[] };
+    const row = held.rows.find((entry) => entry.base === "team");
+    if (row === undefined) throw new Error("the fixture holds a team row");
+    store.transact(() => store.access.writeRecord({ ...row, base: "private" }, held.version));
+
+    const result = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, { resync: true });
+
+    expect(result).toMatchObject({ checked: 1, differs: 1, failed: 0 });
+    expect(result.rows[0].held).toMatch(/^differs .*member/);
+    expect(result.rows[0].heldDetail).toMatch(/^minted:same /);
+    // The push was queued, and the object keeps its own set by its rule: still differing after it lands.
+    await drain(t, workspaceId);
+    const after = await t.action(internal.functions.workspaceObjectAccessParity.dryRun, {});
+    expect(after.rows[0].heldDetail).toMatch(/^minted:same /);
+  });
+
+  test("heldDetail is only given for a differing held set", () => {
+    const convex = { version: 4, rows: 2, pending: 0 };
+    expect(heldDetail({ version: 4, audiences: {} }, "equal", convex)).toBeUndefined();
+    expect(heldDetail(undefined, "absent", convex)).toBeUndefined();
+    const differ = { missing: 0, extra: 1, differs: 2 };
+    const same = { missing: 0, extra: 0, differs: 0 };
+    expect(
+      heldDetail(
+        { version: 4, minted: 3, rows: 3, pending: 1, audiences: { member: { equal: false, folders: differ, notes: same }, setup: { equal: true } } },
+        "differs member",
+        convex,
+      ),
+    ).toBe("minted:older rows:3/2 pending:1/0 member f:0/1/2 n:0/0/0");
   });
 
   test("an object that holds no set yet is counted skipped, never equal", async () => {
