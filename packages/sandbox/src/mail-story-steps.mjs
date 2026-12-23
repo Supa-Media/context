@@ -193,7 +193,8 @@ export const STEPS = [
         await mail.id("agent-mail-ask-close").click();
         await mail.row(one).waitFor({ state: "detached", timeout: 15_000 });
       });
-      const said = await mail.said();
+      // The row goes at once, so the line first says it is being closed.
+      const said = (await until(async () => ((words) => (/told why/i.test(words ?? "") ? words : null))(await mail.said()), 10_000)) ?? (await mail.said());
       must(/told why/i.test(said ?? ""), `the page said ${short(said)}`);
     },
   },
