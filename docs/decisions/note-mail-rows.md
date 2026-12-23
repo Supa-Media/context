@@ -189,6 +189,8 @@ right to edit; what narrows it is the workspace's own note, `organization/polici
   is never judged.
 - **Both ways of closing are judged**: the one act, and a close or a reply sent as ordinary mail. Otherwise the policy
   would be walked around by the older call.
+- **`closes_unanswered_after_days`** closes an ask on a person that nobody has answered for that many days
+  ([ask-rules](./ask-rules.md#an-ask-nobody-answers-closes-by-itself-seyi-2026-12-23)). Missing or unreadable, none do.
 - **A read that fails** holds approvals and lets the rest through: a policy that can't be read is not "no policy".
 - **Not a person's rules for asks.** Those choose which asks to close; this says who may. A rule's close is judged like
   any other, so the policy wins.

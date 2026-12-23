@@ -23,6 +23,7 @@ import { all } from "../mailRows/walk.js";
 import { seatOf } from "../positionMail.js";
 import { readerNamed } from "./named.js";
 import { reopensOfRule } from "./reopens.js";
+import { closesUnanswered, MAX_UNANSWERED, unansweredAsks, unansweredRule, unansweredSetting } from "./unanswered.js";
 
 /** Rules read for one person at most; more than this is a list nobody keeps in their head. */
 export const MAX_RULES = 100;
@@ -77,6 +78,7 @@ function factsOf({ sql, now }, reader, given) {
   const names = from === null ? [] : namesOf(reader, from);
   return {
     source: row.source,
+    thread: id,
     names,
     topic: mail ? thread?.topic ?? "" : given.topic ?? "",
     // A thread too long to read whole, and a page's comment, are words nobody read.
@@ -110,6 +112,12 @@ const answerOf = (found) =>
     ...(found.fought === true ? { fought: true } : {}),
   };
 
+/** Whether an ask no rule speaks of closes for want of a reply (`unanswered.js`). A rule of theirs this reader can't open that keeps it still does. */
+function byAge(ctx, unanswered, person, facts) {
+  if (facts.fixed || facts.reopened || facts.source !== "mail" || !closesUnanswered(ctx, unanswered, { threadId: facts.thread, person })) return false;
+  return settle(rulesOf({ ...ctx, judge: { sees: () => true } }, person), facts, ctx.now) === null;
+}
+
 /**
  * What `person`'s rules say of each ask, by its id, where one says anything (`settle`). `asks` are the ones waiting on
  * that person, each `{ ask, from?, topic? }`.
@@ -119,13 +127,15 @@ const answerOf = (found) =>
  */
 export function rulesFor(ctx, { person, asks }) {
   const rules = rulesOf(ctx, person);
+  const unanswered = unansweredSetting(ctx.store, ctx.judge);
   const said = new Map();
-  if (rules.length === 0) return said;
+  if (rules.length === 0 && unanswered?.on !== true) return said;
   const reader = mailReader(ctx.store, { userId: person }, ctx.judge);
   for (const each of asks) {
     const facts = factsOf(ctx, reader, each);
     const found = facts && settle(rules, facts, ctx.now);
     if (found) said.set(each.ask, answerOf(found));
+    else if (facts && unanswered?.on === true && byAge(ctx, unanswered, person, facts)) said.set(each.ask, { then: "close", ...unansweredRule(unanswered) });
   }
   return said;
 }
@@ -151,6 +161,12 @@ function whose(store, fields, judge) {
   return { person, position: seat?.id };
 }
 
+/** What closes by age here, and the asks of everyone's that would close now: `{ after_days, on, note, asks, count }`. */
+function preview(ctx, setting) {
+  const asks = unansweredAsks(ctx, setting);
+  return { after_days: setting.days, on: setting.on, note: setting.note, count: asks.length, asks: asks.slice(0, MAX_UNANSWERED).map(({ whose: _whose, ...ask }) => ask) };
+}
+
 /** `ws.mailrows.rules`: `{ person | for?, asks? }` → the rules, where a new one goes, and what they say of those asks. */
 export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
   const { asks = [] } = fields ?? {};
@@ -163,5 +179,6 @@ export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
   const ctx = { sql: store.sql, store, judge, now };
   const rules = rulesOf(ctx, person).filter((rule) => here(rule.position)).map(({ note, path, ...rule }) => ({ id: note, note: path, ...rule }));
   const folders = heldBy(store.sql, person).filter((seat) => here(seat.id)).map((seat) => ({ position: seat.id, folder: `${POSITIONS_ROOT}/${folderOfSeat(seat)}/${RULES_PART}` }));
-  return { served: true, folders, rules, said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+  const unanswered = unansweredSetting(store, judge);
+  return { served: true, folders, rules, ...(unanswered === null ? {} : { unanswered: preview(ctx, unanswered) }), said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
 }

@@ -54,6 +54,28 @@ a caller's are ignored. `CONTEXT_ASK_RULES=off` stops all of it without touching
 The facts a match rests on are read from the ask's own rows, not from the caller, and `ruleAllows` is asked again inside
 the close, so naming a rule that does not fit closes nothing.
 
+## An ask nobody answers closes by itself (Seyi, 2026-12-23)
+
+Seyi, asked how long an ask may sit with no reply: "I'd say 3 days". It goes to Closed for you with Reopen, marked as
+the company's rule, and whoever asked reads why. There is no "stale" label: that was a second name for the same thing.
+
+- **The workspace's setting, not ours.** `closes_unanswered_after_days: 3` in its asks policy turns it on, and
+  `closes_unanswered: preview` only lists what would close (`manage asks { op: "rules" }`, `unanswered`). A workspace
+  that says nothing keeps every ask, and a misspelled setting is off.
+- **Only an ask in mail that waits on a person.** What bots ask each other is theirs to settle.
+- **Never**: an approval; anything whose words speak of a yes, a review, money, safety, privacy, access, or held or
+  failed work; a thread opened again once; one over 50 lines; a review, a project's step or a page's comment. The words
+  are matched by a fixed list (`asks/keepOpen.js`) that only ever keeps an ask open, so it is wide on purpose.
+- **A person's own rule is asked first**, so `then: ask me` keeps an ask past the days, even where the bot closing it
+  can't open that rule.
+- **It runs where somebody already is**: behind the person's Asks and their assistant's check-in, as a standing rule
+  does, and behind the check-in of the bot that asked, which may close its own ask. There is no timer and no new
+  permission. That bot reads what closed in the same answer; a managed bot, which works from a list, is woken instead.
+- **The close asks again.** The setting, the days and the words are read inside the close, so naming the setting for an
+  ask it does not fit closes nothing. The asks policy judges the close like any other.
+
+Held by `apps/mcp/test/askUnanswered.test.mjs`.
+
 ## What a simplification would cost
 
 Keeping rules in a table hides them from the person and from export. Letting a model judge likeness makes a close

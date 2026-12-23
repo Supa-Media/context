@@ -27,7 +27,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
 const TEAM = "wTeam";
-const RULES = { etag: "m.1", accessVersion: 1, folders: ["bots", "inbox", "organization", "areas", "archive"].map((prefix) => ({ prefix, visibility: "team" })), notes: [{ path: "inbox/mail/direct/bot-atlas--bot-hush.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: ["bots", "inbox", "organization", "areas", "archive"].map((prefix) => ({ prefix, visibility: "team" })), notes: ["inbox/mail/direct/bot-atlas--bot-hush.md", "organization/positions/founder/ask-rules/hush.md"].map((path) => ({ path, visibility: "private" })) };
 
 const card = (holder, bot) => `---\nholder: ${holder}\nkind: agent\nbot: ${bot}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (pos, kind, actor, title) => `---\nkind: ${kind}\npos: ${pos}\nactor: ${actor}\ntitle: ${title}\n---\n\n# ${title}\n`;

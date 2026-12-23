@@ -8,6 +8,7 @@
  *     acting   null when the person closes it themselves, or { person, bot, power, rule, ruleName }: the account a bot
  *              acts for, the bot's mail name, and the power or rule it says it acts under. By a standing rule, `bot` is
  *              null where the person's own app runs it, and `reason` is left out: the rule's own words are the reason
+ *     wakeAsker true where the bot closing an ask is the one that asked and did not choose to: it is told all the same
  *   → { results: [{ ask, outcome: "closed" | "already" | "refused", ref, told, problem? }] }, or { problem }
  *
  * **Who may close one**: whoever may edit the note it lives in, whoever owes it (Seyi, 2026-12-22). There is no check of
@@ -219,7 +220,7 @@ function wakesOf(act, told) {
   for (const { group: [first], line } of told) {
     if (line.wake !== true || !first.askerIsBot) continue;
     const key = `${first.asker} ${first.noteId}`;
-    const one = { bot: first.asker, noteId: first.noteId, thread: first.thread, topic: first.topic, from: act.signed };
+    const one = { bot: first.asker, noteId: first.noteId, thread: first.thread, topic: first.topic, from: act.names.has(first.asker) ? "context" : act.signed };
     wakes.set(key, wakes.has(key) ? { ...one, thread: null, topic: null } : one);
   }
   return [...wakes.values()];
@@ -232,7 +233,8 @@ async function settleAll(act, open, how) {
   const all = await writeAll(act, open, how);
   const refused = all.filter(({ line }) => line.problem !== undefined);
   const written = all.filter(({ line }) => line.problem === undefined);
-  const told = written.filter(({ group: [first], line }) => line.told === true && first.asker !== null && !first.askerGone && !act.names.has(first.asker));
+  // An ask that closed for its age is news to the bot that asked, though the close is signed as it.
+  const told = written.filter(({ group: [first], line }) => line.told === true && first.asker !== null && !first.askerGone && (how.wakeAsker === true || !act.names.has(first.asker)));
   const settled = written.length === 0 ? null : await act.settle({
     items: written.flatMap(({ group, line }) => group.map((said) => ({ ask: said.ask, wait: said.wait, lineAt: Number.isSafeInteger(line.at) ? line.at : null }))),
     kind,
@@ -286,7 +288,7 @@ async function ruleOver(act, asks) {
   return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
-export async function closeAsks(store, session, { asks, reason, acting = null } = {}) {
+export async function closeAsks(store, session, { asks, reason, acting = null, wakeAsker = false } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
@@ -308,7 +310,7 @@ export async function closeAsks(store, session, { asks, reason, acting = null } 
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };
     return { mail: line, told: true, wake: true };
   };
-  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, ...(rule === null ? {} : { fits: rule.fits }) });
+  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, ...(rule === null ? {} : { fits: rule.fits }) });
 }
 
 /**
