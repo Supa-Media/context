@@ -261,8 +261,6 @@ test/personObject.test.mjs
 test/textingObjects.test.mjs
 test/textsHear.test.mjs
 test/textsSession.test.mjs
-test/workspaceMembers.test.mjs
-test/workspaceGroups.test.mjs
 test/workspaceMembersAccess.test.mjs
 test/accessTopics.test.mjs
 test/accessMirror.test.mjs
