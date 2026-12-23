@@ -16,7 +16,7 @@ const find = async (stage, words, mail = stage.mail) => until(async () => (await
 const gone = async (stage, words) => until(async () => ((await mine(stage)).some((each) => named(each).includes(words)) ? null : true));
 
 /** Bots that can stand in when one has asked its twenty for the hour. */
-const HANDS = ["marlowe", "quill", "juniper", "fern", "compost", "moss-checker", "otto", "trellis"];
+const HANDS = ["marlowe", "quill", "juniper", "fern", "compost", "moss-checker", "otto", "trellis", "ledger", "nettle", "wheelbarrow"];
 /**
  * One ask from a bot to the owner's position, sent as the bot sends it; answers the bot that sent it. A bot may send
  * twenty an hour to one position, so a run soon after others has another bot ask, unless the step needs `from` itself.
@@ -268,10 +268,7 @@ export const STEPS = [
     run: async (stage) => {
       const path = "organization/policies/company/asks.md";
       await put(stage.owner, path, "---\npolicy: asks\nenforced: true\nwho_can_close: [editors]\nreason_required: true\nwho_can_reopen: [editors]\napprovals_closed_by: [person_asked, asker]\nleft_for_you_needs_reason: true\n---\n# Asks\n\nAn approval is closed by whoever it is on, or whoever asked.\n");
-      const quill = await stage.bot("quill");
-      const sent = await quill.mail("inbox/mail/direct", { to: "role:pos-1", kind: "ask", topic: `Spend forty on seed ${stage.tag}`, text: "May I spend forty dollars?", approval: true, used: 0 });
-      if (!sent.ok && /unknown argument/.test(sent.text)) throw new stage.NotBuilt("an ask can't be marked as an approval");
-      must(sent.ok, sent.text.slice(0, 200));
+      await sendAsk(stage, "quill", "Spend forty on seed", { approval: true });
       const one = await find(stage, "Spend forty on seed");
       const pip = await stage.bot("pip");
       const thread = one.thread.split(":")[1];

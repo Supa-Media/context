@@ -69,7 +69,7 @@ export async function put(who, path, text) {
   return who.write(path, text, had?.etag).catch((error) => {
     if (!/Server Error/.test(String(error?.message))) throw error;
     // Said, never hidden: a write that only takes the second time is still a finding.
-    console.log(`NOTE a write to ${path.split("/").pop()} answered Server Error and was sent once more`);
+    console.log(`NOTE a write to ${path.split("/").pop()} failed and was sent once more: ${String(error.message).replace(/\s+/g, " ").slice(0, 200)}`);
     return who.write(path, text, had?.etag);
   });
 }
