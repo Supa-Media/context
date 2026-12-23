@@ -62,7 +62,8 @@ export function lineOf(event) {
   const ms = number(source?.ms);
   if (source?.event !== "mail_notes" || at === null || ms === null) return null;
   const parts = Object.fromEntries(PARTS.map((name) => [name, number(source.parts?.[name])]).filter(([, took]) => took !== null));
-  return { at, ms, served: source.outcome === "served", surface: SURFACES.includes(source.surface) ? source.surface : null, parts };
+  // `ms` starts once the store is open, and the person has waited for that too.
+  return { at, ms: ms + (parts.session ?? 0) + (parts.store ?? 0), served: source.outcome === "served", surface: SURFACES.includes(source.surface) ? source.surface : null, parts };
 }
 
 const at = (sorted, share) => (sorted.length === 0 ? null : sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)]);

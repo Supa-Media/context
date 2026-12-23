@@ -72,3 +72,10 @@ membership, their grants and the workspace's rules again. In production one swee
 seconds: every read waited behind it, and 52 of 193 mail reads in ten minutes failed. A list judged for someone who is not
 the caller now makes one `handleReader` (`workspaceStore/commentReach.js`) and asks that for each note; `handleSees` is for
 a single note. `test/personAskWake.test.mjs` fails when a sweep's work on the rules grows with the asks.
+
+**A read goes to the workspace object beside the store's open (2026-12-23).** Both are calls to one object that answers
+one thing at a time, so a read stood in its line twice: 181 ms at the median and 909 at the 95th percentile for the open
+alone. `mail/rowsAhead.js` asks as soon as the session is known, for a member only, and the answer is used only where the
+opened store would have asked the same question for the same reader; every check of it by the store's own rules stays.
+Mail read timings counted from after the open until that day, and now counts the whole wait, so its numbers from before
+read about 0.2 seconds short. `test/mailRowsReach.test.mjs` holds the reuse and what never goes out ahead.
