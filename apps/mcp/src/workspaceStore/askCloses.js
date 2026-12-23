@@ -34,14 +34,14 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 const text = (value, max = 256) => typeof value === "string" && value.trim() !== "" && value.length <= max;
 const orNull = (value, max) => (text(value, max) ? value : null);
 
-const refRow = (ask) => {
+export const refRow = (ask) => {
   const match = /^ob-([1-9][0-9]{0,15})$/.exec(ask);
   return match === null ? null : Number(match[1]);
 };
 const waitKey = (ask) => (typeof ask === "string" && ask.startsWith("wait-") ? threadKeyOf(ask.slice(5)) : null);
 
 /** Who a thread's `waiting_on` is, as an obligation names its debtor: `{ by, position, person }`. */
-function debtorOf(sql, reader, waitingOn) {
+export function debtorOf(sql, reader, waitingOn) {
   const name = waitingOn.replace(/^role:/, "");
   const seat = name.startsWith("@") ? null : seatOf(reader.seats, name);
   if (seat) return text(seat.actor) ? { by: seat.actor, position: seat.id, person: seat.kind === "human" } : { by: seat.id, position: seat.id, person: false };
@@ -51,10 +51,10 @@ function debtorOf(sql, reader, waitingOn) {
 }
 
 const threadRow = (sql, id) => all(sql.exec(`SELECT id, note_id, chat, topic, opened_by, state, waiting_on, COALESCE(since, last_at) AS since, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
-const obligationAt = (sql, ref) => all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE rowid = ?", ref))[0] ?? null;
+export const obligationAt = (sql, ref) => all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE rowid = ?", ref))[0] ?? null;
 
 /** The reader and the few things a look and a settle share. */
-function openCtx(store, fields, judge) {
+export function openCtx(store, fields, judge) {
   const reader = mailReader(store, fields, judge);
   return { store, sql: store.sql, reader, comments: new Map(), pathOf: (noteId) => store.rows.byNoteId(noteId)?.path ?? null, sees: (path) => judge.sees({ path }) };
 }
@@ -99,7 +99,7 @@ function commentOf(sql, row) {
   return orNull(all(sql.exec("SELECT thread FROM ws_doc_asks WHERE note_id = ? AND key = ?", row.note_id, row.thread))[0]?.thread, 64);
 }
 
-function describe(ctx, ask) {
+export function describe(ctx, ask) {
   const found = find(ctx, ask);
   if (found === null) return { ask, found: false };
   const { row, wait, thread, path } = found;
@@ -137,7 +137,7 @@ function describe(ctx, ask) {
   };
 }
 
-const asksOf = (value) => (Array.isArray(value) && value.length >= 1 && value.length <= MAX_ASKS && value.every((ask) => text(ask, 256)) ? value : null);
+export const asksOf = (value) => (Array.isArray(value) && value.length >= 1 && value.length <= MAX_ASKS && value.every((ask) => text(ask, 256)) ? value : null);
 
 /** `ws.mailrows.look`: `{ asks }` → `{ served, asks: [...] }`, one answer for each, in order. For the gateway only. */
 export function lookAtAsks(store, fields, judge) {
@@ -155,7 +155,7 @@ export function lookAtAsks(store, fields, judge) {
 }
 
 /** The obligation of a wait that never had one, opened as it was asked, so its receipt has something to clear. */
-function openWait(sql, { noteId, thread, wait }) {
+export function openWait(sql, { noteId, thread, wait }) {
   if (!text(wait?.by) || !Number.isSafeInteger(wait?.since)) return null;
   const id = obligations(sql).open({ source: "mail", noteId, thread, position: orNull(wait.position), owedBy: wait.by, at: wait.since });
   if (id === null) return null;
@@ -164,7 +164,7 @@ function openWait(sql, { noteId, thread, wait }) {
   return all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE id = ?", id))[0] ?? null;
 }
 
-const receiptOf = (sql, id) => all(sql.exec("SELECT r.* FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.id = ?", id))[0] ?? null;
+export const receiptOf = (sql, id) => all(sql.exec("SELECT r.* FROM ws_obligations o JOIN ws_obligation_receipts r ON r.id = o.receipt WHERE o.id = ?", id))[0] ?? null;
 
 /** What waited for a bot because of this ask leaves its queue, as an answer in the note would have it. */
 function dropWaiting(ctx, row, path, at) {

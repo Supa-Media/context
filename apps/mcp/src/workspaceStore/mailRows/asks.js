@@ -119,7 +119,7 @@ const byRef = (a, b) => (typeof a === "number" && typeof b === "number" ? b - a 
 const ordered = (a, b) => a.section - b.section || a.late - b.late || b.at - a.at || byRef(a.ref, b.ref);
 
 /** A wait with no obligation, as an obligation's row reads. */
-const rowOfWait = ({ id, noteId, waitingOn, at }) => ({ ref: id, source: "mail", note_id: noteId, thread: id.slice(noteId.length + 1), owed_by: waitingOn.replace(/^role:/, ""), power: null, via: null, opened_at: at, due_at: null });
+export const rowOfWait = ({ id, noteId, waitingOn, at }) => ({ ref: id, source: "mail", note_id: noteId, thread: id.slice(noteId.length + 1), owed_by: waitingOn.replace(/^role:/, ""), power: null, via: null, opened_at: at, due_at: null });
 
 function countsOf(found) {
   const counts = { you: 0, directs: 0, team: 0 };
@@ -174,7 +174,7 @@ function waitingOn(ctx, row, seat) {
   return row.power !== null && !row.owed_by.startsWith("@") ? null : row.owed_by;
 }
 
-function askOf(ctx, found, row, now) {
+export function askOf(ctx, found, row, now) {
   const mailThread = row.source === "mail" ? `${row.note_id}:${row.thread}` : null;
   const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
   const review = row.source === "review" && found.path === row.note_id;

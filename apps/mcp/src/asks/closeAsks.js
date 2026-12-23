@@ -74,7 +74,7 @@ function actingOf(acting) {
 }
 
 /** The session's own reach and names, as every ask of this act is judged and signed, or null where nothing serves it. */
-async function open(store, session, acting) {
+export async function open(store, session, acting) {
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.look !== "function") return null;
   const privacy = await loadPrivacyState(store);
@@ -106,6 +106,7 @@ async function open(store, session, acting) {
     names: new Set(bot === null ? speakersOf(able) : [bot]),
     /** What the standing rules of whoever this is for say of some asks, read from the asks' own rows (`asks/rules.js`). */
     ruled: async (asks) => (await ask("rules", { person: acting?.person ?? store.actor.userId, asks: asks.map(({ ask: id, asker, topic }) => ({ ask: id, from: asker, topic })) }))?.said ?? null,
+    ask,
     look: async (asks) => await ask("look", { asks }),
     settle: async (fields) => (await ask("settle", fields)) ?? (await ask("settle", fields)),
     mayEdit: (path) => mayEditNote(able, session, privacy, path),
