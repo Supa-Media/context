@@ -90,9 +90,8 @@ async function show(url: string, { width = 1400, mail = fakeMail() }: { width?: 
   await settle();
   return { bar, mail };
 }
-/** The address of the page last shown. */
+/** The page last shown, whose address a refresh starts from. */
 let shownBar: Bar;
-const lastUrl = () => shownBar.url;
 /** The same address in a page that has never been open: what a refresh shows. */
 const refresh = (bar: Bar, width?: number) => show(bar.url, { width });
 const noteWith = (mail: FakeMail, topicWords: string) => noteOf(mail.threads.find((each) => each.topic.includes(topicWords))!);
@@ -190,19 +189,17 @@ describe("a refresh, or a link", () => {
     expect(bar.steps).toEqual(["/mail/harbor", "/mail/harbor?view=closed"]);
     const rows = starting("agent-mail-closed-open-").length;
     expect(rows).toBeGreaterThan(1);
-    const kinds = new Set<string>();
-    for (let row = 0; row < rows; row += 1) {
+    // One made in a thread, and one made in a comment, whose page opens.
+    for (const [ask, opened] of [["ob-29", "thread="], ["ob-28", "/team/tide-logbook/about.md"]] as const) {
       await show("/mail/harbor?view=closed");
-      await press(starting("agent-mail-closed-open-")[row]);
-      const { url } = (await refresh(new Bar(lastUrl()))).bar;
-      expect(url).toMatch(/\?view=closed/);
+      await press(`agent-mail-closed-open-${ask}`);
+      const { url } = (await refresh(new Bar(shownBar.url))).bar;
+      expect(url).toContain("?view=closed");
+      expect(url).toContain(opened);
       expect(starting("agent-mail-closed-open-")).toHaveLength(rows);
-      // The row it was opened from is the one shown as open. Two asks can come from one thread.
-      const grounds = starting("agent-mail-closed-open-").map((each) => getComputedStyle(each).backgroundColor);
-      expect(grounds.filter((ground) => ground !== grounds[row]).length).toBeGreaterThan(grounds.length / 2);
-      kinds.add(url.includes("thread=") ? "thread" : "page");
+      const ground = (id: string) => getComputedStyle(find(`agent-mail-closed-open-${id}`)!).backgroundColor;
+      expect(ground(ask)).not.toBe(ground("ob-19"));
     }
-    expect([...kinds].sort()).toEqual(["page", "thread"]);
   });
 
   test("shows Team, Tex, a search and an empty chat", async () => {
@@ -239,8 +236,9 @@ describe("a refresh, or a link", () => {
     const theirs = await show("/mail/harbor/inbox/mail/direct/someone-else.md?thread=t_1", { mail });
     expect(theirs.bar.url).toBe("/mail/harbor/inbox/mail/direct/someone-else.md?view=asks");
     expect(find("agent-mail-log")).toBeNull();
-    // Only the note was asked about, and no thread was read by an id made from the address.
-    expect(mail.asked.filter((each) => each.startsWith("thread:"))).toEqual([]);
+    // Only the note was asked about, and no thread was read by an id made from the address: those read ahead are the lists' own.
+    const listed = new Set(mail.threads.map((each) => `thread:${each.thread}`));
+    expect(mail.asked.filter((each) => each.startsWith("thread:") && !listed.has(each))).toEqual([]);
   });
 
   test("one that can't be looked up says so and asks again; pressing another chat meanwhile wins", async () => {

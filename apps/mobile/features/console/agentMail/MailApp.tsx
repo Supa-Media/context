@@ -190,8 +190,9 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     if (chat === null || lone.current !== chat || threads?.open.rows == null) return;
     const rows = threads.open.rows;
     lone.current = null;
+    if (rows.length !== 1 || threads.closedCount > 0) return;
     follow.quietly();
-    if (rows.length === 1 && threads.closedCount === 0) see({ thread: rows[0]!.thread, chat, parties });
+    see({ thread: rows[0]!.thread, chat, parties });
     // `parties` belongs to `chat`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, threads, see]);
