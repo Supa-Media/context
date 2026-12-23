@@ -230,7 +230,12 @@ my inbox first", with "an indicator to see if my EA has read something, and want
   the same way it gets through its ask ... but for my asks it should stop showing in its inbox when it marks something as
   ready for me". The person card's `delegate:` says whose assistant a bot is (`asks/forPerson.js`). It is a view: no row
   is added to the bot's queue, so none takes one of its 50 places, counts as owed by it, wakes it or ends a held check.
-  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's.
+  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's. An assistant
+  whose link holds the person's `mail` power has their role mail in its queue already (`positionMail.js`): the check
+  lists that under the person too and once (`listedOnce`), and leaving it for them takes it out of the queue.
+- **An empty list says where else to look.** Asks live in a workspace, and one listed with no `context` reads the
+  person's own, which has none. It names their other shared workspaces (`elsewhere`), so "nothing is waiting on you" is
+  never read off the wrong one.
 - **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
   are finished. The agent reads the thread and decides.
 - **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is

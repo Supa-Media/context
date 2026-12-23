@@ -4,6 +4,7 @@ import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { orgChart } from "./orgChart.js";
 import { assistantWithPower } from "../projects/assistantPowers.js";
 import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
@@ -257,8 +258,11 @@ export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Dat
       )) {
         // Handed back to the person after the assistant let it run late: no longer the assistant's to list.
         if (owed.returned("mail", row.note_id, row.thread, delivery.owedBy)) continue;
+        // Been through and left for the person to decide: theirs until something new is said (`asks/looks.js`).
+        if (leftForPerson(sql, { noteId: row.note_id, thread: row.thread, owedBy: delivery.owedBy }, now)) continue;
         out.push({
           ...row,
+          owedBy: delivery.owedBy,
           assigned: row.at,
           bot: handler,
           kind: "mail",

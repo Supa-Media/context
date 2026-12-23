@@ -53,6 +53,13 @@ async function settleFor(store, session, { op, asks, reason, from }) {
   return done.problem === undefined ? toolText(JSON.stringify({ results: done.results })) : toolError(done.problem);
 }
 
+/**
+ * The other shared workspaces this caller reaches, said when nothing waits on them in this one. A list is one workspace's,
+ * and one asked for with no `context` reads the person's own, which has no asks: "whats left" was answered "nothing is
+ * waiting on you" while seven asks waited in the workspace they had just been talking about (the Lab, 2026-12-23).
+ */
+const sharedElsewhere = (store) => (store.contexts ?? []).filter((each) => each.kind === "shared" && each.current !== true).map((each) => each.name);
+
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
   if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "reopen", "rules" or "teach".');
   const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
@@ -83,5 +90,6 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   for (const path of Object.values(notes ?? {})) if (typeof path !== "string" || !canSee(path, scope, rules, overrides, store.objectReading?.names)) return toolError(BUSY);
   // Behind the list, the asks this person's rules fit are closed (`asks/ruleRun.js`); each says so in `rule`.
   runAskRulesBehind(store, session, { person: whose, asks: rest.you });
-  return toolText(JSON.stringify(rest));
+  const elsewhere = rest.counts.you > 0 || args.for !== undefined ? [] : sharedElsewhere(store);
+  return toolText(JSON.stringify({ ...rest, ...(elsewhere.length > 0 ? { elsewhere } : {}) }));
 }
