@@ -101,6 +101,28 @@ export const STEPS = [
     },
   },
   {
+    name: "A bot closes an ask on itself, and one's superior closes an ask on them",
+    run: async (stage) => {
+      const [marlowe, quill, fern] = [await stage.bot("marlowe"), await stage.bot("quill"), await stage.bot("fern")];
+      const onBot = async (who, topic) => {
+        const sent = await fern.mail("inbox/mail/direct", { to: who, kind: "ask", topic: `${topic} ${stage.tag}`, text: `${topic}: can you?`, used: 0 });
+        must(sent.ok, `fern could not ask: ${sent.text.slice(0, 200)}`);
+        return until(async () => (await stage.mail.asks()).directs.find((each) => each.topic.includes(`${topic} ${stage.tag}`)));
+      };
+      const own = await onBot("role:pos-2", "Count the canes");
+      must(own, "the bot's ask is not under Waiting on your directs");
+      const byItself = await marlowe.manage("asks", { op: "close", asks: [own.ask], reason: "Counted: forty." });
+      if (!byItself.ok && unknown(byItself.text)) throw new stage.NotBuilt("a bot can't close from the asks tool");
+      must(jsonOf(byItself, "close").results?.[0]?.outcome === "closed", `a bot could not close its own: ${byItself.text.slice(0, 200)}`);
+      const theirs = await onBot("role:pos-3", "Oil the hinges");
+      must(theirs, "the second ask is not under Waiting on your directs");
+      const bySuperior = await stage.app.manage("asks", { op: "close", asks: [theirs.ask], reason: "I oiled them." });
+      must(jsonOf(bySuperior, "close").results?.[0]?.outcome === "closed", `the superior could not close it: ${bySuperior.text.slice(0, 200)}`);
+      must(await until(async () => !(await stage.mail.asks()).directs.some((each) => each.topic.includes(stage.tag) && /canes|hinges/.test(each.topic))), "closed, and still listed");
+      must(!(await check(quill)).includes(`${theirs.thread.split(":")[1]}\n`), "the bot's own check still names the one its superior closed");
+    },
+  },
+  {
     name: "What the assistant has been through leaves its inbox check",
     run: async (stage) => {
       const said = await check(await stage.bot("pip"));
@@ -441,7 +463,10 @@ export const STEPS = [
       const theirs = await stage.openAs(stage.other);
       const read = await theirs.ask({ ask: "thread", thread: one.thread });
       const said = await theirs.ask({ closeAsks: { asks: [one.ask], reason: "Closing this." } });
+      const app = await connect(stage.other, theirs.gateway, stage.SLUG, { name: "Their app" });
+      const tool = await app.manage("asks", { op: "close", asks: [one.ask], reason: "Closing this." });
       await theirs.close();
+      must(!/"closed"/.test(tool.text), `their app closed it: ${tool.text.slice(0, 200)}`);
       must(read.status === 200, `they can't read it: ${read.status}`);
       must(said.results?.every((each) => each.outcome === "refused") ?? said.status >= 400, `it was closed: ${short(said)}`);
       must(await find(stage, "Look only"), "it left the owner's Asks");
