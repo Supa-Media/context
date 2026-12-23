@@ -104,6 +104,7 @@ export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canE
   }, [onClose]);
 
   const ownerWord = owner.trim();
+  const ownersAssistant = ownerWord === "" ? null : assistantOf(cardFor(ownerWord, "person"));
   const delegateWord = delegate.trim();
 
   const changeOwner = (word: string) => {
@@ -164,8 +165,8 @@ export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canE
         </Block>
 
         {kind === "person" && ownerWord !== "" ? (
-          <Block title={actingLabel(delegateWord, cardFor(ownerWord, "person"))} hint="Optional: one bot that acts for them in this area.">
-            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel={assistantOf(cardFor(ownerWord, "person")) === null ? "None" : NO_OTHER_BOT} fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
+          <Block title={actingLabel(delegateWord, cardFor(ownerWord, "person"))} hint={ownersAssistant === null ? "Optional: one bot that acts for them in this area." : `${label(ownersAssistant)} is ${label(ownerWord)}'s executive assistant. Pick a bot only if another should act here.`}>
+            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel={ownersAssistant === null ? "None" : NO_OTHER_BOT} fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
             {delegateCard === null ? null : (
               <Block title={`How to reach ${label(delegateWord)}`}>
                 <ReachFields

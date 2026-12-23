@@ -55,6 +55,8 @@ describe("what the list says", () => {
     const cardFor: PickerInput["cardFor"] = (holder, kind) => ({ ...input().cardFor(holder, kind), ...(holder === "@lin" ? { kind: "person" as const, assistant: "Juno" } : {}) });
     const first = (over: Partial<PickerInput>) => pickerGroups(input({ cardFor, ...over }))[0]!.rows[0]!;
     expect(first({})).toMatchObject({ id: "__nobody__", name: "No other bot", role: "Juno is @lin's executive assistant" });
+    // Enter picks the first row found, so the assistant's name finds the assistant, not the row that names no bot.
+    expect(findInGroups(pickerGroups(input({ cardFor })), "juno")[0]!.rows[0]!.id).toBe("Juno");
     expect(first({ owner: "@ada" }).name).toBe("Nobody");
     expect(first({ which: "owner" }).name).toBe("Nobody");
   });
