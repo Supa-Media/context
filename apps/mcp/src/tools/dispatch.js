@@ -34,6 +34,7 @@ import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
+import { toolAsks } from "./asks.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
 import { toolManageUsername } from "./username.js";
@@ -445,6 +446,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolProjectIds(store, scope, args, rules, overrides);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
+    case "asks":
+      return toolAsks(store, scope, rules, overrides, args, options.session);
     case "data_sync":
       // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
       return toolDataSync(store, args, options.session);

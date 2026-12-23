@@ -11,11 +11,13 @@ import { Platform, ScrollView, View, type LayoutChangeEvent } from "react-native
 import { EmptyState } from "../../design/components/EmptyState";
 import { PressRow } from "../../design/components/PressRow";
 import { Text } from "../../design/components/Text";
+import { UndoLine } from "../../design/components/UndoLine";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import type { AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import { useClosedAsks } from "./data/closed";
+import { useClosedShown } from "./data/closedShown";
 import { waitingId } from "./data/outgoing";
 import { pageName } from "./data/words";
 import { useMailStore } from "./data/useMailStore";
@@ -38,6 +40,7 @@ import { NO_DRAFT, type Draft } from "./parts/Composer";
 import { ThreadPane, WriteBox } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
+import { useAskActs } from "./parts/useAskActs";
 import type { MailPorts } from "./ports";
 
 /** What the middle holds. `null` is a phone's list, or a pointer's page before anything is chosen. */
@@ -76,7 +79,6 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const [info, setInfo] = useState(false);
   const [file, setFile] = useState<OpenFile | null>(null);
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
-  const [closedShown, setClosedShown] = useState<Readonly<Record<string, boolean>>>({});
   const [open, setOpen] = useState<OpenThread | null>(null);
   const { state, start, reply, onUnsent } = useOutgoing(ports, store, held, open?.thread ?? null, (landed) => {
     if (landed === null) return hide();
@@ -85,6 +87,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     see({ ...open!, ...landed });
   });
   const { people } = state;
+  const acts = useAskActs(store);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
   useEffect(() => {
@@ -102,6 +105,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
   const { closed, read: readClosed, reopen } = useClosedAsks(ports.api, place?.kind === "closed", state.asks.counts, () => void store.readAsks());
   const parties = place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
+  const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
 
   const see = useCallback(
     (next: OpenThread | null) => {
@@ -167,11 +171,6 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     // `parties` belongs to `chat`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat, threads, see]);
-
-  const wantsClosed = chat !== null && closedShown[chat] === true && threads !== undefined && threads.closedCount > 0 && threads.closed.rows === null && !threads.closed.loading && !threads.closed.failed;
-  useEffect(() => {
-    if (wantsClosed) void store.readClosed(chat!);
-  }, [wantsClosed, chat, store]);
 
   const changeView = (next: MailView) => {
     if (next === view) return;
@@ -296,7 +295,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
     place?.kind === "closed" ? (
       <ClosedForYou closed={closed} me={ports.me} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} onAsk={pressAsk} onReopen={(ask) => void reopen(ask).then((done) => void (done && store.readAsks()))} onRule={openRule} onRetry={() => void readClosed()} />
     ) : place?.kind === "asks" ? (
-      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
+      <AskRows asks={state.asks} people={people} now={now} open={asked?.ask ?? open?.thread ?? null} narrow={split} sides={ports.sides} me={ports.me} acts={acts} onAsk={pressAsk} onRetry={() => void store.readAsks()} />
     ) : place?.kind === "chat" ? (
       <TopicRows
         chat={threads}
@@ -356,6 +355,7 @@ export function MailApp({ ports, onBack }: { ports: MailPorts; onBack: () => voi
       }}>
         {topics}
       </ScrollView>
+      {place?.kind === "asks" && acts.said !== null ? <UndoLine message={acts.said} touch={compact} style={styles.said} testID="agent-mail-ask-said" /> : null}
       {split || place?.kind !== "chat" ? null : (
         <WriteBox>
           <WriteBox.Composer

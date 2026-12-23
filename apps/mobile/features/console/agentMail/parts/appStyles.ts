@@ -27,6 +27,7 @@ export const makeStyles = (colors: Colors) =>
     whoStack: { minWidth: 0, flexShrink: 1 },
     hover: { backgroundColor: colors.surface3 },
     name: { color: colors.text, fontWeight: "600" },
+    said: { alignSelf: "center", paddingHorizontal: space.x4, paddingVertical: space.x2 },
     asks: { paddingLeft: space.x1 },
     muted: { color: colors.muted },
     tex: { flex: 1, minHeight: 0, width: "100%", maxWidth: 688, alignSelf: "center" },

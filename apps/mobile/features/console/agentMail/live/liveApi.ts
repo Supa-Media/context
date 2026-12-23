@@ -2,14 +2,13 @@
 
 import type { MailApi } from "../data/types";
 import { NOT_REOPENED } from "../data/closed";
-import { NOT_SENT } from "../data/store";
+import { NOT_CLOSED, NOT_SENT } from "../data/store";
 import { newWith, NotMail, Wire } from "./wire";
 
 /** One ask of the gateway: its status and body, or null where no answer came. */
 export type AskMail = (body: Record<string, unknown>) => Promise<{ status: number; body: unknown } | null>;
 
 const NOBODY = { next: null, people: {} };
-const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 
 /** An answer that says nothing about the message: none at all, a grant to renew, too many at once, or a server in trouble. */
 export const unsettled = (status: number | undefined): boolean => status === undefined || status === 200 || status === 401 || status === 429 || status >= 500;
@@ -39,6 +38,12 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     const problem = said.ok ? otherwise : said.problem;
     return unsettled(answer?.status) ? { ok: false as const, problem, lost: true as const } : { ok: false as const, problem };
   };
+  /** The same, for asks settled from the list. */
+  const settle = async (body: Record<string, unknown>, otherwise: string) => {
+    const answer = await ask(body);
+    const said = wire.settled(answer?.body ?? null, otherwise);
+    return answer?.status !== 200 && said.ok ? { ok: false as const, problem: otherwise } : said;
+  };
   return {
     chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
     threads: async (chat, { closed = false, next } = {}) =>
@@ -61,5 +66,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       const answer = await ask({ reopen: [ref] });
       return wire.reopened(answer?.status === 200 ? answer.body : null, ref, NOT_REOPENED);
     },
+    closeAsks: (asks, reason) => settle({ closeAsks: { asks, reason } }, NOT_CLOSED),
+    answerAsk: (one, text) => settle({ answerAsk: { ask: one, text } }, NOT_SENT),
   };
 }

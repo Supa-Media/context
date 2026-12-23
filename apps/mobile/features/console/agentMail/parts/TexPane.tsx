@@ -1,4 +1,4 @@
-/** Tex's own chat, in the middle under a bar with its name. */
+/** Tex's chat in the middle column, under its own bar. */
 
 import type { ComponentType, ReactNode } from "react";
 import { View } from "react-native";
