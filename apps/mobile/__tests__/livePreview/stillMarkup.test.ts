@@ -1,7 +1,10 @@
 /**
  * @jest-environment jsdom
  */
-import { describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { livePreview, markdownLanguage } from "../../features/console/files/livePreview";
 import { stillMarkup } from "../../features/console/files/livePreview/stillMarkup";
 
 /**
@@ -67,5 +70,42 @@ describe("what can reach an address is not", () => {
       const again = new DOMParser().parseFromString(`<!doctype html>${stillMarkup(html)}`, "text/html");
       expect(again.querySelectorAll("iframe, link, script, object, embed")).toHaveLength(0);
     }
+  });
+});
+
+/** Names a form's field, or a named element, can hide from whoever reads them off the form or the document. */
+const NAMES = ["attributes", "localName", "namespaceURI", "childNodes", "replaceWith", "remove", "removeAttribute", "getAttribute", "querySelectorAll", "documentElement", "outerHTML"];
+
+describe("an element named like a property the filter reads", () => {
+  test.each(NAMES)("%s: the form still draws, and is still cleared", (name) => {
+    for (const fields of [1, 2]) {
+      const drawn = stillMarkup(`<p>before</p><form action="${AWAY}" background="${AWAY}">${`<input name="${name}">`.repeat(fields)}</form><img name="${name}" src="${AWAY}"><p>after</p>`);
+      expect(drawn).toContain(`<input name="${name}">`);
+      expect(drawn).toContain("<p>before</p>");
+      expect(drawn).toContain("<p>after</p>");
+      expect(drawn).not.toContain("other.test");
+    }
+  });
+
+  test("a note with one opens, with the words around the mock", () => {
+    for (const name of NAMES) {
+      const doc = `before\n\n\`\`\`html-preview\n<form><input name=${name}></form>\n\`\`\`\n\nafter`;
+      const view = new EditorView({ state: EditorState.create({ doc, extensions: [markdownLanguage(), livePreview()] }), parent: document.body });
+      expect(view.dom.textContent).toContain("before");
+      expect(view.dom.textContent).toContain("after");
+      expect(view.dom.querySelector("iframe")!.getAttribute("srcdoc")).toContain(`name="${name}"`);
+      view.destroy();
+    }
+  });
+});
+
+describe("a page the filter cannot read", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("is blank, and never throws at the editor that is drawing it", () => {
+    jest.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(() => {
+      throw new RangeError("too deep");
+    });
+    expect(stillMarkup("<p>x</p>")).toBe("");
   });
 });
