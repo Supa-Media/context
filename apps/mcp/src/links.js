@@ -565,14 +565,16 @@ export function expressLink(link, referrerPath, targetPath) {
 }
 
 /**
- * Percent-encode the characters that would end an inline link early.
+ * Percent-encode the characters that would end an inline link early or be read back as something else.
  *
  * Not `encodeURIComponent`, which would eat the slashes that make it a path.
- * Spaces, parentheses and angle brackets are the ones that actually break the
- * grammar; everything else in a bucket path is already safe.
+ * Spaces of any kind, parentheses and angle brackets break the grammar; a `#`
+ * in a name would start an anchor, and a `%` would be decoded. `file` is a path, never
+ * text already encoded, so nothing is encoded twice.
  */
 function encodeTarget(file) {
-  return file.replace(/[ ()<>]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // `encodeURIComponent` leaves parentheses as they are.
+  return file.replace(/[%#\s()<>]/g, (character) => (character === "(" ? "%28" : character === ")" ? "%29" : encodeURIComponent(character)));
 }
 
 /* -------------------------------- rewrite -------------------------------- */

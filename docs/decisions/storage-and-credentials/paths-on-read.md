@@ -138,8 +138,11 @@ position and report.
   the pass both ends of each), a relative link keeps its text. That is what these moves did before. In a note that never
   moved a relative link follows, and is written as a path from the root: kept
   relative, it would break when the note holding it moved next, as linked notes
-  moved one by one do. Paths from the root and bare names always follow. The
-  app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a moved
+  moved one by one do. Paths from the root and bare names follow
+  anywhere. A link is only written if it reads back as its note among every name
+  after the move: a bare name another note also has becomes the path from the
+  root, and a link whose new path has no spelling (a wikilink to `C# notes`, a
+  top folder called `Q1: plans`) keeps its text. The app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a moved
   note from its old place, and still have that weakness.
   `inboundLinks.test.ts` runs random moves and passes against the rule.
 - **Why not paths filled in on read.** That was the first plan for this

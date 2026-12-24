@@ -160,6 +160,22 @@ describe("the shared link engine and the gateway's agree", () => {
     }
   });
 
+  // Sabotage, confirmed to fail: leave `%`, `#` or `\s` out of `encodeTarget` on either side.
+  test("an inline link to a name holding `#`, `%`, a bracket or a no-break space is written the same way, and opens that note", () => {
+    for (const destination of ["3-resources/C# notes.md", "3-resources/50% off.md", "3-resources/a%20b.md", "3-resources/a (b).md", "3-resources/a\u00a0b.md", "3-resources/9.41\u202fAM.md", "C# 5%/<y>.md"]) {
+      for (const target of ["./y.md", "2-areas/y.md", "y.md", "./C%23%20y.md#part"]) {
+        const written = shared.expressLink({ kind: "inline", target }, NOTE, destination);
+        expect(gateway.expressLink({ kind: "inline", target }, NOTE, destination), destination).toBe(written);
+        for (const engine of [shared, gateway]) {
+          const [link] = engine.parseLinks(`[x](${written})`);
+          expect(engine.resolveLink(link!, NOTE, engine.indexByName([destination])), written).toBe(destination);
+          // Written again from what was written, it is not encoded twice.
+          expect(engine.expressLink(link!, NOTE, destination)).toBe(written);
+        }
+      }
+    }
+  });
+
   test("a whole rewrite produces the same bytes, and the same count", () => {
     const renames = new Map(RENAMES);
     const sharedNames = shared.indexByName(NAMES);

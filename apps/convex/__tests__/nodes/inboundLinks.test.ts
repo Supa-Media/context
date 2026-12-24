@@ -128,7 +128,7 @@ async function run(seed: number) {
       forward = { from, to, kind: "folder" };
     } else {
       const from = pick(at);
-      const to = `${pick(FOLDERS)}/${chance(0.8) ? from.slice(from.lastIndexOf("/") + 1) : `renamed-${step}.md`}`;
+      const to = `${pick(FOLDERS)}/${chance(0.8) ? from.slice(from.lastIndexOf("/") + 1) : chance(0.5) ? "about.md" : `renamed ${step}# 5% (a).md`}`;
       if (at.includes(to)) continue;
       forward = { from, to, kind: "note" };
     }
@@ -268,6 +268,66 @@ describe("a relative link", () => {
     store.seed("y.md", "y\n");
     await passes(store, [[{ from: `${F}/y.md`, to: "y.md" }]]);
     expect(await text(store, `${F}/x.md`)).toBe("[y](./y.md)\n");
+  });
+
+  // Sabotage, each confirmed to fail: leave `%`, `#` or `\s` out of `encodeTarget`; drop `readsBackAs` from `rewriteLinks`.
+  test.each([
+    ["3-resources/C# notes.md", "[y](3-resources/C%23%20notes.md) [y](3-resources/C%23%20notes.md#part) [[./y]] [[./y#part|why]]"],
+    ["3-resources/50% off.md", "[y](3-resources/50%25%20off.md) [y](3-resources/50%25%20off.md#part) [[3-resources/50% off]] [[3-resources/50% off#part|why]]"],
+    ["3-resources/a%20b.md", "[y](3-resources/a%2520b.md) [y](3-resources/a%2520b.md#part) [[3-resources/a%20b]] [[3-resources/a%20b#part|why]]"],
+    ["3-resources/a]b.md", "[y](3-resources/a]b.md) [y](3-resources/a]b.md#part) [[./y]] [[./y#part|why]]"],
+    ["3-resources/a|b.md", "[y](3-resources/a|b.md) [y](3-resources/a|b.md#part) [[./y]] [[./y#part|why]]"],
+    ["3-resources/v1.2.md", "[y](3-resources/v1.2.md) [y](3-resources/v1.2.md#part) [[./y]] [[./y#part|why]]"],
+    ["3-resources/9.41\u202fAM\u00a0b.md", "[y](3-resources/9.41%E2%80%AFAM%C2%A0b.md) [y](3-resources/9.41%E2%80%AFAM%C2%A0b.md#part) [[3-resources/9.41\u202fAM\u00a0b]] [[3-resources/9.41\u202fAM\u00a0b#part|why]]"],
+    ["Q1: plans/y.md", "[y](./y.md) [y](./y.md#part) [[./y]] [[./y#part|why]]"],
+  ])("to a note moved to %s opens it, or keeps its text", async (to, expected) => {
+    const store = memoryStore() as MemoryStore & FileStore;
+    store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
+    store.seed(`${F}/x.md`, "[y](./y.md) [y](./y.md#part) [[./y]] [[./y#part|why]]");
+    store.seed(to, "y\n");
+    await recordForwarding(store, [{ from: `${F}/y.md`, to, kind: "note" }]);
+    await passes(store, [[{ from: `${F}/y.md`, to }]]);
+    const now = await text(store, `${F}/x.md`);
+    expect(now).toBe(expected);
+    const ledger = await readForwarding(store);
+    for (const link of parseLinks(now)) {
+      const path = resolveLink(link, `${F}/x.md`)!;
+      expect(path === to ? to : forwardPath(ledger, path)).toBe(to);
+    }
+  });
+
+  // Sabotage, confirmed to fail: judge the bare name against the destination alone, or write no path in its place.
+  test.each([true, false])("by bare name says the path when the note takes a name another note has (in a note that moved: %s)", async (hasMoved) => {
+    const store = memoryStore() as MemoryStore & FileStore;
+    store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
+    store.seed(`${F}/x.md`, "[[foo]] [[foo#part|why]] [f](foo.md) [f](foo.md#part)");
+    store.seed(`${F}/about.md`, "another\n");
+    store.seed("3-resources/foo/about.md", "foo\n");
+    if (hasMoved) await recordForwarding(store, [{ from: `${G}/x.md`, to: `${F}/x.md`, kind: "note" }]);
+    await passes(store, [[{ from: "3-resources/foo.md", to: "3-resources/foo/about.md" }]]);
+    const now = await text(store, `${F}/x.md`);
+    expect(now).toBe("[[3-resources/foo/about]] [[3-resources/foo/about#part|why]] [f](3-resources/foo/about.md) [f](3-resources/foo/about.md#part)");
+    const names = indexByName([`${F}/x.md`, `${F}/about.md`, "3-resources/foo/about.md"]);
+    for (const link of parseLinks(now)) expect(resolveLink(link, `${F}/x.md`, names)).toBe("3-resources/foo/about.md");
+  });
+
+  test("by bare name stays a bare name when no other note has the new one", async () => {
+    const store = memoryStore() as MemoryStore & FileStore;
+    store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
+    store.seed(`${F}/x.md`, "[[foo]] [f](foo.md#part)");
+    store.seed("3-resources/bar.md", "foo\n");
+    await passes(store, [[{ from: "3-resources/foo.md", to: "3-resources/bar.md" }]]);
+    expect(await text(store, `${F}/x.md`)).toBe("[[bar]] [f](bar.md#part)");
+  });
+
+  test("already encoded is encoded once, however often its note moves", async () => {
+    const store = memoryStore() as MemoryStore & FileStore;
+    store.seed(PRIVACY_KEY, renderPrivacyManifest("para"));
+    store.seed(`${F}/x.md`, "[y](./C%23%2050%25.md)");
+    const at = (folder: string) => `${folder}/C# 50%.md`;
+    store.seed(at("2-areas"), "y\n");
+    await passes(store, [[{ from: at(F), to: at(G) }], [{ from: at(G), to: at("3-resources") }], [{ from: at("3-resources"), to: at("2-areas") }]]);
+    expect(await text(store, `${F}/x.md`)).toBe("[y](2-areas/C%23%2050%25.md)");
   });
 
   test("is left as written while there are more queued moves than a pass is told of", async () => {

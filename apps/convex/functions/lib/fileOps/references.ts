@@ -115,6 +115,7 @@ export async function rewriteReferences(
   // Every visible note names what a bare link resolves against; only the ones that can hold a link to what
   // moved are read (`linkCandidates`), so the cap is on those, not on the workspace.
   const byName = indexByName([...new Set(keys.map((key) => wasAt.get(key) ?? key))]);
+  const names = indexByName(keys); // as they are after the move
   const only = options.only === undefined ? null : new Set(options.only);
   const candidates = only === null ? await linkCandidates(store, options.renames, options.inbound !== undefined) : null;
   if (only !== null) {
@@ -149,9 +150,9 @@ export async function rewriteReferences(
     if (ahead === null) continue;
     const renames = reachable(key);
     const fromPath = hasMoved === null ? (wasAt.get(key) ?? key) : key;
-    const relative = hasMoved === null ? undefined : hasMoved(key) ? "keep" : "rooted";
+    const inbound = hasMoved === null ? undefined : { relative: hasMoved(key) ? ("keep" as const) : ("rooted" as const), names };
     const linksOf = (text: string) =>
-      withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, relative }), text, renames);
+      withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, inbound }), text, renames);
     if (linksOf(ahead) === null) continue;
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
