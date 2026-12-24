@@ -148,9 +148,7 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
-# The planning step closes itself once about.md has its priority, estimate and builder (`src/projects/planningClose.js`,
-# SUPA-357). Anything but "on" turns it off; rows already closed stay closed.
-CONTEXT_PLANNING_CLOSES = "on"
+CONTEXT_PLANNING_CLOSES = "on" # A planning step with its facts closes itself (`src/projects/planningClose.js`, SUPA-357); anything else is off.
 
 # One delegate seat per person (projects/delegate-seat, SUPA-194): a person's
 # areas reach their person card's delegate. "on" for everyone, or a list of
@@ -681,9 +679,7 @@ CONTEXT_BUG_ROUTING = "on"
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): a step's `waiting_on` moves it from its owner to who it waits on. On since Seyi's "turn that on asap" (2026-12-11).
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
-# The planning step closes itself once about.md has its priority, estimate and builder (`src/projects/planningClose.js`,
-# SUPA-357). Anything but "on" turns it off; rows already closed stay closed.
-CONTEXT_PLANNING_CLOSES = "on"
+CONTEXT_PLANNING_CLOSES = "on" # A planning step with its facts closes itself (`src/projects/planningClose.js`, SUPA-357); anything else is off.
 # SUPA-180: the binding refresh behind a stale serve is spaced (`src/store/bindingRefresh.js`), as in production.
 BINDING_REFRESH_SPACING = "on"
 # One delegate seat per person (SUPA-194): on for Seyi's areas only until Sayo's yes.
@@ -858,18 +854,13 @@ SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
 # Waiting on (`src/workspaceStore/lifecycleAsks.js`, context#703, SUPA-207): on in previews so it can be tried.
 CONTEXT_LIFECYCLE_WAITING_ON = "on"
-# The planning step closes itself once about.md has its priority, estimate and builder (`src/projects/planningClose.js`,
-# SUPA-357). Anything but "on" turns it off; rows already closed stay closed.
-CONTEXT_PLANNING_CLOSES = "on"
-# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`): on in previews so they can be tried; off in staging
-# and production until Grok Bot says yes for Seyi.
+CONTEXT_PLANNING_CLOSES = "on" # A planning step with its facts closes itself (`src/projects/planningClose.js`, SUPA-357); anything else is off.
+# Pinned lifecycle asks (`src/workspaceStore/lifecycleAsks.js`), as in production.
 CONTEXT_LIFECYCLE_PINNED = "on"
 # Batched object reads (`src/http/batchReads.js`): `/files/read-many` as one lookup and one read. On in previews so
 # they can be tried; off in staging and production until it is turned on for @supa first.
 CONTEXT_BATCH_READS = "on"
-# Date keys on every note (`src/notes/addedDates.js`): a save adds a missing `created` and `modified`, and
-# `fill_dates` backfills them from version history. On in previews so it can be tried; off in staging and production
-# until it is turned on for @supa first (`on`, or a list of workspace names).
+# Date keys on every note (`src/notes/addedDates.js`): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
 # production.
