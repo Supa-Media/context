@@ -10,6 +10,9 @@
  * and starts one run for them; the run reads the mail itself through Context. A batch that finds no mail starts nothing.
  *
  * A bot whose card says `system: tex` is offered to Tex first (`texFirst`, SUPA-367): no box, no batch.
+ *
+ * A bot whose card says `runs_on: computer` goes to neither: its item is kept by the workspace object and run on a
+ * computer its people lend (`machineRun.js`; docs/decisions/app-and-console/computers.md).
  */
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
@@ -17,9 +20,10 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { cardOnTex } from "./onTex.js";
 import { unifiedInbox } from "./unified.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
+import { computersOn, viaComputer } from "./machineRun.js";
 
 const { cardName, cardOwner } = botFolders;
-const { runSettings, runsOnCloudflare } = botRunner;
+const { runSettings, runsOnCloudflare, runsOnComputer } = botRunner;
 
 const word = (value, max = 300) => (typeof value === "string" ? value.slice(0, max) : undefined);
 
@@ -43,16 +47,23 @@ export function urgentOf(message) {
 
 /**
  * `null` when this bot is not run here (the caller tells it as before), else the runner's answer shaped as the
- * control plane's: `{ok, status}`. `cardOfMail` is the workspace's bot directory lookup.
+ * control plane's: `{ok, status}`. `cardOfMail` is the workspace's bot directory lookup. `computers` is the workspace
+ * object's queue for bots on lent computers (`machineRun.js` `botComputers`), absent where there is none.
  */
-export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
-  if (env?.CONTEXT_BOT_RUNNER !== "on" || !runnerBound(env) || typeof message?.bot !== "string") return null;
+export function viaRunner(env, workspaceId, message, cardOfMail, slug = null, computers = null) {
+  if (typeof message?.bot !== "string") return null;
+  const cloud = env?.CONTEXT_BOT_RUNNER === "on" && runnerBound(env);
+  const lent = computers !== null && computersOn(env);
+  if (!cloud && !lent) return null;
   let card = null;
   try {
     card = cardOfMail(message.bot);
   } catch {
     card = null;
   }
+  // A computer's bot is never a Cloudflare bot: it goes to the object's own queue, or is told as before where there is none.
+  if (card !== null && runsOnComputer(card.props)) return lent ? viaComputer(computers, message, card) : null;
+  if (!cloud) return null;
   if (card?.props?.harness === "antigravity" && card.props.runs_on === "cloudflare" && (card.props.paused==="true" || !runsOnCloudflare(card.props)))
     return Promise.resolve({ok:false,status:0});
   if (card === null || !runsOnCloudflare(card.props)) return null;

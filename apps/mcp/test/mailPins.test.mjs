@@ -16,7 +16,6 @@ import { test } from "node:test";
 import { toolMailPins } from "../src/tools/mailPins.js";
 import { actWorld } from "./mailActWorld.mjs";
 
-const BOTS = "inbox/mail/direct/bot-atlas--bot-birch.md";
 const pinned = async (w, who) => (await w.page(who, { ask: "chats", view: "inbox" })).pinned.map((row) => row.chat);
 const tool = async (w, who, args) => {
   const answer = await w.tool(who, "manage", { action: "mail_pins", args });
@@ -58,20 +57,6 @@ test("a person's assistant pins, lists and unpins for that person, and says what
   assert.deepEqual(await tool(w, "noraAi", { op: "unpin", chat: "atlas" }), []);
 });
 
-test("a person's assistant marks a thread unread and read again for that person alone", async () => {
-  const w = await actWorld();
-  const { thread } = w.lines(BOTS)[0];
-  const ask = async (who, args) => await w.tool(who, "manage", { action: "mail_pins", args });
-  const unread = async (who) => (await w.page(who, { ask: "threads", chat: "pos-2--pos-3" })).threads.map((each) => each.unread);
-  assert.deepEqual(await unread("nora"), [false]);
-  assert.deepEqual(JSON.parse((await ask("noraAi", { op: "mark_unread", note: BOTS, thread })).text), { note: BOTS, thread, unread: true });
-  assert.deepEqual([await unread("nora"), await unread("kim")], [[true], [false]]);
-  assert.deepEqual(JSON.parse((await ask("noraAi", { op: "mark_read", note: BOTS, thread })).text), { note: BOTS, thread, unread: false });
-  assert.deepEqual(await unread("nora"), [false]);
-  for (const args of [{ op: "mark_unread", note: BOTS, thread: "t_0000" }, { op: "mark_unread", note: "no/such/mail.md", thread }, { op: "mark_unread", note: BOTS, thread: `${thread}~5` }]) assert.match((await ask("noraAi", args)).text, /No thread like that/);
-  for (const args of [{ op: "mark_unread", note: BOTS }, { op: "mark_unread", note: BOTS, thread, chat: "pos-2" }, { op: "list", note: BOTS }]) assert.equal((await ask("noraAi", args)).isError, true);
-});
-
 test("a group chat has no pins, and an answer from a note its session may not read is refused whole", async () => {
   const env = { CONTEXT_MAIL_ROWS: "on" };
   const answer = { served: true, ok: true, pinned: [{ chat: "x", title: "Secret plan", with: [], note: null, waiting_on_you: 0, unread_count: 0 }], notes: { n1: "hidden/mail.md" } };
@@ -85,18 +70,17 @@ test("a group chat has no pins, and an answer from a note its session may not re
   assert.ok(!JSON.stringify(hidden).includes("Secret"));
 });
 
-test("a chat goes in a section on the page and from an assistant, by one name, and a name that can't be one is refused", async () => {
+test("a chat goes in a section on the page, which an assistant's list says, and a name that can't be one is refused", async () => {
   const w = await actWorld();
   const chat = "pos-1--pos-2";
   assert.deepEqual(await w.act("nora", { pin: { chat, on: true, section: "Design crew" } }), { status: 200, ok: true });
   assert.deepEqual((await tool(w, "noraAi", { op: "list" })).map((row) => row.section), ["Design crew"]);
-  assert.deepEqual((await tool(w, "noraAi", { op: "pin", chat, section: "Money" })).map((row) => row.section), ["Money"]);
+  assert.deepEqual(await w.act("nora", { pin: { chat, on: true, section: "Money" } }), { status: 200, ok: true });
   const filed = async () => (await w.page("nora", { ask: "chats", view: "inbox" })).pinned.map((row) => row.filed);
   assert.deepEqual(await filed(), ["Money"]);
   const long = await w.act("nora", { pin: { chat, on: true, section: "x".repeat(41) } });
   assert.deepEqual([long.status, long.problem], [400, "A section's name is one line of up to 40 letters."]);
   for (const pin of [{ chat, on: false, section: "Money" }, { chat, on: true, section: 4 }]) assert.equal((await w.act("nora", { pin })).status, 400);
-  assert.match(await tool(w, "noraAi", { op: "unpin", chat, section: "Money" }), /pin a section/);
   assert.deepEqual(await filed(), ["Money"]);
   assert.deepEqual(await w.act("nora", { pin: { chat, on: false } }), { status: 200, ok: true });
   assert.deepEqual(await filed(), []);

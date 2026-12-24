@@ -8,8 +8,8 @@ import { ASIDE_TABS, type AsideTab } from "./tabs";
  * below the line side panel apps"). A full-page app is drawn where the note is
  * (the map, Agent Mail) and a click in the left sidebar leaves it
  * (`layout/leaveFullPage.ts`). A side-panel app opens in the panel beside the
- * page and never replaces it (Calendar, Tex, the vault, an area's bot, the
- * map's Activity and Note).
+ * page and never replaces it (Calendar, Tex, Computers, the vault, an area's
+ * bot, the map's Activity and Note).
  *
  * The panel toggle leads the rail above the rule. It is the panel's own
  * control, not an app, so it is not listed here.

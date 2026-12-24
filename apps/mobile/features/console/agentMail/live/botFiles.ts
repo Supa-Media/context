@@ -7,6 +7,7 @@ import { botKey } from "../../faces/botIdentity";
 import type { Bot } from "../../files/folderPage/areas/bots";
 import type { BotHealth } from "../../files/folderPage/areas/botHealth";
 import { agoWords, healthLine } from "../../files/folderPage/areas/runHealth";
+import { placeStatus, type RunPlace } from "../../files/folderPage/areas/botComputers";
 import { harnessWords, type RunNow } from "../../files/folderPage/areas/runSetup";
 import type { ListNote } from "../../files/listBlock/model";
 import { baseName } from "../../files/paths";
@@ -71,22 +72,26 @@ export const OUTSIDE_HINT = "Its model and limits are set where it runs.";
 
 /** What there is to say of a bot whose runner doesn't answer here: where it runs, how mail reaches it, whose it is. */
 export function outsideFacts(bot: Bot, run: RunSettings, hooked: boolean): BotView["facts"] {
-  const managed = run.runsOn === "cloudflare";
+  // In its cloud, or on a computer lent to bots: Context starts its runs either way.
+  const managed = run.runsOn !== "self-hosted";
   return [
-    { label: "Runs on", value: managed ? harnessWords(run) : `${harnessWords(run)}, outside Context` },
+    { label: "Runs on", value: run.runsOn === "computer" ? `${harnessWords(run)}, on a computer` : managed ? harnessWords(run) : `${harnessWords(run)}, outside Context` },
     ...(managed ? [] : [{ label: "Gets mail by", value: runtimeLabel(hooked ? "webhook" : (bot.card.runtime ?? "loop")) }]),
     ...(bot.whose === "" ? [] : [{ label: "Belongs to", value: bot.whose }]),
   ];
 }
 
 /** Whether it is there, in one line. A bot Context runs says so from its runner; any other from its webhook and check-ins. */
-export function statusOf(run: RunNow | null, health: BotHealth | null, paused: boolean): BotView["status"] {
+export function statusOf(run: RunNow | null, health: BotHealth | null, paused: boolean, place: RunPlace | null = null): BotView["status"] {
   if (paused) return { tone: "waiting", words: "Paused" };
   if (run !== null) {
     if (run.state === "paused") return { tone: "waiting", words: "Paused", more: "at its daily limit" };
     if (run.state === "off") return { tone: "waiting", words: "Turned off" };
     const wrong = healthLine(run.health);
     if (wrong !== null) return { tone: "blocked", words: wrong.reason };
+    // On a computer: that it waits for one and why, or the one its run is on (`botComputers.ts`).
+    const where = placeStatus(place, run.state === "running");
+    if (where !== null) return { ...where, first: true };
     const last = run.lastRunAt === null ? undefined : `last ran ${agoWords(run.lastRunAt)}`;
     return { tone: "ok", words: run.state === "running" ? "Running now" : "Answering", ...(last === undefined ? {} : { more: last }) };
   }

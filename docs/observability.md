@@ -31,6 +31,8 @@ content.
 - A Sentry timing record is rebuilt from the few fields a timing needs
   (`timingRecord.ts`): routes, kinds, times and ids. It follows the crash report
   switch, like an error. An address in either is sent as its site and route.
+- An error report keeps that something was pressed, as its kind and time, and
+  no line from the browser console.
 - User correlation uses the internal Convex user id only. Email, context slug,
   note path, storage provider credentials, and note body are forbidden event
   properties.

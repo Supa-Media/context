@@ -12,13 +12,14 @@ import { useMailLook } from "./look";
 import { Fact, Section } from "./Section";
 
 /**
- * `known` is what its card and check-ins say, for a bot whose state is not told here. `trouble` is what is wrong and
+ * `known` is what its card and check-ins say, for a bot whose state is not told here. `where` is which computer it runs on
+ * or waits for, said before either. `trouble` is what is wrong and
  * its fix, in place of the status line. `children` go under its status.
  */
-export function BotNow({ sign, known, tone, trouble, children }: { sign: BotSign | undefined; known: string | null; /** The icon `known` draws. */ tone?: StatusTone; trouble?: ReactNode; children?: ReactNode }) {
+export function BotNow({ sign, known, where = null, tone, trouble, children }: { sign: BotSign | undefined; known: string | null; where?: string | null; /** The icon `known` draws. */ tone?: StatusTone; trouble?: ReactNode; children?: ReactNode }) {
   const colors = useColors();
   const look = useMailLook();
-  const status = statusWords(sign) ?? known;
+  const status = where ?? statusWords(sign) ?? known;
   const again = triesAgain(sign);
   return (
     <>

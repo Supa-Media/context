@@ -100,7 +100,7 @@ test("turning the rows off keeps what was put off", async () => {
   assert.equal(w.sql.exec("SELECT * FROM ws_mail_later").toArray().length, 1);
 });
 
-test("the page and a person's assistant put one off; whose it is is never in the body", async () => {
+test("the page puts one off and brings it back; whose it is is never in the body", async () => {
   const w = await actWorld();
   const until = Date.now() + 3_600_000;
   const list = async (who) => await w.page(who, { ask: "asks" });
@@ -116,11 +116,6 @@ test("the page and a person's assistant put one off; whose it is is never in the
   assert.equal((await w.act("noraAi", { later: { asks: [ask], until } })).status, 403);
   assert.deepEqual(await w.act("nora", { later: { asks: [ask], until } }), { status: 200, ok: true });
   assert.ok((await mine())[1].includes(ask));
-  const tool = async (args) => await w.tool("noraAi", "manage", { action: "asks", args: { op: "later", ...args } });
-  assert.deepEqual(JSON.parse((await tool({ asks: [ask], until: "now" })).text), { asks: [ask], until: null });
+  assert.deepEqual(await w.act("nora", { later: { asks: [ask], until: null } }), { status: 200, ok: true });
   assert.ok((await mine())[0].includes(ask));
-  assert.equal((await tool({ asks: [ask], until: new Date(until).toISOString() })).isError ?? false, false);
-  assert.ok((await mine())[1].includes(ask));
-  for (const args of [{ asks: [ask] }, { asks: [ask], until: "tomorrow-ish" }, { asks: [ask], until: "2027-01-02T09:00:00" }, { asks: ["ob-999"], until: new Date(until).toISOString() }, { asks: [ask], until: "now", why: "x" }]) assert.equal((await tool(args)).isError, true, JSON.stringify(args));
-  assert.ok((await mine())[1].includes(ask), "a time that can't be read brings nothing back");
 });

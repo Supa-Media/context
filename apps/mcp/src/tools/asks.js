@@ -2,7 +2,7 @@
  * `manage asks` (SUPA-292): `{ op: "list", for?, next? }`, someone's asks with the facts to sort them by, and
  * `{ op: "leave", asks, seen, why?, from? }`, those looked at and left for the person to decide, and
  * `{ op: "close", asks, reason, from? }`, those settled, and `{ op: "reopen", asks, reason?, from? }`, those closed that
- * somebody still needs, and `{ op: "later", asks, until }`, their own put off until a time, which tells nobody. For Tex, a person's assistant or any other agent. The workspace object answers (`workspaceStore/asks/list.js`), judging every
+ * somebody still needs. For Tex, a person's assistant or any other agent. The workspace object answers (`workspaceStore/asks/list.js`), judging every
  * note for the caller; each note it drew on is judged again here by the rules this session reads, and where the two
  * differ, which only a rule changing that moment can cause, the whole answer is refused, as `mail/rowsRead.js` does.
  *
@@ -38,26 +38,8 @@ const LEAVE_SAY = {
   from: "This connection is several bots, or not that one: pass from with the mail name of the bot you are.",
 };
 
-/** A time says its own zone, so nobody's nine in the morning is read as another's. */
-const OFFSET = /T.*(?:Z|[+-]\d\d:\d\d)$/i;
-const LATER_SAY = {
-  invalid: 'later takes asks (1 to 50 ids from the list) and until: a time from now to a year on, like "2026-12-25T09:00:00-05:00", or "now" to bring them back. Only a person has a Later list.',
-  not_found: "Not all of those wait on them now, so nothing was put off: list again.",
-};
-
-/** `later`: the person's own asks put off, or brought back (`workspaceStore/mailRows/later.js`). */
-async function putOff(store, reader, { asks, until }) {
-  const { handles } = readerOf(store.actor, reader.workspaceId);
-  const to = until === "now" ? null : Date.parse(until ?? "");
-  // Checked here too: a time that can't be read crosses to the object as null, which would bring them back instead.
-  if (to !== null && !(Number.isFinite(to) && OFFSET.test(until))) return toolError(LATER_SAY.invalid);
-  const answer = await reader.client.mailRows.later({ asks, until: to, handles, ...reader.judged }).catch(() => null);
-  if (answer === null || reader.settledBehind(answer) || answer.served !== true) return toolError(BUSY);
-  return answer.ok === true ? toolText(JSON.stringify({ asks, until: to === null ? null : new Date(to).toISOString() })) : toolError(LATER_SAY[answer.error] ?? BUSY);
-}
-
 /** The ask's fields each op takes; any other is refused, so nobody thinks a filter was applied. */
-const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], reopen: ["asks", "reason", "from"], later: ["asks", "until"], ...RULE_TAKES };
+const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], reopen: ["asks", "reason", "from"], ...RULE_TAKES };
 
 /**
  * `close` and `reopen`: through the one act every close goes through (`asks/closeAsks.js`) and the one that undoes it
@@ -81,7 +63,7 @@ async function settleFor(store, session, { op, asks, reason, from }) {
 const sharedElsewhere = (store) => (store.contexts ?? []).filter((each) => each.kind === "shared" && each.current !== true).map((each) => each.name);
 
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
-  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "reopen", "later", "rules" or "teach".');
+  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "reopen", "rules" or "teach".');
   const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
   if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
@@ -89,7 +71,6 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
   if (args.op === "close" || args.op === "reopen") return await settleFor(store, session, args);
-  if (args.op === "later") return await putOff(store, reader, args);
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };
   if (Object.hasOwn(RULE_TAKES, args.op)) return await toolAskRules({ store, scope, rules, overrides, reader, who, onUnread: (unread) => readAgesBehind(store, session, unread) }, args);
   if (args.op === "leave") {

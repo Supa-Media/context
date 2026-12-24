@@ -167,7 +167,8 @@ export function RowStatusWhy({ extra }: { extra: RowExtra | null }) {
       {why.words}
     </StatusWords>
   ) : extra?.unset === true ? (
-    <StatusWords tone="quiet" variant="treeMeta" testID="folder-row-status-unset">
+    // Its own element, so a row that learns its status after it is drawn has it at once: there was none to change from.
+    <StatusWords key="unset" tone="quiet" variant="treeMeta" testID="folder-row-status-unset">
       No status
     </StatusWords>
   ) : null;

@@ -141,12 +141,12 @@ built field by field so a caller cannot slip words in.
 - **Mark as unread is a row of its own, never a mark moved back** (Dev, 2026-12-24): `unread:<thread>` in the same table.
   Moving the mark back would call unread only what somebody else wrote last, and the mark for "all" would hide it. The
   thread is unread whoever wrote last, until its reader reads it or marks everything read, and one person keeps 200 at
-  most. The page sends `{ seen: thread, unread: true }`; an assistant uses `manage mail_pins` with `mark_unread`.
+  most. The page sends `{ seen: thread, unread: true }`.
 - **Remind me later is kept per person, and settles nothing** (Dev, 2026-12-24: "remind me later is good";
   `mailRows/later.js`, `ws_mail_later`). An ask put off leaves the reader's "Waiting on you" and its count until its time,
   then is back by itself: nothing runs, the row has only passed. One asked again since is back at once. Only an ask that
   waits on them now can be put off, a year at most, and nobody else is told. An agent's list still has it, so no bot
-  reads a put-off ask as settled. The page sends `{ later: { asks, until } }`; an assistant uses `manage asks` op `later`.
+  reads a put-off ask as settled. The page sends `{ later: { asks, until } }`.
 - **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing

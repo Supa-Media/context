@@ -10,7 +10,7 @@
  *
  * Two layouts, and a preview keeps the one it was made with, since no migration moves an object between namespaces:
  *
- *   - `v2` (`PreviewAllObjects`): all ten gateway classes. Tex's preview Worker binds the class too, for CreditRest;
+ *   - `v2` (`PreviewAllObjects`): all eleven gateway classes. Tex's preview Worker binds the class too, for CreditRest;
  *   - `v1` (`PreviewObjects`): WorkspaceStore, TexStore, DataSync and SearchBench only, made for a day before `v2`.
  *
  * Nothing is shared between previews, or with staging or production: the class is exported by the preview's own
@@ -63,6 +63,7 @@ export const OBJECTS_VERSIONS = Object.freeze({
       CREDIT_REST: "CreditRest",
       GMAIL_PUSH_MAILBOX: "GmailPushMailbox",
       SEARCH_TEST_SET: "SearchTestSet",
+      BOT_STORE: "BotStore",
     }),
   }),
 });

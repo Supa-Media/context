@@ -10,6 +10,7 @@ import { PageSlide } from "../design/components/PageSlide";
 import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
+import type { RunComputer } from "../console/files/folderPage/areas/botComputers";
 import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
@@ -56,10 +57,24 @@ const RUN: Record<string, Record<string, string>> = {
 const param = (name: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(name));
 
 /**
+ * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
+ * docs/decisions/app-and-console/computers.md), waiting for one, running on the Studio Mac, or idle. Its Computer row
+ * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
+ * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
+ */
+const COMPUTERS: RunComputer[] = [
+  { id: "m-studio", name: "Studio Mac", state: "online", bots: "mine", canBots: true },
+  { id: "m-server", name: "Build server", state: "offline", bots: "workspace", canBots: true, mine: false },
+  { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
+];
+const computerRun = (): Record<string, Record<string, string>> =>
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" } };
+
+/**
  * `?tex=on`: Finance is on Tex's system (SUPA-367), on Ada's Claude plan and her Mac, with a work list;
  * `?tex=offline` closes the Mac, `?tex=empty` has nothing in progress. Invented, like the rest.
  */
-const TEX = param("tex");
+const TEX = param("tex") === "first" || param("tex") === "only" ? null : param("tex");
 const TEX_CARD = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "mac-1", billing: "subscription", model: "claude-sonnet-5-6" };
 function texWork(): unknown[] {
   if (TEX === "empty") return [];
@@ -77,7 +92,7 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
     threads = threads.map((each) => (each.id === id ? { ...each, ...patch } : each));
   };
   return {
-    computers: async () => [{ id: "mac-1", name: "Ada's Mac", state: TEX === "offline" ? "offline" : "online", mine: true }],
+    computers: async () => [{ id: "mac-1", name: "Ada's Mac", state: TEX === "offline" ? "offline" : "online", bots: "mine", canBots: true, mine: true }],
     work: async (bot) => (bot === "finance" ? { items: workItemsOf({ threads })! } : null),
     workAct: async (_bot, id, act) => {
       const now = Date.now();
@@ -93,6 +108,12 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
 
 const HOUR = 3_600_000;
+/** `?tex=first`: one kind of bot (`bots.on-tex`), with bots in every place one can run; `?tex=only`: nobody's bots yet. */
+const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
+const PLACES: Record<string, Record<string, string>> = {
+  architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
+  pipeline: { system: "tex", harness: "pi", runs_on: "" },
+};
 
 /**
  * `?chats=seed`: Ada's chats with two bots (SUPA-267), so the chat list shows its last line, time and order, and
@@ -137,6 +158,11 @@ const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: n
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
+/** The gateway offers no Wake now for a bot on a computer. */
+const noWake = (status: RunStatus): RunStatus => {
+  const { manual: _, ...rest } = status as RunStatus & { manual?: true };
+  return rest as RunStatus;
+};
 /** `?health=<cause>` gives Architect that cause; `?needs=off` clears Pipeline's stuck mail. */
 const STATUS = (): Record<string, RunStatus> => ({
   // `?chats=seed`: Architect has a live run, so the chat list shows its Working word (chat-ui-spec section 8, item 1).
@@ -144,6 +170,9 @@ const STATUS = (): Record<string, RunStatus> => ({
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+  ...(param("computer") === "idle" ? { capabilities: noWake(run("idle", 0, 0, 0, null)) } : {}),
+  ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
+  ...(param("computer") === "running" ? { capabilities: { ...noWake(run("running", 0, 0, 0, null)), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
 });
 
 /** The reader's environments, beside the bot cards (`?envs=none` for none): Web app with one sealed secret. */
@@ -199,6 +228,7 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },
     },
+    ...(TEX === null ? { computers: async () => (param("computers") === "none" ? [] : COMPUTERS) } : {}),
     wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
     urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     chat: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
@@ -229,7 +259,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
   { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
   ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(TEX !== null && slug === "finance" ? TEX_CARD : {}), ...(TEX_FIRST ? (PLACES[slug] ?? {}) : {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
   ...(TEX === null ? [] : ["agent.md", "memory.md"].map((leaf) => ({ path: `bots/finance/${leaf}`, properties: {} }))),
@@ -305,6 +335,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
       tasks: { io: { create }, say: () => {}, refresh: () => {} },
       seat: seatIO,
       ...(botRun === undefined ? {} : { botRun }),
+      ...(TEX_FIRST ? { botsOnTex: { tex: true } } : {}),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
@@ -338,7 +369,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
 }
 
 export function BotsPageFixture() {
-  const { host, lookups } = useBotsFixtureHost();
+  const { host, lookups } = useBotsFixtureHost(param("tex") === "only" ? [] : CARDS);
   return (
     <BotsOnTexPreview.Provider value={TEX !== null}>
       <BotsFixturePage host={host} lookups={lookups} />
