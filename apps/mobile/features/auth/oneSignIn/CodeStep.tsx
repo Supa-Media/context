@@ -100,7 +100,7 @@ export function CodeStep({
         <Text variant="foot" role="status" style={styles.status} testID="one-sign-in-checking">
           {CHECKING}
         </Text>
-      ) : flow.resent ? (
+      ) : flow.resent && flow.error === null ? (
         <Text variant="foot" role="status" style={styles.status}>
           {mailed ? "A new code is on its way. The last one no longer works." : ISSUED_CODE_NOT_RESENT}
         </Text>
