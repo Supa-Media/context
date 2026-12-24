@@ -4,28 +4,12 @@
  * true by itself says when (`until`), so nothing is left saying "Working" for a run that died.
  */
 
+import type { BotSign } from "@context/shared/src/botSign.cjs";
 import type { MailParty, MessageRow, PeopleMap } from "./types";
 import { nameOf, messageTime } from "./words";
 
-/** A thread a bot's run is on. `quick`: its answer is being written. `run`: started for this thread, until it answers. `main`: it holds the thread, answered or not. */
-export interface BotWork {
-  thread: string;
-  how: "quick" | "run" | "main" | "stopped";
-  /** Milliseconds, as is `until`: past it the entry says nothing. */
-  since: number;
-  until: number;
-  /** The bot's own words for its step; only where this reader may read what it is about. */
-  step?: string;
-}
-/** What is known of a bot now. Absent fields are not known, and nothing is said of them. */
-export interface BotNow {
-  /** Whether Context runs it: one run elsewhere never says when it is working. */
-  here?: boolean;
-  word?: "paused" | "offline";
-  /** When what holds it up ends by itself. */
-  retryAt?: number;
-  work?: readonly BotWork[];
-}
+/** What is known of a bot now (`botState.ts` `botStateOf`). Absent fields are not known, and nothing is said of them. */
+export type BotNow = Partial<Pick<BotSign, "here" | "word" | "until" | "work">>;
 
 export interface ThreadSign {
   kind: "working" | "paused" | "stopped" | "late";
@@ -75,8 +59,9 @@ export function threadSign({ thread, closed, talk, me, bots, now }: { thread: st
   const { party, work, now: bot } = asked;
   if (work?.how === "stopped" && work.since >= Date.parse(last.at)) return { sign: { kind: "stopped", words: "Stopped", party, marked: true }, until };
   if (bot.word === "paused") {
-    const itself = bot.retryAt !== undefined && bot.retryAt > now;
-    if (itself) again(bot.retryAt!);
+    // A used-up budget or limit says when it ends; a pause somebody pressed does not.
+    const itself = bot.until !== undefined && bot.until > now;
+    if (itself) again(bot.until!);
     return { sign: { kind: "paused", words: "Paused", party, marked: !itself }, until };
   }
   if (last.read_at !== null || bot.here === undefined) return { sign: null, until };

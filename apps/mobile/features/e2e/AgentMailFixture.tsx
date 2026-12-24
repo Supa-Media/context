@@ -7,6 +7,8 @@ import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES } from
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
+import { FAKE_SIGNS, signThread } from "../console/agentMail/fake/signs";
+import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { ME } from "../console/agentMail/fake/people";
 import { clearBots, setBots } from "../console/faces/botIdentity";
@@ -21,7 +23,8 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `busy` is the whole app window over mail in the
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
+ * `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
@@ -48,8 +51,12 @@ function BusyWindow() {
 
 function OnePage({ at }: { at?: string }) {
   const prompts = useFakePrompts();
+  const sign = at?.startsWith("sign-") ? FAKE_SIGNS[at.slice(5)] : undefined;
+  useEffect(() => {
+    if (sign !== undefined) learnBot(["marlow"], sign.bot());
+  }, [sign]);
   const ports = useMemo(() => {
-    const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
+    const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const mail = fakeMail({ threads: drawn, wait: at === "updating" ? 60_000 : 0 });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
@@ -57,7 +64,7 @@ function OnePage({ at }: { at?: string }) {
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
     return fakePorts(mail, { Tex: FakeTex, offline: at === "offline", ...(at === "refused" ? { outbox: refused(mail) } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
-  }, [at]);
+  }, [at, sign]);
   return (
     <View style={styles.page}>
       <MailApp ports={at === "prompts" ? { ...ports, prompts } : ports} onBack={() => {}} />

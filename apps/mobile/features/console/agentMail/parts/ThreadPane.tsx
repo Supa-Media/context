@@ -7,6 +7,7 @@ import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
+import { botStateOf, useBotStates } from "../data/botState";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
 import { namesOf, shownSides } from "../data/names";
@@ -27,6 +28,7 @@ export function ThreadPane({
   me,
   people,
   now,
+  clock = Date.now,
   names,
   page,
   Page,
@@ -53,6 +55,8 @@ export function ThreadPane({
   me: string;
   people: PeopleMap;
   now: number;
+  /** The time as it goes on, for what ends by itself while nothing else is drawn. */
+  clock?: () => number;
   names: boolean;
   page: PageLink | null;
   Page: PageBody;
@@ -82,6 +86,8 @@ export function ThreadPane({
   const [closing, setClosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
+  useBotStates();
+  const bots = parties.filter((each) => each.kind === "bot").map((party) => ({ party, now: botStateOf(party, clock()) ?? {} }));
   const who = namesOf(parties, held?.thread?.title ?? null);
   const closed = thread?.state === "closed";
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
@@ -123,7 +129,7 @@ export function ThreadPane({
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <NoteContext.Provider value={thread?.note ?? null}>
           <QuoteLayer onAdd={onSend === null || page !== null ? null : quote}>
-            <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
+            <ThreadLog held={held} me={me} people={people} two={shownSides(parties).length > 1} reach={shownSides(parties).length > 2 ? "everyone" : "both"} bots={bots} clock={clock} now={now} wide={alone} offline={offline} onUnsent={onUnsent} onOlder={onOlder} onEnd={onEnd} onRetry={onRetry} onOpenPage={onPage} />
           </QuoteLayer>
         </NoteContext.Provider>
       </View>

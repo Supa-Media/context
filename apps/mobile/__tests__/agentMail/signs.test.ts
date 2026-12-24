@@ -11,7 +11,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { LATE_ELSEWHERE_MS, LATE_HERE_MS, readWords, threadSign, type BotNow, type BotWork } from "../../features/console/agentMail/data/signs";
+import type { BotWork } from "@context/shared/src/botSign.cjs";
+import { LATE_ELSEWHERE_MS, LATE_HERE_MS, readWords, threadSign, type BotNow } from "../../features/console/agentMail/data/signs";
 import type { MessageRow } from "../../features/console/agentMail/data/types";
 import { ME, PEOPLE } from "../../features/console/agentMail/fake/people";
 
@@ -78,7 +79,7 @@ describe("not at work", () => {
   });
   test("Paused is marked where somebody has to end it, and plain where it ends by itself", () => {
     expect(sign([mine], { word: "paused" })).toMatchObject({ words: "Paused", marked: true });
-    expect(sign([mine], { word: "paused", retryAt: ms(50) })).toEqual({ words: "Paused", kind: "paused", marked: false, until: ms(50) });
+    expect(sign([mine], { word: "paused", until: ms(50) })).toEqual({ words: "Paused", kind: "paused", marked: false, until: ms(50) });
     expect(sign([mine, theirs], { word: "paused" }).words).toBeNull();
   });
   test("Not picked up yet after five minutes here and three missed looks elsewhere, and says when to look again", () => {
