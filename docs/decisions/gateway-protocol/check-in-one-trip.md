@@ -10,13 +10,19 @@ is bound as, which lifecycle sheets it had not read, and then what waits. The ob
   reader may see. Unbound, a stale name, a mailbox its managed runner holds, a name only a listing of the tree settles,
   facts it cannot answer: it records nothing and names no bot, and the gateway judges as it did before. Refusals are
   therefore worded, and decided, in one place.
-- **The binding is never kept.** It is read from its row on every check-in, so a removed binding stops at the next one.
+- **A check-in on this path never uses a kept binding.** It is read from its row every time, so a removed binding stops
+  at the next one. That includes the fallback: when the one call fails, the gateway reads the binding afresh, even with
+  `mcp.orient-bound-held` on. (Without this flag, that one keeps a binding for up to a minute.)
   Keeping it longer in the gateway was the other way to save the trip, and would have let a removed one go on working.
+- **A lost answer is asked for again, not lost.** A check-in moves the bot's last check-in time and tells each handover
+  notice once. If the object records it and the answer never arrives, the gateway checks in a second time. Both tries
+  carry one id, and the object keeps for ten minutes what the first used up (`workspaceStore/checkTries.js`), so the
+  second gives the same previous check-in time and the same notices, judged again for that reader.
 - **Unread lifecycle sheets still go first.** Where there are any the object names them and records nothing. The gateway
   hands them over, then checks in, so their steps are in that answer.
 - **A managed runner's decision reviews start beside the check-in**, not after it. They check the connection for
   themselves, and are used only when the check-in names the same bot.
 - A check-in that waits (`wait`) keeps its separate trips.
 
-What fails if it is undone: `apps/mcp/test/orientOneTrip.test.mjs`, and the call counts in
+What fails if it is undone: `apps/mcp/test/orientOneTrip.test.mjs`, `apps/mcp/test/oneTripLostAnswer.test.mjs`, and the call counts in
 `apps/mcp/test/agentCallBudgets.test.mjs`.

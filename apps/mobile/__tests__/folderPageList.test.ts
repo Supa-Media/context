@@ -129,8 +129,9 @@ describe("changing a task from its row", () => {
     const { selected } = await mount(host(writes));
     const dot = within(row("lease"), "folder-row-status")[0] as HTMLElement;
     expect(dot.getAttribute("aria-label")).toBe("Change status, to do");
-    // Not a <button> inside the row's own.
-    expect(dot.tagName).not.toBe("BUTTON");
+    // Its own button, never inside another: nothing in a button is announced.
+    expect(dot.tagName).toBe("BUTTON");
+    expect(dot.parentElement?.closest("button, [role='button']") ?? null).toBeNull();
     await press(dot);
     expect(strip(one("menu-root").textContent)).toMatch(/Not started.*In progress.*Done.*finished/);
     await press(all("menu-item-choice:4")[0]!);

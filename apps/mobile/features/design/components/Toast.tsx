@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { arriveAlone, leaveBehind } from "../leaving";
 import { motion, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import type { QuietIconName } from "./quietIcons";
@@ -148,10 +149,19 @@ function Toast({
     }).start();
   }, [reduced, opacity]);
 
+  // It leaves at the quick speed, in a browser, sinking the 8 it rose, while the app carries on (`leaveBehind`).
+  // A line arriving where one is still fading takes its place at once, so two are never drawn over each other.
+  const line = useRef<View>(null);
+  useLayoutEffect(() => {
+    arriveAlone("line");
+    return () => leaveBehind(line.current, { layer: "line", to: "translateY(8px)" });
+  }, []);
+
   const tone = toast.tone ?? "neutral";
 
   return (
     <Animated.View
+      ref={line}
       style={[
         styles.toast,
         strip && styles.strip,

@@ -110,7 +110,7 @@ export function PhoneNumberField({
           testID={testID}
         />
       </View>
-      <Modal
+      <Modal aria-label="Choose a country"
         visible={picking}
         transparent
         animationType="fade"
@@ -118,6 +118,7 @@ export function PhoneNumberField({
       >
         <View style={styles.stage}>
           <Pressable
+            tabIndex={-1}
             style={styles.scrim}
             onPress={() => setPicking(false)}
             accessibilityLabel="Close"

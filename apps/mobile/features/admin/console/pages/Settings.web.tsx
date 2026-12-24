@@ -7,7 +7,7 @@ import { useMutation, useQueries } from "convex/react";
 import { useMemo } from "react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { confirmBox, esc, panel, sw } from "../kit";
+import { confirmBox, esc, panel, sw, waitBox } from "../kit";
 import { S, render, toast } from "../state";
 import type { ConsolePage } from "../types";
 
@@ -24,7 +24,7 @@ export type SettingsData = {
 
 const KINDS = ["discord", "github", "x", "newsletter", "other"] as const;
 const AUDIENCE: Record<CommunityLink["audience"], string> = { members: "Signed-in only", everyone: "Everyone" };
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 const ok = <T,>(v: Loaded<T>): T | undefined => (v instanceof Error ? undefined : v);
 const errorWords = (e: unknown) => {
   const data = (e as { data?: { message?: unknown } })?.data;

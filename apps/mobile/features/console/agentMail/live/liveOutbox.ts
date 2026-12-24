@@ -50,7 +50,7 @@ export function liveOutbox(workspaceId: string, me: string): OutboxPort {
         stop = null;
       };
     },
-    add: async (mail) => (await keepMail(workspaceId, me, mail)).id,
+    add: async (mail, online) => (await keepMail(workspaceId, me, mail, undefined, online)).id,
     retry: (id) => void retryMail(workspaceId, me, id).catch(() => {}),
     drop: (id) => {
       rows = rows.filter((each) => each.id !== id);
