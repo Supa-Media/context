@@ -6,7 +6,7 @@
  * A POPUP LEAVES AT THE QUICK SPEED, AND THE APP DOES NOT WAIT (UI guide, section 6).
  *
  * The real menu, question or Undo line is gone the moment it is closed, as it
- * always was. What fades for 600 ms is a copy (`leaveBehind`): it takes no
+ * always was. What fades, at the quick speed, is a copy (`leaveBehind`): it takes no
  * press, has no role, name or test id, and removes itself. A menu whose item
  * was chosen leaves nothing, so what the choice opens arrives alone. With
  * reduced motion nothing is left behind at all.
