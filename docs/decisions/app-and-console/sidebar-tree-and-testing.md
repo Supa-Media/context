@@ -109,6 +109,20 @@ open — the action does not resolve until the test lets it — and asserts on w
 is on screen while it is in flight, because a version that awaited the operation
 first would pass against the code this replaced.
 
+## A row is drawn again only when what it shows changed (2026-12-24)
+
+Every press in the sidebar draws the tree, and it used to draw every row of it.
+A row now asks whether anything it shows is different first
+(`files/treeRowMemo.ts`), which leaves two rules for whoever adds to one:
+
+- **What a row draws reaches it as a prop or a hook.** A value read some other
+  way while drawing (a clock, a module's variable) would stand still until
+  something else about the row changed. That is why the tree asks `canDrag` and
+  `canDrop` itself and hands down the answers.
+- **Handlers go through `useSteadyHandlers`.** A handler passed straight in is
+  new on every draw and brings back the cost for the whole tree, with nothing
+  on screen to say so. `fileTreeRedraw.test.ts` counts the rows drawn.
+
 ## The tree's visibility word is a label, not a button (2026-10-28)
 
 The `team` or `private` word at the end of a sidebar row marks a note (or
