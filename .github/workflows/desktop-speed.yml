@@ -33,8 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, os: macos-latest, zip: "*-arm64-mac.zip" }
-          - { arch: x64, os: macos-15-intel, zip: "*[0-9]-mac.zip" }
+          - { arch: arm64, os: macos-latest }
+          - { arch: x64, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -50,7 +50,9 @@ jobs:
           SIGNED_RUN: ${{ inputs.signed_run || '51567989716' }}
         run: |
           mkdir -p "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP/work"
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.zip }}' --output electron.zip
+          # The Intel zip is the one without "arm64" in its name.
+          zip=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name | select(endswith("-mac.zip") and (contains("arm64") == ("${{ matrix.arch }}" == "arm64")))][0]')
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "$zip" --output electron.zip
           gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Context-mac-${{ matrix.arch }}.dmg' --output electron.dmg
           ditto -x -k electron.zip .
           gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" --name context-rust-preview-${{ matrix.arch }} --dir signed
