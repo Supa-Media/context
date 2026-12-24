@@ -101,7 +101,7 @@ test("the whole reason can be read: in the thread where it was closed, and in th
   expect(find("agent-mail-closed-ask-ob-29")!.textContent).toContain("It is on the sails page.");
   await press("agent-mail-closed-open-ob-29");
   const here = find("agent-mail-closed-here")!.textContent!;
-  expect(here).toContain("Closed by Juniper · 12:01 PM");
+  expect(here).toContain("Marked done by Juniper · 12:01 PM");
   expect(here).toContain("It is on the sails page.");
   // It has waited since it was first asked, and what she wrote to herself was sent to nobody else.
   expect(find("agent-mail-log")!.textContent).toContain("Waiting on you since 11:52 AM");

@@ -85,19 +85,22 @@ export async function objectsChanged(
 
 /**
  * The outbox entries for `writes`, or a refusal, in the caller's transaction. `writeBehind` is a write made after the
- * object already took the change (the gateway's mirror, the copy); it is never refused and never pushed back.
+ * object already took the change (the gateway's mirror, the copy); it is never refused and never pushed back to that
+ * object. A write behind still sends `nodeAccess` holders their reach.
  */
 export async function flushAccessWrites(
   ctx: MutationCtx,
   writes: readonly AccessWrite[],
   options: { writeBehind: boolean | "authorityTaken" },
 ): Promise<void> {
-  if (writes.length === 0 || options.writeBehind === true) return;
+  // `nodeAccess` writes land in copy tables only (`record.ts` `targetsOf`).
+  const carried = options.writeBehind === true ? writes.filter((write) => write.table === "nodeAccess") : writes;
+  if (carried.length === 0) return;
   // After a take-away the switched objects already hold the change to their authority tables (`accessTakeAway.ts`).
   const taken = options.writeBehind === "authorityTaken";
   // A fold's own membership rows are written here first and taken to the objects by its queue (`fold.ts`).
   const own: AccessWrite[] = [];
-  for (const write of writes) if (!(await foldCovers(ctx, write))) own.push(write);
+  for (const write of carried) if (!(await foldCovers(ctx, write))) own.push(write);
   const changed = await objectsChanged(ctx, own);
   for (const [workspaceId, tables] of changed) {
     const homes = { workspace: await accessHomeOf(ctx.db, workspaceId, "workspace"), person: await accessHomeOf(ctx.db, workspaceId, "person") };

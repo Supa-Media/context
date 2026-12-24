@@ -22,81 +22,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { effectiveVisibility, PrivacyOverrides } from "../src/privacy/engine.js";
-import { renderAccess } from "../src/privacy/rowAccess.js";
-import { texObjects } from "../src/texStore/objects.js";
-import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
-import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
-import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
-import { workspaceRows } from "../src/workspaceStore/rows.js";
-import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
-import { serveWrites } from "../src/workspaceStore/serveWrites.js";
-import { durableSqlite } from "./durableSqlite.mjs";
-import { withChatSeal } from "./helpers/chatSeal.mjs";
-
-const WS = "ws_one";
-const NOTE = "0190aaaa-0000-7000-8000-00000000000a";
-const NEW = "0190aaaa-0000-7000-8000-00000000000b";
-const NORA = { role: "owner", userId: "u1" };
-const OPEN = { token: "row-areas", kind: "folder", path: "areas", base: "team", grantees: [] };
-const HELD = { token: NOTE, kind: "file", path: "areas/plan.md", base: "private", grantees: [] };
-
-const byKey = (key) => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
-
-/** The rules the control plane sends beside a set: every row at the path it holds it at, a private wait included. */
-function rulesOf(set, audience) {
-  const waiting = set.pending.filter((entry) => entry.base === "private").map((entry) => ({ path: entry.path, noteId: "", kind: entry.kind, base: "private", grantees: [] }));
-  const rows = set.rows.map((row) => ({ path: row.path, noteId: row.token, kind: row.kind, grantees: row.grantees, ...(row.base ? { base: row.base } : {}) }));
-  const { rules, overrides } = renderAccess(withChatSeal([...rows, ...waiting]), audience);
-  return {
-    etag: `rows:0.${set.version}`,
-    accessVersion: set.version,
-    folders: rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort(byKey("prefix")),
-    notes: [...overrides].map(([path, visibility]) => ({ path, visibility })).sort(byKey("path")),
-  };
-}
-
-/** A workspace object holding the team folder `areas` and the note `areas/plan.md` in it, with the control plane's first push. */
-async function object(note = HELD) {
-  const { sql, transact } = durableSqlite();
-  const store = {
-    sql, transact, rows: workspaceRows(sql), access: workspaceAccess(sql), mirror: mirrorOutbox(sql), objects: texObjects(sql),
-    flushMirror: async () => ({ done: true }), mirrorSoon() {},
-  };
-  store.rows.setHome("object");
-  store.rows.put([
-    { id: "row-areas", path: "areas", kind: "folder", at: 1 },
-    { id: "row-plan", noteId: NOTE, path: "areas/plan.md", kind: "file", storageKey: `notes/${NOTE}.md`, etag: "e1", at: 1 },
-  ]);
-  const push = async (version, { rows = [OPEN, note], pending = [], at = 1, edit = (rules) => rules, set = (access) => access, alone = false } = {}) => {
-    const access = { version, rows, pending, accounts: false, sealsChats: false, moving: 0 };
-    const rules = { member: edit(rulesOf(access, "member")), guest: edit(rulesOf(access, "guest")) };
-    const response = await serveWorkspaceStore(store, new Request("https://ws.test/call", {
-      method: "POST",
-      headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.apply" })) },
-      body: JSON.stringify({ workspaceId: WS, rows: [], removed: [], at, rules, ...(alone ? {} : { access: set(access) }) }),
-    }));
-    assert.equal(response.status, 200);
-    return await response.json();
-  };
-  const write = async (op, fields, now) => {
-    const answer = await (await serveWrites(store, op, { workspaceId: WS, ...fields }, now)).json();
-    assert.equal(answer.ok, true, JSON.stringify(answer));
-    return answer;
-  };
-  const rename = (from, to, now) => write("ws.write.move", { from, to, scope: "private", groups: [], userId: "u1" }, now);
-  /** What the rules a read is judged by say of `path`. */
-  const seen = (path, audience = "member") => {
-    const held = store.rows.rules(audience);
-    const overrides = new PrivacyOverrides();
-    for (const entry of held.notes) overrides.set(entry.path, entry.visibility);
-    return effectiveVisibility(path, held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides);
-  };
-  /** The control plane takes everything queued. */
-  const taken = () => flushMirror(store, async (_workspace, changes) => ({ applied: changes.map((change) => change.seq), skipped: [] }), () => {});
-  await push(100);
-  return { store, push, write, rename, seen, taken };
-}
+import { HELD, NEW, NORA, NOTE, object, OPEN } from "./pushedObject.mjs";
 
 for (const landed of [false, true]) {
   const when = landed ? "taken" : "waiting";
@@ -382,3 +308,73 @@ test("a fresh push is asked for only where one is wanted, and only so many times
   await o.push(now + 12_000, { at: now - 50 });
   assert.equal(asked(o), 6, "counted afresh once a push needed no other");
 });
+
+const grantsOf = (o) => o.store.access.set().rows.find((row) => row.token === NOTE).grantees;
+
+for (const landed of [false, true]) for (const [how, was, role, kind] of [
+  ["the same role", "edit", "edit", "user"],
+  ["a lower role", "edit", "view", "user"],
+  ["a higher role", "view", "edit", "user"],
+  ["the same role, by email", "edit", "edit", "email"],
+]) {
+  test(`a person listed again with ${how} by somebody else has a fresh push asked for, the change ${landed ? "taken" : "waiting"}`, async () => {
+    const who = { kind, id: kind === "email" ? "kim@example.com" : "u2" };
+    const list = [{ ...who, role: was, grantedBy: "u1" }];
+    const set = (access) => ({ ...access, granters: true });
+    const o = await object();
+    const now = Date.now();
+    await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 5000 });
+    const again = [{ ...who, role }];
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+    await o.write("ws.write.access", { path: "areas/plan.md", grantees: again, actor: { role: "owner", userId: "u9" } }, now + 1);
+    if (landed) await o.taken();
+    const behind = await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 });
+    assert.equal(behind.access.asks, true);
+    // Named as given by the later person at once, with no more than the push gives them.
+    assert.deepEqual(grantsOf(o), [{ ...who, role: was === "view" ? "view" : role, grantedBy: "u9" }]);
+    const fresh = await o.push(now + 2000, { rows: [OPEN, { ...HELD, grantees: [{ ...again[0], grantedBy: "u9" }] }], set, at: now + 1500 });
+    assert.equal(fresh.access.asks, undefined, "the push that has it needs no other");
+    assert.deepEqual(grantsOf(o), [{ ...again[0], grantedBy: "u9" }]);
+  });
+}
+
+test("a person listed again by somebody else is named so with no push left to ask for", async () => {
+  const list = [{ kind: "user", id: "u2", role: "edit", grantedBy: "u1" }];
+  const set = (access) => ({ ...access, granters: true });
+  const o = await object();
+  const now = Date.now();
+  await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 5000 });
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [], actor: NORA }, now);
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ kind: "user", id: "u2", role: "edit" }], actor: { role: "owner", userId: "u9" } }, now + 1);
+  let asks = true;
+  for (let n = 1; asks; n += 1) {
+    assert.ok(n < 20);
+    asks = (await o.push(now + 1000 * n, { rows: [OPEN, { ...HELD, grantees: list }], set, at: now - 50 })).access.asks === true;
+    assert.equal(grantsOf(o)[0].grantedBy, "u9", `push ${n}`);
+  }
+});
+
+test("a person moved to view here is not put back to edit by a push that says so", async () => {
+  const o = await object();
+  const now = Date.now();
+  const edit = [{ kind: "user", id: "u2", role: "edit" }];
+  await o.push(now - 5000, { rows: [OPEN, { ...HELD, grantees: edit }], at: now - 5000 });
+  await o.write("ws.write.access", { path: "areas/plan.md", grantees: [{ ...edit[0], role: "view" }], actor: NORA }, now);
+  await o.push(now + 1000, { rows: [OPEN, { ...HELD, grantees: edit }], at: now - 50 });
+  assert.equal(grantsOf(o)[0].role, "view");
+});
+
+for (const landed of [false, true]) {
+  test(`a push asked for brings about no other by itself, ${landed ? "taken" : "still waiting"}`, async () => {
+    const o = await object();
+    const now = Date.now();
+    await o.write("ws.write.access", { path: "areas/plan.md", base: "team", actor: NORA }, now);
+    assert.equal((await o.push(now + 1000, { at: now - 50 })).access.asks, true);
+    const [change, ask] = o.store.mirror.pending();
+    assert.equal(ask.change.op, "narrowBases");
+    o.store.mirror.taken([change.seq], now);
+    if (landed) o.store.mirror.taken([ask.seq], now + 5000);
+    const answer = await o.push(now + 6000, { rows: [OPEN, TEAM_HELD], edit: differs, at: now + 6000 });
+    assert.equal(answer.access.asks, undefined, "the rules differ still, and nothing here is unseen");
+  });
+}
