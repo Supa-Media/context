@@ -403,7 +403,8 @@ describe("mirroredListNotes depth filtering (native mobile)", () => {
     const store: MirrorStore = {
       ...base,
       readBody: async (scope, ws, slot, path) => {
-        readPaths.push(path);
+        // Notes only: the lists' own saved record is one read, and not a note's body.
+        if (slot === "current") readPaths.push(path);
         return await base.readBody(scope, ws, slot, path);
       },
     };
