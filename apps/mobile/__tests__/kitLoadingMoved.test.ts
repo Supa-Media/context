@@ -12,6 +12,7 @@ const MOVED = [
   "features/console/trash/TrashPage.tsx",
   "features/tex/conversations/ConversationsList.tsx",
   "features/tex/history/HistoryFileView.tsx",
+  "features/tex/history/TexHistoryLines.tsx",
   "features/tex/page/TexHistoryPage.tsx",
   "features/tex/page/TexJobPage.tsx",
   "features/tex/page/TexLists.tsx",
@@ -33,5 +34,28 @@ describe("screens moved onto the kit Loading", () => {
     expect(app).toMatch(/place\?\.kind === "asks" && state\.asks\.sections === null && styles\.waitFill/);
     const styles = readFileSync(join(root, "features/console/agentMail/parts/appStyles.ts"), "utf8");
     expect(styles).toMatch(/waitFill: \{ flexGrow: 1 \}/);
+  });
+
+  it("the Tex page's first wait fills the page, so the pane Loading sits mid-height", () => {
+    const body = readFileSync(join(root, "features/tex/page/TexPageBody.tsx"), "utf8");
+    expect(body).toMatch(/const waiting = overview === null && page\.phase !== "notYours" && page\.phase !== "failed";/);
+    expect(body).toMatch(/waiting \? styles\.waitFill : null/);
+    expect(body).toMatch(/waitFill: \{ flexGrow: 1 \}/);
+  });
+
+  it("each Tex list's wait names its list", () => {
+    const lists = readFileSync(join(root, "features/tex/page/TexLists.tsx"), "utf8");
+    expect(lists).not.toMatch(/Loading the list/);
+    for (const words of ["Loading Tex's thinking", "Loading this week", "Loading the advisor's asks", "Loading the email checks"]) {
+      expect(lists).toContain(`waiting="${words}"`);
+    }
+  });
+
+  it("the History page and file wait mid-pane; the hub's box keeps the line wait", () => {
+    const lines = readFileSync(join(root, "features/tex/history/TexHistoryLines.tsx"), "utf8");
+    expect(lines).toContain('<Loading words="Loading the history" place={wait} />');
+    expect(lines).toMatch(/wait = "line"/);
+    const file = readFileSync(join(root, "features/tex/history/HistoryFileLines.tsx"), "utf8");
+    expect(file).toContain('<HistoryState history={history} wait="pane">');
   });
 });

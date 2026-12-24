@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../../../design/components/CloseButton";
 import { Icon } from "../../../../design/components/Icon";
 import { Switch } from "../../../../design/components/Switch";
 import { TextField } from "../../../../design/components/Input";
@@ -106,9 +107,7 @@ export function MapSettings({
     <View style={[styles.panel, compact && styles.sheet]} testID="map-settings">
       <View style={styles.top}>
         <Text style={styles.title}>Map settings</Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the map settings" hitSlop={8} style={styles.close} testID="map-settings-close">
-          <Icon name="close" size={14} />
-        </Pressable>
+        <CloseButton onPress={onClose} label="Close the map settings" touch={compact} testID="map-settings-close" />
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         {onFind ? <Find page={page} onFind={onFind} /> : null}
@@ -361,7 +360,6 @@ const makeStyles = (colors: Colors) =>
     },
     top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x2 },
     title: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
-    close: { width: 28, height: 28, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     scroll: { flex: 1 },
     body: { paddingBottom: space.x6 },
     section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong, paddingHorizontal: space.x4, paddingVertical: space.x2 },

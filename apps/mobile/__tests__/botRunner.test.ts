@@ -438,7 +438,7 @@ describe("the panel", () => {
 describe("the Bots page list", () => {
   test("its own Cloudflare bot that needs it says Needs you and why under its name", async () => {
     const container = await page(fakeIO(status("idle", 0, { ok: false, why: "stuck", words: "Its mail has waited 40 minutes and no run has started." })));
-    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you · Mail waiting 40 min");
+    expect(strip(one("areas-bot-needs-Steve Jobs", container).textContent)).toBe("Needs you: Mail waiting 40 min");
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 

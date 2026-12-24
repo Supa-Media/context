@@ -9,6 +9,7 @@
  */
 
 import { isEncryptedNote } from "../encryption.js";
+import { phase } from "../mcp/phase.js";
 
 /** How long one sweep may take before the check-in goes on without the rest. */
 export const SWEEP_BUDGET_MS = 3000;
@@ -27,7 +28,8 @@ export const CHECK_SWEEP_BEHIND_FLAG = "mcp.check-sweep-behind";
  * `workspaceStore/projectSheets.js`), or `null` where it cannot be read now (it is left for the next sweep).
  */
 async function sheetText(store, path) {
-  const found = await store.get(path).catch(() => null);
+  // Timed as `phase:sweep_sheet_read`, so a trace names this read apart from the other `ws.collab.read` callers (SUPA-322).
+  const found = await phase(store, "sweep_sheet_read", () => store.get(path)).catch(() => null);
   if (found === null || typeof found?.text !== "function") return null;
   const text = await found.text().catch(() => null);
   return typeof text === "string" ? { text, etag: typeof found.etag === "string" ? found.etag : null } : null;

@@ -158,7 +158,7 @@ test("notes and the memory limit are on by default, each with its own switch on 
 // The pool with one script per group; each script is a helper that prints what Claude Code would.
 async function pool(t, scripts, { limitMiB = 0, during = async () => {} } = {}) {
   const dir = folder(t);
-  for (const file of ["helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "budget.mjs", "heavy-lock.sh"])
+  for (const file of ["helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "threadRecords.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "workHints.mjs", "budget.mjs", "heavy-lock.sh"])
     writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url)));
   writeFileSync(join(dir, "context-work.mjs"), readFileSync(new URL("../src/work.mjs", import.meta.url)));
   Object.entries(scripts).forEach(([group, script]) => writeFileSync(join(dir, `script-${group}.cjs`), script));

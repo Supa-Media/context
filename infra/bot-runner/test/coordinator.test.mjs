@@ -1,4 +1,4 @@
-// SUPA-325: a bot whose card says `coordinator: on`. Its main process is a loop that wakes a small model for one short
+// SUPA-325: a bot whose card says `coordinator: on`. Its main process is a loop that wakes its own model for one short
 // turn at a time, answers people while its threads work, and ends only when they have. The first test runs the shipped
 // run command, ledger, helper pool, loop and thread tools with a stand-in `claude`; the rest drive the loop directly.
 import test from "node:test";
@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { coordinate, loadSession } from "../src/coordinator.mjs";
-import { claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
+import { COORDINATOR_MODELS, claudeArgs, codexConfig, codexOutcome } from "../src/coordinatorModels.mjs";
 import { SESSION_LIMIT_TOKENS, againOf, eventText, leftOf, stepsText, turnOutcome, wakeText } from "../src/coordinatorWake.mjs";
 import { coordinatorPromptOf } from "../src/coordinatorPrompt.js";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
@@ -15,7 +15,7 @@ import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
 import { openThreads, stoppedFor } from "../src/coordinatorLedger.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
 import { harnesses } from "../src/harnesses.js";
-import { leftoverCommand, itemsOf, mcpConfigOf, orchestrationEnv, resultCommand, runCommand } from "../src/scripts.js";
+import { leftoverCommand, itemsOf, mcpConfigOf, orchestrationEnv, resultCommand, runCommand, runEnvOf } from "../src/scripts.js";
 
 test("a person who writes while a thread works is answered at once, and the run ends when the thread has", linux, async (t) => {
   const b = await box(t, [mail("a", "@ada")], `
@@ -47,7 +47,7 @@ test("a person who writes while a thread works is answered at once, and the run 
   assert.equal(readFileSync(join(b.dir, "exit"), "utf8").trim(), "0");
   assert.deepEqual(b.log("answered"), ["a:1", "b:1"], "each message answered once");
   assert.match(b.log("tools").join("\n"), /start_thread: Started t-1: Fix the export\nfinish_thread: Settled t-1\./);
-  assert.ok(b.wakes().every((w) => w.model === "claude-haiku-5-5"), "the card's small model");
+  assert.ok(b.wakes().every((w) => w.model === "claude-opus-5-6"), "the card's own model");
   assert.deepEqual(b.wakes().map((w) => w.resumed), b.wakes().map((_, i) => i > 0), "one session goes on");
   assert.deepEqual(itemsOf(b.shell(leftoverCommand())), [], "nothing is left for another run");
   const result = JSON.parse(b.shell(resultCommand()));
@@ -152,6 +152,28 @@ test("a person still waiting when a turn was cut off gets a longer turn that onl
   assert.match(first, /w:1/);
   assert.ok(second.includes("a:1") && !second.includes("w:1"));
   assert.match(third, /w:1/);
+  // The runner's log reads who was answered from here: once, in the second turn that showed them, with no key.
+  const { ends } = JSON.parse(readFileSync(join(l.dir, "human-stats.json"), "utf8"));
+  assert.deepEqual(ends.map((end) => [end.n, end.outcome, end.mode, end.turns]), [[1, "answered", "coordinator", 2]]);
+  assert.ok(ends[0].waitMs >= ends[0].durationMs && ends[0].durationMs > 0);
+});
+
+test("it says what it is on while a turn is still going, not once the turn is over", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: 'emit({ type: "assistant", message: { id: "a", content: [{ type: "tool_use", name: "mcp__context__search", input: { q: "private" } }], usage: { input_tokens: 5 } } }); const wait = setInterval(() => { if (fs.existsSync(dir + "/go")) { clearInterval(wait); say("done"); } }, 10);' });
+  const now = () => { try { return readFileSync(join(l.dir, "coordinator-now.json"), "utf8"); } catch { return ""; } };
+  const done = l.run();
+  await until(() => now().includes("search"), "the tool of a turn that is going");
+  assert.deepEqual(JSON.parse(now()), { model: "claude-opus-5-6", doing: "mcp__context__search" }, "the model it runs on, a tool's name and nothing of the call");
+  assert.equal(l.out.length, 0, "its output comes only at the end");
+  writeFileSync(join(l.dir, "go"), "");
+  await done;
+  assert.equal(JSON.parse(now()).doing, "waiting");
+});
+
+test("a Codex turn's calls are named as Claude's are", () => {
+  const { tool } = COORDINATOR_MODELS.codex;
+  assert.equal(tool({ type: "item.started", item: { type: "mcp_tool_call", server: "context", tool: "fetch" } }), "mcp__context__fetch");
+  assert.equal(tool({ type: "item.completed", item: { type: "agent_message", text: "hi" } }), undefined);
 });
 
 test("signals wake it once each, a thread's end is not told twice, and a burst is one wake", linux, async (t) => {
@@ -203,10 +225,21 @@ test("a full session is replaced by a new one that starts from the last turns' r
   assert.match(two.input, /Your session was trimmed[\s\S]*Told Ada the export is fixed\./);
 });
 
+test("its turns run on the card's own model, a session of another model is not gone on with, and a switch goes back", linux, async (t) => {
+  const l = loop(t, { snapshots: [{}], claude: 'say("I run on " + args[args.indexOf("--model") + 1]);' });
+  await l.run({ CARD_MODEL_REPLIES: "0" });
+  await l.run({ CARD_MODEL_REPLIES: "1" });
+  await l.run();
+  const turns = l.turns().map(({ args }) => [args[args.indexOf("--model") + 1], args.includes("--resume")]);
+  assert.deepEqual(turns, [["claude-haiku-5-5", false], ["claude-opus-5-6", false], ["claude-opus-5-6", true]]);
+  const given = (worker) => runEnvOf({}, orchestrationEnv(harnesses["claude-code"], { bot: "example" }, {}, true), worker).CARD_MODEL_REPLIES;
+  assert.deepEqual([given({}), given({ CARD_MODEL_REPLIES: "off" })], ["1", "0"]);
+});
+
 test("a kept session that is gone starts a new one in the same wake", linux, async (t) => {
   const l = loop(t, { snapshots: [{}], claude: 'if (args.includes("--resume")) process.exit(1); say("ok");' });
   mkdirSync(l.home, { recursive: true });
-  writeFileSync(join(l.home, "session.json"), JSON.stringify({ id: "11111111-2222-4333-8444-555555555555", context: 10, recaps: [{ at: "x", text: "Said hello." }] }));
+  writeFileSync(join(l.home, "session.json"), JSON.stringify({ id: "11111111-2222-4333-8444-555555555555", model: "claude-opus-5-6", context: 10, recaps: [{ at: "x", text: "Said hello." }] }));
   const { turns, failed } = await l.run();
   assert.deepEqual([turns, failed], [1, false]);
   assert.match(l.turns()[1].input, /Said hello\./);
@@ -217,7 +250,7 @@ test("a model at its limit ends the run as limited, but never while a thread run
   const idle = loop(t, { snapshots: [{}], claude });
   assert.equal((await idle.run()).failed, true);
   assert.equal(JSON.parse(idle.out.at(-1)).limited, true);
-  assert.equal(JSON.parse(idle.out.at(-1)).model, "claude-haiku-5-5", "whose prices its own tokens are counted at");
+  assert.equal(JSON.parse(idle.out.at(-1)).model, "claude-opus-5-6", "whose prices its own tokens are counted at");
   const busy = loop(t, { snapshots: [{ threads: [working] }], claude });
   let ended = false;
   const done = busy.run().then(() => { ended = true; });
@@ -254,13 +287,13 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
   writeFileSync(join(codexHome, "auth.json"), '{"placeholder":true}');
   const run = async () => {
     rmSync(join(l.dir, "coordinator-codex"), { recursive: true, force: true }); // swept with every run
-    return coordinate({ dir: l.dir, env: { ...l.env, HELPER_HARNESS: "codex", CODEX_HOME: codexHome, HELPER_MODELS: '{"small":"gpt-small"}', TURNS: turns }, times: FAST, claude: bin, emit: (text) => l.out.push(text) });
+    return coordinate({ dir: l.dir, env: { ...l.env, HELPER_HARNESS: "codex", CODEX_HOME: codexHome, MODEL: "gpt-large", HELPER_MODELS: '{"small":"gpt-small"}', TURNS: turns }, times: FAST, claude: bin, emit: (text) => l.out.push(text) });
   };
   const one = await run(), two = await run();
   assert.deepEqual([one.failed, two.failed], [false, false]);
   for (const { usage } of [one, two]) assert.deepEqual(usage, { input_tokens: 200, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 800 });
   const [first, second] = readFileSync(turns, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(first.args, ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-small", "-"]);
+  assert.deepEqual(first.args, ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-large", "-"]);
   assert.deepEqual(second.args.slice(0, 2), ["exec", "resume"]);
   assert.equal(second.args.at(-2), loadSession(l.home, "codex").id);
   assert.equal(first.auth, '{"placeholder":true}');
@@ -448,6 +481,13 @@ test("a run that never reached its tools ends as a failure and forgets its sessi
   // Every call refused is the same as none.
   const refused = loop(t, { snapshots: [{ work }], claude: 'emit({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "no" }] } });' + mute("No.") });
   assert.equal((await refused.run()).failed, true);
+  // Offered every tool and using none is a choice, as with rows it settled that came back (Steve Jobs, 2026-12-24).
+  const init = (...tools) => `emit({ type: "system", subtype: "init", tools: ${JSON.stringify(tools)} });`;
+  const quiet = init("mcp__threads__start_thread", "mcp__context__fetch") + mute("They are settled already.");
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: quiet }).run()).failed, false);
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: init("mcp__threads__start_thread") + mute("No Context.") }).run()).failed, true);
+  const no = 'emit({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "no" }] } });';
+  assert.equal((await loop(t, { snapshots: [{ work }], claude: no + quiet }).run()).failed, true);
   assert.equal((await loop(t, { snapshots: [{}], claude: mute("Nothing to do.") }).run()).failed, false);
   assert.equal((await loop(t, { snapshots: [{ work }], claude: 'say("Left it for later.");' }).run()).failed, false);
   const call = (status) => JSON.stringify({ type: "item.completed", item: { type: "mcp_tool_call", status, error: status === "failed" ? { message: "no" } : null } });

@@ -19,7 +19,7 @@ import { rowSays } from "../data/rowSays";
 import { useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { Loading } from "../../../design/components/Loading";
-import { Bar, DidNotLoad, Head, Key, Named, Waiting, listInset } from "./Bits";
+import { BackKey, Bar, DidNotLoad, Head, Key, listInset, Named, Waiting } from "./Bits";
 import { ChatActs, NOT_HELD, type Holds } from "./ChatActs";
 import { ChatFace, TexFace } from "./Faces";
 import { AsksRing, asksWords, FaceKeys, FacePins, FaceTile, PinRow, PinTile, StripKey, texWords } from "./FaceStrip";
@@ -127,14 +127,14 @@ export function MailList({
       {faces ? (
         <>
           <View style={styles.stripTop}>
-            <StripKey icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
+            <BackKey to="notes" onPress={onBack} testID="agent-mail-back" />
           </View>
           <FacePins tex={tex} texOpen={texOpen} onTex={onTex} asks={asks} asksOpen={asksOpen} onAsks={onAsks} />
         </>
       ) : (
         <>
           <Bar>
-            <Key icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
+            <BackKey to="notes" onPress={onBack} testID="agent-mail-back" />
             <ViewSwitch
               options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
               value={view}

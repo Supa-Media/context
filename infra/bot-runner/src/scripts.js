@@ -26,7 +26,7 @@ export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./conta
 import { helperAgentsOf } from "./prompts.js";
 import { coordinatorPromptOf } from "./coordinatorPrompt.js";
 import { reliableAsksOf } from "./reliableAsks.js";
-import { wakePromptOf } from "./wakePrompt.js";
+import { wakePromptOf, wokenIn } from "./wakePrompt.js";
 import { personFirstOn } from "./personFirst.mjs";
 import { workLine } from "./workSignal.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
@@ -60,6 +60,8 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
     // live-state snapshot says so (`humanReply.mjs` `readLiveState`).
     RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
+    // The rows a timed wake named: `work.mjs` lists the waiting ones too, for this run to unblock.
+    RUN_WOKEN: woken ? wokenIn(run.wakePlan) : "",
     AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
@@ -233,6 +235,8 @@ export function runEnvOf(run, extra, worker) {
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
+    // Whether a coordinator's turns run on the card's own model (`coordinator.mjs`) and not its small one, on unless "0".
+    CARD_MODEL_REPLIES: restartRetryOf(worker?.CARD_MODEL_REPLIES),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     REPOS: repos.join("\n"),

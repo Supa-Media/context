@@ -10,6 +10,7 @@ test/asksForPerson.test.mjs
 test/personAskWake.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
+test/settleComment.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
@@ -466,8 +467,10 @@ test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
+test/dataSyncUsageCohorts.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
+test/dataSyncUsageFirstDay.test.mjs
 test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs

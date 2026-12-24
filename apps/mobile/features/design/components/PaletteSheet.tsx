@@ -1,5 +1,6 @@
+import { CloseButton } from "./CloseButton";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts, layout, leading, radii, space, touchType, tracking } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
@@ -63,15 +64,7 @@ export function PaletteSheet({
             <Icon name="search" size={18} />
             {field}
           </View>
-          <Pressable
-            onPress={onDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="Close search"
-            style={({ pressed }) => [styles.close, pressed ? styles.pressed : null]}
-            testID="palette-cancel"
-          >
-            <Icon name="close" size={20} />
-          </Pressable>
+          <CloseButton onPress={onDismiss} label="Close search" touch testID="palette-cancel" />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -117,14 +110,4 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       backgroundColor: colors.cardSurface,
       boxShadow: shadows.floating,
     },
-    close: {
-      width: FIELD_HEIGHT,
-      height: FIELD_HEIGHT,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
-    },
-    pressed: { opacity: 0.6 },
   });

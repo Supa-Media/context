@@ -50,6 +50,7 @@ export function noteDocument(view: NoteView) {
     compact,
     styles,
     setDocWidth,
+    docRef,
     passphraseLocked,
     frontmatter,
     docWidth,
@@ -193,6 +194,7 @@ export function noteDocument(view: NoteView) {
   };
   return (
     <View
+      ref={docRef}
       style={compact ? undefined : styles.document}
       /*
         The column's width, so the Properties row can start where the note's

@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../design/components/ListRow";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
@@ -165,7 +166,7 @@ function MemberRow({ member, actions }: { member: ConsoleMember; actions?: Membe
   return (
     <>
       <SettingsRow
-        picture={<FaceView face={face} name={member.name ?? member.email ?? null} size={26} />}
+        picture={<FaceView face={face} name={member.name ?? member.email ?? null} size={ROW_FACE} />}
         title={member.isMe ? `${memberLabel(member)} · you` : memberLabel(member)}
         value={label}
         control={
@@ -225,7 +226,7 @@ function InvitationRow({ invitation, now, actions }: { invitation: ConsoleInvita
   return (
     <>
       <SettingsRow
-        picture={<FaceView face={undefined} name={invitation.invitee} size={26} />}
+        picture={<FaceView face={undefined} name={invitation.invitee} size={ROW_FACE} />}
         title={invitation.invitee}
         value={`${invitedLine(invitation.role)} · ${expiryLine(invitation.expiresAt, now)}`}
         control={

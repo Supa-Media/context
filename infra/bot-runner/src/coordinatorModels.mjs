@@ -4,6 +4,7 @@
  *   prepare(options)        once, before the first turn: writes what the program reads and returns what `args` needs
  *   args(prepared, options) the arguments of one turn, with no tool but Context and the thread tools
  *   env(prepared)           what a turn's environment has besides the run's own
+ *   tool(row)               the tool a line of a turn's output says it calls, or undefined
  *   outcome(result, prepared, session)   what the turn did (`turnOutcome`'s shape)
  *   drop(id, prepared, env) deletes a session that was replaced, so the kept workspace doesn't grow with every trim
  */
@@ -30,6 +31,7 @@ const claude = {
   },
   args: ({ mcpConfig, prompt }, { model, session }) => claudeArgs({ model, prompt, mcpConfig, session }),
   env: () => ({ ENABLE_TOOL_SEARCH: "false" }),
+  tool: (row) => (row?.type === "assistant" && Array.isArray(row.message?.content) ? row.message.content.findLast((c) => c?.type === "tool_use")?.name : undefined),
   outcome: (result) => turnOutcome(result),
   drop(id, _prepared, env) {
     const projects = join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "/nonexistent", ".claude"), "projects");
@@ -140,6 +142,7 @@ const codex = {
   },
   args: (_prepared, { model, session }) => ["exec", ...(session.resume ? ["resume"] : []), "--json", "--skip-git-repo-check", "--model", model, ...(session.resume ? [session.id] : []), "-"],
   env: ({ codexHome }) => ({ CODEX_HOME: codexHome }),
+  tool: (row) => (row?.type === "item.started" && row.item?.type === "mcp_tool_call" ? `mcp__${row.item.server}__${row.item.tool}` : undefined),
   outcome(result, { sessions }, session) {
     const started = codexOutcome(result, null, null).sessionId ?? session.id;
     const file = started ? rolloutOf(sessions, started) : null;

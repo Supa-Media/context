@@ -59,7 +59,7 @@ export class NotMail extends Error {
 
 const SECTIONS: readonly ChatSection[] = ["bosses", "peers", "directs", "others"];
 const STATES: readonly ThreadState[] = ["open", "waiting", "answered", "closed"];
-const KINDS: readonly MessageKind[] = ["ask", "reply", "note", "close", "topic"];
+const KINDS: readonly MessageKind[] = ["ask", "reply", "note", "ack", "close", "topic"];
 
 /** Reads answers for one reader, whom every id of theirs is turned into. */
 export class Wire {

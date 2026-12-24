@@ -15,6 +15,7 @@ import { PIPE_DIALECT, type GridDialect } from "./gridDialect";
   module, so the shared half had to stop living there. See `markerToggle.ts`.
 */
 import { MARKERS, planToggle, type MarkerName } from "../markerToggle";
+import { noteUxOn } from "../noteUx";
 /*
   Undo, for the one place the editor's own keymap cannot reach: a keystroke
   made inside a cell never gets to it (`ignoreEvent`), and the browser's
@@ -104,8 +105,8 @@ function dialectOf(wrap: HTMLElement): GridDialect {
 /**
  * The marker chord a keystroke is, or `null`.
  *
- * The same three the editor's keymap binds (`editorSetup.ts`), and the same
- * reason there is no fourth: every obvious chord for an inline code span is
+ * The same ones the editor's keymap binds (`editorSetup.ts`), and the same
+ * reason inline code is not among them: every obvious chord for an inline code span is
  * taken by the browser or by this app.
  */
 function markerChord(event: KeyboardEvent): MarkerName | null {
@@ -114,6 +115,7 @@ function markerChord(event: KeyboardEvent): MarkerName | null {
   if (key === "b" && !event.shiftKey) return "bold";
   if (key === "i" && !event.shiftKey) return "italic";
   if (key === "x" && event.shiftKey) return "strikethrough";
+  if (key === "h" && event.shiftKey && noteUxOn()) return "highlight";
   return null;
 }
 

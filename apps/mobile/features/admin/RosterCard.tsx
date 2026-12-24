@@ -26,12 +26,8 @@ import {
   Panel,
   useCompact,
 } from "./AdminKit";
-import {
-  ListRow,
-  TableHead,
-  TableRow,
-  type Column,
-} from "./AdminTable";
+import { ListRow } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import {
   AI_SPEND_HINT,
   aiSpendLabel,
@@ -159,6 +155,7 @@ function RosterTable({
             columns={columns}
             sorted={sort}
             onSort={(key) => setSort((current) => nextRosterSort(current, key as RosterSortKey))}
+            sortTestID="admin-sort"
           />
           {entries.map((entry, index) => {
             const last = index === entries.length - 1;

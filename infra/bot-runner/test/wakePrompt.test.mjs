@@ -1,10 +1,14 @@
 // Why a bot was woken for work it already has, and how to unblock it (`src/wakePrompt.js`, SUPA-325). Made-up names.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { askOf } from "../src/asks.js";
 import { harnessOf } from "../src/harnesses.js";
 import { orchestrationEnv } from "../src/scripts.js";
 import { planIn, wakePromptOf } from "../src/wakePrompt.js";
+import { work } from "../src/work.mjs";
 
 const row = (over = {}) => ({ id: "ab12", note: "projects/tent/about.md", ...over });
 const kind = (...rows) => ({ count: rows.length, rows });
@@ -58,4 +62,29 @@ test("the runner takes a plan of known kinds and short rows, on a timed wake onl
   for (const bad of [[], "x", { other: kind(row()) }, { code: { count: 0, rows: [] } }, { code: kind(row({ text: "words" })) }, { code: kind(row({ note: "a".repeat(301) })) }, { code: kind(row({ due: "soon" })) }, { code: { count: 20, rows: Array(11).fill(row()) } }]) {
     assert.equal(asked({ type: "work", unified: "1", plan: bad }), null, JSON.stringify(bad).slice(0, 80));
   }
+});
+
+test("a run woken only for rows that wait lists them, and leaves none behind to start a follow-up", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "context-woken-"));
+  mkdirSync(join(dir, "inbox"));
+  mkdirSync(join(dir, "taken"));
+  t.after(() => { delete process.env.RUN_WOKEN; rmSync(dir, { recursive: true, force: true }); });
+  const waiting = { kind: "project", version: "1", disposition: "waiting", note: "projects/tent/about.md" };
+  const tasks = [{ ...waiting, id: "ab12" }, { ...waiting, id: "cd34" }, { ...waiting, id: "ef56", state: "accepted" }];
+  const call = async () => ({ snapshot: "S", total: tasks.length, tasks });
+  const start = async (ids) => { rmSync(join(dir, "tasks.json"), { force: true }); process.env.RUN_WOKEN = ids; return work(dir, call, ["start"]); };
+  assert.equal(await start(""), "idle", "any other run still starts no model for rows that wait");
+  assert.equal(await start("99"), "idle", "nor for a row that is gone");
+  assert.equal(await start("ef56"), "idle", "nor for one the bot is on");
+  const plan = { bot: kind(row({ id: "ab12" })), verify: kind(row({ id: "ef56" })) };
+  const env = (scope) => orchestrationEnv(harnessOf("claude-code"), { bot: "builder" }, { wakePlan: plan }, true, scope).RUN_WOKEN;
+  assert.equal(env(null), "ab12,ef56");
+  assert.equal(env({ threads: [] }), "", "a run for a person's lines alone takes none");
+  assert.equal(await start(env(null)), "pending");
+  const listed = await work(dir, call, ["list"]);
+  assert.deepEqual(listed.map((each) => [each.claim, each.disposition]), [["ab12:1", "review"]]);
+  await work(dir, call, ["refresh"]);
+  assert.equal((await work(dir, call, ["claim", "ab12:1"])).claim, "ab12:1");
+  await work(dir, call, ["retry", "ab12:1", "still waits on the review"]);
+  assert.equal(await work(dir, call, ["end"]), "idle");
 });

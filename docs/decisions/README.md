@@ -896,7 +896,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Right-now metrics are kept hourly
 - CI sends its own numbers (2026-11-25)
 - A source's sheet can live anywhere (2026-11-25)
-- [The Context usage source: owners-only sheets of one named workspace, with its app vitals, bug reports and connector call outcomes](./data-and-metrics/usage-source.md) (2026-11-25, connector calls 2026-11-29)
+- [The Context usage source: owners-only sheets of one named workspace, with its app vitals, bug reports, connector call outcomes and weekly sign-up cohorts](./data-and-metrics/usage-source.md) (2026-11-25, connector calls 2026-11-29, cohorts 2026-12-24)
 - [The agent mail source: a workspace's own mail threads and bot sends, owners only, no words](./data-and-metrics/mail-source.md) (2026-12-03)
 - [Tex onboarding metrics: events, life rungs and the Lab's counts](./data-and-metrics/onboarding-funnel.md) (2026-12-01)
 - [The Areas page's readings are worked out by the gateway](./data-and-metrics/readings-from-the-gateway.md) (2026-12-01)

@@ -56,6 +56,7 @@ const ICON_OF: Readonly<Record<string, IconName>> = {
   up: "arrowUp",
   moveUp: "arrowUp",
   about: "file",
+  report: "info",
   add: "plus",
   addProperty: "plus",
   new: "plus",

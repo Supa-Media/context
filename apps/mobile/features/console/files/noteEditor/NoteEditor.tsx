@@ -9,6 +9,7 @@ import { accessoryUp } from "../accessory";
 import { saveButton } from "../editor";
 import { noteHeadingSource, splitForEditing } from "../frontmatter";
 import { starterItemPlaceholder } from "./starterLine";
+import { useDocWidth } from "./useDocWidth";
 import { isDrawingPath } from "@context/drawings";
 import { isSheetDocument } from "../sheet/sheetFile";
 import { isPagePath } from "@context/shared/src/pages/index.cjs";
@@ -18,6 +19,8 @@ import { ACTIVITY_PATH } from "../../activity/activity";
 import { isPassphraseNote } from "../../encryption/envelope";
 import type { EditorControls } from "../LiveEditor";
 import { NoteAccessory } from "../NoteAccessory";
+import { NOTE_UX_FLAG, setNoteUx } from "../noteUx";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { LinkSheet } from "../LinkSheet";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
 import type { HeldLink } from "../linkHold";
@@ -273,15 +276,8 @@ export function NoteEditor({
    * that can see both the menu and the control it reaches.
    */
   const [dictateAsked, setDictateAsked] = useState<number | null>(null);
-  /**
-   * How wide the document column is, so the Properties row can start where the
-   * note's first character does.
-   *
-   * `0` until the first layout, which `noteGutterFor` floors to the plain
-   * gutter — the same answer as a window too narrow for the measure, so the
-   * first frame is never wrong in a direction anybody sees.
-   */
-  const [docWidth, setDocWidth] = useState(0);
+  /** How wide the document column is, known before the first paint on the web; see `useDocWidth`. */
+  const { docWidth, setDocWidth, docRef } = useDocWidth(compact);
   /*
     The element the property chips are drawn into on the web, which the editor
     keeps in a box under the title (`chips/`, `liveEditorWeb/propertySlot.ts`).
@@ -442,6 +438,9 @@ export function NoteEditor({
     it did.
   */
   const { registerDismissable } = frame;
+  // The new controls' flag, told to the parts of the editor React does not draw (`noteUx.ts`).
+  const noteUx = useFlagWhereConnected(NOTE_UX_FLAG);
+  useEffect(() => setNoteUx(noteUx), [noteUx]);
   useEffect(
     () => registerDismissable(() => controls.current?.closeFind?.() ?? false),
     [registerDismissable],
@@ -515,7 +514,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, setHeldLink, docWidth, setDocWidth, docRef, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 
@@ -581,6 +580,7 @@ export function NoteEditor({
           controls={() => controls.current}
           onAskLink={setLinkWords}
           active={lineState}
+          highlight={noteUx}
           // The microphone lives in the bar now (board 3): a press asks the
           // note's `VoiceButton` to start, as the right-click menu's Dictate does.
           onDictate={voice === null ? undefined : () => setDictateAsked((asked) => (asked ?? 0) + 1)}

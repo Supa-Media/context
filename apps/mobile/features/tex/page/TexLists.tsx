@@ -1,13 +1,12 @@
 import { Fragment, type ReactNode } from "react";
-import { View } from "react-native";
-import { useColors } from "../../design/theme";
+import { RowFact } from "../../design/components/ListRow";
+import { StatusWords, type StatusTone } from "../../design/components/StatusWords";
 import type { Read } from "./texPageSource";
 import type { ViewProps } from "./TexPageBody";
-import { JobRow, LinkWord, ListBox, More, SubPage, T, ThinkBlock, useNow } from "./TexPageParts";
+import { LinkWord, ListBox, ListRow, More, SubPage, T, ThinkBlock, useNow } from "./TexPageParts";
 import { actionPieces, clock, draftReason, endedLine, turnHead, turnTail, VERDICT_LABEL } from "./texPageFormat";
 import type { AdvisorAsk, ListItems, ListKind, ListPage, MailCheck, Turn, TurnAction, Verdict } from "./texPageTypes";
 import { useTexList } from "./useTexPage";
-import { radii } from "../../design/tokens/radii";
 import { Loading } from "../../design/components/Loading";
 
 /** Where a turn's action link leads: the advisor's or email check's view, or the job's page. */
@@ -24,7 +23,7 @@ function actionNode(action: TurnAction, go: ViewProps["go"], testID: string): Re
     <>
       {piece.before}
       <LinkWord testID={testID} onPress={() => openAction(action, go)}>
-        {`${piece.link} ›`}
+        {piece.link}
       </LinkWord>
       {piece.after}
     </>
@@ -43,7 +42,7 @@ export function TurnBlock({ turn, go }: { turn: Turn; go: ViewProps["go"] }) {
       <T size={13} tone="muted">
         {turnHead(turn, new Date(now))}
       </T>
-      <T size={15} serif line={1.55}>
+      <T>
         {turn.thought}
       </T>
       <T size={13} tone="muted">
@@ -71,38 +70,28 @@ function AdvisorBlock({ ask }: { ask: AdvisorAsk }) {
         {`${clock(ask.at, new Date(now))} · ${ask.job ?? "Your texts"} · Tex asked`}
       </T>
       <T>{`“${ask.question}”`}</T>
-      <T size={15} serif line={1.55}>
+      <T>
         {ask.answer}
       </T>
-      <T size={12} mono tone="muted">
+      <T size={13} tone="muted">
         {`${ask.read} · ${Math.round(ask.ms / 1000)} s`}
       </T>
     </ThinkBlock>
   );
 }
 
-const TAGS: Record<Verdict, { tone: "ok" | "warn" | "crit"; wash: "okWash" | "warnWash" | "critWash" }> = {
-  sent: { tone: "ok", wash: "okWash" },
-  waiting: { tone: "warn", wash: "warnWash" },
-  stopped: { tone: "crit", wash: "critWash" },
-};
+const TONES: Record<Verdict, StatusTone> = { sent: "ok", waiting: "waiting", stopped: "blocked" };
 
 function MailCheckBlock({ check }: { check: MailCheck }) {
-  const colors = useColors();
   const now = useNow();
-  const tag = TAGS[check.verdict];
   return (
     <ThinkBlock testID={`tex-mailcheck-${check.id}`}>
-      <View style={{ alignSelf: "flex-start", paddingVertical: 2, paddingHorizontal: 7, borderRadius: radii.sm, backgroundColor: colors[tag.wash] }}>
-        <T size={11} weight="600" tone={tag.tone} style={{ letterSpacing: 0.33 }}>
-          {VERDICT_LABEL[check.verdict]}
-        </T>
-      </View>
+      <StatusWords tone={TONES[check.verdict]}>{VERDICT_LABEL[check.verdict]}</StatusWords>
       <T>{`To ${check.to} · “${check.subject}”`}</T>
-      <T size={15} serif line={1.55}>
+      <T>
         {check.why}
       </T>
-      <T size={12} mono tone="muted">
+      <T size={13} tone="muted">
         {`${clock(check.at, new Date(now))} · from ${check.from}`}
       </T>
     </ThinkBlock>
@@ -123,6 +112,7 @@ function ListBody<K extends ListKind>({
   read,
   more,
   empty,
+  waiting,
   open = false,
   render,
 }: {
@@ -130,10 +120,12 @@ function ListBody<K extends ListKind>({
   read: Read<ListPage<K>> | null;
   more: () => Promise<void>;
   empty: string;
+  /** What the wait says, naming this list ("Loading this week"). */
+  waiting: string;
   open?: boolean;
   render: (item: ListItems[K]) => ReactNode;
 }) {
-  if (read === null) return <Loading words="Loading the list" />;
+  if (read === null) return <Loading words={waiting} />;
   if (read.kind !== "ok") return <Quiet>Couldn&apos;t load this right now.</Quiet>;
   const { items, cursor } = read.value;
   if (items.length === 0) return <Quiet>{empty}</Quiet>;
@@ -162,6 +154,7 @@ export function ThinkingPage(props: ViewProps) {
     <SubPage title="Tex's thinking" lead={lead} testID="tex-thinking-page">
       <ListBody
         kind="thinking"
+        waiting="Loading Tex's thinking"
         read={read}
         more={more}
         empty="No texts yet."
@@ -176,17 +169,18 @@ export function JobsPage(props: ViewProps) {
   const { read, more } = useTexList(props.source, props.chat, "jobs", props.page.changes);
   const now = useNow();
   return (
-    <SubPage title="This week" lead="What Tex finished in the last 7 days. Tap one to see its steps." testID="tex-jobs-page">
+    <SubPage title="This week" lead="What Tex finished in the last 7 days. Open one to see its steps." testID="tex-jobs-page">
       <ListBody
         kind="jobs"
+        waiting="Loading this week"
         read={read}
         more={more}
         empty="Nothing finished in the last 7 days."
         render={(job) => (
-          <JobRow
+          <ListRow
             testID={`tex-job-${job.id}`}
             title={job.title}
-            right={endedLine(job, now)}
+            right={<RowFact>{endedLine(job, now)}</RowFact>}
             onPress={() => props.go({ job: job.id })}
           />
         )}
@@ -205,6 +199,7 @@ export function AdvisorPage(props: ViewProps) {
     >
       <ListBody
         kind="advisor"
+        waiting="Loading the advisor's asks"
         read={read}
         more={more}
         empty="No asks this week."
@@ -225,6 +220,7 @@ export function MailcheckPage(props: ViewProps) {
     >
       <ListBody
         kind="mailcheck"
+        waiting="Loading the email checks"
         read={read}
         more={more}
         empty="No emails checked this week."

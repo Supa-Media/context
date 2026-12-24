@@ -17,7 +17,7 @@ import type { PageLink } from "./MailWords";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
 import { Loading } from "../../../design/components/Loading";
-import { Bar, Key, listInset } from "./Bits";
+import { Bar, CloseKey, listInset } from "./Bits";
 import { BotNow } from "./BotNow";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -61,7 +61,7 @@ export function Details({
     <View style={styles.panel} role="complementary" accessibilityLabel="Details" testID="agent-mail-details">
       <Bar>
         <View style={styles.grow} />
-        <Key icon="close" label="Close details" onPress={onClose} testID="agent-mail-details-close" />
+        <CloseKey label="Close details" onPress={onClose} testID="agent-mail-details-close" />
       </Bar>
       <ScrollView style={styles.grow} contentContainerStyle={styles.body}>
         {one === null ? (
