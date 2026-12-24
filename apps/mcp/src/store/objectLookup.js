@@ -62,11 +62,9 @@ export function audienceOf(names) {
  */
 function entryOf(row) {
   if (row.kind === "folder") return { state: "folder" };
-  const entry = narrowNote({ state: "keyed", key: row.key, etag: row.etag, ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}) });
+  const entry = narrowNote({ state: "keyed", key: row.key, etag: row.etag, ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}), size: row.size });
   // The note's Markdown, where an edit's lookup asked for it (`workspaceStore/lookupBody.js`): only ever for this key.
   const body = row.body;
-  // Its stored version and size, where a metrics ask's lookup asked for them (`withSheets`).
-  if (entry !== null && typeof row.stored?.etag === "string" && Number.isFinite(row.stored.size)) entry.stored = { etag: row.stored.etag, size: row.stored.size };
   if (entry === null || !body || typeof body.text !== "string" || body.meta?.key !== entry.key || typeof body.meta.etag !== "string") return entry;
   return { ...entry, body: { meta: body.meta, text: body.text } };
 }

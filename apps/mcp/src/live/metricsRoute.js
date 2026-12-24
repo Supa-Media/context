@@ -24,8 +24,8 @@
  *
  * Most of an ask is waiting on the workspace's object, 0.5 to 5 seconds a call when it is busy (production, 2026-12-24:
  * 13 and 20 seconds for 40 metrics, where the app waits 8). So every sheet is found in one lookup, which says each
- * one's size and carries the small ones' text (`workspaceStore/lookupBody.js` `withSheets`), and the rest are read side
- * by side. Metrics that read the same sheets are worked out one after another, and a sheet is let go once the last of
+ * one's size (`workspaceStore/lookupBody.js` `withSheets`), and they are read side by side from the files bucket, where
+ * a sheet's bytes are kept. Metrics that read the same sheets are worked out one after another, and a sheet is let go once the last of
  * them is done. Before it reads, an ask takes room for all its sheets, out of one amount every ask in this isolate
  * shares (`data/sheetRoom.js`), and waits for it when there is none; one larger than all of it works a group at a
  * time, alone. Only the columns those metrics name are kept of each sheet (`data/narrowSheet.js`).
@@ -126,7 +126,7 @@ function bySheet(notes, sheets) {
  * is kept there with the columns it was read for, since another ask may name others. `chars` counts the text read,
  * and each sheet read is a `step`.
  */
-function askCache(shared, sheets, columns, versionOf, step) {
+function askCache(shared, sheets, columns, step) {
   const kept = (path) => (columns.has(path) ? `${path}\u0000${[...columns.get(path)].sort().join("\u0000")}` : path);
   let chars = 0;
   let read = 0;
@@ -139,7 +139,6 @@ function askCache(shared, sheets, columns, versionOf, step) {
     return sheet;
   };
   return {
-    versionOf,
     held: (path) => holding.get(path),
     has: (path) => shared.has(kept(path)),
     once: (path, read) => {
@@ -168,13 +167,12 @@ function askCache(shared, sheets, columns, versionOf, step) {
 }
 
 /**
- * Every sheet at `paths` found in one lookup: `view`, the store to read them from, `versionOf` a sheet, and `bytes`,
- * all of them together. One whose size the lookup did not say counts as the largest a sheet may be. `paths` are only
+ * Every sheet at `paths` found in one lookup: `view`, the store to read them from, and `bytes`, all of them
+ * together. One whose size the lookup did not say counts as the largest a sheet may be. `paths` are only
  * those the reader's own `canSee` passed, and `sheetAt` judges each again before it reads.
  */
 async function findSheets(store, paths) {
-  const versions = new Map();
-  const unknown = { view: store, versionOf: () => null, bytes: paths.length * MAX_SHEET_BYTES };
+  const unknown = { view: store, bytes: paths.length * MAX_SHEET_BYTES };
   if (paths.length === 0 || typeof store.oneRead !== "function") return unknown;
   const view = store.oneRead(store);
   let bytes = 0;
@@ -182,14 +180,13 @@ async function findSheets(store, paths) {
     await view.prime(paths, { withSheets: true });
     for (const path of paths) {
       const row = await view.noteAt(path);
-      if (row?.stored) versions.set(path, row.stored.etag);
-      bytes += row === null ? 0 : (row.stored?.size ?? MAX_SHEET_BYTES);
+      bytes += row === null ? 0 : (row.size ?? MAX_SHEET_BYTES);
     }
   } catch {
     // The view remembers a failed lookup, which would hide every metric: each sheet is then found on its own.
     return unknown;
   }
-  return { view, versionOf: (path) => versions.get(path) ?? null, bytes };
+  return { view, bytes };
 }
 
 /**
@@ -251,11 +248,11 @@ async function serveMetrics(request, store, session, step) {
   const { links, sheets, columns } = await metricInputs(store, session.scope, rules, overrides, notes, { groups });
   step("inputs", { n: columns.size });
   const named = [...new Set([...sheets.values()].flat().concat(notes.map(({ note }) => keptSheetOf(note.path))))];
-  const { view, versionOf, bytes: size } = await findSheets(store, named.filter((path) => canSee(path, session.scope, rules, overrides, groups)));
+  const { view, bytes: size } = await findSheets(store, named.filter((path) => canSee(path, session.scope, rules, overrides, groups)));
   step("found", { n: named.length, chars: size });
   const room = await isolateSheetRoom.take(size);
   step("room", { n: room.waited });
-  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns, versionOf, (name, counts) => {
+  const cache = askCache(sheetCacheFor(session.workspaceId), sheets, columns, (name, counts) => {
     room.touch();
     step(name, counts);
   });

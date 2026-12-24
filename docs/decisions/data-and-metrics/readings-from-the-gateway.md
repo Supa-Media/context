@@ -62,11 +62,12 @@ seconds, then reads every sheet itself.
   ask is waiting for the workspace object. Four groups of sheets at once
   (#1755) took 2 to 6 seconds for 40 metrics on a quiet afternoon, then 13 and
   20 when the object was busy and each call took 0.5 to 5. Now the lookup says
-  each sheet's stored version and size and carries the text of those up to
-  128 KB (1 MB in all; `workspaceStore/lookupBody.js` `withSheets`), so only the
-  large ones are read on their own, all at once, and none is asked its version.
-  On a local copy with 300 ms added to each call, 40 metrics over 20 sheets went
-  from 43 calls and 4.5 seconds to 9 calls and 1.9, with the same answers.
+  each sheet's size, from its row (`workspaceStore/lookupBody.js` `withSheets`),
+  and they are read all at once from the files bucket, where a sheet's bytes are.
+- **Test this with sheets where production keeps them** (2026-12-24). #1798 first
+  took the size from the object, which holds Markdown text alone, so no real
+  sheet had one: fifteen sheets of 10 MB counted as 79 and every ask read one
+  group at a time. Its tests kept their sheets in the object, and passed.
 - **All asks in an isolate share one limit on sheets, 24 MB**
   (`data/sheetRoom.js`; Torvalds, 2026-12-24: count every request's together). An
   ask takes room for all its sheets once, before it reads any, so two can't wait
@@ -75,7 +76,7 @@ seconds, then reads every sheet itself.
   the request was killed. An ask larger than the limit has the room alone and
   works one group of sheets at a time.
 - **Access is judged as before.** Only paths the reader's `canSee` passed are
-  looked for, the object judges the lookup again and adds a size or text only to
+  looked for, the object judges the lookup again and adds a size only to
   a row it found for that reader, and `sheetAt` judges each path once more.
 - **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
   not for every window of every metric.

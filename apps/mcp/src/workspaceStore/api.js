@@ -93,7 +93,7 @@ export function workspaceStub(env, workspaceId) {
  * - `userId` (optional on every read): who is reading, judged by the object's own members where it decides access
  * - `rows.lookup({paths, scope, groups, audience, withBody?, workspaceKind?})`, `rows.resolve({noteIds, ...})` → `{rows: [{found, path, noteId, key, etag, kind, collaborates, body?}], accessVersion}`;
  *   `withBody` on a one-path lookup carries the found note's Markdown as `body: {meta, text}` (`lookupBody.js`);
- *   `withSheets` adds each found row's `stored: {etag, size}`, and `body` where it is small
+ *   `withSheets` adds each found row's `size`
  * - `read({ids, scope, groups, audience})` → `{notes: Array<{id, found: true, path, etag, contentType, text}|{id, found: false}>, accessVersion}`
  * - `visible({ids, scope, groups})` → booleans, the same check (for the parity checker)
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
