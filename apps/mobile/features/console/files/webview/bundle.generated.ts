@@ -300,7 +300,7 @@ export const BUNDLE_DEPENDENCIES: Readonly<Record<string, string>> = {
  * rather than the injected code it exists to catch.
  */
 export const BUNDLE_BUILDER: Readonly<{ esbuild: string }> = {
-  "esbuild": "0.27.0"
+  "esbuild": "0.25.12"
 };
 
 /**
