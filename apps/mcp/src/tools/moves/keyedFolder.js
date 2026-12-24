@@ -101,7 +101,7 @@ async function keyedFolderPreflight(store, scope, rules, overrides, source, dest
   return toolText(
     `preflight ok: folder ${source}/ → ${destination}/ (${moves.length} objects: ${notes} notes in ${folders.size} folders)\n` +
       "apply moves every note as itself: the same note ids, content and sharing, every nested folder kept, nothing copied; " +
-      "links to and from the moved notes are updated\n" +
+      "links to the moved notes are updated; a relative link from one of them to a note outside the folder usually keeps its text and can break\n" +
       moves.map((move) => `- ${move.source} → ${move.destination} [${move.visibility}]`).join("\n"),
   );
 }

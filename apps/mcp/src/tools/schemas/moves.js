@@ -82,7 +82,7 @@ export function searchAndMoveToolDefinitions() {
       name: "archive_note",
       title: "Archive note",
       description:
-        "Retract a note from its canonical location into this context's own archive folder, date-stamped and recoverable — there is no delete, and this is the safe way to pull something out of circulation. Links to it are rewritten to point into the archive, so nothing that referenced it breaks. Only on contexts whose layout has an archive folder (`archive`, `4-archive`, `5-archive`); elsewhere it refuses and move_note follows the owner's conventions instead. Team archives remain team-visible; personal archives safely tighten to private. Pass expected_etag for team cleanup.",
+        "Retract a note from its canonical location into this context's own archive folder, date-stamped and recoverable — there is no delete, and this is the safe way to pull something out of circulation. Links to it are rewritten to point into the archive, so nothing that referenced it breaks. Its own relative links usually keep their text and can break: check those and write them as paths from the workspace root. Only on contexts whose layout has an archive folder (`archive`, `4-archive`, `5-archive`); elsewhere it refuses and move_note follows the owner's conventions instead. Team archives remain team-visible; personal archives safely tighten to private. Pass expected_etag for team cleanup.",
       inputSchema: {
         type: "object",
         properties: {
@@ -98,7 +98,7 @@ export function searchAndMoveToolDefinitions() {
       name: "move_note",
       title: "Move notes and folders",
       description:
-        "Move or rename notes and folders. One: source and destination (a path ending in .md is a note, any other a folder; kind says which when the name cannot). Many in one call, whenever more than one thing moves, such as archiving finished projects to archive/projects/<name>: moves, a list of up to 100 notes and folders mixed. A list is checked whole first; if anything in it cannot move, nothing moves and the answer says which. Links to everything moved are rewritten across every note this connection can see, so references follow rather than breaking. Private overrides are preserved and privacy is never implicitly reduced; a team note moved by personal access into a private-default folder safely becomes private. dry_run only checks. One note into another workspace: source_context and destination_context.",
+        "Move or rename notes and folders. One: source and destination (a path ending in .md is a note, any other a folder; kind says which when the name cannot). Many in one call, whenever more than one thing moves, such as archiving finished projects to archive/projects/<name>: moves, a list of up to 100 notes and folders mixed. A list is checked whole first; if anything in it cannot move, nothing moves and the answer says which. Links to everything moved are rewritten across every note this connection can see, so references follow rather than breaking. A moved note's own relative links usually keep their text, so one to a note that did not move with it (`../../inbox/a.md`) can break: check those and write them as paths from the workspace root. Private overrides are preserved and privacy is never implicitly reduced; a team note moved by personal access into a private-default folder safely becomes private. dry_run only checks. One note into another workspace: source_context and destination_context.",
       inputSchema: {
         type: "object",
         properties: {
@@ -147,7 +147,7 @@ export function searchAndMoveToolDefinitions() {
       name: "move_notes",
       title: "Move notes in batch",
       description:
-        "Preflight or apply an all-or-rollback batch of up to 100 independent note moves. Links to every moved note are rewritten across the notes this connection can see. Set dry_run=true to validate every source, etag, destination, conflict, and scope without changing data. Cycles and destination/source overlap are rejected.",
+        "Preflight or apply an all-or-rollback batch of up to 100 independent note moves. Links to every moved note are rewritten across the notes this connection can see. A moved note's own relative links usually keep their text and can break: check those and write them as paths from the workspace root. Set dry_run=true to validate every source, etag, destination, conflict, and scope without changing data. Cycles and destination/source overlap are rejected.",
       inputSchema: {
         type: "object",
         properties: {
@@ -177,7 +177,7 @@ export function searchAndMoveToolDefinitions() {
       name: "move_folder",
       title: "Move folder",
       description:
-        "Move or rename a folder tree after preflighting every destination. Links into the folder are rewritten to follow it, and relative links inside it are recomputed for its new depth. A folder is moved in one step whatever its size: every app shows it at its new name at once and storage copies behind it; a folder above 100 objects is refused, with a reason, when that queue cannot take it yet. Private overrides are preserved and privacy is never implicitly reduced.",
+        "Move or rename a folder tree after preflighting every destination. Links into the folder are rewritten to follow it. Relative links inside its notes usually keep their text: those between its own notes still work, but one that leaves the folder (`../../inbox/a.md`) can break when the folder's depth or parent changes. After a move, check those and write them as paths from the workspace root. A folder is moved in one step whatever its size: every app shows it at its new name at once and storage copies behind it; a folder above 100 objects is refused, with a reason, when that queue cannot take it yet. Private overrides are preserved and privacy is never implicitly reduced.",
       inputSchema: {
         type: "object",
         properties: {

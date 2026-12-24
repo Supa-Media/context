@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { toolMoveFolder } from "../src/tools/moves/folder.js";
 import { toolMoveNote } from "../src/tools/moves/note.js";
 import { KEYED_PATH_REFUSAL } from "../src/store/idLayout.js";
+import { toolDefinitions } from "../src/tools/registry.js";
 import { withServedTree } from "./servedTree.mjs";
 
 /** A bucket fake that is also the tree: its keys are the notes' names, as the id layer routes them. */
@@ -158,6 +159,8 @@ test("a keyed dry run lists every note where it will land, from the tree, and mo
 
   assert.match(text, /^preflight ok: folder 1-projects\/context-ci-cd\/ → 5-archive\/1-projects\/context-ci-cd\/ \(4 objects: 4 notes in 4 folders\)/);
   assert.match(text, /same note ids, content and sharing, every nested folder kept, nothing copied/);
+  // An AI client's move leaves a moved note's own relative links as written (`inbound`, `paths-on-read.md`), so the answer may not promise more.
+  assert.match(text, /links to the moved notes are updated; a relative link from one of them to a note outside the folder usually keeps its text and can break/);
   assert.match(text, /- 1-projects\/context-ci-cd\/decisions\/caching\/cache\.md → 5-archive\/1-projects\/context-ci-cd\/decisions\/caching\/cache\.md \[private\]/);
   assert.deepEqual(asked, []);
   assert.deepEqual(noteWrites(made.writes), []);
@@ -246,4 +249,15 @@ test("a keyed main folder moves under another folder, but never into the Archive
   assert.notEqual(moved.isError, true, moved.content?.[0]?.text);
   assert.deepEqual(asked.map(({ from, to }) => [from, to]), [["areas", "organization/areas"]]);
   assert.ok(made.objects.has("organization/areas/finance/log.md"));
+});
+
+test("no move tool promises that a moved note's own relative links are rewritten", () => {
+  const tools = new Map(toolDefinitions().map((tool) => [tool.name, tool.description]));
+  for (const name of ["move_note", "move_notes", "move_folder", "archive_note"]) {
+    const text = tools.get(name);
+    assert.doesNotMatch(text, /recomputed/, name);
+    assert.match(text, /relative links[^.]* usually keep their text/i, name);
+    assert.match(text, /can break[^.]*[.:]/, name);
+    assert.match(text, /write them as paths from the workspace root/, name);
+  }
 });
