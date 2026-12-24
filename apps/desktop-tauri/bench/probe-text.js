@@ -1,5 +1,5 @@
-// Runs in the page before its own scripts and counts the text and bytes that
-// pass through it: what is parsed, written, received and stored, by the place
+// Runs in the page before its own scripts and counts the text, bytes and long
+// lists that pass through it: what is parsed, written, received and stored, by the place
 // in the code that asked. Sizes and code positions only, never a value, a note
 // path or an address with a name in it.
 //
@@ -11,6 +11,7 @@
   const started = performance.now();
   const kinds = {};
   const callers = {};
+  const lists = {};
   const time = {};
   const bucket = () => Math.floor((performance.now() - started) / 5000) * 5;
   // The two nearest places in the page's code, as chunk:line:column.
@@ -77,6 +78,53 @@
       },
     });
   }
+  // A long list copied or walked: what it costs is an object or a pointer an
+  // item, which no count of text shows. Sizes here are items, not bytes.
+  const LONG = 1000;
+  const long = (kind, items) => {
+    if (items < LONG) return;
+    const c = (lists[`${kind} ${where()}`] ??= { n: 0, items: 0, max: 0, first: Math.round(performance.now() - started), last: 0 });
+    c.n += 1;
+    c.items += items;
+    c.last = Math.round(performance.now() - started);
+    if (items > c.max) c.max = items;
+  };
+  for (const name of ["map", "filter", "slice", "concat", "sort", "flatMap", "reduce", "forEach", "find", "some", "every", "values", Symbol.iterator]) {
+    const real = Array.prototype[name];
+    Object.defineProperty(Array.prototype, name, {
+      configurable: true,
+      writable: true,
+      value(...args) {
+        if (this.length >= LONG) long(`array.${String(name)}`, this.length);
+        return real.apply(this, args);
+      },
+    });
+  }
+  for (const Kind of [Map, Set]) {
+    for (const name of ["entries", "keys", "values", "forEach", Symbol.iterator]) {
+      const real = Kind.prototype[name];
+      Object.defineProperty(Kind.prototype, name, {
+        configurable: true,
+        writable: true,
+        value(...args) {
+          if (this.size >= LONG) long(`${Kind.name}.${String(name)}`, this.size);
+          return real.apply(this, args);
+        },
+      });
+    }
+  }
+  for (const name of ["keys", "values", "entries", "assign", "fromEntries"]) {
+    const real = Object[name];
+    Object[name] = (...args) => {
+      const out = real(...args);
+      if (name === "keys" || name === "values" || name === "entries") {
+        if (out.length >= LONG) long(`Object.${name}`, out.length);
+      }
+      return out;
+    };
+  }
+  const listed = () =>
+    Object.fromEntries(Object.entries(lists).sort(([, a], [, b]) => b.items - a.items).slice(0, 60));
   const top = () =>
     Object.fromEntries(Object.entries(callers).sort(([, a], [, b]) => b.total - a.total).slice(0, 60));
   const setItem = RealSocket && Storage.prototype.setItem;
@@ -86,6 +134,7 @@
     kinds,
     time,
     callers: top(),
+    lists: listed(),
   });
   setInterval(() => {
     try {
