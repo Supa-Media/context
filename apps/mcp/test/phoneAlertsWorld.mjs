@@ -21,6 +21,8 @@ export async function world(t, { on = true, flags = ["ada", "bo", "cy"] } = {}) 
   console.log = (...args) => logs.push(args.join(" "));
   const expo = { sent: [], answer: null, receipts: {}, before: null };
   globalThis.fetch = async (url, init) => {
+    // As a Worker does, whose fetch has no such mode: every alert would fail.
+    if (init.redirect === "error") throw new TypeError("Invalid redirect value");
     const body = JSON.parse(init.body);
     if (String(url).endsWith("/getReceipts")) return Response.json({ data: Object.fromEntries(body.ids.filter((id) => expo.receipts[id]).map((id) => [id, expo.receipts[id]])) });
     if (!String(url).startsWith("https://exp.host/")) return Response.json({}, { status: 503 });

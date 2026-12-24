@@ -25,8 +25,14 @@ person.
 - **The sender is written here**, one call to Expo's push service, as the Supa framework's `sendPushNotification` makes
   it. The gateway takes no dependencies, and the framework's own helpers for saving phones are Convex's.
 - **Dead phones** are dropped from Expo's answer to a send, or from its receipt, read at the person's next alert.
+- **On the phone** (`apps/mobile/features/notifications/alerts/`): the Settings row says On only when the iPhone allows
+  alerts and the gateway keeps this phone for whoever is signed in, and says nothing until it knows. A Turn off that
+  fails keeps its button, because alerts are still coming. A tap opens `/alert/<id>`, under the sign-in gate, which is
+  replaced by the thread. No banner shows for the mail thread on screen. With a person's flag off, the row is the one
+  before.
 
 The gateway must be deployed before Convex: a sign-out asks the object for a call an older gateway does not know, and is
 tried again until it does.
 
-`apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs` and `apps/convex/__tests__/consoleSignOut.test.ts` hold it.
+`apps/mcp/test/phoneAlerts.test.mjs`, `phonesRoute.test.mjs`, `apps/convex/__tests__/consoleSignOut.test.ts` and, for the
+phone, `apps/mobile/__tests__/phoneAlerts.test.ts` and `alertsRow.test.ts` hold it.

@@ -53,10 +53,11 @@ export function phoneSender(sql, { person, env, holder, fetch: send = (...args) 
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),
-      redirect: "error",
+      // Workers have no "error" here; a redirect comes back as itself, which is not a 200.
+      redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (response.ok) return (await response.json())?.data ?? null;
+    if (response.status === 200) return (await response.json())?.data ?? null;
     // Busy or down is worth another try; anything else would be refused again.
     const error = new Error("alert not taken");
     error.again = response.status === 429 || response.status >= 500;
