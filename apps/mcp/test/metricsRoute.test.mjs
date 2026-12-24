@@ -65,8 +65,9 @@ function durableSql() {
 function namespace() {
   const objects = new Map();
   const ops = [];
-  // `wait`: how long the object takes over each call; `most`: the most calls, and the most reads, on their way at once; `asked`: each call's fields.
-  const busy = { wait: 0, now: 0, most: 0, reads: 0, mostReads: 0 };
+  // `wait`: how long the object takes over each call; `most`: the most calls, and the most reads, on their way at once; `says`: the
+  // size every head answers, if set; `asked`: each call's fields.
+  const busy = { wait: 0, now: 0, most: 0, reads: 0, mostReads: 0, says: null };
   const asked = [];
   return {
     ops,
@@ -94,6 +95,11 @@ function namespace() {
         objects.set(id.name, {
           store,
           fetch: async (request) => {
+            const said = (response) => {
+              if (op !== "head" || busy.says === null) return response;
+              const meta = JSON.parse(decodeURIComponent(response.headers.get("x-tex-meta")));
+              return new Response(null, { headers: { "x-tex-meta": encodeURIComponent(JSON.stringify(meta === null ? null : { ...meta, size: busy.says })) } });
+            };
             const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
             ops.push(op);
             asked.push(`${op} ${decodeURIComponent(request.headers.get("x-tex-call") ?? "")} ${op.startsWith("ws.") ? await request.clone().text() : ""}`);
@@ -104,7 +110,7 @@ function namespace() {
             busy.mostReads = Math.max(busy.mostReads, busy.reads);
             try {
               await new Promise((resolve) => setTimeout(resolve, busy.wait));
-              return await serveWorkspaceStore(store, request);
+              return said(await serveWorkspaceStore(store, request));
             } finally {
               busy.now -= 1;
               if (op === "get") busy.reads -= 1;
@@ -419,6 +425,45 @@ const shelf = (sizes, { failPrime = false } = {}) => {
   return { log, ...reads, oneRead: () => ({ ...reads, view: true, prime: async (paths) => { log.primed.push(...paths); if (failPrime) throw new Error("busy"); } }) };
 };
 const none = { get: () => undefined, set: () => {} };
+
+// Torvalds, reviewing context#1730: this limit could be taken out with every test passing.
+// SABOTAGE: pass Infinity for BYTES_AT_ONCE where `sheetsTogether` calls `roomFor` → this fails.
+test("an ask reads no more than its bytes at once, by the sizes its sheets' heads give", async () => {
+  const large = BYTES_AT_ONCE * 0.6;
+  const sizes = Object.fromEntries(Array.from({ length: 4 }, (_, at) => [`data/s/${at}.csv`, large]));
+  const naming = new Map(Object.keys(sizes).map((path, at) => [`data/metrics/m${at}.md`, [path]]));
+  const { view, cache } = await sheetsTogether(shelf(sizes), none, naming, new Map(), () => true);
+  let now = 0;
+  let most = 0;
+  await Promise.all(Object.keys(sizes).map(async (path) => await cache.room(await cache.headOf(view, path), async () => {
+    now += 1;
+    most = Math.max(most, now);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    now -= 1;
+  })));
+  assert.equal(most, 1, "two of them together are over the limit");
+});
+
+// SABOTAGE: drop `.filter(sees)` from the kept readings' paths given to `prime` → this fails.
+test("a kept-readings sheet the reader may not read is not looked up with the rest", async () => {
+  const store = shelf({ "data/s/a.csv": 1 });
+  const naming = new Map([["data/metrics/open.md", ["data/s/a.csv"]], ["data/metrics/held.md", ["data/s/a.csv"]]]);
+  await sheetsTogether(store, none, naming, new Map(), (path) => path !== "data/metrics/held.csv");
+  assert.deepEqual(store.log.primed, ["data/s/a.csv", "data/metrics/open.csv"]);
+});
+
+// SABOTAGE: drop `if (ready.together)` in `metricsRoute.js` and work every metric out at once → this fails.
+test("metrics over more sheets than an ask may hold are read one at a time through the route", { skip }, async () => {
+  const w = await world({ notes: MANY });
+  // Each sheet's head says a size two of which fit in one read, and all of which are past what an ask may hold.
+  const names = Array.from({ length: 12 }, (_, n) => `m${n}`);
+  w.ns.busy.says = Math.floor(BYTES_AT_ONCE * 0.48);
+  assert.ok(w.ns.busy.says * names.length > BYTES_TOGETHER);
+  w.ns.busy.wait = 5;
+  const { body } = await ask(w, w.alice.token, metrics(...names));
+  assert.deepEqual(body.readings.map((each) => each.latest.status !== "hidden"), names.map(() => true));
+  assert.equal(w.ns.busy.mostReads, 1);
+});
 
 // SABOTAGE: return `together: true` always → the first fails; let `prime`'s failure through → the last does.
 test("an ask of more sheets than it may hold at once is worked out one after another; missing sheets take no room", async () => {
