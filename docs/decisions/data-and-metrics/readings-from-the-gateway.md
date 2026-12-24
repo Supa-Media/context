@@ -45,7 +45,11 @@ seconds, then reads every sheet itself.
   started and never finished. The narrow read is held to `parseSheet` cell for
   cell by `narrowSheet.test.mjs`.
 - **An ask is finished even after the app gives up on it**, so its log line says
-  how long it took; one that logs only its start died.
+  how long it took; one that logs only its start died. Two more did, after the
+  narrow read went live, so each step is logged as well
+  (`metric_readings_step`: a name, counts and milliseconds), and the Metric read
+  timings workflow prints how far each ask got and how Cloudflare says the
+  request ended. Until that names the cause, memory is a guess.
 - **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
   not for every window of every metric.
 - The sources' about notes are read in one call, and a metric's own kept sheet

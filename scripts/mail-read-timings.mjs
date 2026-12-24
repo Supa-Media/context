@@ -100,7 +100,7 @@ export function table(lines, { from, to }, step = stepOf(10), acts = []) {
   return ["| from (UTC) | reads | p50 ms | p95 ms | slowest ms | over 1 s | refused |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: |", ...rows].join("\n");
 }
 
-export async function readLines({ from, to, accountId, token, fetchImpl = fetch, event: name = "mail_notes", read = lineOf }) {
+export async function readLines({ from, to, accountId, token, fetchImpl = fetch, key = "event", event: name = "mail_notes", read = lineOf }) {
   const lines = [];
   let offset;
   for (let page = 0; page < PAGES; page += 1) {
@@ -116,7 +116,7 @@ export async function readLines({ from, to, accountId, token, fetchImpl = fetch,
         parameters: {
           filters: [
             { key: "$metadata.service", operation: "eq", type: "string", value: "context-mcp" },
-            { key: "event", operation: "eq", type: "string", value: name },
+            { key, operation: "eq", type: "string", value: name },
           ],
         },
       }),

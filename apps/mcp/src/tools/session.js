@@ -286,6 +286,7 @@ async function judgedGate(name, suppliedName, args, { store, session, target, ta
     action: widening.summary,
     workspace: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : undefined,
     subject: await judgeSubject(targetStore, args),
+    ...(widening.savedKey === true ? { savedKey: true } : {}),
   });
   if (verdict.allow === true) {
     // Their yes, found in their words, is what the tools' own publish flag asks for.

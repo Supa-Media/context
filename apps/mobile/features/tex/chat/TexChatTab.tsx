@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { motion, radii, space, texChatType } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useReducedMotion } from "../../design/useReducedMotion";
+import { space, texChatType } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import {
   cardReplyWords,
   isPending,
@@ -16,7 +15,7 @@ import {
 import { useRevealedText } from "./appChatReveal";
 import { dayLabels } from "./appChatDays";
 import { TexDeliveryLine } from "./TexDeliveryLine";
-import { TexRunCard } from "./TexRunCard";
+import { TexWorkingLine } from "./TexWorkingLine";
 import type { ApprovalsView } from "../../approvals/useApprovals";
 import { useAppChat, type AppChatView } from "./useAppChat";
 import { TexChatComposer, type EditTarget, type ReplyTarget } from "./TexChatComposer";
@@ -32,8 +31,6 @@ const FLASH_MS = 1500;
 export const TEX_EMPTY = "Say hi to Tex, or send it something to do.";
 /** The line when this console cannot reach Tex at all. */
 export const TEX_UNAVAILABLE = "Tex is not reachable from this console.";
-/** Typing shows as Tex's own line while a turn is open. */
-export const TEX_WORKING = "Tex is working on it";
 
 /** Rows from the same person within this long share one time under them. */
 const GROUP_MS = 5 * 60_000;
@@ -83,7 +80,7 @@ export function TexChatTab({
   return <TexChatView view={view} approvals={approvals} onOpenNote={onOpenNote} seen={seen} active={active} />;
 }
 
-/** The tab's face: a header with Tex, the log, the typing mark, the approval, the box. */
+/** The tab's face: a header with Tex, the log, the line while Tex works, the approval, the box. */
 export function TexChatView({
   view,
   approvals,
@@ -100,13 +97,10 @@ export function TexChatView({
   active?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [reply, setReply] = useState<ReplyTarget | null>(null);
   const [edit, setEdit] = useState<EditTarget | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
-  const [runOpen, setRunOpen] = useState<Record<string, boolean>>({});
-  const [now, setNow] = useState(() => Date.now());
   const log = useRef<ScrollView>(null);
   const stuck = useRef(true);
   /*
@@ -133,10 +127,8 @@ export function TexChatView({
   if (firstLoad.current === null && view.phase === "listed") {
     firstLoad.current = new Set(lines.flatMap((line) => (isPending(line) ? [] : [line.id])));
   }
-  // A finished run folds to "Worked Ns · N steps" until pressed, as the mock draws it; only the live run shows its steps.
   // "Yesterday" / "Today" above the first line of each day.
-  const days = dayLabels(lines, new Date(now));
-  const running = Boolean(view.run);
+  const days = dayLabels(lines, new Date());
   // The approval Tex is waiting on, if any: its buttons show under that row only.
   const askId = openAskRow(lines)?.id ?? null;
   // Rows from one person share a time under the last of them, read off the lines alone.
@@ -168,14 +160,6 @@ export function TexChatView({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [active, view.busy, view.stop, opened]);
-
-  // The live run card's elapsed seconds tick once a second while a turn is open.
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [running]);
 
   // The row a jump landed on is lit for a moment, then goes back to plain.
   useEffect(() => {
@@ -259,7 +243,6 @@ export function TexChatView({
           // A person's own text with a delivery state says its time in that line, so the group's time is not said twice.
           const ownState = !isPending(line) && line.who === "me" && line.state !== undefined;
           const timeLabel = ownState ? null : timeLabels.get(line) ?? null;
-          const finished = !isPending(line) && line.run !== undefined ? line.run : null;
           const reveal = !isPending(line) && line.who === "tex" && isNewArrival(firstLoad.current, line.id);
           const day = days.get(line);
           return (
@@ -273,15 +256,6 @@ export function TexChatView({
                 <Text style={[styles.muted, styles.day]} testID={`tex-day-${key}`}>
                   {day}
                 </Text>
-              ) : null}
-              {finished !== null && !isPending(line) ? (
-                <TexRunCard
-                  run={{ live: false, secs: finished.secs, steps: finished.steps }}
-                  now={now}
-                  open={runOpen[line.id] ?? false}
-                  onToggle={() => setRunOpen((old) => ({ ...old, [line.id]: !(old[line.id] ?? false) }))}
-                  testID={`tex-run-${line.id}`}
-                />
               ) : null}
               <RevealingRow
                 line={line}
@@ -324,16 +298,6 @@ export function TexChatView({
           );
         })}
 
-        {view.run ? (
-          <TexRunCard
-            run={{ live: true, turn: view.run.turn, startedAt: view.run.startedAt, steps: view.run.steps }}
-            now={now}
-            open
-            onToggle={() => {}}
-            testID="tex-run-live"
-          />
-        ) : null}
-
         {/*
           A refused or unanswered decision leaves its card waiting and says why here. A settled
           card already carries its own note, so that note is not said twice.
@@ -351,10 +315,11 @@ export function TexChatView({
           </Text>
         ) : null}
 
-        {view.busy && !running ? <Working styles={styles} colors={colors} /> : null}
+        {/* One line for the whole turn, not only until Tex's first text. Gone while the chat can't be read: it would be a guess. */}
+        {view.busy && !view.unread ? <TexWorkingLine since={turnSince(view)} testID="tex-working" /> : null}
       </ScrollView>
 
-      {/* No pill over the log: the panel's own tab already says this is Tex, and the run card says when it works (Dev2 2026-11-21). */}
+      {/* No pill over the log: the panel's own tab already says this is Tex, and the working line says when it works (Dev2 2026-11-21). */}
       {view.error !== null ? (
         <Text variant="foot" style={styles.error} testID="tex-error">
           {view.error}
@@ -407,49 +372,17 @@ function RevealingRow({ reveal, ...props }: TexChatRowProps & { reveal: boolean 
   return <TexChatRow {...props} line={line} />;
 }
 
-/** Tex's typing mark: three dots in a Tex-side bubble, and what it is doing. */
-function Working({ styles, colors }: { styles: Styles; colors: Colors }) {
-  const reduce = useReducedMotion();
-  const a = useRef(new Animated.Value(0.3)).current;
-  const b = useRef(new Animated.Value(0.3)).current;
-  const c = useRef(new Animated.Value(0.3)).current;
-  const dots = [a, b, c];
-
-  useEffect(() => {
-    if (reduce) return;
-    const loops = dots.map((value, index) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(index * 150),
-          Animated.timing(value, { toValue: 1, duration: motion.liveMs, useNativeDriver: false }),
-          Animated.timing(value, { toValue: 0.3, duration: motion.liveMs, useNativeDriver: false }),
-        ]),
-      ),
-    );
-    loops.forEach((loop) => loop.start());
-    return () => loops.forEach((loop) => loop.stop());
-    // The three values are created once and never change identity.
-  }, [reduce]);
-
-  return (
-    <View style={styles.working} testID="tex-typing">
-      <View style={styles.typingBubble} accessibilityLabel="Tex is typing">
-        {dots.map((value, index) => (
-          <Animated.View key={index} style={[styles.dot, { backgroundColor: colors.muted, opacity: reduce ? 0.6 : value }]} />
-        ))}
-      </View>
-      <Text variant="foot" style={styles.muted}>
-        {TEX_WORKING}
-      </Text>
-    </View>
-  );
+/** When the open turn began: the run's own start, else when the person opened it (a tap adds no text), else their last text. */
+function turnSince(view: AppChatView): number {
+  if (view.run !== null) return view.run.startedAt;
+  if (view.openedAt !== null) return view.openedAt;
+  const asked = [...view.lines].reverse().find((line) => isPending(line) || line.who === "me");
+  return asked?.at ?? Date.now();
 }
 
 function timeText(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
-
-type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
@@ -466,20 +399,6 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "flex-end",
     },
     empty: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 120 },
-    working: { alignSelf: "flex-start", gap: space.x1 },
-    typingBubble: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x2,
-      borderRadius: radii.tile,
-      borderBottomLeftRadius: 4,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
-    dot: { width: 6, height: 6, borderRadius: radii.pill },
     error: { color: colors.critText, paddingHorizontal: space.x4 },
     toast: { color: colors.muted, fontSize: texChatType.small, alignSelf: "center", paddingHorizontal: space.x4, paddingBottom: space.x1 },
     overlay: {
