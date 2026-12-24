@@ -66,6 +66,18 @@ export function usesWords(uses) {
 /** The card's environment, as a run reads it: its name, or null for none, a bad one, or shared logins switched off. */
 const environmentIn = (props, env) => (environmentSignInsOn(env) && typeof props.environment === "string" && validName(props.environment.trim()) ? props.environment.trim() : null);
 
+/** What on a card its order is read from, and whose bot it is. */
+const READ_FROM = ["runs_on", "harness", "billing", "environment", "fallbacks", "fallback", "coordinator", "belongs_to", "mail_name"];
+
+/**
+ * The version a save names: of those lines alone, not of the whole card. A new model or daily limit, or a bot writing
+ * in its own card, changes nothing about the order, so it never refuses a ranking somebody is part-way through.
+ */
+async function revisionOf(props) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(READ_FROM.map((key) => props[key] ?? null))));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** The word the card already uses for a provider (`claude-haiku` picks a model `claude` does not), or its plain one. */
 function cardWord(props, id) {
   const said = [props.fallbacks, props.fallback].flatMap((line) => (Array.isArray(line) ? line : typeof line === "string" ? line.replace(/^\s*\[|\]\s*$/g, "").split(",") : []));
@@ -151,10 +163,10 @@ export async function orderAct(ask, store, session, env, { consoleDoor = false }
 
   if (!saving) {
     const order = await read(props, ask.environment === undefined ? environmentIn(props, env) : environmentSignInsOn(env) ? ask.environment : null);
-    return order === null ? refused("Couldn't load logins. Try again.") : ok({ on: true, mine: true, revision: note.etag, ...order });
+    return order === null ? refused("Couldn't load logins. Try again.") : ok({ on: true, mine: true, revision: await revisionOf(props), ...order });
   }
 
-  if (ask.revision !== note.etag) return stale();
+  if (ask.revision !== (await revisionOf(props))) return stale();
   const environment = environmentIn(props, env);
   const before = await read(props, environment);
   if (before === null) return refused("Couldn't load logins. Try again.");
@@ -168,15 +180,16 @@ export async function orderAct(ask, store, session, env, { consoleDoor = false }
   const lines = ask.backups.length === 0 ? [before.main.id] : ask.backups.map((id) => cardWord(props, id));
   const changed = setNoteProperty(note.body, "fallbacks", lines);
   if (changed.error) return refused("This bot's card couldn't be changed. Check its front matter.");
-  const written = await toolWriteNote(...args, { path: card.path, content: changed.text, expected_etag: ask.revision });
+  const written = await toolWriteNote(...args, { path: card.path, content: changed.text, expected_etag: note.etag });
   if (written.isError) {
     const latest = await openNote(...args, card.path);
-    return latest.etag && latest.etag !== ask.revision ? stale() : refused("Couldn't save the run order. Try again.");
+    return latest.body && (await revisionOf(noteProperties(latest.body))) !== ask.revision ? stale() : refused("Couldn't save the run order. Try again.");
   }
   log({ op: ask.op, workspaceId: store?.actor?.workspaceId, bot: ask.bot, backups: ask.backups.length, sharing: before.sharing });
-  const [after, saved] = await Promise.all([read(noteProperties(changed.text), environment), openNote(...args, card.path)]);
-  if (after === null || !saved.etag) return ok({ on: true, ok: true, dropped: before.drops });
-  return ok({ on: true, ok: true, dropped: before.drops, order: { on: true, mine: true, revision: saved.etag, ...after } });
+  const next = noteProperties(changed.text);
+  const after = await read(next, environment);
+  if (after === null) return ok({ on: true, ok: true, dropped: before.drops });
+  return ok({ on: true, ok: true, dropped: before.drops, order: { on: true, mine: true, revision: await revisionOf(next), ...after } });
 }
 
 /** Ids and counts only. */

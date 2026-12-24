@@ -15,7 +15,8 @@ everyone until its design and QA checks pass.
 - **Moving a card onto the shared logins is its own button**, with what it costs said beside it, because it changes
   whose plan pays. An agent gets the same words in `next` and is told to say them first.
 - **Only the bot's own person saves**, from the app or an owner connection no bot is bound to, with the revision they
-  read; a stale one is refused. Somebody else's bot reads as its card's provider names, without what is signed in.
+  read; a stale one is refused. The revision covers only what the order is read from (`READ_FROM` in `order.js`), so a new
+  model or limit never refuses a ranking; the write itself still never lands on an edit it didn't read. Somebody else's bot reads as its card's provider names, without what is signed in.
 - **A backup keeps the card's own word** (`claude-haiku` runs a different model from `claude`).
 - **Codex is not offered to a bot with `coordinator: on`** until one real run is proven: the first had no tools
   (SUPA-325). A card that already has it keeps it.

@@ -211,6 +211,48 @@ test("a stale save is refused and changes nothing", async () => {
   assert.equal(await text(), cardOf("fallbacks: [codex]", "daily_limit: 20"));
 });
 
+test("an edit to the card that the order doesn't depend on never refuses a save, and is kept by it", async () => {
+  const { store, app, text } = await world();
+  const { body } = await app({ op: "order", bot: "ledger" });
+  await store.put(PATH, cardOf("model: claude-opus-5-5", "fallbacks: [codex, google]", "daily_limit: 20").replace("Keeps the books.", "Keeps the books, and the receipts."));
+  const saved = await app({ op: "order-save", bot: "ledger", backups: ["google", "codex"], revision: body.revision });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const props = noteProperties(await text());
+  assert.deepEqual([props.model, String(props.daily_limit), props.fallbacks], ["claude-opus-5-5", "20", ["google", "codex"]]);
+  assert.match(await text(), /and the receipts/);
+});
+
+test("an edit to anything the order is read from refuses the save as stale", async () => {
+  for (const line of ["harness: codex", "billing: anthropic-key", "environment: research", "fallbacks: [google, codex]", "coordinator: on", "runs_on: my-computer"]) {
+    const { store, app, text } = await world();
+    const { body } = await app({ op: "order", bot: "ledger" });
+    const edited = cardOf(...(line.startsWith("fallbacks") ? [line] : ["fallbacks: [codex, google]", line]));
+    await store.put(PATH, edited);
+    const saved = await app({ op: "order-save", bot: "ledger", backups: ["google"], revision: body.revision });
+    assert.deepEqual([line, saved.status, await text()], [line, 409, edited]);
+  }
+});
+
+test("an edit that lands while a save is being written is never overwritten", async () => {
+  const { store, app, text } = await world();
+  const { body } = await app({ op: "order", bot: "ledger" });
+  const landed = cardOf("fallbacks: [codex, google]", "daily_limit: 20");
+  // The bot's logins are read once the card has been: the edit lands there, after the read and before the write.
+  const get = store.get.bind(store);
+  let first = true;
+  store.get = async (key, ...rest) => {
+    if (key.startsWith(".context/vault/") && first) {
+      first = false;
+      await store.put(PATH, landed);
+    }
+    return get(key, ...rest);
+  };
+  const saved = await app({ op: "order-save", bot: "ledger", backups: ["google"], revision: body.revision });
+  assert.equal(first, false, "the edit landed part-way through the save");
+  assert.equal(saved.status, 409);
+  assert.equal(await text(), landed);
+});
+
 test("the main provider, a repeat, an unknown word or an extra field is refused", async () => {
   const { app, call } = await world();
   const { body } = await app({ op: "order", bot: "ledger" });
