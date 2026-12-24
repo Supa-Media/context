@@ -26,7 +26,9 @@ is left alone.
   that path is empty, the last card to leave it.
 - **It fails to a vacant seat.** A missing card, a note that is no bot's, two
   cards with one mail name, or a link with anything beside it seats nobody, and
-  the chart's issues name the position. It never seats a different bot.
+  the chart's `linkIssues` name the position. It never seats a different bot.
+  It is kept apart from the chart's `issues`, which hold every grant and vote
+  in the workspace: one deleted card must not stop everybody else.
 - A link by bare name (`[[forge]]`) is refused: every card is called `about`.
 - A card needs its own `mail_name:` before a position links to it. Without one
   its mail name is its folder's, which a rename changes.

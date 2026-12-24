@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { grantsForFiles } from "../src/projects/authorityBinding.js";
 import { organizationFiles } from "../src/projects/organizationFiles.js";
 import { sessionFromPayload } from "../src/session.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -98,8 +99,12 @@ test("a linked bot card is the object's to resolve, so a card this reader cannot
   const notes = { [path]: position("bot", '"[[bots/ada/forge/about]]"'), "bots/ada/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n" };
   const read = async (seats) => {
     const { session, store } = fixture(notes, undefined, seats);
-    const { positions, issues } = await organizationFiles({ store, session });
-    return [positions.find((p) => p.id === "reviewer").actor, issues];
+    const files = await organizationFiles({ store, session });
+    // An `issues` line holds every grant in the chart, so a bad link is never one.
+    assert.deepEqual(files.issues, []);
+    const grant = { version: 1, record: { links: [], rules: [], authorizedHumans: {} } };
+    assert.equal((await grantsForFiles(grant, files)).authorityStale, false);
+    return [files.positions.find((p) => p.id === "reviewer").actor, files.linkIssues ?? []];
   };
   const vacant = ["Position reviewer has an invalid or ambiguous bot card link."];
   assert.deepEqual(await read([{ id: "reviewer", path, actor: "forge-mail" }]), ["forge-mail", []]);

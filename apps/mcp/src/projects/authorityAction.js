@@ -256,7 +256,7 @@ export async function authorityAction({ store, session, args, markdownReads = fa
       view.held = orgRouting(store?.env, session.workspaceSlug)?.hold ?? [];
       view.cards = await positionCards({ store, session, positions: files.positions });
     }
-    return { ...view, canCreate: files.canCreate, issues: files.issues, authorityStale };
+    return { ...view, canCreate: files.canCreate, issues: files.issues, ...(files.linkIssues ? { linkIssues: files.linkIssues } : {}), authorityStale };
   }
   ensure(stored && !authorityStale);
   if (touchesReviews(args)) return reviewAction(ctx);

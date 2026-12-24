@@ -212,7 +212,8 @@ test("while the flag is off a link seats nobody, says so, and no move is noted",
   const w = await world(NOTES, { flag: "off" });
   assert.equal(w.seat().actor, null);
   assert.equal(w.raw.sql.exec("SELECT name FROM sqlite_master WHERE name IN ('ws_card_leaves', 'ws_actor_seen', 'ws_card_left')").toArray().length, 0);
-  const { positions, issues } = positionsFromNotes([{ path: SEAT, properties: { pos: "pos-3", kind: "bot", actor: "[[bots/ada/forge/about]]" } }], [], true);
+  const { positions, issues, linkIssues } = positionsFromNotes([{ path: SEAT, properties: { pos: "pos-3", kind: "bot", actor: "[[bots/ada/forge/about]]" } }], [], true);
   assert.equal(positions[0].actor, null);
-  assert.match(issues.join(" "), /pos-3/);
+  assert.match(linkIssues.join(" "), /pos-3/);
+  assert.deepEqual(issues, [], "one bad link never makes the whole chart untrusted");
 });

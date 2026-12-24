@@ -66,9 +66,9 @@ export async function organizationFiles({ store, session, markdownReads = false 
   // them, and knows a card that moved. A second answer worked out here could seat a different bot (SUPA-321).
   const linked = store?.env?.CONTEXT_POSITION_ACTOR_LINKS === "on" && opened.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
   const held = new Map(((linked ? (await readPublishedChart(store)).seats : null) ?? []).map((seat) => [seat.path, seat.actor ?? null]));
-  const { positions, issues } = positionsFromNotes(opened, areaNotes, numbered, (note) => ({
+  const { positions, issues, linkIssues } = positionsFromNotes(opened, areaNotes, numbered, (note) => ({
     etag: note.etag,
     noteWritable: permissions.noteWritable(note.opened),
   }), (note) => held.get(note.path) ?? null);
-  return { positions, issues, canCreate };
+  return { positions, issues, ...(linkIssues.length ? { linkIssues } : {}), canCreate };
 }

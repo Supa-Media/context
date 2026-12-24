@@ -87,13 +87,15 @@ export function positionOfNote({ path, properties: props }, numbered) {
  * @param {boolean} numbered
  * @param {(note: object) => object} [extra] fields to add to each position (the gateway's etag and writability)
  * @param {(note: object, actor: string) => string | null} [actorOf] the mail name a linked `actor:` means; without
- *   one, or where it answers null, the seat is vacant and an issue names it, never another bot's
- * @returns {{positions: object[], issues: string[]}}
+ *   one, or where it answers null, the seat is vacant and a `linkIssues` line names it, never another bot's
+ * @returns {{positions: object[], issues: string[], linkIssues: string[]}} `issues` make the whole chart untrusted and
+ *   hold every grant (`authorityBinding.js`); a link that names no bot empties its own seat and nothing else
  */
 export function positionsFromNotes(positionNotes, areaNotes, numbered, extra = () => ({}), actorOf = () => null) {
   const positions = new Map();
   const duplicates = new Set();
   const issues = new Set();
+  const linkIssues = new Set();
   for (const note of positionNotes) {
     const seat = positionOfNote(note, numbered);
     if (seat.issue) {
@@ -102,7 +104,7 @@ export function positionsFromNotes(positionNotes, areaNotes, numbered, extra = (
     }
     if (isLinkedActor(seat.kind, seat.actor)) {
       seat.actor = actorOf(note, seat.actor);
-      if (seat.actor === null) issues.add(`Position ${seat.id} has an invalid or ambiguous bot card link.`);
+      if (seat.actor === null) linkIssues.add(`Position ${seat.id} has an invalid or ambiguous bot card link.`);
     }
     if (positions.has(seat.id)) duplicates.add(seat.id);
     positions.set(seat.id, { ...seat, ...extra(note) });
@@ -124,5 +126,5 @@ export function positionsFromNotes(positionNotes, areaNotes, numbered, extra = (
     const listed = Array.isArray(metrics) ? metrics : [metrics];
     seat.metrics = [...new Set([...seat.metrics, ...listed.map(field).filter(Boolean)])];
   }
-  return { positions: [...positions.values()].sort((a, b) => a.id.localeCompare(b.id)), issues: [...issues] };
+  return { positions: [...positions.values()].sort((a, b) => a.id.localeCompare(b.id)), issues: [...issues], linkIssues: [...linkIssues] };
 }
