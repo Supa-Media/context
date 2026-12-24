@@ -1,0 +1,49 @@
+// Runs in the page before any of its own scripts, in every shell measured, so
+// Electron and WebKit are timed by the same clock and the same rule.
+//
+// "First words" is the first animation frame at which #root holds at least 20
+// characters a person can see. All times are wall-clock milliseconds.
+(() => {
+  if (window.top !== window || window.__marks) return;
+  const m = (window.__marks = {
+    navStart: performance.timeOrigin,
+    scriptStart: Date.now(),
+    fcp: null,
+    words: null,
+    errors: [],
+  });
+  addEventListener("error", (e) => m.errors.push(String(e.message || (e.target && (e.target.src || e.target.href)))), true);
+  addEventListener("unhandledrejection", (e) => m.errors.push("rejection: " + String(e.reason && e.reason.message)));
+  const tick = () => {
+    if (m.fcp === null) {
+      const p = performance.getEntriesByName("first-contentful-paint")[0];
+      if (p) m.fcp = performance.timeOrigin + p.startTime;
+    }
+    if (m.words === null) {
+      const root = document.getElementById("root");
+      if (root && root.innerText.trim().length >= 20) m.words = Date.now();
+    }
+    if (m.words === null || m.fcp === null) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  window.__report = () =>
+    JSON.stringify({
+      ...m,
+      origin: location.origin,
+      href: location.href,
+      secure: isSecureContext,
+      text: (document.getElementById("root")?.innerText || "").trim().slice(0, 80),
+      storage: (() => {
+        try {
+          const n = Number(localStorage.getItem("__bench") || 0) + 1;
+          localStorage.setItem("__bench", String(n));
+          return n;
+        } catch (e) {
+          return String(e);
+        }
+      })(),
+      subtle: !!(window.crypto && crypto.subtle),
+      idb: typeof indexedDB,
+      mic: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+    });
+})();
