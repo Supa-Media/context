@@ -330,8 +330,9 @@ async function cardElsewhere() {
   const pay = async () => {
     const computer = fakeComputer({ url: "https://shop.example/checkout" });
     const asks = { asked: [] };
-    const result = await fillCardTool(computer, home, { asks }).call({ entry: id, ...PAY });
-    return { computer, asks, result };
+    const tool = fillCardTool(computer, home, { asks });
+    const result = await tool.call({ entry: id, ...PAY });
+    return { computer, asks, result, inApp: tool.inApp() };
   };
   return { team, home, id, pay };
 }
@@ -343,6 +344,7 @@ test("a payment Tex asks about in the app is shown there, approved there, and th
   assert.equal(first.result.isError, true);
   assert.deepEqual(first.asks.asked, [], "no text question is raised for a card saved elsewhere");
   assert.equal(pending(home).length, 0);
+  assert.equal(first.inApp, true, "Tex's code is told the yes is the app's");
 
   const listed = await app(team, "GET");
   assert.equal(listed.body.approvals.length, 1, "the app shows it");
@@ -352,9 +354,10 @@ test("a payment Tex asks about in the app is shown there, approved there, and th
   const answered = await app(team, "POST", { id: listed.body.approvals[0].id, action: "approve" });
   assert.equal(answered.body.ok, true, JSON.stringify(answered));
   team.actor = { ...TEX };
-  const { computer, result } = await pay();
+  const { computer, result, inApp } = await pay();
   assert.notEqual(result.isError, true, JSON.stringify(result));
   assert.equal(fills(computer).length, 3);
+  assert.equal(inApp, false);
 });
 
 test("a payment Tex asks about in the app can be refused there, and nothing fills", async () => {

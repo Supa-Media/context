@@ -111,10 +111,11 @@ export async function toolVaultType(store, args, options = {}) {
   }
   if (what === FILL_CARD_TOOL) {
     // A texted turn's payment ask goes out with its answer: handed back for Tex's ledger to text (`vault/pay.js`).
+    // `inApp`: it waits for a yes in the app instead, so Tex knows no text of theirs is one.
     const asks = args?.texted === true ? { asked: [] } : null;
     const tool = fillCardTool(browser, store, { asks, used: counted(state.used) });
     const result = await tool.call(toolArgs);
-    return { ...result, _meta: { vault: { used: tool.used(), ...(asks !== null ? { asked: asks.asked } : {}) } } };
+    return { ...result, _meta: { vault: { used: tool.used(), ...(asks !== null ? { asked: asks.asked } : {}), ...(tool.inApp() ? { inApp: true } : {}) } } };
   }
   const tool = makeLoginTool(browser, store, { used: counted(state.used), made: Array.isArray(state.made) ? state.made.slice(0, 10) : [] });
   const result = await tool.call(toolArgs);

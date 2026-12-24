@@ -133,6 +133,7 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   if (appOnly) {
     return {
       allowed: false,
+      inApp: true,
       message:
         waitingFor +
         "Nothing is paid and nothing is allowed yet. This card is saved in another workspace, so no text can approve it, a yes included. " +
