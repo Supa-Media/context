@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { LoadingGroup } from "../design/components/LoadingGroup";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { MailApp } from "../console/agentMail/MailApp";
 import { densityFor } from "../app/frame";
@@ -25,7 +26,7 @@ import { useFakeTexChat } from "./TexChatFixture";
 /**
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
- * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
+ * draws the saved copy before the current one lands, `waiting` has nothing saved and no answer yet, and `arrive` sends one new message five seconds in,
  * `slow` never hears back about what is sent, `full` holds two only this tab has, one refused, `unheard` sends with no answer and nothing kept, `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `busy` is the whole app window over mail in the
@@ -70,7 +71,7 @@ function OnePage({ at }: { at?: string }) {
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
-    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
+    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" || at === "waiting" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     if (at === "slow") mail.api.reply = () => new Promise(() => {});
     if (at === "unheard") mail.api.reply = () => Promise.reject(new Error("no answer"));
@@ -81,7 +82,9 @@ function OnePage({ at }: { at?: string }) {
   }, [at, sign]);
   return (
     <View style={styles.page}>
-      <MailApp ports={at === "prompts" ? { ...ports, prompts } : ports} onBack={() => {}} />
+      <LoadingGroup>
+        <MailApp ports={at === "prompts" ? { ...ports, prompts } : ports} onBack={() => {}} />
+      </LoadingGroup>
     </View>
   );
 }

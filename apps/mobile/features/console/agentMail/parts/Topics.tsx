@@ -208,12 +208,12 @@ export function AskRows({
       <>
         {first === null ? null : mineHead()}
         {first}
-        {asks.failed ? <DidNotLoad place="pane" what="Asks" retry={onRetry} /> : <Loading words="Loading asks" place="pane" />}
+        {asks.failed ? <DidNotLoad place="pane" what="What needs you" retry={onRetry} /> : <Loading words="Loading" place="pane" />}
       </>
     );
   }
   const { you, directs, team, later: off } = asks.sections;
-  const others = [...orderAsks(directs), ...orderAsks(team)];
+  const others = orderAsks([...directs, ...team]);
   const line = (ask: AskRow, mine: boolean, at: number) => {
     if (at >= drawn) return null;
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.

@@ -22,6 +22,7 @@ import mailThreads from "../../../../../packages/shared/src/texShared/mailThread
 import { MAIL_ROW_TABLES as T } from "./schema.js";
 import { all, cursorOf, merged, nextOf, pageOf, shareOf, walk } from "./walk.js";
 import { overdueIn } from "./asks.js";
+import { offThreads } from "./later.js";
 import { chatNotes, groupIn, headOf, sidesOf, withOf } from "./chatSides.js";
 import { pinnedChats } from "./pins.js";
 import { pairOf } from "./sameChat.js";
@@ -80,17 +81,19 @@ function isInbox(ctx, chat, notes, sides) {
 function chatOf(ctx, chat, notes, { parties }) {
   const { sql, now, reader } = ctx;
   const ids = list(notes.map((note) => note.note_id));
+  // What the reader put off is not their turn until it is back, and nobody else's either.
+  const off = list((ctx.offThreads ??= ctx.page === true ? offThreads(sql, reader.person, now) : []));
   const mine = all(
     sql.exec(
-      `SELECT COUNT(*) AS n, MIN(waiting_on) AS who FROM ${T.threads} WHERE state = 'waiting' AND waiting_on IN (SELECT value FROM json_each(?)) AND note_id IN (SELECT value FROM json_each(?)) AND (closes_at IS NULL OR closes_at > ?)`,
-      list(reader.forms), ids, now,
+      `SELECT COUNT(*) AS n, MIN(waiting_on) AS who FROM ${T.threads} WHERE state = 'waiting' AND waiting_on IN (SELECT value FROM json_each(?)) AND note_id IN (SELECT value FROM json_each(?)) AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?))`,
+      list(reader.forms), ids, now, off,
     ),
   )[0];
   // Whom it waits on when it isn't the reader: the newest waiting thread's.
   let other = null;
   if (mine.n === 0) {
     for (const note of notes) {
-      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now))[0]?.waiting_on ?? null;
+      other = all(sql.exec(`SELECT waiting_on FROM ${T.threads} WHERE note_id = ? AND state = 'waiting' AND (closes_at IS NULL OR closes_at > ?) AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY last_at DESC, id DESC LIMIT 1`, note.note_id, now, off))[0]?.waiting_on ?? null;
       if (other !== null) break;
     }
   }
@@ -115,7 +118,7 @@ function chatOf(ctx, chat, notes, { parties }) {
     waiting_on_you: mine.n,
     waiting: mine.n > 0 ? "you" : other === null ? null : "other",
     waiting_on: ctx.id(mine.n > 0 ? mine.who : other),
-    overdue: overdueIn(sql, ids, now),
+    overdue: overdueIn(sql, ids, now, off),
     unread: unread > 0,
     unread_count: Math.min(unread, UNREAD_MOST),
   };

@@ -45,10 +45,10 @@ function ready(sql) {
   made.add(sql);
 }
 
-/** Whether any mail ask in these notes (their ids as JSON) is past when it was due. */
-export function overdueIn(sql, noteIds, now) {
+/** Whether any mail ask in these notes (their ids as JSON) is past when it was due, but for the threads in `off` (as JSON). */
+export function overdueIn(sql, noteIds, now, off = "[]") {
   ready(sql);
-  return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' LIMIT 1", noteIds, now)).length > 0;
+  return all(sql.exec("SELECT 1 FROM ws_obligations WHERE receipt IS NULL AND note_id IN (SELECT value FROM json_each(?)) AND due_at < ? AND source = 'mail' AND note_id || ':' || thread NOT IN (SELECT value FROM json_each(?)) LIMIT 1", noteIds, now, off)).length > 0;
 }
 
 /**

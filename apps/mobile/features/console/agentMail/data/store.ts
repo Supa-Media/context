@@ -682,14 +682,22 @@ export class MailStore {
     const was = this.state.asks.sections?.later.find((row) => row.ask === ask)?.back_at ?? null;
     this.putting.set(ask, until);
     this.set({ asks: moveLater(this.state.asks, ask, until) });
+    this.turnOf(ask);
     const problem = await this.api.later([ask], until).catch(() => (until === null ? NOT_BACK : NOT_LATER));
     // Pressed again since: that press says how it ends.
     if (this.putting.get(ask) !== until) return problem;
-    if (problem === null) await this.readAsks();
+    if (problem === null) await Promise.all([this.readAsks(), this.readChats("inbox", { live: true })]);
     if (this.putting.get(ask) !== until) return problem;
     this.putting.delete(ask);
     if (problem !== null) this.set({ asks: moveLater(this.state.asks, ask, was === null ? null : Date.parse(was)) });
+    this.turnOf(ask);
     return problem;
+  }
+  /** The chat of this ask says it is the reader's turn while any of its asks is. */
+  private turnOf(ask: string): void {
+    const { sections } = this.state.asks;
+    const chat = [...(sections?.you ?? []), ...(sections?.later ?? [])].find((row) => row.ask === ask)?.chat ?? null;
+    if (chat !== null) this.recount(chat, (row) => ({ ...row, waiting_on_you: sections!.you.some((each) => each.chat === chat) }));
   }
   /** Answered where it sits. The row goes as it is sent, and comes back if it did not. */
   answerAsk(ask: string, text: string): Promise<AsksDone> {

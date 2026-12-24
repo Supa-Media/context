@@ -137,11 +137,25 @@ export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
 export const orderLater = (asks: readonly AskRow[]): AskRow[] => [...asks].sort((a, b) => (a.back_at ?? "").localeCompare(b.back_at ?? ""));
 
 /** Every ask as the page lists them. */
-export const asksInOrder = ({ you, directs, team, later }: Pick<AsksPage, "you" | "directs" | "team" | "later">): AskRow[] => [...orderMine(you), ...orderLater(later), ...orderAsks(directs), ...orderAsks(team)];
+export const asksInOrder = ({ you, directs, team, later }: Pick<AsksPage, "you" | "directs" | "team" | "later">): AskRow[] => [...orderMine(you), ...orderLater(later), ...orderAsks([...directs, ...team])];
+
+/** What a message asks: its last question, or all of it where it has none. */
+function questionOf(text: string): string {
+  const asks = text.match(/[^.!?]*\?(?=\s|$)/g)?.map((each) => each.trim()).filter((each) => each.length > 1) ?? [];
+  // "All right?" alone says nothing, so a very short one keeps what is before it.
+  const last = asks.at(-1);
+  return last === undefined || last.length < 16 ? text : last;
+}
 
 /** "Steve Jobs asked: see the brief now?", and in which chat where it is a named group. */
 export const askedWords = ({ from, title, excerpt = "" }: AskRow, people: PeopleMap): string =>
-  `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${chatPlainText(excerpt).trim()}`;
+  `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(chatPlainText(excerpt).trim())}`;
+
+/** "Marlow owes Juniper an answer", for an ask on somebody else. */
+export function owesWords({ from, waiting_on }: AskRow, me: string, people: PeopleMap): string {
+  if (from === "" || from === waiting_on || people[from] === undefined) return `Waiting on ${nameOf(waiting_on, people)}`;
+  return `${nameOf(waiting_on, people)} owes ${from === me ? "you" : nameOf(from, people)} an answer`;
+}
 
 /** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {
@@ -173,7 +187,7 @@ export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason" 
 }
 /** Who opened it again. What they said is drawn under it. */
 export const reopenedLine = (how: NonNullable<ClosedRow["reopened"]>, me: string, people: PeopleMap): string =>
-  how.by === me ? "Open again, back in Asks" : `${whoOf(how.by, me, people)} opened it again. Back in Asks`;
+  how.by === me ? "Open again, back in Needs you" : `${whoOf(how.by, me, people)} opened it again. Back in Needs you`;
 
 function whoOf(id: string, me: string, people: PeopleMap): string {
   const name = id === me ? "you" : nameOf(id, people);

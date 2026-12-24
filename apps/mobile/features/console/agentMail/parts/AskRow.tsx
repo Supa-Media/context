@@ -20,7 +20,7 @@ import { lookedWords } from "../data/looked";
 import { backDay, backWords } from "../data/later";
 import type { AskRow, MailParty, PeopleMap } from "../data/types";
 import { namesOf, sameSides, useBotCards } from "../data/names";
-import { askedWords, dueWords, nameOf, pageName, rowTime } from "../data/words";
+import { askedWords, dueWords, nameOf, owesWords, pageName, rowTime } from "../data/words";
 import { Composer } from "./Composer";
 import { ChatFace } from "./Faces";
 import { laterItems, untilOf, WhenBox, type LaterItem } from "./LaterMenu";
@@ -72,7 +72,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   // One put off says when it is back, and nothing else until then.
   const note = mine && back === null ? lookedWords(ask) : null;
   const says = ask.excerpt !== undefined && ask.thread !== null && ask.from !== me ? askedWords(ask, people) : null;
-  const words = back !== null ? backWords(back, now) : !mine ? `Waiting on ${nameOf(ask.waiting_on, people)}` : late ? dueWords(ask.due_at!, now) : says !== null ? says : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
+  const words = back !== null ? backWords(back, now) : !mine ? `${owesWords(ask, me, people)}${late ? `. ${dueWords(ask.due_at!, now)}` : ""}` : late ? dueWords(ask.due_at!, now) : says !== null ? says : names === "" ? where.charAt(0).toUpperCase() + where.slice(1) : where === "" ? names : `${names}, ${where}`;
   // What kind of ask it is comes first: an approval holds something up until it is answered.
   const said = [ask.approval && back === null ? "Approval" : null, note?.words].filter(Boolean).join(". ") || null;
   // On a phone the line has said it, and needs the room.
@@ -103,7 +103,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   }, [wanted]);
   const face = parties.length === 0 ? <View style={styles.page}><Icon name="file" size={20} /></View> : <ChatFace parties={parties} size={36} ground={lit ? colors.surface3 : colors.noteSheet} />;
   const key = (kind: AskKind, label: string) => (
-    <Button size="sm" kind={kind === "answer" ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={kind === "answer" ? undefined : styles.key} testID={`${id}-${kind}`} />
+    <Button size="sm" kind={kind === "answer" && acts.at === null ? "primary" : "quiet"} label={label} accessibilityLabel={`${label}: ${title}`} onPress={() => acts.open(ask.ask, kind)} style={kind === "answer" && acts.at === null ? styles.middle : styles.key} testID={`${id}-${kind}`} />
   );
   const put = (pick: LaterItem) => (pick === "custom" ? acts.open(ask.ask, "when") : acts.later(ask, untilOf(pick, acts.now())));
   return (
@@ -113,7 +113,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow title={title} line={words} waiting={mine && late && back === null} note={said} why={note?.why ?? null} time={shown ? "" : time} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
+        <MailRow title={title} line={words} waiting={mine && late && back === null} note={said} why={note?.why ?? null} time={shown ? "" : time} lines={look.compact && says !== null && !late ? 2 : 1} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[title, names, words === names ? null : words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => acts.pick(ask.ask)} testID={`${id}-pick`} />
@@ -150,7 +150,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       {when === null ? null : <Menu<LaterItem> items={laterItems(back !== null, acts.now())} anchor={when.anchor} onSelect={put} onDismiss={() => setWhen(null)} />}
       {box === null ? null : (
         <View style={[styles.box, narrow && styles.boxNarrow]} testID={`${id}-box`}>
-          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox clock={acts.now} onPick={(until) => acts.later(ask, until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
+          {box === "answer" ? <AnswerBox ask={ask} asker={asker} acts={acts} /> : box === "when" ? <WhenBox back={back} clock={acts.now} onPick={(until) => acts.later(ask, until)} onNotNow={acts.shut} /> : <CloseBox ask={ask} asker={asker} acts={acts} />}
         </View>
       )}
     </View>
@@ -206,10 +206,12 @@ function CloseBox({ ask, asker, acts }: BoxProps) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-    keys: { position: "absolute", right: 0, top: space.x3, flexDirection: "row", gap: space.x2 },
-    keysNarrow: { right: space.x3, top: 10 },
+    // In the middle of the row, whose own margin is under it.
+    keys: { position: "absolute", right: 0, top: 0, bottom: space.x1, alignItems: "center", flexDirection: "row", gap: space.x2 },
+    keysNarrow: { right: space.x3 },
     // Over the row's own hover ground, so the words behind never show through.
-    key: { backgroundColor: colors.surface },
+    key: { alignSelf: "center", backgroundColor: colors.surface },
+    middle: { alignSelf: "center" },
     away: { opacity: 0, pointerEvents: "none" },
     // Over the face, which it takes the place of.
     mark: { position: "absolute", left: 0, top: space.x3 + 3 },
@@ -217,7 +219,7 @@ const makeStyles = (colors: Colors) =>
     more: { position: "absolute", right: -space.x3, top: space.x1 },
     moreNarrow: { right: 0, top: 2 },
     // In line with the row's words, past its face.
-    box: { paddingLeft: 36 + space.x3, paddingBottom: space.x3, gap: space.x3 },
+    box: { paddingLeft: 36 + space.x3, paddingTop: space.x2, paddingBottom: space.x3, gap: space.x3 },
     boxNarrow: { paddingLeft: space.x3, paddingRight: space.x3 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x4 },
   });

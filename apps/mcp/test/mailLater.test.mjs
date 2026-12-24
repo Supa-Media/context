@@ -57,6 +57,12 @@ test("an ask put off leaves what waits on them, for that person alone, and comes
   assert.ok(w.told.some((change) => change.what === "asks"), "their other devices count again");
   // An agent's list is not the page: the ask is still open, and it says so.
   assert.equal(serveMailRowAsk(w.store, { ...ADA, ask: "asks" }, everything, { now: w.now + 1 }).counts.you, 2);
+  // Its chat stops saying it is their turn once both are put off, and says so again with the first one back.
+  const chat = (when) => serveMailRowAsk(w.store, { ...ADA, ask: "chats", view: "inbox" }, everything, { now: when, leftFirst: true }).chats[0];
+  assert.deepEqual([chat(w.now + 1).waiting_on_you, chat(w.now + 1).waiting], [1, "you"]);
+  setLater(w.sql, ADA.userId, [second], until + 1_000, w.now);
+  assert.deepEqual([chat(w.now + 1).waiting_on_you, chat(w.now + 1).waiting, chat(until).waiting_on_you], [0, null, 1]);
+  setLater(w.sql, ADA.userId, [second], null, w.now);
   const back = w.page(ADA, until);
   assert.deepEqual([ids(back.you).sort(), back.later, back.counts.you], [[first, second].sort(), undefined, 2]);
   // Somebody else's row for the very same ask is not this person's.

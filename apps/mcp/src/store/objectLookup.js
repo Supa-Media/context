@@ -412,7 +412,7 @@ export function objectFirstGrep(options) {
     }
     if (settledBehind(answer)) return null;
     const served = answer?.served === true;
-    log("workspace_object_grep", { workspaceId, served, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
+    log("workspace_object_grep", { workspaceId, served, indexed: served && answer.indexed === true, read: served ? answer.read ?? null : null, queueWaitMs: served ? answer.queueWaitMs ?? 0 : null, ...(answer?.error === GREP_BUSY ? { busy: true } : {}), ms: Date.now() - started });
     return served ? answer : null;
   };
 }

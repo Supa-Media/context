@@ -425,6 +425,8 @@ describe("Later", () => {
     const mail = await show(true);
     const told: unknown[] = [];
     const later = mail.api.later;
+    const chat = () => find(`agent-mail-chat-${BRAM.chat}`)!.getAttribute("aria-label");
+    expect(chat()).toContain("Waiting on you");
     mail.api.later = async (...said) => (told.push(said), await later(...said));
     await put();
     expect(told).toEqual([[[`ob-${BRAM.thread}`], tomorrow()]]);
@@ -432,7 +434,9 @@ describe("Later", () => {
     expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     expect(find(ASK)!.textContent).toContain("Comes back tomorrow at 9:00 AM.");
     expect(find("agent-mail-ask-said")!.textContent).toBe("Comes back tomorrow at 9:00 AM.Undo");
+    expect(chat()).not.toContain("Waiting on you");
     await press("agent-mail-ask-undo");
+    expect(chat()).toContain("Waiting on you");
     expect(heads()).toEqual(["Your turn 3", "Waiting on others 3"]);
     expect(told).toHaveLength(2);
     // Put off again, its own menu brings it back too.

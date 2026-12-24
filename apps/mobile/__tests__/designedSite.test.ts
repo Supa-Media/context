@@ -17,6 +17,8 @@ import { createRoot } from "react-dom/client";
 import { DesignedSite } from "../features/site/website/DesignedSite.web";
 import { pageSections, sitePathOf } from "../features/site/website/designHtml";
 import { parseNote } from "../features/share/markdown";
+import * as observability from "../features/observability/client";
+import * as siteSheet from "../features/site/website/siteSheet";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -75,6 +77,24 @@ describe("a designed site page", () => {
     const { container } = render(undefined, { ...design, base: false });
     const sheet = container.querySelector("style")!.textContent!;
     expect(sheet).toBe(".ctx-site .card { border-radius: 18px; }");
+  });
+
+  test("a session recording is stopped before the site's own sheet goes on", () => {
+    const order: string[] = [];
+    const spies = [
+      jest.spyOn(observability, "stopRecordingForVisit").mockImplementation(() => void order.push("recording stopped")),
+      jest.spyOn(siteSheet, "canAdoptSheets").mockReturnValue(true),
+      jest.spyOn(siteSheet, "adoptSiteSheet").mockImplementation(() => {
+        order.push("sheet on");
+        return () => {};
+      }),
+    ];
+    try {
+      render();
+      expect(order).toEqual(["recording stopped", "sheet on"]);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 
   test("the page scrolls itself, from the top of each new page", () => {

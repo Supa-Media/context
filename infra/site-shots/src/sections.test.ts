@@ -45,6 +45,21 @@ describe("a long page's sections", () => {
     ]);
   });
 
+  // Reviews of #1630: a focusable main or tab panel lost its headings, so its links fell under the one before.
+  it("starts a section at a heading inside a focusable container, but not inside a clickable card", async () => {
+    const { elements } = await snapshot(
+      pageOf(
+        `<main tabindex="0"><h2>Overview</h2>${link("First")}<div role="tabpanel" tabindex="0"><h2>Pricing</h2>${link("Plans")}</div>` +
+          `<div onclick="go()"><h3>A card</h3><p>More words</p></div>${link("Last")}</main>`,
+      ),
+    );
+    expect(elements.filter((element) => element.kind === "link").map((element) => [element.label, element.section])).toEqual([
+      ["First", "Overview"],
+      ["Plans", "Pricing"],
+      ["Last", undefined],
+    ]);
+  });
+
   it("keeps the page's numbers below its frames'", () => {
     expect(MAX_ELEMENTS).toBeLessThan(FRAME_REF_BASE);
   });

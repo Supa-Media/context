@@ -147,7 +147,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         ...groupOf(chat),
         section: groups[chat] === undefined && sides.length === 1 ? sectionOf(sides[0]!) : "others",
         last_at: last(held[0]!).at,
-        waiting_on_you: held.some((each) => each.waiting_on === ME && each.closed !== true),
+        waiting_on_you: held.some((each) => each.waiting_on === ME && !isOff(each) && each.closed !== true),
         overdue: view === "team" && late !== undefined,
         waiting_on: late?.waiting_on ?? null,
         unread: held.some((each) => each.unread === true && each.closed !== true),

@@ -3,7 +3,8 @@
  * by SQLite triggers on the tables themselves, so every writer is covered (a Convex push, a row the object made, a
  * stage commit, a restore, a wipe) and none of them has to call anything.
  *
- * Each index keeps its own log under its own name (`ws_search` for words, `ws_meaning` for meaning), so one catching
+ * Each index keeps its own log under its own name (`ws_search` for words, `ws_meaning` for meaning,
+ * `ws_grep` for grep), so one catching
  * up never takes a change from the other. A log is two tables: the ids of changed rows, and the keys of changed note
  * texts (`tex` 1 for the person's Tex tables), which `keysToRows` turns into the rows that name them.
  */
@@ -19,6 +20,22 @@ const KEY_BATCH = 500;
 const LOG_NAME = /^ws_[a-z]{1,20}$/;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/** The statement `done` runs for one row looked at: a build's meter counts these (`indexBuild.js` `grepBuildSql`). */
+export const doneQuery = (name) => `DELETE FROM ${name}_dirty_rows WHERE id = ?`;
+
+/**
+ * Stop keeping the log named `name`, for an index switched off: its triggers first, so a save writes nothing for it
+ * from here on, then its two tables. Without this the triggers outlive the index and the log grows with every save.
+ */
+export function dropChangeLog(sql, name) {
+  if (!LOG_NAME.test(name)) throw new TypeError("not a change log name");
+  const prefix = `${name}_`;
+  const triggers = all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'trigger' AND substr(name, 1, ?) = ?", prefix.length, prefix));
+  for (const { name: trigger } of triggers) sql.exec(`DROP TRIGGER IF EXISTS "${trigger}"`);
+  sql.exec(`DROP TABLE IF EXISTS ${name}_dirty_rows`);
+  sql.exec(`DROP TABLE IF EXISTS ${name}_dirty_keys`);
+}
 
 /**
  * The log named `name` over `sql`, its tables and triggers made on first use.
@@ -113,7 +130,7 @@ export function changeLog(sql, name) {
 
     /** A changed row looked at: off the log (a change after this puts it back). */
     done(id) {
-      sql.exec(`DELETE FROM ${rowsTable} WHERE id = ?`, id);
+      sql.exec(doneQuery(name), id);
     },
 
     /** A row taken off the log whose change did not land: back on it. */

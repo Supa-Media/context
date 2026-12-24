@@ -28,11 +28,13 @@ export const untilOf = (pick: Exclude<LaterItem, "custom">, now: number): number
 const WHEN = "When should it come back?";
 const YEAR = 365 * 24 * 60 * 60 * 1000;
 
-export function WhenBox({ clock, onPick, onNotNow }: { clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
+export function WhenBox({ back, clock, onPick, onNotNow }: { /** When it is back as it stands, for one put off already. */ back: string | null; clock: () => number; onPick: (until: number) => void; onNotNow: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const now = clock();
-  const [value, setValue] = useState(() => fieldTime(laterTimes(now).find((each) => each.id === "later:tomorrow")!.until));
+  const [value, setValue] = useState(() => fieldTime(back !== null ? Date.parse(back) : laterTimes(now).find((each) => each.id === "later:tomorrow")!.until));
+  // The row over it says this one already.
+  const said = back === null ? null : fieldTime(Date.parse(back));
   const until = Date.parse(value);
   const fits = Number.isFinite(until) && until > now && until < now + YEAR;
   const pick = () => fits && onPick(until);
@@ -40,9 +42,9 @@ export function WhenBox({ clock, onPick, onNotNow }: { clock: () => number; onPi
     <>
       <Text style={[styles.label, { fontSize: look.sub }]}>{WHEN}</Text>
       <TimeField value={value} min={fieldTime(now)} label={WHEN} onChange={setValue} onEscape={onNotNow} onSubmit={pick} />
-      <Text role="status" style={[styles.says, { fontSize: look.meta }]}>{fits ? backWords(new Date(until).toISOString(), now) : "Pick a time from now to a year on."}</Text>
+      {value === said ? null : <Text role="status" style={[styles.says, { fontSize: look.meta }]}>{fits ? backWords(new Date(until).toISOString(), now) : "Pick a time from now to a year on."}</Text>}
       <View style={styles.row}>
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label="Move to Later" disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label={back === null ? "Move to Later" : "Change time"} disabled={!fits} onPress={pick} testID="agent-mail-ask-later" />
         <TextLink label="Not now" onPress={onNotNow} testID="agent-mail-ask-not-now" />
       </View>
     </>

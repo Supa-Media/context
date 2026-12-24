@@ -23,6 +23,21 @@ export function putOff(sql, person, now) {
   return new Map(all(sql.exec(`SELECT ask, until, at FROM ${T.later} WHERE who = ? AND until > ?`, person, now)).map((row) => [row.ask, { until: row.until, at: row.at }]));
 }
 
+/**
+ * The threads whose ask `person` put off, so a chat's row stops saying it is their turn too. One asked again since is
+ * their turn, as in the list (`apart` in `asks.js`).
+ */
+export function offThreads(sql, person, now) {
+  const threads = [];
+  for (const [ask, { at }] of putOff(sql, person, now)) {
+    const row = ask.startsWith("wait-")
+      ? all(sql.exec(`SELECT id, coalesce(since, last_at) AS at FROM ${T.threads} WHERE id = ?`, ask.slice(5)))[0]
+      : all(sql.exec("SELECT note_id || ':' || thread AS id, opened_at AS at FROM ws_obligations WHERE rowid = ? AND source = 'mail'", Number(ask.slice(3))))[0];
+    if (row !== undefined && row.at <= at) threads.push(row.id);
+  }
+  return threads;
+}
+
 const isAsk = (ask) => typeof ask === "string" && ask !== "" && ask.length <= 256;
 
 /** Whether a call names asks to put off, or (`until` null) to bring back. */

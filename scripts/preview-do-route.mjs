@@ -8,7 +8,7 @@ import { poolConfig, provisionLocal, emulatorPoolConfig } from "../packages/sand
 import { POOL_BINDINGS } from "../packages/sandbox/src/pool/registry.mjs";
 import { parseJsonc } from "../packages/sandbox/src/config.mjs";
 
-const HOST = "context-preview-pool";
+export const HOST = "context-preview-pool";
 const REPO = "Supa-Media/context";
 
 export function previewNamespacePlan({ pull, head, repository, classification }) {
@@ -87,7 +87,7 @@ export function routerWithoutTex(text, pr) {
   return JSON.stringify(config, null, 2) + "\n";
 }
 
-async function settings(name, env) {
+export async function settings(name, env) {
   const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + env.CLOUDFLARE_ACCOUNT_ID +
     "/workers/scripts/" + name + "/settings", {
     headers: { Authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN }, redirect: "error", signal: AbortSignal.timeout(20000),
@@ -103,25 +103,17 @@ async function settings(name, env) {
   return result.result;
 }
 
-async function main(env) {
-  const pull = JSON.parse(readFileSync(0, "utf8"));
-  const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
-  if (repository !== REPO || String(pull.number) !== pr ||
-      previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
-  // With no `Tex ref:` line the preview is Context alone: nothing is started in Supa-Media/tex or waited for.
-  appendFileSync(env.GITHUB_ENV, "PREVIEW_TEX=" + (wantsTex(pull.body) ? "yes" : "no") + "\n");
-  appendFileSync(env.GITHUB_ENV, "PLANNED_TEX_REF=" + texRef(pull.body) + "\n");
-  const existing = await settings("context-mcp-pr" + pr, env);
-  const emulator = await settings("context-emulators-pr" + pr, env);
+/**
+ * What this preview has and where its gateway's objects go. The deploy and the question of whether a run must wait
+ * for its turn (scripts/preview-room.mjs) both read it here, so they cannot answer differently.
+ */
+export async function readRoute({ pull, head, repository, pr, env, read = settings, classify }) {
+  const existing = await read("context-mcp-pr" + pr, env);
+  const emulator = await read("context-emulators-pr" + pr, env);
   // A partial older deployment may already own an emulator namespace.
   const dedicatedEmulator = emulator && !emulator.bindings.some(b =>
     b.type === "service" && b.name === "PREVIEW_EMULATOR" && b.service === HOST);
-  // A preview that got Tex from an earlier deploy keeps its Tex Worker, so its bindings still resolve.
-  if (!wantsTex(pull.body) && await settings("context-agent-pr" + pr, env) === null) {
-    const router = "infra/router/wrangler.preview.jsonc";
-    writeFileSync(router, routerWithoutTex(readFileSync(router, "utf8"), pr));
-  }
-  const host = dedicatedEmulator ? null : await settings(HOST, env).catch(() => null);
+  const host = dedicatedEmulator ? null : await read(HOST, env).catch(() => null);
   const revision = poolRevision(host);
   let trustedRevision;
   if (revision) {
@@ -130,7 +122,23 @@ async function main(env) {
       trustedRevision = revision;
     } catch { /* A deployment outside trusted history cannot supply the pool. */ }
   }
-  const route = routeDeployment({ pull, head, repository, existing, host, trustedRevision });
+  return { existing, route: routeDeployment({ pull, head, repository, existing, host, trustedRevision, classify }) };
+}
+
+async function main(env) {
+  const pull = JSON.parse(readFileSync(0, "utf8"));
+  const { HEAD_SHA: head, GITHUB_REPOSITORY: repository, PR: pr } = env;
+  if (repository !== REPO || String(pull.number) !== pr ||
+      previewNamespacePlan({ pull, head, repository }).mode === "skip") throw new Error("Preview head changed");
+  // With no `Tex ref:` line the preview is Context alone: nothing is started in Supa-Media/tex or waited for.
+  appendFileSync(env.GITHUB_ENV, "PREVIEW_TEX=" + (wantsTex(pull.body) ? "yes" : "no") + "\n");
+  appendFileSync(env.GITHUB_ENV, "PLANNED_TEX_REF=" + texRef(pull.body) + "\n");
+  const { existing, route } = await readRoute({ pull, head, repository, pr, env });
+  // A preview that got Tex from an earlier deploy keeps its Tex Worker, so its bindings still resolve.
+  if (!wantsTex(pull.body) && await settings("context-agent-pr" + pr, env) === null) {
+    const router = "infra/router/wrangler.preview.jsonc";
+    writeFileSync(router, routerWithoutTex(readFileSync(router, "utf8"), pr));
+  }
   const scoped = useScopedAuth({ existing });
   const file = "apps/mcp/wrangler.preview.toml";
   if (route.mode === "shared") {
