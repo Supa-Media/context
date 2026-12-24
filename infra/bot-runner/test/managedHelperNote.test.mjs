@@ -112,3 +112,24 @@ test('a helper\'s checklist and status are saved to its note, at most every 20 s
   assert.match(content, /^status: done$/m);
   assert.doesNotMatch(content, /status: waiting/);
 });
+
+test('a note its helper edited by hand still ends, and only its status line changes', async () => {
+  let content = '';
+  const answer = (result) => ({ ok: true, text: async () => JSON.stringify({ result }) });
+  const request = async (_url, init) => {
+    const { name, arguments: args } = JSON.parse(init.body).params;
+    if (name === 'fetch') return answer({ content: [{ type: 'text', text: `etag: "e"\npath: ${args.id}\n\n${content}` }] });
+    if (args.content) { content = args.content; return answer({}); }
+    for (const edit of args.args.edits) {
+      // As the gateway: the old text must be there exactly once.
+      if (content.split(edit.old).length !== 2) return answer({ isError: true });
+      content = content.replace(edit.old, () => edit.new);
+    }
+    return answer({});
+  };
+  const note = await helperNotes({ url: 'http://x', folder: 'bots/a/b/helpers/', bot: 'b', request, now: () => new Date('2026-12-23T10:00:00.000Z') }).start({ group: 1, tasks: [] });
+  content = content.replace('status: working', 'status: Done') + '\nI set status: Done myself.\n';
+  await note.finish({ status: 'done' });
+  assert.match(content, /^status: done\nended: 2026-12-23T10:00:00\.000Z\noutcome: "Finished"$/m);
+  assert.match(content, /I set status: Done myself\./);
+});

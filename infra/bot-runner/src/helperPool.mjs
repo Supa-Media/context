@@ -377,7 +377,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
         const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + (note?.path
-          ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you; people's messages to you arrive in its mail.\n"
+          ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
           : ""), children, usage, stats, save, model, detail, thread, messageEnv(dir, note, group), idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
