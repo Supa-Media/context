@@ -40,7 +40,12 @@ history, comments and access. The rename is last, so a run that dies leaves a
 `.page.md` the next run finishes from the same copy, and a refused move puts
 the page's own words back. A name already used is never written over: the note
 is `<name>-2.md`. `undo: true` puts pages back from their copies and leaves a
-note somebody has edited since. Left for a person: the archive, `templates/`,
+note somebody has edited since. A link rewritten because the note it names
+moved is not an edit (`apps/mcp/src/moves/followedLinks.js`): it still names
+the same note, by the forwarding ledger, and is spelled as a repair spells it.
+Links in the copies follow moves too, so undo takes a copy's first version from
+its history. `dry_run` is only ever a boolean: the text `"false"` is refused,
+where other actions read it as `false`. Left for a person: the archive, `templates/`,
 the website, Tex's own folder, sealed pages, and a page holding a project's
 `id:`. Making a note private later does not reach its copy in the archive,
 which is a note of its own. A real run needs `CONTEXT_PAGE_CONVERSION = "on"`: on in previews and
@@ -54,7 +59,8 @@ the whole-block check drops words it did not understand.
 **Tests that fail if it is reversed.** `apps/mcp/test/pagesToNote.test.mjs`
 (words kept, look and boxes dropped, votes kept, unreadable blocks kept);
 `apps/mcp/test/convertPages.test.mjs` (the pass, against a real workspace
-object: private pages, name clashes, repeats, half-done runs, undo);
+object: private pages, name clashes, repeats, half-done runs, undo) and `convertPagesUndo.test.mjs` (undo after a deferred
+rename and its link repair, a person's edits, sealed pages, `dry_run` as text);
 `apps/mobile/__tests__/pageViewer.test.ts` ("convertedNoteLink").
 
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes

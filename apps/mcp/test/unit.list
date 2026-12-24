@@ -595,6 +595,7 @@ test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
 test/convertPages.test.mjs
+test/convertPagesUndo.test.mjs
 test/mailIndexScan.test.mjs
 test/stagingGroup.test.mjs
 test/stagingLabGroup.test.mjs

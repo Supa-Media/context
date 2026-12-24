@@ -20,57 +20,8 @@ import assert from "node:assert/strict";
 import { pageToNote } from "../../../packages/shared/src/pages/toNote.cjs";
 import { PAGE_SKILL_STAMP } from "../../../packages/shared/src/pages/skill.cjs";
 import { convertedNoteLink } from "../../mobile/page-viewer/viewerCore.ts";
-import { seedAccess } from "../src/benchWorld/access.js";
 import { actorFor } from "../src/context/identity.js";
-import { addForwarding } from "../src/forwarding.js";
-import { actWorld } from "./mailActWorld.mjs";
-
-const ON = { CONTEXT_PAGE_CONVERSION: "on" };
-const page = (title, body = "") => `---\ntitle: ${title}\nskill: pages-0000aaaa\ntheme: dusk\n---\n# ${title}\n\nWe meet at noon.\n\n\`\`\`compare Quotes\n- Grill House: $42 | Private room\n- Lantern: $48 | Open late\n\`\`\`\n${body}`;
-
-const DINNER = "areas/plans/dinner.page.md";
-const SECRET = "areas/plans/secret-offer.page.md";
-const copyAt = (path) => `archive/pages/${path}`;
-const noteAt = (path) => path.replace(/\.page\.md$/, ".md");
-
-/** The workspace's object the control plane below answers for, one test at a time. */
-let team = null;
-/** The control plane a real workspace has beside its object: it takes the object's changes, and keeps where notes went. */
-const away = globalThis.fetch;
-globalThis.fetch = async (input, init) => {
-  const request = new Request(input, init);
-  const path = new URL(request.url).pathname;
-  if (path === "/gateway/access/mirror" || path === "/gateway/rows/mirror") return Response.json({ applied: true, ok: true });
-  if (path === "/gateway/tree/touch") {
-    const { forwarding } = await request.json();
-    const held = team.forwarding.held();
-    if (Array.isArray(forwarding)) team.forwarding.put({ version: held.version + 1, entries: addForwarding(held, forwarding).entries });
-    return Response.json({ ok: true });
-  }
-  return await away(input, init);
-};
-
-async function world(pages = { [DINNER]: page("Dinner") }, settings = ON) {
-  const w = await actWorld({ settings, capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true } });
-  await w.put("archive/old-plan.md", "# Old plan\n");
-  for (const [path, text] of Object.entries(pages)) await w.put(path, text);
-  team = w.team;
-  team.forwarding.put({ version: 1, entries: [] });
-  // Every folder here is the team's until somebody holds a note back; the object then decides access and moves itself.
-  seedAccess(team, { bases: ["areas", "archive", "projects", "website", "tex", "bots", "inbox", "organization"].map((path) => ({ path, kind: "folder", base: "team" })) });
-  const convert = async (args = {}, who = "nora") => {
-    const said = await w.tool(who, "convert_pages", args);
-    const json = said.text.indexOf("\n\n{");
-    return { ...said, ...(json < 0 ? {} : JSON.parse(said.text.slice(json))) };
-  };
-  const read = (who, path) => w.tool(who, "read_note", { path });
-  /** Made private by its owner, as a person would. */
-  const hide = async (path) => {
-    const said = await w.tool("nora", "set_visibility", { path, visibility: "private" });
-    assert.equal(said.isError, false, said.text);
-  };
-  return { ...w, convert, read, hide };
-}
+import { copyAt, DINNER, noteAt, page, SECRET, world } from "./convertPagesWorld.mjs";
 
 test("a dry run writes nothing, is what a bare call does, and is all that works while the switch is off", async () => {
   const w = await world({ [DINNER]: page("Dinner") }, {});

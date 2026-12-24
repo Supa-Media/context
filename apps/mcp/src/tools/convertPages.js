@@ -12,15 +12,20 @@
  *
  * The page keeps its old name until the last step, so a run that dies part way leaves a `.page.md` the next run finds
  * and finishes. A step that is refused puts the page's own text back. `undo` is the same in reverse, from the copy, and
- * leaves a note alone once somebody has edited it. Nothing is ever deleted.
+ * leaves a note alone once somebody has edited it. A link rewritten because the note it names moved is not an edit
+ * (`moves/followedLinks.js`): pages that link to each other have their links rewritten as each is renamed. Nothing is
+ * ever deleted.
  *
  * Dry run is the default and writes nothing. A real run needs `CONTEXT_PAGE_CONVERSION = "on"`, unset in production until
  * the conversion's own gates have passed. Logs and activity carry counts, never a path or a word.
  */
 
+import { noteVersions, supported as collaborationSupported } from "@context/collaboration";
 import { pageToNote, notePathForPage } from "../../../../packages/shared/src/pages/toNote.cjs";
 import { freeName } from "../../../../packages/shared/src/freeName.cjs";
 import { recordChange } from "../activity/record.js";
+import { readForwarding } from "../forwarding.js";
+import { linkBook, withAreasFollowed, withoutLinkRepairs } from "../moves/followedLinks.js";
 import { isPagePath } from "../pages.js";
 import { contentChangedBesideDates } from "../notes/addedDates.js";
 import { normalizePath } from "../notes/paths.js";
@@ -53,6 +58,11 @@ export const pageConversionOn = (env) => String(env?.CONTEXT_PAGE_CONVERSION ?? 
 const ownerOf = (store, scope) => scope === "private" && store?.actor?.role === "owner" && store.actor.groupChat !== true;
 const firstLine = (result) => String(result?.content?.[0]?.text ?? "refused").split("\n")[0].slice(0, 200);
 const sameWords = (a, b) => !contentChangedBesideDates(a, b);
+/** Whether `now`, in the note at `at`, is `was` as saved at the page's name `from`, but for links that followed a move. */
+function sameButForRepairs(run, was, now, from, at) {
+  const words = withoutLinkRepairs(was, now, { from, at, book: run.book });
+  return sameWords(was, words) || sameWords(withAreasFollowed(was, run.book), words);
+}
 const under = (path, folder) => path.toLowerCase().startsWith(`${folder.toLowerCase()}/`);
 
 function argsProblem(args) {
@@ -106,6 +116,18 @@ async function copyOf(run, path, matches) {
   return { error: "it has too many copies in the archive" };
 }
 
+/**
+ * A copy's words as they were put there. A link in it follows a move as any note's does, so the original is the oldest
+ * version its history keeps that differs from it by such links alone.
+ */
+async function firstWords(run, copy) {
+  const { store } = run;
+  if (!collaborationSupported(store)) return copy.was.text;
+  const history = await noteVersions(store, copy.path).catch(() => null);
+  const first = history?.versions.findLast((version) => sameButForRepairs(run, version.text, copy.was.text, copy.path, copy.path));
+  return first?.text ?? copy.was.text;
+}
+
 /** Keeps the original: a new copy with the page's own reach, or the one there, narrowed if the page has been. */
 async function keepCopy(run, page, copy) {
   const { store, rules } = run;
@@ -138,7 +160,8 @@ async function convertOne(run, path) {
   if (projectIdIn(page.text) !== null) return left("it is a project's own note, and its copy would hold the same id");
 
   // A copy that is this page, or that this page was already made from by a run that stopped before the move.
-  const copy = await copyOf(run, path, (text) => text === page.text || sameWords(text, page.text) || sameWords(pageToNote(text).text, page.text));
+  const halfDone = (text) => sameButForRepairs(run, pageToNote(text).text, page.text, path, path);
+  const copy = await copyOf(run, path, (text) => text === page.text || sameWords(text, page.text) || halfDone(text));
   if (copy.error) return left(copy.error);
   const original = copy.was?.text ?? page.text;
   const note = pageToNote(original);
@@ -153,7 +176,7 @@ async function convertOne(run, path) {
   const uncopied = await keepCopy(run, page, copy);
   if (uncopied) return left(uncopied);
   let etag = page.etag;
-  if (!sameWords(page.text, note.text)) {
+  if (!sameButForRepairs(run, note.text, page.text, path, path)) {
     const saved = await savePage(run, path, note.text, etag, "turned this page into a note");
     if (saved.isError) return left(`it was left as it is: ${firstLine(saved)}`);
     const now = await run.open(path);
@@ -176,10 +199,13 @@ async function undoOne(run, path) {
   if (note.missing) return left("not found");
   if (note.error) return left(note.error);
   let unconverted = false;
-  const copy = await copyOf(run, path, (text) => {
-    if (note.path === path && sameWords(text, note.text)) unconverted = true;
-    return unconverted || sameWords(pageToNote(text).text, note.text);
+  const copyBy = (same) => copyOf(run, path, (text) => {
+    if (note.path === path && same(text)) unconverted = true;
+    return unconverted || same(pageToNote(text).text);
   });
+  // The copy it was made from word for word, before one that differs by links that followed a move.
+  let copy = await copyBy((was) => sameWords(was, note.text));
+  if (!copy.error && copy.was === null) copy = await copyBy((was) => sameButForRepairs(run, was, note.text, path, note.path));
   if (unconverted) return left("it is a page already");
   if (copy.error) return left(copy.error);
   if (copy.was === null) return left("the note was edited since, so it was left as it is; the original is in the archive");
@@ -191,7 +217,7 @@ async function undoOne(run, path) {
     if (moved.isError) return left(`it was left as a note: ${firstLine(moved)}`);
     etag = (await run.open(path)).etag;
   }
-  const saved = etag ? await savePage(run, path, copy.was.text, etag, "put this page back as it was") : null;
+  const saved = etag ? await savePage(run, path, await firstWords(run, copy), etag, "put this page back as it was") : null;
   if (saved === null || saved.isError) return left("it has its old name back but not yet its words: run undo again to finish it");
   return { ...row, done: true };
 }
@@ -217,7 +243,8 @@ export async function toolConvertPages(store, scope, rules, overrides, args = {}
   // Names are compared without case, as the tree does.
   const lower = new Set(keys.map((key) => key.toLowerCase()));
   const taken = { has: (name) => lower.has(name.toLowerCase()), add: (name) => lower.add(name.toLowerCase()) };
-  const run = { store, scope, rules, overrides, dryRun, taken, copies, website: jobs.website ?? null, open: (path) => open(store, scope, rules, overrides, path) };
+  const book = linkBook(keys, await readForwarding(store));
+  const run = { store, scope, rules, overrides, dryRun, taken, copies, book, website: jobs.website ?? null, open: (path) => open(store, scope, rules, overrides, path) };
 
   const named = given.paths ? [...new Set(given.paths.map((path) => normalizePath(path)))] : null;
   // Undo finds what was converted by its copies, which keep the page's own path. A second copy's own name opens nothing.
