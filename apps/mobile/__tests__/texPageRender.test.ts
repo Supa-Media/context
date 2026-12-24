@@ -134,6 +134,8 @@ describe("the Tex page", () => {
     // The list is drawn over the whole page, not inside the header, where the tiles after it painted over it.
     expect(byTestId("menu-root")).not.toBeNull();
     expect(container.contains(byTestId("menu-root"))).toBe(false);
+    // Names only: a chat whose key is also an action (`me`) is not given that action's icon.
+    expect(byTestId("menu-root")!.querySelector("[data-icon]")).toBeNull();
     await press("tex-chat-picker-option-g-team");
     expect(text()).toContain("Tex in Team Night");
     expect(text()).toContain("5 people · working on 1 job");

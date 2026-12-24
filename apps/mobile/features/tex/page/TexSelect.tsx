@@ -12,6 +12,9 @@ export interface SelectOption {
   label: string;
 }
 
+/** The menu draws an icon for an action id it knows, and a chat keyed `me` was given a person beside two bare rows. */
+const OPTION = "option:";
+
 /**
  * The mock's `<select>`, two looks: `sel` (a setting's value) and
  * `pick` (the chat picker in the header, outlined and quiet).
@@ -62,10 +65,11 @@ export function TexSelect({
       </Pressable>
       {anchor === null ? null : (
         <Menu<string>
-          items={options.map((o) => ({ id: o.key, label: o.label, checked: o.key === selected, testID: `${testID}-option-${o.key}` }))}
+          items={options.map((o) => ({ id: OPTION + o.key, label: o.label, checked: o.key === selected, testID: `${testID}-option-${o.key}` }))}
           anchor={anchor}
           title={label}
-          onSelect={(key) => {
+          onSelect={(id) => {
+            const key = id.slice(OPTION.length);
             if (key !== selected) onPick(key);
           }}
           onDismiss={() => setAnchor(null)}
