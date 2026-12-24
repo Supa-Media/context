@@ -6,6 +6,7 @@ import { unsupportedKeywords } from "../src/toolArguments.js";
 import { answerInChatgptNames, inChatgptNames, REFUSAL_WORDS } from "../src/mcp/chatgpt/names.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { toolAppRead } from "../src/tools/apps.js";
+import { toolConnectApp } from "../src/tools/connectors.js";
 import { toolError } from "../src/tools/results.js";
 import { toolVaultShareLink, toolVaultViewLink } from "../src/tools/vault.js";
 import { toolDefinitions } from "../src/tools/registry.js";
@@ -121,6 +122,10 @@ for (const [name, run, store, args] of [
   assert.ok(staleNames(text(raw)).length, `${name}: other clients keep their own names`);
   assert.deepEqual(staleNames(asChatgpt(name, raw)), [], asChatgpt(name, raw));
 }
+assert.equal(
+  asChatgpt("connect_app", await toolConnectApp({ connectors: { request: async () => ({ reason: "unknown_provider" }) } }, { app: "trello" })),
+  "trello isn't an app Context connects. list_connected_apps lists the ones it does; use the browser for anything else.",
+);
 assert.match(asChatgpt("list_connected_apps", await toolAppRead({ connectors: { apps: async () => [{ app: "slack", name: "Slack", via: "api", state: "connected", account: "Sample", about: "Team chat." }] } }, {})), /- Slack \(app slack\): connected as Sample\. Team chat\.\nAn app listed here but not connected/);
 for (const [name, target] of [["edit_calendar_event", "calendar_event"], ["send_google_chat_message", "google_chat"], ["start_mail_forwarding", "forward_rule"]]) {
   assert.equal(asChatgpt(name, toolError(`Once they have, call ${target} again with exactly the same arguments.`)), `Once they have, call ${name} again with exactly the same arguments.`);
