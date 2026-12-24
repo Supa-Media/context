@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 /** A pointer layout at the given width, canEdit as given — see noteProperties.test.ts. */
-function mount(width: number, canEdit: boolean): HTMLDivElement {
+function mount(width: number, canEdit: boolean, state: EditorState = stateFor()): HTMLDivElement {
   Object.defineProperty(document.documentElement, "clientWidth", {
     value: width,
     configurable: true,
@@ -82,7 +82,7 @@ function mount(width: number, canEdit: boolean): HTMLDivElement {
   act(() => {
     root.render(
       createElement(NoteEditor, {
-        state: stateFor(),
+        state,
         canEdit,
         onChange: () => {},
         onSave: jest.fn() as () => void,
@@ -113,5 +113,11 @@ describe("R2 — a read-only note is read by the same renderer everywhere", () =
     mount(1280, true);
     expect(lastProps).not.toBeNull();
     expect(lastProps!.editable).toBe(true);
+  });
+
+  // Dev, 2026-12-24: a note whose read failed left an empty editor that took typing and dropped every word.
+  test("with no note open there is nothing to type into", () => {
+    mount(1280, true, emptyEditor);
+    expect(lastProps?.editable ?? false).toBe(false);
   });
 });
