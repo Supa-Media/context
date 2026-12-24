@@ -8,7 +8,7 @@
  */
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
-const TURN = {
+export const TURN = {
   main: { input_tokens: 1500, output_tokens: 450, cache_creation_input_tokens: 2500, cache_read_input_tokens: 60_000 },
   // A coordinator's session is trimmed at 60,000 tokens, so its cached part stays about half a main session's.
   wake: { input_tokens: 1500, output_tokens: 300, cache_creation_input_tokens: 2500, cache_read_input_tokens: 30_000 },
@@ -27,13 +27,13 @@ const isList = (answer) => Array.isArray(answer);
 const noteOf = (answer) => (isList(answer) ? answer.map((row) => row.note).filter((note) => typeof note === "string") : [String(answer?.note ?? answer)]).join(" ");
 
 /** The model's turns for one process: each takes time, counts tokens and can meet a slow or limited provider. */
-function session(world, host, kind, say) {
+function session(world, host, kind, say, modelName) {
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   let turns = 0;
   return {
     get turns() { return turns; },
     limited: () => host.limitedUntil > world.clock.now,
-    async turn(low, high) {
+    async turn(low, high, attempt = null) {
       let seconds = world.random.between(low, high);
       // "Slow down": the program is turned away once or more and tries again, so every turn takes far longer.
       if (world.slowUntil > world.clock.now) seconds += world.random.between(20, 90);
@@ -41,7 +41,7 @@ function session(world, host, kind, say) {
       turns += 1;
       const spent = TURN[kind];
       for (const key of Object.keys(usage)) usage[key] += spent[key];
-      world.spend(host, kind, weigh(spent));
+      world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt });
       say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: "work", input: {} }] } });
     },
     end(result, extra = {}) {
@@ -54,6 +54,9 @@ export function stagehands(world) {
   const { clock, random, context } = world;
   const hang = () => new Promise(() => {});
 
+  /** One process's go at one piece of mail: its turns count as finished work only if it is the one that closes it. */
+  const trying = (id) => ({ thread: context.find(id), finished: false });
+
   /** Answers every person's message on the list, one at a time; true when there was one. */
   async function answerPeople(box, model, rows) {
     const people = rows.filter((row) => row.disposition === "actionable" && row.status === "unclaimed" && String(row.from).startsWith("@"));
@@ -61,9 +64,10 @@ export function stagehands(world) {
       const claimed = await box.work("claim", row.claim);
       if (claimed?.error) continue;
       context.read(row.thread);
-      await model.turn(8, 16);
-      await model.turn(5, 10);
-      context.answer(row.thread, box.bot.mail, "main session");
+      const attempt = trying(row.thread);
+      await model.turn(8, 16, attempt);
+      await model.turn(5, 10, attempt);
+      attempt.finished = context.answer(row.thread, box.bot.mail, "main session");
       await box.work("verified", row.claim, "replied in the thread");
     }
     return people.length > 0;
@@ -103,7 +107,7 @@ export function stagehands(world) {
   }
 
   async function main(box, { say, env }) {
-    const model = session(world, box.host, "main", say);
+    const model = session(world, box.host, "main", say, env.MODEL);
     say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });
@@ -147,7 +151,7 @@ export function stagehands(world) {
 
   async function helper(box, child, input) {
     const { host } = box;
-    const model = session(world, host, "helper", (event) => child.say(event));
+    const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
     const group = Number(/for group (\d+):/.exec(input)?.[1] ?? 0);
     const tasks = JSON.parse(input.slice(input.indexOf("\n[", input.indexOf(`for group ${group}:`)) + 1).split("\n")[0]);
     if (model.limited()) {
@@ -157,14 +161,16 @@ export function stagehands(world) {
     for (const thread of tasks.map((task) => context.find(task.thread)).filter(Boolean)) {
       context.read(thread.id);
       thread.workers.add(child);
+      const attempt = trying(thread.id);
       if (thread.kind !== "work") {
-        await model.turn(15, 40);
-        context.answer(thread.id, host.bot.mail, "helper");
+        await model.turn(15, 40, attempt);
+        attempt.finished = context.answer(thread.id, host.bot.mail, "helper");
         continue;
       }
       while (thread.left > 0) {
         if (world.takeFault("hang", host)) {
           const stall = world.stalled(host, `helper ${group}`);
+          child.silent = true;
           child.onDie = () => stall.noticed("stopped");
           return hang();
         }
@@ -173,26 +179,27 @@ export function stagehands(world) {
           await box.withHeavySlot(() => clock.sleep(thread.left * 60_000));
           thread.left = 0;
         } else {
-          await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3);
+          await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3, attempt);
           thread.left -= HELPER_TURN_SECONDS / 60;
         }
       }
-      context.answer(thread.id, host.bot.mail, "helper");
+      attempt.finished = context.answer(thread.id, host.bot.mail, "helper");
     }
     model.end("Did the work and replied in its thread.");
     return 0;
   }
 
   async function reply(box, child, input) {
-    const model = session(world, box.host, "reply", (event) => child.say(event));
+    const model = session(world, box.host, "reply", (event) => child.say(event), child.scope.env.MODEL);
     child.say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) return 1;
     const thread = /"thread":"([^"]+)"/.exec(input)?.[1];
-    await model.turn(8, 14);
+    const attempt = trying(thread);
+    await model.turn(8, 14, attempt);
     if (context.isOpen(thread)) {
       context.read(thread);
-      await model.turn(8, 16);
-      context.answer(thread, box.bot.mail, "quick reply");
+      await model.turn(8, 16, attempt);
+      attempt.finished = context.answer(thread, box.bot.mail, "quick reply");
     }
     model.end("Replied.");
     return 0;
@@ -203,7 +210,7 @@ export function stagehands(world) {
    * that ended, starts the waiting work and ends its turn. It acts only through the real thread tools.
    */
   async function wake(box, child, input) {
-    const model = session(world, box.host, "wake", (event) => child.say(event));
+    const model = session(world, box.host, "wake", (event) => child.say(event), child.scope.env.MODEL);
     child.say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });
@@ -226,8 +233,9 @@ export function stagehands(world) {
     await model.turn(4, 9);
     for (const row of rows(people)) {
       context.read(row.thread);
-      await model.turn(6, 12);
-      context.answer(row.thread, box.bot.mail, "coordinator");
+      const attempt = trying(row.thread);
+      await model.turn(6, 12, attempt);
+      attempt.finished = context.answer(row.thread, box.bot.mail, "coordinator");
     }
     const ended = [...rest.matchAll(/^- (t-\d+) "[^"]*": (\w+).*Ended: settle it now/gm)];
     const quiet = [...input.matchAll(/^- Thread (t-\d+) has been quiet/gm)];

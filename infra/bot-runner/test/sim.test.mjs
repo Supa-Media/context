@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Box } from "../sim/box.mjs";
 import { Clock, seeded } from "../sim/clock.mjs";
 import { SCENARIOS, TROUBLE, namedDay, randomDay } from "../sim/days.mjs";
+import { SPENT, assumptionsOf, breakdownOf } from "../sim/money.mjs";
 import { ANSWER_LOST_MS, ANSWER_MS, NOTICE_MS, PARTS, answerCredit, noticeCredit, scoreOf } from "../sim/score.mjs";
 import { loadCode } from "../sim/world.mjs";
 import { humanInboxCommand } from "../src/humanReplyPlan.mjs";
@@ -69,6 +70,45 @@ test("the other known failures play to the end with something to score", async (
     assert.ok(score.score > 0 && score.score <= 100, name);
     if (name.startsWith("hung")) assert.equal(score.facts.stalls, 1, name);
   }
+});
+
+test("the money is split over what it bought, and many days are added up before they are scored", async () => {
+  const [fine, hung] = [await named("mid-run"), await named("hung")];
+  assert.equal(fine.counts.usd.retried, 0);
+  assert.equal(fine.counts.usd.unfinished, 0);
+  assert.ok(fine.counts.usd.reading > 0);
+  // The helper that went silent had spent money on a task another one finished.
+  assert.ok(hung.counts.usd.retried > 0);
+  const both = breakdownOf([fine, hung]);
+  const total = [fine, hung].flatMap((day) => Object.values(day.counts.usd)).reduce((sum, each) => sum + each, 0);
+  assert.equal(both.tokens.usdPerTask.toFixed(6), (total / 4).toFixed(6));
+  assert.equal(both.tokens.score.toFixed(6), ((100 * (fine.counts.usd.finished + hung.counts.usd.finished)) / total).toFixed(6));
+  assert.equal(both.work.score, 100);
+  for (const name of Object.values(SPENT)) assert.match(both.tokens.words, new RegExp(`\\d+% ${name}`));
+  const assumed = assumptionsOf([fine, hung], code).join("\n");
+  for (const said of [/claude-opus-5-5: \$\d/, /standard-\d box: \$\d/, /made up, not measured/]) assert.match(assumed, said);
+});
+
+test("a task left open is work not done, and its money is not finished work", async () => {
+  const score = await played({ world: namedDay(code, "mid-run", { seed: 1 }).world, minutes: 12 });
+  assert.equal(score.counts.tasksFinished, 0);
+  assert.ok(score.counts.usd.unfinished > 0);
+  const { work, tokens } = breakdownOf([score]);
+  assert.equal(work.score, 0);
+  assert.match(tokens.words, /with no task finished/);
+});
+
+test("a box kept for the next run is paid for only until its card's minutes are up", async () => {
+  // Harbor keeps its box 30 minutes; Quill keeps none.
+  const hours = async (mail) => {
+    const { world } = namedDay(code, "restart", { seed: 1 });
+    world.context.send({ from: "@nora", to: mail, kind: "message" });
+    await world.run(300);
+    return world.samples.filter((sample) => sample.bot === mail && sample.box !== null).length;
+  };
+  assert.ok((await hours("quill")) <= 5);
+  const kept = await hours("ledger");
+  assert.ok(kept >= 29 && kept <= 36, `kept ${kept} minutes`);
 });
 
 test("the points add up to 100, and credit falls with the wait", () => {

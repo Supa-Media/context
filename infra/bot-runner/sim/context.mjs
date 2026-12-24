@@ -64,10 +64,10 @@ export class Context {
    * A line of mail that owes an answer. `kind`: "message" from a person, "question" from a bot, or "work", which
    * takes `minutes` of a helper, `heavy` of them in one long command, and is handed to the bots in `then` when done.
    */
-  send({ from, to, kind, minutes = 0, heavy = 0, size = "medium", then = [], task = null }) {
+  send({ from, to, kind, minutes = 0, heavy = 0, size = "medium", then = [], task = null, project = null }) {
     const id = `t_${String(this.threads.size + 1).padStart(4, "0")}`;
     const now = this.world.clock.now;
-    const thread = { id, note: `inbox/mail/direct/${from.replace("@", "")}--${to}.md`, from, to, kind, minutes, heavy, size, then, task: task ?? (kind === "work" ? id : null), left: minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null };
+    const thread = { id, note: `inbox/mail/direct/${from.replace("@", "")}--${to}.md`, from, to, kind, minutes, heavy, size, then, task: task ?? (kind === "work" ? id : null), project, left: minutes, at: now, sentAt: now, open: true, readAt: null, answeredAt: null, by: null, workers: new Set(), blocker: null };
     this.threads.set(id, thread);
     this.#deliver(thread);
     return thread;
@@ -94,13 +94,15 @@ export class Context {
     if (thread) thread.readAt ??= this.world.clock.now;
   }
 
+  /** Closes the ask; false when there was nothing left to close. */
   answer(id, bot, by) {
     const thread = this.find(id);
-    if (!thread?.open || thread.to !== bot) return;
+    if (!thread?.open || thread.to !== bot) return false;
     Object.assign(thread, { open: false, answeredAt: this.world.clock.now, by });
     const [next, ...then] = thread.then;
     // The next step of the same piece of work goes to the bot that owns it, as an ask.
     if (next) this.send({ ...next, from: bot, kind: "work", then, task: thread.task });
+    return true;
   }
 
   dayAfter() {
