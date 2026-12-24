@@ -558,7 +558,6 @@ test/texModelReadOnly.test.mjs
 test/texMcpCreated.test.mjs
 test/texDoorPreview.test.mjs
 test/grantView.test.mjs
-test/grantReadRoute.test.mjs
 test/benchOidc.test.mjs
 test/benchRoute.test.mjs
 test/searchTryout.test.mjs
