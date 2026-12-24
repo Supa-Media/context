@@ -53,6 +53,9 @@ CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
 # the rows are dropped and mail is read from the notes as before.
 CONTEXT_MAIL_ROWS = "on"
+# Alerts on a person's iPhone for a new message (SUPA-376, src/workspaceStore/phoneSend.js). Only for people whose flag
+# `mobile.message-alerts` is on. Clear to stop every alert at once: nothing is queued and nothing is sent.
+CONTEXT_PHONE_ALERTS = "on"
 # Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
 # (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
 CONTEXT_MAIL_TIDY = "on"
