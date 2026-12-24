@@ -396,7 +396,8 @@ async fn pairs_runs_survives_a_drop_and_resumes_the_same_session() {
         .await
         .expect("runner stopped")
         .unwrap();
-    assert!(!status.success());
+    // The desktop app reads this code as "a person disconnected it", and does not connect it again by itself.
+    assert_eq!(status.code(), Some(4));
     assert!(!r.state.join("grant").exists());
     let mut lines = String::new();
     use tokio::io::AsyncReadExt;

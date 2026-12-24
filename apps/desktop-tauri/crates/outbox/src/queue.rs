@@ -264,6 +264,26 @@ impl Queue {
         dropped
     }
 
+    /// Takes in another queue. What is here is newer: only transcript rows, which add up, are taken for a write both have.
+    pub(crate) fn adopt(&mut self, other: Self) {
+        for mut entry in other.entries {
+            self.revision += 1;
+            let revision = self.revision;
+            let Some(ours) = self.entry(&entry.id) else {
+                entry.revision = revision;
+                self.entries.push(entry);
+                continue;
+            };
+            if let (Some(Value::Array(theirs)), Some(Value::Array(rows))) = (
+                entry.body.get_mut("segments"),
+                ours.body.get_mut("segments"),
+            ) {
+                *rows = segments::merge(std::mem::take(theirs), std::mem::take(rows));
+                ours.revision = revision;
+            }
+        }
+    }
+
     pub fn forget(&mut self, session_id: &str) {
         self.entries.retain(|e| e.session_id != session_id);
     }

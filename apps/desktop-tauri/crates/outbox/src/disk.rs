@@ -56,6 +56,11 @@ pub fn write(path: &Path, queue: &Queue) -> io::Result<()> {
     Ok(())
 }
 
+/// Out of the way of being read again, and still there.
+pub fn retire(path: &Path) -> io::Result<()> {
+    fs::rename(path, beside(path, &format!(".moved-{}", crate::now_ms())))
+}
+
 fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(path);
     name.push(suffix);

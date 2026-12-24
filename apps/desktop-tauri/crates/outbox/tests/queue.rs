@@ -440,3 +440,41 @@ fn deleting_a_meeting_is_the_only_thing_that_discards_it() {
     assert!(!test.shelf.session(A).pending);
     assert!(test.shelf.session(B).pending);
 }
+
+#[test]
+fn meetings_left_in_the_old_apps_folder_are_brought_in_once() {
+    let old = Test::new();
+    whole_meeting(&old, A);
+    old.queue(B, Kind::Notes, json!({ "notes": "older" }));
+    let test = Test::new();
+    test.queue(A, Kind::Segments, json!({ "segments": [row(A, 2)] }));
+    test.queue(B, Kind::Notes, json!({ "notes": "newer" }));
+    test.shelf.adopt(old.dir.path()).unwrap();
+    test.shelf.adopt(old.dir.path()).unwrap();
+    // Its own folder is not another one.
+    test.shelf.adopt(test.dir.path()).unwrap();
+    test.shelf.adopt(&test.dir.path().join("nowhere")).unwrap();
+    let words = RefCell::new(vec![]);
+    let log = test.pass(|e| {
+        words.borrow_mut().push(e.body.clone());
+        sent()
+    });
+    assert_eq!(log.len(), 5);
+    let words = Value::from(
+        words
+            .take()
+            .into_iter()
+            .map(Value::from)
+            .collect::<Vec<_>>(),
+    );
+    assert!(words.to_string().contains("newer") && !words.to_string().contains("older"));
+    let both = json!([row(A, 1), row(A, 2)]);
+    assert!(words
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|body| body["segments"] == both));
+    let left: Vec<_> = fs::read_dir(old.dir.path()).unwrap().flatten().collect();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].file_name().to_string_lossy().contains(".moved-"));
+}
