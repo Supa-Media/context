@@ -3,13 +3,13 @@ import { chatgptOperations, chatgptCoverage } from "../src/mcp/chatgpt/operation
 import { chatgptTools, operationSchema } from "../src/mcp/chatgpt/tools.js";
 import { directoryTools } from "../src/mcp/directoryTools.js";
 import { unsupportedKeywords } from "../src/toolArguments.js";
-import { answerInChatgptNames } from "../src/mcp/chatgpt/names.js";
+import { answerInChatgptNames, inChatgptNames, REFUSAL_WORDS } from "../src/mcp/chatgpt/names.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { toolAppRead } from "../src/tools/apps.js";
 import { toolError } from "../src/tools/results.js";
 import { toolVaultShareLink, toolVaultViewLink } from "../src/tools/vault.js";
 import { toolDefinitions } from "../src/tools/registry.js";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { worker, env, accessTokenFor } from "./harness.mjs";
 
 let id = 0;
@@ -125,9 +125,27 @@ assert.match(asChatgpt("list_connected_apps", await toolAppRead({ connectors: { 
 for (const [name, target] of [["edit_calendar_event", "calendar_event"], ["send_google_chat_message", "google_chat"], ["start_mail_forwarding", "forward_rule"]]) {
   assert.equal(asChatgpt(name, toolError(`Once they have, call ${target} again with exactly the same arguments.`)), `Once they have, call ${name} again with exactly the same arguments.`);
 }
-assert.equal(asChatgpt("update_note", toolError("conflict: write_note again.\n\nOur vault_list notes")), "conflict: create_note or update_note again.\n\nOur vault_list notes");
+assert.equal(asChatgpt("update_note", toolError("comment first, then write_note again for that\n\nOur vault_list notes")), "comment first, then create_note or update_note again for that\n\nOur vault_list notes");
 assert.equal(asChatgpt("read_note", toolError("no note at docs/write_note.md")), "no note at docs/write_note.md");
 assert.equal(asChatgpt("read_note", { content: [{ type: "text", text: "# Our vault_list notes" }] }), "# Our vault_list notes");
+/*
+  A REFUSAL NEVER CHANGES A PERSON'S OWN WORDS.
+
+  One that names the path to use instead is acted on: rewording the path had ChatGPT save the note under a wrong name.
+  Only Context's own sentences are reworded, each still in the source as it is listed.
+*/
+for (const title of ["manage connections", "Draft vault_list ideas", "write_note", "fetch apps: and manage area { ideas }"]) {
+  const refused = await call("create_note", { path: `projects/${title}.md`, content: "# Sample" });
+  assert.equal(refused.isError, true, title);
+  assert.ok(text(refused).includes(`so use 1-projects/${title}.md instead of making projects.`), text(refused));
+}
+const sourceWords = [new URL("../src/", import.meta.url), new URL("../../../packages/shared/src/texContract/", import.meta.url)]
+  .flatMap(root => readdirSync(root, { recursive: true }).filter(file => /\.c?js$/.test(file) && !file.startsWith("mcp/chatgpt/")).map(file => readFileSync(new URL(file, root), "utf8")))
+  .join("\n").replace(/["`]\s*\+\s*["`]/g, "").replaceAll('\\"', '"');
+for (const words of REFUSAL_WORDS) {
+  assert.ok(sourceWords.includes(words), `no refusal says this any more: ${words}`);
+  assert.deepEqual(staleNames(inChatgptNames(words)).filter(name => !["calendar_event", "google_chat", "forward_rule"].includes(name)), [], words);
+}
 const orientation = await call("orient");
 assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));
@@ -154,7 +172,12 @@ assert.equal((await call("create_form", { path: "inbox/parity-form.md", fields: 
 const savedMany = await call("save_notes", { notes: [{ path: "inbox/parity-bulk.md", content: "# Bulk sample" }] });
 assert.ok(!savedMany.isError, text(savedMany));
 assert.equal((await call("save_context", { platform: "chatgpt", content: "The user requested saving the sample decision.", title: "Parity summary" })).isError, undefined);
-assert.equal((await call("create_note", { path: "tex/parity.md", content: "overwrite" })).isError, true);
+const memberForm = await call("create_form", { path: "inbox/parity-member-form.md", submit: "member", fields: [{ name: "answer", type: "line", max: 80 }] });
+assert.match(text(memberForm), /publish it: create_link with mode=collect on this note\. Without one/);
+assert.deepEqual(staleNames(text(memberForm)), [], text(memberForm));
+const taken = await call("create_note", { path: "tex/parity.md", content: "overwrite" });
+assert.equal(taken.isError, true);
+assert.match(text(taken), /save it with update_note — or write the form to a path of its own/);
 assert.equal((await call("create_note", { path: "inbox/readonly.md", content: "no" }, "readonly-token")).isError, true);
 assert.equal((await call("fetch", { id: "1-projects/secret-thing/status.md" }, "team-token")).isError, true);
 assert.equal((await call("fetch", { id: "@no-access/index.md" })).isError, true);
