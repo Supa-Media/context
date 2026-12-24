@@ -488,10 +488,11 @@ test("setup-only environments reach both harnesses unchanged", async () => {
   }
 });
 
+const onImage = (box, data) => { box.images = { base: "fixture-image" }; data.set("boxImage", "fixture-image"); };
 test("Google keeps a swept workspace, restores it and restores the profile again on the next run", async () => {
   for (const sweep of [0, 4]) {
     const { runner, box, data, calls } = await harnessStart();
-    box.images = { base: "fixture-image" };
+    onImage(box, data);
     const steps = [];
     const exec = box.exec;
     box.exec = async (argv, options) => {
@@ -524,7 +525,7 @@ test("Google keeps a swept workspace, restores it and restores the profile again
 
 for (const harness of ["claude-code", "codex", "antigravity"]) test(harness + " skips snapshots without a confirmed exit", async () => {
   const { runner, box, data, calls } = await harnessStart({ override: { harness } });
-  box.images = { base: "fixture-image" };
+  onImage(box, data);
   data.set("run", { ...data.get("run"), startedAt: 1 });
   const previous = { snapshot: { id: "previous" }, image: "fixture-image", at: 1 };
   data.set("workspace", previous);
@@ -553,7 +554,7 @@ test("the three supported harnesses use their own launcher and the shared kept-w
     assert.ok(launch.script.includes(harness === "antigravity" ? "sudo -n -u agy /usr/local/bin/agy-run" : harness === "codex" ? "codex" : "claude -p"), harness);
     assert.equal(launch.env.REPOS, "org/site", harness);
 
-    box.images = { base: "fixture-image" };
+    onImage(box, data);
     const steps = [];
     box.exec = async argv => {
       if (argv[2]?.includes("[ -e /tmp/botrun/clean ]")) {
@@ -584,8 +585,8 @@ test("an unknown explicit harness fails closed and ends its grant without launch
 
 test("run_stage traces six real runner stages across polls without raw inputs or repeated progress", async t => {
   for (const harness of ["claude-code", "codex", "antigravity"]) {
-    const { stages, runner, box } = await harnessStart({ override: { harness } });
-    box.images = { base: "fixture-image" };
+    const { stages, runner, box, data } = await harnessStart({ override: { harness } });
+    onImage(box, data);
     const statuses = ["preparing", "preparing", "executing", "0"];
     box.exec = async argv => {
       const text = argv[2]?.startsWith("cat /tmp/botrun/exit") ? statuses.shift() :

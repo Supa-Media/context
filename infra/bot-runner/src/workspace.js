@@ -8,6 +8,9 @@
  *   Dockerfile. That reference is the image version: a snapshot is restored only on the image it was taken on, and
  *   one taken on an older image is dropped (Cloudflare ties a snapshot to its image). Nothing to bump by hand. Under
  *   the `default` policy there are no named images, nothing is kept, and a container starts as it always did.
+ *   The image is noted when the container starts (`boxImage`), not when it is kept: a deploy during a run changes
+ *   `images.base` but not the box, which still has the old image's programs. Kept under the new name, that box came
+ *   back with files the new code doesn't find (2026-12-23, SUPA-325: two bots' runs ended at once). It is not kept.
  * - **Credential cleanup.** Before a snapshot the sweep (`scripts.js` `sweepCommand`) deletes `/tmp/botrun` (the MCP
  *   config, prompt and output), temporary files and known credential paths, and refuses when
  *   the run's own check found one of the run's secrets written under the bot's home (`secretCheckScript`).
@@ -51,6 +54,12 @@ async function ready(container, sleep) {
   return false;
 }
 
+/** Whether the running box is known to be of the image a container would start from now (a deploy may have come since). */
+export async function boxIsCurrent(container, storage) {
+  const image = imageOf(container);
+  return image !== null && (await storage.get("boxImage")) === image;
+}
+
 /**
  * Starts the run's container: from the kept workspace when it was taken on this image, otherwise fresh. A restore
  * that fails is destroyed, its snapshot dropped, and a fresh container started; `note` says so for the bot's status.
@@ -60,6 +69,8 @@ async function ready(container, sleep) {
 export async function openWorkspace(container, storage, { enableInternet = true, instance = INSTANCE, beforeStart = async () => {}, sleep = wait } = {}) {
   if (container.running) return { restored: false, note: null };
   const image = imageOf(container);
+  if (image === null) await storage.delete("boxImage");
+  else await storage.put("boxImage", image);
   const kept = (await storage.get("workspace")) ?? null;
   if (image !== null && valid(kept) && kept.image === image) {
     try {
@@ -97,6 +108,7 @@ export async function keepWorkspace(container, storage, { startedAt = 0, now = D
   if (!container.running || image === null) return skip("unsupported");
   const droppedAt = (await storage.get("workspaceDroppedAt")) ?? null;
   if (Number.isFinite(droppedAt) && startedAt <= droppedAt) return skip("reset");
+  if (!(await boxIsCurrent(container, storage))) return skip("old_image");
   report("cleanCredentials", "started", "sweeping");
   let swept;
   try {

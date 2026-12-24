@@ -587,6 +587,8 @@ describe("every route is reachable, or says why not", () => {
       // Account-safety links mailed with a one-time token (Dev2, 2026-10-12).
       "/not-me",
       "/note/[...address]",
+      // The component sheet (SUPA-337): every kit component on fake data, opened by hand.
+      "/preview/kit",
       /*
         Two dev-only design-review routes for the redesigned onboarding
         screens. Nothing in the app links here — reviewers open the URL by

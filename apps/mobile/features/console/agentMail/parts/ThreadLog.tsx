@@ -12,7 +12,8 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
 import type { MessageRow, PeopleMap } from "../data/types";
 import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../data/words";
-import { DidNotLoad, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { DidNotLoad, listInset } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 import { ClosedHere, Message } from "./Message";
@@ -72,7 +73,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
     <Message message={message} me={me} people={people} two={two} now={now} sentNow={more.sentNow ?? null} wait={more.wait ?? null} answered={more.answered ?? null} offline={offline} onOpenPage={onOpenPage} onUnsent={onUnsent} />
   );
   if (rows === null || thread === null) {
-    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Working words="Loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
+    return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad what="This thread" retry={onRetry} /> : <Loading words="Loading this thread" place="pane" testID="agent-mail-loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
   }
   const lines = rows.filter((each) => each.kind !== "topic");
   const talk = lines.filter((each) => each.kind !== "close");
@@ -86,7 +87,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
       <ScrollView
         ref={log}
         style={[styles.log, styles.steady]}
-        contentContainerStyle={[styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}
+        contentContainerStyle={[styles.column, styles.end, wide && styles.columnWide, look.compact && styles.columnTouch]}
         scrollEventThrottle={32}
         onLayout={(event) => {
           // The box under it grew or shrank: what was at the end stays there.
@@ -100,7 +101,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", now, wide, of
         accessibilityLabel="Conversation"
         testID="agent-mail-log"
       >
-        {held?.loading && held.next !== null ? <Working words="Loading more" /> : null}
+        {held?.loading && held.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
         {held?.failed ? <DidNotLoad what="The latest" retry={onRetry} /> : null}
         {lines.map((message) => message.kind === "close" ? <ClosedHere key={message.message} message={message} me={me} people={people} now={now} onOpenPage={onOpenPage} /> : (
           <View key={message.message}>
@@ -123,10 +124,12 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     log: { flex: 1, minHeight: 0 },
     // The page keeps its own place when older mail loads, so the browser must not move it too.
-    steady: { overflowAnchor: "none", maskImage: "linear-gradient(transparent, black 24px)" } as never,
-    column: { width: "100%", maxWidth: 688, paddingHorizontal: space.x6, paddingTop: space.x5, paddingBottom: space.x6 },
+    steady: { overflowAnchor: "none", maskImage: "linear-gradient(transparent, black 16px)" } as never,
+    column: { width: "100%", maxWidth: 688, paddingHorizontal: space.x6, paddingVertical: space.x3 },
     columnWide: { alignSelf: "center" },
-    columnTouch: { paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x5 },
-    day: { alignSelf: "center", textAlign: "center", fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, marginBottom: space.x4 },
+    columnTouch: { paddingHorizontal: space.x4 },
+    // A short thread sits on the box it is answered from.
+    end: { flexGrow: 1, justifyContent: "flex-end" },
+    day: { alignSelf: "center", textAlign: "center", fontSize: pointerType.meta, lineHeight: 18, color: colors.muted, marginBottom: space.x3 },
     jump: { position: "absolute", bottom: 10, alignSelf: "center", backgroundColor: colors.surface, borderRadius: radii.pill },
   });

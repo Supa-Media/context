@@ -140,3 +140,15 @@ test("a name that tries to leave /_expo/ is refused", async () => {
   assert.equal(result.carried.length, 0);
   assert.equal(readFileSync(join(root, "index.html"), "utf8"), "");
 });
+
+// SUPA-272: an `if:` of `vars.WEB_CARRY_PREVIOUS != '0'` skipped the carry
+// whenever the variable was unset, because GitHub compares null equal to '0'.
+// The switch must be read in the shell, so an unset variable carries.
+test("the production carry step is not guarded by an if: on the variable", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-router.yml", import.meta.url), "utf8");
+  const step = workflow.slice(workflow.indexOf("- name: Keep the previous builds' code reachable"));
+  const body = step.slice(0, step.indexOf("# Scoped to infra/router"));
+  assert.ok(body.includes("carry-previous-expo.mjs"), "the step runs the carry script");
+  assert.ok(!/if:\s*\$\{\{[^}]*WEB_CARRY_PREVIOUS/.test(body), "no if: on WEB_CARRY_PREVIOUS");
+  assert.match(body, /\[ "\$\{WEB_CARRY_PREVIOUS:-\}" = "0" \]/, "only the value 0 turns the carry off");
+});

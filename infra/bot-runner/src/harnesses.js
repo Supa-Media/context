@@ -3,7 +3,7 @@
 import { prepareGoogle } from "./agy-box.js";
 import { emitAntigravityDiagnostic } from "./agyDiagnostics.js";
 import { CODEX, CODEX_ORCHESTRATOR, codexSetup } from "./codex.js";
-import { AGY_HOME, AGY_RUN, AGY_USER, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
+import { AGY_HOME, AGY_RUN, AGY_USER, COORDINATOR_SCRIPT, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { promptOf, googlePrompt } from "./prompts.js";
 import { claudeCodeEventsOf, codexEventsOf, googleEventsOf } from "./readers.js";
 import { HUMAN_ACTIVE, HUMAN_DONE, HUMAN_INBOX, HUMAN_LOCK, HUMAN_STOP, STOP_WAIT_SECONDS, forkReplyCommandOf, humanReplyCommandOf, replyHarnessOf } from "./humanReplyPlan.mjs";
@@ -40,6 +40,15 @@ function withPool(helper, main, seconds, humanHarness = null) {
     ] : []),
     main,
     'status=$?',
+    'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
+    '  echo "$status" > /tmp/botrun/model-exit',
+    '  if ! wait "$pool"; then',
+    '    touch /tmp/botrun/pool-failed /tmp/botrun/continue',
+    '    if [ "$status" = 0 ]; then status=75; fi',
+    '  fi',
+    'fi',
+    // The slot outlives the main session: helpers can work on long after it, and a person who writes then is answered
+    // by the slot, not left in an inbox nobody reads until the run ends. It stops once the last helper is done.
     ...(humanCommand ? [
       'if [ -n "${human_slot:-}" ]; then',
       `  touch ${HUMAN_STOP}`,
@@ -50,16 +59,12 @@ function withPool(helper, main, seconds, humanHarness = null) {
       '  wait "$human_killer" 2>/dev/null || true',
       'fi',
     ] : []),
-    'if [ "${UNIFIED_INBOX:-0}" = 1 ]; then',
-    '  echo "$status" > /tmp/botrun/model-exit',
-    '  if ! wait "$pool"; then',
-    '    touch /tmp/botrun/pool-failed /tmp/botrun/continue',
-    '    if [ "$status" = 0 ]; then status=75; fi',
-    '  fi',
-    'fi',
     'exit "$status"',
   ].join("\n");
 }
+
+/** A coordinator's main process (SUPA-325), the same loop for every harness that has one (`coordinatorModels.mjs`). */
+const coordinatorLoop = (seconds) => `  timeout --kill-after=30 ${seconds} node ${COORDINATOR_SCRIPT} > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`;
 
 const claude = {
   prompt: promptOf,
@@ -72,7 +77,16 @@ const claude = {
   }),
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
   helper: 'claude -p --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
-  command: seconds => "(\n" + withPool(claude.helper,
+  // A coordinator (SUPA-325) is a loop that wakes the model for one short turn at a time and sleeps between them, so
+  // it answers people itself for as long as a thread runs, and has no reply slot beside it.
+  command: seconds => [
+    'if [ "${COORDINATOR:-0}" = 1 ]; then',
+    "(\n" + withPool(claude.helper, coordinatorLoop(seconds), seconds) + "\n)",
+    "else",
+    claude.session(seconds),
+    "fi",
+  ].join("\n"),
+  session: seconds => "(\n" + withPool(claude.helper,
     `  timeout --kill-after=30 ${seconds} claude -p "$(cat ${RUN_DIR}/prompt.txt)" --output-format stream-json --verbose --model "$MODEL"` +
     ` --agents "$AGENTS" --mcp-config ${RUN_DIR}/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150` +
     ` > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log < /dev/null`, seconds, "claude-code") + "\n)",
@@ -95,6 +109,9 @@ const codex = {
   command: seconds => [
     "(",
     codexSetup(true),
+    'if [ "${COORDINATOR:-0}" = 1 ]; then',
+    withPool(codex.helper, coordinatorLoop(seconds), seconds),
+    "fi",
     withPool(codex.helper, `timeout --kill-after=30 ${seconds} ${CODEX_ORCHESTRATOR} - < ${RUN_DIR}/prompt.txt > ${RUN_DIR}/out.jsonl 2> ${RUN_DIR}/err.log`, seconds, "codex"),
     ")",
   ].join("\n"),

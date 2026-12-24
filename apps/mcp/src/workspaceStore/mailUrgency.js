@@ -76,9 +76,11 @@ export function stageUrgency(sql, { path, sender, to, at, reason, urgentFrom, hu
 }
 
 /**
- * SUPA-267 rule 6: a person's urgent mail wakes a bot at most once a minute per (person, bot), and at most
- * `HUMAN_WAKES_PER_DAY` times a day per bot across every person. Past either bound the mail still ranks first
- * (`markUrgent`), but rides the run already going or due ("coalesced") or the bot's next scheduled run ("capped").
+ * SUPA-267 rule 6: a person's urgent mail wakes a bot at most once a minute per (person, bot); inside that minute it
+ * still ranks first (`markUrgent`) but rides the run already going or due ("coalesced"). The first
+ * `HUMAN_WAKES_PER_DAY` a day per bot, across every person, may also start a run past the bot's daily spend limit
+ * ("wake"). A later one starts a run just as soon, within that limit ("limited"): it used to wait for the batch
+ * window, and on Dec 23, 2026 the owner's 31st message to one bot waited 6 minutes for its answer.
  */
 export const HUMAN_WAKE_GAP_MS = 60_000;
 export const HUMAN_WAKES_PER_DAY = 30;
@@ -89,17 +91,23 @@ function initWakes(sql) {
   sql.exec("CREATE TABLE IF NOT EXISTS ws_mail_human_wakes (recipient TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_recipient ON ws_mail_human_wakes(recipient, at)");
   sql.exec("CREATE INDEX IF NOT EXISTS ws_mail_human_wakes_at ON ws_mail_human_wakes(at)");
+  // Only the last "limited" wake of each person and bot, for the minute's bound: kept apart, so they never use up the 30.
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_mail_human_limited (recipient TEXT NOT NULL, sender TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, sender))");
   wakesMade.add(sql);
 }
 
-/** "wake", "coalesced" or "capped" for one person's urgent line to `bot`; only a "wake" is counted. */
+/** "wake", "coalesced" or "limited" for one person's urgent line to `bot`; only a "wake" counts toward the 30. */
 export function humanWake(sql, sender, bot, now) {
   initWakes(sql);
   sql.exec("DELETE FROM ws_mail_human_wakes WHERE at <= ?", now - DAY);
   const recent = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_wakes WHERE recipient=? AND sender=? AND at>?", bot, sender, now - HUMAN_WAKE_GAP_MS));
-  if (recent.n > 0) return "coalesced";
+  const limited = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_limited WHERE recipient=? AND sender=? AND at>?", bot, sender, now - HUMAN_WAKE_GAP_MS));
+  if (recent.n > 0 || limited.n > 0) return "coalesced";
   const today = first(sql.exec("SELECT COUNT(*) AS n FROM ws_mail_human_wakes WHERE recipient=? AND at>?", bot, now - DAY));
-  if (today.n >= HUMAN_WAKES_PER_DAY) return "capped";
+  if (today.n >= HUMAN_WAKES_PER_DAY) {
+    sql.exec("INSERT INTO ws_mail_human_limited(recipient, sender, at) VALUES(?,?,?) ON CONFLICT(recipient, sender) DO UPDATE SET at=excluded.at", bot, sender, now);
+    return "limited";
+  }
   sql.exec("INSERT INTO ws_mail_human_wakes(recipient, sender, at) VALUES(?,?,?)", bot, sender, now);
   return "wake";
 }

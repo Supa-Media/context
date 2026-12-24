@@ -184,7 +184,7 @@ export function obligationLog(sql, { now = Date.now } = {}) {
       };
       const who = (row) => {
         const name = row.bot;
-        if (row.obligation_kind === "review" && row.position && name === row.position) return holderOf(row.position) ?? name;
+        if (["review", "comment"].includes(row.obligation_kind) && row.position && name === row.position) return holderOf(row.position) ?? name;
         return name;
       };
       const events = all(sql.exec("SELECT * FROM ws_obligation_events WHERE at >= ? AND at <= ? ORDER BY at DESC LIMIT ?", since, at, MAX_SUMMARY_ROWS));
@@ -273,21 +273,22 @@ export const OBLIGATION_LOG_OP = "ws.obligations.log";
 /**
  * Serve `ws.obligations.log` `{window, bot?, position?}` at this reader's clearance: only obligations in notes the
  * reader may open are counted, as the office and the owed list count (`orgLive.js`, `owedList.js`). A position a review
- * named is read as the bot holding it on the org chart now. `{served: false}` where the notes are not yet in
+ * or a comment named is read as the bot holding it on the org chart now. `{served: false}` where the notes are not yet in
  * this object.
  *
  * @param {{sql: any, rows: any}} store
  * @param {{window?: string, bot?: string, position?: string}} fields
  * @param {{sees: (args: {path: string}) => boolean}} judge
- * @param {{seats?: () => Array<{id: string, actor?: string | null}>, now?: number}} deps
+ * @param {{seats?: () => Array<{id: string, kind?: string, actor?: string | null}>, now?: number}} deps
  */
 export function serveObligationLog(store, fields, judge, { seats = () => [], now = Date.now() } = {}) {
   const window = typeof fields?.window === "string" ? fields.window : "24h";
   if (LOG_WINDOWS[window] === undefined) return { served: true, error: "bad_window" };
   const pick = (value) => (typeof value === "string" && value !== "" && value.length <= 128 ? value : null);
   let chart = null;
+  // A person holds a position by account id, which no answer says: theirs reads as the position.
   const holderOf = (position) => {
-    chart ??= new Map(seats().filter((seat) => seat?.id && seat.actor).map((seat) => [seat.id, seat.actor]));
+    chart ??= new Map(seats().filter((seat) => seat?.id && seat.actor && seat.kind !== "human").map((seat) => [seat.id, seat.actor]));
     return chart.get(position) ?? null;
   };
   return obligationLog(store.sql).summary({

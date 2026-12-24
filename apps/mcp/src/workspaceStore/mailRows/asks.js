@@ -15,6 +15,7 @@ import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { leftAmong, looksFor } from "../asks/looks.js";
 import { authorKey } from "../commentRecipients.js";
+import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
@@ -148,7 +149,8 @@ export const countAsks = (ctx) => countsOf(openAsks(ctx, ctx.now));
  * nothing keeps, and for a project assigned to a person (`assigneeRoutes.js`).
  */
 function commenterOf(ctx, row) {
-  if (!row.thread.startsWith("c")) return null;
+  const asked = roleThreadOf(row.thread);
+  if (asked === null && !row.thread.startsWith("c")) return null;
   if (!ctx.comments.has(row.note_id)) {
     let threads = [];
     try {
@@ -156,9 +158,11 @@ function commenterOf(ctx, row) {
     } catch {
       // A note that can't be read names nobody.
     }
-    ctx.comments.set(row.note_id, threads.flatMap(({ id, events }) => events.filter((event) => event.kind === "comment").map(({ author, at }) => ({ author, base: `${id}|${author}|${at}` }))));
+    ctx.comments.set(row.note_id, threads.flatMap(({ id, events }) => events.filter((event) => event.kind === "comment").map(({ author, at }) => ({ author, at, thread: id, base: `${id}|${author}|${at}` }))));
   }
-  const author = ctx.comments.get(row.note_id).find(({ base }) => row.thread === docAskKey(row.owed_by, base, true))?.author;
+  const said = ctx.comments.get(row.note_id);
+  // A position's ask is one a thread, opened by the newest comment that asked it (`commentRoles.js`).
+  const author = (asked === null ? said.find(({ base }) => row.thread === docAskKey(row.owed_by, base, true)) : said.find((each) => each.thread === asked && Date.parse(each.at) === row.opened_at))?.author;
   return author === undefined ? null : authorKey(author, (tag) => ctx.reader.botNamed(tag));
 }
 

@@ -12,6 +12,8 @@ const HOOKS = `export async function resolve(specifier, context, next) {
 }`;
 register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 const { BotRunner } = await import("../src/runner.js");
+const { neverReached } = await import("../src/coordinatorPlan.mjs");
+const { errorOf } = await import("../src/ledger.js");
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
 function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {}) {
   const data = new Map();
@@ -98,4 +100,69 @@ test("stop with no run going changes nothing", async () => {
   assert.deepEqual(await bot.runner.stop(), { ok: true, stopped: false, state: "waiting" });
   assert.equal(bot.alarm(), 123);
   assert.equal(bot.data.get("queue").length, 1);
+});
+
+test("a stopped run is not a crash: no failure, no backup, no counted retry; a box that died by itself is", async () => {
+  for (const stopped of [true, false]) {
+    const bot = fake();
+    bot.data.set("who", WHO);
+    bot.data.set("state", "running");
+    bot.data.set("run", { startedAt: Date.now(), secretsAt: Date.now(), model: "claude-opus-5-6", harness: "claude-code", backup: true, unified: true, asks: [] });
+    bot.data.set("failStreak", 1);
+    bot.data.set("continuations", 2);
+    bot.container.running = true;
+    if (stopped) await bot.runner.stop();
+    else bot.container.running = false;
+    await bot.runner.alarm();
+    await bot.settle();
+    assert.notEqual(bot.data.get("state"), "running", "the run ended");
+    assert.equal(bot.data.get("fallbackUntil") > Date.now(), !stopped, stopped ? "stopped" : "died");
+    assert.equal(bot.data.get("failStreak"), 1, "a stop adds no failure, and a death hands the bot to its backup instead");
+    assert.equal(bot.data.get("continuations"), stopped ? 0 : 3);
+    assert.equal(bot.data.get("lastError") ?? null, stopped ? null : "The run's container stopped before the run finished.");
+    assert.equal(bot.data.get("queue").length, 1, "what it left is looked at again");
+  }
+  // Without a backup a death is a failure of the bot; a stop still is not.
+  for (const stopped of [true, false]) {
+    const bot = fake();
+    bot.data.set("who", WHO);
+    bot.data.set("state", "running");
+    bot.data.set("run", { startedAt: Date.now(), secretsAt: Date.now(), model: "claude-opus-5-6", harness: "claude-code", unified: true, asks: [] });
+    bot.container.running = true;
+    if (stopped) await bot.runner.stop();
+    else bot.container.running = false;
+    await bot.runner.alarm();
+    await bot.settle();
+    assert.equal(bot.data.get("failStreak"), stopped ? 0 : 1);
+  }
+});
+
+test("a run's sign-in that fails is named as resting on the next start, and its refresh names it", async () => {
+  const bot = fake({ start: () => ({ run: { model: "test", env: { INBOX_BOT: "other", UNIFIED_INBOX: "0" }, step: "claude-code/account-1", more: true } }) });
+  bot.runner.ctx.container.exec = async () => ({ exitCode: Promise.resolve(0) });
+  bot.data.set("who", WHO);
+  bot.data.set("state", "waiting");
+  bot.data.set("queue", [{ type: "doc", unified: "1", thread: "lifecycle:build", version: "1", urgency: "urgent" }]);
+  await bot.runner.alarm();
+  assert.equal(bot.calls.find((c) => c.path === "/runner/start").body.resting, undefined);
+  assert.equal(bot.data.get("run").step, "claude-code/account-1");
+  await bot.runner.refreshCredentials(bot.data.get("run"));
+  assert.equal(bot.calls.filter((c) => c.path === "/runner/start")[1].body.step, "claude-code/account-1");
+  // The container stops before the run finished: a failure.
+  bot.container.running = false;
+  await bot.runner.alarm();
+  await bot.settle();
+  bot.setAlarm(Date.now());
+  await bot.runner.alarm();
+  const last = bot.calls.filter((c) => c.path === "/runner/start").at(-1).body;
+  assert.deepEqual([last.resting, last.step, last.fallback], [["claude-code/account-1"], undefined, undefined]);
+  await bot.settle();
+});
+
+test("after a coordinator that never reached its tools, the next run is an ordinary main session on the same model", async () => {
+  const run = { startedAt: 1, coordinator: true };
+  assert.equal(neverReached(run, { subtype: "error_no_tools" }), true);
+  assert.equal(neverReached({ startedAt: 1 }, { subtype: "error_no_tools" }), false);
+  assert.equal(neverReached(run, { subtype: "error_during_execution" }), false);
+  assert.match(errorOf(1, { subtype: "error_no_tools", is_error: true }), /could not reach its tools/);
 });

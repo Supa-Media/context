@@ -6,9 +6,12 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
+import { correctiveHint } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
+import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
 export { STEER_NOTICE, takeSteers };
+export { correctiveHint } from "./workHints.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 const key = (task) => task.id + ":" + task.version;
@@ -100,32 +103,6 @@ export function helperModel(size, classes = process.env.HELPER_MODELS, fallback 
   return fallback;
 }
 
-// CLI errors can come from the filesystem, network or workspace. Never print their text.
-const hints = new Map([
-  ["No claim", "No matching claim. Run work claimed and copy its exact claim field. Only for new assignments, claim the key from work list before dispatch."],
-  ["Stale claim", "Run work claimed. Once its helper stops, use work retry OLD_KEY with the reason. Recheck current work and previous results before dispatch."],
-  ["Stale", "The key is stale or settled. Run work overview and copy the exact claim field, including its version."],
-  ["Unavailable", "Task already claimed. Run work claimed. Wait for its helper and pick a different independent task."],
-  ["Helper running", "Check work helpers and wait for the helper to exit before recording outcomes."],
-  ["Build limit", "As many helpers are on code steps as this box allows at once. Dispatch that code step after one of their outcomes is recorded, and dispatch other work now."],
-  ["Helper limit", "All helper groups are busy. Run work claimed, then finish recording every outcome in a group before claiming another."],
-  ["Evidence required", "Include concrete evidence in a quoted argument of at least eight characters. Keep the current claim."],
-  ["Blocker required", 'Use work blocked KEY "owner" "resolution condition" "deadline" "what you tried and the Context record". Record a blocker only after trying the step yourself. Deadline must be YYYY-MM-DD or YYYY-MM-DDTHH:mm:ssZ (optionally with milliseconds). Keep the current claim.'],
-  ["Size", "Name a group's class once, before its keys: work dispatch large KEY KEY + small KEY. Classes are small, medium and large."],
-  ["Fast path", "This run answers a person's messages only, with no helpers: claim each row, reply in its thread yourself, then record it. Hand longer digging on with work retry KEY 'what remains'; the follow-up run takes it."],
-  ["Short run", "This run is past 15 minutes and takes only people's messages now. Finish what you have claimed, record every outcome, save MEMORY.md and end your turn; the next run starts right away and takes this row."],
-  ["Late", "No new helper groups this late in the run. Keep waiting with work helpers until it says wrap up, record every finished outcome, save MEMORY.md and end your turn; the next run picks up the rest."],
-  ["Lock files", "heavy-lock: cannot open the lock files; the dispatch did not run. Keep working on what you hold and try again in a minute."],
-  ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
-  ["Unknown command", "Use work overview, budget, list, dispatch, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
-]);
-
-export function correctiveHint(error) {
-  // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)").
-  if (error?.message === "Light full" && typeof error.hint === "string") return error.hint;
-  return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
-}
-
 /** A failed page or changed snapshot must never turn into an empty workload. */
 export async function refresh(call, previous = {}) {
   const tasks = new Map();
@@ -213,10 +190,13 @@ export function inScope(scope, t) {
  * still here, and is owed (SUPA-309 part 3).
  */
 export function owedOf(state) {
-  // An ack is a disposition too: the check-in marks the ask accepted (`workspaceStore/askStates.js` `check`).
-  return state.view.tasks.filter((t) => t.disposition === "actionable" && t.state !== "accepted" && (fromPerson(t) || scopedThread(state.scope, t)) && inScope(state.scope, t))
-    .slice(0, 10).map((t) => ({ type: "owed", note: t.note, ...(t.thread ? { thread: t.thread } : {}), from: t.from, version: t.version,
+  return owedRows(state).map((t) => ({ type: "owed", note: t.note, ...(t.thread ? { thread: t.thread } : {}), from: t.from, version: t.version,
       ...(state.asked?.[t.id] ? { dropped: "1" } : {}) }));
+}
+
+function owedRows(state) {
+  // An ack is a disposition too: the check-in marks the ask accepted (`workspaceStore/askStates.js` `check`).
+  return state.view.tasks.filter((t) => t.disposition === "actionable" && t.state !== "accepted" && (fromPerson(t) || scopedThread(state.scope, t)) && inScope(state.scope, t)).slice(0, 10);
 }
 
 // Keep urgent rows and priority order. Reserve up to half a bounded window
@@ -242,8 +222,11 @@ function windowOf(rows, limit) {
   }));
 }
 
-/** Past the short-run cutoff: an ordinary run (not a fast one) more than `SHORT_RUN_MS` old, with the switch on. */
-const cutoff = (state) => personFirst() && !state.scope && Number.isFinite(state.startedAt) && Date.now() - state.startedAt > SHORT_RUN_MS;
+/**
+ * Past the short-run cutoff: an ordinary run (not a fast one) more than `SHORT_RUN_MS` old, with the switch on. Never a
+ * coordinator's (SUPA-325): its main session is free between wakes, so it has no reason to hold work back.
+ */
+const cutoff = (state) => personFirst() && !coordinating() && !state.scope && Number.isFinite(state.startedAt) && Date.now() - state.startedAt > SHORT_RUN_MS;
 /** Background work a run past its cutoff no longer takes: every unclaimed row that is not a person's message. */
 const background = (state, t) => !fromPerson(t) && state.jobs[key(t)]?.status !== "claimed";
 
@@ -323,7 +306,7 @@ export function dispatchedGroups(dir) {
   for (const [claim, job] of Object.entries(state.jobs)) {
     if (!job.dispatch || job.status !== "claimed") continue;
     if (!groups.has(job.group)) groups.set(job.group, []);
-    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
+    groups.get(job.group).push(tasks.has(claim) ? { ...tasks.get(claim), claim, ...(job.size ? { size: job.size } : {}), ...(job.name ? { name: job.name, brief: job.brief } : {}), ...(job.remains ? { remains: job.remains } : {}) } : null);
   }
   return groups;
 }
@@ -345,7 +328,7 @@ export async function work(dir, call, args, options) {
   try { state = existsSync(file) ? read(file) : null; } catch { state = null; }
   let steers = null;
   try { steers = takeSteers(dir); } catch { steers = null; }
-  return withNotice(withNotice(answer, waitingOf(dir, state)), steers);
+  return withNotice(withNotice(answer, coordinating() ? null : waitingOf(dir, state)), steers);
 }
 
 async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
@@ -358,6 +341,10 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   const file = join(dir, "tasks.json");
   const resume = join(dir, "continue");
   const inbox = join(dir, "inbox");
+  if (action === "snapshot") {
+    const now = read(file);
+    return snapshotOf(dir, now, { rows: ordered(now), people: owedRows(now), limit: now.helperLimit, late: Date.now() - now.startedAt > LAST_DISPATCH_MS, ...(id === "--all" ? { max: 50 } : {}) });
+  }
   if (action === "budget") return budgetOf(dir, existsSync(file) ? read(file) : null);
   if (action === "wait") {
     if (existsSync(file) && wrappingUp(read(file).startedAt)) return WRAP_UP;
@@ -397,6 +384,8 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
   };
   if (["start", "refresh", "end"].includes(action)) {
     writeFileSync(resume, "");
+    if (coordinating() && action === "start") restoreTasks(state);
+    if (coordinating() && action === "end") carryTasks(state);
     const names = readdirSync(inbox).filter((n) => n.endsWith(".json"));
     // Only consume signals seen before this read. A late arrival stays in the inbox.
     // A busy workspace may change between pages while helpers are writing. Restart
@@ -480,6 +469,10 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
         keepSteer(dir, name, signal, action === "start");
         continue;
       }
+      if (signal.type === "signal" && coordinating()) {
+        keepSignal(dir, name);
+        continue;
+      }
       renameSync(join(inbox, name), join(dir, "taken", name));
     }
     if (action === "end" || action === "start") {
@@ -492,6 +485,15 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       if (!pending) rmSync(resume, { force: true });
       return pending ? "pending" : "idle";
     }
+  }
+  if (action === "stop" || action === "nudge") return (action === "stop" ? stopThread : nudgeThread)(dir, state, id, words.join(" "));
+  // A named thread (SUPA-325) is a dispatch of one group, with its name and brief kept on the claim.
+  let named = null;
+  if (action === "thread") {
+    named = threadAsk(state, [id, ...words]);
+    save();
+    action = "dispatch";
+    [id, ...words] = named.args;
   }
   const pending = ordered(state);
   const held = Object.entries(state.jobs).filter(([, job]) => job.status === "claimed");
@@ -565,7 +567,8 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     }
     if (!groups.at(-1).length) throw Error("Stale");
     const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
-    if (busy + groups.length > state.helperLimit) throw Error("Helper limit");
+    // A coordinator claims a row only to settle it on the spot, which takes no thread's slot.
+    if (!(coordinating() && action === "claim") && busy + groups.length > state.helperLimit) throw Error("Helper limit");
     if (action === "dispatch" && lightCounted()) {
       // SUPA-317: every helper is light; a group starts only while the box's bound allows one more light helper.
       const status = boxStatus(dir);
@@ -585,7 +588,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       for (const { claim, kind, note, thread, step } of tasks) {
         const remains = action === "dispatch" && state.jobs[claim]?.remains;
         state.jobs[claim] = { status: "claimed", group, route: { kind, note, thread, step },
-          dispatch: action === "dispatch", ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
+          dispatch: action === "dispatch", ...(named ? { name: named.name, brief: named.brief, at: Date.now() } : {}), ...(size ? { size } : {}), ...(remains ? { remains } : {}) };
       }
     }
     save();
@@ -612,7 +615,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
     let saved = "";
-    if (action === "blocked") {
+    if (action === "blocked" && route?.kind !== "task") {
       const deadline = words[2].trim();
       const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);
       // Overdue holds get a short cooldown. External dependencies may change

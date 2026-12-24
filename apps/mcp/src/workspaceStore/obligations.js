@@ -25,10 +25,11 @@
 import { addBlockerColumns, reopenSet } from "./askBlockers.js";
 import { obligationLog } from "./obligationLog.js";
 
-/** The log's kind for an obligation (`obligationLog.js`): role mail names a position, a comment-source one is a doc ask. */
+/** The log's kind for an obligation (`obligationLog.js`): role mail names a position, a comment-source one is a position asked in
+ * a comment (`commentRoles.js`), or a doc ask. */
 export function logKindOf(source, position) {
   if (source === "mail") return position ? "role_mail" : "mail";
-  if (source === "comment") return "doc";
+  if (source === "comment") return position ? "comment" : "doc";
   return "review";
 }
 

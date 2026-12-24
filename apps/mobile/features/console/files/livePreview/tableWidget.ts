@@ -44,7 +44,7 @@ import {
 import type { CellRun, TableGrid } from "./tableModel";
 import { showTableSource } from "./writingTable";
 import { engageEditor } from "./engagement";
-import { csvViewAlign, tableAsCsv, tableRowCount } from "./tableCsvView";
+import { csvViewAlign, proseColumns, tableAsCsv, tableRowCount } from "./tableCsvView";
 import { copyText } from "../csvEmbed/fenceWidget";
 import { icon } from "../csvEmbed/icons";
 
@@ -104,7 +104,11 @@ export class TableGridWidget extends WidgetType {
   ) {
     super();
     this.align = csvViewAlign(grid);
+    this.prose = proseColumns(grid);
   }
+
+  /** The columns that hold phrases, each given a floor so it is never squeezed one word wide (`tableCsvView.ts`). */
+  private readonly prose: boolean[];
 
   /** Each column as drawn: the delimiter row's word, else right for a column of figures (`tableCsvView.ts`). */
   private readonly align: ReturnType<typeof csvViewAlign>;
@@ -203,6 +207,7 @@ export class TableGridWidget extends WidgetType {
       if (cell === null || cell === active) return;
       paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
       this.labelCell(cell, row, column);
+      this.markProse(cell, column);
     });
     this.refreshCount(dom);
     return true;
@@ -348,6 +353,7 @@ export class TableGridWidget extends WidgetType {
     if (column === this.grid.header.length - 1) cell.classList.add("cm-lp-grid-last");
     paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
     this.labelCell(cell, row, column);
+    this.markProse(cell, column);
 
     /*
       A column GFM padded into a short row has no characters in the file, so
@@ -359,6 +365,11 @@ export class TableGridWidget extends WidgetType {
       makeCellEditable(view, wrap, cell, row, column);
     }
     return cell;
+  }
+
+  /** A cell of a column of phrases takes that column's floor (`styles/tables.ts`). */
+  private markProse(cell: HTMLElement, column: number): void {
+    cell.classList.toggle("cm-lp-grid-prose", this.prose[column] === true);
   }
 
   /** A body cell carries its column's name, which a phone draws beside it (`styles/plainTable.ts`). */

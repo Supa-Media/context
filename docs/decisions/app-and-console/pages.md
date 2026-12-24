@@ -8,6 +8,37 @@ jobs. This reverses "every new note Tex makes is a page" (2026-10-27) and
 opens, is edited and draws its cover as this file says. The rule and its tests
 live in Tex's repository.
 
+### Pages become notes, and old page links open the note (SUPA-286, 2026-12-23)
+
+The owner reversed "every note Tex makes is a page" (2026-12-16), the Product
+lead ruled a page keeps no look of its own (2026-12-14), and the owner allowed
+author HTML only in a script-free frame (2026-12-22). So the pages that exist
+are converted once, each by `pageToNote` (`packages/shared/src/pages/toNote.cjs`):
+the words stay byte for byte, each block becomes a CSV table (steps a numbered
+list) with every label, part and field kept and a vote's names and count in
+their own columns, the cover becomes the note's first picture, and the look
+(`theme`, `accent`, `layout`, `css`, `box` and their fences) goes. A block it
+cannot read whole is left as written.
+
+The pass keeps each original under `archive/` with its access rules, and
+renames `<name>.page.md` to `<name>.md` with a move, so the forwarding ledger
+sends an old `/note/…` link to the note after the same access check every read
+gets ([forwarding-in-objects](../storage-and-credentials/forwarding-in-objects.md)).
+No redirect table of its own exists, so none can name a note to someone who
+could not read it. A `/p/…` link still opens the viewer, whose read is
+forwarded the same way; when the answer is a plain note it goes to the app at
+that note's link rather than drawing it as a page (`convertedNoteLink` in
+`apps/mobile/page-viewer/viewerCore.ts`).
+
+**What a simplification would cost.** A redirect map of our own repeats the
+ledger without its access judging. Deleting the original loses the only copy of
+a box or a look someone wanted back. Converting a block line by line without
+the whole-block check drops words it did not understand.
+
+**Tests that fail if it is reversed.** `apps/mcp/test/pagesToNote.test.mjs`
+(words kept, look and boxes dropped, votes kept, unreadable blocks kept);
+`apps/mobile/__tests__/pageViewer.test.ts` ("convertedNoteLink").
+
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes
 
 *Decided by the owner, 2026-10-27* (".page.md is great, lets do blocks and

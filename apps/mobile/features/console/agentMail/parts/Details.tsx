@@ -16,7 +16,8 @@ import { baseName } from "../../files/paths";
 import { seatLine, shownName, shownSides } from "../data/names";
 import type { MailParty } from "../data/types";
 import type { BotFile, BotView } from "../ports";
-import { Bar, Key, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { Bar, Key, listInset } from "./Bits";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
 
@@ -76,7 +77,7 @@ export function Details({
               <Text role="heading" aria-level={2} style={styles.name}>{shownName(one)}</Text>
               {seatLine(one) === "" ? null : <Text style={[styles.muted, { fontSize: look.sub }]}>{seatLine(one)}</Text>}
             </View>
-            {bot === undefined ? <View style={styles.pad}><Working words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
+            {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? null : <Bot bot={bot} file={file} onFile={onFile} />}
           </>
         )}
         {onBotPage === null && onNote === null ? null : (
@@ -217,8 +218,8 @@ const makeStyles = (colors: Colors) =>
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48 },
     value: { flex: 1, textAlign: "right" },
-    hover: { backgroundColor: colors.surface2 },
-    on: { backgroundColor: colors.surface3 },
+    hover: { backgroundColor: colors.rowSelected },
+    on: { backgroundColor: colors.rowSelected },
     ink: { color: colors.text },
     muted: { color: colors.muted },
     hint: { fontSize: touchType.meta, lineHeight: 18, paddingHorizontal: space.x5, paddingBottom: space.x5 },

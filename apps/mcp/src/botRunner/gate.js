@@ -42,6 +42,7 @@ import { resolveSession, storeForSession } from "../session.js";
 import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { runnerCard } from "./cards.js";
+import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { openAntigravity } from "./agyVault.js";
@@ -51,6 +52,7 @@ import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
+import { chooseSignIn } from "./signInSteps.js";
 
 const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
@@ -168,7 +170,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
+    if (body.pausedMailed !== true) await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
@@ -179,58 +181,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: it moves to the
   // end, after the ranked fallbacks. Otherwise the card's own harness goes first, then the fallbacks in their order.
+  // A runner that rests each sign-in by itself says `resting` instead (`signInSteps.js`).
   const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
-  let settings = null;
-  let adapter = null;
-  let credential = null;
-  let refused = null;
-  let signIn = null;
-  const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
-  // Nothing could start: the card's own harness's reason is the one its person sees.
-  if (!primaryReady) refuse(primaryAdapter.unavailable);
-  for (const each of order) {
-    const tried = harnessOf(each.harness);
-    if (each !== primary && !ready(tried)) { refuse(tried.unavailable); continue; }
-    if (tried.eligible && !tried.eligible({ body })) { refuse(tried.unavailable); continue; }
-    const authLog = (outcome, reason) => log({ event: "run_stage", worker: "gateway", harness: each.harness, stage: "authenticate", outcome, reason });
-    authLog("started", "opening_credential");
-    let opened;
-    try {
-      opened = await tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
-    } catch (error) {
-      authLog("failed", "credential_error");
-      if (order.length === 1) throw error;
-      refuse(tried.unavailable ?? "no key", { limitUsd });
-      continue;
-    }
-    // SUPA-300: the environment's sign-in for this harness, only when the bot has none of its own. Its own one that
-    // did not open, expired or pays the wrong way is never stood in for: the run moves to the next harness instead. A
-    // vault that could not say counts as "it has one".
-    let source = "own";
-    if (!opened && environmentSignIns && tried.environmentCredential) {
-      const present = await Promise.resolve().then(() => ownPresent(store, body.bot, each.harness)).catch(() => true);
-      if (present === false) {
-        source = "environment";
-        authLog("started", "opening_environment_credential");
-        opened = await Promise.resolve()
-          .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store, environment: environment.name, bot: body.bot, settings: each, env, fetcher }))
-          .catch(() => null);
-      }
-    }
-    if (!opened || opened.billing !== each.billing) {
-      authLog("failed", opened ? "billing_mismatch" : "credential_unavailable");
-      refuse(opened ? "no key" : tried.unavailable ?? "no key", { limitUsd });
-      continue;
-    }
-    authLog("ok", source === "environment" ? "environment_credential_opened" : "credential_opened");
-    signIn = source;
-    settings = each;
-    adapter = tried;
-    credential = opened;
-    break;
-  }
-  if (adapter === null) return end(refused.reason, refused.extra);
+  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
+    openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
+  if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
+  const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
@@ -251,7 +208,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -261,9 +218,15 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),
+      // The one sign-in this run is on, which the runner rests by itself, and whether another one is ready after it.
+      step,
+      more,
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
-      helperNotes: card.props?.helper_notes === "on",
+      // Each helper keeps a note the bot's panel shows, unless the card says `helper_notes: off`.
+      helperNotes: card.props?.helper_notes !== "off",
+      // SUPA-325: the bot's main session only answers and hands out work (`infra/bot-runner/src/coordinator.mjs`).
+      coordinator: card.props?.coordinator === "on",
       // SUPA-317: light helpers and heavy slots in the box, unless the `runner.helper-classes` flag is off for the person.
       helperClasses: flagOn(session, "runner.helper-classes"),
       // Minutes the box stays running after the run for the next one (the card's warm_minutes; 0 is off).
@@ -384,23 +347,26 @@ export function cardsWithoutLimit(cards) {
   return cards.filter((card) => card?.props?.runs_on === "cloudflare" && !String(card.props.daily_limit ?? "").trim()).map((card) => card.path);
 }
 
-/** The bot tells its person (and, with the flag on, its manager), in their own mail with it, that it stopped at its limit. Once a day; best effort. */
-async function mailPause(store, session, card, { bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
-  const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
-  if (folder === null) return;
+/**
+ * The bot tells its person, and its manager when its card names one, that it stopped at its limit (`notices.js`). Once a
+ * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
+ */
+async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
-  const text = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today. Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
+  const to = { store, session, callTool };
+  const topic = "Paused at my daily limit";
+  const paused = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
+  const text = `${paused} Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
   const failed = [];
-  for (const to of manager === null ? [owner] : [owner, manager]) {
-    // One failed write never stops the other; failures are reported to the caller, which logs them.
-    try {
-      const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${to}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
-      if (answer?.isError === true) failed.push(to);
-    } catch {
-      failed.push(to);
-    }
+  const owed = await noticeToPerson(to, card, owner, { text, topic });
+  if (owed !== null) failed.push(`${owner}: ${owed}`);
+  if (manager !== null) {
+    const told = `${paused} I start again after midnight ET, or sooner if @${owner} raises my limit for today. If work I owe can't wait, please give it to someone else.`;
+    const refused = await noticeToManager(to, card, bot, manager, { text: told, topic });
+    if (refused !== null) failed.push(`${manager}: ${refused}`);
   }
-  if (failed.length > 0) throw new Error(`pause mail not delivered to ${failed.join(", ")}`);
+  if (failed.length > 0) log({ event: "pause_mail_failed", workspaceId, bot, why: `pause mail not delivered to ${failed.join("; ")}` });
+  else log({ event: "pause_mail", workspaceId, bot, mailed: true });
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */

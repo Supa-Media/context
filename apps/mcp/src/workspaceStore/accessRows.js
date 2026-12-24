@@ -5,8 +5,9 @@
  *
  * Until the access writers move onto the object, the control plane still decides every access change and sends
  * the result with its push (`ws.apply` `access`): the whole set of rows that carry a setting, each as its base and
- * its grantees in the `nodeAccess` shape (`{kind, id, role}`), at the workspace's access version. The object keeps
- * the set, renders the rules from it exactly as `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
+ * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` on a person's grant), at the workspace's
+ * access version. The object keeps the set, renders the rules from it exactly as
+ * `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
  * `renderAccess`, `privacy/rowAccess.js`, and the same overlays: private pending paths, `accounts` only in the pinned
  * workspace, the pinned workspace's sealed chat homes), and records whether its rendering equals the rules the push
  * carried. Nothing serves the rendered rules yet: the pushed rules stay what every read is judged by, so a
@@ -61,7 +62,13 @@ function checkGrantee(grantee) {
   if (!GRANTEE_KINDS.has(grantee.kind)) throw new WorkspaceRowRefused("not a grantee kind");
   if (!text(grantee.id, 320)) throw new WorkspaceRowRefused("a grantee names who it is");
   if (!ROLES.has(grantee.role)) throw new WorkspaceRowRefused("a grant is to view or to edit");
-  return { kind: grantee.kind, id: grantee.id, role: grantee.role };
+  const checked = { kind: grantee.kind, id: grantee.id, role: grantee.role };
+  // Who wrote a `user` or `email` grant (`nodeAccess.grantedBy`), kept for the block rule an outsider's grants are
+  // resolved by (SUPA-93 step 2). Absent when the grant names no writer, and on any other kind of grantee.
+  if (grantee.grantedBy === undefined || grantee.grantedBy === null) return checked;
+  if (grantee.kind !== "user" && grantee.kind !== "email") return checked;
+  if (!text(grantee.grantedBy, 64)) throw new WorkspaceRowRefused("a grant's writer is an account id");
+  return { ...checked, grantedBy: grantee.grantedBy };
 }
 
 function checkAccessRow(row) {
@@ -128,6 +135,9 @@ export function checkAccessSet(set) {
     // Kept only as sent: a set without the map (an older control plane's) leaves every home's key to it.
     ...(set.sealsChats === true && set.chatHomes !== undefined && set.chatHomes !== null ? { chatHomes: checkChatHomes(set.chatHomes) } : {}),
     moving: Number.isFinite(set.moving) && set.moving > 0 ? set.moving : 0,
+    // Whether every person's grant here carries who wrote it, where its grant names a writer (`accessSet.ts`
+    // `granters`). An older control plane's set says nothing, and is taken as carrying none.
+    granters: set.granters === true,
   };
 }
 
@@ -254,7 +264,7 @@ export function workspaceAccess(sql) {
   const held = () => {
     const header = meta("access:set");
     if (header === null) return null;
-    const { version, pending, accounts, sealsChats, moving } = JSON.parse(header);
+    const { version, pending, accounts, sealsChats, moving, granters } = JSON.parse(header);
     const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map((row) => ({
       token: row.token,
       kind: row.kind,
@@ -262,7 +272,7 @@ export function workspaceAccess(sql) {
       base: row.base ?? null,
       grantees: JSON.parse(row.grantees),
     }));
-    return { version, rows, pending, accounts, sealsChats, moving };
+    return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true };
   };
 
   return {

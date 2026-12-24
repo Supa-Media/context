@@ -1,6 +1,6 @@
 /**
- * `POST /gateway/grant-reader` — `{ accessToken, workspaceId }` → `{ reader: { userId, emails, blocks, reviewer,
- * workspace } | null }`: the
+ * `POST /gateway/grant-reader` — `{ accessToken, workspaceId }` → `{ reader: { userId, emails, blocks, blocked,
+ * reviewer, workspace } | null }`: the
  * person a session's own access token belongs to, as the workspace object judging their grant needs them
  * (`functions/grantReader.ts`), and whether the workspace asked about exists. `null` for a token that resolves no live
  * grant; a body with no token or no workspace id is a 400.

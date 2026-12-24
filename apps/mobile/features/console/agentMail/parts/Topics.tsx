@@ -16,7 +16,8 @@ import { orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
-import { DidNotLoad, Head, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { DidNotLoad, Head, listInset } from "./Bits";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import type { AskActs } from "./useAskActs";
@@ -69,7 +70,7 @@ export function TopicRows({
     return (
       <>
         {chat?.unsent?.map(line)}
-        {chat?.open.failed ? <DidNotLoad what="This chat" retry={onRetry} /> : <Working words="Loading" />}
+        {chat?.open.failed ? <DidNotLoad what="This chat" retry={onRetry} /> : <Loading words="Loading this chat" place="pane" />}
       </>
     );
   }
@@ -77,8 +78,8 @@ export function TopicRows({
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{`Nothing between you and ${namesOf(parties)} yet`}</Text>;
   return (
     <>
-      {threads.length === 0 ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
-      {chat?.open.loading && chat.open.next !== null ? <Working words="Loading more" /> : null}
+      {threads.length === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
+      {chat?.open.loading && chat.open.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
       {count === 0 ? null : (
         <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
           <Text style={[styles.muted, { fontSize: look.sub }]}>{`${count} closed`}</Text>
@@ -88,7 +89,7 @@ export function TopicRows({
       {closedShown ? (
         <>
           {[...(chat?.closed.rows ?? [])].map(line)}
-          {chat?.closed.failed ? <DidNotLoad what="Closed threads" retry={onRetry} /> : chat?.closed.loading ? <Working words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
+          {chat?.closed.failed ? <DidNotLoad what="Closed threads" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
       ) : null}
     </>
@@ -137,7 +138,7 @@ export function AskRows({
       <>
         {first === null ? null : mineHead()}
         {first}
-        {asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Working words="Loading" />}
+        {asks.failed ? <DidNotLoad what="Asks" retry={onRetry} /> : <Loading words="Loading asks" place="pane" />}
       </>
     );
   }
@@ -162,7 +163,7 @@ export function AskRows({
       {orderAsks(directs).map((each, at) => line(each, false, you.length + at))}
       {team.length === 0 ? null : <Head words="Waiting on your team" end={all("team")} inset={narrow ? space.x3 : 0} />}
       {orderAsks(team).map((each, at) => line(each, false, you.length + directs.length + at))}
-      {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Working words="Loading more" /> : null}
+      {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
     </>
   );
 }
@@ -171,8 +172,10 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     muted: { color: colors.muted },
     none: { textAlign: "center" },
+    nothing: { paddingVertical: space.x2 },
+    nothingNarrow: { paddingHorizontal: space.x2 },
     inset: { paddingHorizontal: space.x3 },
-    fold: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x1, height: 36, marginTop: space.x2 },
-    foldTouch: { height: 48 },
-    foldNarrow: { marginTop: space.x1, paddingHorizontal: space.x3 },
+    fold: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x1, height: 32 },
+    foldTouch: { height: 44 },
+    foldNarrow: { paddingHorizontal: space.x2 },
   });

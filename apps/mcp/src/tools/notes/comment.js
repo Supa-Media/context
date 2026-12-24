@@ -326,7 +326,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     if (written?.isError) return written;
     if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path, request.as ?? args.as);
     // A reply or resolve answers what waited for this connection's person in that thread (`commentPeople.js`).
-    if (request.action === "reply" || request.action === "resolve") await Promise.all([request.thread, ...(more?.threads ?? [])].map((thread) => answeredComment(store, path, thread)));
+    if (request.action === "reply" || request.action === "resolve") await Promise.all([request.thread, ...(more?.threads ?? [])].map((thread) => answeredComment(store, path, thread, { signed: request.action === "reply" ? replyAuthor : author })));
     const done =
       request.action === "add" && request.pin !== undefined
         ? `comment: pinned thread ${outcome.id} on mock ${JSON.stringify(quote)} as ${author}`

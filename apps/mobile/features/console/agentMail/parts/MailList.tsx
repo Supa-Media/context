@@ -1,7 +1,7 @@
 /** The first column: Tex and Asks pinned, then the chats of Inbox or Team. */
 
 import { memo, useRef, type ReactNode } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import { ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
@@ -14,9 +14,10 @@ import { chatName, isDirect, namesOf, peopleKnown, seatLine, sharedNames, useBot
 import { useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { nameOf, NOT_GONE, unreadWords } from "../data/words";
-import { Bar, DidNotLoad, Head, Key, Named, Waiting, Working } from "./Bits";
+import { Loading } from "../../../design/components/Loading";
+import { Bar, DidNotLoad, Head, Key, Named, Waiting, listInset } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
-import { asksWords, FaceKeys, FacePins, FaceTile, StripKey, texWords } from "./FaceStrip";
+import { AsksRing, asksWords, FaceKeys, FacePins, FaceTile, PinRow, PinTile, StripKey, texWords } from "./FaceStrip";
 import { useMailLook } from "./look";
 
 /** Whether a list has been scrolled to within a screen of its end. */
@@ -94,10 +95,9 @@ export function MailList({
     at >= drawn ? null : <ChatLine key={each.chat} faces={faces} row={each} people={people} known={known} seat={seat} on={open === each.chat} onChat={press} onExpect={expect} />;
   const directs = rows.filter(isDirect);
   const others = rows.filter((each) => !isDirect(each));
-  const tile = look.compact ? 72 : 60;
   return (
     <View
-      style={styles.column}
+      style={[styles.column, look.compact && styles.columnTouch]}
       // Under a pointer the rows keep their places; leaving puts them in order.
       onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && onHold(true)}
       onPointerLeave={() => onHold(resting.current > 0)}
@@ -112,7 +112,7 @@ export function MailList({
         </>
       ) : (
         <>
-          <Bar style={look.compact ? undefined : styles.bar}>
+          <Bar>
             <Key icon="chevronLeft" label="Back to notes" onPress={onBack} testID="agent-mail-back" />
             <ViewSwitch
               options={[{ value: "inbox", label: "Inbox" }, { value: "team", label: "Team" }] as const}
@@ -133,20 +133,16 @@ export function MailList({
               </>
             )}
           </Bar>
-          <View style={styles.pins}>
+          <PinRow>
             {tex === null ? null : (
-              <PressRow accessibilityLabel={texWords(tex)} onPress={onTex} selected={texOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-tex">
-                <TexFace size={tile} />
-                {tex.waiting ? <Waiting words="Tex" size={look.row} style={styles.middle} /> : <Text style={[styles.ink, { fontSize: look.row }]}>{tex.working ? "Tex is working" : "Tex"}</Text>}
-              </PressRow>
+              <PinTile label={texWords(tex)} words="Tex" on={texOpen} waits={tex.waiting} onPress={onTex} testID="agent-mail-tex">
+                <TexFace size={look.face} />
+              </PinTile>
             )}
-            <PressRow accessibilityLabel={asksWords(asks)} onPress={onAsks} selected={asksOpen} radius={radii.tile} style={styles.tile} hoverStyle={styles.hover} selectedStyle={styles.on} testID="agent-mail-asks">
-              <View style={[styles.count, { width: tile, height: tile }]}>
-                <Text style={[styles.number, look.compact && styles.numberTouch]}>{asks === null ? "" : asks}</Text>
-              </View>
-              <Text style={[styles.ink, { fontSize: look.row }]}>Asks</Text>
-            </PressRow>
-          </View>
+            <PinTile label={asksWords(asks)} words="Asks" on={asksOpen} onPress={onAsks} testID="agent-mail-asks">
+              <AsksRing asks={asks} />
+            </PinTile>
+          </PinRow>
         </>
       )}
       <ScrollView
@@ -166,9 +162,9 @@ export function MailList({
           rows.map((each, at) => row(each, at))
         ) : (
           <>
-            {directs.length > 0 && !faces ? <Head words="Your directs" first inset={10} /> : null}
+            {directs.length > 0 && !faces ? <Head words="Your directs" first inset={space.x2} /> : null}
             {directs.map((each, at) => row(each, at, true))}
-            {others.length > 0 && !faces ? <Head words="Other chats" first={directs.length === 0} inset={10} /> : null}
+            {others.length > 0 && !faces ? <Head words="Other chats" first={directs.length === 0} inset={space.x2} /> : null}
             {others.length > 0 && directs.length > 0 && faces ? <View style={styles.stripLine} /> : null}
             {others.map((each, at) => row(each, directs.length + at))}
           </>
@@ -178,8 +174,8 @@ export function MailList({
         ) : (
           <>
             {list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} /> : null}
-            {list.loading && list.rows === null ? <Working words="Loading your mail" /> : null}
-            {list.loading && list.rows !== null && list.next !== null ? <Working words="Loading more" testID="agent-mail-more" /> : null}
+            {list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null}
+            {list.loading && list.rows !== null && list.next !== null ? <Loading style={listInset} words="Loading more" testID="agent-mail-more" /> : null}
             {list.rows?.length === 0 && !list.loading ? <Text style={[styles.muted, { fontSize: look.sub }]}>No mail yet</Text> : null}
           </>
         )}
@@ -197,9 +193,8 @@ export function MailList({
 
 /** What the list says about itself, in a column too narrow for its words. */
 function StripState({ list, onRetry }: { list: Listed<ChatRow>; onRetry: () => void }) {
-  const colors = useColors();
   if (list.failed) return <View style={bottom.state} role="alert"><StripKey icon="undo" label={`${list.rows === null ? "Your mail" : "The rest"} didn’t load. Try again`} onPress={onRetry} testID="agent-mail-strip-retry" /></View>;
-  return list.loading && (list.rows === null || list.next !== null) ? <View style={bottom.state} role="status" aria-label="Loading your mail"><ActivityIndicator size="small" color={colors.accent} /></View> : null;
+  return list.loading && (list.rows === null || list.next !== null) ? <Loading words="Loading your mail" wordless style={bottom.state} /> : null;
 }
 
 function BottomKey({ icon, label, onPress, color }: { icon: "search" | "compose"; label: string; onPress: () => void; color: string }) {
@@ -239,10 +234,12 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
   const title = row.with[0] === undefined ? "" : seatLine(row.with[0]);
   const unread = unreadWords(row);
   const label = [name, seat && title !== "" ? title : null, waits, unread !== null ? `${unread} unread` : row.unread ? "New mail" : null].filter(Boolean).join(". ");
+  const ground = on ? colors.rowSelected : look.compact ? colors.noteSheet : colors.chromeSurface;
+  const placed = seat && title !== "";
   if (faces) {
     return (
       <FaceTile label={label} on={on} waits={waits !== null} onPress={onPress} testID={`agent-mail-chat-${row.chat}`}>
-        <ChatFace parties={row.with} size={40} ground={on ? colors.surface3 : colors.surface} />
+        <ChatFace parties={row.with} size={40} ground={ground} />
       </FaceTile>
     );
   }
@@ -252,21 +249,23 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
       onPress={onPress}
       onIntent={() => onExpect?.(row)}
       selected={on}
-      radius={radii.card}
-      style={[styles.row, { height: look.compact ? 68 : 56 }]}
+      radius={look.compact ? radii.card : radii.control}
+      style={[styles.row, { height: look.chat }, look.compact && styles.rowTouch]}
       hoverStyle={styles.hover}
       selectedStyle={styles.on}
       testID={`agent-mail-chat-${row.chat}`}
     >
-      <ChatFace parties={row.with} size={look.compact ? 48 : 40} ground={on ? colors.surface3 : colors.surface} />
+      <ChatFace parties={row.with} size={look.face} ground={ground} />
       <View style={styles.words}>
-        {waits !== null ? (
-          <Waiting {...shown} size={look.row} bold />
-        ) : (
-          <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]} />
-        )}
-        {seat && title !== "" ? (
-          <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>
+        <View style={styles.name}>
+          {waits !== null ? (
+            <Waiting {...shown} size={look.row} bold />
+          ) : (
+            <Named {...shown} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }, row.unread && styles.bold]} />
+          )}
+        </View>
+        {placed ? (
+          <Text numberOfLines={1} style={[styles.muted, styles.seat, { fontSize: look.sub, lineHeight: 20 }]}>
             {title}
           </Text>
         ) : null}
@@ -279,27 +278,25 @@ export const ChatLine = memo(function ChatLine({ row, people, seat, on, onChat, 
 const bottom = StyleSheet.create({ key: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 48, paddingHorizontal: space.x6 }, state: { alignItems: "center", paddingVertical: space.x3 } });
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
+    column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
+    columnTouch: { backgroundColor: colors.noteSheet },
     grow: { flex: 1 },
-    bar: { paddingHorizontal: space.x2 },
     views: { marginLeft: space.x1 },
-    pins: { flexDirection: "row", justifyContent: "center", gap: space.x2, paddingTop: 14, paddingBottom: 18 },
-    tile: { alignItems: "center", gap: 10, minWidth: 112, paddingTop: space.x3, paddingBottom: 14, paddingHorizontal: space.x5, borderRadius: radii.tile },
-    count: { alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.text },
-    middle: { alignSelf: "center" },
-    numberTouch: { fontSize: touchType.title, lineHeight: 34 },
-    number: { fontSize: touchType.h2, lineHeight: 28, fontWeight: "600", color: colors.text, fontVariant: ["tabular-nums"] },
-    rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
+    rows: { paddingHorizontal: space.x2, paddingTop: space.x1, paddingBottom: space.x3 },
     stripTop: { height: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" },
     stripRows: { gap: space.x1, paddingBottom: space.x3 },
     stripLine: { height: 1, marginVertical: space.x1, marginHorizontal: space.x4, backgroundColor: colors.line },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: 10, borderRadius: radii.card },
-    hover: { backgroundColor: colors.surface2 },
-    on: { backgroundColor: colors.surface3 },
-    words: { flex: 1, minWidth: 0 },
+    row: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x2, borderRadius: radii.control },
+    rowTouch: { gap: space.x3, borderRadius: radii.card },
+    hover: { backgroundColor: colors.rowSelected },
+    on: { backgroundColor: colors.rowSelected },
+    words: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", gap: space.x2 },
+    // The position gives way before the name does.
+    name: { flexShrink: 1, minWidth: 0 },
+    seat: { flexGrow: 1, flexShrink: 100, flexBasis: "auto", minWidth: 0 },
     ink: { color: colors.text },
     bold: { fontWeight: "600" },
     unread: { flexShrink: 0, fontVariant: ["tabular-nums"] },
     muted: { color: colors.muted },
-    keys: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 64, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line },
+    keys: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", height: 56, flexShrink: 0, borderTopWidth: 1, borderTopColor: colors.line },
   });

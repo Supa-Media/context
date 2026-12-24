@@ -36,6 +36,7 @@ import {
   steerItemOf,
   steerOf,
 } from "./humanReplyPlan.mjs";
+import { MAX_ENDS, replyEndOf, sentReply } from "./replyEnds.mjs";
 
 export {
   FORK_TIMEOUT_MS,
@@ -369,6 +370,8 @@ export async function processHumanItem(filePath, {
   }
 
   const started = Date.now();
+  let waitMs = 0;
+  try { waitMs = Math.max(0, started - statSync(activePath).mtimeMs); } catch { waitMs = 0; }
   const deadline = started + timeoutMs;
   if (stats) {
     stats.started += 1;
@@ -416,6 +419,8 @@ export async function processHumanItem(filePath, {
     stats.running = 0;
     stats.lastDurationMs = durationMs;
     stats.lastMode = mode;
+    // What the runner logs of it (`replyEnds.js`): outcomes and times only.
+    stats.ends = [...(stats.ends ?? []), replyEndOf({ n: stats.started, outcome, sent: sentReply(result?.stdout), mode, durationMs, waitMs })].slice(-MAX_ENDS);
   }
 
   if (outcome.ok) {

@@ -154,10 +154,13 @@ test("a search shows what the page holds, then the server's answer in its place"
   const hits = () => all("agent-mail-hit-").map((each) => each.dataset["testid"]);
   expect(await took(type("mooring"), () => hits().length > 0)).toBeLessThanOrEqual(BUDGET_MS);
   const early = hits();
-  expect(host.textContent).toContain("Looking");
+  // The server is still looking: the wait is there, quiet for its first second (UI guide, section 7).
+  const looking = () => host.querySelector('[role="status"][aria-label="Looking"]');
+  expect(looking()).not.toBeNull();
   await pass(3 * READ_MS);
   expect(hits().length).toBeGreaterThan(early.length);
   expect(hits()).toEqual(expect.arrayContaining(early));
+  expect(looking()).toBeNull();
   expect(host.textContent).not.toContain("Looking");
   // Words nothing holds say so only once the server has looked.
   await act(async () => type("zzzz")());

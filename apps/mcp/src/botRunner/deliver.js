@@ -55,9 +55,9 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
   if (owner === "") return null;
   const unified = unifiedInbox(env, slug);
   // A person's line held by its wake bounds (SUPA-267 rule 6, `workspaceStore/mailUrgency.js` `humanWake`) starts no
-  // run of its own: "coalesced" joins the run going, or one due within a minute; "capped" waits for the batch window.
-  const hold = unified && (message.hold === "coalesced" || message.hold === "capped") ? message.hold : null;
-  const urgent = hold === null && (urgentOf(message) || (unified && (message.urgent === true || message.type === "routine")));
+  // run of its own: it joins the run going, or one due within a minute.
+  const held = unified && message.hold === "coalesced";
+  const urgent = !held && (urgentOf(message) || (unified && (message.urgent === true || message.type === "routine")));
   const item = itemOf(message);
   if (unified) {
     item.unified = "1";
@@ -66,6 +66,9 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     if (urgent && message.human === true) item.human = "1";
     if (word(message.version)) item.version = word(message.version);
   }
+  // SUPA-325: a coordinator is always free to answer, so an ask, or an answer it waits for, starts its run now. Only the
+  // start is sooner: the item ranks as any mail does, and the daily limit applies.
+  const soon = unified && !urgent && !held && message.awaited === true && card.props.coordinator === "on";
   return callRunner(env, "/deliver", {
     workspaceId,
     bot: message.bot,
@@ -73,6 +76,7 @@ export function viaRunner(env, workspaceId, message, cardOfMail, slug = null) {
     botName: cardName(card) || message.bot,
     item,
     urgent,
-    batchMinutes: hold === "coalesced" ? 1 : runSettings(card.props).batchMinutes,
+    ...(soon ? { soon } : {}),
+    batchMinutes: held ? 1 : runSettings(card.props).batchMinutes,
   }).then((answer) => ({ ok: answer?.ok === true, status: answer?.ok === true ? 200 : 0 }));
 }

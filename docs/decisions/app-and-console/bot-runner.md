@@ -225,7 +225,7 @@ or review items start a model. Keep the fixed mail window for ordinary changes.
 A due routine, an owner's manual wake or a validated urgent handoff skips the
 batch delay, while spending pauses still hold. The bot's owner can request an immediate
 check from the panel or an unbound writable MCP connection with
-`manage area {bot_run:{op:"wake",bot}}`. The response acknowledges delivery.
+`manage area {bot_run:{op:"wake",bot}}`. The response acknowledges delivery. Every op shares one ownership check; one that can't be read says "try again", never "not yours".
 Use `op:"status"` to distinguish waiting, running and paused states. For
 urgent mail, use `write mail` with `{kind:"ask",to:bot,text,urgent:true}`
 on the owner's own mail note in that bot's folder. A bound agent can escalate a directed ask with
@@ -502,12 +502,11 @@ own connection (`personSend`, `apps/mcp/src/tools/notes/urgentMail.js`) and the 
 `chat`, `apps/mcp/src/botRunner/appRoute.js`) stage a person row before the save, and only the matching saved line
 activates it. A bound bot (a delegate included), a helper, a job and Tex keep the earlier rules; `urgent:false`, a
 priority or a sender in the request are ignored. A check-in bot is not woken, but the line ranks first in its work list.
-A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`): one a minute per person and
-bot (later lines join the run going, or one due within a minute), and 30 a day per bot (past that the line ranks first
-and waits for the batch window). Decision 1: a run started for a person's waking line goes past the bot's daily cap, at
-most 30 times a day per bot (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger).
-`CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
-and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
+A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`) to one a minute per person and
+bot (later lines join the run going). Decision 1: the first 30 a day per bot may start a run past its daily cap
+(`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger). Later ones start one as soon, within
+the cap (2026-12-23, the coordinator's call). `CONTEXT_OWNER_MAIL_URGENT=off` undoes this. Reversing it:
+`apps/mcp/test/humanMailUrgent.test.mjs` and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
 
 ## A person's ask is done only when its thread changed (SUPA-309, Seyi, 2026-12-23)
 
@@ -525,6 +524,7 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
   ack (`state: "accepted"`; on role mail, `positionAccepted`), whatever the run recorded locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
   starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
+- A person's line that joined a run already closing starts a fast run now, within the daily limit (`missedRun`).
 
 Off switch: the runner Worker's `RELIABLE_ASKS` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, runs start and end as before. Reversing it: `infra/bot-runner/test/reliableAsks.test.mjs` fails, including the
@@ -646,7 +646,7 @@ none of its own for that harness:
 - **Own first, absent only.** For each harness the bot's own sign-in goes first. The environment's is used only when the
   bot has no entry of its own for that harness (a disconnected ChatGPT connection counts as none). One that is there but
   does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
-  an own-credential error always did. A vault that can't be listed counts as "has one".
+  an own-credential error always did. A card with `fallbacks:` differs: [bot-backup-accounts](./bot-backup-accounts.md).
 - **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
   meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
   in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
@@ -678,8 +678,8 @@ refuses the operations; nothing migrates or writes a bot's own sign-in either wa
 ## A mid-run reply forks the live run, and hands its directive back (2026-12-23)
 
 The reserved human-reply slot (`HUMAN_REPLY_SLOT`, `infra/bot-runner/src/humanReply.mjs`) answers a person who writes
-while the bot's run is busy. It answered from a fresh session that knew nothing of the run, so it said "0 helpers
-running" while six were, and a "pause that" in the message reached nobody.
+while the bot's run is busy, until its last helper is done (2026-12-24: not only while the main session lives). It
+once used a fresh session that knew nothing of the run: it said "0 helpers running" of six, and lost a "pause that".
 
 - **It forks the live orchestrator's session.** The daemon records the orchestrator's session id from the head of
   `/tmp/botrun/out.jsonl` in `/tmp/botrun/orchestrator-session.json` and runs the reply as `claude -p --resume <id>
@@ -697,4 +697,4 @@ running" while six were, and a "pause that" in the message reached nobody.
   refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
   `next-asks` prints it marked, and an unseen one is carried to the next run once.
 
-`HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `infra/bot-runner/test/humanReplyFork.test.mjs` fails.
+`HUMAN_REPLY_SLOT=0` turns the slot off; each reply logs `human_reply_end`. Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.

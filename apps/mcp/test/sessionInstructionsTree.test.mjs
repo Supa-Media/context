@@ -46,3 +46,41 @@ test("the connect sketch names the tree's folders, never the bucket's id keys", 
   assert.doesNotMatch(text, /files\//);
   assert.deepEqual(listed, [], "no note listing of the bucket");
 });
+
+test("where the workspace's object answers one level, the sketch asks it and never reads the whole tree", async () => {
+  const rules = {
+    etag: "rows-1",
+    accessVersion: 1,
+    folders: [{ prefix: "projects", visibility: "team" }, { prefix: "secret", visibility: "private" }],
+    notes: [{ path: "todo.md", visibility: "team" }, { path: "old.md", visibility: "team" }],
+  };
+  const build = (children) => {
+    const asked = [];
+    const store = Object.create(withPrivacyAuthority(new R2Store(memoryBucket()), { rules }));
+    Object.defineProperty(store, "treeManifest", {
+      value: async () => {
+        asked.push("manifest");
+        return { served: true, entries: [{ path: "projects/launch/plan.md" }, { path: "old.md" }], cursor: null };
+      },
+    });
+    Object.defineProperty(store, "treeChildren", {
+      value: async (folders) => {
+        asked.push(folders);
+        return children;
+      },
+    });
+    return { store, asked };
+  };
+
+  // The object (here a fake that judges nothing) hands a private folder's key and a dot folder's: neither is named.
+  const served = build({ "": ["projects/launch/plan.md", "secret/plan.md", ".context/x.json", "todo.md"] });
+  const text = await instructionsForSession(served.store, { scope: "team" });
+  assert.match(text, /Top level: projects\/, todo\.md/);
+  assert.doesNotMatch(text, /secret|\.context/);
+  assert.deepEqual(served.asked, [[""]], "one level asked of the object, no manifest page");
+
+  // An object that does not serve the ask hands the sketch to the listing, as before.
+  const unserved = build(null);
+  assert.match(await instructionsForSession(unserved.store, { scope: "team" }), /Top level: projects\/, old\.md/);
+  assert.deepEqual(unserved.asked, [[""], "manifest"]);
+});

@@ -122,13 +122,25 @@ test("10 messages over 20 minutes wake at most once a minute (check 7)", { skip 
   for (let i = 1; i < wakes.length; i++) assert.ok(wakes[i] - wakes[i - 1] >= 60_000);
 });
 
-test("the 31st person wake of a day is capped, per bot across people (checks 8 and 10)", { skip }, () => {
+test("a person's wakes past the day's 30 still wake, once a minute, but none may pass the spend limit (checks 8 and 10)", { skip }, () => {
   const sql = durableSql();
   const now = Date.now();
   for (let i = 0; i < HUMAN_WAKES_PER_DAY; i++) assert.equal(humanWake(sql, `@p${i}`, "finance", now + i), "wake");
-  assert.equal(humanWake(sql, "@late", "finance", now + 100), "capped");
+  assert.equal(humanWake(sql, "@late", "finance", now + 100), "limited");
+  assert.equal(humanWake(sql, "@late", "finance", now + 5_000), "coalesced", "still one a minute");
+  assert.equal(humanWake(sql, "@late", "finance", now + 61_000), "limited");
   assert.equal(humanWake(sql, "@late", "ledger", now + 100), "wake", "another bot has its own bound");
-  assert.equal(humanWake(sql, "@late", "finance", now + 24 * 3_600_000 + 1), "wake", "the bound rolls after a day");
+  assert.equal(humanWake(sql, "@late", "finance", now + 24 * 3_600_000 + 1), "wake", "the bound rolls after a day, and limited wakes never used it up");
+});
+
+test("the owner's 31st message of the day starts a run now, without the flag that passes the spend limit", { skip }, () => {
+  const clock = { now: Date.now() };
+  const w = world({ clock });
+  for (let i = 0; i < HUMAN_WAKES_PER_DAY; i++) humanWake(w.sql, `@p${i}`, "finance", clock.now);
+  const told = personLine(w, clock, "[topic: A] are you there?");
+  assert.equal(told.urgent, true);
+  assert.equal(told.hold, undefined);
+  assert.equal(told.human, undefined);
 });
 
 test("a check-in bot is not woken, but the line still ranks first there (check 9)", { skip }, () => {
@@ -230,7 +242,7 @@ test("the runner gets a person's waking line as urgent with the person flag; a h
   for (const [message, urgent, human, batch] of [
     [{ urgent: true, human: true, version: "v1" }, true, "1", 15],
     [{ hold: "coalesced", version: "v2" }, false, undefined, 1],
-    [{ hold: "capped", version: "v3" }, false, undefined, 15],
+    [{ urgent: true, version: "v3" }, true, undefined, 15],
   ]) {
     const { sent, run } = runnerCall(message);
     assert.deepEqual(await run(), { ok: true, status: 200 });
@@ -287,4 +299,40 @@ test("the chat ticket is refused to an agent's connection, a read-only grant, an
     assert.notEqual(status, 200);
     assert.deepEqual(staged, []);
   }
+});
+
+test("SUPA-325: an ask, or an answer to the bot's own ask, is awaited; other bot mail is not", { skip }, () => {
+  const clock = { now: Date.now() };
+  const w = world({ clock });
+  const line = (from, to, mailKind, replyTo) => {
+    clock.now += 1000;
+    w.body = withMail(w.body ?? "", { from, to, text: replyTo ? "words" : "[topic: Hi] words", mailKind, at: new Date(clock.now).toISOString(), ...(replyTo ? { replyTo } : {}) });
+    w.told.length = 0;
+    w.save("n1", path, w.body);
+    return w.told.find((message) => message.bot === "finance");
+  };
+  const asked = line("birch", "finance", "ask");
+  assert.equal(asked.awaited, true);
+  assert.equal(asked.urgent, undefined, "sooner, never urgent");
+  assert.equal(line("birch", "finance", "note", new Date(clock.now).toISOString()).awaited, undefined, "a further note on birch's own ask");
+  assert.equal(line("birch", "finance", "note").awaited, undefined);
+  line("finance", "birch", "ask");
+  assert.equal(line("birch", "finance", "note", new Date(clock.now).toISOString()).awaited, true);
+});
+
+test("SUPA-325: awaited mail starts a coordinator's run now, and only a coordinator's", async () => {
+  const sent = [];
+  const env = { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (_url, init) => (sent.push(JSON.parse(init.body)), Response.json({ ok: true })) } };
+  const card = (extra) => ({ path: "bots/nora/ledger/about.md", props: { harness: "claude-code", billing: "api", runs_on: "cloudflare", holder: "Ledger", belongs_to: "@nora", ...extra } });
+  const send = async (message, extra = { coordinator: "on" }) => {
+    await viaRunner(env, "ws_1", { bot: "ledger", note: "n.md", from: "birch", ...message }, () => card(extra), "supa");
+    return sent.at(-1);
+  };
+  const now = await send({ awaited: true });
+  assert.equal(now.soon, true);
+  assert.equal(now.urgent, false);
+  assert.equal("awaited" in now.item, false);
+  assert.equal("soon" in await send({}), false);
+  assert.equal("soon" in await send({ awaited: true }, {}), false);
+  assert.equal("soon" in await send({ awaited: true, from: "@nora", hold: "coalesced" }), false);
 });

@@ -114,7 +114,7 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.files({after, limit, root, audience})` → `{served, rows, cursor, rules, behind?}`: live file rows in path order and
  *   the audience's held rules, for the control plane's tree reads (`lib/nodes/objectTreeStore.ts`); `{served: false}` before home `object`
  * - `rows.listing({path, scope, groups, audience})` → `{served, listing, behind?}`: one folder at a clearance the control plane resolved
- * - `grants.view({userId, emails, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
+ * - `grants.view({userId, emails, blocked?, noteId|path, list?})` → `{served: false}` | `{served: true, view: null | {path, kind,
  *   noteId, names, mayEdit, entries?, more?}}`: an outsider's grant judged here from this object's own grant rows and
  *   guest rules (`grantView.js`), for the gateway's `/files/granted-read` and `/files/granted-list`
  * - `rules.put(heldRules, audience)`, `rules.get(audience)`
@@ -226,8 +226,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // An outsider's grant judged in this object (`grantView.js`): the row it reaches, the names held, and a folder's children.
     grants: {
-      view: async ({ userId, emails, noteId = null, path = null, list = false }) =>
-        await ask("ws.grants.view", { userId, emails, ...(noteId !== null ? { noteId } : { path }), ...(list ? { list: true } : {}) }),
+      view: async ({ userId, emails, blocked = [], noteId = null, path = null, list = false }) =>
+        await ask("ws.grants.view", { userId, emails, ...(blocked.length > 0 ? { blocked } : {}), ...(noteId !== null ? { noteId } : { path }), ...(list ? { list: true } : {}) }),
     },
     // The control plane's forwarding ledger, whole, at its version (`workspaceStore/forwardingRows.js`).
     forwardingPut: async ({ version, entries }) => await ask("ws.forwarding.put", { version, entries }),

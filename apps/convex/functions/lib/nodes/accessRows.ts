@@ -19,14 +19,16 @@ import { movingRowMoves, withMovingAccess } from "./rowMoveChunks";
 import { located, nodePaths } from "./paths";
 
 function granteeOf(grant: Doc<"nodeAccess">): Grantee | null {
+  // Who wrote it, on the grantees an outsider can hold (`Grantee.grantedBy`). No rendering reads it.
+  const by = grant.grantedBy !== undefined ? { grantedBy: grant.grantedBy as string } : {};
   if (grant.granteeKind === "user" && grant.granteeUserId !== undefined) {
-    return { kind: "user", id: grant.granteeUserId, role: grant.role };
+    return { kind: "user", id: grant.granteeUserId, role: grant.role, ...by };
   }
   if (grant.granteeKind === "group" && grant.granteeGroupId !== undefined) {
     return { kind: "group", id: grant.granteeGroupId, role: grant.role };
   }
   if (grant.granteeKind === "email" && grant.granteeEmail !== undefined) {
-    return { kind: "email", id: grant.granteeEmail, role: grant.role };
+    return { kind: "email", id: grant.granteeEmail, role: grant.role, ...by };
   }
   if (grant.granteeKind === "members") return { kind: "members", id: "members", role: grant.role };
   if (grant.granteeKind === "accounts") return { kind: "accounts", id: "accounts", role: grant.role };
@@ -194,7 +196,12 @@ export async function settingRowsOf(
           noteId: entry.noteId,
           kind: entry.kind,
           base: entry.base,
-          grantees: entry.grantees.map((grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role })),
+          grantees: entry.grantees.map((grantee) => ({
+            kind: grantee.kind,
+            id: grantee.id,
+            role: grantee.role,
+            ...(grantee.grantedBy !== undefined ? { grantedBy: grantee.grantedBy } : {}),
+          })),
         })))
       : await scanAccessRows(ctx, workspaceId);
 }
