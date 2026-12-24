@@ -260,6 +260,22 @@ about 45 previews the account is close to that limit, so a preview that would
 take the count past the ceiling is a problem for cleanup to surface, not for
 the deploy to work around.
 
+**The shared host is not republished (decided 2026-12-24).** A preview shares
+the namespaces in `context-preview-pool` only while its gateway code matches the
+host's published commit, and main moves away from that commit within minutes. In
+the 24 hours to 11:14 AM ET that day, 112 of 261 merges changed one of the 293
+files the check compares, about 10 minutes apart at the median, and five landed
+within 30 minutes of the one publish. Comparing only what the host itself
+bundles would still leave 58 of 261. So nobody republishes the host, by hand or
+on a schedule, and it stays as it was published from `596dd844`. Room comes from
+deleting idle previews, with their owner's yes, and keeping at least 20
+namespaces free.
+
+Sharing comes back only after the host's own code is much smaller, so that it
+rarely changes. Until then a preview that shares, which a branch cut from
+`596dd844` still can, does not count as QA evidence. The purge of a closed
+preview's records, which runs on the host's daily alarm, was not tested.
+
 ## What a simplification would cost
 
 Each of these would reopen a risk this decision closed.
