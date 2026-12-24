@@ -1,3 +1,4 @@
+import { OBJECTS_CLASS, OBJECTS_MARKER, OBJECTS_VERSION } from "./objects.mjs";
 import { PR_PATTERN, SUBDOMAIN_PATTERN, deployOnlyConfigProblems, parseJsonc, renderedProblems } from "../config.mjs";
 
 const RESOURCES = [
@@ -98,6 +99,70 @@ export function provisionLocal(text, pr) {
   blocks[vars] = blocks[vars].replace("[env.preview.vars]\n", '[env.preview.vars]\nPOOL_CONVERTED = "v1"\n');
   const classes = JSON.stringify(RESOURCES.map(([, name]) => name));
   blocks.splice(preview, 0, `[[migrations]]\ntag = "pool-to-local-v1"\nnew_sqlite_classes = ${classes}\n\n`);
+  return blocks.join("");
+}
+
+/** The preview gateway's own classes that one class can hold (`objects.mjs`), each with the migration that made it. */
+const OWN_CLASSES = [
+  ["TEX_STORE", "TexStore", "v2-tex-store"],
+  ["WORKSPACE_STORE", "WorkspaceStore", "v3-workspace-store"],
+  ["DATA_SYNC", "DataSync", "v12-data-sync"],
+  ["SEARCH_BENCH", "SearchBench", "v16-search-bench"],
+];
+export const OBJECTS_MIGRATION = "preview-objects-v1";
+
+/**
+ * Bind a preview gateway's own four classes to the one class its bundle exports, in a namespace of that preview's
+ * Worker alone. For a fresh preview, or one already deployed this way: a preview whose four classes exist keeps its
+ * config, since no migration moves an object from one namespace to another. Runs last, on the config the pool
+ * transforms left, and puts its one migration where the first of the four stood, so a later tag (the pool's
+ * `pool-to-local-v1`, or a class main adds) still comes after it.
+ */
+export function sharedObjectsConfig(text, pr) {
+  const number = String(pr);
+  if (!PR_PATTERN.test(number)) throw new Error("invalid preview PR number");
+  const blocks = text.replace(/\r\n/g, "\n").split(/(?=^\[)/m);
+  const table = (block) => block.split("\n").filter((line) => line.trim() && !line.trimStart().startsWith("#"));
+  const tables = blocks.map(table);
+  const preview = tables.filter(([header]) => header === "[env.preview]");
+  if (preview.length !== 1 || !preview[0].includes(`name = "context-mcp-pr${number}"`)) {
+    throw new Error("the gateway name must match the preview PR");
+  }
+  const reserved = new RegExp(`\\b(?:${OBJECTS_CLASS}|${OBJECTS_MARKER}|${OBJECTS_MIGRATION})\\b`);
+  if (tables.some((lines) => lines.some((line) => reserved.test(line)))) throw new Error("the preview already names the shared object class");
+
+  const comments = (block) => block.split("\n").filter((line) => !line.trim() || line.trimStart().startsWith("#")).join("\n");
+  let placed = false;
+  for (const [binding, className, tag] of OWN_CLASSES) {
+    const expectedBinding = ["[[env.preview.durable_objects.bindings]]", `name = "${binding}"`, `class_name = "${className}"`];
+    const expectedMigration = ["[[migrations]]", `tag = "${tag}"`, `new_sqlite_classes = ["${className}"]`];
+    const named = (lines) => lines.some((line) => line.includes(`"${className}"`) || line === expectedBinding[1] || line === expectedMigration[1]);
+    let bindings = 0;
+    let migrations = 0;
+    tables.forEach((lines, index) => {
+      const header = lines[0] ?? "";
+      const previewTable = header.startsWith("[env.preview") || header.startsWith("[[env.preview");
+      const migration = header.includes("migrations");
+      if ((!previewTable && !migration) || !named(lines)) return;
+      if (lines.join("\n") === expectedBinding.join("\n")) {
+        blocks[index] = blocks[index].replace(expectedBinding[2], `class_name = "${OBJECTS_CLASS}"`);
+        bindings += 1;
+      } else if (lines.join("\n") === expectedMigration.join("\n")) {
+        const kept = comments(blocks[index]);
+        blocks[index] = placed ? kept : `[[migrations]]\ntag = "${OBJECTS_MIGRATION}"\nnew_sqlite_classes = ["${OBJECTS_CLASS}"]\n${kept}`;
+        placed = true;
+        migrations += 1;
+      } else {
+        throw new Error("unexpected binding or migration shape for a shared object class");
+      }
+    });
+    if (bindings !== 1 || migrations !== 1) throw new Error("expected one binding and one migration per shared object class");
+  }
+
+  const marker = "[env.preview.vars]\n";
+  const vars = blocks.map((block, index) => (block.startsWith(marker) ? index : -1)).filter((index) => index !== -1);
+  if (vars.length !== 1) throw new Error("expected exactly one preview variables section");
+  blocks[vars[0]] = blocks[vars[0]].replace(marker, `${marker}${OBJECTS_MARKER} = "${OBJECTS_VERSION}"\n`);
   return blocks.join("");
 }
 

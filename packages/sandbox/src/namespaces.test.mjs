@@ -66,3 +66,13 @@ test("a preview without Tex needs room only for its own classes", () => {
   assert.deepEqual(headroomFor(summary, 5, { tex: false }), { ok: true, needed: PREVIEW_NAMESPACES - TEX_NAMESPACES, existing: 0, adds: true });
   assert.equal(headroomFor(summary, 5).ok, false);
 });
+
+test("a gateway keeping its own four classes in one budgets three namespaces fewer", () => {
+  const summary = summarize(Array.from({ length: 460 }, () => ({ script: "context-mcp", class: "X" })));
+  assert.deepEqual(headroomFor(summary, 801, { objects: true }), { ok: true, needed: PREVIEW_NAMESPACES - 3, existing: 0 });
+  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: true }), { ok: true, needed: 10, existing: 0 });
+  // On the shared host and without Tex, the one class of its own is all a preview makes; one more is kept as slack.
+  assert.deepEqual(headroomFor(summary, 801, { shared: true, objects: true, tex: false }), { ok: true, needed: 2, existing: 0 });
+  const full = summarize(Array.from({ length: 479 }, () => ({ script: "context-mcp", class: "X" })));
+  assert.equal(headroomFor(full, 801, { shared: true, objects: true, tex: false }).ok, false, "the reserve for production and staging still holds");
+});
