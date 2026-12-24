@@ -84,6 +84,13 @@ describe("Toast as a line of text", () => {
     expect(undo.getAttribute("role")).toBe("button");
   });
 
+  test("on a phone Undo is 44 tall for a thumb, whatever size the word is", () => {
+    widthIs(390);
+    mount(createElement(ToastHost, { toasts: [undoable], onDismiss: () => {} }));
+    const { lineHeight, paddingTop, paddingBottom } = css(byTestId("toast-undo-moved"));
+    expect(Math.floor(parseFloat(lineHeight)) + parseFloat(paddingTop) + parseFloat(paddingBottom)).toBeGreaterThanOrEqual(44);
+  });
+
   test("a line leads with its brush drawing, and the action can be another word", () => {
     const failed: ToastSpec = { id: "failed", message: "Couldn't move plan to trash", icon: "bang", action: "Try again", undo: () => {} };
     mount(createElement(ToastHost, { toasts: [failed, { ...undoable, icon: "trash" }, { ...plain, icon: "offline" }], onDismiss: () => {} }));
