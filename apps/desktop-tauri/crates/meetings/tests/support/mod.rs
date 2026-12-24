@@ -2,6 +2,8 @@
 //! real.
 #![allow(dead_code)]
 
+pub mod bench;
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
