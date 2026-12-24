@@ -2,6 +2,7 @@ import { StyleSheet, View, type ViewStyle } from "react-native";
 import { radii, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { useCopy } from "../useCopy";
+import { CopiedTick } from "./CopiedTick";
 import { Button } from "./Button";
 import { Text } from "./Text";
 
@@ -31,7 +32,7 @@ export function CopyField({
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const { label: buttonLabel, copy } = useCopy(value);
+  const { label: buttonLabel, copied, copy } = useCopy(value);
 
   return (
     <View style={[styles.field, wrap && styles.wrapped, style]} testID={testID}>
@@ -41,6 +42,7 @@ export function CopyField({
       {copyable ? (
         <Button
           label={buttonLabel}
+          leading={<CopiedTick on={copied} />}
           accessibilityLabel={label ?? `Copy ${value}`}
           onPress={copy}
           variant="mini"

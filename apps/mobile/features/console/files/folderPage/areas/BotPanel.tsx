@@ -48,6 +48,7 @@ import { useBotRun } from "./useBotRun";
 import type { BotRunIO } from "./useBotRunIO";
 import { useNotesIn } from "./useNotesIn";
 import { startedMail } from "./refreshBot";
+import { texBotView, useTexBot } from "./TexBotView";
 
 export interface BotPanelProps {
   bot: Bot;
@@ -122,6 +123,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   }, [bot.run, bot.slug, saved]);
   // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
   // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
+  const card = notes.find((note) => note.path === bot.card.path)?.properties ?? {};
+  // A bot on Tex's system, for a reader with the flag: no runner or webhook speaks for it (`TexBotView.tsx`).
+  const tex = useTexBot(bot, card, run);
   // A bot on a lent computer (`runs_on: computer`) is Context's to start too, so its status is the gateway's
   // (docs/decisions/app-and-console/computers.md).
   const computerCard = settings.runsOn === "computer";
@@ -157,12 +161,11 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   };
   const lastRun = managed ? lastRunNote(bot.card.path, notes.map((note) => note.path)) : null;
 
-  const card = notes.find((note) => note.path === bot.card.path)?.properties ?? {};
   // Pause stops the runner starting it (`botRunner/gate.js` reads the card's `paused`); Resume clears it.
   const paused = card.paused === "true";
   const asking = run !== undefined && runner.status === undefined;
   const prompt = setupPromptOf(bot, hooked ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
-  const unset = !managedCard && (health?.state === "not set up" || health?.state === "not checking");
+  const unset = tex === null && !managedCard && (health?.state === "not set up" || health?.state === "not checking");
   // Healthy or paused, its status is the panel's one line; anything to wait for or put right is drawn with its fix.
   const wrong =
     asking ||
@@ -177,7 +180,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       : { onSwitched: (value) => setSaved({ slug: bot.slug, run: value }), slug: bot.slug, mine: bot.mine, run: settings, environment: bot.environment ?? null, sealedKey: live.key, io: run, write: writeRun, onSealed: runner.sealed, environments: environmentsIn(environmentFolderOf(bot.card.path), notes), ...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment }), workspace: live.run.workspace, fresh: runner, ask, readOnly: !editsCaps };
   const manual = managed && editsCaps && live.manual === true && live.run.state !== "paused" && live.run.state !== "off" ? run : undefined;
 
-  const view: BotView = {
+  const base: BotView = {
     status: statusOf(managed ? live.run : null, managedCard ? null : (health ?? null), paused, live?.place ?? null),
     ...(wrong
       ? { trouble: <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={asking} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={showMore} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} /> }
@@ -202,13 +205,15 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     askMore,
     more: (
       <BotMore
-        bot={bot} root={root} notes={notes} mail={mail} threads={threads} canEdit={canEdit} chooseMany={chooseMany} open={open} openMail={openMail} managed={managedCard} steps={stepsShown}
-        {...(rows === null || managedCard ? {} : { runRows: <BotRunRows {...rows} only={["harness", "model", "billing", "runs_on"]} /> })}
+        bot={bot} root={root} notes={notes} mail={mail} threads={threads} canEdit={canEdit} chooseMany={chooseMany} open={open} openMail={openMail} managed={managedCard || tex !== null} steps={stepsShown}
+        {...(rows === null || managedCard || tex !== null ? {} : { runRows: <BotRunRows {...rows} only={["harness", "model", "billing", "runs_on"]} /> })}
         {...(me === undefined ? {} : { me })} {...(create === undefined ? {} : { create })} {...(io === undefined ? {} : { io })}
         {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })}
       />
     ),
   };
+
+  const view = tex === null ? base : texBotView(tex, base, { editable: editsCaps, write: writeRun, rows });
 
   const unreplied = waiting?.unreplied ?? 0;
   const links: PanelLink[] = [
@@ -220,7 +225,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     ...(openPage === undefined ? [] : [{ label: `${bot.name}’s full page`, onPress: openPage, testID: "bot-panel-page" }]),
     ...(lastRun === null ? [] : [{ label: "Last run", onPress: () => open(lastRun), testID: "bot-panel-last-run" }]),
   ];
-  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, ...(computerCard ? { computer: true } : {}), hooked, whose: bot.mine ? null : bot.whose || null });
+  const kind = tex !== null ? (bot.mine ? "Your bot" : bot.whose ? `${bot.whose}’s bot` : "Bot") : botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, ...(computerCard ? { computer: true } : {}), hooked, whose: bot.mine ? null : bot.whose || null });
 
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">

@@ -114,11 +114,12 @@ const OWN_CLASSES = [
   ["GMAIL_PUSH_MAILBOX", "GmailPushMailbox", "v13-gmail-push"],
   ["SEARCH_TEST_SET", "SearchTestSet", "v15-search-test-set"],
   ["SEARCH_BENCH", "SearchBench", "v16-search-bench"],
+  ["BOT_STORE", "BotStore", "v18-bot-store"],
 ];
 const RESERVED = new RegExp(`\\b(?:${[OBJECTS_MARKER, ...Object.entries(OBJECTS_VERSIONS).flatMap(([version, { className }]) => [className, `preview-objects-${version}`])].join("|")})\\b`);
 
 /**
- * Bind a preview gateway's own classes (`v2` all ten, `v1` four of them) to the one class its bundle exports, in a
+ * Bind a preview gateway's own classes (`v2` all eleven, `v1` four of them) to the one class its bundle exports, in a
  * namespace of that preview's Worker alone. For a fresh preview, or one already deployed this way: a preview whose
  * classes exist keeps its config, since no migration moves an object from one namespace to another. Runs last, on
  * the config the pool transforms left (`v2` never follows one), and puts its one migration where the first of the

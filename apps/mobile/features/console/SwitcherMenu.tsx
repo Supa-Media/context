@@ -115,6 +115,7 @@ export function SwitcherMenu({
   shared,
   trigger = "row",
   phoneNamed = false,
+  phoneFoot,
 }: {
   data: ConsoleData;
   /** The workspace you are in, as `@name` — the button's second line. */
@@ -179,6 +180,8 @@ export function SwitcherMenu({
    * (board 1 of `meeting-2026-10-17/phone-inbox/`). Below them the slot is ‹.
    */
   phoneNamed?: boolean;
+  /** The whole width of the phone's files drawer: its name over this line, with ⌄ at the far end. */
+  phoneFoot?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const trash = useTrashRoute();
@@ -483,7 +486,7 @@ export function SwitcherMenu({
           }
           onPress={open}
           radius={radii.pill}
-          style={signedOut ? styles.signInTarget : named ? styles.phoneNamedTarget : styles.phoneTarget}
+          style={signedOut ? styles.signInTarget : named ? [styles.phoneNamedTarget, phoneFoot !== undefined && styles.footTarget] : styles.phoneTarget}
           hoverStyle={styles.hover}
           ariaHasPopup="menu"
           ariaExpanded={anchor !== null}
@@ -507,14 +510,24 @@ export function SwitcherMenu({
                   label={atName(current.slug)}
                   tone={current.status}
                   icon={iconFor(current)}
-                  size={named ? 24 : PHONE_MARK}
+                  size={phoneFoot !== undefined ? 32 : named ? 24 : PHONE_MARK}
                 />
               ) : (
                 <Avatar initial={data.viewer.initial} />
               )}
             </View>
           )}
-          {!signedOut && named ? (
+          {!signedOut && named && phoneFoot !== undefined ? (
+            <>
+              <View style={styles.footWords}>
+                <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
+                  {current!.displayName ?? atName(current!.slug)}
+                </Text>
+                {phoneFoot === "" ? null : <Text variant="meta" numberOfLines={1}>{phoneFoot}</Text>}
+              </View>
+              <Icon name="chevronDown" size={16} />
+            </>
+          ) : !signedOut && named ? (
             <>
               <Text style={styles.phoneName} numberOfLines={1} testID="account-menu-name">
                 {atName(current!.slug)}
@@ -621,6 +634,8 @@ const makeStyles = (colors: Colors) =>
       maxWidth: 260,
     },
     phoneName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.body, fontWeight: "600", color: colors.text2 },
+    footTarget: { minHeight: layout.phoneRow, maxWidth: "100%", gap: space.x3 },
+    footWords: { flex: 1, minWidth: 0 },
     /** The visitor's pill, in the same slot, at the same touch height. */
     signInTarget: {
       minHeight: layout.minTouchTarget,

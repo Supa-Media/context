@@ -6,6 +6,7 @@ import { api } from "@context/convex/_generated/api";
 import { SettingsRow } from "../console/settings/rows/SettingsRow";
 import { useColors } from "../design/theme";
 import { useCopy } from "../design/useCopy";
+import { CopiedTick } from "../design/components/CopiedTick";
 import { FlowButton, FlowGroup, FlowPage } from "../flow/Flow";
 import { FlowEnd, FlowWait } from "../flow/FlowEnd";
 import { firstParam } from "../invite/invite";
@@ -47,7 +48,7 @@ export function TextsLinkScreen() {
 
 /** Every state but the redirects, drawable without a session. */
 export function TextsLinkBody({ view }: { view: TextsLinkView }) {
-  const { label, copy } = useCopy(view.kind === "ready" ? view.message : "");
+  const { label, copied, copy } = useCopy(view.kind === "ready" ? view.message : "");
 
   switch (view.kind) {
     case "wait":
@@ -64,7 +65,7 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
       );
     case "ready":
       return (
-        <FlowPage title="Text this back" testID="texts-link-ready" foot={<FlowButton kind="primary" label={label === "Copy" ? "Copy the code" : label} onPress={copy} testID="texts-link-copy" />}>
+        <FlowPage title="Text this back" testID="texts-link-ready" foot={<FlowButton kind="primary" label={label === "Copy" ? "Copy the code" : label} leading={<CopiedTick on={copied} primary />} onPress={copy} testID="texts-link-copy" />}>
           <FlowGroup>
             <SettingsRow icon="chat" title={view.message} value="Send this to your Context in Messages" strong testID="texts-link-code" />
             <SettingsRow icon="phone" title={`From the phone ending in ${view.phoneEnding}`} value="It only works from that phone, so nobody else can read your notes with it" wrap />

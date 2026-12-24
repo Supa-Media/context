@@ -22,6 +22,7 @@ import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
 import { flagOn } from "../flags.js";
+import { ownComputersOn } from "../machines/ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -36,7 +37,6 @@ import { callRunner, runnerBound } from "./runnerClient.js";
 const { runSettings, runsOnComputer } = botRunner;
 
 /** Bots on people's own computers, for staff until it is launched (`docs/decisions/app-and-console/computers.md`). */
-const OWN_COMPUTERS_FLAG = "bots.own-computers";
 /** Each run has a grant of its own (`docs/decisions/app-and-console/bot-run-grants.md`); off, a bot has one for all its runs. */
 const GRANT_PER_RUN_FLAG = "bots.grant-per-run";
 
@@ -194,7 +194,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   };
   if (ownerId === "") return refuse("noSession");
   // Judged for the bot's person, whose session this is: with it off no bot starts on a computer, whatever its card says.
-  if (!flagOn(session, OWN_COMPUTERS_FLAG)) return refuse("notOn");
+  if (!ownComputersOn(session)) return refuse("notOn");
   // The card is read again here, as its person: one switched back to Cloudflare, or paused, since the item waited starts nothing.
   if (!runsOnComputer(card.props)) return refuse("notComputer");
   if (botPresence.isPaused(card.props)) return refuse("paused");
@@ -225,7 +225,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     .then(() =>
       step("place", place)({
         bot: { ownerId, name: ask.bot },
-        want: { machineId: settings.computer, tool },
+        want: { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers },
         assign: {
           jobId: `bot_${ask.bot}`,
           part: 1,

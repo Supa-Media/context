@@ -103,6 +103,11 @@ jobs:
             apps/mobile/e2e/webkit/drawingFonts.spec.ts
             apps/mobile/e2e/webkit/mermaid.spec.ts
             apps/mobile/e2e/webkit/htmlPreview.spec.ts
+            apps/mobile/e2e/webkit/mockFramePolicy.spec.ts
+            apps/mobile/e2e/webkit/stillPreview.spec.ts
+            scripts/web-frame-policy.mjs
+            infra/embed-sandbox/src/frame.js
+            infra/embed-sandbox/src/worker.js
             apps/mobile/e2e/webkit/cspCandidateRules.spec.ts
             apps/mobile/e2e/webkit/cspOpaqueSelf.spec.ts
             apps/mobile/e2e/webkit/cspDiagramFrame.spec.ts
@@ -191,6 +196,11 @@ jobs:
         # `:warm` is the same export without `--clear`, so the cache above is
         # used; a laptop's `pnpm build:e2e-web` still starts clean.
         run: pnpm build:e2e-web:warm
+
+      # The shipped page's own rule, so every spec below runs under it (scripts/web-frame-policy.mjs).
+      - name: Name what the page may frame
+        if: steps.scope.outputs.affected == 'true'
+        run: node scripts/web-frame-policy.mjs apps/mobile/web-build
 
       # `pluginBundles.spec.ts` runs a real community-plugin release through the
       # real shim, which is the only check that has ever caught a plugin failing
@@ -304,7 +314,13 @@ jobs:
           pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=webkit --reporter=list
           e2e/webkit/editor.spec.ts e2e/webkit/editorFormatting.spec.ts e2e/webkit/callouts.spec.ts
           e2e/webkit/tables.spec.ts e2e/webkit/comments.spec.ts e2e/webkit/pasting.spec.ts
-          e2e/webkit/sidebarFolderNavigation.spec.ts
+          e2e/webkit/sidebarFolderNavigation.spec.ts e2e/webkit/mockFramePolicy.spec.ts
+      # In Chromium, which loads more ahead of time than WebKit does; the spec's control fails if it does not.
+      - name: A still preview contacts nobody
+        working-directory: apps/mobile
+        env:
+          CI: "true"
+        run: pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=chromium --reporter=list --output e2e/webkit/test-results-still e2e/webkit/stillPreview.spec.ts
       - name: Keep editor failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

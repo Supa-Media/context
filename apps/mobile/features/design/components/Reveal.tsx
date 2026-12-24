@@ -36,11 +36,20 @@ export function Reveal({
   open,
   children,
   appear = false,
+  waits = 0,
+  slides = false,
   style,
   testID,
 }: {
   open: boolean;
   children?: ReactNode;
+  /**
+   * How long it stands before it closes, in a browser, while something inside it finishes. It draws what it is given
+   * now as it waits and closes, not what it last held open, or that something would never be seen.
+   */
+  waits?: number;
+  /** Whether what is inside slides off to the right as its room closes, in a browser: a note being archived. */
+  slides?: boolean;
   /**
    * Whether a Reveal that is already open on its first render eases in. Off by
    * default: a screen that loads with the row already there should not wobble
@@ -52,7 +61,7 @@ export function Reveal({
   testID?: string;
 }): JSX.Element | null {
   if (Platform.OS !== "web") return <NativeReveal open={open} style={style} testID={testID}>{children}</NativeReveal>;
-  return <WebReveal open={open} appear={appear} style={style} testID={testID}>{children}</WebReveal>;
+  return <WebReveal open={open} appear={appear} waits={waits} slides={slides} style={style} testID={testID}>{children}</WebReveal>;
 }
 
 /**
@@ -65,12 +74,16 @@ function WebReveal({
   open,
   children,
   appear,
+  waits,
+  slides,
   style,
   testID,
 }: {
   open: boolean;
   children?: ReactNode;
   appear: boolean;
+  waits: number;
+  slides: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }): JSX.Element | null {
@@ -101,9 +114,9 @@ function WebReveal({
 
   useEffect(() => {
     if (phase !== "leaving" && phase !== "opening") return;
-    const timer = setTimeout(() => setPhase(phase === "leaving" ? "closed" : "open"), motion.layoutMs);
+    const timer = setTimeout(() => setPhase(phase === "leaving" ? "closed" : "open"), motion.layoutMs + (phase === "leaving" ? waits : 0));
     return () => clearTimeout(timer);
-  }, [phase]);
+  }, [phase, waits]);
 
   if (phase === "closed") return null;
   const expanded = phase === "opening" || phase === "open";
@@ -120,12 +133,22 @@ function WebReveal({
           transition: reduced
             ? "none"
             : `grid-template-rows ${motion.layoutMs}ms ${motion.ease}, opacity ${motion.layoutMs}ms ${motion.ease}`,
+          transitionDelay: `${expanded ? 0 : waits}ms`,
         } as unknown as ViewStyle,
+        slides && phase === "leaving" && { overflow: "hidden" },
         style,
       ]}
     >
-      <View style={[{ minHeight: 0 }, phase === "open" ? null : { overflow: "hidden" }]}>
-        {open ? children : last.current}
+      <View
+        style={[
+          { minHeight: 0 },
+          phase === "open" ? null : { overflow: "hidden" },
+          slides && phase === "leaving" && !reduced
+            ? ({ transform: "translateX(40%)", transition: `transform ${motion.layoutMs}ms ${motion.ease} ${waits}ms` } as unknown as ViewStyle)
+            : null,
+        ]}
+      >
+        {open || waits > 0 ? children : last.current}
       </View>
     </View>
   );

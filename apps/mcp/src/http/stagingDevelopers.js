@@ -66,9 +66,9 @@ const DEVELOPER_WRITES = Object.freeze(new Set(["write_note", "remember", "save_
 
 /**
  * Tex's own actions a developer's staging turn may not make: each can reach past the developer's own notes (a group
- * chat's home, forwarding rules, the chat's controls, reviews). The rest keep Tex's own records and are stamped.
+ * chat's home, forwarding rules, the chat's controls, reviews, a bot's run). The rest keep Tex's own records and are stamped.
  */
-const DEVELOPER_REFUSED_ACTIONS = Object.freeze(new Set(["tex_chat_home", "tex_forward_tools", "tex_control", "tex_review"]));
+const DEVELOPER_REFUSED_ACTIONS = Object.freeze(new Set(["tex_chat_home", "tex_forward_tools", "tex_control", "tex_review", "tex_bot"]));
 
 /**
  * The only arguments a developer's `write_note` may carry: a plain save of their own note, whole, by section, by insert

@@ -9,6 +9,7 @@ import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
 import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { NotePageFixture } from "./NotePageFixture";
+import { PhoneShellFixture } from "./PhoneShellFixture";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -50,6 +51,7 @@ import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
 import { SettingsFixture } from "./SettingsFixture";
+import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
@@ -59,7 +61,7 @@ import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { AgentMailFixture } from "./AgentMailFixture";
-import { AgentMailPageFixture } from "./AgentMailPageFixture";
+import { AgentMailPageFixture, type FixtureSheet } from "./AgentMailPageFixture";
 import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
@@ -98,7 +100,7 @@ export interface FixtureParams {
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
-  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
+  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
   /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
   computers?: string | string[];
@@ -181,7 +183,7 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
-  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture />;
+  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) as FixtureSheet | undefined} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
   // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.
   if (first(params.screen) === "agent-guide") return <AgentGuideFixture at={first(params.at)} />;
@@ -243,6 +245,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
+  if (first(params.screen) === "actions") return <ActionsFixture />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;
@@ -291,6 +294,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
   if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
+  if (first(params.screen) === "phone-shell") return <PhoneShellFixture />;
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {

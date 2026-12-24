@@ -145,7 +145,7 @@ function fixLink(env, session, machine, code) {
 async function readRun(request, env, session, controlPlane, store) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
+  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId, null, { started: true });
   if (covered === null || typeof body.runId !== "string" || !RUN_ID.test(body.runId)) return refused("unknown_run");
   const held = typeof body.seen === "string" && body.seen.length <= 200 && Number.isFinite(body.waitMs) ? { seen: body.seen, waitMs: Math.min(MAX_RUN_WAIT_MS, Math.max(0, body.waitMs)) } : null;
   const answer = await ownRun(env, session, covered.workspaceId, body.runId, held);
@@ -214,7 +214,7 @@ async function ledgerSteps(store, session, run, machineName) {
 async function cancel(request, env, session, controlPlane) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
+  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId, null, { started: true });
   if (covered === null || typeof body.runId !== "string" || !RUN_ID.test(body.runId)) return refused("unknown_run");
   const held = await ownRun(env, session, covered.workspaceId, body.runId);
   if (held === null) return refused("unknown_run");
@@ -229,7 +229,7 @@ async function cancel(request, env, session, controlPlane) {
 async function deliver(request, env, session, controlPlane) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
+  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId, null, { started: true });
   if (covered === null || typeof body.runId !== "string" || !RUN_ID.test(body.runId)) return refused("unknown_run");
   if (typeof body.messageId !== "string" || !ID.test(body.messageId)) return invalid("messageId");
   if (typeof body.text !== "string" || body.text.trim() === "") return invalid("text");
