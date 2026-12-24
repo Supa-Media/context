@@ -159,6 +159,8 @@ describe("expected rows (accessObjectsExpected)", () => {
       createdAt: 1,
       // Named like the desktop app but with no loopback redirect: not the shell, whatever it calls itself.
       machine: false,
+      // Given to an app, not by a sign-in to ours, so it names none.
+      signIn: null,
       at: NOW,
     });
     const revoked = connections.find((row) => row.grantId === String(grantRevoked))!;
