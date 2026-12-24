@@ -100,6 +100,14 @@ transaction (`functions/accessTakeAway.ts`). An object that does not answer is
 retried with backoff and the deletion stays queued: Convex never says someone
 is gone before their objects do.
 
+Removing one connection in the app goes through the same queue, whoever presses
+it: the person, or an owner of the workspace it was made at
+(`functions/lib/accessHandOff/connection.ts`). `revokeGrant` answers
+`pending`, never `revoked`, until both have taken it; the connection stays in
+the lists with where its removal stands, and pressing again tries the one queued
+removal at once. Showing it gone sooner would hide something that may still
+work. Attacked in `apps/convex/__tests__/connectionRemoval.test.ts`.
+
 A member who leaves because their sign-in domain was dropped goes through the
 same queue. A fold (one person's two accounts made one, inside the sign-in
 flow that proved it) is the one change written to Convex first, because the

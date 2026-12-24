@@ -16,6 +16,7 @@ import { takeAwaySteps, type TakeAwayStep, type TakeAwayTarget } from "./lib/acc
 import { foldSteps } from "./lib/accessHandOff/fold";
 import { finishUngroup, ungroupSteps } from "./lib/accessHandOff/ungroup";
 import { renameSteps } from "./lib/accessHandOff/rename";
+import { connectionSteps, finishConnection } from "./lib/accessHandOff/connection";
 import { finishSignedOut, signedOutSteps } from "./lib/accessHandOff/signedOut";
 import { finishRole, roleSteps } from "./lib/workspaces/coOwners";
 import { leaveDroppedDomains } from "./lib/domainMembership";
@@ -48,6 +49,7 @@ export const planOf = internalQuery({
     if (job.kind === "ungroup") return { at: job.at, attempt: job.attempt, steps: await ungroupSteps(ctx, job) };
     if (job.kind === "rename") return { at: job.at, attempt: job.attempt, steps: await renameSteps(ctx, job) };
     if (job.kind === "signout") return { at: job.at, attempt: job.attempt, steps: await signedOutSteps(ctx, job) };
+    if (job.kind === "connection") return { at: job.at, attempt: job.attempt, steps: await connectionSteps(ctx, job) };
     if (job.kind === "role") return { at: job.at, attempt: job.attempt, steps: await roleSteps(ctx, job) };
     const target: TakeAwayTarget =
       job.kind === "account"
@@ -83,26 +85,37 @@ async function applyStep(open: OpenObject, step: TakeAwayStep, at: number): Prom
   }
 }
 
-/** One pass over a queued deletion: `"done"`, `"gone"` (nothing queued) or `"failed"` (left queued). */
-export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, open: OpenObject, passes = 3): Promise<"done" | "gone" | "failed"> {
+/**
+ * One pass over a queued deletion: `"done"`, `"gone"` (nothing queued, or `attempt` is not the one it is on: a try
+ * something newer replaced) or `"failed"` (left queued).
+ */
+export async function runTakeAway(ctx: ActionCtx, id: Id<"accessTakeAways">, open: OpenObject, passes = 3, attempt?: number): Promise<"done" | "gone" | "failed"> {
   const plan = (await ctx.runQuery(internal.functions.accessTakeAway.planOf, { id })) as { at: number; attempt: number; steps: TakeAwayStep[] } | null;
-  if (plan === null) return "gone";
+  if (plan === null || (attempt !== undefined && plan.attempt !== attempt)) return "gone";
   try {
     for (const step of plan.steps) await applyStep(open, step, plan.at);
   } catch {
     return "failed";
   }
+  let finished: boolean;
+  try {
+    finished = await ctx.runMutation(internal.functions.accessTakeAway.finish, { id });
+  } catch {
+    // The objects took it and Convex did not: tried again like any other failure, or the entry would wait for ever.
+    console.error(JSON.stringify({ event: "access_take_away_finish_failed", takeAwayId: id }));
+    return "failed";
+  }
   // A whole group that gained a member meanwhile is planned again and run again (`ungroup.ts`).
-  if (!(await ctx.runMutation(internal.functions.accessTakeAway.finish, { id }))) return passes > 1 ? await runTakeAway(ctx, id, open, passes - 1) : "failed";
+  if (!finished) return passes > 1 ? await runTakeAway(ctx, id, open, passes - 1) : "failed";
   return "done";
 }
 
 export const run = internalAction({
-  args: { id: v.id("accessTakeAways") },
+  args: { id: v.id("accessTakeAways"), attempt: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { id }) => {
+  handler: async (ctx, { id, attempt: on }) => {
     const open: OpenObject = (workspaceId) => consoleWorkspaceClient(ctx, workspaceId, { caller: "accessTakeAway" }) as unknown as TakeAwayObject | null;
-    if ((await runTakeAway(ctx, id, open)) !== "failed") return null;
+    if ((await runTakeAway(ctx, id, open, 3, on)) !== "failed") return null;
     const attempt = await ctx.runMutation(internal.functions.accessTakeAway.retried, { id });
     if (attempt === null) return null;
     if (attempt >= MAX_ATTEMPTS) {
@@ -110,7 +123,7 @@ export const run = internalAction({
       console.error(JSON.stringify({ event: "access_take_away_stuck", takeAwayId: id, attempts: attempt }));
       return null;
     }
-    await ctx.scheduler.runAfter(backoffMs(attempt), internal.functions.accessTakeAway.run, { id });
+    await ctx.scheduler.runAfter(backoffMs(attempt), internal.functions.accessTakeAway.run, { id, attempt });
     return null;
   },
 });
@@ -148,6 +161,10 @@ export const finish = internalMutationAfterTakeAway({
     if (job.kind === "fold" || job.kind === "rename") return true;
     if (job.kind === "signout") {
       await finishSignedOut(ctx, job);
+      return true;
+    }
+    if (job.kind === "connection") {
+      await finishConnection(ctx, job);
       return true;
     }
     // A role change touching the owner role: the object took it, Convex follows (`lib/workspaces/coOwners.ts`).
