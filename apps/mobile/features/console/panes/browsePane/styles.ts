@@ -124,6 +124,7 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   noticeWarn: {},
   /** One folder of the main folders band: its icon, then its words. */
   noticeLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 24 },
+  moveWords: { alignSelf: "center" },
   noticeWarnText: { color: colors.warnText },
   dismiss: { alignSelf: "flex-start" },
   /**
@@ -142,7 +143,7 @@ export const makeStyles = (colors: Colors) => StyleSheet.create({
   noticeInline: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "baseline",
+    alignItems: "center",
     columnGap: space.x3,
     rowGap: space.x1,
   },

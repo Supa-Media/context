@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../../../design/components/Icon";
+import { PickedName } from "../../../design/components/PickedName";
 import { PressRow } from "../../../design/components/PressRow";
 import { StatusIcon } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
@@ -87,10 +88,16 @@ export function PinTile({ label, words, unread = null, bold = false, on, waits =
   const look = useMailLook();
   const said = [styles.word, { fontSize: look.meta, lineHeight: look.compact ? 18 : 16 }, bold && styles.bold];
   return (
-    <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} onLongPress={holds?.onLongPress} delayLongPress={holds?.delayLongPress} selected={on} radius={radii.card} style={[PIN_ROW.tile, !inside && PLACE, look.compact && PIN_ROW.tileTouch, holds?.over === true && styles.on]} hoverStyle={styles.hover} selectedStyle={styles.on} testID={testID}>
+    <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} onLongPress={holds?.onLongPress} delayLongPress={holds?.delayLongPress} selected={on} radius={radii.card} style={[PIN_ROW.tile, !inside && PLACE, look.compact && PIN_ROW.tileTouch, holds?.over === true && styles.on]} hoverStyle={styles.hover} testID={testID}>
       {children}
       <View style={PIN_ROW.words}>
-        {waits ? <Waiting words={words} size={look.meta} bold={inside} style={PIN_ROW.middle} /> : <Text numberOfLines={1} style={said}>{words}</Text>}
+        {waits ? (
+          <Waiting words={words} size={look.meta} bold={inside} open={on} whole style={PIN_ROW.middle} />
+        ) : (
+          <PickedName on={on} seed={`pin:${words}`} whole>
+            <Text numberOfLines={1} style={[said, on && styles.openWord]}>{words}</Text>
+          </PickedName>
+        )}
         {unread === null ? null : <Text style={[said, styles.bold, PIN_ROW.unread]} testID="agent-mail-unread">{unread}</Text>}
       </View>
     </PressRow>
@@ -160,6 +167,8 @@ const makeStyles = (colors: Colors) =>
     number: { fontSize: pointerType.lede, fontWeight: "600", color: colors.text, fontVariant: ["tabular-nums"] },
     word: { flexShrink: 1, minWidth: 0, color: colors.text },
     bold: { fontWeight: "600" },
+    // A short name in the highlighter is drawn whole: its box is measured from it.
+    openWord: { fontWeight: "600", flexShrink: 0 },
     keys: { alignItems: "center", gap: 2, paddingVertical: space.x2, marginHorizontal: space.x2, borderTopWidth: 1, borderTopColor: colors.line },
     key: { width: 36, height: 32, alignItems: "center", justifyContent: "center", borderRadius: radii.control },
   });

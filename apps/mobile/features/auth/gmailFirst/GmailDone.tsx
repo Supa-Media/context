@@ -8,6 +8,8 @@ import { Button } from "../../design/components/Button";
 import { CenteredScroll } from "../../design/components/CenteredScroll";
 import { Icon } from "../../design/components/Icon";
 import { FormError } from "../../design/components/Input";
+import { PageTitle } from "../../design/components/PageTitle";
+import { StatusIcon } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { CONSOLE_ROUTE } from "../redirect";
@@ -178,14 +180,10 @@ export function GmailDoneView({
           </Text>
           {settled ? (
             <>
-              {stillLanding ? null : (
-                <View style={styles.tick}>
-                  <Icon name="check" size={20} color={colors.ok} />
-                </View>
-              )}
-              <Text role="heading" aria-level={1} style={styles.pitch}>
-                {stillLanding ? "Almost done." : mode === "primary" ? "Connected." : "Added."}
-              </Text>
+              <View style={styles.titleLine}>
+                {stillLanding ? null : <StatusIcon tone="ok" size={24} />}
+                <PageTitle compact>{stillLanding ? "Almost done" : mode === "primary" ? "Connected" : "Added"}</PageTitle>
+              </View>
               <Text style={styles.body} role="status">
                 {body}
               </Text>

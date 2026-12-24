@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import type { StatusTone } from "../../design/components/StatusWords";
 import { FormError } from "../../design/components/Input";
 import { RowButton, RowButtons, RowControls, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
 import { GOOGLE_REDIRECT_ORIGINS, type GoogleSyncServices } from "./google";
@@ -17,6 +18,9 @@ import { useGoogleStart } from "./useGoogleStart";
 import { cameFromTex } from "../../auth/gmailFirst/fromTex";
 import { rememberGmailFirst } from "../../auth/gmailFirst/gmailFirst";
 import { narrowedSentence, reconnectWarning, type NarrowedProduct } from "./reconnectWords";
+
+/** What each status reads as: a grant Google refuses waits on the person; a disconnected account is words alone. */
+const TONES: Record<ReturnType<typeof accountStatus>["tone"], StatusTone> = { ok: "ok", warn: "waiting", crit: "waiting", off: "quiet" };
 
 export { accountStatus } from "./googleStatus";
 
@@ -306,6 +310,7 @@ function GoogleAccountRow({
         logo="google"
         title={connection.email}
         value={sentence}
+        tone={TONES[status.tone]}
         // A grant that expired is the one line here that has to be read whole.
         wrap={broken || narrowed !== "" || offerAi}
         control={

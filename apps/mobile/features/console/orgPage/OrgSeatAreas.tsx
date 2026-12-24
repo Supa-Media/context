@@ -39,7 +39,7 @@ export function SeatArea({ seat, tools, compact, first: top = false, last = fals
         disabled={onArea === undefined}
         role="link"
         accessibilityLabel={`${title}. ${headline === null ? "No metric yet" : metricWords(headline)}`}
-        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.area, compact && styles.areaPhone, top && roundTop(compact), last && rest.length === 0 && roundBottom(compact), hovered && styles.hover]}
+        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.area, compact && styles.areaPhone, top && roundTop, last && rest.length === 0 && roundBottom, hovered && styles.hover]}
       >
         {whole ? null : (
           <Text variant="rowTitle" style={styles.name} numberOfLines={1}>
@@ -63,7 +63,7 @@ export function SeatArea({ seat, tools, compact, first: top = false, last = fals
           role="button"
           aria-expanded={open}
           accessibilityLabel={`${open ? "Hide" : "Show"} ${rest.length} more ${rest.length === 1 ? "metric" : "metrics"} for ${title}`}
-          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.more, compact && styles.morePhone, last && !open && roundBottom(compact), hovered && styles.hover]}
+          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.more, compact && styles.morePhone, last && !open && roundBottom, hovered && styles.hover]}
           testID={`org-area-more-${seat.folder}`}
         >
           <Text variant="treeMeta" style={styles.quiet}>
@@ -88,9 +88,9 @@ export function SeatArea({ seat, tools, compact, first: top = false, last = fals
  * A box rounds its own first and last rows instead of clipping them, because a clip would cut the corners off a row's
  * keyboard focus ring. One less than the box's radius: the row sits inside its border.
  */
-export const roundTop = (compact: boolean) => ({ borderTopLeftRadius: inner(compact), borderTopRightRadius: inner(compact) });
-export const roundBottom = (compact: boolean) => ({ borderBottomLeftRadius: inner(compact), borderBottomRightRadius: inner(compact) });
-const inner = (compact: boolean) => (compact ? radii.tile : radii.card) - 1;
+const INNER = radii.popup - 1;
+export const roundTop = { borderTopLeftRadius: INNER, borderTopRightRadius: INNER };
+export const roundBottom = { borderBottomLeftRadius: INNER, borderBottomRightRadius: INNER };
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
