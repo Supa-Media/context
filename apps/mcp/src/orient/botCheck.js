@@ -362,9 +362,13 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     answer = null;
   }
   // Where that time went, as `inside:check_waited` and `inside:check_worked` in the step trace (`store/objectBots.js`).
-  // Outside the `try`: the check-in is recorded by now, so nothing about its timing may drop its answer.
-  phaseTook(store, "check_waited", answer?.trip?.waited);
-  phaseTook(store, "check_worked", answer?.trip?.worked);
+  // In its own `try`: the check-in is recorded by now, so an error here would lose its answer and any notice in it.
+  try {
+    phaseTook(store, "check_waited", answer?.trip?.waited);
+    phaseTook(store, "check_worked", answer?.trip?.worked);
+  } catch {
+    // Timing never fails a check-in.
+  }
   // Behind this answer, the asks in it that a standing rule or their age settles are closed (`asks/ruleRun.js`). A managed
   // bot's work list has no lines to say so in, so it is woken for them instead.
   if (answer) hold.onAsks?.(answer, { bot: boundMail, wake: work });
