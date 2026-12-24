@@ -45,6 +45,7 @@ import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
+import { planIn } from "./wakePrompt.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
@@ -386,6 +387,7 @@ export class BotRunner extends DurableObject {
     run.coordinator = coordinatorOn(this.env.COORDINATOR, run, unified) && !((await this.read("coordinatorRestUntil", 0)) > Date.now());
     const { asks: taken, scope } = fastPath(queue, { on: reliableAsksOn(this.env) && !run.coordinator, unified });
     queue = taken;
+    run.wakePlan = planIn(queue);
     const adapter = harnessOf(run.harness);
     if (!adapter) {
       await this.endRun(who);

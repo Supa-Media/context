@@ -18,7 +18,9 @@ import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
-import { LOOK_MS, MAX_STILL, REST_MS, movable, movableWork, notFree, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
+import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
+import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
+import { LOOK_MS, MAX_STILL, REST_MS, movable, notFree, openWork, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
 const MIN = 60_000;
@@ -32,7 +34,7 @@ function world({ bots = ["builder"], recent = [] } = {}) {
   const make = () => workWake(sql, {
     cardOf: (bot) => (bots.includes(bot) ? CARD : null),
     statusOf: async (bot) => (w.asked.push(bot), w.status),
-    workOf: async (bot) => (w.read.push(bot), w.work),
+    workOf: async (bot) => (w.read.push(bot), { work: w.work, moves: w.moves ?? w.work.length, plan: { yours: { count: 1, rows: [] } } }),
     recent: () => recent,
     tell: async (message) => (w.told.push(message), { ok: w.taken }),
     enabled: () => w.on, arm: () => (w.armed += 1), now: () => clock,
@@ -42,7 +44,7 @@ function world({ bots = ["builder"], recent = [] } = {}) {
     next: () => ((clock = Math.max(clock, w.wake.wake())), w.wake.run()) });
 }
 
-test("an idle bot with work is woken 15 minutes on, by its name alone", async () => {
+test("an idle bot with work is woken 15 minutes on, and told what is open", async () => {
   const w = world();
   assert.equal(w.wake.wake(), null, "nothing is set before the runner is handed something for a bot");
   w.wake.noted("builder");
@@ -50,7 +52,7 @@ test("an idle bot with work is woken 15 minutes on, by its name alone", async ()
   assert.equal(w.wake.wake(), T0 + LOOK_MS);
   assert.equal(await w.wake.run(), null, "not before");
   assert.equal((await w.next()).woke, true);
-  assert.deepEqual(w.told, [{ type: "work", bot: "builder" }]);
+  assert.deepEqual(w.told, [{ type: "work", bot: "builder", plan: { yours: { count: 1, rows: [] } } }]);
   assert.equal(w.wake.wake(), T0 + 2 * LOOK_MS);
 });
 
@@ -196,7 +198,7 @@ async function office(topics, { statuses = {}, saved = 40 } = {}) {
     const thread = threads.find((row) => row.topic === topic).id.split(":")[1];
     inbox.add({ bot: "builder", noteId: NOTE, note: MAIL, kind: "mail", from, at: Date.parse(stamp(10 + i, 21)), ask: true, addressed: "one", thread, threadKey: thread });
   });
-  return { store, inbox, card, now: space.clock.now, work: (reader = () => true) => movableWork(store, "builder", card, space.clock.now, { reader }) };
+  return { store, inbox, card, now: space.clock.now, open: () => openWork(store, "builder", card, space.clock.now, { reader: () => true }), work: async (reader = () => true) => (await openWork(store, "builder", card, space.clock.now, { reader })).work };
 }
 
 test("the bot's own list is read without counting as a check-in", async () => {
@@ -219,20 +221,63 @@ test("mail about finished projects wakes nobody; an open or unknown project, a p
   assert.equal((await late.work()).length, 1, "asked after the project ended");
 });
 
-test("a row blocked on someone else is not work it can move", async () => {
+test("a row blocked on a bot or a person is not work it can move, but one to unblock, once", async () => {
   const w = await office([["Tent"]]);
   assert.equal((await w.work()).length, 1);
   const [item] = w.inbox.list("builder", () => true, w.now, true);
   assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 60 * MIN }, w.now), true);
-  assert.deepEqual(await w.work(), []);
+  const { work, moves, plan } = await w.open();
+  assert.deepEqual([work.length, moves, Object.keys(plan)], [1, 0, ["bot"]]);
+  assert.deepEqual(plan.bot.rows.map(({ on, note }) => [on, note]), [["planner", MAIL]]);
+  assert.doesNotMatch(JSON.stringify(plan), /Tent|Please/, "never its words");
 });
 
-test("the runner is handed a plain, unhurried item that names nothing", async () => {
+test("open work that only waits is worth one try, not two", async () => {
+  const w = world();
+  w.moves = 0;
+  w.wake.noted("builder");
+  for (let i = 0; i < 20; i += 1) await w.next();
+  assert.equal(w.told.length, 1);
+});
+
+test("a wait is left alone for its first 30 minutes", () => {
+  const task = (over) => ({ kind: "mail", disposition: "waiting", blocker: { owner: "planner" }, at: T0 - 29 * MIN, ...over });
+  assert.equal(stuck(task(), T0), false);
+  assert.equal(stuck(task({ at: T0 - 31 * MIN }), T0), true);
+  assert.equal(stuck({ kind: "handover", disposition: "info" }, T0), false);
+});
+
+test("each open row is planned by what it waits on", () => {
+  const kinds = [
+    ["yours", { kind: "mail", disposition: "actionable" }],
+    ["decision", { kind: "doc", disposition: "actionable", step: "brief" }],
+    ["decision", { kind: "mail", disposition: "waiting", blocker: { owner: "@ada" } }],
+    ["decision", { kind: "doc", disposition: "review", step: "launch", via: ["ada"] }],
+    ["bot", { kind: "doc", disposition: "actionable", step: "qa" }],
+    ["bot", { kind: "sent", disposition: "waiting", bot: "planner" }],
+    ["bot", { kind: "project", disposition: "waiting", status: "in progress", holds: false, blocker: { owner: "planner" } }],
+    ["code", { kind: "doc", disposition: "actionable", step: "code" }],
+    ["verify", { kind: "doc", disposition: "actionable", step: "live" }],
+    ["verify", { kind: "mail", disposition: "waiting", blocker: { owner: null, due: T0 } }],
+    ["close", { kind: "project", disposition: "review", status: "in progress" }],
+    [null, { kind: "project", disposition: "review", status: "backlog" }],
+    [null, { kind: "project", disposition: "review", status: "in progress", step: "QA", due: T0 }],
+    [null, { kind: "handover", disposition: "info" }],
+  ];
+  for (const [kind, task] of kinds) assert.equal(kindOf(task), kind, JSON.stringify(task));
+  const many = Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, note: "a.md", kind: "mail", disposition: "actionable", due: T0 - i }));
+  const { yours } = planOf(many);
+  assert.deepEqual([yours.count, yours.rows.length, yours.rows[0].id], [9, 6, "t8"], "soonest due first");
+  const long = planOf([{ id: "t", note: "n".repeat(900), kind: "doc", disposition: "waiting", step: "code", thread: "t".repeat(200), blocker: { owner: "o".repeat(200) }, due: T0 }]);
+  assert.deepEqual(runnerTakes(long), long, "the runner takes what is sent, however long a name is");
+});
+
+test("the runner is handed an unhurried item with the plan and nothing else", async () => {
   const sent = [];
   const env = { CONTEXT_BOT_RUNNER: "on", CONTEXT_UNIFIED_INBOX: "on", BOT_RUNNER: { fetch: async (_url, init) => (sent.push(JSON.parse(init.body)), Response.json({ ok: true })) } };
   const card = { path: "bots/ada/builder/about.md", folder: "bots/ada/builder", ownerFolder: "ada", props: { bot: "builder", belongs_to: "@ada", ...CARD.props } };
-  assert.equal((await viaRunner(env, "ws_1", { type: "work", bot: "builder" }, () => card, "team")).ok, true);
-  assert.deepEqual(sent[0].item, { type: "work", unified: "1" });
+  assert.equal((await viaRunner(env, "ws_1", { type: "work", bot: "builder", plan: { code: { count: 1, rows: [] } }, text: "secret" }, () => card, "team")).ok, true);
+  assert.deepEqual(sent[0].item, { type: "work", plan: { code: { count: 1, rows: [] } }, unified: "1" });
   assert.equal(sent[0].urgent, false);
   assert.equal(sent[0].batchMinutes, 1);
 });

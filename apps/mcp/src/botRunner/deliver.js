@@ -27,6 +27,8 @@ export function itemOf(message) {
     const value = word(message?.[key]);
     if (value !== undefined && value !== "") item[key] = value;
   }
+  // Which open rows a timed wake is for: ids, paths and names, no words (`workspaceStore/wakePlan.js`).
+  if (item.type === "work" && message.plan && typeof message.plan === "object") item.plan = message.plan;
   return item;
 }
 

@@ -12,6 +12,15 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
   its work is not read. The runner drops the wake if the bot got busy in between, so it never adds a second run.
 - **Only work the bot can move counts:** a row to act on, or its own approval. A row waiting on someone else, one it said
   it is on in the last 2 hours, and a notice do not.
+- **So does a row that has waited 30 minutes**, for the bot to unblock: one try, then the rest below. Seyi, 2026-12-24,
+  1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to unblock things".
+- **The run is told why it was woken and what to do about each kind of row.** The object sorts the open rows by what they
+  wait on (`workspaceStore/wakePlan.js`): the bot itself, a decision, another bot or a review, code, a date or a real
+  case, or only the closing. The runner writes the prompt from the kinds that are there
+  (`infra/bot-runner/src/wakePrompt.js`), so advice for a kind is said only when there is a row of it. It sends the bot
+  to the organization's own policies and grants nothing: a hold, a failed check and a named person's approval stand.
+- **The plan holds ids, paths, names and times,** never a subject or a line of mail, and the runner refuses any other
+  shape. The simulator found the runner refusing the plan before it was taught it: the wake then counts as not taken.
 - **Mail about finished projects wakes nobody** (`asks/finishedWork.js`): every project the topic names is finished, and
   the ask is older than the project's last save. A person's line, an approval, an ask opened again and an ask made since
   the project ended still count.
@@ -25,4 +34,4 @@ ran 4 times and stopped (`stuck-work`); without the rest it would be tried at ev
 per finished task did not change ($1.53, made-up token counts).
 
 Off switch: `CONTEXT_WORK_WAKE=off` on the gateway. Each look logs `work_wake` with why. Reversing it:
-`apps/mcp/test/workWake.test.mjs` and `infra/bot-runner/test/sim.test.mjs` fail.
+`apps/mcp/test/workWake.test.mjs`, `infra/bot-runner/test/wakePrompt.test.mjs` and `sim.test.mjs` fail.

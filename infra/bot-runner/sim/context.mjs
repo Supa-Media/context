@@ -62,7 +62,12 @@ export class Context {
     return workWake.workWake(this.sql, {
       cardOf: (bot) => this.#card(bot),
       statusOf: async (bot) => (await this.world.runnerDoor("https://runner.invalid/status", { method: "POST", body: JSON.stringify({ workspaceId: WORKSPACE, bot }) })).json(),
-      workOf: async (bot, _card, at) => (await workList.workTasks(bot, { items: this.#items(bot) })).filter((task) => workWake.movable(task, at)).map((task) => [task.id, task.version]),
+      workOf: async (bot, _card, at) => {
+        const tasks = await workList.workTasks(bot, { items: this.#items(bot) });
+        const moves = tasks.filter((task) => workWake.movable(task, at));
+        const open = [...moves, ...tasks.filter((task) => !moves.includes(task) && workWake.stuck(task, at))];
+        return { work: open.map((task) => [task.id, task.version]), moves: moves.length };
+      },
       recent: () => this.world.hosts.map((host) => host.bot.mail),
       tell, now: () => this.world.clock.now,
     });
