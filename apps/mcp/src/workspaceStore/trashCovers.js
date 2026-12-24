@@ -7,6 +7,9 @@
  * it has moved, gone or lost its setting, its old path says nothing about the note any more (another folder may stand
  * there), so the note is read by the folder's own setting where that is still the team's, and is private otherwise.
  *
+ * A folder between the two that is open to more people than the recorded one was not there when the note was trashed, or
+ * was opened since, so it does not speak for the note either.
+ *
  * What has no record here (trashed before the object kept them, or by the control plane) is not known to have been the
  * team's, so it is read as one whose folder is gone.
  *
@@ -69,6 +72,12 @@ export function trashCovers(sql) {
     const said = rules.filter((rule) => names.includes(rule.prefix));
     return said.length === 0 || said.some((rule) => rule.vis !== "team");
   };
+  /** Whether a rule for a folder below `cover`, on the way to `name` or at it, shows it to more people than the cover's own. */
+  const openedBetween = (cover, name, rules) => {
+    const was = rules.find((rule) => rule.prefix === cover.path)?.vis ?? "private";
+    return rules.some((rule) => rule.prefix !== cover.path && under(rule.prefix, cover.path) && under(name, rule.prefix) &&
+      rule.vis !== "private" && rule.vis !== was);
+  };
   return {
     put(trash, { token, path, held }) {
       sql.exec("INSERT OR REPLACE INTO ws_trash_covers (trash, token, path, held) VALUES (?, ?, ?, ?)", trash, token, path, held);
@@ -78,7 +87,8 @@ export function trashCovers(sql) {
       // Two things trashed in one instant share a stamp folder, so each has its own record.
       const covers = all(sql.exec("SELECT trash, token, path, held FROM ws_trash_covers WHERE trash >= ? AND trash < ?", `${folder}/`, `${folder}0`))
         .filter((cover) => under(path, cover.trash) || under(cover.trash, path));
-      return covers.length === 0 || covers.some((cover) => gone(cover, rules));
+      const name = path.slice(folder.length + 1);
+      return covers.length === 0 || covers.some((cover) => gone(cover, rules) || openedBetween(cover, name, rules));
     },
     /** Whether the row at `path`, in the trash, has an access record of its own. With no access set held, the rule that names it is all there is. */
     ownSetting(path) {

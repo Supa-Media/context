@@ -208,6 +208,8 @@ rendering from the older set.
 What is in the trash with no such record (trashed before the object kept them, or by the control plane) is treated the
 same way unless it has a setting of its own: nothing says it was the team's. No date is kept, so a rollback changes
 nothing. The cost: an ordinary team note trashed that way is its owner's until they open it again.
+A folder below the recorded one, at or above the old name, that is open to more people than it does not speak for what
+is in the trash either: that is its owner's too, even where the owner opened that same folder since.
 Test: `apps/mcp/test/trashKeepsAccess.test.mjs`.
 
 ## The app trashes and restores through the object (2026-11-03)

@@ -25,16 +25,26 @@
  *   one record for all trashed in an instant → "a team note trashed in one instant with a held one…" fails.
  *   what has no record followed as if its folder stood → "a note in the trash with no record of its folder is its
  *   owner's" fails, all four.
+ *   a folder opened between the recorded one and the note not looked at → "a note in a plain subfolder…" fails, both,
+ *   and "a plain folder in the trash…".
+ *   any one test in `gone` but the empty token, which no row has → "which recorded folder still speaks…" fails.
+ *   a recorded folder that is gone taken as standing → "a note of a top folder with no setting…" fails.
+ *   the private setting queued after the move → "…goes to the control plane ahead of its move" fails.
+ *   the people named on it dropped as it is made private → "…keeps the people named on it" fails.
+ *   the records left when the trash is erased → "erasing the trash…" fails.
  *   a note's own setting not looked at → "a note shared with the team in a held folder…" fails.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { trashListPage } from "../src/workspaceStore/trashList.js";
-import { HELD, NEW, NORA, object, OPEN } from "./pushedObject.mjs";
+import { trashCovers } from "../src/workspaceStore/trashCovers.js";
+import { currentSet, pinRestored } from "../src/workspaceStore/trashRules.js";
+import { HELD, NEW, NORA, NOTE, object, OPEN } from "./pushedObject.mjs";
 
 const TEAMMATE = { scope: "team", groups: [], userId: "u2" };
 const OWNER = { scope: "private", groups: [], userId: "u1" };
@@ -197,6 +207,139 @@ test("a subfolder held by the folder above it comes back held", async () => {
   const { to } = await trash(o, "areas/inner/sub");
   await trash(o, "areas/inner");
   await staysHeld(o, to, "areas/inner/sub", "areas/inner/sub/z.md");
+});
+
+const Z = "areas/inner/sub/z.md";
+const SUB = [
+  { id: "row-sub", path: "areas/inner/sub", kind: "folder", at: 1 },
+  { id: "row-z", noteId: "0190aaaa-0000-7000-8000-00000000000d", path: Z, kind: "file", storageKey: "notes/z.md", etag: "e4", at: 1 },
+];
+const TEAMS = { token: "row-teams", kind: "folder", path: "areas/teams", base: "team", grantees: [] };
+for (const [when, after] of [
+  ["first", async (o) => {
+    await o.rename("areas/inner/y.md", "areas/inner/sub/y.md", 300);
+    await o.write("ws.write.access", { path: "areas/inner/sub", base: "team", actor: NORA }, 400);
+  }],
+  ["second", (o) => o.rename("areas/teams", "areas/inner/sub", 300)],
+]) {
+  test(`a note in a plain subfolder of a held folder comes back held, ${when} case`, async () => {
+    const o = await object();
+    o.store.rows.put([...INNER, BESIDE, ...SUB, { id: "row-teams", path: "areas/teams", kind: "folder", at: 1 }]);
+    await o.push(110, { rows: [OPEN, HELD, FOLDER, TEAMS] });
+    const { to } = await trash(o, Z);
+    assert.equal(o.store.rows.byPath("areas/inner/sub"), null, "the plain folder went with its last note");
+    await after(o);
+    assert.equal(o.seen("areas/inner/sub"), "team");
+    await staysHeld(o, to, Z);
+  });
+}
+
+test("a plain folder in the trash is not listed by the name another now has", async () => {
+  const o = await object();
+  o.store.rows.put([...INNER, ...SUB, { id: "row-teams", path: "areas/teams", kind: "folder", at: 1 }]);
+  await o.push(110, { rows: [OPEN, HELD, FOLDER, TEAMS] });
+  await trash(o, "areas/inner/sub");
+  await o.rename("areas/teams", "areas/inner/sub", 300);
+  assert.equal(o.seen("areas/inner/sub"), "team");
+  assert.deepEqual(listed(o, TEAMMATE), []);
+  assert.deepEqual(listed(o, OWNER), ["areas/inner/sub"]);
+});
+
+test("a team folder trashed out of a held one is still the team's", async () => {
+  const o = await object();
+  o.store.rows.put([...INNER, ...SUB]);
+  await o.push(110, { rows: [OPEN, HELD, FOLDER, { ...TEAMS, token: "row-sub", path: "areas/inner/sub" }] });
+  const { to } = await trash(o, "areas/inner/sub");
+  assert.deepEqual(listed(o, TEAMMATE), ["areas/inner/sub"]);
+  assert.equal((await restore(o, OWNER, to, "areas/inner/sub")).ok, true);
+  assert.equal(o.seen(Z), "team");
+});
+
+test("which recorded folder still speaks for what is in the trash", async () => {
+  const [stamp, other] = [".context/trash/s", "areas/moved"];
+  const team = (prefix) => [{ prefix, vis: "team" }];
+  for (const [what, held, at, base, rules, lost] of [
+    ["stands, with its record", 2, "areas/f", "team", team("areas/f"), false],
+    ["stands, its record gone", 2, "areas/f", null, team("areas/f"), true],
+    ["stands, named by a rule", 1, "areas/f", null, team("areas/f"), false],
+    ["stands, no rule naming it any more", 1, "areas/f", null, team("areas"), true],
+    ["stands, a top folder with nothing", 0, "areas/f", null, [], false],
+    ["moved, the team's", 2, other, "team", team(other), false],
+    ["moved, with nothing when recorded", 0, other, "team", team(other), true],
+    ["moved, held by its record", 2, other, "private", team(other), true],
+    ["moved, no rule naming it", 2, other, "team", [], true],
+    ["moved, held by a rule", 2, other, "team", [{ prefix: other, vis: "private" }], true],
+  ]) {
+    const { store } = await object();
+    store.rows.put([{ id: "row-f", path: at, kind: "folder", at: 1 }]);
+    if (base !== null) store.access.writeRecord({ token: "row-f", kind: "folder", path: at, base, grantees: [] }, 900);
+    const covers = trashCovers(store.sql);
+    covers.put(`${stamp}/areas/f/n.md`, { token: "row-f", path: "areas/f", held });
+    assert.equal(covers.lost(stamp, `${stamp}/areas/f/n.md`, rules), lost, what);
+  }
+});
+
+test("a team subfolder's note in a team folder is still the team's", async () => {
+  const o = await object();
+  o.store.rows.put([...INNER, ...SUB]);
+  await o.push(110, { rows: [OPEN, HELD] });
+  const { to } = await trash(o, X);
+  await o.write("ws.write.access", { path: "areas/inner", base: "team", actor: NORA }, 300);
+  assert.equal((await restore(o, TEAMMATE, to, X)).ok, true);
+  assert.equal(o.seen(X), "team");
+});
+
+test("a note of a top folder with no setting comes back held once that folder is gone altogether", async () => {
+  const o = await object();
+  const path = "drafts/d.md";
+  o.store.rows.put([
+    { id: "row-drafts", path: "drafts", kind: "folder", at: 1 },
+    { id: "row-d", noteId: SECOND, path, kind: "file", storageKey: `notes/${SECOND}.md`, etag: "e5", at: 1 },
+  ]);
+  await o.push(110, { rows: [OPEN, HELD] });
+  const { to } = await trash(o, path);
+  assert.equal(o.store.rows.byPath("drafts"), null);
+  await o.taken();
+  o.store.rows.put([{ id: "row-new", path: "drafts", kind: "folder", at: Date.now() }]);
+  await o.push(Date.now(), { rows: [OPEN, HELD, { ...TEAMS, token: "row-new", path: "drafts" }], at: Date.now() });
+  assert.equal(o.seen("drafts"), "team");
+  await staysHeld(o, to, path);
+});
+
+test("the private setting of a restored note goes to the control plane ahead of its move", async () => {
+  const o = await withInner();
+  const { to } = await trash(o, X);
+  await trash(o, "areas/inner");
+  await o.taken();
+  assert.equal((await restore(o, OWNER, to, X)).ok, true);
+  const queued = [];
+  await flushMirror(o.store, async (_workspace, changes) => {
+    queued.push(...changes.map((change) => change.op));
+    return { applied: changes.map((change) => change.seq), skipped: [] };
+  }, () => {});
+  assert.deepEqual(queued, ["narrowBases", "tree"]);
+});
+
+test("a restored note made private keeps the people named on it", async () => {
+  const grantees = [{ kind: "user", id: "u2", role: "view" }];
+  const o = await object({ ...HELD, base: "team", grantees });
+  const { to } = await trash(o, "areas/plan.md");
+  assert.equal((await restore(o, OWNER, to, "areas/plan.md")).ok, true);
+  // No restore of a row with a record of its own is found to take this step today, so it is called as `restore` calls it.
+  const ctx = { ...o.store, now: 900 };
+  pinRestored(ctx, { path: "areas/plan.md", as: null, lost: true }, currentSet(ctx));
+  const record = o.store.access.set().rows.find((row) => row.token === NOTE);
+  assert.equal(record.base, "private");
+  assert.deepEqual(record.grantees, grantees);
+});
+
+test("erasing the trash removes the folders recorded with it", async () => {
+  const o = await withInner();
+  const count = () => Number(o.store.sql.exec("SELECT COUNT(*) AS n FROM ws_trash_covers").toArray()[0].n);
+  const { to } = await trash(o, X);
+  assert.equal(count(), 1);
+  await o.write("ws.write.erase", { path: to.split("/").slice(0, 3).join("/") }, 400);
+  assert.equal(count(), 0);
 });
 
 test("two notes trashed in one instant each keep to their own folder", async () => {
