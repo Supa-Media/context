@@ -60,7 +60,7 @@ test("Antigravity harness invokes agy-run via sudo and cleans profile under AGY_
 
 test("keepWorkspace runs Antigravity clean as AGY_USER before BOT_USER sweep and aborts if clean fails", async () => {
   const mkStore = () => {
-    const map = new Map([["workspace", { snapshot: { id: "s1" }, image: "img", at: 1 }]]);
+    const map = new Map([["workspace", { snapshot: { id: "s1" }, image: "img", at: 1 }], ["boxImage", "img"]]);
     return { map, get: async (k) => map.get(k), put: async (k, v) => map.set(k, v), delete: async (k) => map.delete(k) };
   };
   for (const cleanExit of [0, 4]) {

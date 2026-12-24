@@ -136,7 +136,7 @@ test("GitHub: merged, red from a check or a status, green, and one that can't be
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
 
 /** The runner with a coordinator run going, its box a temporary folder where every command really runs. */
-function live(t, { env = {}, run = {}, pulls = [], start = null } = {}) {
+function live(t, { env = {}, run = {}, pulls = [], start = null, noLoop = false } = {}) {
   const base = mkdtempSync(join(tmpdir(), "signals-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const dir = join(base, "botrun");
@@ -156,10 +156,13 @@ function live(t, { env = {}, run = {}, pulls = [], start = null } = {}) {
   };
   const container = {
     running: start === null,
+    images: { base: "fixture" },
     start() { this.running = true; },
     setInactivityTimeout: async () => undefined,
     destroy: async function () { this.running = false; },
     exec: async (argv, options = {}) => {
+      if (noLoop && argv[0] === "test" && argv[2].endsWith("/coordinator.mjs")) return { exitCode: Promise.resolve(1) };
+      if (start && options.env?.PROMPT) bot.launched = options.env;
       if (start) return { exitCode: 0, output: async () => ({ stdout: Buffer.from(""), exitCode: 0 }) };
       if (argv[2] === pullsCommand()[2]) return { exitCode: 0, output: async () => ({ stdout: Buffer.from(JSON.stringify(bot.pulls.filter((row) => options.env.PULLS.split("\n").includes(row.pull)))) }) };
       if (argv[3] === "signals") {
@@ -292,9 +295,10 @@ test("a coordinator takes bot mail and a person's line in its one inbox, however
 
 test("a start: the card's coordinator takes its whole queue unscoped, and the kill switch starts an ordinary fast run", async (t) => {
   const start = { coordinator: true, unified: true, harness: "claude-code", model: "fixture-model", limitUsd: 50, env: {}, mcpUrl: "https://fixture.invalid/mcp", environment: { network: "full" } };
-  const begin = async (env) => {
-    const bot = live(t, { env, start });
+  const begin = async (env, noLoop = false) => {
+    const bot = live(t, { env, start, noLoop });
     bot.data.delete("run");
+    bot.data.set("workspace", { snapshot: { id: "fixture" }, image: "fixture", at: 1 });
     bot.data.set("state", "waiting");
     bot.data.set("queue", [
       { type: "mail", note: "a.md", thread: "t_1", from: "@nora", human: "1", urgency: "urgent", unified: "1" },
@@ -302,7 +306,7 @@ test("a start: the card's coordinator takes its whole queue unscoped, and the ki
     ]);
     await bot.runner.raise({ usd: 5 });
     await bot.poll();
-    return bot.data.get("run");
+    return { ...bot.data.get("run"), launched: bot.launched, kept: bot.data.has("workspace") };
   };
   const on = await begin({});
   assert.equal(on.coordinator, true);
@@ -313,6 +317,15 @@ test("a start: the card's coordinator takes its whole queue unscoped, and the ki
   assert.equal(off.coordinator, undefined);
   assert.equal(off.asks.length, 1);
   assert.ok(off.scope);
+  // A box restored without the loop's file runs the ordinary main session, not a command that ends at once.
+  const old = await begin({}, true);
+  assert.equal(old.coordinator, undefined);
+  assert.ok(old.launched, "the run still launched");
+  assert.notDeepEqual(old.launched, on.launched);
+  assert.equal(on.launched.COORDINATOR, "1");
+  assert.equal(old.launched.COORDINATOR, "0");
+  assert.equal(old.kept, false, "a box from an older image is not restored again");
+  assert.equal(on.kept, true);
 });
 
 test("a coordinator run's tokens are priced at each model's own rate; any other run's at its one model", async (t) => {

@@ -142,7 +142,7 @@ test("a running container is left as it is", async () => {
 
 test("keeping: the credentials are swept before the snapshot, and the handle is stored with the image", async () => {
   const box = container({ running: true });
-  const store = storage();
+  const store = storage({ boxImage: IMAGE_A });
   const answer = await keepWorkspace(box, store, { now: 5000 });
   assert.deepEqual(answer, { kept: true });
   const names = box.calls.map(([name]) => name);
@@ -154,7 +154,7 @@ test("keeping: the credentials are swept before the snapshot, and the handle is 
 test("keeping: a sweep that fails or finds a run's secret keeps nothing new", async () => {
   for (const sweep of [1, 3]) {
     const box = container({ running: true, sweep });
-    const store = storage(kept());
+    const store = storage({ ...kept(), boxImage: IMAGE_A });
     assert.equal((await keepWorkspace(box, store, { now: 5000 })).kept, false);
     assert.equal(box.calls.some(([name]) => name === "snapshot"), false, `sweep ${sweep}`);
     assert.deepEqual(store.map.get("workspace"), kept().workspace, "the last clean one stays");
@@ -167,15 +167,30 @@ test("keeping: nothing under the default policy, nothing after a reset during th
   assert.equal(plain.calls.length, 0);
 
   const reset = container({ running: true });
-  const store = storage({ workspaceDroppedAt: 2000 });
+  const store = storage({ workspaceDroppedAt: 2000, boxImage: IMAGE_A });
   assert.equal((await keepWorkspace(reset, store, { startedAt: 1500 })).kept, false);
   assert.equal(reset.calls.length, 0);
   assert.equal((await keepWorkspace(reset, store, { startedAt: 2500 })).kept, true, "a run started after the reset is kept");
 
   const broken = container({ running: true, snapshotThrows: true });
-  const fresh = storage();
+  const fresh = storage({ boxImage: IMAGE_A });
   assert.equal((await keepWorkspace(broken, fresh, {})).kept, false);
   assert.equal(fresh.map.has("workspace"), false);
+});
+
+test("a run that spans a deploy never keeps its old box under the new image", async () => {
+  const box = container();
+  const store = storage(kept());
+  await openWorkspace(box, store, { env: {} }, { sleep: noSleep });
+  assert.equal(store.map.get("boxImage"), IMAGE_A);
+  box.images = { [IMAGE]: IMAGE_B };
+  assert.equal((await keepWorkspace(box, store, { now: 5000 })).kept, false);
+  assert.equal(box.calls.some(([name]) => name === "snapshot"), false);
+  assert.notEqual(store.map.get("workspace")?.image, IMAGE_B);
+  // A run already going when this shipped has no note of its image, so it is not kept either.
+  const unknown = container({ running: true });
+  assert.equal((await keepWorkspace(unknown, storage(), {})).kept, false);
+  assert.equal(unknown.calls.length, 0);
 });
 
 test("reset drops the handle and stops a running run from keeping its workspace", async () => {
@@ -324,7 +339,7 @@ test("Google snapshot runs the real profile cleanup and keeps the last clean han
       if (scenario === "hardlink") linkSync(file, join(home, "work", "link"));
       if (scenario === "second home") mkdirSync(join(home, ".gemini"));
     }
-    const store = storage(kept());
+    const store = storage({ ...kept(), boxImage: IMAGE_A });
     const box = container({ running: true });
     let result;
     box.exec = async ([, , script], options) => {
