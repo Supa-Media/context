@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
@@ -128,7 +129,7 @@ export function HistoryFileLines({
       >
         {history.hasOlder ? (
           <Pressable accessibilityRole="button" onPress={() => void older()} style={styles.older} testID="tex-history-more">
-            <T size={12} tone="muted">
+            <T size={13} tone="muted">
               {history.loadingMore ? "Reading earlier days…" : "Scroll up for earlier days"}
             </T>
           </Pressable>
@@ -138,16 +139,13 @@ export function HistoryFileLines({
         </HistoryState>
         {history.read?.kind === "ok" && !history.waiting ? (
           <View style={styles.upToDate} testID="history-file-up-to-date">
-            <View style={styles.dot} />
-            <T size={12} tone="muted">
-              {live ? "Up to date · new lines appear here" : "The chat as it was when you opened it"}
-            </T>
+            <StatusWords tone={live ? "ok" : "quiet"}>{live ? "Up to date · new lines appear here" : "The chat as it was when you opened it"}</StatusWords>
           </View>
         ) : null}
       </ScrollView>
       {away ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Go to the latest" onPress={() => toEnd(true)} style={[styles.latest, { bottom: pad.bottom + 16, right: pad.side }]} testID="history-file-latest">
-          <T size={14} weight="500">
+          <T>
             ↓ Latest
           </T>
         </Pressable>
@@ -165,7 +163,6 @@ const makeStyles = (colors: Colors) =>
     divider: { width: StyleSheet.hairlineWidth, height: 20, marginHorizontal: 6, backgroundColor: colors.line },
     older: { alignSelf: "center", paddingTop: 6, paddingBottom: 10 },
     upToDate: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 10 },
-    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
     latest: {
       position: "absolute",
       height: 40,
