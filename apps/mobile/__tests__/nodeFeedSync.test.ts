@@ -19,6 +19,9 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
  *
  * Sabotage: dropping the `feedKey` effect fails "a head that moves is a pass";
  * passing every context to the feed's pass fails "only the context that moved";
+ * dropping the foreground `sync()` fails "coming back to the app"; dropping the
+ * `background` branch fails "the tree signal waits"; treating `own` as
+ * background fails "a person's own change";
  * dropping the `fedRef` check in `tick` fails "no timed pass while fed".
  */
 
@@ -34,6 +37,8 @@ jest.mock("../features/offline/reachability", () => ({
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { FEED_PASS_FLOOR_MS } = require("../features/offline/feedPasses") as typeof import("../features/offline/feedPasses");
+const { AppState } = require("react-native") as typeof import("react-native");
+const { requestMirrorRefresh, onMirrorListed } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
 const { useMirrorSync, MIRROR_INTERVAL_MS } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -131,6 +136,64 @@ describe("the feed drives the device copy", () => {
     await settle();
     expect(walked.length).toBeGreaterThan(0);
     expect(new Set(walked)).toEqual(new Set(["w2"]));
+    await harness.unmount();
+  });
+
+  test("opening the app, and coming back to it, lists at once, inside the floor", async () => {
+    const listeners: ((state: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(((_event: string, listener: (state: string) => void) => {
+      listeners.push(listener);
+      return { remove: () => listeners.splice(listeners.indexOf(listener), 1) };
+    }) as never);
+    const say = async (state: string) => {
+      await act(async () => [...listeners].forEach((listener) => listener(state)));
+      await settle();
+    };
+    const harness = await mount(() => new Map([["w1", "nodes:e1|1"]]));
+    // Opened: no time has passed at all.
+    expect(walks).toBe(1);
+    await say("background");
+    await act(async () => {
+      jest.advanceTimersByTime(1_000);
+    });
+    expect(walks).toBe(1);
+    await say("active");
+    expect(walks).toBe(2);
+    await harness.unmount();
+    spy.mockRestore();
+  });
+
+  test("the tree signal waits for the floor; opening a context and a person's own change do not", async () => {
+    // The store is this file's own, and the tests above listed it on a clock moved ahead: an older listing is refused.
+    jest.setSystemTime(Date.now() + 24 * 60 * 60_000);
+    const harness = await mount(() => undefined);
+    let listed = 0;
+    const stop = onMirrorListed(() => (listed += 1));
+    expect(walks).toBe(1);
+    const ask = async (request: { background?: boolean; own?: boolean }) => {
+      await act(async () => requestMirrorRefresh("w1", request));
+      await settle();
+    };
+    await ask({ background: true });
+    await ask({ background: true });
+    expect(walks).toBe(1);
+    await ask({ own: true });
+    expect(walks).toBe(2);
+    // What Home redraws from.
+    expect(listed).toBe(1);
+    await ask({});
+    expect(walks).toBe(3);
+    await act(async () => {
+      jest.advanceTimersByTime(FEED_PASS_FLOOR_MS - 1);
+    });
+    await settle();
+    expect(walks).toBe(3);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await settle();
+    expect(walks).toBeGreaterThan(3);
+    stop();
     await harness.unmount();
   });
 

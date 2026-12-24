@@ -47,7 +47,8 @@ import { visibilityTierForRole, type VisibilityTier } from "../console/visibilit
  *  - **When:** on mount once the device says it is online, when it comes back
  *    online, when the app returns to the foreground, for one context when its
  *    head in the tree's change log moves (`feed`, `useNodeFeed.ts`; at most
- *    once per `FEED_PASS_FLOOR_MS`, `feedPasses.ts`), and every
+ *    once per `FEED_PASS_FLOOR_MS`, `feedPasses.ts`), at once after this
+ *    person's own change (`RefreshRequest.own`), and every
  *    `MIRROR_INTERVAL_MS` while it stays there for a context the feed does
  *    not reach. Never while `offline`, and
  *    never on `unknown` either — unlike the queue's drain, which has a person's
@@ -452,6 +453,7 @@ export function useMirrorSync(options: {
   useEffect(
     () =>
       onMirrorRefreshRequest((workspaceId, request) => {
+        if (request.own === true && !mirrorSupported()) return;
         focused.current = workspaceId;
         // A request somebody is waiting on wakes a tab walk held back for the tree signal's floor.
         if (request.background !== true) {
@@ -517,6 +519,11 @@ export function useMirrorSync(options: {
         */
         if (freshener.wants(workspaceId)) {
           freshener.retry(workspaceId);
+          return;
+        }
+        // Only the tree signal asking: a pass once the floor allows, not another whole listing now.
+        if (request.background === true) {
+          passesRef.current?.moved(workspaceId);
           return;
         }
         runRefresh(workspaceId, async () => {
