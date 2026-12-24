@@ -14,6 +14,7 @@
  *  - drop `isPlumbing(from)` from `queueFolderLinks`: a restored folder queues its links;
  *  - drop `inbound` from `claim`'s answer, from `repairWorkspace`'s operation or from the barrier's call: a moved
  *    note's `./about.md` names the other folder's;
+ *  - answer nothing from `queuedPaths`, or only its first page: a note moved back before the pass has its links changed;
  *  - drop `withAreaLine` from `fileOps/references.ts`: a project keeps naming its area's old folder.
  */
 
@@ -21,6 +22,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { readDocument, replaceText } from "@context/collaboration";
+import { pathObjectsOf, seedTreeRows } from "../fixtures.helpers";
 import { queueFileLinks, queueFolderLinks } from "../../functions/lib/nodes/folderLinks";
 import { repairLinks } from "../../functions/lib/nodes/linkRepair";
 import { REPAIR_ATTEMPTS, REPAIR_LEASE_MS, REPAIR_PAIRS } from "../../functions/linkRepairs";
@@ -143,9 +145,11 @@ describe("the links to files an AI client moved, more moves landing before the p
   const B = "3-resources";
   const text = async (f: Fixture, key: string) => await (await f.store.get(key))!.text();
 
+  type Pair = { from: string; to: string };
+
   /** Queue each move as the tree mirror does, an entry of its own, then work the queue as `repairWorkspace` does. */
-  async function movedThenRepaired(f: Fixture, moves: { from: string; to: string }[]) {
-    for (const move of moves) await f.t.run(async (ctx) => await queueFileLinks(ctx, f.ws, [move], 1, true));
+  async function movedThenRepaired(f: Fixture, moves: (Pair | Pair[])[]) {
+    for (const move of moves) await f.t.run(async (ctx) => await queueFileLinks(ctx, f.ws, [move].flat(), 1, true));
     let passes = 0;
     for (;;) {
       const entry = await f.t.mutation(internal.functions.linkRepairs.claim, { workspaceId: f.ws, now: 1 });
@@ -190,7 +194,59 @@ describe("the links to files an AI client moved, more moves landing before the p
     await moveObject(f, `${A}/brief.md`, `${B}/brief.md`);
     f.store.seed(`${A}/plan.md`, `---\nactor: "[[${A}/brief]]"\n---\nSee [the brief](./brief.md).\n`);
     await movedThenRepaired(f, [{ from: `${A}/brief.md`, to: `${B}/brief.md` }]);
-    expect(await text(f, `${A}/plan.md`)).toBe(`---\nactor: "[[${B}/brief]]"\n---\nSee [the brief](../../3-resources/brief.md).\n`);
+    expect(await text(f, `${A}/plan.md`)).toBe(`---\nactor: "[[${B}/brief]]"\n---\nSee [the brief](3-resources/brief.md).\n`);
+  });
+
+  test("six folders moved there and back, one after another, keep the links between their own notes", async () => {
+    const f = await fixture();
+    const own = "[about](./about.md) [[./about]]\n";
+    const names = [1, 2, 3, 4, 5, 6].map((n) => `f${n}`);
+    for (const name of names) {
+      f.store.seed(`${A}/${name}/s.md`, own);
+      f.store.seed(`${A}/${name}/about.md`, "own\n");
+    }
+    // In the tree, as they stand once every move has landed: a pass visits them at the names they came back to.
+    await seedTreeRows(f.t, f.ws, pathObjectsOf(f.store));
+    const moved = names.flatMap((name) => [[A, B], [B, A]].map(([from, to]) => ["s.md", "about.md"].map((note) => ({ from: `${from}/${name}/${note}`, to: `${to}/${name}/${note}` }))));
+    expect(await movedThenRepaired(f, moved)).toBe(12);
+    for (const name of names) expect(await text(f, `${A}/${name}/s.md`)).toBe(own);
+  });
+
+  test("two linked notes moved out and back one by one keep their links, before any forwarding is recorded", async () => {
+    const f = await fixture();
+    f.store.seed(`${A}/x.md`, "[y](./y.md)\n");
+    f.store.seed(`${A}/y.md`, "[x](./x.md)\n");
+    await seedTreeRows(f.t, f.ws, pathObjectsOf(f.store));
+    await movedThenRepaired(f, [[A, B], [B, A]].flatMap(([from, to]) => ["x.md", "y.md"].map((note) => ({ from: `${from}/${note}`, to: `${to}/${note}` }))));
+    expect(await text(f, `${A}/x.md`)).toBe("[y](./y.md)\n");
+    expect(await text(f, `${A}/y.md`)).toBe("[x](./x.md)\n");
+  });
+
+  test("the queue names both ends of every move waiting, a big folder's too, a page at a time", async () => {
+    const f = await fixture();
+    const root = (await f.t.run(async (ctx) => (await ctx.db.query("nodes").collect()).find((row) => row.workspaceId === f.ws && row.kind === "folder")))!;
+    await f.t.run(async (ctx) => {
+      for (let n = 0; n < 60; n += 1) await queueFileLinks(ctx, f.ws, [{ from: `a/${n}.md`, to: `b/${n}.md` }], 1, true);
+      await queueFolderLinks(ctx, f.ws, root._id, "old/place", 1);
+    });
+    const first = await f.t.query(internal.functions.linkRepairs.queuedPaths, { workspaceId: f.ws, cursor: null });
+    expect(first.next).not.toBeNull();
+    const rest = await f.t.query(internal.functions.linkRepairs.queuedPaths, { workspaceId: f.ws, cursor: first.next });
+    expect(rest.next).toBeNull();
+    const paths = [...first.paths, ...rest.paths];
+    expect(paths).toHaveLength(122);
+    expect(paths).toEqual(expect.arrayContaining(["a/59.md", "b/59.md", "old/place"]));
+  });
+
+  test("a note whose own move waits far down the queue counts as moved", async () => {
+    const f = await fixture();
+    f.store.seed(`${A}/y.md`, "[x](./x.md)\n");
+    await seedTreeRows(f.t, f.ws, pathObjectsOf(f.store));
+    const waiting = [...Array(60).keys()].map((n) => ({ from: `a/${n}.md`, to: `b/${n}.md` }));
+    const first = { from: `${A}/x.md`, to: `${B}/x.md` };
+    for (const move of [first, ...waiting, { from: `${B}/y.md`, to: `${A}/y.md` }]) await f.t.run(async (ctx) => await queueFileLinks(ctx, f.ws, [move], 1, true));
+    await repairLinks(f.ctx, f.ws, f.store, OWNER, [first], undefined, true);
+    expect(await text(f, `${A}/y.md`)).toBe("[x](./x.md)\n");
   });
 
   test("the real pass, through the file operation, leaves a moved note's own links as written", async () => {

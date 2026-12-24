@@ -69,8 +69,8 @@ export interface RewriteOptions {
   renames: ReadonlyMap<string, string>;
   /** Basename to every path carrying it, for bare links. See `indexByName`. */
   byName?: ReadonlyMap<string, string[]>;
-  /** Whether a link may be rewritten, by the path it resolves to and how it is written. Every link may when it is left out. */
-  mayRewrite?: (resolved: string, style: LinkStyle) => boolean;
+  /** What becomes of a relative link: left as written, or rewritten as a path from the root. It stays relative when this is left out. */
+  relative?: "keep" | "rooted";
 }
 
 /* ------------------------------- scanning -------------------------------- */
@@ -545,7 +545,7 @@ function encodeTarget(file: string): string {
  */
 export function rewriteLinks(
   text: string,
-  { fromPath, toPath, renames, byName, mayRewrite }: RewriteOptions,
+  { fromPath, toPath, renames, byName, relative }: RewriteOptions,
 ): { text: string; changed: number } | null {
   const links = parseLinks(text);
   if (links.length === 0) return null;
@@ -557,7 +557,8 @@ export function rewriteLinks(
   for (const link of links) {
     const resolved = resolveLink(link, fromPath, byName, { strict: true });
     if (resolved === null) continue;
-    if (mayRewrite && !mayRewrite(resolved, styleOf(splitAnchor(link.target.trim()).file))) continue;
+    const isRelative = relative !== undefined && styleOf(splitAnchor(link.target.trim()).file) === "relative";
+    if (isRelative && relative === "keep") continue;
     const destination = renames.get(resolved) ?? resolved;
     // The referrer stayed put and the target stayed put: nothing to say.
     if (destination === resolved && fromPath === toPath) continue;
@@ -569,7 +570,10 @@ export function rewriteLinks(
     */
     if (destination === resolved && link.kind === "wiki" && styleOf(splitAnchor(link.target.trim()).file) === "bare") continue;
 
-    const replacement = expressLink(link, toPath, destination);
+    // A note at the root has no path to write but its bare name, which says less than the link did.
+    if (isRelative && !destination.includes("/")) continue;
+    const written = isRelative ? { ...link, target: `root/path${splitAnchor(link.target.trim()).anchor}` } : link;
+    const replacement = expressLink(written, toPath, destination);
     if (replacement === link.target) continue;
 
     out += text.slice(cursor, link.start) + replacement;

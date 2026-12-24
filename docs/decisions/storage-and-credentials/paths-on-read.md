@@ -129,16 +129,18 @@ position and report.
   rewrite of one already done would point them somewhere else.
 - **An AI client's move follows only the links to the files** (`inbound`,
   2026-12-24, SUPA-346). Its notes move one at a time, an entry each, and more
-  moves can land before a pass runs. Nothing records where a note's text was
-  written, so reading its relative links from its old place is a guess, and a
-  note moved away and straight back came out naming the other folder's
-  `about.md`. An `inbound` pass never guesses: it reads each note where it is
-  and rewrites the links to what moved, one entry after another in the order of
-  the moves. In a note that itself arrived by a move (the forwarding ledger), a
-  relative link leading out of what moved with it keeps its text. So a moved
-  note's own `./about.md` is not corrected, as it never was for these moves.
-  The app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a
-  moved note from its old place, and still have that weakness.
+  moves can land before a pass runs. Nothing records which folder a note's text
+  was written in, or where the note stood when a queued move was made, so every
+  rule that read a moved note's relative links named a wrong note for some order
+  of moves (four reviews of #1539). So an `inbound` pass has one rule,
+  `movedNotes` in `fileOps/references.ts`: in a note that has moved, by this
+  entry, by the forwarding ledger or by a move still queued, a relative link
+  keeps its text. That is what these moves did before. In a note that never
+  moved a relative link follows, and is written as a path from the root: kept
+  relative, it would break when the note holding it moved next, as linked notes
+  moved one by one do. Paths from the root and bare names always follow. The
+  app's own moves, and folders past `ROW_MOVE_MAX` rows, still read a moved
+  note from its old place, and still have that weakness.
   `inboundLinks.test.ts` runs random moves and passes against the rule.
 - **Why not paths filled in on read.** That was the first plan for this
   stage. A note's text is a collaboration document that every editor, the

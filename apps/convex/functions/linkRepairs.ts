@@ -17,6 +17,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalQuery, type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { nodePaths } from "./lib/nodes/paths";
 import { expandFolder, queueFileLinks, REPAIR_PAIRS } from "./lib/nodes/folderLinks";
 
 export { REPAIR_PAIRS };
@@ -30,6 +31,8 @@ export const REPAIR_NOTES = 1_000;
 const ENTRIES_PER_PASS = 10;
 /** Entries one cron tick looks at. */
 const DUE_PAGE = 200;
+/** Entries one read of the queued paths takes. */
+const QUEUED_PAGE = 50;
 
 const pair = v.object({ from: v.string(), to: v.string() });
 
@@ -80,6 +83,28 @@ export const claim = internalMutation({
       };
     }
     return null;
+  },
+});
+
+/** Every path the workspace's queued moves name, old and new, a page of entries at a time. */
+export const queuedPaths = internalQuery({
+  args: { workspaceId: v.id("workspaces"), cursor: v.union(v.string(), v.null()) },
+  returns: v.object({ paths: v.array(v.string()), next: v.union(v.string(), v.null()) }),
+  handler: async (ctx, { workspaceId, cursor }) => {
+    const page = await ctx.db
+      .query("linkRepairs")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .paginate({ cursor, numItems: QUEUED_PAGE });
+    const paths: string[] = [];
+    for (const { pairs, folder } of page.page) {
+      for (const { from, to } of pairs) paths.push(from, to);
+      if (folder === undefined) continue;
+      paths.push(folder.from);
+      const root = await ctx.db.get(folder.rootId);
+      const at = root === null ? null : await (await nodePaths(ctx.db, workspaceId)).pathOf(root);
+      if (at !== null) paths.push(at);
+    }
+    return { paths, next: page.isDone ? null : page.continueCursor };
   },
 });
 

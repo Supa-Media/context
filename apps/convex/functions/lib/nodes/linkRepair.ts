@@ -45,8 +45,24 @@ export async function repairLinks(
   // Rules that do not read are no rules to judge a referrer's readers by: nothing is rewritten.
   if (state.invalid) return { kind: "linksRepaired", notes: 0, links: 0, capped: true, failed: [] };
   const renames = new Map(pairs.filter((pair) => pair.from !== pair.to).map((pair) => [pair.from, pair.to]));
-  const done = await rewriteReferences(store, { clearance, state, renames, only, inbound });
+  const done = await rewriteReferences(store, { clearance, state, renames, only, inbound: inbound ? () => queuedPaths(ctx, workspaceId) : undefined });
   return { kind: "linksRepaired", notes: done.notes, links: done.links, capped: done.capped, failed: done.failed };
+}
+
+/** Pages of the queue one pass reads. Past them it takes every note for moved, and leaves its relative links alone. */
+const QUEUED_PAGES = 20;
+
+/** Every path the moves still queued name (`linkRepairs.queuedPaths`), or `null` when there are too many to read. */
+async function queuedPaths(ctx: Pick<ActionCtx, "runQuery">, workspaceId: Id<"workspaces">): Promise<string[] | null> {
+  const found: string[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < QUEUED_PAGES; page += 1) {
+    const read: { paths: string[]; next: string | null } = await ctx.runQuery(internal.functions.linkRepairs.queuedPaths, { workspaceId, cursor });
+    found.push(...read.paths);
+    if (read.next === null) return found;
+    cursor = read.next;
+  }
+  return null;
 }
 
 /**

@@ -8,7 +8,7 @@
 import { isEncryptedNote } from "../noteEncryption";
 import { canSee, effectiveVisibility, isPlumbing, narrowerVisibility } from "../privacy";
 import { type Clearance } from "../clearance";
-import { indexByName, rewriteLinks, type LinkStyle } from "@context/shared/src/links";
+import { indexByName, rewriteLinks } from "@context/shared/src/links";
 import {
   eligible as collaborationEligible,
   readDocument as readCollaborationDocument,
@@ -94,15 +94,18 @@ export async function rewriteReferences(
      * place, and after a rewrite they no longer are.
      */
     only?: readonly string[];
-    /** Rewrite the links to what moved and nothing else: a moved note's own links are left as written (`movedLinks`). */
-    inbound?: boolean;
+    /**
+     * Rewrite the links to what moved and nothing else: a moved note's own relative links are left as written
+     * (`movedNotes`). Answers the paths of the moves still queued, asked after the notes are listed; `null` for too many.
+     */
+    inbound?: () => Promise<readonly string[] | null>;
   },
 ): Promise<ReferenceRewrite> {
   if (options.renames.size === 0) return { notes: 0, links: 0, capped: false, failed: [] };
 
   let keys: string[] | null;
   try {
-    keys = await visibleNoteKeys(store, options.clearance, options.state, options.renames, options.inbound);
+    keys = await visibleNoteKeys(store, options.clearance, options.state, options.renames, options.inbound !== undefined);
   } catch {
     return { notes: 0, links: 0, capped: true, failed: [] };
   }
@@ -113,7 +116,7 @@ export async function rewriteReferences(
   // moved are read (`linkCandidates`), so the cap is on those, not on the workspace.
   const byName = indexByName([...new Set(keys.map((key) => wasAt.get(key) ?? key))]);
   const only = options.only === undefined ? null : new Set(options.only);
-  const candidates = only === null ? await linkCandidates(store, options.renames, options.inbound) : null;
+  const candidates = only === null ? await linkCandidates(store, options.renames, options.inbound !== undefined) : null;
   if (only !== null) {
     keys = keys.filter((key) => only.has(key));
   } else if (candidates !== null) {
@@ -132,7 +135,7 @@ export async function rewriteReferences(
   // was most of a rename's time. Writes stay one at a time, in order.
   const texts = readAhead(store, keys, REFERENCE_READ_AHEAD);
   const reachable = reachableRenames(options.renames, options.state);
-  const knownIn = options.inbound === true ? await movedLinks(store, options.renames) : undefined;
+  const hasMoved = options.inbound === undefined ? null : await movedNotes(store, options.renames, options.inbound);
   for (const key of keys) {
     // One note that cannot be read is that note's failure: thrown, it would send the whole move through again,
     // over notes already rewritten.
@@ -145,9 +148,10 @@ export async function rewriteReferences(
     }
     if (ahead === null) continue;
     const renames = reachable(key);
-    const fromPath = options.inbound === true ? key : (wasAt.get(key) ?? key);
+    const fromPath = hasMoved === null ? (wasAt.get(key) ?? key) : key;
+    const relative = hasMoved === null ? undefined : hasMoved(key) ? "keep" : "rooted";
     const linksOf = (text: string) =>
-      withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, mayRewrite: knownIn?.(key) }), text, renames);
+      withAreaLine(rewriteLinks(text, { fromPath, toPath: key, renames, byName, relative }), text, renames);
     if (linksOf(ahead) === null) continue;
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
@@ -255,25 +259,30 @@ function reachableRenames(renames: ReadonlyMap<string, string>, state: PrivacySt
 }
 
 /**
- * Which links an `inbound` rewrite may touch in the note at `key`: every one but a relative link whose meaning is not known.
+ * Whether the note at a path has moved, for an `inbound` pass: in this entry, before it (the forwarding ledger) or
+ * since (the queue).
  *
- * Reading a moved note's relative links as written from its old place is a guess about when its text was written, and
- * any other move before the pass runs, there and straight back above all, makes the guess name the wrong note. An
- * `inbound` pass never guesses: it reads each note where it is. That still leaves a note that arrived by a move, its
- * relative links untouched: `./about.md` there may mean the folder it left. So a relative link in it is rewritten only
- * when it stays inside what moved with it, and otherwise keeps its text, as if nothing had been queued. A rooted link
- * and a bare name say the same thing from anywhere, so they always follow.
+ * A relative link means whatever its note's folder makes it mean, and nothing records which folder it was written in or
+ * where its note stood when a queued move was made. So in a note that has moved, at all, it is left as written: every
+ * rule that tried to tell the safe ones apart named the wrong note once another move landed. In a note that never moved
+ * there is one folder it can mean. There it follows, written as a path from the root, so it still opens its note
+ * if the note holding it moves next. A rooted link and a bare name say the same from anywhere, so they always follow.
+ *
+ * Both ends of a move count: a note back at its old name is at the `from` of the move out.
  */
-async function movedLinks(
+async function movedNotes(
   store: FileStore,
   renames: ReadonlyMap<string, string>,
-): Promise<(key: string) => (resolved: string, style: LinkStyle) => boolean> {
-  const arrivedAt = new Set(renames.values());
-  for (const { to } of (await readForwarding(store)).entries as { to: string | null }[]) if (to !== null) arrivedAt.add(to);
-  const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
+  queued: () => Promise<readonly string[] | null>,
+): Promise<(key: string) => boolean> {
+  const waiting = await queued();
+  if (waiting === null) return () => true;
+  const places = new Set([...renames.keys(), ...renames.values(), ...waiting]);
+  for (const { to } of (await readForwarding(store)).entries as { to: string | null }[]) if (to !== null) places.add(to);
   return (key) => {
-    const roots = [...arrivedAt].filter((root) => within(key, root));
-    return (resolved, style) => style !== "relative" || roots.every((root) => within(resolved, root));
+    // The note itself, or any folder it is in.
+    for (let path = key; path !== ""; path = path.slice(0, Math.max(0, path.lastIndexOf("/")))) if (places.has(path)) return true;
+    return false;
   };
 }
 
