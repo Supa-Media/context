@@ -54,7 +54,7 @@ import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import { editability, replaceDocument } from "../editorSetup";
-import type { NoteLinkContext } from "../noteLinks";
+import { refreshNoteLinks, type NoteLinkContext } from "../noteLinks";
 import { webUrl } from "../webUrl";
 import type { FormHostRef, FormResponseRetract, FormResponseUpdate, FormVote } from "../formBlock";
 import { listHost, type ListHostRef } from "../listBlock/model";
@@ -412,6 +412,11 @@ export function LiveEditor({
 
   // A different note was opened, and the room bound here is the one being
   // left — see `followNote`.
+  // The note list often lands after the note, and no transaction carries it: draw the links again (`noteLinks.ts`).
+  useEffect(() => {
+    view.current?.dispatch({ effects: refreshNoteLinks.of(null) });
+  }, [notePaths]);
+
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {
     followNote({ view, shownPath, collab, bound, latestValue, notePath, value, shared: presence?.shared ?? null });

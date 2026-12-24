@@ -19,6 +19,7 @@ function fixture(extra = {}, scopes = ["context:read"]) {
   };
   const opened = [];
   const listed = [];
+  const asked = [];
   const session = sessionFromPayload({
     actorUserId: "reader", clientId: "context_console", grantId: "grant",
     workspaces: [{ workspaceId: "ws", slug: "example", role: "editor", kind: "shared" }],
@@ -26,8 +27,9 @@ function fixture(extra = {}, scopes = ["context:read"]) {
   }, null, "token");
   const store = withPrivacyAuthority({
     actor: { workspaceId: session.workspaceId, userId: session.actorUserId },
-    async treeManifest({ folder }) {
+    async treeManifest({ folder, ...narrowing }) {
       listed.push(folder);
+      asked.push({ folder, ...narrowing });
       return { served: true, cursor: null, entries: Object.keys(files)
         .filter((path) => path.startsWith(folder + "/")).map((path) => ({ path })) };
     },
@@ -44,7 +46,7 @@ function fixture(extra = {}, scopes = ["context:read"]) {
       notes: [root + "/hidden.md", "areas/hidden/about.md"].map((path) => ({ path, visibility: "private" })),
     },
   });
-  return { session, store, opened, listed };
+  return { session, store, opened, listed, asked };
 }
 
 test("projects readable position notes and area metrics without opening hidden files", async () => {
@@ -128,4 +130,19 @@ test("a position is a folder whose about.md is its note; a flat note still reads
   assert.equal(result.positions.find((p) => p.id === "reviewer").title, "Reviewer");
   assert.ok(!opened.includes(root + "/reviewer.md"));
   assert.ok(!opened.some((path) => path.includes("lessons") || path.endsWith("MEMORY.md")));
+});
+
+// @supa, 2026-12-24: each folder was listed whole, every mail and lesson file beside the notes, on every orient.
+// Sabotage: drop the narrowing from either `paths` call → the first assertion fails; drop `listVisibleNoteKeys`'
+// `canSee` → the hidden note is opened.
+test("asks the tree only for the notes it reads, and still judges every key it is handed", async () => {
+  // A tree that does not narrow (the control plane's) hands everything under the folder: mail, lessons, a hidden note.
+  const { session, store, opened, asked } = fixture({
+    [root + "/lead/lessons/one.md"]: "# Lesson\n",
+    "areas/product/mail/thread.md": "# Mail\n",
+  });
+  const result = await organizationFiles({ store, session });
+  assert.deepEqual(asked, [{ folder: root, depth: 1 }, { folder: "areas", only: "abouts" }]);
+  assert.deepEqual(result.positions.map((each) => each.id), ["lead", "reviewer"]);
+  assert.ok(!opened.some((path) => path.includes("hidden") || path.includes("lessons") || path.includes("/mail/")));
 });

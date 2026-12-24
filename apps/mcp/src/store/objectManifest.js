@@ -49,6 +49,9 @@ export function objectFirstManifest(readControl, options) {
       answer = await client.rows.manifest({
         ...(typeof page?.folder === "string" ? { folder: page.folder } : {}),
         ...(typeof page?.cursor === "string" ? { cursor: page.cursor } : {}),
+        // A caller that wants less than the subtree (`tree/level.js` `folderEntries`); the control plane reads past both.
+        ...(Number.isInteger(page?.depth) ? { depth: page.depth } : {}),
+        ...(typeof page?.only === "string" ? { only: page.only } : {}),
         ...judged,
       });
     } catch (error) {
