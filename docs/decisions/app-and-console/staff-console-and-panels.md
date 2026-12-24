@@ -329,6 +329,16 @@ for strikethrough only by the web build's own long-press, which raises the same
 menu as a bottom sheet. The place the missing keys would land is the bar, on the
 day it stops being full.
 
+**Highlight is the fourth marker chord, ⌘⇧H** (SUPA-341, 2026-12-24, behind
+`notes.editor-ux`, off until QA passes). `==words==` was drawn and had no
+control. It is now in the right-click menu, on the chord, and on the phone's bar
+over a selection and behind Aa. ⌘⇧H is a browser chord too (Home in Safari and
+in Chrome on a Mac, History in Firefox), so the editor takes it only while the
+caret is in a note, as it does ⌘B and ⌘I, and takes it in a read-only note as
+well: letting it through would leave the page. The brief's fallback was ⌘⌥H,
+which cannot work: it is macOS's Hide Others, also in the desktop app's own
+menu, and no page is ever offered it. The check: `highlightControls.test.ts`.
+
 Two smaller things fell out and are worth recording so they are not undone:
 `place`/`fixedAt`'s flip-don't-clip arithmetic moved to
 `design/components/popoverPlacement.ts` because the picker is the second thing

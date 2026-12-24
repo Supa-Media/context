@@ -122,6 +122,14 @@ export type Command =
   | "bold"
   | "italic"
   | "strikethrough"
+  /**
+   * ⌘⇧H, while `notes.editor-ux` is on. Safari and Chrome on a Mac use it for
+   * Home and Firefox for History; all three give the page the key first, and
+   * the editor takes it only with the caret in a note, as it does ⌘B and ⌘I.
+   * The other candidate, ⌘⌥H, is macOS's own Hide Others, which never reaches
+   * a page. On the bar's Aa panel too.
+   */
+  | "highlight"
   | "closeTab"
   | "reopenTab"
   | "toggleExplorer"
@@ -320,6 +328,7 @@ export const BINDINGS: readonly Binding[] = [
   { command: "bold", key: "b", mod: true, scopes: EDITOR },
   { command: "italic", key: "i", mod: true, scopes: EDITOR },
   { command: "strikethrough", key: "x", mod: true, shift: true, scopes: EDITOR },
+  { command: "highlight", key: "h", mod: true, shift: true, scopes: EDITOR },
 
   /* Escape closes whatever is open, wherever you are. */
   { command: "dismiss", key: "escape", scopes: ["global", "overlay"] },
