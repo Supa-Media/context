@@ -117,13 +117,30 @@ export function unreached({ turns, calls, failed, limited, snapshot }) {
   return failed || Boolean(snapshot && (snapshot.people.length || snapshot.work.length || snapshot.threads.some((t) => t.ended)));
 }
 
+/** What a turn could settle or start now: ended threads by id, and work rows by key while a slot is free. */
+export const openOf = (snapshot) => [
+  ...snapshot.threads.filter((t) => t.ended).map((t) => t.id),
+  ...(snapshot.free > 0 && !snapshot.late ? snapshot.work.map((w) => w.key) : []),
+];
+
+/**
+ * What the coordinator has looked at twice and left, after one more turn. A row that is taken or gone is forgotten, so
+ * one that comes back wakes it as new work does.
+ */
+export function leftOf({ left, snapshot, before, idle }) {
+  const listed = new Set([...snapshot.threads.map((t) => t.id), ...snapshot.work.map((w) => w.key)]);
+  const still = [...left].filter((key) => listed.has(key));
+  const seen = new Set(openOf(before)); // what came during the turn was not looked at
+  return new Set(snapshot.moved === before.moved && idle >= 1 ? [...still, ...openOf(snapshot).filter((key) => seen.has(key))] : still);
+}
+
 /**
  * Whether the coordinator wakes again at once, with nothing new having come: a person still has no answer (twice at
  * most for one message, then the runner's own retry takes it), or there is something to settle or start and its last
- * turn moved the ledger. One turn that moved nothing gets one more try, so a stuck coordinator rests, not loops.
+ * turn moved the ledger. One turn that moved nothing gets one more try, so a stuck coordinator rests, not loops, and what
+ * it left then (`left`) doesn't wake it by itself again: it is in the snapshot of every later wake.
  */
-export function againOf({ snapshot, before, asked, idle }) {
+export function againOf({ snapshot, before, asked, idle, left = new Set() }) {
   if (snapshot.people.some((p) => (asked.get(p.key) ?? 0) < 2)) return "people";
-  const open = snapshot.threads.some((t) => t.ended) || (snapshot.work.length > 0 && snapshot.free > 0 && !snapshot.late);
-  return open && (snapshot.moved !== before.moved || idle < 1) ? "work" : null;
+  return openOf(snapshot).some((key) => !left.has(key)) && (snapshot.moved !== before.moved || idle < 1) ? "work" : null;
 }

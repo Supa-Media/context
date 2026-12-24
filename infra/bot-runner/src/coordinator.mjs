@@ -20,7 +20,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
-import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
+import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
 export const TIMES = Object.freeze({
@@ -108,6 +108,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const ends = new Set(); // threads whose end a turn has seen
   const told = new Set(); // messages between threads a turn has seen
   const asked = new Map(); // how many turns were shown each unanswered message
+  let left = new Set(); // work and ended threads it has looked at twice and left as they are
   let steers = [], turns = 0, calls = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
 
@@ -243,7 +244,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     fails = 0;
     await refresh(times.refresh, new Set(events.map((e) => e.name)));
     const after = await look();
-    again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle });
+    again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });
+    if (!focus) left = leftOf({ left, snapshot: after, before, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;
   }
   const blind = unreached({ turns, calls, failed: fails > 0, limited: last.limited, snapshot: now });
