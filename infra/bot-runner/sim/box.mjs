@@ -92,7 +92,7 @@ class Child extends EventEmitter {
 /** One started container, from `start` to its end. */
 export class Box {
   constructor(world, host, instance) {
-    Object.assign(this, { world, host, bot: host.bot, mib: MIB[instance] ?? 4096, code: world.code });
+    Object.assign(this, { world, host, bot: host.bot, instance: instance ?? "standard-1", mib: MIB[instance] ?? 4096, code: world.code });
     this.scope = new Scope({ box: this });
     this.dir = join(mkdtempSync(join(SCRATCH, "runner-sim-")), "run");
     this.bootedAt = world.clock.now + world.random.whole(3000, 9000);

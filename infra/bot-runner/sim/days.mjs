@@ -20,6 +20,8 @@ const LEAD = FLEET[0].mail;
 const BUILDERS = FLEET.slice(1).map((bot) => bot.mail);
 /** Mail stops this long before the day ends (a quarter of a short day), so what is still open at the end was left, not late. */
 const QUIET_MINUTES = 120;
+/** Tasks in one project; it is finished when all of them are. */
+export const PROJECT_TASKS = 4;
 export const TROUBLE = Object.freeze(["offline", "memory", "limit", "provider", "slow", "outage", "restart", "rename", "no-start", "hang", "hang-main", "duplicate"]);
 
 /** One piece of work: small, medium or large, with its long commands, and often a second bot's check at the end. */
@@ -43,9 +45,12 @@ export function randomDay(code, { seed, hours = 8, trouble = true, ...options })
     const [from, to] = [random.pick(PEOPLE), random.chance(0.5) ? LEAD : random.pick(BUILDERS)];
     at(minute, () => message(world, from, to));
   });
+  let tasks = 0;
   spread(8, (minute) => {
     const work = workFor(random, random.pick(BUILDERS));
-    at(minute, () => world.context.send({ from: LEAD, ...work }));
+    const project = `project ${Math.floor(tasks / PROJECT_TASKS) + 1}`;
+    tasks += 1;
+    at(minute, () => world.context.send({ from: LEAD, ...work, project }));
   });
   spread(8, (minute) => {
     const from = random.pick(BUILDERS);

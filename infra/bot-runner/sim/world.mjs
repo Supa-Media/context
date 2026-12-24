@@ -34,6 +34,7 @@ export async function loadCode(root) {
     "botRunner/deliver.js", "botRunner/gate.js", "orient/workList.js", "workspaceStore/mailUrgency.js", "workspaceStore/botWake.js",
     "workspaceStore/hookClearance.js", "tools/notes/mail.js", "store/privacyAuthority.js", "privacy/engine.js",
   ].map((file) => from(`${gateway}/${file}`)).concat(from("packages/shared/src/botFolders.cjs")));
+  const botRunner = await from("packages/shared/src/botRunner.cjs");
   const [{ withServedTree }, { createMemoryStore }] = await Promise.all([from("apps/mcp/test/servedTree.mjs"), from("apps/mcp/test/gmailSync/fixtures.mjs")]);
   const commands = new Map([
     [scripts.trustCommand()[2], "trust"], [scripts.runCommand("claude-code")[2], "launch"], [scripts.inboxCommand()[2], "inbox"],
@@ -47,6 +48,7 @@ export async function loadCode(root) {
   return {
     poolWritesThreads, coordinator, coordinatorTools,
     worker, harnesses, ledger, work, helperPool, humanReply, plan, commands, streamUsage: stream.streamUsage,
+    boxes: botRunner.default.BOXES,
     gateway: { deliver, gate, workList, mailUrgency, botWake, hookClearance, botFolders: folders.default, notices: { toolMailNote: mail.toolMailNote, withPrivacyAuthority: privacy.withPrivacyAuthority, PrivacyOverrides: engine.PrivacyOverrides, withServedTree, createMemoryStore } },
   };
 }
@@ -152,10 +154,15 @@ class Host {
           throw new Error("no capacity");
         }
         host.box = new Box(host.world, host, instance);
+        host.#stayUp();
       },
-      setInactivityTimeout: living(() => undefined),
+      setInactivityTimeout: living((ms) => {
+        host.idleMs = ms;
+        host.#stayUp();
+      }),
       exec: living((argv, options) => {
         if (host.box === null) throw new Error("the container is not running");
+        host.#stayUp();
         return host.box.exec(argv, options);
       }),
       destroy: living(() => host.crash()),
@@ -168,8 +175,16 @@ class Host {
     };
   }
 
+  /** Cloudflare stops a box nothing has asked anything of for its inactivity time: how a kept box ends. */
+  #stayUp() {
+    const { clock } = this.world;
+    clock.cancel(this.idle);
+    this.idle = runIn(null, () => clock.after(this.idleMs ?? 10 * MINUTE, () => this.crash()));
+  }
+
   /** The container ends, whoever ended it. */
   crash() {
+    this.world.clock.cancel(this.idle);
     this.box?.end();
     this.box = null;
   }
@@ -195,6 +210,7 @@ export class World {
     this.errors = [];
     this.samples = [];
     this.tokens = { main: 0, wake: 0, helper: 0, reply: 0 };
+    this.turns = [];
     this.outageUntil = 0;
     this.slowUntil = 0;
     this.logs = [];
@@ -222,8 +238,12 @@ export class World {
     this.errors.push(`${error?.stack ?? error}`);
   }
 
-  spend(_host, kind, tokens) {
+  /** One turn of a model: `attempt` is the piece of mail it worked on, or null for reading and handing out. */
+  spend(kind, { tokens, model, usage, attempt }) {
     this.tokens[kind] += tokens;
+    const usd = this.code.ledger.usageCost(model, usage).costUsd;
+    if (!(usd > 0)) this.broken(new Error(`the runner's price list has no price for ${model}`));
+    this.turns.push({ kind, model, usd, attempt });
   }
 
   /** What reached a running box, so a scenario can check a kind of item arrived (a `signal`, say). */
@@ -339,7 +359,8 @@ export class World {
       for (const host of this.hosts) {
         const helpers = host.box?.helpers().length ?? 0;
         const waiting = [...this.context.threads.values()].filter((thread) => thread.open && thread.to === host.bot.mail && thread.kind === "work" && ![...thread.workers].some((worker) => !worker.scope.ended)).length;
-        this.samples.push({ bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers });
+        const moving = host.box?.helpers().filter((child) => !child.silent).length ?? 0;
+        this.samples.push({ bot: host.bot.mail, helpers, waiting, slots: host.bot.helpers, box: host.box?.instance ?? null, moving });
         this.#watchStop(host);
       }
       this.clock.after(MINUTE, look);

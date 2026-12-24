@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { stopwatch } from "./clock.mjs";
 import { SCENARIOS, namedDay, randomDay } from "./days.mjs";
+import { assumptionsOf, breakdownOf } from "./money.mjs";
 import { PARTS, scoreOf } from "./score.mjs";
 import { loadCode } from "./world.mjs";
 
@@ -90,7 +91,7 @@ async function scoresOf(repo) {
   const scenarios = [];
   for (const name of names) scenarios.push({ name, ...(await play(code, { name, seed: Number(options.seed ?? 1) })) });
   const all = days.length ? days : scenarios;
-  return { score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
+  return { breakdown: breakdownOf(all), assumed: assumptionsOf(all, code), score: mean(all.map((day) => day.score)), parts: Object.fromEntries(Object.keys(PARTS).map((key) => [key, mean(all.map((day) => day.parts[key]))])), days, scenarios };
 }
 
 const one = (value) => value.toFixed(1);
@@ -98,6 +99,11 @@ const change = (now, before) => (before === undefined ? "" : `  (was ${one(befor
 
 function report(result, before) {
   const lines = [`Runner score: ${one(result.score)} / 100${change(result.score, before?.score)}`, ""];
+  for (const [key, { name, score, words }] of Object.entries(result.breakdown)) {
+    lines.push(`  ${name.padEnd(30)} ${one(score).padStart(5)} / 100${change(score, before?.breakdown[key].score)}`, `    ${words}.`);
+    if (before) lines.push(`    Was: ${before.breakdown[key].words}.`);
+  }
+  lines.push("", "What makes up the runner score:");
   for (const [key, { name, points }] of Object.entries(PARTS)) lines.push(`  ${name.padEnd(30)} ${one(result.parts[key] * points).padStart(5)} / ${points}${before ? change(result.parts[key] * points, before.parts[key] * points) : ""}`);
   if (result.days.length > 1) {
     const worst = [...result.days].sort((a, b) => a.score - b.score).slice(0, 3);
@@ -118,6 +124,7 @@ function report(result, before) {
       for (const gap of scenario.gaps) lines.push(`      minute ${gap.minute}: ${gap.words}`);
     }
   }
+  lines.push("", "Assumed:", ...result.assumed.map((line) => `  ${line}.`));
   return lines.join("\n");
 }
 

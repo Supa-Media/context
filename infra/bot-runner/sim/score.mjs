@@ -5,6 +5,7 @@
  * It scores the runner, not a bot's judgment: a scripted stand-in always does the right thing when it gets the chance.
  */
 import { neededFor } from "./bots.mjs";
+import { countsOf } from "./money.mjs";
 
 const MINUTE = 60_000;
 export const PARTS = Object.freeze({
@@ -103,6 +104,7 @@ export function scoreOf(world) {
       runs: world.hosts.reduce((sum, host) => sum + host.runs, 0), tokens: Math.round(spent), tokensPerTask: finished.length ? Math.round(spent / finished.length) : null,
       helpersPeak: Math.max(0, ...world.samples.map((sample) => sample.helpers)), stalls: caught.length, helpersMean: Math.round((working / Math.max(1, world.samples.length)) * 100) / 100, waitedMinutes: idle,
     },
+    counts: countsOf(world),
     errors: world.errors,
   };
 }
