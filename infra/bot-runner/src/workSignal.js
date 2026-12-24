@@ -26,6 +26,20 @@ export const STOPPED_KEPT_MS = 24 * 60 * 60_000;
 export const MAX_WORK = 20;
 const MAX_ROWS = 60;
 const MAX_STEP = 80;
+/** How much of the end of the main session's log says what it is doing now. */
+const TAIL_BYTES = 128 * 1024;
+
+/**
+ * What a coordinator is doing, by the tool its main session last called: these words and no others. The box is
+ * untrusted and a call's own words could be about any note, so only a tool's name is taken, and only to look it up.
+ */
+const DOING = Object.freeze({
+  mcp__context__orient: "Reading notes", mcp__context__fetch: "Reading notes", mcp__context__search: "Searching notes", mcp__context__write: "Writing",
+  mcp__threads__start_thread: "Starting a helper", mcp__threads__resume_thread: "Starting a helper", mcp__threads__nudge_thread: "Checking on its helpers",
+  mcp__threads__check_work: "Checking on its helpers", mcp__threads__find_threads: "Checking on its helpers", mcp__threads__read_report: "Checking on its helpers",
+  mcp__threads__check_pull_request: "Checking a pull request", waiting: "Waiting on its helpers",
+  Read: "Reading files", Grep: "Reading files", Glob: "Reading files", Bash: "Running commands", WebSearch: "Searching the web", WebFetch: "Searching the web",
+});
 
 const THREAD = /^t_[a-z0-9]{1,16}$/;
 const at = (item) => ({ note: item.note, thread: item.thread });
@@ -50,7 +64,12 @@ export function workScript(dir = RUN_DIR) {
     `for(const n of names.slice(0,${MAX_WORK})){const i=read(d+"/"+n);if(i)quick.push({note:i.note,thread:i.thread})}}` +
     `const held=new Set(claims.map(c=>"t-"+c.group)),steps={};if(jobs.length<=${MAX_ROWS})for(const t of (read(D+"/threads.json")||{}).threads||[]){if(!held.has(t.id)||t.endedAt)continue;` +
     `const s=(t.steps||[]).find(s=>s&&s.state==="doing");if(s)steps[t.id.slice(2)]=String(s.text).slice(0,${MAX_STEP})}` +
-    `if(claims.length||quick.length)console.log("\\nwork "+JSON.stringify({claims,quick,steps}));`
+    // The main session's last call, from the end of its log: a finished turn is it waiting, where a helper is running.
+    `let doing;try{const p=D+"/out.jsonl",z=fs.statSync(p).size,n=Math.min(z,${TAIL_BYTES}),b=Buffer.alloc(n),f=fs.openSync(p,"r");fs.readSync(f,b,0,n,z-n);fs.closeSync(f);` +
+    `for(const l of b.toString("utf8").split("\\n").reverse()){let r;try{r=JSON.parse(l)}catch{continue}if(!r||r.parent_tool_use_id)continue;` +
+    `if(r.type==="result"){if(((read(D+"/threads.json")||{}).threads||[]).some(t=>t&&!t.endedAt))doing="waiting";break}` +
+    `const u=r.type==="assistant"&&Array.isArray(r.message&&r.message.content)&&r.message.content.filter(c=>c&&c.type==="tool_use").pop();if(u){doing=String(u.name).slice(0,80);break}}}catch{}` +
+    `if(claims.length||quick.length||doing)console.log("\\nwork "+JSON.stringify({claims,quick,steps,doing}));`
   );
 }
 
@@ -78,6 +97,7 @@ export function boxWork(output) {
   return {
     claims: rows(raw?.claims).map((claim) => ({ ...at(claim), ...(notes.get(String(claim.group))?.size === 1 && steps.has(String(claim.group)) ? { step: steps.get(String(claim.group)) } : {}) })),
     quick: rows(raw?.quick).map(at),
+    ...(typeof raw?.doing === "string" && Object.hasOwn(DOING, raw.doing) ? { doing: DOING[raw.doing] } : {}),
   };
 }
 
@@ -100,7 +120,7 @@ export function workOf({ run = null, box = { claims: [], quick: [] }, stopped = 
     // A run a person's message started is for that message until it answers (`fastPath`). Any other run with a list
     // of work says which threads it has taken; one without a list has all it was given. A coordinator answers a person
     // itself, or hands it to a thread with no claim, so its list would say nothing of the message it is on.
-    if (run.scope || run.coordinator || !run.unified) for (const ask of (run.asks ?? []).filter(fromPerson)) add(ask, { how: "run", since, until });
+    if (run.scope || run.coordinator || !run.unified) for (const ask of (run.asks ?? []).filter(fromPerson)) add(ask, { how: "run", since, until, ...(run.coordinator && box.doing ? { step: box.doing } : {}) });
   }
   for (const each of stopped) if (each.until > now) add(each, { how: "stopped", since: each.since, until: each.until });
   return work;

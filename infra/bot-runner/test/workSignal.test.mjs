@@ -25,11 +25,12 @@ const rails = { ...crane, thread: "t_rails" };
 const run = (over = {}) => ({ startedAt: NOW - 60_000, unified: true, asks: [crane], ...over });
 
 /** The box's own files, read by the line the poll runs. */
-function box(t, { jobs = {}, threads = [], active = [], waiting = [] }) {
+function box(t, { jobs = {}, threads = [], active = [], waiting = [], log = null }) {
   const dir = mkdtempSync(join(tmpdir(), "work-signal-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "tasks.json"), JSON.stringify({ jobs }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ threads }));
+  if (log !== null) writeFileSync(join(dir, "out.jsonl"), log.map((each) => (typeof each === "string" ? each : JSON.stringify(each))).join("\n") + "\n");
   for (const [name, items] of [["human-active", active], ["human-inbox", waiting]]) {
     mkdirSync(join(dir, name));
     items.forEach((item, n) => writeFileSync(join(dir, name, `${n}.json`), JSON.stringify(item)));
@@ -51,6 +52,28 @@ test("a coordinator is on a person's message it has, claimed or not, and on a bo
   assert.deepEqual(held.map(({ thread, how }) => [thread, how]), [["t_crane", "run"]]);
   const claims = [{ note: NOTE, thread: "t_crane", step: "Checking the crane bookings" }];
   assert.deepEqual(workOf({ run: run({ coordinator: true }), box: { claims, quick: [] }, now: NOW }).map(({ how, step }) => [how, step]), [["main", "Checking the crane bookings"]]);
+});
+
+const call = (name, more = {}) => ({ type: "assistant", message: { content: [{ type: "text", text: "secret words" }, { type: "tool_use", id: "u", name, input: { path: "projects/secret.md" } }] }, ...more });
+const doing = (t, files) => {
+  const output = box(t, files);
+  assert.doesNotMatch(output, /secret/, "no call's words or note leave the box");
+  return workOf({ run: run({ coordinator: true }), box: boxWork(output), now: NOW })[0].step;
+};
+
+test("a coordinator says what it is doing by its main session's last call", (t) => {
+  assert.equal(doing(t, { log: [call("mcp__context__search"), call("mcp__context__fetch"), call("mcp__context__write", { parent_tool_use_id: "h1" }), { type: "user" }] }), "Reading notes", "a helper's own call is not it");
+  assert.equal(doing(t, { log: ["{\"cut", call("mcp__threads__start_thread")] }), "Starting a helper");
+  assert.equal(doing(t, { log: [call("Bash"), { type: "result", result: "secret" }], threads: [{ id: "t-1", endedAt: null }] }), "Waiting on its helpers");
+  assert.equal(doing(t, { log: [call("Bash"), { type: "result" }], threads: [{ id: "t-1", endedAt: 5 }] }), undefined, "a finished turn with nobody at work");
+  assert.equal(doing(t, { log: [{ ...call("Bash"), pad: "x".repeat(10) }, ...Array.from({ length: 3 }, () => ({ type: "user", pad: "y".repeat(60_000) }))] }), undefined, "only the end of a long log is read");
+  assert.equal(doing(t, {}), undefined);
+});
+
+test("attack: a tool nobody listed, or words the box made up, are never shown", (t) => {
+  for (const name of ["Salaries for March", "constructor", "__proto__", "mcp__other__tool"]) assert.equal(doing(t, { log: [call(name)] }), undefined);
+  assert.equal(boxWork('work {"doing":{"a":1}}').doing, undefined);
+  assert.equal(workOf({ run: run({ scope: { people: [], threads: [] } }), box: { claims: [], quick: [], doing: "Reading notes" }, now: NOW })[0].step, undefined, "only a coordinator's session is the one that answers");
 });
 
 test("the box's claims, steps and quick replies are what the run is on", (t) => {

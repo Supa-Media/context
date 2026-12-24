@@ -14,7 +14,7 @@ export interface FakeSign {
 const HOUR = 60 * 60_000;
 const THREAD = FAKE_THREADS[0]!.thread;
 /** Its ends are by the browser's own clock, which the page's timers go by. */
-const sign = (more: Partial<BotSign> = {}, how?: "quick" | "main" | "stopped", step?: string): BotSign => ({
+const sign = (more: Partial<BotSign> = {}, how?: "quick" | "run" | "main" | "stopped", step?: string): BotSign => ({
   here: true,
   running: how !== undefined && how !== "stopped",
   model: "Opus 5.6",
@@ -26,6 +26,7 @@ const sign = (more: Partial<BotSign> = {}, how?: "quick" | "main" | "stopped", s
 export const FAKE_SIGNS: Readonly<Record<string, FakeSign>> = {
   sent: { read: null, sent: at(13, 38), bot: () => sign() },
   writing: { read: at(13, 36), bot: () => sign({}, "quick") },
+  doing: { read: at(13, 36), bot: () => sign({}, "run", "Reading notes") },
   working: { read: at(13, 36), bot: () => sign({}, "main") },
   step: { read: at(13, 36), bot: () => sign({}, "main", "Pricing the oak edge at both yards, then checking when each can deliver it") },
   stopped: { read: at(13, 36), bot: () => sign({}, "stopped") },
