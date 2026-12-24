@@ -97,6 +97,16 @@ test("an offline bot's open ask moves to its same-owner backup, the sender hears
   assert.deepEqual(h.handover.noticesFor("@ben", () => true), [], "the sender is told once");
 });
 
+test("a message to an offline bot's group stays with it: its backup is not in that group", { skip }, () => {
+  const h = harness({ cards: cardsOf([TALLY, QUILL]) });
+  h.inbox.check("tally", undefined, T - 3 * HOUR);
+  h.inbox.check("quill", undefined, T - MIN);
+  ask(h.inbox, "tally", { note: "inbox/mail/groups/regatta.md", ask: false, addressed: "group" });
+  assert.deepEqual(h.handover.sweep(T), { handed: 0 });
+  assert.equal(h.inbox.check("quill").length, 0);
+  assert.equal(h.inbox.check("tally").length, 1);
+});
+
 test("a backup of another owner is refused, and no ask moves to it", { skip }, () => {
   const tallyOther = ["bots/ana/tally/about.md", { ...TALLY[1], backup: "Sable" }];
   const cards = cardsOf([tallyOther, SABLE]);

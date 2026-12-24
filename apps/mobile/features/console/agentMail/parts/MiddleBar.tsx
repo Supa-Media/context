@@ -22,13 +22,13 @@ interface BarProps {
   status: ReactNode;
 }
 
-export function ChatBar({ back, status, parties, title, info, onInfo }: BarProps & { parties: MailParty[]; title: string | null; info: boolean; onInfo: () => void }) {
+export function ChatBar({ back, status, parties, title, count = null, info, onInfo }: BarProps & { parties: MailParty[]; title: string | null; /** How many are in a group, the reader counted; null for any other chat. */ count?: number | null; info: boolean; onInfo: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
   const { compact } = look;
   const shown = shownSides(parties);
-  const seat = shown.length > 1 ? "" : seatLine(shown[0]!);
+  const seat = count !== null ? `${count} in it` : shown.length > 1 ? "" : seatLine(shown[0]!);
   useBotStates();
   const trouble = troubleWords(parties);
   const words = useRef<View>(null);

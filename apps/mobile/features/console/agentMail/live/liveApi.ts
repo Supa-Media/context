@@ -2,8 +2,8 @@
 
 import type { MailApi } from "../data/types";
 import { NOT_PINNED, NOT_UNPINNED } from "../data/pins";
-import { NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
-import { newWith, NotMail, Wire } from "./wire";
+import { NOT_CHANGED, NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
+import { newWith, NotMail, startOf, Wire } from "./wire";
 
 /** One ask of the gateway: its status and body, or null where no answer came. */
 export type AskMail = (body: Record<string, unknown>) => Promise<{ status: number; body: unknown } | null>;
@@ -97,6 +97,12 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       }
     },
     seen: async (thread, at) => void (await ask({ seen: thread, at: Date.parse(at) })),
+    start: ({ chat, topic, text }) => act({ start: { ...startOf(chat), topic, text } }, NOT_SENT),
+    group: async (chat, change) => {
+      const answer = await ask({ group: { chat, ...change } });
+      const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
+      return answer?.status === 200 && said?.ok === true ? null : typeof said?.problem === "string" ? said.problem : NOT_CHANGED;
+    },
     pin: async (chat, on) => {
       const otherwise = on ? NOT_PINNED : NOT_UNPINNED;
       // One with no mail yet is named by who it is with.
@@ -104,10 +110,6 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
-    },
-    start: ({ chat, topic, text }) => {
-      const to = newWith(chat);
-      return act({ start: { ...(to === null ? { chat } : { to }), topic, text } }, NOT_SENT);
     },
     reply: ({ thread, text }) => act({ reply: { thread, text } }, NOT_SENT),
     close: async (thread) => {

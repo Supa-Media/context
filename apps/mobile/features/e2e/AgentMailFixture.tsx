@@ -11,6 +11,7 @@ import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
 import { FAKE_SIGNS, signThread } from "../console/agentMail/fake/signs";
 import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
+import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
 import { ME, PEOPLE } from "../console/agentMail/fake/people";
 import { peopleMail } from "../console/agentMail/fake/pinned";
 import { clearBots, setBots } from "../console/faces/botIdentity";
@@ -25,19 +26,21 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position.
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
   if (at === "busy") return <InWindow mail={busyMail} cards={BUSY_CARDS} />;
+  if (at === "groups") return <InWindow mail={groupsMail} cards={[]} />;
   const pins = /^pins(\d+)$/.exec(at ?? "");
   return pins === null ? <OnePage at={at} /> : <InWindow mail={() => peopleMail(Number(pins[1]))} cards={[]} />;
 }
 
 const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
 
+const groupsMail = () => fakeMail({ threads: GROUP_THREADS, named: GROUP_PEOPLE, directs: GROUP_DIRECTS, groups: FAKE_GROUPS });
 const busyMail = () => fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES });
 
 function InWindow({ mail, cards }: { mail: () => FakeMail; cards: typeof BUSY_CARDS }) {
