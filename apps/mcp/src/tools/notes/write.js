@@ -34,7 +34,8 @@ import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
-import { prepareNoteImages, storeNoteImages } from "../../notes/uploadedImages.js";
+import { storeNoteImages } from "../../notes/uploadedImages.js";
+import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
 import { seatChangeRefusal } from "./personSeat.js";
 import { botsRootRefusal } from "./botsRoot.js";
@@ -695,17 +696,4 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (siteLine === null ? "" : `\n${siteLine}`) +
       repairedLine(repaired.fixed)
   ), { created: !existing });
-}
-
-async function prepareAttachedImages(store, path, content, images, storedBody) {
-  if (images === undefined) return { content, images: [] };
-  if (isDrawingPath(path)) return { error: "images cannot be attached to a drawing: attach the image to a note instead, and embed the drawing there." };
-  if (storedBody !== null && isEncryptedNote(storedBody)) {
-    return {
-      error:
-        "this note is encrypted, and an attached image would be stored in the clear beside it. " +
-        "Nothing was written; attach the image to a note that is not encrypted.",
-    };
-  }
-  return prepareNoteImages(content, images, store);
 }
