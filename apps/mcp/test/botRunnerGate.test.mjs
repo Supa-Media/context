@@ -10,6 +10,12 @@ import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
 import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src/botRunner/credential.js";
 import { runAskOf } from "../src/botRunner/appRoute.js";
+import { toolMailNote } from "../src/tools/notes/mail.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
+import mail from "../../../packages/shared/src/mail.cjs";
+import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { withServedTree } from "./servedTree.mjs";
 
 const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
@@ -326,6 +332,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   const both = harness({ card });
   await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
   assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
+  assert.deepEqual(both.calls.mailed.map((call) => [call.arguments.args.used, call.arguments.args.to]), [[0, "nora"], [0, "boss"]]);
 
   const off = harness({ card });
   await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
@@ -336,7 +343,7 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
   assert.equal(same.calls.mailed.length, 1);
 
   const failing = harness({ card });
-  failing.deps.callTool = async (params) => { failing.calls.mailed.push(params); return params.arguments.path.endsWith("nora.md") ? { isError: true } : { content: [] }; };
+  failing.deps.callTool = async (params) => { failing.calls.mailed.push(params); return params.arguments.path.endsWith("nora.md") ? { isError: true, content: [{ type: "text", text: "refused: mail.used is required" }] } : { content: [] }; };
   const lines = [];
   const original = console.log;
   console.log = (line) => lines.push(line);
@@ -347,7 +354,43 @@ test("by default a pause also mails the card's reports_to, once, and a failed wr
     console.log = original;
   }
   assert.equal(failing.calls.mailed.length, 2);
-  assert.ok(lines.some((line) => String(line).includes("pause_mail_failed")));
+  assert.ok(lines.some((line) => String(line).includes("pause_mail_failed") && String(line).includes("mail.used is required")));
+});
+
+test("a pause delivers owner and manager notices through the real mail writer", async () => {
+  const base = createMemoryStore();
+  await base.put("bots/nora/ledger/about.md", "---\nholder: Ledger\nkind: agent\nbot: ledger\nbelongs_to: \"@nora\"\nreach: webhook\n---\n\n# Ledger\n");
+  for (const path of ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]) {
+    const recipient = path.endsWith("nora.md") ? "nora" : "boss";
+    const opened = mail.appendMail("# Mail with Ledger\n", { at: "2026-12-24T00:00:00.000Z", from: recipient, kind: "joined" });
+    await base.put(path, `# Mail with Ledger\n${opened.changes.map((change) => change.insert).join("")}`);
+  }
+  const store = withPrivacyAuthority(withServedTree(base), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [] },
+    async setAccess(change) { return { ok: true, version: (change.expectedVersion ?? 1) + 1 }; },
+  });
+  store.actor = { workspaceId: WS, workspaceKind: "shared", client: "Ledger · @nora", clientName: "Ledger", grantId: "grant-1", name: "@nora", role: "editor" };
+  store.objectReading = { client: { mail: { async bound() { return { served: true, bots: [{ bot: "ledger", name: "Ledger" }] }; } } }, home: "object", behind: false, scope: "team", names: [], workspaceId: WS, userId: "u1" };
+  store.botHooks = async () => ({ bot: null });
+  const textAt = async (path) => (await (await base.get(path))?.text()) ?? "";
+  const deps = {
+    controlPlane: { botRunGrant: async () => ({ grant: { accessToken: TOKEN, grantId: "g1", expiresAt: 1 } }), botRunEnd: async () => ({ status: "ended" }) },
+    resolve: async () => ({ workspaceId: WS, flags: ["bots.runner"] }),
+    openStore: async () => store,
+    attach: (opened) => { opened.treeFacts = async (request) => request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : withServedTree(opened).treeFacts(request); },
+    findCard: async () => ({ path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Boss" }, name: "Ledger", owner: "@nora", mine: true }),
+    openKey: async () => ({ billing: "subscription", token: "sk-ant-oat01-" + "b".repeat(40) }),
+    bind: async () => ({ ok: true }),
+    callTool: async (params) => toolMailNote(store, "team", [{ prefix: "bots", vis: "team" }], new PrivacyOverrides(), { path: params.arguments.path, mail: params.arguments.args }),
+  };
+  const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), env, deps)).json();
+  assert.equal(answer.skip, "limit");
+  for (const [path, recipient] of [["bots/nora/ledger/mail/nora.md", "nora"], ["bots/nora/ledger/mail/boss.md", "boss"]]) {
+    const entries = mail.parseMail(await textAt(path)).events.filter((event) => event.kind === "mail");
+    assert.equal(entries.length, 1, path);
+    assert.equal(entries[0].to, recipient, path);
+    assert.match(entries[0].text, /I've paused: I spent \$10 of my \$10 limit today\./, path);
+  }
 });
 
 test("the limit inventory lists cloud cards without daily_limit and changes nothing", async () => {

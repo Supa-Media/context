@@ -51,6 +51,7 @@ test("the bot mails its own person, as itself, in their mail with it; the grant 
   const { arguments: args } = calls.mailed[0];
   assert.equal(args.action, "mail");
   assert.equal(args.path, "bots/nora/ledger/mail/nora.md");
+  assert.deepEqual(args.args, { text: args.args.text, topic: "My last runs failed", used: 0, to: "nora" });
   assert.match(args.args.text, /Open my panel on the Bots page/);
   assert.equal(args.args.text.includes("Its last 3 runs failed."), false, "the gateway's words, not the runner's");
   assert.deepEqual(calls.bound, [{ bot: "ledger", name: "Ledger" }]);

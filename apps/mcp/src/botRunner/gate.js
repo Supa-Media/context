@@ -394,10 +394,13 @@ async function mailPause(store, session, card, { bot, spent, limitUsd, owner, ma
   for (const to of manager === null ? [owner] : [owner, manager]) {
     // One failed write never stops the other; failures are reported to the caller, which logs them.
     try {
-      const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${to}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
-      if (answer?.isError === true) failed.push(to);
-    } catch {
-      failed.push(to);
+      const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${to}.md`, args: { text, topic: "Paused at my daily limit", used: 0, to } } }, store, session);
+      if (answer?.isError === true) {
+        const refusal = answer.content?.filter((part) => part.type === "text").map((part) => part.text).join("; ");
+        failed.push(refusal ? `${to}: ${refusal}` : to);
+      }
+    } catch (error) {
+      failed.push(`${to}: ${error?.message ?? "threw"}`);
     }
   }
   if (failed.length > 0) throw new Error(`pause mail not delivered to ${failed.join(", ")}`);
