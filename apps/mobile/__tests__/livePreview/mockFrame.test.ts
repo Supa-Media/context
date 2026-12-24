@@ -245,6 +245,8 @@ describe("the frame", () => {
     const block = widget.toDOM();
     scroller.append(block);
     document.body.append(scroller);
+    // A mock is drawn still until Run (`mockRun.test.ts`); these are about the running one.
+    block.querySelector<HTMLButtonElement>(".cm-lp-mock-run")?.click();
     return { block, frame: () => block.querySelector("iframe") };
   }
 
@@ -386,8 +388,11 @@ describe("the frame", () => {
     const card = block.querySelector(".cm-lp-mock-stopped > .cm-lp-mock-stopped-card")!;
     expect(card.textContent).toBe("This mock stopped respondingReload");
     expect(card.querySelector(".cm-lp-mock-reload svg")).not.toBeNull();
+    // Reload draws it still again: it runs only by Run.
     block.querySelector<HTMLButtonElement>(".cm-lp-mock-reload")!.click();
-    expect(frame()).not.toBeNull();
+    expect(frame()!.getAttribute("sandbox")).toBe("");
+    block.querySelector<HTMLButtonElement>(".cm-lp-mock-run")!.click();
+    expect(frame()!.getAttribute("sandbox")).toBe("allow-scripts");
   });
 
   test("a mock that keeps beating is left alone", () => {

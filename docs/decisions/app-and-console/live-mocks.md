@@ -202,8 +202,33 @@ or the marker the email capture and the synced mail put around them) draws an
 `html-preview` fence and a `![[name.html]]` line as the still, script-free
 preview, whatever the build provides (`mockFrame/received.ts`). Nobody in the
 workspace wrote it, so opening it runs nothing. Taking both marks out by hand,
-or copying the fence into a note of your own, makes it an ordinary mock.
+or copying the fence into a note of your own, makes it an ordinary mock, which
+starts still with Run.
 **The tests that fail:** `apps/mobile/__tests__/livePreview/receivedMocks.test.ts`.
+
+## A mock runs only when the reader presses Run (2026-12-24)
+
+Product decision (Steve Jobs, 2026-12-24): every mock starts still, the ones
+already in notes included, and runs only after the reader presses **Run**,
+beside "Once it runs, this mock can send out anything you type in it." A
+received note's mocks have no Run (above).
+
+At rest the mock is the same page in the frame that allows nothing
+(`sandbox=""`, `previewDocument`), on its device, with the switch, Comment and
+Full screen working. It takes no click and no focus. The sandbox Worker is not
+asked for anything until the press, which then hands it the page the reader was
+looking at, not a newer copy of the file.
+
+**A press is not remembered.** A mock drawn again (scrolled far away and back,
+edited, the note reopened) and one brought back by Reload start still. Keeping
+the choice would need a rule for when the page counts as the same one.
+
+**The cost:** a page its own script draws, the look kit's included, is blank
+until Run. Running a mock to draw its first picture would be running it.
+
+**The tests that fail:** `mockRun.test.ts` (which frame is made, and when) and
+`apps/mobile/e2e/webkit/mockRun.spec.ts` (a real engine: nothing ran and
+nothing was asked for before the press).
 
 ## Mocks look like the app, at device sizes, and full screen covers the window (2026-12-04)
 

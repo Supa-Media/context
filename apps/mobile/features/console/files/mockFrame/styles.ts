@@ -26,7 +26,7 @@ const PHONE = "@media (max-width: 459px), (pointer: coarse)";
 export function mockPinStyles(colors: PinPalette, font: string | undefined): string {
   const family = font ? `font-family: ${font};` : "";
   return `
-${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-mock-gap { font-family: ${font}; }` : ""}
+${font ? `.cm-lp-mock-head, .cm-lp-mock-run-bar, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-mock-gap { font-family: ${font}; }` : ""}
 .cm-lp-mock-stage { position: relative; }
 .cm-lp-mock-state { margin-right: auto; }
 .cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close {
@@ -37,6 +37,20 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   ${family} font-size: ${pointerType.meta}px; font-weight: 600; cursor: pointer;
 }
 .cm-lp-mock-toggle.is-on { background: ${colors.accent}; border-color: ${colors.accent}; color: ${colors.surface}; }
+/* Run, and what it allows, between the header and a still mock (widget.ts). Its words never widen a phone's box. */
+.cm-lp-mock-run-bar {
+  display: flex; align-items: center; gap: 10px; box-sizing: border-box;
+  width: 0; min-width: 100%; min-height: 40px; padding: 6px 12px;
+  border-bottom: 1px solid ${colors.line}; background: ${colors.surface}; color: ${colors.text2};
+  font-size: ${pointerType.meta}px; line-height: 1.35; cursor: default;
+}
+.cm-lp-mock-run {
+  flex-shrink: 0; height: 26px; padding: 0 12px; border: 0; border-radius: ${radii.sm}px;
+  background: ${colors.accent}; color: ${colors.surface};
+  ${family} font-size: ${pointerType.meta}px; font-weight: 600; cursor: pointer;
+}
+.cm-lp-mock-run:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 2px; }
+.cm-lp-mock-still { pointer-events: none; }
 .cm-lp-mock-kbd {
   min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box;
   border: 1px solid currentColor; border-radius: 4px; opacity: 0.8;
@@ -81,6 +95,10 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-mock.is-fullscreen .cm-lp-mock-stage { grid-column: 1; grid-row: 2; min-height: 0; overflow: hidden; }
 /* The stage fills the window under the bar; the device is laid out in it (device.ts fullLayout). */
 .cm-lp-mock.is-fullscreen .cm-lp-mock-body { max-height: none; height: 100% !important; background: transparent; }
+/* The Run bar takes a row of its own while the mock is still. */
+.cm-lp-mock.is-fullscreen.is-resting { grid-template-rows: auto auto minmax(0, 1fr); }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-run-bar { grid-column: 1 / -1; grid-row: 2; }
+.cm-lp-mock.is-fullscreen.is-resting .cm-lp-mock-stage { grid-row: 3; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle { height: 30px; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle:not(.is-on) { border-color: transparent; background: transparent; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle:not(.is-on):hover { background: ${colors.chipFill}; }
@@ -93,6 +111,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   display: flex; flex-direction: column; grid-column: 2; grid-row: 2; min-height: 0;
   background: ${colors.surface}; border-left: 1px solid ${colors.line}; ${family}
 }
+.cm-lp-mock.is-fullscreen.is-resting.is-commenting .cm-lp-mock-panel { grid-row: 3; }
 .cm-lp-mock-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; flex-shrink: 0; padding: 0 16px; font-size: ${pointerType.ui}px; font-weight: 600; color: ${colors.text}; }
 .cm-lp-mock-panel-count { color: ${colors.muted}; font-weight: 500; }
 .cm-lp-mock-panel-slot { flex: 1; min-height: 0; overflow: auto; }
@@ -152,6 +171,8 @@ ${PHONE} {
     background: ${colors.surface2};
     grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   }
+  .cm-lp-mock.is-fullscreen.is-resting, .cm-lp-mock.is-fullscreen.is-resting.is-commenting { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .cm-lp-mock-run { height: 34px; padding: 0 16px; font-size: ${pointerType.ui}px; }
   .cm-lp-mock-device { height: 30px; padding: 0 12px; font-size: ${areasType.value}px; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-head { height: 52px; padding: env(safe-area-inset-top, 0) 12px 0 6px; box-sizing: content-box; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-state { display: none; }
@@ -165,6 +186,7 @@ ${PHONE} {
     grid-column: 1; grid-row: 3; height: 40vh; border-left: 0; border-radius: ${radii.tile}px ${radii.tile}px 0 0;
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
   }
+  .cm-lp-mock.is-fullscreen.is-resting.is-commenting .cm-lp-mock-panel { grid-row: 4; }
   .cm-lp-mock.is-fullscreen.is-commenting .cm-lp-mock-panel.is-peek { height: 64px; }
   .cm-lp-mock-grab {
     display: block; flex-shrink: 0; width: 68px; height: 20px; margin: 0 auto; padding: 8px 16px;

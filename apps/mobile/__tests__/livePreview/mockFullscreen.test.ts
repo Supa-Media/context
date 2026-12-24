@@ -107,6 +107,7 @@ describe("full screen", () => {
 
   test("the same frame, never moved: no reload, and the frame's messages are still checked the same way", () => {
     const { block } = mount();
+    press(block.querySelector(".cm-lp-mock-run")!);
     const iframe = block.querySelector("iframe")!;
     const parent = iframe.parentElement;
     const src = iframe.getAttribute("src");

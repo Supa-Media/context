@@ -104,6 +104,7 @@ jobs:
             apps/mobile/e2e/webkit/mermaid.spec.ts
             apps/mobile/e2e/webkit/htmlPreview.spec.ts
             apps/mobile/e2e/webkit/mockFramePolicy.spec.ts
+            apps/mobile/e2e/webkit/mockRun.spec.ts
             scripts/web-frame-policy.mjs
             infra/embed-sandbox/src/frame.js
             infra/embed-sandbox/src/worker.js
@@ -314,6 +315,7 @@ jobs:
           e2e/webkit/editor.spec.ts e2e/webkit/editorFormatting.spec.ts e2e/webkit/callouts.spec.ts
           e2e/webkit/tables.spec.ts e2e/webkit/comments.spec.ts e2e/webkit/pasting.spec.ts
           e2e/webkit/sidebarFolderNavigation.spec.ts e2e/webkit/mockFramePolicy.spec.ts
+          e2e/webkit/mockRun.spec.ts
       - name: Keep editor failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

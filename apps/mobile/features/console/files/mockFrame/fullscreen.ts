@@ -242,7 +242,7 @@ export class FullScreen {
 
   /** Tab and Shift+Tab stay inside the box while it is out. */
   private trap(event: KeyboardEvent): void {
-    const focusable = [...this.box.querySelectorAll<HTMLElement>("button, textarea, input, iframe")].filter(
+    const focusable = [...this.box.querySelectorAll<HTMLElement>("button, textarea, input, iframe:not([inert])")].filter(
       (node) => node.closest("[hidden]") === null && node.offsetParent !== null,
     );
     if (focusable.length === 0) return;

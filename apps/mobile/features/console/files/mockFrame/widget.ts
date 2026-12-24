@@ -12,6 +12,14 @@
  * it says it is ready; nothing else is ever sent, and no token or session is in
  * reach of the frame.
  *
+ * ## Still until Run
+ *
+ * Every mock is drawn still first: the same page in a frame that allows
+ * nothing (`sandbox=""`, `previewDocument`), under a bar with Run and what
+ * running it allows. The sandbox Worker's frame is only made by that press, for
+ * the page the reader was looking at, and nothing remembers it: a mock drawn
+ * again, reloaded or changed starts still.
+ *
  * ## The device, and the reader's place
  *
  * A mock is drawn on a device (`device.ts`, `stage.ts`): Desktop, a 1440 by
@@ -41,7 +49,8 @@
  * own process), so a throw stays there. A mock that stops beating for
  * `HEARTBEAT_TIMEOUT_MS` is swapped for a still: "This mock stopped
  * responding", with Reload. So is one that loads a second document (it
- * navigated itself away), and a sandbox that never says it is ready.
+ * navigated itself away), and a sandbox that never says it is ready. Reload
+ * draws it still again, with Run.
  *
  * The header is outside the frame, so a click there reaches the editor and
  * places the caret, which is what brings the fence's source back.
@@ -50,7 +59,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, themeMessage } from "./bridge";
 import { initialMode, type MockDevice } from "./device";
-import { HtmlPreviewWidget } from "../livePreview/htmlPreview";
+import { HtmlPreviewWidget, previewDocument } from "../livePreview/htmlPreview";
 import { mockTheme, onMockTheme, type MockHost } from "./host";
 import { pageHash, pinsKey, type PinView } from "./pinModel";
 import { FullScreen } from "./fullscreen";
@@ -62,6 +71,11 @@ const layers = new WeakMap<HTMLElement, PinLayer>();
 
 /** Keyed by the DOM, for the reason `diagram.ts` gives: CodeMirror may destroy a different instance than it drew. */
 const teardowns = new WeakMap<HTMLElement, () => void>();
+
+/** Beside Run: what a running mock can do that a still one cannot. */
+export const RUN_WARNING = "Once it runs, this mock can send out anything you type in it.";
+/** The Run bar's height, for the editor's first guess at the block's. */
+const RUN_BAR = 40;
 
 /** A `plain` mock's light ground (the summaries' charts were drawn on white); the page may override it. */
 const PAGE_GROUND = "<style>html{color-scheme:light;background:white}</style>";
@@ -132,7 +146,7 @@ export class MockFrameWidget extends WidgetType {
   }
 
   get estimatedHeight(): number {
-    return (this.plain ? reservedHeight(this.height) : reservedDeviceHeight(initialMode(this.device, undefined, typeof window === "undefined" ? undefined : window.innerWidth))) + 36;
+    return (this.plain ? reservedHeight(this.height) : reservedDeviceHeight(initialMode(this.device, undefined, typeof window === "undefined" ? undefined : window.innerWidth))) + 36 + RUN_BAR;
   }
 
   toDOM(): HTMLElement {
@@ -140,9 +154,13 @@ export class MockFrameWidget extends WidgetType {
     const box = element("div", "cm-lp-mock");
     const head = element("div", "cm-lp-mock-head");
     head.append(element("span", "cm-lp-mock-name", this.name));
-    const state = element("span", "cm-lp-mock-state", "Live");
-    state.dataset.state = "live";
+    const state = element("span", "cm-lp-mock-state", "Still");
+    state.dataset.state = "still";
     head.append(state);
+    const bar = element("div", "cm-lp-mock-run-bar");
+    const press = element("button", "cm-lp-mock-run", "Run");
+    press.type = "button";
+    bar.append(press, element("span", "cm-lp-mock-run-text", RUN_WARNING));
     const body = element("div", "cm-lp-mock-body");
     const stage = element("div", "cm-lp-mock-stage");
     stage.append(body);
@@ -203,6 +221,50 @@ export class MockFrameWidget extends WidgetType {
 
     let stopped = false;
     let cleanup: (() => void) | null = null;
+    /** The page Run starts: the one drawn still now, or null while there is none. */
+    let shown: string | null = null;
+    /** The bar comes and goes with the still page; the block's height changes with it. */
+    const setResting = (html: string | null): void => {
+      shown = html;
+      box.classList.toggle("is-resting", html !== null);
+      if (html === null) bar.remove();
+      else head.after(bar);
+      EditorView.findFromDOM(block)?.requestMeasure();
+    };
+    const rest = (html: string): void => {
+      layer?.setPage(pageHash(html));
+      state.textContent = "Still";
+      state.dataset.state = "still";
+      const still = element("iframe", "cm-lp-mock-frame cm-lp-mock-still");
+      // Allows nothing, scripts included, and takes no click or focus: a picture of the page.
+      still.setAttribute("sandbox", "");
+      still.setAttribute("referrerpolicy", "no-referrer");
+      still.setAttribute("title", `Still mock: ${this.name}`);
+      still.setAttribute("inert", "");
+      still.setAttribute("tabindex", "-1");
+      still.setAttribute("srcdoc", previewDocument(html));
+      device.screen.replaceChildren(still);
+      body.replaceChildren(device.screen);
+      setResting(html);
+      relayout();
+    };
+    // Pressing it must not take the editor's selection, or the caret lands on the fence and reveals its source.
+    press.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    press.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const html = shown;
+      if (stopped || html === null) return;
+      const keyboard = document.activeElement === press;
+      setResting(null);
+      run(html);
+      // The button is gone: a keyboard goes on into the mock it started.
+      if (keyboard) body.querySelector("iframe")?.focus({ preventScroll: true });
+    });
+
     const stop = (words: string): void => {
       cleanup?.();
       cleanup = null;
@@ -230,7 +292,6 @@ export class MockFrameWidget extends WidgetType {
     let stopTheme: (() => void) | null = null;
     const run = (html: string): void => {
       body.replaceChildren();
-      layer?.setPage(pageHash(html));
       state.textContent = "Live";
       state.dataset.state = "live";
       const id = newMockId();
@@ -296,7 +357,7 @@ export class MockFrameWidget extends WidgetType {
     const start = (): void => {
       if (stopped) return;
       if (this.source.kind === "inline") {
-        run(this.source.html);
+        rest(this.source.html);
         return;
       }
       const path = this.source.path;
@@ -307,7 +368,7 @@ export class MockFrameWidget extends WidgetType {
           block.replaceChildren(gapElement(path));
           return;
         }
-        run(html);
+        rest(html);
       });
     };
 
@@ -336,7 +397,7 @@ export class MockFrameWidget extends WidgetType {
    */
   ignoreEvent(event: Event): boolean {
     // Full screen is a layer of its own: nothing in it, header included, reaches the editor or reveals the source.
-    return event.target instanceof Element && event.target.closest(".cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-mock-devices, .cm-lp-pin-list, .cm-lp-mock-expand, .cm-lp-mock-close, .cm-lp-mock-backdrop, .cm-lp-mock-block.is-fullscreen") !== null;
+    return event.target instanceof Element && event.target.closest(".cm-lp-mock-run-bar, .is-resting .cm-lp-mock-body, .cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-mock-devices, .cm-lp-pin-list, .cm-lp-mock-expand, .cm-lp-mock-close, .cm-lp-mock-backdrop, .cm-lp-mock-block.is-fullscreen") !== null;
   }
 }
 
