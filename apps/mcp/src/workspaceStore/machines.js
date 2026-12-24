@@ -47,6 +47,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_machines (id TEXT PRIMARY KEY, row TEXT NOT NULL, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS ws_machine_runs (run TEXT PRIMARY KEY, machine TEXT NOT NULL, job TEXT NOT NULL, chat TEXT NOT NULL, owner INTEGER NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_runs_live ON ws_machine_runs (machine, state)`,
+  // A turn's or a helper's runs, found by its job (`nodeRuns.js`).
+  `CREATE INDEX IF NOT EXISTS ws_machine_runs_job ON ws_machine_runs (job)`,
   // "Ask me first": one ask per job, chat and asker on a machine, waiting for its owner's answer.
   `CREATE TABLE IF NOT EXISTS ws_machine_asks (id TEXT PRIMARY KEY, machine TEXT NOT NULL, chat TEXT NOT NULL, asker TEXT NOT NULL, job TEXT NOT NULL, state TEXT NOT NULL, row TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_machine_asks_for ON ws_machine_asks (machine, chat, asker, job)`,
@@ -359,6 +361,8 @@ export function workspaceMachines(sql, deps = {}) {
     get,
     run,
     liveRuns,
+    /** Every run kept for a job, whoever asked for it and on whichever computer. */
+    runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
     list: () => all(sql.exec("SELECT row FROM ws_machines WHERE gone = 0 ORDER BY id")).map((row) => rowOf(JSON.parse(row.row))),
 
     /** A machine the control plane just paired or registered. Its owner, key and id never change afterwards. */

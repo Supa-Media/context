@@ -361,6 +361,7 @@ test/machineBots.test.mjs
 test/botOnMachine.test.mjs
 test/botOnMachineStart.test.mjs
 test/machineNotes.test.mjs
+test/machineNodeRuns.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
 test/machineForJobs.test.mjs
