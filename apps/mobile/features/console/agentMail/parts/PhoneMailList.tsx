@@ -1,0 +1,152 @@
+/** Mail as one of the phone's three tabs: what waits on the reader, then their chats, Tex first (the mock approved on 2026-12-24). */
+
+import { useMemo, type ReactNode } from "react";
+import { FlatList, StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
+import { Loading } from "../../../design/components/Loading";
+import { Text } from "../../../design/components/Text";
+import { layout, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { PhoneKey } from "../../phoneShell/PhoneKeys";
+import { PhoneRow, PhoneSection } from "../../phoneShell/PhoneRow";
+import { useBotStates } from "../data/botState";
+import { namesOf, seatLine, shownSides, useBotCards } from "../data/names";
+import { unpinned } from "../data/pins";
+import { rowSays } from "../data/rowSays";
+import type { Listed } from "../data/store";
+import type { AskRow, ChatRow, MailParty, PeopleMap } from "../data/types";
+import { nameOf, rowTime } from "../data/words";
+import { DidNotLoad } from "./Bits";
+import { ChatFace, TexFace } from "./Faces";
+import type { TexTile } from "./MailList";
+
+/** How many asks the list leads with; the rest are behind one row. */
+const ASKS_SHOWN = 4;
+const FACE = 40;
+
+type Line = { key: string; draw: "head"; words: string } | { key: string; draw: "ask"; ask: AskRow } | { key: string; draw: "all" } | { key: string; draw: "tex" } | { key: string; draw: "chat"; row: ChatRow };
+
+/** The list, top to bottom. A chat already named by an ask over it is not said twice. */
+export function phoneMailLines({ asks, waiting, tex, pins, rows }: { asks: readonly AskRow[]; waiting: number; tex: boolean; pins: readonly ChatRow[]; rows: readonly ChatRow[] }): Line[] {
+  const led = asks.slice(0, ASKS_SHOWN);
+  const said = new Set(led.map((ask) => ask.chat));
+  const latest = (a: ChatRow, b: ChatRow) => (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0);
+  // Somebody there is no mail with yet is found with the New key, not listed.
+  const chats = [...pins, ...unpinned(rows, pins).sort(latest)].filter((row) => row.last_at !== "" && !said.has(row.chat));
+  return [
+    ...(waiting === 0 ? [] : [{ key: "h:wait", draw: "head" as const, words: "Waiting on you" }]),
+    ...led.map((ask) => ({ key: `a:${ask.ask}`, draw: "ask" as const, ask })),
+    ...(waiting > led.length ? [{ key: "all", draw: "all" as const }] : []),
+    { key: "h:chats", draw: "head", words: "Chats" },
+    ...(tex ? [{ key: "tex", draw: "tex" as const }] : []),
+    ...chats.map((row) => ({ key: `c:${row.chat}`, draw: "chat" as const, row })),
+  ];
+}
+
+export function PhoneMailList({
+  list,
+  pins,
+  people,
+  now,
+  asks,
+  waiting,
+  tex,
+  status,
+  onAsk,
+  onAsks,
+  onTex,
+  onChat,
+  onExpect,
+  onMore,
+  onRetry,
+  onFind,
+}: {
+  list: Listed<ChatRow>;
+  pins: readonly ChatRow[];
+  people: PeopleMap;
+  now: number;
+  /** What waits on the reader; null until read. */
+  asks: readonly AskRow[] | null;
+  /** How many wait in all, permission prompts included. */
+  waiting: number;
+  tex: TexTile | null;
+  /** "Updating" or "Offline". */
+  status: ReactNode;
+  onAsk: (ask: AskRow) => void;
+  /** Everything that waits, as its own list. */
+  onAsks: () => void;
+  onTex: () => void;
+  onChat: (row: ChatRow) => void;
+  onExpect: (row: ChatRow) => void;
+  onMore: () => void;
+  onRetry: () => void;
+  onFind: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  useBotCards();
+  useBotStates();
+  const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [] }), [asks, waiting, tex, pins, list.rows]);
+  const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.noteSheet} />;
+
+  const draw = (line: Line) => {
+    if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
+    if (line.draw === "all") return <PhoneRow mark={<View style={styles.mark}><Icon name="clock" size={20} /></View>} title={`See all ${waiting}`} end={<Icon name="chevronRight" size={16} />} onPress={onAsks} testID="phone-mail-asks" />;
+    if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
+    if (line.draw === "ask") {
+      const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
+      return <PhoneRow mark={face([from])} title={namesOf([from])} aside={seatLine(from)} sub={line.ask.topic || "Has a question"} waits strong end={rowTime(line.ask.since, now)} onPress={() => onAsk(line.ask)} testID={`phone-mail-ask-${line.ask.ask}`} />;
+    }
+    const says = rowSays(line.row, people, shownSides(line.row.with).length === 1);
+    return (
+      <PhoneRow
+        mark={face(line.row.with)}
+        title={says.name}
+        sub={says.waits ?? says.trouble ?? says.seat}
+        waits={says.waits !== null}
+        strong={line.row.unread || says.unread !== null}
+        end={rowTime(line.row.last_at, now)}
+        label={says.label}
+        onPress={() => onChat(line.row)}
+        onIntent={() => onExpect(line.row)}
+        testID={`agent-mail-chat-${line.row.chat}`}
+      />
+    );
+  };
+
+  return (
+    <View style={styles.root} testID="agent-mail-list">
+      <FlatList
+        data={lines}
+        keyExtractor={(line) => line.key}
+        renderItem={({ item }) => draw(item)}
+        initialNumToRender={14}
+        onEndReached={onMore}
+        contentContainerStyle={{ paddingTop: layout.phoneNoteBarHeight, paddingBottom: layout.phoneTabBar + layout.floatingGap + space.x6 }}
+        ListHeaderComponent={
+          <Text variant="pageTitleTouch" style={styles.title} accessibilityRole="header">
+            Mail
+          </Text>
+        }
+        ListFooterComponent={
+          list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
+        }
+        testID="agent-mail-rows"
+      />
+      <View style={styles.top} pointerEvents="box-none">
+        <View style={styles.grow} pointerEvents="none" />
+        {status}
+        <PhoneKey icon="search" label="Search mail" onPress={onFind} testID="agent-mail-find" />
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    root: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
+    title: { paddingHorizontal: space.x6, paddingTop: space.x3, paddingBottom: space.x2 },
+    mark: { width: FACE, alignItems: "center" },
+    top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneNoteBarHeight, flexDirection: "row", alignItems: "center", paddingHorizontal: space.x3 },
+    grow: { flex: 1 },
+  });

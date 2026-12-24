@@ -1,0 +1,112 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import type { CommentThread } from "@context/shared/src/comments.cjs";
+import { Button } from "../../design/components/Button";
+import { TextField } from "../../design/components/Input";
+import { Text } from "../../design/components/Text";
+import { fonts, radii, space, touchType } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
+import { PersonFace } from "../faces/PersonFace";
+import { BotAvatar } from "../faces/BotAvatar";
+import { isPerson, messages, quoteLabel, whenLabel } from "../files/comments/model";
+
+/** The open note's comments: the words each is about, what was said, Reply and Resolve. */
+export function PhoneComments({
+  threads,
+  wanted,
+  onReply,
+  onResolve,
+}: {
+  threads: readonly CommentThread[];
+  /** The thread whose words were pressed in the note: brought to the top. */
+  wanted: string | null;
+  /** Why not, or `null`. Absent for somebody who may only read. */
+  onReply?: (thread: string, body: string) => string | null;
+  onResolve?: (thread: string) => string | null;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const list = useRef<ScrollView>(null);
+  const tops = useRef(new Map<string, number>());
+  useEffect(() => {
+    const top = wanted === null ? undefined : tops.current.get(wanted);
+    if (top !== undefined) list.current?.scrollTo({ y: Math.max(0, top - space.x2), animated: false });
+  }, [wanted]);
+  return (
+    <ScrollView ref={list} style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="phone-comments">
+      {threads.length === 0 ? <Text style={styles.none}>No comments yet. Select words in the note to leave one.</Text> : null}
+      {threads.map((thread) => (
+        <View key={thread.id} onLayout={(event) => tops.current.set(thread.id, event.nativeEvent.layout.y)}>
+          <Thread thread={thread} onReply={onReply} onResolve={onResolve} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function Thread({ thread, onReply, onResolve }: { thread: CommentThread; onReply?: (thread: string, body: string) => string | null; onResolve?: (thread: string) => string | null }) {
+  const styles = useThemedStyles(makeStyles);
+  const [reply, setReply] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const said = useMemo(() => messages(thread), [thread]);
+  const send = () => {
+    const body = reply?.trim() ?? "";
+    if (body === "") return;
+    const why = onReply?.(thread.id, body) ?? null;
+    setProblem(why);
+    if (why === null) setReply(null);
+  };
+  return (
+    <View style={styles.card} testID={`phone-comment-${thread.id}`}>
+      {thread.quote === "" ? null : (
+        <View style={styles.quote}>
+          <Text style={styles.quoted}>{quoteLabel(thread.quote, 120)}</Text>
+        </View>
+      )}
+      {said.map((event, at) => (
+        <View key={`${event.at}-${at}`} style={styles.message}>
+          <View style={styles.who}>
+            {isPerson(event.author) ? <PersonFace name={event.author} size={24} /> : <BotAvatar bot={{ name: event.author, src: null }} size={24} />}
+            <Text style={styles.name} numberOfLines={1}>
+              {event.author}
+            </Text>
+            <Text style={styles.when}>{whenLabel(event.at)}</Text>
+          </View>
+          <Text style={styles.words}>{event.text}</Text>
+        </View>
+      ))}
+      {reply === null ? (
+        <View style={styles.acts}>
+          {onReply === undefined ? null : <Button kind="quiet" label="Reply" onPress={() => setReply("")} testID={`phone-reply-${thread.id}`} />}
+          {onResolve === undefined ? null : <Button kind="quiet" label="Resolve" onPress={() => setProblem(onResolve(thread.id))} testID={`phone-resolve-${thread.id}`} />}
+        </View>
+      ) : (
+        <View style={styles.reply}>
+          <TextField label="Reply" labelHidden value={reply} onChangeText={setReply} placeholder="Reply" multiline autoFocus testID={`phone-reply-box-${thread.id}`} />
+          <View style={styles.acts}>
+            <Button kind="primary" label="Send" disabled={reply.trim() === ""} onPress={send} testID={`phone-reply-send-${thread.id}`} />
+            <Button kind="quiet" label="Cancel" onPress={() => setReply(null)} />
+          </View>
+        </View>
+      )}
+      {problem === null ? null : <Text style={styles.problem}>{problem}</Text>}
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    root: { flex: 1 },
+    content: { padding: space.x4, gap: space.x3 },
+    none: { color: colors.muted, paddingTop: space.x4, textAlign: "center" },
+    card: { gap: space.x3, padding: space.x3, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.noteSheet },
+    quote: { borderLeftWidth: 2, borderLeftColor: colors.warn, paddingLeft: space.x3 },
+    quoted: { fontFamily: fonts.reading, fontSize: touchType.ui, lineHeight: 24, color: colors.text2 },
+    message: { gap: space.x1 },
+    who: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    name: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.meta, fontWeight: "600", color: colors.text },
+    when: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
+    words: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 23, color: colors.text },
+    acts: { flexDirection: "row", gap: space.x2 },
+    reply: { gap: space.x2 },
+    problem: { color: colors.crit },
+  });

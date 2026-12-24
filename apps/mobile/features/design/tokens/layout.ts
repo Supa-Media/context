@@ -453,6 +453,15 @@ export const layout = {
    * `readingMargin`.
    */
   noteMargin: 20,
+
+  /** The phone shell's floating bar of tabs, and the round New key beside it (the mock approved 2026-12-24). */
+  phoneTabBar: 60,
+  phoneTabKeyWidth: 76,
+  phoneTabKeyHeight: 48,
+  /** A row in the phone shell's lists. */
+  phoneRow: 52,
+  /** A face on You. */
+  phoneFace: 64,
 } as const;
 
 /**

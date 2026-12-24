@@ -6,6 +6,7 @@ import { useThemedStyles } from "../../../design/theme";
 import { computerSlideDirection } from "../../home/computerHistory";
 import { slideDirection } from "../../home/phoneBack";
 import { EdgeSwipeHome } from "../../home/EdgeSwipeHome";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import type { classifyCommsPath } from "../../communications/paths";
 import type { entryAt } from "../../files/tree";
 import { makeStyles } from "./styles";
@@ -61,6 +62,8 @@ export function DocumentSurface({
   centred?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
+  // There a swipe right is the files, from anywhere on the page.
+  const inShell = usePhoneShell() !== null;
   /**
    * Whether whatever `openDocument` is about to draw brings its own scroller.
    *
@@ -157,7 +160,7 @@ export function DocumentSurface({
           a note — two different branches below — is still one navigation the
           slide can see (`PageSlide`).
         */
-        <EdgeSwipeHome onHome={onSwipeHome}>
+        <EdgeSwipeHome onHome={inShell ? undefined : onSwipeHome}>
           <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
             {centred ? (
               <ScreenViewport padding={padding} style={styles.statusBand}>

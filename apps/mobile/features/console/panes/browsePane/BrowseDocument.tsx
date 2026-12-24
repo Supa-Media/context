@@ -56,6 +56,8 @@ import { useMailSlot } from "../../mailPage/MailSlot";
 import { useOrgSlot } from "../../orgPage/OrgSlot";
 import { useVaultPage } from "../../vault/VaultPage";
 import { PhoneInbox } from "../../home/PhoneInbox";
+import { PhoneNotes } from "../../phoneShell/PhoneNotes";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { useDownloadRows, useSteadyDownloadRow } from "../../files/Downloads";
 import { requestSyncSheet } from "../../files/syncSheetRequest";
 import { downloadedLine } from "../../../offline/downloadSummary";
@@ -289,7 +291,23 @@ export function BrowseDocument({
   // How much of this workspace is on the device, under the Notes title (2026-10-18).
   const downloadRows = useDownloadRows(data.contexts);
   const downloadRow = useSteadyDownloadRow(downloadRows.find((row) => row.workspaceId === data.selectedContextId));
-  const phoneInbox = (
+  const inShell = usePhoneShell() !== null;
+  const inboxReady = (data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || landing !== null);
+  const phoneInbox = inShell ? (
+    <PhoneNotes
+      source={homeSource}
+      pins={places.pins}
+      recents={places.recents}
+      opened={places.opened}
+      entries={data.activity?.entries ?? NO_ENTRIES}
+      isMe={isMe}
+      ready={inboxReady}
+      opening={holding ? files.selectedPath : null}
+      onOpen={files.select}
+      onHold={rowHold}
+      onShownNotes={files.prefetchShown}
+    />
+  ) : (
     <PhoneInbox
       downloaded={downloadedLine(downloadRow)}
       downloading={downloadRow?.state === "downloading"}
@@ -303,7 +321,7 @@ export function BrowseDocument({
       isMe={isMe}
       onOpen={files.select}
       // Drawn at once on opening, from the phone's copy; grey rows until the edits are known.
-      ready={(data.activity?.loaded ?? true) && (homeSource.notes.length > 0 || landing !== null)}
+      ready={inboxReady}
       onActions={(at) => void openFolderActions("", at)}
       onHold={rowHold}
       iconOf={files.iconOf}
@@ -339,7 +357,7 @@ export function BrowseDocument({
     />
   );
   // A visitor on the homepage has no Inbox: their page is the workspace's own.
-  const onNotes = data.visitor === undefined && homeView === "inbox";
+  const onNotes = data.visitor === undefined && (inShell || homeView === "inbox");
   const phoneHome = onNotes ? phoneInbox : phoneFolders;
   // What a phone's folder rows say beside their names: counts, dates, first lines, pins.
   const phoneRowsFor = useMemo(

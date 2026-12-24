@@ -48,6 +48,9 @@ import { AllClear, Finding } from "./parts/Finding";
 import { FindList } from "./parts/FindList";
 import { useMailLook } from "./parts/look";
 import { MailList, nearEnd } from "./parts/MailList";
+import { PhoneMailList } from "./parts/PhoneMailList";
+import { usePhoneMailList, usePhoneShell } from "../phoneShell/PhoneShellContext";
+import { PushedPage } from "../phoneShell/PushedPage";
 import type { PageLink } from "./parts/MailWords";
 import { PagePane } from "./parts/PagePane";
 import { GroupDetails } from "./parts/GroupDetails";
@@ -283,6 +286,12 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
 
   const openMode = (next: "find" | "new") => (setWords(""), setMaking(NO_GROUP), setMode(next));
   const closeMode = () => setMode(null);
+  // In the phone's three tabs this list is one of them, drawn as they are; its New key is the bar's.
+  const inShell = usePhoneShell() !== null && stacked;
+  usePhoneMailList(inShell && place === null && mode === null && follow.finding === null, (kind) => {
+    openMode("new");
+    if (kind === "group") setMode("group");
+  });
   const viewOf = (key: string) => (state.chats.inbox.rows?.some((each) => each.chat === key) ? "inbox" : state.chats.team.rows?.some((each) => each.chat === key) ? "team" : view);
   const titleOf = (key: string): string | null => chatRow(key)?.title ?? newGroupName(key) ?? Object.values(state.mail).find((each) => each.thread?.chat === key)?.thread?.title ?? null;
   const toHit = (hit: SearchHit, with_: MailParty[]) => {
@@ -369,6 +378,33 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         if (state.chats.team.rows === null) void store.readChats("team");
         setMode("group");
       }} yours={yours} onPerson={toPerson} onHit={toHit} onChat={toChat} />
+    ) : inShell ? (
+      <PhoneMailList
+        list={state.chats[view]}
+        pins={state.pins}
+        people={people}
+        now={now}
+        asks={state.asks.sections?.you ?? null}
+        waiting={asksNow}
+        tex={ports.Tex === null ? null : ports.tex}
+        status={status}
+        onAsk={(ask) => {
+          // Its chat is what Back returns to; one asked on a page has none, and returns to the asks.
+          if (ask.thread !== null && ask.chat !== null) {
+            openChat(ask.chat, ask.with ?? []);
+            return showThread({ thread: ask.thread, chat: ask.chat, parties: ask.with ?? [] });
+          }
+          go({ kind: "asks" });
+          pressAsk(ask, ask.with ?? []);
+        }}
+        onAsks={() => go({ kind: "asks" })}
+        onTex={() => go({ kind: "tex" })}
+        onChat={(row) => openChat(row.chat, row.with)}
+        onExpect={(row) => store.expect({ chat: row.chat })}
+        onMore={() => void store.moreChats(view)}
+        onRetry={() => void store.readChats(view)}
+        onFind={() => openMode("find")}
+      />
     ) : (
       <MailList
         faces={!stacked && fit.faces}
@@ -496,6 +532,22 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     </View>
   );
 
+  const leaveThread = () => {
+    const held = open === null ? undefined : state.threads[open.chat];
+    const only = stacked && place?.kind === "chat" && held?.open.rows != null && held.open.rows.length === 1 && held.closedCount === 0;
+    if (only) go(null);
+    else hide();
+  };
+  /** What a swipe right does on a phone: what the Back on screen does. */
+  const stepBack = () => {
+    if (file !== null) setFile(null);
+    else if (info) toggleInfo();
+    else if (page !== null) setPage(null);
+    else if (open !== null) leaveThread();
+    else if (opened) hide();
+    else if (place?.kind === "closed") go({ kind: "asks" });
+    else go(null);
+  };
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
@@ -520,12 +572,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         alone={!split}
         onDraft={(draft) => setDraft(threadKey, draft)}
         onNames={toggleInfo}
-        onBack={() => {
-          const held = open === null ? undefined : state.threads[open.chat];
-          const only = stacked && place?.kind === "chat" && held?.open.rows != null && held.open.rows.length === 1 && held.closedCount === 0;
-          if (only) go(null);
-          else hide();
-        }}
+        onBack={leaveThread}
         onHide={hide}
         onOlder={() => void store.olderMail(open.thread)}
         onEnd={() => store.saw(open.thread)}
@@ -605,6 +652,16 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       </View>
     ));
 
+  if (inShell) {
+    const over = mode !== null || (place === null && follow.finding === null) ? null : filePane ?? details ?? middle;
+    return (
+      <View ref={root} onLayout={measure} style={styles.page} testID="agent-mail">
+        <PushedPage over={over === null ? null : <View style={[styles.page, edges]}>{over}</View>} onBack={stepBack}>
+          <View style={[styles.page, edges]}>{listColumn}</View>
+        </PushedPage>
+      </View>
+    );
+  }
   if (stacked) {
     return (
       <View ref={root} onLayout={measure} style={[styles.page, edges, (place === null && follow.finding === null) || mode !== null ? null : styles.sheet]} testID="agent-mail">

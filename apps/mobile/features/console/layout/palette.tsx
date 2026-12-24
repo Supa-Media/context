@@ -31,6 +31,7 @@ export function consolePalette({
   scope = null,
   setScope,
   places,
+  findOrCreate,
 }: {
   paletteOpen: boolean;
   paletteItems: PaletteSearch["paletteItems"];
@@ -44,6 +45,8 @@ export function consolePalette({
   setScope?: (scope: string | null) => void;
   /** A phone's folders and tags, for Look in and the places search finds (boards 03, 04). */
   places?: { notes: readonly { path: string; tags: readonly string[] }[]; folders: readonly string[]; rootLabel: string };
+  /** The phone's three tabs: the field at the top, and what was typed can be a new note. */
+  findOrCreate?: { onCreate?: (name: string) => void };
 }) {
   /*
     ⌘K searches every workspace unless something says it should not (Dev2,
@@ -66,7 +69,9 @@ export function consolePalette({
         items={loadedInScope(paletteItems, everywhere?.narrowed ?? null, current?.slug ?? null)}
         recent={recent}
         /* No heading over the guesses: the bar lists them and says nothing about them (owner, 2026-11-04). */
-        placeholder={scope === null ? "Search" : `Search in ${scopeLabel(scope)}`}
+        findOrCreate={findOrCreate}
+        emptyHeading={findOrCreate === undefined ? undefined : "Recent"}
+        placeholder={scope === null ? (findOrCreate?.onCreate === undefined ? "Search" : "Find or create a note") : `Search in ${scopeLabel(scope)}`}
         scopeBar={
           // A phone's are in its one row of filters, with what to look for (`lookInFor`).
           places !== undefined ? undefined : scope === null || setScope === undefined ? bar : (

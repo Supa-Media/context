@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "@context/convex/_generated/api";
+import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { useCopy } from "../../../design/useCopy";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { fonts, pointerType } from "../../../design/tokens";
@@ -237,6 +239,7 @@ function HomeRowView({
   onSignOut?: () => void;
 }) {
   const { action } = row;
+  const inShell = usePhoneShell() !== null;
   const base = { title: row.title, value: row.line, icon: row.icon };
   switch (action.kind) {
     case "open": {
@@ -246,7 +249,8 @@ function HomeRowView({
           {...base}
           onPress={open}
           control={
-            <RowButton label={action.label} accessibilityLabel={`${action.label} ${row.title}`} onPress={open} testID={`settings-action-${row.id}`} />
+            // In the phone's three tabs the row is the key, with the mark every row that opens a page has.
+            inShell ? <Icon name="chevronRight" size={16} /> : <RowButton label={action.label} accessibilityLabel={`${action.label} ${row.title}`} onPress={open} testID={`settings-action-${row.id}`} />
           }
           testID={`settings-section-${row.id}`}
         />
