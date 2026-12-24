@@ -1,6 +1,6 @@
 # A bot's check-in is one trip to its workspace object
 
-Built 2026-12-24 (SUPA-322), behind the flag `mcp.orient-one-trip-check`, off by default.
+Built 2026-12-24 (SUPA-322), behind the flag `mcp.orient-one-trip-check`, on for staff first (2026-12-24).
 
 A check-in (`orient { for, check: true }`) asked the workspace object three things in a row: which bots the connection
 is bound as, which lifecycle sheets it had not read, and then what waits. The object holds all three, so

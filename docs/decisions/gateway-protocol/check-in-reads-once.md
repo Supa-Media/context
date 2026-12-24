@@ -1,7 +1,7 @@
 # Gateway protocol: a bot's check-in looks each thing up once
 
 **Decided 2026-12-24** (SUPA-322), behind the flag `mcp.orient-check-once`,
-off by default. The inbox step of a check-in (`ws.bots.check`) was the largest
+on for staff first. The inbox step of a check-in (`ws.bots.check`) was the largest
 part of orient: p50 361 ms in production, where light calls to the same object
 took 36 to 50 ms. The rest is the call's own work, and one check read 29,000
 rows. It looked up the same note once per ask in it, and read the whole org

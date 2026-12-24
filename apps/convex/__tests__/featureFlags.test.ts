@@ -170,6 +170,8 @@ describe("a flag on for staff in code", () => {
       "files.privacy-from-object",
       "files.share-cards-in-objects",
       "mcp.orient-bound-held",
+      "mcp.orient-check-once",
+      "mcp.orient-one-trip-check",
       "notes.app-visibility-in-objects",
       "shares.grants-from-object",
       "shares.shared-with-me-in-objects",
