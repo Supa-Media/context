@@ -273,7 +273,7 @@ export function limitsOf({ seed = 1, change = null, rates, grounding, measured }
     bots: without({ measured: measuredFast }),
     people: without({ alter: (input) => ({ ...input, calibration: { ...input.calibration, ...Object.fromEntries(PEOPLE.map((actor) => [actor, instant])) }, options: { ...input.options, awake: [0, 24] } }) }),
     pulls: without({ rates: { ...rates, practice: { betweenPulls: NO_WAIT } } }),
-    closing: without({ rates: { ...rates, practice: { closeWithinHours: 2 } } }),
+    closing: without({ rates: { ...rates, practice: { closeWithinHours: 0.01 } } }),
     setAside: without({ alter: (input) => ({ ...input, options: { ...input.options, dropRate: 0 } }) }),
     started: without({ rates: { ...rates, openedPerDay: 1.25 * (rates?.openedPerDay ?? MEASURED.openedPerDay) } }),
   };
@@ -302,7 +302,7 @@ export function fitPractice({ measured }) {
     });
     fitted[name] = tried.sort((a, b) => a.error - b.error)[0].each;
   };
-  const fitted = {};
+  const fitted = { closeWithinHours: null }; // the timed projects closed before the 2-hour rule
   best("betweenPulls", waits([1.5, 2, 2.5, 3, 3.5, 4, 5], [5]), (found) => off(found.building, TIMED.building));
   best("asksLate", waits([0.6, 0.8, 1, 1.2, 1.5, 1.8, 2.2], [5]), (found) => off(found.approving, TIMED.approving));
   best("closing", waits([3, 4, 5, 6, 7], [4, 6, 8, 11]), ({ after }) => off(after.average, TIMED.after.average) + off(after.median, TIMED.after.median) + off(after.overDay, TIMED.after.overDay));
