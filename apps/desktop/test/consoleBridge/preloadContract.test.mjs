@@ -532,6 +532,14 @@ export async function runPreloadContractChecks(check) {
       files?.pictures === true && files.videos === false && files.bytes === 1500 && Object.keys(files).sort().join() === "bytes,pictures,videos",
     );
 
+    shell.emit(BRIDGE_CHANNELS.imessageChange, { enabled: true, live: { phase: "online", account: "+1 ••• 4410", machine: "x".repeat(500), text: "a text" } });
+    shell.emit(BRIDGE_CHANNELS.imessageChange, { enabled: true, live: { phase: "exfiltrating" } });
+    check(
+      "a Mac read live is told apart from one that backs up, and only its three fields arrive",
+      JSON.stringify(backups[4]?.live) === JSON.stringify({ phase: "online", account: "+1 ••• 4410", machine: null }) && !("backup" in backups[4]) && !("live" in backups[0]),
+    );
+    check("an unknown live phase reads as off", backups[5]?.live?.phase === "off");
+
     // Nobody answers in this fake; only what was sent matters here.
     await shell.bridge.imessage.setFiles({ videos: true, pictures: "no", path: "/Users/x" }).catch(() => {});
     const setFiles = shell.invoked.find((call) => call.channel === BRIDGE_CHANNELS.imessageSetFiles);

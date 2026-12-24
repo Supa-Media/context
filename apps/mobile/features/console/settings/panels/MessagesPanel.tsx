@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { MessagesBackupFiles } from "@context/desktop-bridge";
+import type { MessagesBackupFiles, MessagesLiveView } from "@context/desktop-bridge";
 import { Switch } from "../../../design/components/Switch";
 import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 // The component's own path, not the meetings barrel, which imports a router.
@@ -7,7 +7,7 @@ import { ThisMachineCard } from "../../../meetings/components/ThisMachineCard";
 import { DeleteBackup } from "../../../messagesBackup/DeleteBackup";
 import { ReadHistory } from "../../../messagesBackup/ReadHistory";
 import { useBackupStatus } from "../../../messagesBackup/useBackupStatus";
-import { backupOnThisMac, downloadLine, progressLines, whatsCopiedLines, whoseTexts } from "../../../messagesBackup/view";
+import { backupOnThisMac, downloadLine, liveLines, progressLines, whatsCopiedLines, whoseTexts } from "../../../messagesBackup/view";
 import { settingsSectionLabel } from "../sections";
 
 /**
@@ -34,7 +34,8 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
       </SettingsGroup>
       {owned ? (
         <SettingsGroup title="Your copy">
-          <DownloadRow backup={backup} />
+          {/* A Mac app that copies nothing has nothing to write there. */}
+          {backup.status?.live === undefined ? <DownloadRow backup={backup} /> : null}
           {workspaceId === null ? null : <WhoReadsRow workspaceId={workspaceId} />}
           {workspaceId === null ? null : <DeleteBackup workspaceId={workspaceId} backup={backup} />}
         </SettingsGroup>
@@ -48,12 +49,14 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
     return <SettingsRow icon="phone" title="Back up Messages" value="Turn it on in the Mac app" valueTestID="messages-not-on-mac" />;
   }
   if (backup.status === null) {
-    return <SettingsRow icon="phone" title="Back up Messages" value="Asking this Mac" valueTestID="messages-loading" />;
+    return <SettingsRow icon="phone" title="Messages" value="Asking this Mac" valueTestID="messages-loading" />;
   }
   const here = backupOnThisMac(backup.status);
   if (here.kind === "outdated") {
     return <SettingsRow icon="phone" title="Back up Messages" value="Quit and reopen the Mac app to update it" wrap valueTestID="messages-outdated" />;
   }
+
+  if (here.kind === "live") return <ReadLive backup={backup} enabled={here.enabled} view={here.view} />;
 
   const progress = progressLines(here.enabled, here.view, { now: Date.now(), lastCopiedAt: backup.status.lastSyncedAt });
   return (
@@ -89,6 +92,47 @@ function ThisMac({ backup }: { backup: ReturnType<typeof useBackupStatus> }) {
       {/* The backup sends with this Mac's own grant: unconnected is why nothing is copied. */}
       {here.enabled && here.view.phase === "not_connected" ? <ThisMachineCard focus="chats" /> : null}
       <WhatsCopied backup={backup} files={here.view.files} />
+    </>
+  );
+}
+
+/**
+ * The Mac app that copies nothing: its texts are read on this Mac when asked
+ * (`docs/decisions/communications/messages-live.md`).
+ */
+function ReadLive({ backup, enabled, view }: { backup: ReturnType<typeof useBackupStatus>; enabled: boolean; view: MessagesLiveView }) {
+  const lines = liveLines(enabled, view);
+  return (
+    <>
+      <SettingsRow
+        icon="phone"
+        title="Read Messages"
+        value={whoseTexts(view)}
+        valueTestID="messages-whose"
+        control={
+          <Switch
+            value={enabled}
+            label="Let your AIs read Messages on this Mac"
+            disabled={backup.changing}
+            onValueChange={(next) => backup.setEnabled(next)}
+            testID="messages-switch"
+          />
+        }
+      />
+      <SettingsRow
+        icon="clock"
+        title={lines.title}
+        value={lines.detail}
+        wrap
+        testID="messages-live"
+        valueTestID="messages-live-detail"
+        control={
+          enabled && view.phase === "needs_permission" ? (
+            <RowButton label="Settings" accessibilityLabel="Open System Settings" onPress={backup.openFullDiskAccess} testID="messages-open-settings" />
+          ) : null
+        }
+      />
+      {enabled && view.phase === "not_connected" ? <ThisMachineCard focus="chats" /> : null}
     </>
   );
 }

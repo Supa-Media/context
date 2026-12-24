@@ -51,6 +51,8 @@ export type {
   MessagesBackupFilesChoice,
   MessagesBackupPhase,
   MessagesBackupView,
+  MessagesLivePhase,
+  MessagesLiveView,
   OutboxStatus,
   PendingMachineApproval,
   SpellingCheck,

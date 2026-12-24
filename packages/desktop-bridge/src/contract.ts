@@ -47,7 +47,7 @@
 import type { TranscriptSegment } from "@context/meetings/protocol";
 import type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus } from "./localAgent.ts";
 import type { ImessageStatus, MessagesBackupDownload, MessagesBackupFilesChoice } from "./messagesBackup.ts";
-export type { ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupFilesChoice, MessagesBackupPhase, MessagesBackupView } from "./messagesBackup.ts";
+export type { ImessageStatus, MessagesBackupDownload, MessagesBackupFiles, MessagesBackupFilesChoice, MessagesBackupPhase, MessagesBackupView, MessagesLivePhase, MessagesLiveView } from "./messagesBackup.ts";
 
 export type { TranscriptSegment };
 export type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus };
