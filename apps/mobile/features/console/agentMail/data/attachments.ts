@@ -6,6 +6,7 @@
 
 import { kindOfFileName, MAX_NOTE_FILE_BYTES, NOTE_FILE_KINDS } from "@context/shared/src/noteFiles.cjs";
 import { previewUrlOf, revokeUrl, shrinkPicture } from "../../../tex/chat/appChatPictures";
+import { makeSmaller } from "./smaller";
 
 export type Stored = { ok: true; leaf: string } | { ok: false; problem: string };
 
@@ -33,8 +34,8 @@ export interface FilesPort {
 
 /** The most files one message carries. */
 export const MOST_FILES = 10;
-/** The most the store takes of one picture (`MAX_UPLOADED_IMAGE_BYTES`, `texContract/uploadImages.cjs`). */
-const MOST_OF_A_PICTURE = 5_000_000;
+/** The biggest picture the phone app makes smaller: past this, holding it could close the app. */
+const MOST_ON_PHONE = 40_000_000;
 /** A picture bigger than this is made smaller on the device before it goes: the store takes 5 MB. */
 const SEND_AS_IS = 4_500_000;
 const PICTURES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/heic", "image/heif"];
@@ -47,7 +48,7 @@ export const PICK = [...PICTURES, ".pdf", ".docx", ".xlsx", ".xls", ".odt", ".od
 export const FILE_SAY = {
   kind: (name: string) => `${name} can't be attached. Save it as a PDF and try again.`,
   big: (name: string) => `${name} is over 10 MB.`,
-  bigPicture: (name: string) => `${name} is over 5 MB. Crop it and try again.`,
+  bigPicture: (name: string) => `${name} is over 40 MB.`,
   open: "That didn’t open. Try again.",
   many: `A message holds ${MOST_FILES} files.`,
   picture: "This picture can't be read.",
@@ -103,8 +104,9 @@ export class Upload {
   }
   private async send() {
     const { file } = this;
-    // The phone app has no canvas to draw a smaller one on: `takeFiles` leaves out one that is too big.
-    const body = !this.picture || onPhone(file) || (file.size <= SEND_AS_IS && PICTURES.includes(file.type)) ? file : await shrinkPicture(file);
+    // A size of 0 is one the phone's picker did not know.
+    const asItIs = !this.picture || (file.size > 0 && file.size <= SEND_AS_IS && PICTURES.includes(file.type));
+    const body = asItIs ? file : await (onPhone(file) ? makeSmaller(file) : shrinkPicture(file));
     if (body === null) return this.put({ is: "failed", problem: FILE_SAY.picture });
     const type = this.picture ? body.type : kindOfFileName(this.name)!.type;
     const stored = await this.port.store(body, type).catch((): Stored => ({ ok: false, problem: FILE_SAY.failed }));
@@ -122,7 +124,7 @@ export function takeFiles(picked: readonly Picked[], had: number, port: FilesPor
     const picture = file.type.startsWith("image/") && file.type !== "image/svg+xml";
     const name = file.name.trim() || (picture ? "Picture" : "File");
     if (!picture && kindOfFileName(name) === null) say ??= FILE_SAY.kind(name);
-    else if (picture && onPhone(file) && file.size > MOST_OF_A_PICTURE) say ??= FILE_SAY.bigPicture(name);
+    else if (picture && onPhone(file) && file.size > MOST_ON_PHONE) say ??= FILE_SAY.bigPicture(name);
     // In a browser a picture is made smaller before it goes, however big it is.
     else if (!picture && file.size > MAX_NOTE_FILE_BYTES) say ??= FILE_SAY.big(name);
     else if (had + files.length >= MOST_FILES) say ??= FILE_SAY.many;

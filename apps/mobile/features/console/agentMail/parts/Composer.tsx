@@ -27,6 +27,7 @@ import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
 import { heardLine, MicKey } from "./MicKey";
 import { Shelf } from "./Shelf";
+import { PictureShrinker } from "./PictureShrinker";
 import { CAN_PICK, PICK_FROM, pickFiles, type PickSource } from "./pickFiles";
 import { useTakesFiles } from "./useTakesFiles";
 
@@ -221,6 +222,7 @@ export function Composer({
           </Pressable>
         </View>
       </View>
+      <PictureShrinker />
       {asking === null ? null : <Menu<PickSource> items={[...PICK_FROM]} anchor={asking.anchor} onSelect={pick} onDismiss={() => setAsking(null)} />}
       {heard === null ? null : (
         <Text role="status" numberOfLines={2} style={styles.note} testID="agent-mail-heard">

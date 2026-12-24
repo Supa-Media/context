@@ -10,8 +10,10 @@
  * Each was applied, run, seen to fail the named case, and reverted:
  *  1. the `uri` body dropped from `liveFiles` → "is what is sent, as its own type";
  *  2. the `FileReader` way dropped from `drawable` → "is drawn where it is; a picture is drawn from a blob that can't hand over its bytes";
- *  3. the 5 MB line dropped from `takeFiles` → "a picture over what the store takes is named, and the rest join";
- *  4. `attach` dropped from the new mail's box in `MailApp` → "a new mail and a reply both offer Photos and Files".
+ *  3. the 40 MB line dropped from `takeFiles` → "a picture too big to hold is named, and the rest join";
+ *  4. `attach` dropped from the new mail's box in `MailApp` → "a new mail and a reply both offer Photos and Files";
+ *  5. `makeSmaller` dropped from `Upload.send` → "a big photo is made smaller, and the smaller one is sent";
+ *  6. `putBack` dropped from `PictureShrinker` → "a box put away hands its picture to the next one".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -23,6 +25,36 @@ import { createRoot, type Root } from "react-dom/client";
 const mockPhotos = jest.fn<(options: Record<string, unknown>) => Promise<unknown>>();
 const mockDocuments = jest.fn<(options: Record<string, unknown>) => Promise<unknown>>();
 jest.mock("../../features/console/agentMail/parts/pickFiles", () => jest.requireActual("../../features/console/agentMail/parts/pickFiles.ts"));
+jest.mock("../../features/console/agentMail/parts/PictureShrinker", () => jest.requireActual("../../features/console/agentMail/parts/PictureShrinker.tsx"));
+/** The hidden page: what it was given, and its props, for the test to answer as it. */
+const mockPages: { props: Record<string, (event?: unknown) => void>; given: string[] }[] = [];
+jest.mock("react-native-webview", () => {
+  const React = jest.requireActual("react") as typeof import("react");
+  return {
+    WebView: React.forwardRef(function Page(props: Record<string, never>, ref: React.Ref<unknown>) {
+      const page = React.useRef<(typeof mockPages)[number] | null>(null);
+      if (page.current === null) mockPages.push((page.current = { props, given: [] }));
+      page.current.props = props;
+      React.useImperativeHandle(ref, () => ({ injectJavaScript: (code: string) => void page.current!.given.push(code) }));
+      return null;
+    }),
+  };
+});
+const mockWritten: { uri: string; bytes: Uint8Array }[] = [];
+jest.mock("expo-file-system", () => ({
+  Paths: { cache: "file:///cache" },
+  File: class {
+    uri: string;
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/");
+    }
+    create() {}
+    base64 = async () => "QklH";
+    write(bytes: Uint8Array) {
+      mockWritten.push({ uri: this.uri, bytes });
+    }
+  },
+}));
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
@@ -144,9 +176,9 @@ describe("the phone's own copy", () => {
     expect(asked).toEqual([{ body: { uri: SHOT.uri }, type: "image/png" }]);
     expect(taken[0]!.preview).toBe(SHOT.uri);
   });
-  test("a picture over what the store takes is named, and the rest join", () => {
-    const taken = takeFiles([picture({ size: 5_000_001 }), picture({ name: "" })], 0, fakeFiles());
-    expect(taken.say).toBe("IMG_0042.PNG is over 5 MB. Crop it and try again.");
+  test("a picture too big to hold is named, and the rest join", () => {
+    const taken = takeFiles([picture({ size: 40_000_001 }), picture({ name: "" })], 0, fakeFiles());
+    expect(taken.say).toBe("IMG_0042.PNG is over 40 MB.");
     expect(taken.files.map((each) => each.name)).toEqual(["Picture"]);
   });
   test("is drawn where it is; a picture is drawn from a blob that can't hand over its bytes", async () => {
@@ -155,5 +187,52 @@ describe("the phone's own copy", () => {
     const bare = new Blob(["x"], { type: "image/png" });
     Object.defineProperty(bare, "arrayBuffer", { value: undefined });
     expect(await drawable(bare as Held)).toBe("data:image/png;base64,eA==");
+  });
+});
+
+describe("a photo over what the store takes", () => {
+  const big = { ...SHOT, uri: "file:///cache/big.jpg", fileName: "IMG_0048.JPG", mimeType: "image/jpeg", fileSize: 12_000_000 };
+  const storing = () => {
+    const stored: Held[] = [];
+    const files: FilesPort = { store: async (file) => (stored.push(file), { ok: true, leaf: "upload-0a1b2c3d4e5f6071.jpg" }), read: async () => null };
+    return { stored, files };
+  };
+  const answer = (page: (typeof mockPages)[number], data: string) => act(async () => page.props.onMessage!({ nativeEvent: { data } }));
+  beforeEach(() => {
+    mockPages.length = 0;
+    mockWritten.length = 0;
+    mockPhotos.mockResolvedValue({ canceled: false, assets: [big] });
+  });
+  test("a big photo is made smaller, and the smaller one is sent", async () => {
+    const { stored, files } = storing();
+    await openReply(files);
+    await choose("Photos");
+    expect(stored).toEqual([]);
+    await act(async () => mockPages[0]!.props.onLoadEnd!());
+    expect(mockPages[0]!.given).toEqual(['shrink("data:image/jpeg;base64,QklH");true;']);
+    await answer(mockPages[0]!, "c21hbGw=");
+    await settle();
+    expect(stored).toEqual([{ uri: mockWritten[0]!.uri, name: "IMG_0048.JPG", type: "image/jpeg", size: 5 }]);
+    expect(new TextDecoder().decode(mockWritten[0]!.bytes)).toBe("small");
+  });
+  test("one the page can't read says so, and nothing is sent", async () => {
+    const { stored, files } = storing();
+    await openReply(files);
+    await choose("Photos");
+    await answer(mockPages[0]!, "");
+    await settle();
+    expect(find("agent-mail-shelf")!.textContent).toContain("This picture can't be read.");
+    expect(stored).toEqual([]);
+  });
+  test("a box put away hands its picture to the next one", async () => {
+    const { stored, files } = storing();
+    await openReply(files);
+    await choose("Photos");
+    await act(async () => root.render(null));
+    await openReply(files);
+    expect(mockPages.length).toBeGreaterThan(1);
+    await answer(mockPages.at(-1)!, "c21hbGw=");
+    await settle();
+    expect(stored).toHaveLength(1);
   });
 });

@@ -40,8 +40,10 @@ keyboard's own microphone and no selection to read.
 In the phone app (SUPA-388, Seyi, 2026-12-24) the attach key opens a menu from itself, Photos or Files, and then the
 system's own picker (`parts/pickFiles.ts`; a browser's is `pickFiles.web.ts`). What is picked stays a file on the phone:
 React Native sends it from its `uri`, and the message draws it from there, so a photo's bytes never pass through the
-app's own code. The phone has no canvas to make a picture smaller with, so photos are taken at 0.7 quality and one still over
-the store's 5 MB is named and left out. Both pickers are in every build, so this needed no new one.
+app's own code. A picture over 4.5 MB is the exception. The app has no canvas and no resizer in its builds, so the message
+box gives it to a page nobody sees (`parts/PictureShrinker.tsx`), which makes it smaller by the same tries as a browser and
+can load nothing. A picture over 40 MB is named and left out, because holding it could close the app. The pickers, the web
+view and the file system are in every build, so this needed no new one.
 
 Tests: `apps/mobile/__tests__/agentMail/phoneAttach.test.ts` runs the phone's half, over made-up pickers.
 `apps/mcp/test/attachmentRoute.test.mjs` fails if a file opens past the gate, and

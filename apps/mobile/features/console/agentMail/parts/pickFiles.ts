@@ -17,7 +17,7 @@ export const PICK_FROM: readonly { id: PickSource; label: string }[] = [
 /** iOS shows nothing over a menu that is still closing, and never says so: the picker waits for it to be gone. */
 export const MENU_GONE_MS = 500;
 
-/** Pictures come as JPEG at this quality, whatever the camera kept: the phone has nothing else to make one smaller with. */
+/** Photos come as JPEG at this quality, whatever the camera kept, so most go as they are. */
 const QUALITY = 0.7;
 
 /** The system's pickers. Replaced by tests, which can't load a module late. */
