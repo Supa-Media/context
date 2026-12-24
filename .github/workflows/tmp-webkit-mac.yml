@@ -1,0 +1,50 @@
+# Temporary: tries the console's test screens in the Rust app on a Mac. Removed before merge.
+name: Console in the Rust app on a Mac (temporary)
+on:
+  push:
+    branches: [claude/project-thread-gxey11]
+permissions:
+  contents: read
+concurrency:
+  group: tmp-webkit-mac
+  cancel-in-progress: true
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, package-manager-cache: false }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/mobile run build:e2e-web
+      - uses: actions/upload-artifact@v4
+        with: { name: web-build, path: apps/mobile/web-build, retention-days: 1, include-hidden-files: true }
+  mac:
+    needs: fixture
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { ref: claude/project-thread-2ugdhn, path: shell }
+      - uses: actions/download-artifact@v4
+        with: { name: web-build, path: apps/mobile/web-build }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: shell/apps/desktop-tauri }
+      - run: swiftc tmp-mac/hid.swift -o tmp-mac/hid && swiftc tmp-mac/bounds.swift -o tmp-mac/bounds
+      - run: cargo build && cp target/debug/context-desktop ../../../before
+        working-directory: shell/apps/desktop-tauri
+      - run: git apply ../tmp-mac/lights.patch && cd apps/desktop-tauri && cargo clippy -p context-desktop -- -D warnings && cargo build && cp target/debug/context-desktop ../../../after
+        working-directory: shell
+      - name: Drive it
+        run: |
+          (cd apps/mobile && node e2e/webkit/static-server.mjs web-build 4873 &)
+          sleep 2; mkdir -p out; sw_vers
+          node tmp-mac/lights.mjs "$PWD/before" "$PWD/out" before
+          node tmp-mac/lights.mjs "$PWD/after" "$PWD/out" after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-shots, path: out/*.png, retention-days: 3 }
