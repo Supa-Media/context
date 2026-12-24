@@ -57,7 +57,7 @@ test("a batch of moves between the calls of a push is left to the control plane,
   const o = await between();
   const { scope, groups, userId } = rename();
   const moves = [["areas/plan.md", "areas/offer.md"], ["areas/inner", "areas/later"]].map(([from, to]) => ({ from, to }));
-  assert.deepEqual(await ask(o, "ws.write.moveMany", { moves, scope, groups, userId }), { ok: false, code: "DEFER", index: 0 });
+  assert.deepEqual(await ask(o, "ws.write.moveMany", { moves, scope, groups, userId }), { ok: false, code: "DEFER", index: 0, moved: 0 });
   for (const { from, to } of moves) {
     assert.notEqual(o.store.rows.byPath(from), null, from);
     assert.equal(o.store.rows.byPath(to), null, to);
