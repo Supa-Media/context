@@ -244,7 +244,8 @@ function flushWebErrors(): void {
  */
 export function reportError(error: unknown, context?: ErrorContext): string | undefined {
   const sentryEventId = sendErrorToSentry(error, context);
-  const eventId = webPostHogErrors ? sendWebError(error) : sentryEventId;
+  if (webPostHogErrors) sendWebError(error);
+  const eventId = sentryEventId;
   // This session is no longer a clean one (`./vitals`).
   noteVital("error");
   // The error's class name and a reference, never its message: a message can

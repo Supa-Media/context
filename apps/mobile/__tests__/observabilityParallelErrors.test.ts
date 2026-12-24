@@ -33,6 +33,7 @@ test("both reporters receive errors queued while they start", async () => {
   await telemetry.initObservability();
   expect(sentryCapture).toHaveBeenCalledWith(error);
   expect(captureException).toHaveBeenCalledWith(error);
+  expect(telemetry.reportError(error)).toBe("sentry-id");
   delete process.env.EXPO_PUBLIC_POSTHOG_ERRORS_ENABLED;
   delete process.env.EXPO_PUBLIC_POSTHOG_KEY;
   delete process.env.EXPO_PUBLIC_SENTRY_DSN;
