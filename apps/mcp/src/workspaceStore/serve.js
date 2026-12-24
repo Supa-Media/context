@@ -379,17 +379,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     if (op === ORG_LIVE_OP || op === OBLIGATION_LOG_OP) return Response.json((op === ORG_LIVE_OP ? serveOrgLive : serveObligations)(store, fields, judgeFor(rows, fields, store.members ?? null)));
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
-    if (op === "ws.bots.check") {
+    if (op === "ws.bots.check" || op === "ws.bots.checkin") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      if (op === "ws.bots.checkin") return Response.json(await serveBotCheckIn(store, fields, () => judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request })));
       const judge = judgeFor(rows, fields, store.members ?? null);
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }));
-    }
-    // The same, with the connection's binding found here in the same trip (`serveBotCheckIn.js`).
-    if (op === "ws.bots.checkin") {
-      if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      const behind = await waitForMarks(store.marks ?? null);
-      return Response.json(behind ? { served: false } : await serveBotCheckIn(store, fields, judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request })));
     }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {

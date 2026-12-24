@@ -15,6 +15,7 @@
 
 import { boundAs } from "../orient/boundAs.js";
 import { mailBots } from "./mailBots.js";
+import { waitForMarks } from "./marks.js";
 import { serveBotCheck } from "./serveBotCheck.js";
 
 /** The lifecycle sheets `sees` lets this reader open whose newest save this object has not read (`lifecycleAsks.js`). */
@@ -47,10 +48,13 @@ async function botOf(store, fields, factsOf) {
 /**
  * @param {any} store the workspace object's store
  * @param {{asked?: unknown, grantId?: unknown, clientId?: unknown, names?: unknown, after?: unknown, fullAfterMs?: unknown, work?: boolean}} fields
- * @param {{sees: (row: {path: string}) => boolean}} judge this reader's clearance
+ * @param {() => {sees: (row: {path: string}) => boolean}} judgeOf this reader's clearance, as the rules stand when asked
  * @param {(request: object) => object} factsOf a note facts ask, judged for this reader (`serve.js` `answerFacts`)
  */
-export async function serveBotCheckIn(store, fields, judge, factsOf) {
+export async function serveBotCheckIn(store, fields, judgeOf, factsOf) {
+  // A change still on its way here may narrow what this reader sees, so it is waited for before anything is judged.
+  if (await waitForMarks(store.marks ?? null)) return { served: false };
+  const judge = judgeOf();
   const bot = await botOf(store, fields, factsOf);
   if (bot === null) return { served: true };
   const sees = (path) => judge.sees({ path });

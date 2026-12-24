@@ -222,3 +222,29 @@ test("early reviews are for a managed runner only, and never used for another bo
   await other.answer;
   assert.deepEqual(other.seen.filter((each) => each.startsWith("reviews")).sort(), ["reviews:forge", "reviews:other"], "asked again as the bot the check-in named");
 });
+
+// Sabotage: drop `waitForMarks` from `serveBotCheckIn`, or judge before it → this fails.
+test("a change to access still on its way is waited for, then judged; one that never lands is not answered", { skip }, async () => {
+  const fields = { asked: "Forge", grantId: "g1", names: ["@ada"], scope: "team" };
+  const w = await world({ cardText: card("holder: Forge\nmail_name: forge-hidden"), sheet: true });
+  await w.bind("forge", "Forge");
+  let looks = 0;
+  w.raw.marks = {
+    behind: () => {
+      looks += 1;
+      if (looks === 3) w.raw.rows.putRules({ etag: "m.2", accessVersion: 2, folders: [{ prefix: "bots", visibility: "private" }, { prefix: "projects", visibility: "private" }], notes: [] }, "member");
+      return looks < 3;
+    },
+    count: () => 0,
+  };
+  // Judged by the new rules, the card that made this name stale is hidden, so the binding's own name stands.
+  const answer = await w.client.botsCheckIn(fields);
+  assert.equal(answer.bot, "forge");
+  assert.equal(answer.stale, undefined, "the sheet made private while it waited is not named");
+  assert.equal(looks >= 3, true);
+  const stuck = await world();
+  await stuck.bind("forge", "Forge");
+  stuck.raw.marks = { behind: () => true, count: () => 1 };
+  assert.deepEqual(await stuck.client.botsCheckIn(fields), { served: false });
+  assert.deepEqual(stuck.checks(), []);
+});
