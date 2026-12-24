@@ -57,7 +57,7 @@ const bridge = () => ({
   ),
   subscriptions: Object.fromEntries("abcdefghi".split("").map((name) => [name, "ok"])),
 });
-const packaged = (body) => judge.judgeBridge(body, { packaged: true });
+const packaged = (body) => judge.judgeBridge(body, { name: "Context" });
 sabotage("a version one behind", bridge, packaged, (b) => (b.version = 11), "version 12");
 sabotage("a shell that calls itself something else", bridge, packaged, (b) => (b.shell.app = "context-desktop"), "names the app");
 sabotage("a capability left out", bridge, packaged, (b) => delete b.reads.capabilities.value.tray, "six booleans");
@@ -109,6 +109,36 @@ const restart = () => ({
 sabotage("a lost queue", restart, judge.judgeRestart, (r) => (r.read.outbox.value.pending = 0), "the queue is still there");
 sabotage("a store that is not kept", restart, judge.judgeRestart, (r) => (r.read.localStorage = null), "localStorage");
 sabotage("a private window's cookies", restart, judge.judgeRestart, (r) => (r.read.cookie = ""), "cookies");
+
+const ids = ["mtg_a", "mtg_b", "mtg_c"];
+const sentWhole = (id) => ["/meetings/sessions", `/meetings/sessions/${id}/segments`, `/meetings/sessions/${id}/finalize`].map((path) => ({ path, body: { sessionId: id }, authorized: true }));
+const connected = () => ({
+  meetings: ids,
+  files: [{ name: "connection.enc", text: "v10..." }],
+  gateway: {
+    registration: { software_id: "lc.context.desktop" },
+    authorize: { scope: "context:write context:private", code_challenge_method: "S256", resource: "r" },
+    refusals: [],
+    secrets: ["at_secret"],
+    received: [...sentWhole("mtg_a"), ...sentWhole("mtg_c")],
+  },
+  connecting: { offline: ok({ queued: true }) },
+  connected: {
+    connection: { state: "connected" },
+    seen: "{}",
+    portal: ok({ queued: true }),
+    held: { pending: 3 },
+    online: ok({ notePath: "inbox/meetings/x.md" }),
+    end: { pending: 3, parked: 0 },
+  },
+});
+sabotage("a token in the page", connected, judge.judgeConnect, (c) => (c.connected.seen = '{"t":"at_secret"}'), "never reaches the page");
+sabotage("a token in a log file", connected, judge.judgeConnect, (c) => c.files.push({ name: "app.log", text: "Bearer at_secret" }), "plain text");
+sabotage("asking to read", connected, judge.judgeConnect, (c) => (c.gateway.authorize.scope += " context:read"), "never to read");
+sabotage("a session row sent late", connected, judge.judgeConnect, (c) => c.gateway.received.unshift(c.gateway.received.splice(1, 1)[0]), "sent, in order");
+sabotage("a request with no grant", connected, judge.judgeConnect, (c) => (c.gateway.received[2].authorized = false), "machine's grant");
+sabotage("a hotel page believed", connected, judge.judgeConnect, (c) => (c.connected.end.pending = 0), "never dropped");
+sabotage("a meeting parked", connected, judge.judgeConnect, (c) => (c.connected.end.parked = 1), "given up on");
 
 const offline = () => ({
   seed: { loaded: true, snapshotIsHtmlDocument: true },

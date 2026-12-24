@@ -38,7 +38,7 @@ export function launch(shell, { profile, url, flags = [], env = {} }) {
   const environment = { ...process.env, ELECTRON_ENABLE_LOGGING: "1", ...(url ? { CONTEXT_DESKTOP_UI_URL: url } : {}), ...env };
   // Inherited, this turns Electron into plain Node and proves nothing.
   delete environment.ELECTRON_RUN_AS_NODE;
-  const child = spawn(shell.command, [...shell.args, "--fake-signals", `--user-data-dir=${profile}`, ...flags], {
+  const child = spawn(shell.command, [...shell.args, "--fake-signals", ...(profile ? [`--user-data-dir=${profile}`] : []), ...flags], {
     env: environment,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,

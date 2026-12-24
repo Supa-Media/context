@@ -23,8 +23,11 @@ Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
 | `isolation` | Frames and other sites get no bridge, no page can run a framework command, no redirect or link moves the window, no page gets the microphone |
 | `address` | A console address that is not https or loopback is refused |
 | `restart` | A queued meeting and the page's own storage survive a quit, and the queue and IndexedDB survive a kill |
+| `connect` | A machine connects to a stand-in gateway, sends the meeting it had queued, in order and signed, keeps its credential to itself, and does not mistake a hotel's Wi-Fi page for the gateway |
 | `offline` | The copied console opens with no network, and a first launch without one says so |
 | `upgrade` | Meetings the Electron app had queued are still queued in the new shell |
+
+On a Mac runner, `home` also says which folder the app keeps its files in.
 
 It then times launch to the page's first report, and adds up memory. WebKit's
 helper processes belong to launchd and not to the app, so on a Mac every helper

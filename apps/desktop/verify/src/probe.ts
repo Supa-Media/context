@@ -264,7 +264,68 @@ async function record(bridge: DesktopBridge): Promise<unknown> {
   return { started, second, stopped, again, states, segments, levels };
 }
 
+const gateway = params.get("gateway") ?? "";
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Send one whole meeting, the way the console does. */
+async function sendMeeting(bridge: DesktopBridge, sessionId: string): Promise<Outcome> {
+  const at = new Date().toISOString();
+  const write = (kind: "session" | "segments" | "finalize", body: Record<string, unknown>) =>
+    attempt(() => bridge.meetings?.write({ sessionId, kind, context: null, body }));
+  await write("session", { id: sessionId, title: "Verify", startedAt: at });
+  const segment = { id: `${sessionId}-mic-0`, startMs: 0, endMs: 1_000, text: "hello", speaker: null, channel: "mic", confidence: null };
+  await write("segments", { sessionId, segments: [segment] });
+  return write("finalize", { sessionId, endedAt: at, recordedMs: 1_000, segmentCount: 1, notes: "" });
+}
+
+/**
+ * Connect, as the signed-in console does it: the shell parks a request, the
+ * page approves it with its own session and walks to the loopback address, and
+ * the shell brings the page back. So this runs twice, before and after.
+ */
+async function connect(bridge: DesktopBridge): Promise<void> {
+  const [before, during, after] = (params.get("meetings") ?? "").split(",") as [string, string, string];
+  if ((await bridge.connection.get()).state !== "connected") {
+    // The seeded settings turn the backup off. A shell that did not read them
+    // would connect to the real gateway next, so this stops here instead.
+    if ((await bridge.imessage?.status())?.enabled !== false) return report("connect-error", "it did not read settings.json, so it was not asked to connect");
+    const offline = await sendMeeting(bridge, before);
+    await report("connecting", { offline, outbox: await attempt(() => bridge.outbox.status()) });
+    let answered = false;
+    const approve = async (requestId: string) => {
+      if (answered) return;
+      answered = true;
+      await bridge.connection.resolveApproval?.({ requestId, approved: true });
+      const { redirect } = await (await fetch(`${gateway}/__approve?request_id=${requestId}`)).json();
+      location.assign(redirect);
+    };
+    bridge.connection.onPendingApproval?.((pending) => void (pending && approve(pending.requestId)));
+    bridge.connection.onChange((view) => void (view.error !== null && report("connect-error", view.error)));
+    bridge.connection.connect();
+    return;
+  }
+  // The drain that follows a connect is the shell's own; give it a moment.
+  let outbox = await bridge.outbox.status();
+  for (let tries = 0; tries < 20 && outbox.pending > 0; tries += 1) {
+    await pause(250);
+    outbox = await bridge.outbox.status();
+  }
+  await fetch(`${gateway}/__portal?on=true`);
+  const portal = await sendMeeting(bridge, during);
+  const held = await bridge.outbox.status();
+  await fetch(`${gateway}/__portal?on=false`);
+  bridge.outbox.drain();
+  const online = await sendMeeting(bridge, after);
+  const seen = JSON.stringify([await bridge.connection.get(), await bridge.capabilities(), { ...localStorage }, document.cookie]);
+  await report("connected", { connection: await bridge.connection.get(), outbox, portal, held, online, end: await bridge.outbox.status(), seen });
+}
+
 const scenarios: Record<string, () => Promise<void>> = {
+  async connect() {
+    const { bridge, refusal } = inspectDesktopBridge(window as never);
+    if (bridge === null) return report("connected", { refusal });
+    await connect(bridge);
+  },
   async bridge() {
     const { bridge, refusal } = inspectDesktopBridge(window as never);
     await report("bridge", {

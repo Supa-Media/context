@@ -7,14 +7,16 @@
  *
  * `--from-electron` also opens an Electron profile with this shell, which is
  * the upgrade every installed Mac will go through. `--runs N` sets how many
- * launches are timed.
+ * launches are timed. `--name` is what the app calls itself to the page: the
+ * released Electron app says "@context/desktop", and its replacement "Context".
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
+import { Gateway } from "./gateway.mjs";
 import { Origin, probeBundle } from "./server.mjs";
 import { launch, memoryOf, shellFrom, sizeOf, smokeReport, webkitHelpers, within } from "./shell.mjs";
 
@@ -34,6 +36,18 @@ function profile() {
   const path = mkdtempSync(join(tmpdir(), "desktop-verify-"));
   profiles.push(path);
   return path;
+}
+
+function filesNamed(folder, name) {
+  const path = (entry) => ({ path: join(entry.parentPath, entry.name) });
+  return readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.name === name).map(path);
+}
+
+/** Every file the shell wrote, as text a leaked credential would be found in. */
+function smallFiles(folder) {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => ({ name: entry.name, text: readFileSync(join(entry.parentPath, entry.name), "latin1") }));
 }
 
 /**
@@ -90,7 +104,7 @@ const checks = {
   },
   async bridge({ visit, note }) {
     const { seen } = await visit("bridge", { limitMs: 60_000 });
-    note(judge.judgeBridge(seen.bridge, { packaged: !shell.source }));
+    note(judge.judgeBridge(seen.bridge, { name: shell.source ? null : option("--name", "Context") }));
     if (process.platform === "darwin") note(judge.judgeSpelling(seen.bridge));
   },
   async recording({ visit, note }) {
@@ -121,6 +135,27 @@ const checks = {
       const { seen: second } = await visit("read", { on });
       note(judge.judgeRestart({ written: first.written, read: second.read, mark, how, crashed: signal === "SIGKILL" }));
     }
+  },
+  async connect({ home, visit, note, say }) {
+    const gateway = await new Gateway(home.url).start();
+    const meetings = [newMeetingId(), newMeetingId(), newMeetingId()];
+    const on = profile();
+    // Settings the Electron app would have written, so this also proves they are read.
+    writeFileSync(join(on, "settings.json"), JSON.stringify({ version: 1, gatewayEndpoint: gateway.endpoint, transcription: "cloud", messagesBackup: false }));
+    const { seen, all } = await visit("connect", { on, more: { gateway: gateway.url, meetings: meetings.join(",") }, reports: ["connecting", "connected"] });
+    for (const each of all.filter((one) => one.kind === "connect-error")) say.push(`      the shell said: ${each.body}`);
+    note(judge.judgeConnect({ ...seen, gateway, meetings, files: smallFiles(on) }));
+    await gateway.stop();
+  },
+  /** Where the shell keeps its files when nobody tells it. Only on a throwaway machine. */
+  async home({ note, say }) {
+    if (!process.env.CI || process.platform !== "darwin" || shell.source) return;
+    const support = join(homedir(), "Library/Application Support");
+    const running = launch(shell, { flags: ["--smoke"] });
+    if ((await within(running.ended, 60_000)) === null) await running.stop("SIGKILL");
+    const wrote = filesNamed(support, "outbox.json");
+    say.push(`      its files are in: ${wrote.map((each) => each.path.replace(support, "")).join(", ") || "nowhere this check looked"}`);
+    note([{ id: "files: kept in one folder", ok: wrote.length === 1, detail: `${wrote.length} found` }]);
   },
   async offline({ home, page, smoke, note }) {
     const on = profile();

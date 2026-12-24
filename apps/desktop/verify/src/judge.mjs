@@ -39,10 +39,10 @@ export function judgeDock(report) {
 }
 
 /**
- * `packaged` is whether this is an app somebody could install. An Electron run
- * from its source tree answers with Electron's own name and version.
+ * `name` is what the app should call itself, or `null` for an Electron run from
+ * its source tree, which answers with Electron's own name.
  */
-export function judgeBridge(body, { packaged }) {
+export function judgeBridge(body, { name }) {
   if (body === null || body === undefined) return [row("bridge: the page reported", false, "no report")];
   const reads = body.reads ?? {};
   const rows = [
@@ -50,7 +50,7 @@ export function judgeBridge(body, { packaged }) {
     row(`bridge: version ${BRIDGE_VERSION}`, body.version === BRIDGE_VERSION, body.version),
     row(
       "bridge: names the app, its version and the platform",
-      (packaged ? body.shell?.app === "Context" : Boolean(body.shell?.app)) && /^\d+\.\d+\.\d+/.test(body.shell?.version ?? "") && ["macos", "linux"].includes(body.shell?.platform),
+      (name === null ? Boolean(body.shell?.app) : body.shell?.app === name) && /^\d+\.\d+\.\d+/.test(body.shell?.version ?? "") && ["macos", "linux"].includes(body.shell?.platform),
       show(body.shell),
     ),
   ];
@@ -162,5 +162,32 @@ export function judgeOffline({ seed, offline, offlineCode, fresh, freshCode }) {
     row("offline: the copy opens with no network", offline?.mirrorServed === true, show(offline)),
     row("offline: that launch exits zero", offlineCode === 0, `exit ${offlineCode}`),
     row("offline: a first launch with no copy is an honest failure", fresh !== null && fresh.mirrorServed !== true && freshCode !== 0 && freshCode !== null, `exit ${freshCode}, ${show(fresh)}`),
+  ];
+}
+
+export function judgeConnect({ connecting, connected, gateway, meetings, files }) {
+  const [before, during, after] = meetings;
+  const asked = gateway.authorize ?? {};
+  const scope = (asked.scope ?? "").split(" ").sort().join(" ");
+  const sent = (id) =>
+    gateway.received.filter((each) => each.body.sessionId === id || each.body.id === id).map((each) => (each.path.endsWith("/sessions") ? "session" : each.path.split("/").at(-1)));
+  const whole = (id) => sent(id).filter((kind, index, all) => all.indexOf(kind) === index).join(" ") === "session segments finalize";
+  const leaked = gateway.secrets.filter((secret) => connected?.seen?.includes(secret));
+  const inPlain = files.filter(({ text }) => gateway.secrets.some((secret) => text.includes(secret))).map(({ name }) => name);
+  return [
+    row("connect: a meeting ended while not connected is queued", valueOf(connecting?.offline)?.queued === true, show(connecting?.offline)),
+    row("connect: registers as the desktop app", gateway.registration?.software_id === "lc.context.desktop", show(gateway.registration)),
+    row("connect: asks to write and to file privately, never to read", scope === "context:private context:write", scope),
+    row("connect: proves the code with PKCE and names the resource", asked.code_challenge_method === "S256" && Boolean(asked.resource) && gateway.refusals.length === 0, show([asked, gateway.refusals])),
+    row("connect: the page comes back connected", connected?.connection?.state === "connected", show(connected?.connection)),
+    row("connect: the credential never reaches the page", typeof connected?.seen === "string" && leaked.length === 0, "the page can see the token"),
+    row("connect: the credential is not on disk in plain text", inPlain.length === 0, inPlain.join(", ")),
+    row("meetings: the queued meeting is sent, in order", whole(before), show(sent(before))),
+    row("meetings: every request carries this machine's grant", gateway.received.length > 0 && gateway.received.every((each) => each.authorized), show(gateway.received.map((each) => each.path))),
+    row("meetings: a hotel Wi-Fi page does not count as sent", valueOf(connected?.portal)?.queued === true && connected?.held?.pending > 0, show(connected?.portal)),
+    // Retried a minute later, by design; what is owed at once is not losing it.
+    row("meetings: and that meeting is held or sent, never dropped", whole(during) || connected?.end?.pending === 3, show([sent(during), connected?.end])),
+    row("meetings: ending a meeting online answers with its note", valueOf(connected?.online)?.notePath?.endsWith(".md") && whole(after), show(connected?.online)),
+    row("meetings: nothing is given up on", connected?.end?.parked === 0, show(connected?.end)),
   ];
 }

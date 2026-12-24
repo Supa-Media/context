@@ -87,7 +87,7 @@ jobs:
           hdiutil detach "$mount" -quiet
       - name: Verify
         working-directory: apps/desktop
-        run: node verify/src/run.mjs --app "$RUNNER_TEMP/released/Context.app" --out "$RUNNER_TEMP/electron.json"
+        run: node verify/src/run.mjs --app "$RUNNER_TEMP/released/Context.app" --name @context/desktop --out "$RUNNER_TEMP/electron.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
