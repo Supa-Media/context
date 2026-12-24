@@ -67,7 +67,8 @@ export function MeetingRow({
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      role="button"
+      // It holds a button of its own, and nothing inside a button is announced.
+      role="link"
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [styles.row, (hovered || pressed) && styles.rowHover]}
       testID={testID}

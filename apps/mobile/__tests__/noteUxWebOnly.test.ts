@@ -42,11 +42,12 @@ jest.mock("../features/console/files/LiveEditor", () => {
     setBots: () => {},
     setLists: () => {},
     listsChanged: () => {},
+    setNoteName: () => {},
     setNoteUx: (on: boolean) => mockTold.push(on),
   };
   return {
     LiveEditor: () => {
-      useExtras(bridge as never, null, false, undefined, false);
+      useExtras(bridge as never, null, false, undefined, false, "Note");
       return null;
     },
   };

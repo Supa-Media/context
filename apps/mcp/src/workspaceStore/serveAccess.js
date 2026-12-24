@@ -17,6 +17,7 @@
 import { settleStore } from "./pageCopies.js";
 import { catchUpPush } from "./pushBehind.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
+import { trashCovers } from "./trashCovers.js";
 
 /**
  * Keep a push's access set, record how its rendering compares with the push's rules, and lay over both what this object
@@ -45,6 +46,7 @@ function applyAccess(store, set, rulesByAudience, { now = Date.now(), readAt = 0
   const parity = store.access.check(set, rulesByAudience ?? {}, now, { asSent: true });
   store.access.recordParity(parity, now);
   const wanted = catchUpPush(store, parity, readAt, now);
+  if (store.sql) trashCovers(store.sql).settle();
   if (!wanted) store.mirror?.pushSettled?.();
   const asks = wanted && workspaceId !== null && store.mirror?.askPush?.(workspaceId, set.version, now) === true;
   return { ...kept, parity, ...(asks ? { asks } : {}) };

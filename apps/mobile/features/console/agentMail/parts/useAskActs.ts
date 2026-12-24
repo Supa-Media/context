@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { asksInOrder } from "../data/words";
 import type { Section } from "../data/askList";
 import type { AskResult, AskRow } from "../data/types";
+import { MAY_HAVE_SENT } from "../data/words";
 import { NOT_CLOSED, NOT_REOPENED, NOT_SENT, type HeldAsks, type MailStore } from "../data/store";
 
 export type AskKind = "answer" | "close";
@@ -174,7 +175,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks): AskActs {
         // Another row's box may have been opened meanwhile, and keeps its place: the line says it then.
         const elsewhere = boxed.current !== null;
         setAt((was) => was ?? { ask: ask.ask, kind });
-        setSaid(!elsewhere ? null : { words: `“${ask.topic}” ${kind === "close" ? "didn’t close" : "wasn’t answered"}${because(problem, kind === "close" ? NOT_CLOSED : NOT_SENT)}` });
+        setSaid(!elsewhere ? null : { words: problem === MAY_HAVE_SENT ? `“${ask.topic}”: ${problem}` : `“${ask.topic}” ${kind === "close" ? "didn’t close" : "wasn’t answered"}${because(problem, kind === "close" ? NOT_CLOSED : NOT_SENT)}` });
         return null;
       }
       write(ask.ask, kind, "");

@@ -110,6 +110,7 @@ export function PlacePicker({
                 accessibilityRole="button"
                 accessibilityLabel={on ? `${row.label}, picked` : row.label}
                 accessibilityState={{ selected: on }}
+                aria-pressed={on}
                 onPress={() => setPicked(row.path)}
                 style={[styles.rowPick, { paddingLeft: space.x3 + row.depth * 20 }]}
                 testID="place-row"
