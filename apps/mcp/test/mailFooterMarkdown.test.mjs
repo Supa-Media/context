@@ -1,18 +1,15 @@
 // The mail footer's fallback count, for a mailbox whose workspace object did not count it (`mail/footer.js`
-// `markdownOf`, flag `mcp.mail-footer-markdown`): the mail note's Markdown alone, never `read_note`, whose read in an
+// `markdownOf`): the mail note's Markdown alone, never `read_note`, whose read in an
 // object-home workspace replays the note's editing history (`ws.collab.read`, orient's slowest step: p50 2.9 s on 18%
 // of orients, MCP step trace, production, 2026-12-19). What a reader may see is decided as `read_note` decides it.
 //
 // Sabotage record (applied, run, named test observed failing, reverted; 2026-12-21):
 //  1. `markdownOf` without its `canSee` check
 //     → "a mail note this connection may not see counts nothing" fails.
-//  2. The flag check dropped, so the Markdown path always runs
-//     → "with the flag off, the footer reads the note as read_note does" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FOOTER_MARKDOWN_FLAG, mailFooter, withMailFooter } from "../src/mail/footer.js";
+import { mailFooter } from "../src/mail/footer.js";
 import { PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../src/privacy/engine.js";
-import { isFlagId } from "../../../packages/shared/src/flags.cjs";
 
 const PATH = "projects/plan/about.md";
 const HIDDEN = "private/notes.md";
@@ -24,7 +21,7 @@ const TEXT = MAIL([
   "- 2026-11-06T06:01:00.000Z lead (Claude) to builder [ask]: Is pricing done?",
 ]);
 
-function world({ flags = [FOOTER_MARKDOWN_FLAG] } = {}) {
+function world() {
   const asked = { readInObject: 0, gets: [] };
   const boxes = {
     mb1: { mailboxId: "mb1", workspaceId: "ws", path: PATH, name: "builder", readThrough: null },
@@ -45,13 +42,9 @@ function world({ flags = [FOOTER_MARKDOWN_FLAG] } = {}) {
       throw new Error("the editing history was read");
     },
   };
-  const session = { scope: "team", flags };
+  const session = { scope: "team" };
   return { store, session, asked };
 }
-
-test("the flag is a known flag", () => {
-  assert.equal(isFlagId(FOOTER_MARKDOWN_FLAG), true);
-});
 
 test("the footer counts new mail from the note's Markdown, without reading its editing history", async () => {
   const { store, session, asked } = world();
@@ -70,11 +63,4 @@ test("a mail note this connection may not see counts nothing", async () => {
 test("a mail note that is not there counts nothing", async () => {
   const { store, session } = world();
   assert.equal(await mailFooter("mb3", { store, session }), null);
-});
-
-test("with the flag off, the footer reads the note as read_note does", async () => {
-  const { store, session, asked } = world({ flags: [] });
-  const result = { content: [{ type: "text", text: "answer" }] };
-  await withMailFooter(result, { mailbox: "mb1" }, "orient", { store, session });
-  assert.equal(asked.readInObject, 1, "read_note asked the object for the note and its editing history");
 });

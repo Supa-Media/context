@@ -738,7 +738,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
-  if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
+  if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore);
   let result;
   try {
     result = await answeringNoteCap(() =>

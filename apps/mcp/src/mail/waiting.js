@@ -14,10 +14,6 @@
 import { withChaosLines } from "../chaos/report.js";
 import { isConsoleActor } from "../live/presence.js";
 import { boundBotsHeld } from "./boundBot.js";
-import { flagOn } from "../flags.js";
-
-/** The waiting count asked beside a read-only call too, not only its bound bots (`prefetchBoundBots`); `off` is the rollback. */
-export const WAITING_PREFETCH_FLAG = "mcp.waiting-prefetch";
 
 /** Each call's early waiting count, by the call's own `args` object: `withWaitingLine` takes the one its call started. */
 const earlyCounts = new WeakMap();
@@ -72,7 +68,7 @@ export function waitingLine(bot, waiting) {
  */
 const PREFETCH_READS = new Set(["fetch", "read_note", "read_notes", "orient", "search", "search_notes"]);
 
-export function prefetchBoundBots(name, args, store, session = null) {
+export function prefetchBoundBots(name, args, store) {
   if (!PREFETCH_READS.has(name)) return;
   if (isConsoleActor(store?.actor) || store?.actor?.helper) return;
   if (args?.check === true || args?.check === "true") return;
@@ -81,7 +77,7 @@ export function prefetchBoundBots(name, args, store, session = null) {
     boundBotsHeld(store).catch(() => {});
     // The count after it too (`ws.mail.waiting`, p50 132 ms on 35% of fetches, serial after the answer: MCP step
     // trace, production, 2026-12-19), for a call that changes nothing it counts.
-    if (args && typeof args === "object" && !readsMail(name, args) && flagOn(session, WAITING_PREFETCH_FLAG)) earlyCounts.set(args, countFor(args, store));
+    if (args && typeof args === "object" && !readsMail(name, args)) earlyCounts.set(args, countFor(args, store));
   } catch {
     // No line is better than a failed call.
   }
