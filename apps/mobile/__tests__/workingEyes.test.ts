@@ -14,7 +14,7 @@ test("a loop looks left, then right, then blinks, and starts and ends at rest", 
   expect(Math.min(...looks.map((each) => each.turn))).toBeCloseTo(-1);
   expect(Math.max(...looks.map((each) => each.turn))).toBeCloseTo(1);
   expect(Math.min(...looks.map((each) => each.open))).toBeLessThan(0.2);
-  for (const time of [0, LOOP_MS - 1, LOOP_MS]) expect(lookAt(time)).toMatchObject(AT_REST);
+  for (const time of [0, LOOP_MS - 1, LOOP_MS]) expect(lookAt(time)).toMatchObject({ ...AT_REST });
 });
 
 test("nothing is drawn between two moves, and the next always comes", () => {
