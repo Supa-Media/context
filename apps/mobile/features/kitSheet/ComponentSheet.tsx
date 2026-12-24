@@ -289,11 +289,7 @@ function ButtonSection() {
           <Button kind="icon" size="md" label="Disabled" icon={plus} disabled onPress={noop} />
         </View>
       </State>
-      <State label="hero and consent">
-        <View style={styles.wrapRow}>
-          <Button variant="white" label="Get started" onPress={noop} />
-          <Button variant="ghost" label="Learn more" onPress={noop} />
-        </View>
+      <State label="consent (Approve and Deny weigh the same)">
         <View style={styles.wrapRow}>
           <Button variant="decision" label="Deny" onPress={noop} />
           <Button variant="decisionPrimary" label="Approve" onPress={noop} />
