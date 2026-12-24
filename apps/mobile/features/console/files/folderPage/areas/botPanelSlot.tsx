@@ -4,6 +4,8 @@
  */
 
 import { useSyncExternalStore } from "react";
+import { StyleSheet, View } from "react-native";
+import { space } from "../../../../design/tokens";
 import { AnyBotPanel, type AnyBotPanelProps } from "./LiveBotPanel";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
 import { AnyEnvironmentPanel, type EnvironmentNotes, type EnvironmentPanelProps } from "./EnvironmentPanel";
@@ -33,7 +35,21 @@ export function PanelSlotView({ slot, width }: { slot: ReturnType<typeof panelSl
   const props = useSyncExternalStore(slot.subscribe, slot.get, slot.get);
   if (props === null) return null;
   if ("env" in props) return <AnyEnvironmentPanel {...props.env} width={width} />;
-  // A bot's chat (SUPA-267) in the same panel, at the panel's width.
-  if ("chat" in props) return <BotChatScreen {...props.chat} />;
+  // A bot's chat (SUPA-267) in the same panel. It fills it, edge to edge, and scrolls inside itself, so the message box
+  // stays at the bottom however long or short the chat is.
+  if ("chat" in props)
+    return (
+      <View style={styles.chat}>
+        <View style={styles.fill}>
+          <BotChatScreen {...props.chat} />
+        </View>
+      </View>
+    );
   return "add" in props ? <AddBotPanel {...props.add} width={width} /> : <AnyBotPanel {...props} width={width} />;
 }
+
+const styles = StyleSheet.create({
+  chat: { flex: 1, minHeight: 360 },
+  // Out past the panel's own padding (`aside/AsidePanel.tsx` `areaContent`).
+  fill: { position: "absolute", top: -space.x2, bottom: -space.x6, left: -space.x4, right: -space.x4 },
+});

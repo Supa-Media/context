@@ -304,6 +304,6 @@ const makeStyles = (_colors: Colors) =>
     folded: { flex: 1, alignItems: "flex-end" },
     panel: { flex: 1, minWidth: 0, paddingTop: space.x2 },
     body: { flex: 1, minHeight: 0 },
-    areaContent: { paddingHorizontal: space.x4, paddingTop: space.x2, paddingBottom: space.x6 },
+    areaContent: { flexGrow: 1, paddingHorizontal: space.x4, paddingTop: space.x2, paddingBottom: space.x6 },
     hidden: { display: "none" },
   });

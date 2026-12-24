@@ -81,7 +81,6 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     canEdit: true,
     me: options.me ?? "@nora",
     faceOf: () => ({ kind: "person" as const, name: "Nora" }),
-    label: (owner: string) => owner,
     chooseMany: async (target: string, changes: PropertyChanges) => (writes.push([target, changes]), null),
     open: options.open ?? (() => undefined),
     onClose: () => undefined,
@@ -96,9 +95,9 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
 
 
 /** The Bots page over Nora's one Cloudflare bot and any notes beside it. */
-export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; only?: string; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
+export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; only?: string; org?: BotPanelOrg; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
   render(
-    createElement(BotsPage, {
+    createElement(BotPanelOrgProvider, { value: options.org ?? null, children: createElement(BotsPage, {
       root: "areas",
       notes: options.all ?? [...notesWith(options.props ?? CARD), ...(options.notes ?? [])],
       ...(options.source === undefined ? {} : { source: options.source }),
@@ -114,5 +113,5 @@ export const page = (io: BotRunIO, options: { me?: string; props?: Record<string
       run: io,
       ...(options.read === undefined ? {} : { read: options.read }),
       ...(options.create === undefined ? {} : { create: options.create }),
-    }),
+    }) }),
   );

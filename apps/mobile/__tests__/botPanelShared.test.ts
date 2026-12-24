@@ -14,6 +14,7 @@ import { act } from "react";
 import { botsOf } from "../features/console/files/folderPage/areas/bots";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { filesOf, seatsOf } from "../features/console/agentMail/live/botFiles";
+import type { BotPanelOrg } from "../features/console/files/folderPage/areas/botPanelOrg";
 import { CARD, fakeIO, notesWith, page, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 
@@ -75,5 +76,15 @@ describe("the panel from the Bots page", () => {
     const { container } = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(container.textContent).not.toContain("x7Qa");
     expect(strip(one("bot-panel-hint", container).textContent)).toBe("Only @nora changes its setup.");
+  });
+
+  test("on its own page the page's title is its name; in the office the panel says it, and closes", async () => {
+    const own = await page(fakeIO(status("idle", 1)), { only: "bots/steve-jobs" });
+    expect(all("bot-panel-close", own)).toHaveLength(0);
+    expect(strip(one("bot-panel", own).textContent)).not.toMatch(/^Steve Jobs/);
+    const org: BotPanelOrg = { seats: null, mailSeats: [], mailSeat: async () => ({ error: "" }) };
+    const office = await page(fakeIO(status("idle", 1)), { only: "bots/steve-jobs", org });
+    expect(all("bot-panel-close", office)).toHaveLength(1);
+    expect(strip(one("bot-panel", office).textContent)).toMatch(/^Steve Jobs/);
   });
 });

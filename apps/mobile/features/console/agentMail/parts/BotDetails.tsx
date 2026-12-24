@@ -20,7 +20,7 @@ import { BotHelpers } from "../../files/folderPage/areas/BotHelpers";
 import { BotLimit, BotSpend } from "../../files/folderPage/areas/BotSpend";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
 import { baseName } from "../../files/paths";
-import type { BotFile, BotView } from "../ports";
+import type { BotView } from "../ports";
 import { listInset } from "./Bits";
 import { BotNow } from "./BotNow";
 import { useMailLook } from "./look";
@@ -60,7 +60,8 @@ export function BotDetails({
 }: {
   /** Its picture, 72 across. */
   face: ReactNode;
-  name: string;
+  /** Null on its own page, whose title is its name. */
+  name: string | null;
   /** The position it holds, or what it is; "" for nothing. */
   seat: string;
   sign: BotSign | undefined;
@@ -81,7 +82,7 @@ export function BotDetails({
     <>
       <View style={styles.who}>
         {face}
-        <Text role="heading" aria-level={2} style={styles.name}>{name}</Text>
+        {name === null ? null : <Text role="heading" aria-level={2} style={styles.name}>{name}</Text>}
         {seat === "" ? null : <Text style={[styles.muted, styles.seat, { fontSize: look.sub }]} testID="bot-panel-seat">{seat}</Text>}
       </View>
       {bot === undefined ? <View style={styles.pad}><Loading style={listInset} words="Loading" /></View> : bot === null ? <BotNow sign={sign} known={null} /> : <Body sign={sign} bot={bot} file={file} onFile={onFile} onHelper={onHelper} />}

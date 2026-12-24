@@ -19,11 +19,12 @@ import { Button } from "../../../../design/components/Button";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { ViewSwitch } from "../../../../design/components/ViewSwitch";
-import { space } from "../../../../design/tokens";
+import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { OUTSIDE_HINT, POSITIONS, filesOf, outsideFacts, seatsOf, statusOf } from "../../../agentMail/live/botFiles";
 import { CloseKey } from "../../../agentMail/parts/Bits";
 import { BotDetails, type PanelLink } from "../../../agentMail/parts/BotDetails";
+import { useMailLook } from "../../../agentMail/parts/look";
 import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
 import { MAIL_HOME } from "../../../mailPage/mailAddress";
@@ -65,7 +66,6 @@ export interface BotPanelProps {
   canEdit: boolean;
   me?: string;
   faceOf: (owner: string | null) => Face;
-  label: (owner: string) => string;
   create?: (path: string, text: string) => Promise<unknown>;
   /** Reads a note and saves it back with the version read: how Refresh adds a line to mail already there. */
   io?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
@@ -88,17 +88,22 @@ export interface BotPanelProps {
   openChat?: () => void;
   /** Opens its own page; absent there. */
   openPage?: () => void;
+  /** Drawn as its own page, whose title already says its name: no Close and no name of its own. */
+  page?: boolean;
   /** Reads the folders the page's notes don't hold: its memory, and the positions it holds. */
   source?: FolderListSource;
 }
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
-export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, label, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper, openChat, openPage, source }: BotPanelProps) {
+export function BotPanel({ bot, root, notes, conversations, threads, width, canEdit, me, faceOf, create, io, workspace, workspaceId, chooseMany, open, onClose, run, back, editEnvironment, openHelper, openChat, openPage, page: onPage = false, source }: BotPanelProps) {
   const styles = useThemedStyles(makeStyles);
+  const { compact } = useMailLook();
   const linkedCodex = useLinkedCodex();
   const loginId = useGoogleLogin();
   const org = useBotPanelOrg();
+  // The office draws a bot's page inside its side panel, where nothing else says its name or closes it.
+  const page = onPage && org === null;
   const [problem, setProblem] = useState<string | null>(null);
   const [numbers, setNumbers] = useState(false);
   const mail = mailOfBot(bot, conversations);
@@ -254,14 +259,14 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         <Text variant="treeMeta" style={styles.group}>Mail</Text>
         {/* How much it is asked and how it answers, in one line; pressed, the full scorecard (projects/bot-scorecard). */}
         {week === null ? null : (
-          <Pressable onPress={() => setNumbers(!numbers)} accessibilityRole="button" aria-expanded={numbers} style={styles.week} testID="bot-panel-week">
+          <Pressable onPress={() => setNumbers(!numbers)} accessibilityRole="button" aria-expanded={numbers} style={[styles.week, compact && styles.touch]} testID="bot-panel-week">
             <Text variant="tree" style={styles.muted} numberOfLines={1}>
               {week.typical === "–" ? week.line : `${week.line} · ${week.typical} typical reply`}
             </Text>
           </Pressable>
         )}
         {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
-        <View style={styles.fact} testID="bot-panel-card">
+        <View style={[styles.fact, compact && styles.touch]} testID="bot-panel-card">
           <Text variant="tree" style={styles.factLabel}>Backup bot</Text>
           <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
             {facts.backup === null ? "None" : facts.backupRefused === null ? facts.backup : `${facts.backup}, ignored: ${facts.backupRefused}`}
@@ -270,7 +275,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
         {/* Refresh is mail to the bot: with no webhook and no check-ins nothing would reach it. */}
         {canWrite && health?.state !== "not set up" ? (
           <View style={styles.refresh}>
-            <Button label={refreshing ? "Sending…" : "Refresh name and logo"} kind="quiet" size="sm" onPress={() => void refresh()} disabled={refreshing} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh" />
+            <Button label={refreshing ? "Sending…" : "Refresh name and logo"} kind="quiet" size={compact ? "lg" : "sm"} onPress={() => void refresh()} disabled={refreshing} accessibilityLabel={`Ask ${bot.name} to refresh its setup, name and logo`} testID="bot-panel-refresh" />
             {lastRefreshed === undefined ? null : (
               <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="bot-panel-refreshed">
                 {`Refreshed ${timeLabel(lastRefreshed)}`}
@@ -296,16 +301,17 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
-      <View style={styles.bar}>
-        {back === undefined ? <View /> : <BackButton alone to={back} onPress={onClose} touch testID="bot-panel-back" />}
-        {back === undefined ? <CloseKey label={`Close ${bot.name}`} onPress={onClose} testID="bot-panel-close" /> : null}
-      </View>
+      {page ? null : (
+        <View style={[styles.bar, back === undefined && styles.barEnd]}>
+          {back === undefined ? <CloseKey label={`Close ${bot.name}`} onPress={onClose} testID="bot-panel-close" /> : <BackButton alone to={back} onPress={onClose} touch testID="bot-panel-back" />}
+        </View>
+      )}
       {loginId && editsCaps && run?.managed ? <GoogleApproval key={loginId} loginId={loginId} bot={bot.slug} request={run.managed} /> : null}
       <View style={styles.full}>
         <BotDetails
           face={<OwnerFace face={faceOf(bot.name)} size={72} />}
-          name={bot.name}
-          seat={seats.length > 0 ? seats.map((seat) => seat.title).join(", ") : kind}
+          name={page ? null : bot.name}
+          seat={seats.length > 0 ? seats.map((seat) => seat.title).join(", ") : source !== undefined && beyond === null ? "" : kind}
           sign={signOf(card, settings, bot.mine, managed ? live : null)}
           bot={view}
           file={null}
@@ -365,7 +371,8 @@ function OrgSections({ org, holder, open }: { org: BotPanelOrg; holder: string; 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { gap: space.x1 },
-    bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    bar: { flexDirection: "row", alignItems: "center" },
+    barEnd: { justifyContent: "flex-end" },
     // Every place this panel sits in pads its sides; its rows carry their own, so a pressed one reaches the edges.
     full: { marginHorizontal: -space.x4 },
     inset: { gap: space.x2, paddingHorizontal: space.x5 },
@@ -377,6 +384,7 @@ const makeStyles = (colors: Colors) =>
     week: { justifyContent: "center", minHeight: 32 },
     group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     fact: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
+    touch: { minHeight: layout.minTouchTarget },
     factLabel: { flexGrow: 1, flexShrink: 0 },
     refresh: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingTop: space.x3 },
   });

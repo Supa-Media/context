@@ -87,7 +87,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   };
   const billing =
     run.harness === "claude-code" && run.billing === "subscription" && open !== "billing" && !readOnly ? (
-      <Text variant="tree" style={styles.value} numberOfLines={1}>
+      <Text variant="tree" style={[styles.value, styles.linked]} numberOfLines={1}>
         {`${billingWords(run)} · `}
         <TextLink
           label="Reconnect"
@@ -314,6 +314,8 @@ const makeStyles = (colors: Colors) =>
     rowOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     label: { flexGrow: 1, flexShrink: 0 },
     value: { color: colors.text, flexShrink: 1, maxWidth: "62%", textAlign: "right" },
+    // Its value ends in a link, which is never cut.
+    linked: { maxWidth: "80%" },
     editor: { gap: space.x3, paddingTop: space.x1, paddingBottom: space.x3, paddingHorizontal: space.x2, marginHorizontal: -space.x2, marginBottom: space.x1, backgroundColor: colors.chipFill, borderBottomLeftRadius: radii.sm, borderBottomRightRadius: radii.sm },
     problem: { color: colors.critText },
     box: { maxWidth: "70%" },
