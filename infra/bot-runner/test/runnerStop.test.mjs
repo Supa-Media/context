@@ -12,6 +12,8 @@ const HOOKS = `export async function resolve(specifier, context, next) {
 }`;
 register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 const { BotRunner } = await import("../src/runner.js");
+const { neverReached } = await import("../src/coordinatorPlan.mjs");
+const { errorOf } = await import("../src/ledger.js");
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
 function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {}) {
   const data = new Map();
@@ -155,4 +157,12 @@ test("a run's sign-in that fails is named as resting on the next start, and its 
   const last = bot.calls.filter((c) => c.path === "/runner/start").at(-1).body;
   assert.deepEqual([last.resting, last.step, last.fallback], [["claude-code/account-1"], undefined, undefined]);
   await bot.settle();
+});
+
+test("after a coordinator that never reached its tools, the next run is an ordinary main session on the same model", async () => {
+  const run = { startedAt: 1, coordinator: true };
+  assert.equal(neverReached(run, { subtype: "error_no_tools" }), true);
+  assert.equal(neverReached({ startedAt: 1 }, { subtype: "error_no_tools" }), false);
+  assert.equal(neverReached(run, { subtype: "error_during_execution" }), false);
+  assert.match(errorOf(1, { subtype: "error_no_tools", is_error: true }), /could not reach its tools/);
 });

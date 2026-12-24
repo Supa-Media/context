@@ -95,7 +95,7 @@ const QUOTED = { fontStyle: "italic" } as const;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    stack: { gap: space.x3 },
+    stack: { gap: space.x2 },
     // The note's own quote: a 2px ink bar, italic, 85% ink (UI guide, 12).
     quote: { borderLeftWidth: 2, borderLeftColor: colors.text, paddingLeft: space.x3, opacity: 0.85 },
     words: { color: colors.text },

@@ -9,9 +9,11 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
+import { troubleWords, useBotStates } from "../data/botState";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
 import { Key } from "./Bits";
+import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
 import { NoteContext } from "./filesPort";
 import { useMailLook } from "./look";
@@ -84,6 +86,8 @@ export function ThreadPane({
   const thread = held?.thread ?? null;
   const who = namesOf(parties, held?.thread?.title ?? null);
   const closed = thread?.state === "closed";
+  useBotStates();
+  const trouble = troubleWords(parties);
   const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
   const [added, setAdded] = useState(0);
@@ -110,14 +114,15 @@ export function ThreadPane({
           {alone ? <Key icon="chevronLeft" label="All topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
           <View style={styles.titles}>
             {names || alone ? (
-              <PressRow accessibilityLabel={`${who}, details`} onPress={onNames} hitSlop={8} testID="agent-mail-thread-who">
+              <PressRow accessibilityLabel={[who, trouble, "details"].filter(Boolean).join(", ")} onPress={onNames} hitSlop={8} style={styles.whoLine} testID="agent-mail-thread-who">
                 <Text numberOfLines={1} style={styles.names}>{who}</Text>
+                <BotLine parties={parties} size={pointerType.meta} dotted="always" />
               </PressRow>
             ) : null}
-            <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
+            <Text role="heading" aria-level={2} style={[styles.title, alone && styles.titleTouch, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : space.x1 }} testID="agent-mail-close" />}
+          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : 7 }} testID="agent-mail-close" />}
           {alone ? null : <View style={styles.hide}><Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
@@ -156,15 +161,17 @@ const makeStyles = (colors: Colors) =>
     // Still laid out, so it keeps its scroll; on the web it also leaves the tab order.
     under: { opacity: 0, pointerEvents: "none", visibility: "hidden" } as never,
     over: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-    head: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, flexShrink: 0, paddingTop: 11, paddingBottom: space.x2, paddingLeft: space.x6, paddingRight: space.x2 },
-    headTouch: { alignItems: "center", gap: space.x2, paddingTop: 6, paddingLeft: space.x1, paddingRight: space.x4 },
+    head: { flexDirection: "row", alignItems: "flex-start", gap: space.x2, flexShrink: 0, minHeight: 44, paddingVertical: 6, paddingLeft: space.x6, paddingRight: space.x2 },
+    headTouch: { alignItems: "center", minHeight: 48, paddingVertical: space.x1, paddingLeft: space.x1, paddingRight: space.x4 },
     // Level with the first line of a title that takes two.
     hide: { alignSelf: "flex-start" },
     titles: { flex: 1, minWidth: 0 },
-    title: { color: colors.text, fontWeight: "600", lineHeight: 26 },
-    names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 18, borderRadius: radii.sm },
+    whoLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+    title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
+    titleTouch: { paddingVertical: 0 },
+    names: { color: colors.muted, fontSize: pointerType.meta, lineHeight: 16, borderRadius: radii.sm },
     problem: { color: colors.warnText, fontSize: pointerType.ui, paddingHorizontal: space.x6 },
-    write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x4 },
+    write: { width: "100%", maxWidth: 688, alignSelf: "center", flexShrink: 0, paddingHorizontal: space.x6, paddingBottom: space.x3 },
     writeStart: { alignSelf: "flex-start" },
     writeTouch: { paddingHorizontal: space.x3, paddingBottom: space.x3 },
   });
