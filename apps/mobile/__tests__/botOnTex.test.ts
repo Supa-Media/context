@@ -241,7 +241,9 @@ describe("Work is the work list", () => {
     expect(item.say!.length).toBe(1_000);
     expect(item.say).not.toContain("\n");
     // Too long is left out, never cut: a cut answer sent back is one nobody offered.
-    expect(item.options).toEqual(["Yes", "d".repeat(80), "e", "f"]);
+    // An answer over two lines is one line in the list itself, wherever it is read (`workList.cjs`), so a tap still sends
+    // back the words the list has.
+    expect(item.options).toEqual(["Yes", "d".repeat(80), "two lines", "e"]);
   });
 
   test("answering, approving and stopping each send one act for that item", async () => {
