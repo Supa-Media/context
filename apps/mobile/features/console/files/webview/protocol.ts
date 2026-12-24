@@ -58,6 +58,7 @@ import { decodeLinkTarget, type LinkTarget } from "../linkMarkdown";
 import type { LineState } from "../lineState";
 import type { BotFaceMap } from "../../faces/botIdentity";
 import type { HeldLink } from "../linkHold";
+import type { LinkRect } from "../linkRect";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -483,7 +484,7 @@ export type ToHost =
    * opens, asks which, or makes it. No reply: what comes of it is a note being
    * opened, and a new note arrives in the next `links`.
    */
-  | { v: number; type: "missing-note"; target: string }
+  | { v: number; type: "missing-note"; target: string; at?: LinkRect }
   /**
    * The link key was pressed over these words, and the selection is saved in
    * the guest until an `applyLink` or `cancelLink` command answers. Sent only
@@ -491,8 +492,8 @@ export type ToHost =
    * never left holding a request it cannot answer.
    */
   | { v: number; type: "link-request"; text: string }
-  /** A link was held: show its menu (`linkHold.ts`). */
-  | { v: number; type: "link-hold"; link: HeldLink }
+  /** A link was held: show its menu (`linkHold.ts`), at `at`, which is in the web view's own coordinates here and in `missing-note`. */
+  | { v: number; type: "link-hold"; link: HeldLink; at?: LinkRect }
   /** Focus, so the host can tell the keyboard layer the note is being typed into. */
   | { v: number; type: "focus"; focused: boolean }
   /**

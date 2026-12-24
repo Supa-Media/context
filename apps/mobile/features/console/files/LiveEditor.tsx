@@ -88,6 +88,7 @@ import {
 import { listSink, useExtras } from "./webview/host/useExtras";
 import { getSpelling, subscribeSpelling } from "./spelling/store";
 import { ACCESSORY_HEIGHT, accessoryUp } from "./accessory";
+import { inWindow, type LinkRect } from "./linkRect";
 import type { EditorControls, LiveEditorProps } from "./LiveEditor.web";
 import { useLinkTaker, type LinkTaker } from "./linkTaker";
 
@@ -283,6 +284,12 @@ export function LiveEditor({
     });
   }, []);
 
+  /** A link's rect from the guest, moved to where the web view sits in the window. */
+  const placed = useCallback((at: LinkRect | undefined, then: (where?: LinkRect) => void) => {
+    if (at === undefined || host.current === null) return then();
+    host.current.measureInWindow((x, y) => then(inWindow(at, { x, y })));
+  }, []);
+
   /** Who to tell when the guest answers `insertLink(ask)` with a `link-request`. */
   const askLink = useRef<((text: string) => void) | null>(null);
   const taker = useRef<LinkTaker | null>(null);
@@ -341,8 +348,8 @@ export function LiveEditor({
           */
           onOpenNote: (path, mode, anchor) => handlers.current.onOpenNote?.(path, mode, anchor),
           onOpenTag: (tag) => handlers.current.onOpenTag?.(tag),
-          onMissingNote: (target) => handlers.current.onMissingNote?.(target),
-          onLinkHold: (link) => handlers.current.onLinkHold?.(link),
+          onMissingNote: (target, at) => placed(at, (where) => handlers.current.onMissingNote?.(target, where)),
+          onLinkHold: (link, at) => placed(at, (where) => handlers.current.onLinkHold?.(link, where)),
           /*
             A web link leaves the app, so it is asked about first, with the
             address shown. The host has already allow-listed the scheme; the
@@ -415,7 +422,7 @@ export function LiveEditor({
           ...listSink(() => handlers.current.folderLists),
         },
       ),
-    [keepCaretClear],
+    [keepCaretClear, placed],
   );
 
   /**

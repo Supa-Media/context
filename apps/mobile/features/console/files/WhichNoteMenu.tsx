@@ -1,4 +1,5 @@
 import { Menu } from "../../design/components/Menu";
+import type { LinkRect } from "./linkRect";
 import { baseName, displayName, folderLabel, parentPath } from "./paths";
 
 /**
@@ -7,10 +8,13 @@ import { baseName, displayName, folderLabel, parentPath } from "./paths";
  */
 export function WhichNoteMenu({
   paths,
+  anchor,
   onPick,
   onDismiss,
 }: {
   paths: readonly string[];
+  /** The link that was pressed. Absent from the Not found page, and the menu then sits at the top. */
+  anchor?: LinkRect;
   onPick: (path: string) => void;
   onDismiss: () => void;
 }) {
@@ -26,6 +30,7 @@ export function WhichNoteMenu({
           testID: `which-note-${index}`,
         };
       })}
+      {...(anchor === undefined ? {} : { anchor })}
       onSelect={onPick}
       onDismiss={onDismiss}
     />

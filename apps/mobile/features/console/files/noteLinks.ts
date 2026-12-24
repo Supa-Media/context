@@ -13,6 +13,7 @@ import { indexByName, linkAnchor, looseName, parseLinks, resolveLink, styleOf } 
 import { webUrl } from "./webUrl";
 import { tagUnder } from "./tagUnder";
 import { linkHoldGesture, type HeldLink } from "./linkHold";
+import { linkRect, type LinkRect } from "./linkRect";
 import { linkTheme } from "./noteLinkTheme";
 import { noteUxOn } from "./noteUx";
 
@@ -162,9 +163,9 @@ export interface NoteLinkContext {
    * the server, or make it (`useLinkedNote.ts`). Absent where this person
    * can't add notes, and the click then takes the caret.
    */
-  onMissing?: (target: string) => void;
+  onMissing?: (target: string, at?: LinkRect) => void;
   /** A link was held on a touch screen: show its menu. Absent means a hold is the platform's selection. */
-  onHold?: (link: HeldLink) => void;
+  onHold?: (link: HeldLink, at?: LinkRect) => void;
 }
 
 /**
@@ -478,11 +479,11 @@ export function noteLinks(ref: NoteLinkRef): Extension {
   };
 
   /** Follow what `targetUnder` found. */
-  const follow = (target: Omit<LinkTarget, "from" | "to">, mode: NoteLinkOpen): void => {
+  const follow = (view: EditorView, target: LinkTarget, mode: NoteLinkOpen): void => {
     if (target.path !== undefined) ref.current.onOpen(target.path, mode, target.anchor);
     else if (target.url !== undefined) ref.current.onOpenUrl?.(target.url, mode);
     else if (target.tag !== undefined) ref.current.onOpenTag?.(target.tag);
-    else if (target.missing !== undefined) ref.current.onMissing?.(target.missing);
+    else if (target.missing !== undefined) ref.current.onMissing?.(target.missing, linkRect(view, target));
   };
 
   /*
@@ -500,7 +501,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
     recognisers has an opinion, and it is not ambiguous, so there is nothing to
     ask about.
   */
-  let tap: (Omit<LinkTarget, "from" | "to"> & { x: number; y: number; startedAt: number }) | null = null;
+  let tap: (LinkTarget & { x: number; y: number; startedAt: number }) | null = null;
   const forget = () => {
     tap = null;
   };
@@ -529,7 +530,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         still do.
       */
       event.preventDefault();
-      follow(span, opensBehind(event, navigatorAgent()) ? "background" : "foreground");
+      follow(view, span, opensBehind(event, navigatorAgent()) ? "background" : "foreground");
       return true;
     },
     touchstart(event, view) {
@@ -560,6 +561,8 @@ export function noteLinks(ref: NoteLinkRef): Extension {
       tap = {
         x: touch.clientX,
         y: touch.clientY,
+        from: span.from,
+        to: span.to,
         path: span.path,
         anchor: span.anchor,
         url: span.url,
@@ -582,7 +585,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
       if (drifted) forget();
       return false;
     },
-    touchend(event) {
+    touchend(event, view) {
       if (tap === null) return false;
       const { startedAt } = tap;
       const target = tap;
@@ -595,7 +598,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
         caret in it — the arriving note scrolled to wherever the finger was.
       */
       event.preventDefault();
-      follow(target, "foreground");
+      follow(view, target, "foreground");
       return true;
     },
     touchcancel() {

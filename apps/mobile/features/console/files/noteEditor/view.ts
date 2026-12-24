@@ -1,5 +1,6 @@
 import type { LineState } from "../lineState";
 import type { HeldLink } from "../linkHold";
+import type { LinkRect } from "../linkRect";
 import type { ScrollView } from "react-native";
 import type { useSurfacePadding } from "../../../app/Screen";
 import type { VoiceHost } from "../../../voice/VoiceHost";
@@ -59,7 +60,7 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   /** The caret line's style and list, which the Aa panel lights. */
   setLineState: (state: LineState) => void;
   /** A link was held: open its menu (`LinkHoldMenu.tsx`). */
-  setHeldLink: (link: HeldLink) => void;
+  holdLink: (link: HeldLink, at?: LinkRect) => void;
   padding: ReturnType<typeof useSurfacePadding>;
   barUp: boolean;
   /** Puts the phone's bottom toolbar away while reading on down (`scrollAway.ts`); null off a phone. */

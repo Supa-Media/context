@@ -23,6 +23,7 @@ import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { LinkSheet } from "../LinkSheet";
 import { LinkHoldMenu, runLinkHold } from "../LinkHoldMenu";
 import type { HeldLink } from "../linkHold";
+import type { LinkRect } from "../linkRect";
 import { useVoiceHost } from "../../../voice/VoiceHost";
 import { makeStyles } from "./styles";
 import { noteFoot } from "./statusLine";
@@ -324,7 +325,8 @@ export function NoteEditor({
   // A different note is a different editor, which holds no saved selection.
   useEffect(() => setLinkWords(null), [state.path]);
   /** A link held on a touch screen, whose menu is open (`linkHold.ts`). */
-  const [heldLink, setHeldLink] = useState<HeldLink | null>(null);
+  const [heldLink, setHeldLink] = useState<{ link: HeldLink; at?: LinkRect } | null>(null);
+  const holdLink = (link: HeldLink, at?: LinkRect) => setHeldLink({ link, at });
   useEffect(() => setHeldLink(null), [state.path]);
   const frame = useFrame();
   /*
@@ -521,7 +523,7 @@ export function NoteEditor({
     // Derived above, in the order the hooks require.
     styles, editable, typingSoon, passphraseLocked, drawing, sheet, activityList, pageView, openedAt, button, compact,
     bodyOnly, collaborativeChange, collaborativeVersionedChange, setFocused, dictateAsked,
-    setDictateAsked, setHeldLink, docWidth, setDocWidth, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
+    setDictateAsked, holdLink, docWidth, setDocWidth, chipHost, askHost, addAsked, controls, titleHint, itemHint, setLineState, padding, barUp, onReadScroll, voice, moving, settledAt,
     scroller, offset, frontmatter, body, titled, durability, canDiscard, explains, manualSave,
   };
 
@@ -603,10 +605,11 @@ export function NoteEditor({
       */}
       {heldLink === null ? null : (
         <LinkHoldMenu
-          link={heldLink}
+          link={heldLink.link}
           editable={editable}
+          anchor={heldLink.at}
           onDismiss={() => setHeldLink(null)}
-          onRun={(action) => runLinkHold(action, heldLink, { controls: controls.current, openNote: onOpenLink, ask: setLinkWords })}
+          onRun={(action) => runLinkHold(action, heldLink.link, { controls: controls.current, openNote: onOpenLink, ask: setLinkWords })}
         />
       )}
       {linkWords === null ? null : (

@@ -17,8 +17,14 @@ import { planLinkedNote } from "../features/console/files/linkedNote";
 import { followOrMake } from "../features/console/files/useLinkedNote";
 import { linkHoldActions } from "../features/console/files/LinkHoldMenu";
 import type { HeldLink } from "../features/console/files/linkHold";
+import { inWindow, linkRect, type LinkRect } from "../features/console/files/linkRect";
 import { PROTOCOL_VERSION } from "../features/console/files/webview/protocol";
 import { connect } from "./webviewBridge/fixtures";
+
+// jsdom lays nothing out, so a range has no rects: the link's place is then unknown, as it is off screen.
+if (Range.prototype.getClientRects === undefined) {
+  Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+}
 
 const FROM = "bible/study/monday.md";
 const plan = (target: string, paths: readonly string[] = [FROM], folders: readonly string[] = []) =>
@@ -120,18 +126,18 @@ function touch(type: string): Event {
   return event;
 }
 
-describe("in the editor", () => {
-  const click = (target: Element, how: MouseEventInit = {}) => {
-    const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, ...how });
-    target.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
+const click = (target: Element, how: MouseEventInit = {}) => {
+  const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, ...how });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+};
 
+describe("in the editor", () => {
   test("a plain click says which name; ⌥ and middle clicks do not", () => {
     const onMissing = jest.fn();
     const { link } = mounted({ onMissing });
     expect(click(link())).toBe(true);
-    expect(onMissing).toHaveBeenCalledWith("Romans 8");
+    expect(onMissing.mock.calls[0]![0]).toBe("Romans 8");
     click(link(), { altKey: true });
     click(link(), { button: 1 });
     expect(onMissing).toHaveBeenCalledTimes(1);
@@ -166,7 +172,52 @@ describe("in the editor", () => {
   });
 });
 
+describe("the menu opens at the link", () => {
+  const box = (left: number, right: number, top: number) => ({ left, right, top, bottom: top + 20 });
+
+  test("a press and a hold both say where the link is drawn", () => {
+    let now = 1_000_000;
+    jest.spyOn(Date, "now").mockImplementation(() => now);
+    const at: (LinkRect | undefined)[] = [];
+    const { view, link } = mounted({ onMissing: (_, where) => at.push(where), onHold: (_, where) => at.push(where) });
+    jest.spyOn(view, "coordsAtPos").mockImplementation((pos) => (pos === 4 ? box(140, 140, 300) : box(210, 210, 300)));
+    click(link());
+    link().dispatchEvent(touch("touchstart"));
+    now += TAP_MAX_MS + 100;
+    link().dispatchEvent(touch("touchend"));
+    const words = { x: 140, y: 300, width: 70, height: 20 };
+    expect(at).toEqual([words, words]);
+  });
+
+  test("a link that wraps is boxed over both lines, and one off screen has no box", () => {
+    const { view } = mounted({});
+    const drawn = jest.spyOn(view, "coordsAtPos").mockImplementation((pos) => (pos === 4 ? box(600, 600, 300) : box(40, 40, 324)));
+    expect(linkRect(view, { from: 4, to: 16 })).toEqual({ x: 40, y: 300, width: 560, height: 44 });
+    drawn.mockReturnValue(null);
+    expect(linkRect(view, { from: 4, to: 16 })).toBeUndefined();
+  });
+
+  test("on a phone it is moved from the web view's corner to the window's", () => {
+    expect(inWindow({ x: 10, y: 50, width: 70, height: 20 }, { x: 0, y: 120 })).toEqual({ x: 10, y: 170, width: 70, height: 20 });
+  });
+});
+
 describe("over the phone's bridge", () => {
+  test("the place crosses with the name, and one that is not a box is dropped", () => {
+    const at: unknown[] = [];
+    const wired = connect({ doc: "see [[Romans 8]] today", editable: true }, { onMissingNote: (_, where) => at.push(where), onLinkHold: (_, where) => at.push(where) });
+    cleanup = () => wired.destroy();
+    wired.host.setLinks(FROM, [FROM], true);
+    const where = { x: 1, y: 2, width: 3, height: 4 };
+    const link = { label: "Romans 8", missing: "Romans 8", removable: true };
+    const send = (message: object) => wired.fromWebView(JSON.stringify({ v: PROTOCOL_VERSION, ...message }));
+    send({ type: "missing-note", target: "Romans 8", at: where });
+    send({ type: "link-hold", link, at: where });
+    send({ type: "missing-note", target: "Romans 8", at: { ...where, x: "1" } });
+    send({ type: "link-hold", link });
+    expect(at).toEqual([where, where, undefined, undefined]);
+  });
+
   test("the host is told the name, and only where it said it would answer", () => {
     const asked: string[] = [];
     const wired = connect({ doc: "see [[Romans 8]] today", editable: true }, { onMissingNote: (target) => asked.push(target) });

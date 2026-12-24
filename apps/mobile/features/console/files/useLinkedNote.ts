@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { looseName } from "@context/shared/src/links";
 import { useFlagWhereConnected } from "../../flags/useFlag";
 import type { FileBrowser } from "./browser";
+import type { LinkRect } from "./linkRect";
 import type { NoteLinkOpen } from "./noteLinks";
 import { NOTE_UX_FLAG } from "./noteUx";
 import { baseName, displayName, isMarkdown } from "./paths";
@@ -24,9 +25,9 @@ export interface LinkedNote {
    * where this person can't add notes, or the flag is off: a link that finds
    * nothing then does what it always did.
    */
-  press?: (target: string, anchor?: string) => void;
-  /** Several notes have the name: ask which. */
-  asked: { name: string; paths: string[] } | null;
+  press?: (target: string, anchor?: string, at?: LinkRect) => void;
+  /** Several notes have the name: ask which, at the link that was pressed. */
+  asked: { name: string; paths: string[]; at?: LinkRect } | null;
   pick: (path: string) => void;
   dismiss: () => void;
 }
@@ -61,7 +62,7 @@ export function useLinkedNote({
   }, []);
 
   const press = useCallback(
-    (target: string, anchor?: string) => {
+    (target: string, anchor?: string, at?: LinkRect) => {
       const start = latest.current;
       const { readNotePaths, createLinkedNote } = start.files;
       if (start.from === null || readNotePaths === undefined || createLinkedNote === undefined) return;
@@ -86,7 +87,7 @@ export function useLinkedNote({
           hasFolder: (folder) => now.files.listings[folder] !== undefined || findEntry(now.files.listings, folder)?.kind === "folder",
         });
         if (plan.kind === "open") go(plan.path, anchor);
-        else if (plan.kind === "pick") setAsked({ name: plan.name, paths: plan.paths });
+        else if (plan.kind === "pick") setAsked({ name: plan.name, paths: plan.paths, at });
         else if (plan.kind === "refuse") now.files.say(plan.message);
         else await createLinkedNote(plan.folder, plan.name, (path) => go(path));
       })().finally(() => asking.current.delete(key));

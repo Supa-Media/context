@@ -33,6 +33,7 @@ import { bytesFromBase64 } from "../../imageBytes";
 import { hostExtras, type ExtrasSink, type HostExtras } from "./extras";
 import { webUrl } from "../../webUrl";
 import { decodeHeldLink, type HeldLink } from "../../linkHold";
+import { decodeLinkRect, type LinkRect } from "../../linkRect";
 import { isTagBody } from "../../../../../../mcp/src/lists/inlineTags.js";
 
 export { bytesFromBase64 };
@@ -80,9 +81,9 @@ export interface HostSink extends ExtrasSink {
   /** A drawn `#tag` was tapped. See the `open-tag` case. */
   onOpenTag?: (tag: string) => void;
   /** A name with no note was tapped. See the `missing-note` message. */
-  onMissingNote?: (target: string) => void;
+  onMissingNote?: (target: string, at?: LinkRect) => void;
   /** A link was held: its menu. See the `link-hold` case. */
-  onLinkHold?: (link: HeldLink) => void;
+  onLinkHold?: (link: HeldLink, at?: LinkRect) => void;
   /** The link key was pressed over these words. See the `link-request` case. */
   onLinkRequest?: (text: string) => void;
   /**
@@ -602,7 +603,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
         // Only where the host said it would: a viewer who can't add notes never makes one from here.
         case "missing-note":
           if (!linkMakes || typeof message.target !== "string" || message.target.length > 1000) return;
-          sink.onMissingNote?.(message.target);
+          sink.onMissingNote?.(message.target, decodeLinkRect(message.at));
           return;
         /*
           Gated on `editable` like `save`: it opens a sheet whose only outcome
@@ -612,7 +613,7 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
         // Checked, as every payload from the guest is: the menu draws these words and may open the address.
         case "link-hold": {
           const link = decodeHeldLink(message.link);
-          if (link !== null) sink.onLinkHold?.(link);
+          if (link !== null) sink.onLinkHold?.(link, decodeLinkRect(message.at));
           return;
         }
         case "link-request":

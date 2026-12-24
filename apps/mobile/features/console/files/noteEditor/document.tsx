@@ -80,7 +80,7 @@ export function noteDocument(view: NoteView) {
     titleHint,
     itemHint,
     setLineState,
-    setHeldLink,
+    holdLink,
     moving,
     settledAt,
     setFocused,
@@ -545,7 +545,7 @@ export function noteDocument(view: NoteView) {
           onOpenNote={onOpenLink === undefined ? undefined : onOpenLink}
           onOpenTag={onOpenTag}
           onMissingNote={onMissingNote}
-          onLinkHold={setHeldLink}
+          onLinkHold={holdLink}
           onSuggest={onSuggest}
           onPickSuggestion={onPickSuggestion}
           /*

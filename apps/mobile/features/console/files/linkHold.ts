@@ -25,6 +25,7 @@
 import { Prec, StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import { wikiTargetText } from "./livePreview/wikiTarget";
+import { linkRect, type LinkRect } from "./linkRect";
 import { TAP_MAX_MS, TAP_SLOP } from "./noteLinkGestures";
 import { webUrl } from "./webUrl";
 
@@ -140,12 +141,12 @@ export function heldForEdit(state: EditorState): { from: number; to: number; lab
  */
 export function linkHoldGesture(
   spanUnder: (view: EditorView, under: EventTarget | null) => Span | null,
-  onHold: () => ((link: HeldLink) => void) | undefined,
+  onHold: () => ((link: HeldLink, at?: LinkRect) => void) | undefined,
 ) {
   let press: { span: Span; x: number; y: number; at: number } | null = null;
   const fire = (view: EditorView, span: Span): void => {
     const tell = onHold();
-    if (tell !== undefined) tell(holdLink(view, span));
+    if (tell !== undefined) tell(holdLink(view, span), linkRect(view, span));
   };
   return [
     // Ahead of `noteLinks.ts`'s own handlers, so a tap clears the press before it follows the link.

@@ -396,7 +396,7 @@ export function BrowseDocument({
     onSearch: onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, current?.slug == null ? [] : [current.slug])),
     allowed: files.canEdit && data.visitor === undefined && (notFound !== null || !files.editor.readOnly),
   });
-  const whichNote = linked.asked === null ? null : <WhichNoteMenu paths={linked.asked.paths} onPick={linked.pick} onDismiss={linked.dismiss} />;
+  const whichNote = linked.asked === null ? null : <WhichNoteMenu paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
     current?.id,
@@ -686,7 +686,7 @@ export function BrowseDocument({
           rather than as a control that does nothing.
         */
         onOpenLink={followOrMake(nav?.follow, linked.press, files)}
-        onMissingNote={linked.press}
+        onMissingNote={linked.press === undefined ? undefined : (target, at) => linked.press?.(target, undefined, at)}
         // A drawn `#tag` shows the notes carrying it; see `ConsoleNav.openTag`.
         onOpenTag={nav?.openTag}
         // The file tree's own listings, unioned with the search index's

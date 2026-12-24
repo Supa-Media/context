@@ -26,6 +26,7 @@ import type {
 import type { SpellingFix } from "./spelling";
 import type { LinkTarget } from "../linkMarkdown";
 import type { HeldLink } from "../linkHold";
+import type { LinkRect } from "../linkRect";
 import type { TexInNoteHost } from "../comments/tex/contract";
 
 /**
@@ -261,9 +262,9 @@ export interface LiveEditorProps {
   /** A drawn `#tag` was clicked or tapped (`NoteLinkContext.onOpenTag`). */
   onOpenTag?: (tag: string) => void;
   /** A name no note here answers to was pressed: find it or make it (`NoteLinkContext.onMissing`). */
-  onMissingNote?: (target: string) => void;
+  onMissingNote?: (target: string, at?: LinkRect) => void;
   /** A link was held on a touch screen: show its menu (`linkHold.ts`). Absent, a hold is a selection. */
-  onLinkHold?: (link: HeldLink) => void;
+  onLinkHold?: (link: HeldLink, at?: LinkRect) => void;
   /** The note being edited, so a relative link knows what it is relative to. */
   notePath?: string | null;
   /** Paths this surface knows of, for bare `[[name]]` links. Usually partial. */
