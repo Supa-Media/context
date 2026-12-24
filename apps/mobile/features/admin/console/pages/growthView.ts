@@ -203,8 +203,11 @@ export function followUps({ accounts, active }: People, now: number): FollowUp[]
 
 /** Name, else @handle, else the first address, else the phone. */
 const nameOf = (a: Account) => a.name || (a.handle ? `@${a.handle}` : a.emails[0] || a.phone || "No name");
-/** `direct` on an account only means nothing else is known, and most of them texted Tex, so it isn't called direct here. */
-const CAME_FROM: Record<Account["from"], string> = { waitlist: "Waitlist", friend: "Invited", ad: "Ad", staff: "Added by us", direct: "Not recorded" };
+/**
+ * `direct` on an account only means nothing else is known, and most of them texted Tex. A dash, because "Not recorded" is
+ * the sources panel's word for a different count.
+ */
+const CAME_FROM: Record<Account["from"], string> = { waitlist: "Waitlist", friend: "Invited", ad: "Ad", staff: "Added by us", direct: "—" };
 
 function follow(value: People, shown: number, now: number): string {
   const rows = followUps(value, now);

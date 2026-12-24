@@ -50,8 +50,10 @@ Sayo approved the new Growth page on 2026-12-24, on condition of the design lead
 - **For counting only.** A "+tag" address gets no staff access: `isAdminEmail` takes exact addresses, and
   `__tests__/staffAccounts.test.ts` fails if it ever takes one.
 - **The page and the sheets change together.** The usage export names archived accounts in `staffPeople`, so the run
-  marks their rows `staff` and every non-staff count leaves them out. The rows stay, so putting an account back brings
-  it back. On the Active people page they are marked with staff.
+  marks their rows `staff` and every non-staff count leaves them out. The rows stay. Putting an
+  account back brings it back on the page and in `activity.csv`, but not always in `sign-ups.csv`: a sign-up more than
+  31 days old keeps its `staff` mark there, and `cohorts.csv` leaves it out too. On the Active people page they are
+  marked with staff.
 - **The page's counts** are `peopleActivity` with `totals` (`lib/adminFns/growthTotals.ts`): numbers only, nobody's
   name or id, and in the weekly table a count under 5 is not sent. It is an option on a read that was there, because
   Convex takes no new functions ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)).

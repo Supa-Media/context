@@ -195,6 +195,6 @@ describe("who to follow up with", () => {
   });
 
   it("never calls somebody direct on a guess", () => {
-    expect(draw({ people: { is: "here", value: people([account("a", "2026-12-10")]) } })).toContain("wrote a note Not recorded Dec 10");
+    expect(draw({ people: { is: "here", value: people([account("a", "2026-12-10")]) } })).toContain("wrote a note — Dec 10");
   });
 });
