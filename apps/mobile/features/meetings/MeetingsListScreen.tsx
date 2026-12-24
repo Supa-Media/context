@@ -3,13 +3,14 @@ import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
-import { layout, radii } from "../design/tokens";
-import { useThemedStyles, type Colors } from "../design/theme";
+import { layout } from "../design/tokens";
+import { useThemedStyles } from "../design/theme";
 import { BackButton } from "../design/components/BackButton";
 import { Button } from "../design/components/Button";
 import { PageTitle } from "../design/components/PageTitle";
+import { GroupHeading, ListGroup } from "../design/components/ListRow";
 import { Text } from "../design/components/Text";
-import { MeetingRow, RowDivider } from "./components/MeetingRow";
+import { MeetingRow } from "./components/MeetingRow";
 import { RecordButton } from "./components/RecordButton";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
@@ -293,7 +294,7 @@ function Section({
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.section}>
-      <Text variant="railHead">{section.heading}</Text>
+      <GroupHeading>{section.heading}</GroupHeading>
 
       {section.upcoming.map((event) => (
         <View key={event.id} testID={`meeting-upcoming-${event.id}`}>
@@ -308,19 +309,11 @@ function Section({
       ))}
 
       {section.meetings.length > 0 ? (
-        <View style={styles.card}>
-          {section.meetings.map((meeting, index) => (
-            <View key={meeting.id}>
-              {index > 0 ? <RowDivider /> : null}
-              <MeetingRow
-                meeting={meeting}
-                locale={locale}
-                stranded={stranded.has(meeting.id)}
-                onPress={() => onOpen(meeting.id)}
-              />
-            </View>
+        <ListGroup>
+          {section.meetings.map((meeting) => (
+            <MeetingRow key={meeting.id} meeting={meeting} locale={locale} stranded={stranded.has(meeting.id)} onPress={() => onOpen(meeting.id)} />
           ))}
-        </View>
+        </ListGroup>
       ) : null}
     </View>
   );
@@ -347,7 +340,7 @@ function Empty({ onStart }: { onStart: () => void }) {
   );
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({
+const makeStyles = () => StyleSheet.create({
   content: {
     paddingHorizontal: layout.readingMargin,
     gap: 22,
@@ -365,13 +358,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     marginBottom: -6,
   },
   section: { gap: 10 },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.sheet,
-    backgroundColor: colors.surface2,
-    overflow: "hidden",
-  },
   grow: { flex: 1, minWidth: 0, gap: 3 },
   quiet: { height: 120 },
   empty: { gap: 12, paddingVertical: 24, alignItems: "flex-start" },

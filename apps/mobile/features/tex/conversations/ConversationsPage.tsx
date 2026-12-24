@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import { ListBox, ListRow, More, SectionHead, SubPage, T, useNow, useWide } from "../page/TexPageParts";
+import { RowFact } from "../../design/components/ListRow";
 import { ago } from "../page/texPageFormat";
 import type { ViewProps } from "../page/TexPageBody";
 import { ConversationsList, useConversations } from "./ConversationsList";
@@ -43,9 +44,7 @@ export function ConversationsPeek({ source, chat, go }: Pick<ViewProps, "source"
               title={c.title}
               {...(c.description ? { sub: c.description } : {})}
               right={
-                <T size={13} tone="text2" numberOfLines={1}>
-                  {`${ago(c.last, now)} ›`}
-                </T>
+                <RowFact>{ago(c.last, now)}</RowFact>
               }
               onPress={() => go({ view: "conversations" })}
               testID={`tex-peek-${c.id}`}
@@ -58,7 +57,7 @@ export function ConversationsPeek({ source, chat, go }: Pick<ViewProps, "source"
         </T>
       )}
       <More onPress={() => go({ view: "conversations" })} testID="tex-more-conversations">
-        {finished > 0 ? `All conversations · ${finished} finished ›` : "All conversations ›"}
+        {finished > 0 ? `All conversations · ${finished} finished` : "All conversations"}
       </More>
     </View>
   );

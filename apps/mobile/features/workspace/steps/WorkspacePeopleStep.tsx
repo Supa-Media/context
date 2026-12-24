@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../design/components/ListRow";
 import { View } from "react-native";
 import { PersonFace } from "../../console/faces/PersonFace";
 import { atName } from "../../console/format";
@@ -55,7 +56,7 @@ export function WorkspacePeopleStep({ controller }: { controller: CreateWorkspac
             return (
               <SettingsRow
                 key={`${invite.invitee}-${index}`}
-                picture={email ? <SettingsIcon name="mail" /> : <PersonFace name={atName(invite.invitee)} size={26} />}
+                picture={email ? <SettingsIcon name="mail" /> : <PersonFace name={atName(invite.invitee)} size={ROW_FACE} />}
                 title={email ? invite.invitee : atName(invite.invitee)}
                 value={CAN.find((entry) => entry.role === invite.role)?.can}
                 control={

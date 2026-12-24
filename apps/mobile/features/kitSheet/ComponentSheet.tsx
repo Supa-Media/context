@@ -4,13 +4,15 @@ import { ScreenScroll } from "../app/Screen";
 import { Banner } from "../design/components/Banner";
 import { BackButton } from "../design/components/BackButton";
 import { CloseButton } from "../design/components/CloseButton";
-import { Button, PressRow } from "../design/components/Button";
+import { Button } from "../design/components/Button";
 import { Card, Row as CardRow } from "../design/components/Card";
 import { Dialog, DialogActions } from "../design/components/Dialog";
 import { EmptyState } from "../design/components/EmptyState";
 import { FieldList } from "../design/components/Field";
 import { Icon } from "../design/components/Icon";
 import { ChoiceGroup, FormError, TextField } from "../design/components/Input";
+import { type Column, nextSort, type Sorted, TableHead, TableRow } from "../design/components/Table";
+import { ListGroup, ListRow } from "../design/components/ListRow";
 import { Loading } from "../design/components/Loading";
 import { Row as MenuRow, Separator as MenuSeparator } from "../design/components/MenuRow";
 import { SideScroll } from "../design/components/SideScroll";
@@ -419,41 +421,54 @@ function CardSection() {
   );
 }
 
+const TABLE_COLUMNS: readonly Column[] = [
+  { label: "Project", flex: 3, sortKey: "name" },
+  { label: "Waiting on", flex: 2 },
+  { label: "Notes", width: 72, align: "right", sortKey: "notes" },
+];
+const TABLE_ROWS = [
+  { name: "Harbor refit", waits: "Lin", notes: 14 },
+  { name: "Spring launch plan", waits: "Ana", notes: 6 },
+  { name: "Board minutes", waits: "Nobody", notes: 31 },
+];
+
 function TableSection() {
+  const [sorted, setSorted] = useState<Sorted>({ key: "name", dir: "asc" });
+  const flip = sorted.dir === "asc" ? 1 : -1;
+  const rows = [...TABLE_ROWS].sort((a, b) => flip * (sorted.key === "notes" ? a.notes - b.notes : a.name.localeCompare(b.name)));
   return (
-    <Family n={9} title="Table" kit="No shared table yet">
-      <State label="missing from the kit" wide>
-        <Banner status="waiting" title="There is no shared table component yet">
-          19 screens draw their own table. A shared Table goes into the kit first (head, row, numeric column, empty and
-          loading), then those screens move onto it. Their home-made tables are listed in the sheet&apos;s notes.
-        </Banner>
+    <Family n={9} title="Table" kit="Table: TableHead, TableRow">
+      <State label="press a column's name to sort; on a phone a table becomes list rows" wide>
+        <View role="table">
+          <TableHead inset={0} columns={TABLE_COLUMNS} sorted={sorted} onSort={(key) => setSorted((was) => nextSort(was, key))} />
+          {rows.map((row, i) => (
+            <TableRow inset={0} key={row.name} columns={TABLE_COLUMNS} cells={[row.name, row.waits, String(row.notes)]} last={i === rows.length - 1} onPress={noop} label={row.name} />
+          ))}
+        </View>
       </State>
     </Family>
   );
 }
 
 function ListRowSection() {
-  const styles = useThemedStyles(makeStyles);
   const [picked, setPicked] = useState(0);
+  const [open, setOpen] = useState(false);
   return (
-    <Family n={10} title="List row" kit="PressRow">
-      <State label="default / selected / disabled" wide>
-        {PEOPLE.map((p, i) => (
-          <PressRow key={p.name} accessibilityLabel={p.name} selected={picked === i} onPress={() => setPicked(i)} style={styles.listRow}>
-            <Icon name="folder" size={16} />
-            <View style={styles.grow}>
-              <Text variant="rowTitle">{p.name}</Text>
-              <Text variant="rowSub">{p.detail}</Text>
-            </View>
-          </PressRow>
-        ))}
-        <PressRow accessibilityLabel="Archived project" disabled style={styles.listRow}>
-          <Icon name="archive" size={16} />
-          <View style={styles.grow}>
-            <Text variant="rowTitle">Archived project (disabled)</Text>
-            <Text variant="rowSub">Read only</Text>
-          </View>
-        </PressRow>
+    <Family n={10} title="List row" kit="ListGroup with ListRow">
+      <State label="an icon, one fact, one thing on the right; the first is picked" wide>
+        <ListGroup title="Projects" aside="3">
+          {PEOPLE.map((p, i) => (
+            <ListRow key={p.name} title={p.name} sub={p.detail} icon="folder" side="2 hr" picked={picked === i} onPress={() => setPicked(i)} />
+          ))}
+        </ListGroup>
+      </State>
+      <State label="new, a status, opens in place, kept but idle" wide>
+        <ListGroup>
+          <ListRow title="Tomas shared a note" sub="From Tomas" side="4 min" fresh onPress={noop} />
+          <ListRow title="Studio computer" sub={<StatusWords tone="waiting">Waiting for its code</StatusWords>} icon="laptop" onPress={noop} />
+          <ListRow title="Older texts" expanded={open} onPress={() => setOpen((was) => !was)} />
+          <ListRow title="Archived project" sub="Read only" icon="archive" idle />
+        </ListGroup>
       </State>
     </Family>
   );

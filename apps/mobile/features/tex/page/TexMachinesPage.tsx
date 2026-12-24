@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, View } from "react-native";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { StyleSheet, View } from "react-native";
+import { useThemedStyles } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
 import { ListBox, SectionHead, SubPage, T, useWide } from "./TexPageParts";
-import { Button, ButtonRow, Chevron, DotLine, GlyphSquare, Pips, RowLink } from "./TexMachineParts";
+import { ListRow as KitRow, RowFact } from "../../design/components/ListRow";
+import { Button, ButtonRow, DotLine, machineIcon, Pips } from "./TexMachineParts";
 import { at12, dotOf, poolFoot, rowLine, rowRight } from "./texMachineFormat";
 import type { Machine, MachinesPage as MachinesData } from "./texMachineTypes";
 import { useTexMachines } from "./useTexPage";
@@ -49,22 +50,18 @@ export function MachinesPage(props: ViewProps) {
               <MachineRow key={m.id} m={m} wide={wide} go={props.go} />
             ))}
             {pairing ? (
-              <Pressable accessibilityRole="button" onPress={connect} style={styles.row} testID="tex-machine-row-pairing">
-                <GlyphSquare glyph="terminal" />
-                <View style={styles.body}>
-                  <T size={14} weight="500" numberOfLines={1}>
-                    {pairing.name}
-                  </T>
-                  <DotLine tone="warn">{`Wants to connect · asked ${at12(pairing.at)}`}</DotLine>
-                </View>
-                <View style={styles.right}>
-                  <RowLink label="Review" onPress={connect} testID="tex-machine-review-pairing" />
-                </View>
-              </Pressable>
+              <KitRow
+                title={pairing.name}
+                sub={<DotLine tone="warn">{`Wants to connect · asked ${at12(pairing.at)}`}</DotLine>}
+                icon={machineIcon("machine")}
+                side={<T size={13} tone="link">Review</T>}
+                onPress={connect}
+                testID="tex-machine-row-pairing"
+              />
             ) : null}
           </ListBox>
         ) : (
-          <T size={14} tone="muted" testID="tex-machines-empty">
+          <T tone="muted" testID="tex-machines-empty">
             Run coding jobs on your own computer, with your own Claude Code.
           </T>
         )}
@@ -88,85 +85,55 @@ export function MachinesPage(props: ViewProps) {
   );
 }
 
-/** One machine's row: a pending one shows only its Review link; any other shows its pips, its words on desktop, and a chevron. */
+/** One machine's row: a pending one says Review; any other shows its pips, and its words on desktop. */
 function MachineRow({ m, wide, go }: { m: Machine; wide: boolean; go: Go }) {
   const styles = useThemedStyles(makeStyles);
   const pending = m.state === "pending";
   const off = m.state === "offline" || m.state === "paused";
-  const press = () => go(pending ? { view: "connect" } : { view: "machine", machine: m.id });
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={press}
-      style={[styles.row, m.state === "offline" ? styles.dim : null]}
-      testID={`tex-machine-row-${m.id}`}
-    >
-      <GlyphSquare glyph={m.kind === "mac" ? "laptop" : "terminal"} />
-      <View style={styles.body}>
-        <T size={14} weight="500" numberOfLines={1}>
-          {m.name}
-        </T>
-        <DotLine tone={dotOf(m.state)}>{rowLine(m)}</DotLine>
-      </View>
-      <View style={styles.right}>
-        {pending ? (
-          <RowLink label="Review" onPress={press} testID={`tex-machine-review-${m.id}`} />
+    <KitRow
+      title={m.name}
+      sub={<DotLine tone={dotOf(m.state)}>{rowLine(m)}</DotLine>}
+      icon={machineIcon("machine")}
+      side={
+        pending ? (
+          <T size={13} tone="link">Review</T>
         ) : (
-          <>
+          <View style={styles.right}>
             {/* A machine that cannot take work yet shows its words only, not empty pips. */}
             {m.state === "notReady" ? null : <Pips slots={m.slots} busy={m.running.length} off={off} />}
-            {wide ? (
-              <T size={13} tone="text2" numberOfLines={1}>
-                {rowRight(m)}
-              </T>
-            ) : null}
-            <Chevron />
-          </>
-        )}
-      </View>
-    </Pressable>
+            {wide ? <RowFact>{rowRight(m)}</RowFact> : null}
+          </View>
+        )
+      }
+      onPress={() => go(pending ? { view: "connect" } : { view: "machine", machine: m.id })}
+      testID={`tex-machine-row-${m.id}`}
+    />
   );
 }
 
-/** Tex's cloud: always on, nothing to set, so no chevron and no press. */
+/** Tex's cloud: always on, nothing to set, so nothing to press. */
 function CloudRow({ page, wide }: { page: MachinesData; wide: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const { slots, busy } = page.cloud;
   return (
-    <View style={styles.row} testID="tex-machines-cloud">
-      <GlyphSquare glyph="cloud" quiet />
-      <View style={styles.body}>
-        <T size={14} weight="500" numberOfLines={1}>
-          Tex's cloud
-        </T>
-        <T size={13} tone="muted">
-          Always on · Tex's own computers and browser
-        </T>
-      </View>
-      <View style={styles.right}>
-        <Pips slots={slots} busy={busy} />
-        {wide ? (
-          <T size={13} tone="text2" numberOfLines={1}>
-            {`${busy} of ${slots} busy`}
-          </T>
-        ) : null}
-      </View>
-    </View>
+    <KitRow
+      title="Tex's cloud"
+      sub={<RowFact wrap>Always on, on Tex's own computers and browser</RowFact>}
+      icon={machineIcon("cloud")}
+      side={
+        <View style={styles.right}>
+          <Pips slots={slots} busy={busy} />
+          {wide ? <RowFact>{`${busy} of ${slots} busy`}</RowFact> : null}
+        </View>
+      }
+      testID="tex-machines-cloud"
+    />
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     section: { gap: 4 },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      paddingVertical: 11,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
-    body: { flex: 1, minWidth: 0, gap: 2 },
     right: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
-    dim: { opacity: 0.6 },
   });
