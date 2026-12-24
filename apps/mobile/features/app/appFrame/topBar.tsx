@@ -6,6 +6,7 @@ import { STEPS_BACK } from "../../design/typingDim";
 import { topBarLeadFor, type Density, type Regions } from "../frame";
 import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
+import { CardTop } from "./SideRoom";
 import { FrameIconButton, SearchTrigger } from "./controls";
 import type { FrameStyles } from "./styles";
 
@@ -256,7 +257,7 @@ export function frameTopBar({
         one card on the chrome rather than tabs hanging from a bar that spans the window.
       */}
       {compact ? null : (
-        <View style={styles.topCard} testID="frame-note-card-top">
+        <CardTop open={columnHead} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
           <View style={styles.topCardRule} />
           {tabs == null ? (
             <View style={styles.topCardFill} />
@@ -266,7 +267,7 @@ export function frameTopBar({
             </View>
           )}
           {trailing}
-        </View>
+        </CardTop>
       )}
 
       {/*

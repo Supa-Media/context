@@ -376,6 +376,12 @@ test("switched off, a computer gets no note, and Tex neither says nor changes wh
   assert.equal(set.isError, true);
   assert.deepEqual([w.machines.get("mch_1").bots, w.machines.get("mch_1").when], ["none", "always"]);
   assert.doesNotMatch(JSON.stringify(await run("", { do: "list" })), /bots/);
+  // Nor is it offered: neither the word, its arguments nor what they mean.
+  const offered = (flags) => computerTools({ env, session: { ...ownTexts(), flags }, controlPlane, group: null, words: "", syncNotes })[0].tool;
+  for (const flags of [[], ["tex.no-group-lending"]]) {
+    assert.doesNotMatch(JSON.stringify(offered(flags)), /bots|"when"/);
+    assert.match(JSON.stringify(offered([...ON, ...flags])), /"bots"/);
+  }
   assert.equal(notes.files.size, 0);
   // The same calls with it on write the note, so the silence above is the switch's.
   await ask("/machines/app/list", {});

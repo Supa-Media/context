@@ -7,7 +7,7 @@
  *
  * Cloudflare allows 500 Durable Object classes (namespaces) per account on Workers Paid, and every
  * class on every Worker is one. A preview with Tex (gateway, texting assistant, emulators) made about
- * 19 and one without it about 11, each class in a namespace of its own. A new preview keeps the gateway's ten
+ * 20 and one without it about 12, each class in a namespace of its own. A new preview keeps the gateway's eleven
  * in one (`pool/objects.mjs`), so it makes 2 without Tex, and Tex's own beside them. Reaching the cap mid-deploy
  * left a half-deployed preview that failed with code 10067. `check` runs before any Worker deploys:
  * a preview passes when its remaining namespace budget fits above the reserve. A count holds nothing by
@@ -24,13 +24,13 @@ import { cloudflareApi, workerPullRequest } from "./cleanup.mjs";
 /** Cloudflare's per-account limit on Durable Object classes (Workers Paid). */
 export const NAMESPACE_LIMIT = 500;
 /** What one full preview makes: the gateway's classes, the texting assistant's, the emulators'. */
-export const PREVIEW_NAMESPACES = 20;
+export const PREVIEW_NAMESPACES = 21;
 /** The texting assistant's share of those (Supa-Media/tex's preview migrations), made only when the preview has Tex. */
 export const TEX_NAMESPACES = 8;
-/** How far the budget sits above what a finished preview really makes (11 without Tex, about 19 with). */
+/** How far the budget sits above what a finished preview really makes (12 without Tex, about 20 with). */
 export const BUDGET_SLACK = 1;
-/** What a preview saves by its objects' layout (`pool/objects.mjs`): `v1` makes four classes one, `v2` all ten. */
-export const SHARED_OBJECT_SAVINGS = Object.freeze({ v1: 3, v2: 9 });
+/** What a preview saves by its objects' layout (`pool/objects.mjs`): `v1` makes four classes one, `v2` all eleven. */
+export const SHARED_OBJECT_SAVINGS = Object.freeze({ v1: 3, v2: 10 });
 /** Kept free for production and staging, which add a class with a migration and must never be the one refused. */
 export const RESERVED_NAMESPACES = 20;
 /** The sweep warns when fewer than this many are free. */

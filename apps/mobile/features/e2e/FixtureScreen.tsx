@@ -50,6 +50,7 @@ import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
 import { SettingsFixture } from "./SettingsFixture";
+import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
@@ -243,6 +244,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
+  if (first(params.screen) === "actions") return <ActionsFixture />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;

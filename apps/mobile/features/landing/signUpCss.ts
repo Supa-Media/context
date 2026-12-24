@@ -1,3 +1,5 @@
+import { motion } from "../design/tokens/motion";
+
 /**
  * The landing sign-up's stylesheet (`InlineSignUp.web`): a labelled email
  * field (or phone field with its country), a button that says what it does, and each later
@@ -10,7 +12,7 @@ export const SIGN_UP_CSS = `
 .tp-in{display:flex;flex-direction:column;gap:10px;max-width:460px}
 .tp-label{font-size:19px;line-height:1.3;color:var(--ink)}
 .tp-row{display:flex;gap:8px;align-items:stretch}
-.tp-field{flex:1;min-width:0;display:flex;align-items:center;height:52px;padding:0 4px 0 14px;background:var(--card);border:1.5px solid var(--hair);border-radius:12px;transition:border-color .15s}
+.tp-field{flex:1;min-width:0;display:flex;align-items:center;height:52px;padding:0 4px 0 14px;background:var(--card);border:1.5px solid var(--hair);border-radius:12px;transition:border-color ${motion.quickMs}ms ${motion.ease}}
 .tp-field:focus-within{border-color:var(--ink)}
 .tp-field[data-bad]{border-color:var(--bad)}
 .tp-cc{position:relative;flex:none;display:flex;align-items:center;gap:4px;padding-right:10px;margin-right:10px;border-right:1px solid var(--hair);height:26px;font-family:var(--sans);font-size:16px;color:var(--ink2);white-space:nowrap}
@@ -20,7 +22,7 @@ export const SIGN_UP_CSS = `
 .tp-field input::placeholder{color:#7A766E;opacity:1;font-family:"Libron",Georgia,serif;font-size:18px}
 .tp-ask input::placeholder{font-family:var(--sans);font-size:15px}
 .tp-code input{letter-spacing:.32em}
-.tp-go{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 20px;border-radius:12px;background:var(--ink);color:var(--paper);font-family:var(--sans);font-size:16px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s,opacity .15s}
+.tp-go{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;height:52px;padding:0 20px;border-radius:12px;background:var(--ink);color:var(--paper);font-family:var(--sans);font-size:16px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background ${motion.quickMs}ms ${motion.ease},opacity ${motion.quickMs}ms ${motion.ease}}
 .tp-go:hover{background:#000}
 .tp-go:disabled{cursor:default;opacity:.55}
 .tp-go:focus-visible,.tp-link:focus-visible,.tp a:focus-visible,.tp-cc:focus-within{outline:2px solid var(--ink);outline-offset:3px;border-radius:12px}
