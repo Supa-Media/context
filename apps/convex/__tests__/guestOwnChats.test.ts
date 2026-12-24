@@ -3,7 +3,9 @@ import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { insertTurn } from "../functions/lib/agentTurnMark";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
+import type { GuestWeek } from "../functions/lib/guestOwnChats";
 import { recordGroupUsage } from "../functions/lib/textGroupUsage";
+import type { UsageExport } from "../functions/usagePeople";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, type TestConvex } from "./fixtures.helpers";
 
 /**
@@ -49,7 +51,10 @@ async function starts(t: TestConvex, n: number, at: number, kind: "one" | "group
   return userId;
 }
 
-const weeksAt = async (t: TestConvex, at = NOW) => (await t.query(internal.functions.usagePeople.exportRows, { since: at, guestChats: true, at })).guestChats!;
+async function weeksAt(t: TestConvex, at = NOW): Promise<GuestWeek[]> {
+  const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since: at, guestChats: true, at });
+  return exported.guestChats!;
+}
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
 
 describe("group-chat guests who start their own chat", () => {
@@ -112,7 +117,7 @@ describe("group-chat guests who start their own chat", () => {
     const t = setupTest();
     const chat = await newChat(t, "chat-one");
     await tags(t, chat, range(0, 6).map(phoneOf), 0);
-    const users = [];
+    const users: Id<"users">[] = [];
     for (const n of range(0, 6)) users.push(await starts(t, n, 1, "group"));
     await t.run(async (ctx) => {
       for (const userId of users) await recordGroupUsage(ctx, chat, `user:${userId}`, 100, MONDAY + 8 * DAY);
