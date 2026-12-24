@@ -22,8 +22,9 @@ things broke or could break, and each is fixed for every engine rather than behi
   needs `NOT_A_HANDLE` (`engine/dragHandle.ts`) beside it, or the empty space between tabs moves the window. Held by
   `appFrameRender/chrome.test.ts`. The styles go when the Electron shell does.
 
-**What is proven where.** In the Rust app on a GitHub Mac (2026-12-24) the console opens, draws right and throws nothing,
-and the page's own web view offers WebM recording, `getUserMedia`, `navigator.locks` and the private file system.
-Playwright's WebKit and WebKitGTK are not that web view, so what was only tried there is not settled: composition, a
-drop from the tree or from Finder, pasting pictures, the Cmd shortcuts, focus on Tab, whether a service worker
-registers, and how long `localStorage` lives.
+**What is proven where.** In the Rust app on a GitHub Mac, with a real pointer and keyboard (2026-12-24): a tree row
+drops into a folder, the top bar moves the window and the tab row does not, typing, Cmd+Z, Cmd+A, C and V, Cmd+K,
+pasting a picture and Tab reaching the buttons all work, and `localStorage` and IndexedDB survive a restart.
+`localStorage` holds about 5.2 million Latin characters there, and half that once a value holds any other.
+Still unproven on a Mac: a Japanese or Chinese input method (Option+E is not one: its Enter arrives plain), the file
+chooser, a drop from Finder, dictation, whether a service worker registers, and live typing on the real gateway.
