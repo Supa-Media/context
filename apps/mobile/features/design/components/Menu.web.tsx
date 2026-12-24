@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import type { MenuActionId, MenuItem } from "../../console/files/menu";
 import { motion, radii } from "../tokens";
 import { MARGIN, place, placeFrom, type Anchor, type Box } from "./popoverPlacement";
@@ -21,9 +21,9 @@ import {
   scrollDismisses,
 } from "./menuGeometry";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
-import { useReducedMotion } from "../useReducedMotion";
 import { ItemRow, MenuHeading, Row, Separator } from "./MenuRow";
 import { Icon } from "./Icon";
+import { useSharedReducedMotion } from "./Reveal";
 import { densityFor } from "../../app/frame";
 
 /**
@@ -96,26 +96,37 @@ function roomFor(box: Box, hasHeader: boolean, view: { height: number }): Box {
 
 /**
  * A menu grows out of the corner it was opened from (Dev, 2026-12-24: "depth,
- * spacing, and subtle motion rather than heavy borders"). With reduced motion
- * it simply appears.
+ * spacing, and subtle motion rather than heavy borders"), at the middle speed
+ * on the app's one curve: nothing overshoots. With reduced motion it simply
+ * appears.
+ *
+ * The keyframes are made by `StyleSheet.create` because that is the only place
+ * react-native-web turns `animationKeyframes` into a rule: in a style object
+ * built per render it is dropped, the duration lands on an animation with no
+ * name, and the menu just appears (measured in a browser: `animation-name:
+ * none`). Only the corner is worked out per menu.
+ *
+ * Reduced motion is the answer the whole app shares (`useSharedReducedMotion`),
+ * because a menu has to know on its first frame: the hook that asks again per
+ * component starts at "reduced", and a menu told to move a moment after it
+ * was drawn would show whole, vanish and then grow.
  */
-function arrival(box: Box, anchor: Anchor | undefined, reduced: boolean): ViewStyle {
-  if (reduced) return {};
+const GROW = { animationDuration: `${motion.layoutMs}ms`, animationTimingFunction: motion.ease };
+const arriving = StyleSheet.create({
+  fromAbove: { animationKeyframes: { from: { opacity: 0, transform: "scale(.94) translateY(-6px)" }, to: { opacity: 1, transform: "none" } }, ...GROW },
+  fromBelow: { animationKeyframes: { from: { opacity: 0, transform: "scale(.94) translateY(6px)" }, to: { opacity: 1, transform: "none" } }, ...GROW },
+  fade: { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, ...GROW },
+} as unknown as Record<"fromAbove" | "fromBelow" | "fade", ViewStyle>);
+
+function arrival(box: Box, anchor: Anchor | undefined, reduced: boolean): StyleProp<ViewStyle> {
+  if (reduced) return null;
   const x = anchor !== undefined && anchor.x + (anchor.width ?? 0) / 2 > box.left + box.width / 2 ? "right" : "left";
   const y = anchor !== undefined && box.top < anchor.y ? "bottom" : "top";
-  return {
-    transformOrigin: `${x} ${y}`,
-    animationKeyframes: [
-      { from: { opacity: 0 }, to: { opacity: 1 } },
-      { from: { transform: `scale(.94) translateY(${y === "top" ? -6 : 6}px)` }, to: { transform: "none" } },
-    ],
-    animationDuration: `${motion.menuFadeMs}ms, ${motion.menuGrowMs}ms`,
-    animationTimingFunction: `ease, ${motion.menuEase}`,
-  } as unknown as ViewStyle;
+  return [y === "top" ? arriving.fromAbove : arriving.fromBelow, { transformOrigin: `${x} ${y}` } as ViewStyle];
 }
 
-function fadeIn(reduced: boolean): ViewStyle {
-  return (reduced ? {} : { animationKeyframes: { from: { opacity: 0 }, to: { opacity: 1 } }, animationDuration: `${motion.menuFadeMs}ms` }) as unknown as ViewStyle;
+function fadeIn(reduced: boolean): StyleProp<ViewStyle> {
+  return reduced ? null : arriving.fade;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -138,7 +149,7 @@ function Panel({
   header?: ReactNode;
   title?: string;
   titleDetail?: string;
-  arrive: ViewStyle;
+  arrive: StyleProp<ViewStyle>;
   items: readonly MenuItem<string>[];
   box: Box;
   focus: number;
@@ -182,7 +193,7 @@ function Popover<Id extends string = MenuActionId>({
   onSelect,
   onDismiss,
 }: MenuProps<Id>) {
-  const reduced = useReducedMotion();
+  const reduced = useSharedReducedMotion();
   const view = useWindowDimensions();
   const rootNode = useRef<HTMLElement | null>(null);
   const subNode = useRef<HTMLElement | null>(null);
@@ -449,7 +460,7 @@ function Compact<Id extends string = MenuActionId>({
 }: MenuProps<Id>) {
   const view = useWindowDimensions();
   const styles = useThemedStyles(makeStyles);
-  const reduced = useReducedMotion();
+  const reduced = useSharedReducedMotion();
   const rootNode = useRef<HTMLElement | null>(null);
   const items = sheet?.items ?? pointerItems;
   /** The submenu's parent, by id, so a re-render with new items cannot leave a stale page on screen. */

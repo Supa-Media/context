@@ -521,14 +521,14 @@ function RankedRow({
   const showStep = lifecycleSource !== undefined && !narrow;
   const titleAfter =
     statusLabel !== "" || showStep ? (
-      <View style={styles.titleAfter}>
+      <>
         {statusLabel !== "" ? (
           <Text variant="meta" style={styles.statusLabel} numberOfLines={1} testID="projects-status">
             {statusLabel}
           </Text>
         ) : null}
         {showStep ? <RowStep source={lifecycleSource} project={item.path} kind={item.kind} status={item.status} /> : null}
-      </View>
+      </>
     ) : undefined;
   // Said whole, since the row is one button: where it stands, whose it is and when it last changed.
   const owner = ownersOf(item.properties)[0];
@@ -617,8 +617,6 @@ const makeStyles = (colors: Colors) =>
     // The scroll cuts what is past its edges, so it holds the room a thumb has round a word.
     chipScroll: { marginLeft: -6, marginVertical: -7, flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: space.x2 },
-    // What the name leaves of its column, and no more: a long step ends in an ellipsis. It once kept its full width and
-    // ran under the health words (Seyi, 2026-12-23).
-    titleAfter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 1, minWidth: 0, overflow: "hidden" },
+    // Always whole: beside a long name the step goes first (`RowStep`), then the name is cut, and never this (A-H27).
     statusLabel: { color: colors.chromeMuted, flexShrink: 0 },
   });

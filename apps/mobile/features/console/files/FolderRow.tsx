@@ -562,7 +562,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
-  rowNameBeside: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
+  rowNameBeside: { flexGrow: 0, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
 
   /**
    * The exception mark: a 7pt disc, not a word.

@@ -16,6 +16,8 @@
  * - `closes_unanswered_after_days` (1 to 365): an ask on a person closes by itself once nobody has written in its thread
  *   for that many days, whatever `enforced` says (`workspaceStore/asks/unanswered.js`). `closes_unanswered: preview`
  *   lists what would close and closes nothing; `off`, or a word that is neither, stops it.
+ * - `bots_answer_within_minutes` (5 to 1440): when an ask from one bot to another is due, whatever `enforced` says and
+ *   whatever later time its words name (`workspaceStore/asks/answerBy.js`). Left out or misspelled, it has no due time.
  *
  * A person's standing rules for their asks (`ask-rules/`) are another thing: they choose which asks to close, and this
  * says who may. A rule's close is judged here like any other, so the policy wins.
@@ -51,6 +53,12 @@ function unansweredOf({ closes_unanswered_after_days: after, closes_unanswered: 
   return { days, on: mode !== "preview" };
 }
 
+/** The minutes a bot has to answer another bot's ask, or null where the policy sets none or can't be read as said. */
+function answerMinutesOf(value) {
+  const minutes = Number(typeof value === "string" ? value.trim() || NaN : value);
+  return typeof value === "boolean" || !Number.isInteger(minutes) || minutes < 5 || minutes > 1440 ? null : minutes;
+}
+
 /** The policy from a note's front matter, or null when the note is not an asks policy. */
 export function askPolicyOf(properties) {
   if (!properties || typeof properties !== "object" || text(properties.policy) !== "asks") return null;
@@ -63,6 +71,7 @@ export function askPolicyOf(properties) {
     // A misspelled name leaves the two closest: a typo never opens an approval up.
     approvals: properties.approvals_closed_by === undefined ? ["editors"] : listOf(properties.approvals_closed_by, WHO, CLOSEST),
     unanswered: unansweredOf(properties),
+    answerMinutes: answerMinutesOf(properties.bots_answer_within_minutes),
   };
 }
 
@@ -162,6 +171,13 @@ export async function readAskPolicy(store) {
     /** Whether `actor` acts for the person this ask is on, so its answer would clear the ask for them. */
     assists: (ask, actor) => assists(chart, ask, actor, Date.now()),
   };
+}
+
+/** The minutes a bot has to answer another bot's ask here, or null: none set, or the policy could not be read. */
+export async function answerMinutes(store) {
+  const props = await factProps(store, ASK_POLICY_PATHS);
+  const policies = ASK_POLICY_PATHS.map((path) => askPolicyOf(props?.get(path)?.props?.properties));
+  return policies.find((policy) => policy !== null)?.answerMinutes ?? null;
 }
 
 /**
