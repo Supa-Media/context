@@ -107,7 +107,7 @@ pub fn create(shell: &Arc<Shell>) -> Result<(), Box<dyn std::error::Error>> {
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(x, y));
         if shell.flags.custom_data_dir {
-            builder = builder.data_store_identifier(crate::shell::folder_id(&shell.flags));
+            builder = builder.profile_identifier(crate::shell::folder_id(&shell.flags));
         }
     }
     #[cfg(not(target_os = "macos"))]
