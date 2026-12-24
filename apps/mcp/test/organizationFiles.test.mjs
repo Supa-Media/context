@@ -8,7 +8,7 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 const root = "organization/positions";
 const position = (kind, actor, extra = "") => `---\nkind: ${kind}\nactor: ${actor}\n${extra}---\n`;
 
-function fixture(extra = {}, scopes = ["context:read"]) {
+function fixture(extra = {}, scopes = ["context:read"], mailSeats = null) {
   const files = {
     [root + "/lead.md"]: position("human", "reader", "title: Team lead\n"),
     [root + "/reviewer.md"]: position("bot", "review-bot", "reports_to: lead\n"),
@@ -24,8 +24,10 @@ function fixture(extra = {}, scopes = ["context:read"]) {
     workspaces: [{ workspaceId: "ws", slug: "example", role: "editor", kind: "shared" }],
     defaultWorkspaceId: "ws", scopes,
   }, null, "token");
+  const client = { readDecision: async () => ({ ok: true, decision: { version: 0, record: { mailSeats, links: [] } } }) };
   const store = withPrivacyAuthority({
     env: { CONTEXT_POSITION_ACTOR_LINKS: "on" },
+    ...(mailSeats === null ? {} : { objectReading: { home: "object", workspaceId: session.workspaceId, scope: "team", userId: session.actorUserId, client } }),
     actor: { workspaceId: session.workspaceId, userId: session.actorUserId },
     async treeManifest({ folder }) {
       listed.push(folder);
@@ -91,14 +93,19 @@ test("does not read the areas tree when there are no visible positions", async (
   assert.deepEqual(listed, [root]);
 });
 
-test("the gateway resolves a linked bot card to the mail name", async () => {
-  const { session, store } = fixture({
-    [root + "/reviewer.md"]: position("bot", '"[[bots/seyi/forge/about]]"'),
-    "bots/seyi/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n",
-  });
-  const chart = await organizationFiles({ store, session });
-  assert.equal(chart.positions.find((p) => p.id === "reviewer").actor, "forge-mail");
-  assert.deepEqual(chart.issues, []);
+test("a linked bot card is the object's to resolve, so a card this reader cannot see never makes a second answer", async () => {
+  const path = root + "/reviewer.md";
+  const notes = { [path]: position("bot", '"[[bots/seyi/forge/about]]"'), "bots/seyi/forge/about.md": "---\nbot: Forge\nmail_name: forge-mail\n---\n" };
+  const read = async (seats) => {
+    const { session, store } = fixture(notes, undefined, seats);
+    const { positions, issues } = await organizationFiles({ store, session });
+    return [positions.find((p) => p.id === "reviewer").actor, issues];
+  };
+  const vacant = ["Position reviewer has an invalid or ambiguous bot card link."];
+  assert.deepEqual(await read([{ id: "reviewer", path, actor: "forge-mail" }]), ["forge-mail", []]);
+  // The visible card alone reads as forge-mail; the object also holds a hidden one with that mail name.
+  assert.deepEqual(await read([{ id: "reviewer", path, actor: null }]), [null, vacant]);
+  assert.deepEqual(await read(null), [null, vacant], "no object to ask");
 });
 
 test("omits invalid positions, duplicate IDs and reporting cycles", async () => {

@@ -9,7 +9,8 @@ import { factJobs } from "../tree/facts.js";
 import { servedListingStore } from "../tree/served.js";
 import { organizationPermissions } from "./organizationPermission.js";
 import { orgCoreOn } from "./orgCore.js";
-import { positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
+import { isLinkedActor, positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
+import { readPublishedChart } from "./publishedChart.js";
 import { isPositionNotePath, positionNotePath, preferFolders } from "./positionPaths.js";
 
 const positionsRoot = "organization/positions";
@@ -61,14 +62,13 @@ export async function organizationFiles({ store, session, markdownReads = false 
   })).filter(Boolean);
   if (!opened.length) return { ...empty, canCreate };
   const areaNotes = areaReads ? await areaReads : [];
-  const needsCards = opened.some(({ properties }) => properties.kind === "bot" && typeof properties.actor === "string" && properties.actor.trim().startsWith("["));
-  const botNotes = needsCards ? (await mapInBatches(await paths("bots", (path) => path.endsWith("/about.md")), 8, async ({ key: path }) => {
-    const note = await open(store, scope, path, markdownReads);
-    return note ? { path, properties: note.properties } : null;
-  })).filter(Boolean) : [];
+  // Which bot a linked `actor:` means is the object's to say: it holds every card, the ones this reader may not see among
+  // them, and knows a card that moved. A second answer worked out here could seat a different bot (SUPA-321).
+  const linked = store?.env?.CONTEXT_POSITION_ACTOR_LINKS === "on" && opened.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
+  const held = new Map(((linked ? (await readPublishedChart(store)).seats : null) ?? []).map((seat) => [seat.path, seat.actor ?? null]));
   const { positions, issues } = positionsFromNotes(opened, areaNotes, numbered, (note) => ({
     etag: note.etag,
     noteWritable: permissions.noteWritable(note.opened),
-  }), botNotes, store?.env?.CONTEXT_POSITION_ACTOR_LINKS === "on");
+  }), (note) => held.get(note.path) ?? null);
   return { positions, issues, canCreate };
 }

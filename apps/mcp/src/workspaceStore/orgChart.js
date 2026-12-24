@@ -15,15 +15,14 @@
  * history, not structure: `ws_seat_since` records the first time this object read each (seat, holder) pair.
  */
 import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
-import { positionsFromNotes } from "../projects/positionsFromNotes.js";
+import { isLinkedActor, positionsFromNotes } from "../projects/positionsFromNotes.js";
+import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
 import { workspaceFacts } from "./facts.js";
 import { IS_ABOUT } from "./rows.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 const POSITIONS_ROOT = "organization/positions/";
-/** A row's text key, as the facts join it (`facts.js` `KEY`). */
-const NOTE_KEY = "COALESCE(r.storage_key, CASE WHEN r.note_id IS NULL THEN NULL ELSE 'notes/' || r.note_id || '.md' END)";
 /** Paths one facts ask names (`facts.js` `PROPS_ASK_PATHS`). */
 const ASK_PATHS = 1_000;
 
@@ -33,13 +32,15 @@ const sources = new WeakMap();
 /** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
 export function orgChartFacts(sql, objects, orgCore, actorLinks) {
   const facts = workspaceFacts(sql, objects);
+  prepareActorLinks(sql, actorLinks === "on");
   registerOrgSource(sql, { facts, orgCore, actorLinks });
   return facts;
 }
 
 /**
  * Called once where the object builds its store (`workspaceStore.js`): `facts` is its `workspaceFacts`, `orgCore`
- * its CONTEXT_ORG_CORE. A test of a reader that holds no notes passes
+ * its CONTEXT_ORG_CORE, `actorLinks` its CONTEXT_POSITION_ACTOR_LINKS (`actorLinks.js`). A test of a reader that
+ * holds no notes passes
  * `seats`, a function answering the positions the notes would.
  */
 export function registerOrgSource(sql, { facts = null, orgCore = "", actorLinks = "", seats = null }) {
@@ -83,7 +84,8 @@ const lastRead = new WeakMap();
 
 /**
  * The seats the notes describe now: `positionsFromNotes` positions. Empty when this object has no facts source.
- * Position notes and the areas' and bots' `about.md` notes are listed, and their front matter is parsed again only when one
+ * Only the position notes and the areas' `about.md` (and, with linked actors on, the bots') are listed, and their front
+ * matter is parsed again only when one
  * of them changed (a save changes its etag), so a busy mail watch reading the chart per line costs one indexed query.
  */
 export function seatsFromNotes(sql) {
@@ -91,32 +93,40 @@ export function seatsFromNotes(sql) {
   if (typeof source?.seats === "function") return source.seats();
   if (!source?.facts || !hasTable(sql, "ws_rows")) return [];
   const areasRoot = source.facts.jobs?.({}, () => true, () => true)?.jobs?.areas ?? "areas";
-  // The path index walks the position notes and the areas' and bots' `about.md` notes. Each is keyed by
+  // Two path ranges the path index walks: the position notes, and the areas folder's `about.md` notes. Each is keyed by
   // its text's own version, the one the facts compare (`facts.js`): a row's version can lag a save that landed
   // (`collabReplace.js` `recordVersion` never fails the save), and a key on it would keep the old seats until another
   // position note changed.
-  const textVersion = hasTable(sql, "objects")
-    ? `COALESCE((SELECT o.etag FROM objects o WHERE o.key = ${NOTE_KEY}), r.etag)`
-    : "r.etag";
+  const textVersion = hasTable(sql, "objects") ? TEXT_VERSION : "r.etag";
   const under = (prefix, only = "") =>
-    all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
-  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`), ...under("bots/", ` AND ${IS_ABOUT.replace("path", "r.path")}`)];
-  const key = areasRoot + "\n" + rows.map((row) => `${row.path}\t${row.etag ?? ""}`).join("\n");
+    all(sql.exec(`SELECT r.id AS id, r.path AS path, ${textVersion} AS version FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
+  const abouts = (root) => under(root + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`);
+  const positionRows = under(POSITIONS_ROOT);
+  const cardRows = source.actorLinks ? abouts("bots") : [];
+  const rows = [...positionRows, ...abouts(areasRoot)];
+  // The row's id too: a card that took another's path is another card, whatever it says.
+  const key = areasRoot + "\n" + [...rows, ...cardRows].map((row) => `${row.id}\t${row.path}\t${row.version ?? ""}`).join("\n");
   const cached = lastRead.get(sql);
   if (cached?.key === key) return cached.seats;
   const paths = rows.map((row) => row.path);
   const positionPaths = preferFolders(paths.filter((path) => path.startsWith(POSITIONS_ROOT) && isPositionNotePath(path)));
   const areaPaths = paths.filter((path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
-  const botPaths = paths.filter((path) => path.startsWith("bots/") && path.endsWith("/about.md"));
-  const props = propsOf(source.facts, [...positionPaths, ...areaPaths, ...botPaths]);
+  const props = propsOf(source.facts, [...positionPaths, ...areaPaths]);
   const positionNotes = positionPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
   const areaNotes = areaPaths
     .filter((path) => props.has(path))
     .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
-  const botNotes = botPaths.filter((path) => props.has(path)).map((path) => ({ path, properties: props.get(path) }));
-  const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, botNotes, source.actorLinks).positions;
+  const linked = source.actorLinks && positionNotes.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
+  const cards = linked ? propsOf(source.facts, cardRows.map((row) => row.path)) : null;
+  const actorOf = cards === null ? undefined : linkedActors(sql, { rows: positionRows, cardRows, propsAt: (path) => cards.get(path) });
+  const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, actorOf).positions;
   lastRead.set(sql, { key, seats });
   return seats;
+}
+
+/** Who the seat at the note `path` is held by now, as the chart reads it (a linked `actor:` as its mail name), or null. */
+export function seatActorAt(sql, path) {
+  return seatsFromNotes(sql).find((seat) => seat.path === path)?.actor ?? null;
 }
 
 /**

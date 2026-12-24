@@ -62,6 +62,10 @@ See [A review is owed by a position and decided by whoever holds it then](./iden
 
 See [The org chart is the position notes, and nothing else](./identity-and-access/org-chart-is-the-notes.md).
 
+### A position names its bot by a link to the bot's card
+
+See [A position names its bot by a link to the bot's card](./identity-and-access/position-actor-links.md).
+
 ### One inbox lists every obligation, and a person and an agent read it the same way
 
 See [One inbox lists every obligation, and a person and an agent read it the same way](./identity-and-access/unified-inbox.md).
