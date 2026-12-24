@@ -20,6 +20,7 @@ import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
 import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
+import { PhoneTopPage } from "./browsePane/PhoneTopPage";
 import { notFoundOnScreen } from "../files/notFound";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
 import { NoteBar } from "./browsePane/NoteBar";
@@ -594,6 +595,22 @@ export function BrowsePane({
         centred={didntOpen !== null}
         noteComing={noteComing}
         topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
+        home={
+          <PhoneTopPage
+            data={data}
+            files={files}
+            current={current}
+            contextLabel={contextLabel}
+            places={places}
+            homeSource={homeSource}
+            folderLists={folderLists}
+            openFolderActions={openFolderActions}
+            folderMenuFor={folderMenuFor}
+            setFolderDialog={setFolderDialog}
+            holding={false}
+            view="inbox"
+          />
+        }
         onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
 

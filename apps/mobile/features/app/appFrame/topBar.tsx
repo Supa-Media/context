@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Animated, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { space } from "../../design/tokens";
 import { STEPS_BACK } from "../../design/typingDim";
@@ -38,6 +38,7 @@ export function frameTopBar({
   columnTools,
   explorerWidth,
   toggleExplorer,
+  pulled = null,
 }: {
   styles: FrameStyles;
   compact: boolean;
@@ -59,6 +60,8 @@ export function frameTopBar({
   columnTools: ColumnToolsSlot | null;
   explorerWidth: number;
   toggleExplorer: () => void;
+  /** How far a finger has pulled the phone's page, and this bar with it, to the right (`PageSwipe`); `null` at rest. */
+  pulled?: Animated.Value | null;
 }) {
   /*
     THE FILE TREE'S OWN TITLE ROW.
@@ -130,7 +133,7 @@ export function frameTopBar({
   );
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.topBar,
         compact && styles.topBarCompact,
@@ -159,6 +162,7 @@ export function frameTopBar({
         // The column's head starts at the window's own edge and carries the
         // buttons' room itself.
         columnHead && { paddingLeft: 0 },
+        pulled === null ? null : { transform: [{ translateX: pulled }] },
       ]}
       testID="app-top-bar"
     >
@@ -308,6 +312,6 @@ export function frameTopBar({
         the mistake the search comment below records once already.
       */}
       {compact ? trailing : null}
-    </View>
+    </Animated.View>
   );
 }
