@@ -12,9 +12,11 @@
  * released Electron app says "@context/desktop", its replacement "context-desktop".
  */
 
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { newMeetingId } from "@context/meetings";
 import * as judge from "./judge.mjs";
 import { Gateway } from "./gateway.mjs";
@@ -122,6 +124,20 @@ const checks = {
     note(judge.judgePermissions(seen.permissions));
     const escapes = all.filter((each) => each.kind === "escaped").map((each) => each.body);
     note(judge.judgeNavigation({ escapes, stillHere: seen["still-here"] ?? null }));
+  },
+  /** Runs by itself: a press goes to whichever window is on top. */
+  async press({ home, page, note }) {
+    if (process.platform !== "darwin") return;
+    const running = launch(shell, { profile: profile(), url: page("press") });
+    let landed = (await home.report("press-here")) === null ? null : false;
+    // The first press may only bring the window forward.
+    for (let tries = 0; landed === false && tries < 5; tries += 1) {
+      spawnSync("swift", [fileURLToPath(new URL("./press.swift", import.meta.url)), String(running.pid)], { timeout: 60_000 });
+      landed = (await home.report("pressing", 3_000)) !== null;
+    }
+    const answer = landed ? await home.report("pressed", 10_000) : null;
+    note(judge.judgePress({ landed: landed === true, answer: answer?.body ?? null, running: running.code === undefined }));
+    await running.stop();
   },
   async address({ smoke, note }) {
     for (const url of ["http://example.com/", "file:///etc/passwd", "not a url"]) {
@@ -267,7 +283,9 @@ async function runChecks(names, atOnce) {
 
 const line = (row) => `${row.ok ? "PASS" : "FAIL"}  ${row.id}${row.ok ? "" : ` (${row.detail})`}`;
 
-await runChecks(Object.keys(checks).filter((name) => !only || only.includes(name)), Number(option("--at-once", "3")));
+const asked = Object.keys(checks).filter((name) => !only || only.includes(name));
+await runChecks(asked.filter((name) => name !== "press"), Number(option("--at-once", "3")));
+await runChecks(asked.filter((name) => name === "press"), 1);
 
 // Alone, after everything else has gone: a timing taken beside other work is not a timing.
 let measured = null;

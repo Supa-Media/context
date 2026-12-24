@@ -21,6 +21,7 @@ Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
 | `bridge` | `window.desktop` passes the console's own check, every verb answers, bad requests are refused in a sentence |
 | `recording` | Nothing records on a machine that is not connected |
 | `isolation` | Frames and other sites get no bridge, no page can run a framework command, no redirect or link moves the window, no page gets the microphone |
+| `press` | On a Mac, a page that asks for the screen from a real press is refused, and the app stays open |
 | `address` | A console address that is not https or loopback is refused |
 | `restart` | A queued meeting and the page's own storage survive a quit, and the queue and IndexedDB survive a kill |
 | `connect` | A machine connects to a stand-in gateway, sends the meeting it had queued, in order and signed, keeps its credential to itself, and does not mistake a hotel's Wi-Fi page for the gateway |
