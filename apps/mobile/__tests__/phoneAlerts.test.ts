@@ -2,17 +2,22 @@
 import { describe, expect, jest, test } from "@jest/globals";
 import { resolveAuthRoute, resolveProtectedRoute } from "../features/auth/redirect";
 import { alertHref, alertIdFrom, isOnScreen, placeOfAlert, threadOnScreen } from "../features/notifications/alerts/alertPlace";
-import { keepAlerts, readAlerts, turnOffAlerts, turnOnAlerts, type Phone, type PhonesAnswer } from "../features/notifications/alerts/phoneAlerts";
+import { freeThisPhone, keepAlerts, leaveThisPhone, readAlerts, turnOffAlerts, turnOnAlerts, type Kept, type Phone, type PhonesAnswer } from "../features/notifications/alerts/phoneAlerts";
 
 const ADDRESS = "ExponentPushToken[made-up-phone]";
 const ID = "0123456789abcdef0123456789abcdef";
 const answers = (body: unknown, status = 200) => jest.fn(async (_: Record<string, string>): Promise<PhonesAnswer> => ({ status, body }));
 const silent = () => jest.fn(async (_: Record<string, string>): Promise<PhonesAnswer> => null);
-function phone(allowed: boolean, canAskAgain = true, after = true) {
+/** An iPhone, with alerts turned on there before unless `kept` says otherwise. */
+function phone(allowed: boolean, canAskAgain = true, after = true, kept: Kept | null = { address: ADDRESS }) {
+  let held = kept;
   return {
     permission: jest.fn(async () => ({ allowed, canAskAgain })),
     request: jest.fn(async () => ({ allowed: after, canAskAgain: false })),
     address: jest.fn(async () => ADDRESS),
+    kept: jest.fn(async () => held),
+    keep: jest.fn(async (next: Kept | null) => void (held = next)),
+    quiet: jest.fn(async () => {}),
   } satisfies Phone;
 }
 
@@ -36,8 +41,18 @@ describe("what the row says", () => {
       expect(await readAlerts(phone(true), ask)).toBe("checking");
     }
     const lost = phone(true);
-    lost.address.mockRejectedValue(new Error("offline"));
+    lost.permission.mockRejectedValue(new Error("no answer"));
     expect(await readAlerts(lost, answers({ saved: true }))).toBe("checking");
+  });
+  test("where alerts were never turned on, no address is made and nobody is asked", async () => {
+    for (const kept of [null, { address: ADDRESS, left: true as const }]) {
+      const never = phone(true, true, true, kept);
+      const ask = answers({ saved: true });
+      expect(await readAlerts(never, ask)).toBe("off");
+      await keepAlerts(never, ask);
+      expect(never.address).not.toHaveBeenCalled();
+      expect(ask).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -103,6 +118,77 @@ describe("Turn on and Turn off", () => {
     await opening;
     expect(await off).toBe("off");
     expect(heard).toEqual(["state", "save", "remove"]);
+  });
+});
+
+describe("a phone that changes hands", () => {
+  test("nobody signed in: it goes quiet at once, and remembers it was left", async () => {
+    const mine = phone(true);
+    await leaveThisPhone(mine);
+    expect(mine.quiet).toHaveBeenCalled();
+    expect(await mine.kept()).toEqual({ address: ADDRESS, left: true });
+    const never = phone(true, true, true, null);
+    await leaveThisPhone(never);
+    expect(await never.kept()).toBeNull();
+  });
+  test("a save still on its way at sign-out is quieted after it lands", async () => {
+    const mine = phone(true);
+    let save = () => {};
+    const order: string[] = [];
+    mine.quiet.mockImplementation(async () => void order.push("quiet"));
+    const ask = jest.fn(async (body: Record<string, string>): Promise<PhonesAnswer> => {
+      if ("save" in body) await new Promise<void>((resolve) => (save = resolve)).then(() => order.push("saved"));
+      return { status: 200, body: { saved: true } };
+    });
+    const opening = keepAlerts(mine, ask);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const leaving = leaveThisPhone(mine);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    save();
+    await Promise.all([opening, leaving]);
+    expect(order).toEqual(["quiet", "saved", "quiet"]);
+    expect(await mine.kept()).toEqual({ address: ADDRESS, left: true });
+  });
+  test("the next person signed in frees it, once, and makes no address of their own", async () => {
+    const left = phone(true, true, true, { address: ADDRESS, left: true });
+    for (const failing of [silent(), answers({ error: "unavailable" }, 503)]) {
+      await freeThisPhone(left, failing);
+      expect(await left.kept()).toEqual({ address: ADDRESS, left: true });
+    }
+    const ask = answers({ removed: true });
+    await freeThisPhone(left, ask);
+    await freeThisPhone(left, ask);
+    expect(ask.mock.calls).toEqual([[{ remove: ADDRESS }]]);
+    expect(await left.kept()).toBeNull();
+    expect(left.address).not.toHaveBeenCalled();
+  });
+  test("it never frees a phone whose own person is still signed in", async () => {
+    const ask = answers({ removed: true });
+    await freeThisPhone(phone(true), ask);
+    expect(ask).not.toHaveBeenCalled();
+  });
+  test("Turn on pressed while it is being freed comes after it", async () => {
+    const left = phone(true, true, true, { address: ADDRESS, left: true });
+    const heard: string[] = [];
+    const ask = jest.fn(async (body: Record<string, string>): Promise<PhonesAnswer> => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      heard.push(Object.keys(body)[0]!);
+      return { status: 200, body: { saved: true, removed: true } };
+    });
+    const [, on] = await Promise.all([freeThisPhone(left, ask), turnOnAlerts(left, ask)]);
+    expect(on).toBe("on");
+    expect(heard).toEqual(["remove", "save"]);
+    expect(await left.kept()).toEqual({ address: ADDRESS });
+  });
+  test("Turn off forgets the address and stops it being given out again", async () => {
+    const mine = phone(true);
+    expect(await turnOffAlerts(mine, answers({ removed: true }))).toBe("off");
+    expect(await mine.kept()).toBeNull();
+    expect(mine.quiet).toHaveBeenCalledTimes(1);
+    const failed = phone(true);
+    expect(await turnOffAlerts(failed, silent())).toBe("stillOn");
+    expect(await failed.kept()).toEqual({ address: ADDRESS });
+    expect(failed.quiet).not.toHaveBeenCalled();
   });
 });
 

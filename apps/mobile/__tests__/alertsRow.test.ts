@@ -19,7 +19,7 @@ jest.mock("../features/flags/useFlag", () => ({ useFlagOnceKnown: () => mockFlag
 jest.mock("../features/notifications/device", () => ({ enableNotifications: jest.fn() }));
 jest.mock("../features/notifications/alerts/useAskPhones", () => ({ useAskPhones: () => (mockLoaded ? mockAsk : null) }));
 jest.mock("../features/notifications/alerts/phone", () => ({
-  thisPhone: { permission: async () => mockAllowed, request: async () => mockAllowed, address: async () => "ExponentPushToken[made-up-phone]" },
+  thisPhone: { permission: async () => mockAllowed, request: async () => mockAllowed, address: async () => "ExponentPushToken[made-up-phone]", kept: async () => ({ address: "ExponentPushToken[made-up-phone]" }), keep: async () => {}, quiet: async () => {} },
 }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 const mockRouter = { replace: mockReplace };

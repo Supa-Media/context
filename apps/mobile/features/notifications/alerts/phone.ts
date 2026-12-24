@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import type { Permission, Phone } from "./phoneAlerts";
+import { openStore } from "../../offline/store";
+import type { Kept, Permission, Phone } from "./phoneAlerts";
 
 function permissionOf(value: Notifications.NotificationPermissionsStatus): Permission {
   return {
@@ -9,19 +10,19 @@ function permissionOf(value: Notifications.NotificationPermissionsStatus): Permi
   };
 }
 
-/**
- * Nobody is signed in here, so nothing more shows on this iPhone, whether or not our server heard the sign-out: the sign-in
- * library drops that call's failure. Turning alerts on, or opening the app with them on, takes the address up again.
- */
-export async function quietThisPhone(): Promise<void> {
+const KEPT_KEY = "context.phone-alerts.kept";
+
+/** What was kept, or null for anything that isn't that. */
+function keptFrom(text: string | null): Kept | null {
   try {
-    await Notifications.unregisterForNotificationsAsync();
+    const value = JSON.parse(text ?? "null") as { address?: unknown; left?: unknown } | null;
+    return typeof value?.address === "string" ? { address: value.address, ...(value.left === true ? { left: true as const } : {}) } : null;
   } catch {
-    // Tried again the next time the app opens signed out.
+    return null;
   }
 }
 
-/** This iPhone. Its address is Expo's name for it, never logged or stored here. */
+/** This iPhone. Its address is Expo's name for it, never logged. */
 export const thisPhone: Phone = {
   permission: async () => permissionOf(await Notifications.getPermissionsAsync()),
   // No badge: part 1 puts no number on the app's icon.
@@ -30,5 +31,12 @@ export const thisPhone: Phone = {
     const projectId: unknown = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (typeof projectId !== "string") throw new Error("No project to get an address from");
     return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  },
+  kept: async () => keptFrom(await openStore().get(KEPT_KEY)),
+  keep: async (kept) => (kept === null ? await openStore().remove(KEPT_KEY) : await openStore().set(KEPT_KEY, JSON.stringify(kept))),
+  quiet: async () => {
+    // Expo's library gives the address out again at each start once it has made one. Each is tried whatever the other does.
+    await Notifications.setAutoServerRegistrationEnabledAsync(false).catch(() => {});
+    await Notifications.unregisterForNotificationsAsync().catch(() => {});
   },
 };

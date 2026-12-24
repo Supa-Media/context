@@ -4,7 +4,8 @@ import { useRootNavigationState, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { useConvexAuth } from "convex/react";
 import { alertHref, alertIdFrom } from "./alertPlace";
-import { quietThisPhone } from "./phone";
+import { thisPhone } from "./phone";
+import { leaveThisPhone } from "./phoneAlerts";
 
 /**
  * Opens a tapped alert, whether the app was open, in the background, or started by the tap. Above the sign-in gate, so
@@ -21,7 +22,7 @@ function Taps() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const nobody = !isLoading && !isAuthenticated;
   useEffect(() => {
-    if (nobody) void quietThisPhone();
+    if (nobody) void leaveThisPhone(thisPhone);
   }, [nobody]);
   const tapped = Notifications.useLastNotificationResponse();
   useEffect(() => {

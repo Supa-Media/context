@@ -158,11 +158,11 @@ async function answerPhones(store, op, fields, now, ops) {
     await store.phoneIndex.set(fields.address, fields.personalWorkspaceId);
     return phones.save(fields, now);
   }
-  if (op === ops.REMOVE) return phones.remove(fields, now);
-  if (op === ops.STATE) {
-    const answer = phones.state(fields, now);
-    // Whoever is signed in on a phone has it, alerts on or not: the last person's sign-out may never have reached us.
-    if (!answer.saved && phones.signedIn(fields.tokenHash, now)) await store.phoneIndex?.set(fields.address, fields.personalWorkspaceId);
+  if (op === ops.REMOVE || op === ops.STATE) {
+    const answer = op === ops.REMOVE ? phones.remove(fields, now) : phones.state(fields, now);
+    // Whoever is signed in on a phone has it, alerts on or not: the last person's sign-out may never have reached us, and
+    // taking the phone is what ends their alerts there.
+    if (answer.saved !== true && phones.signedIn(fields.tokenHash, now)) await store.phoneIndex?.set(fields.address, fields.personalWorkspaceId);
     return answer;
   }
   if (op === ops.OPEN) return phones.open(fields, now);

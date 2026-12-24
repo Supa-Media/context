@@ -12,16 +12,23 @@ person.
   names its sign-in (`signIn`), left out of the copy's digest and of every listing. A signed-out sign-in is remembered
   for two days, so a save on its way cannot bring the phone back.
 - **A phone never outlives its sign-in.** The connection row also says when the sign-in runs out, and the phone is kept
-  with that time, so alerts stop then even if the app is never opened again. A renewal the server refuses ends the
-  sign-in as signing out does. The iPhone also drops its own alert address whenever the app finds nobody signed in,
-  which covers a sign-out that never reached the server.
+  with that time, so alerts stop then even if the app is never opened again. A renewal refused because the
+  sign-in is over ends it as signing out does; an old renewal token used again is refused too, but keeps the sign-in.
+- **A sign-out the server never heard is settled on the phone** (`phoneAlerts.ts` `leaveThisPhone`, `freeThisPhone`).
+  With nobody signed in, the iPhone gives up its Apple address and stops Expo's library registering it again at the next
+  start. It remembers the address it was turned on with, and the next person to sign in there, alerts on or off for
+  them, has the gateway take the phone, which ends the last person's alerts.
+- **An address is made only by Turn on.** Until then the app asks neither Expo nor the gateway about this phone, and the
+  row says Off. While alerts are on, Expo's library may give Expo the address again when the app opens; Turn off and
+  signing out stop that.
 - **An address that is over is deleted, not skipped.** The copy kept for Apple's answer goes with its phone, however the
   phone went, and is kept a day at most. A phone nobody ends (signed out with no connection, the app deleted) is deleted
   by the object's own alarm when its sign-in runs out or after 30 days unopened. The privacy policy promises both. What
   stays is the index object's one-way hash of the address, which can't be sent to.
 - **A phone handed to somebody else** keeps its address, and the first person may never have signed out. One small index
-  object per address says whose it is now, and it is asked before each alert. Whoever opens the app signed in takes the
-  address, whether or not they turn alerts on.
+  object per address says whose it is now, and it is asked before each alert. A phone the last person
+  left goes to whoever signs in there next, whether or not they turn alerts on. The first person's own row goes at
+  their next alert, at the end of their sign-in, or after 30 days unopened.
 - **Who a message is for is decided once, right before it is sent** (`phoneAlertWatch.js`): ten seconds after it lands,
   against the members, rules and read marks of that moment. There is no earlier answer to go stale. Where the object
   can't decide, nobody is told. Comments alert only for a mention, or an answer in a thread the person wrote in.

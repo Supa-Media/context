@@ -83,3 +83,14 @@ test("a tapped alert opens its note, and says the same nothing once it is closed
   w.leave("bo");
   assert.deepEqual(await bo({ open: data.alert }), nothing);
 });
+
+test("somebody alerts are off for frees the phone the last person left, whose own sign-out never reached us", { skip }, async (t) => {
+  const w = await world(t, { flags: ["bo"] });
+  const bo = await signedIn(w, "bo");
+  await bo({ save: phone("one"), platform: "ios" });
+  const cy = await signedIn(w, "cy");
+  assert.deepEqual(await cy({ remove: phone("one") }), { status: 200, body: { removed: true } });
+  await w.write(DIRECT, PAIR, noteOf([`- ${iso(NOW)} atlas to bo: hello`]));
+  assert.equal((await w.later()).length, 0);
+  assert.deepEqual(w.personStore("bo").person.phones.addresses(), []);
+});
