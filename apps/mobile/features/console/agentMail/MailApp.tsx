@@ -1,6 +1,7 @@
 /**
  * Agent Mail as an app (SUPA-290): Tex and Asks pinned over the chats of Inbox and Team, a chat opening on its
- * threads, and a thread opening beside them. On a phone each takes the whole screen.
+ * topics as an inbox, and a topic taking their place while it is open (Dev, 2026-12-24). From Asks a thread opens
+ * beside the list. On a phone each takes the whole screen.
  *
  * It opens on Asks with a pointer, on the list with a finger. The thread and the details panel share the right side,
  * one at a time. Escape closes the topmost thing.
@@ -56,6 +57,7 @@ import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
 import { usePromptAsks } from "./parts/usePromptAsks";
+import { useTopicPicks } from "./parts/useTopicPicks";
 import { DROP_AREA } from "./parts/useTakesFiles";
 import type { MailPorts } from "./ports";
 
@@ -144,6 +146,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const parties = group !== undefined ? groupRow!.with : place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
   const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
+  const topicPicks = useTopicPicks(chat, threads?.open.rows);
 
   const see = useCallback(
     (next: OpenThread | null) => {
@@ -241,8 +244,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     see(null);
   };
 
-  // A chat holding one open thread opens on it: the list between would hold one row.
+  // On a phone a chat holding one open thread opens on it: the list between would hold one row. With room for an
+  // inbox a chat always opens on its topics, so one topic is never mistaken for the whole chat.
   useEffect(() => {
+    if (!stacked) lone.current = null;
     if (chat === null || lone.current !== chat || threads?.open.rows == null) return;
     const rows = threads.open.rows;
     lone.current = null;
@@ -317,6 +322,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     else if (info) setInfo(false);
     else if (opened) hide();
     else if (place?.kind === "asks" && acts.picked.size > 0) acts.clear();
+    else if (place?.kind === "chat" && topicPicks.picked.size > 0) topicPicks.clear();
     else if (picks.picking) picks.clear();
     else return false;
     return true;
@@ -328,7 +334,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const note = group?.in === true || (chat !== null && newGroupOf(chat) !== null) ? null : shown.length > 1 ? reachWords(parties, viewOf(chat ?? open?.chat ?? "") === "team") : one !== null && bot?.paused === true ? `${shownName(one)} is paused. It reads this when you resume it.` : null;
 
   const status = ports.offline ? <Waiting words="Offline" size={look.sub} style={CENTRE} /> : state.updating ? <Text style={[styles.muted, { fontSize: look.sub }]} testID="agent-mail-updating">Updating</Text> : null;
-  const split = !stacked && width >= SPLIT_FROM && opened;
+  // A chat's topic has the middle to itself, as an email does once it is opened; a list of asks keeps its thread beside it.
+  const split = !stacked && width >= SPLIT_FROM && opened && place?.kind !== "chat";
 
   const { columns, drag, step, keep } = useColumns();
   const fit = fitColumns(columns, width, width >= SPLIT_FROM, mode !== null);
@@ -404,7 +411,15 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         now={now}
         open={open?.thread ?? null}
         closedShown={closedShown[place.chat] === true || (open !== null && threads?.closed.rows?.some((each) => each.thread === open.thread) === true)}
-        narrow={split}
+        narrow={stacked}
+        picks={topicPicks}
+        onDone={async (which) => {
+          const problems = (await Promise.all(which.map((thread) => store.close(thread)))).filter((each) => each !== null);
+          topicPicks.clear();
+          // A topic never opened names no chat to the store, so its list is read again here.
+          void store.readThreads(place.chat);
+          return problems.length === 0 ? null : which.length === 1 ? problems[0]! : `${problems.length} of ${which.length} were not marked done: ${problems[0]}`;
+        }}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {
@@ -492,7 +507,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onNames={toggleInfo}
         onBack={() => {
           const held = open === null ? undefined : state.threads[open.chat];
-          const only = place?.kind === "chat" && held?.open.rows != null && held.open.rows.length === 1 && held.closedCount === 0;
+          const only = stacked && place?.kind === "chat" && held?.open.rows != null && held.open.rows.length === 1 && held.closedCount === 0;
           if (only) go(null);
           else hide();
         }}

@@ -1,17 +1,16 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import { useDeferredValue, type ReactNode } from "react";
+import { useDeferredValue, useState, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
-import { Icon } from "../../../design/components/Icon";
-import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
-import { radii, space } from "../../../design/tokens";
+import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
+import { waitingId } from "../data/outgoing";
 import { orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
@@ -20,6 +19,9 @@ import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, Head, listInset } from "./Bits";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
+import { TopicHead } from "./TopicHead";
+import { TopicRow } from "./TopicRow";
+import type { TopicPicks } from "./useTopicPicks";
 import type { AskActs } from "./useAskActs";
 
 /** Beside an open thread the rows are drawn tighter. */
@@ -37,9 +39,11 @@ export function TopicRows({
   open,
   closedShown,
   narrow,
+  picks,
   onThread,
   onExpect,
   onClosed,
+  onDone,
   onRetry,
 }: Shape & {
   chat: ChatThreads | undefined;
@@ -50,23 +54,59 @@ export function TopicRows({
   people: PeopleMap;
   now: number;
   open: string | null;
+  /** The Done tab is the one showing. */
   closedShown: boolean;
+  picks: TopicPicks;
   onThread: (row: ThreadRow) => void;
   /** A pointer rests on this thread, or a finger is on it. */
   onExpect?: (thread: string) => void;
   onClosed: () => void;
+  /** Marks these done; answers why some were not, or null. */
+  onDone: (threads: readonly string[]) => Promise<string | null>;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const threads = chat?.open.rows ?? null;
   const two = shownSides(parties).length > 1;
+  // One line a row needs a pointer's width; a phone, or a list beside a thread, keeps the two-line row.
+  const lines = !look.compact && !narrow;
+  const done = async (which: readonly string[]) => {
+    setBusy(true);
+    setProblem(await onDone(which));
+    setBusy(false);
+  };
   const line = (row: ThreadRow) => {
     const { words, waiting } = threadLine(row, me, people, two);
     const time = rowTime(row.last_at, now);
     // A closed one needs nothing from the reader, so it is never drawn as new.
     const fresh = row.unread && row.state !== "closed";
-    return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={[row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ")} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
+    const label = [row.topic, words, time, fresh ? "New mail" : null].filter(Boolean).join(". ");
+    if (!lines) return <MailRow key={row.thread} title={row.topic} line={words} waiting={waiting} time={time} on={open === row.thread} quiet={row.state === "closed"} read={!fresh} narrow={narrow} label={label} onPress={() => onThread(row)} onIntent={() => onExpect?.(row.thread)} testID={`agent-mail-topic-${row.thread}`} />;
+    const mine = row.waiting_on === me && row.state !== "closed" && row.refused !== true;
+    return (
+      <TopicRow
+        key={row.thread}
+        thread={row.thread}
+        subject={row.topic}
+        // The arrow says it waits on the reader, so the line is free to say what was asked.
+        words={mine && row.excerpt !== "" ? row.excerpt : words}
+        time={time}
+        on={open === row.thread}
+        fresh={fresh}
+        mine={mine}
+        done={row.state === "closed" || waitingId(row.thread) !== null}
+        picked={picks.picked.has(row.thread)}
+        picking={picks.picked.size > 0}
+        label={label}
+        onPress={() => (picks.picked.size > 0 && row.state !== "closed" ? picks.pick(row.thread) : onThread(row))}
+        onIntent={() => onExpect?.(row.thread)}
+        onPick={() => picks.pick(row.thread)}
+        onDone={() => void done([row.thread])}
+      />
+    );
   };
   if (threads === null) {
     return (
@@ -78,22 +118,35 @@ export function TopicRows({
   }
   const count = chat?.closedCount ?? 0;
   if (threads.length === 0 && count === 0) return <Text style={[styles.muted, styles.none, { fontSize: look.meta }]} testID="agent-mail-none-yet">{title === null ? `Nothing between you and ${namesOf(parties)} yet` : "No messages yet"}</Text>;
+  const ordered = orderThreads(threads);
+  const pickable = ordered.filter((each) => waitingId(each.thread) === null).map((each) => each.thread);
   return (
     <>
-      {threads.length === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : orderThreads(threads).map(line)}
-      {chat?.open.loading && chat.open.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
-      {count === 0 ? null : (
-        <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
-          <Text style={[styles.muted, { fontSize: look.sub }]}>{`${count} closed`}</Text>
-          <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} />
-        </PressRow>
-      )}
+      <TopicHead
+        tab={closedShown ? "done" : "open"}
+        onTab={(tab) => (tab === "done") !== closedShown && onClosed()}
+        open={chat?.open.next == null ? threads.length : null}
+        done={count}
+        picked={closedShown ? 0 : picks.picked.size}
+        picks={lines && !closedShown && pickable.length > 0}
+        room={lines}
+        onAll={() => picks.all(pickable)}
+        onClear={picks.clear}
+        onDone={() => void done([...picks.picked])}
+        busy={busy}
+        problem={problem}
+      />
       {closedShown ? (
         <>
-          {[...(chat?.closed.rows ?? [])].map(line)}
-          {chat?.closed.failed ? <DidNotLoad what="Closed threads" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
+          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : [...(chat?.closed.rows ?? [])].map(line)}
+          {chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
-      ) : null}
+      ) : (
+        <>
+          {threads.length === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-open">Nothing open</Text> : ordered.map(line)}
+          {chat?.open.loading && chat.open.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
+        </>
+      )}
     </>
   );
 }
@@ -177,7 +230,4 @@ const makeStyles = (colors: Colors) =>
     nothing: { paddingVertical: space.x2 },
     nothingNarrow: { paddingHorizontal: space.x2 },
     inset: { paddingHorizontal: space.x3 },
-    fold: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.x1, height: 32 },
-    foldTouch: { height: 44 },
-    foldNarrow: { paddingHorizontal: space.x2 },
   });

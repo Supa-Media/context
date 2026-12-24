@@ -2,9 +2,10 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { Button } from "../../../design/components/Button";
+import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
-import { TextLink } from "../../../design/components/TextLink";
 import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { botStateOf, troubleWords, useBotStates } from "../data/botState";
@@ -128,7 +129,7 @@ export function ThreadPane({
             <Text role="heading" aria-level={2} style={[styles.title, alone && styles.titleTouch, { fontSize: look.title }]}>{thread?.topic ?? ""}</Text>
           </View>
           {look.compact ? status : null}
-          {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : 7 }} testID="agent-mail-close" />}
+          {thread === null || closed || thread.may_close !== true ? null : <Button kind="quiet" size={look.compact ? "lg" : "sm"} label="Mark done" disabled={closing} onPress={() => void close()} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.done} testID="agent-mail-close" />}
           {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
@@ -171,6 +172,7 @@ const makeStyles = (colors: Colors) =>
     headTouch: { alignItems: "center", minHeight: 48, paddingVertical: space.x1, paddingLeft: space.x1, paddingRight: space.x4 },
     // Level with the first line of a title that takes two.
     hide: { alignSelf: "flex-start" },
+    done: { alignSelf: "center" },
     titles: { flex: 1, minWidth: 0 },
     whoLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     title: { color: colors.text, fontWeight: "600", lineHeight: 24, paddingVertical: space.x1 },
