@@ -399,6 +399,7 @@ export function workspaceAccess(sql) {
       if (header === null) return null;
       const { accounts } = JSON.parse(header);
       const rows = all(
+        // full-scan-ok: one pass over the access rows, where `judged` read and parsed them all; only the matches are parsed
         sql.exec("SELECT * FROM ws_access WHERE instr(grantees, ?) > 0 OR instr(grantees, ?) > 0", JSON.stringify(String(userId)), '"members"'),
       ).map(recordOf);
       // Pending paths carry no grantee, so they name nobody.
