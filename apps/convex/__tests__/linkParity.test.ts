@@ -227,6 +227,44 @@ describe("the shared link engine and the gateway's agree", () => {
     });
   });
 
+  // Sabotage, confirmed to fail: leave `topLevelPath` out of either `rewriteLinks`.
+  describe("a note linked from the root by folder, moved to the top level", () => {
+    const at = "p/q/me.md";
+    const nearer = ["p/q/x.md"];
+    const repair = (engine: typeof shared | typeof gateway, written: string, others: string[], from = at) => {
+      const names = engine.indexByName(["x.md", from, ...others]);
+      const answer = engine.rewriteLinks(written, {
+        fromPath: from, toPath: from, renames: new Map([["a/x.md", "x.md"]]), byName: engine.indexByName(["a/x.md", from, ...others]), names,
+      });
+      const text = answer?.text ?? written;
+      return { text, opens: engine.resolveLink(engine.parseLinks(text)[0] as shared.Link, from, names) };
+    };
+    const cases: [why: string, written: string, others: string[], repaired: string, from?: string][] = [
+      ["a nearer note has the name", "[[a/x]]", nearer, "[[/x]]"],
+      ["a nearer note has the name", "[y](a/x.md)", nearer, "[y](../../x.md)"],
+      ["two are equally near", "[[a/x]]", ["m/x.md"], "[[/x]]", "r/me.md"],
+      ["two are equally near", "[y](a/x.md)", ["m/x.md"], "[y](../x.md)", "r/me.md"],
+      ["the bare name would do, but another note has it", "[[a/x]]", ["c/x.md"], "[[/x]]", "n.md"],
+      ["the bare name would do, but another note has it", "[y](a/x.md)", ["c/x.md"], "[y](./x.md)", "n.md"],
+      ["an alias, a heading and an embed stay", "![[a/x#part|the x]]", nearer, "![[/x#part|the x]]"],
+      ["a title and a heading stay", '[y](<a/x.md#part> "t")', nearer, '[y](<../../x.md#part> "t")'],
+      ["no other note has the name, so it is written as before", "[[a/x]]", [], "[[x]]"],
+      ["no other note has the name, so it is written as before", "[y](a/x.md)", [], "[y](x.md)"],
+      ["a link that began with a slash keeps it", "[y](/a/x.md)", nearer, "[y](/x.md)"],
+      ["a relative link stays relative", "[[../../a/x]]", nearer, "[[../../x]]"],
+    ];
+    test.each(cases)("%s: %s", (_why, written, others, repaired, from) => {
+      for (const engine of [shared, gateway]) expect(repair(engine, written, others, from)).toEqual({ text: repaired, opens: "x.md" });
+    });
+
+    test("moved again, the path a repair wrote still follows", () => {
+      for (const engine of [shared, gateway]) {
+        const options = { fromPath: at, toPath: at, renames: new Map([["x.md", "b/z.md"]]), byName: engine.indexByName(["x.md", at, ...nearer]), names: engine.indexByName(["b/z.md", at, ...nearer]) };
+        expect(engine.rewriteLinks("[[/x]] and [y](../../x.md)", options)?.text).toBe("[[/b/z]] and [y](../../b/z.md)");
+      }
+    });
+  });
+
   test("a whole rewrite produces the same bytes, and the same count", () => {
     const renames = new Map(RENAMES);
     const sharedNames = shared.indexByName(NAMES);

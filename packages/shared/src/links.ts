@@ -69,6 +69,8 @@ export interface RewriteOptions {
   renames: ReadonlyMap<string, string>;
   /** Basename to every path carrying it, for bare links. See `indexByName`. */
   byName?: ReadonlyMap<string, string[]>;
+  /** Every note's name after the move: a link to a note now at the top level is checked against it (`topLevelPath`). */
+  names?: ReadonlyMap<string, string[]>;
   /**
    * Set for a move an AI client made. `relative` is what becomes of a relative link: left as written, or rewritten as a
    * path from the root. `names` is every note's name after the move: a link is only written if it opens its note there.
@@ -551,7 +553,7 @@ function encodeTarget(file: string): string {
  */
 export function rewriteLinks(
   text: string,
-  { fromPath, toPath, renames, byName, inbound }: RewriteOptions,
+  { fromPath, toPath, renames, byName, names, inbound }: RewriteOptions,
 ): { text: string; changed: number } | null {
   const links = parseLinks(text);
   if (links.length === 0) return null;
@@ -580,6 +582,7 @@ export function rewriteLinks(
     if (isRelative && !destination.includes("/")) continue;
     const rooted = { ...link, target: `root/path${splitAnchor(link.target.trim()).anchor}` };
     let replacement = expressLink(isRelative ? rooted : link, toPath, destination);
+    if (inbound === undefined && names !== undefined) replacement = topLevelPath(link, replacement, toPath, destination, names) ?? replacement;
     if (replacement === link.target) continue;
     if (inbound !== undefined && !readsBackAs(link.kind, replacement, toPath, destination, inbound.names)) {
       // A bare name another note has too could open that one, so the link says the path from the root instead. Some
@@ -607,6 +610,25 @@ function readsBackAs(
 ): boolean {
   const again = parseLinks(kind === "wiki" ? `[[${target}]]` : `[x](${target})`)[0];
   return again !== undefined && again.target === target && resolveLink(again, fromPath, names, { strict: true }) === path;
+}
+
+/**
+ * How a link written `folder/note` names its note once that is at the top level and the bare name could mean another
+ * note. A wikilink says `/note`. An inline link says it from the note it is in, because a website reads `/note.md` as
+ * the address of a page. `null` for any other link, and where the bare name can only mean this note.
+ */
+function topLevelPath(
+  link: Link,
+  bare: string,
+  fromPath: string,
+  path: string,
+  names: ReadonlyMap<string, string[]>,
+): string | null {
+  const target = link.target.trim();
+  if (path.includes("/") || target.startsWith("/") || styleOf(splitAnchor(target).file) !== "rooted") return null;
+  if (readsBackAs(link.kind, bare, fromPath, path, names)) return null;
+  const written = expressLink({ ...link, target: `${link.kind === "wiki" ? "/" : "./"}note${splitAnchor(target).anchor}` }, fromPath, path);
+  return readsBackAs(link.kind, written, fromPath, path, names) ? written : null;
 }
 
 /**

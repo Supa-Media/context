@@ -156,6 +156,23 @@ describe("moving and renaming", () => {
     expect(moved.etag).toBe(current.etag);
   });
 
+  // Sabotage, confirmed to fail: leave `names` out of what `rewriteReferences` hands `rewriteLinks`.
+  test("a note moved to the top level is still the one its links open, when a nearer note has its name", async () => {
+    // Folders with no setting of their own, so private like the top level: a team note's link would not follow there.
+    const f = await keyedBucket({
+      "box/plan.md": "# The plan\n",
+      "shelf/plan.md": "# Another plan\n",
+      "shelf/log.md": "[[box/plan]] and [it](box/plan.md)\n",
+      "shelf/only.md": "# Only\n",
+      "desk/log.md": "[[shelf/only]] and [it](shelf/only.md)\n",
+    });
+    for (const [from, to] of [["box/plan.md", "plan.md"], ["shelf/only.md", "only.md"]] as const) {
+      await movePath(f.store, { from, to, clearance: clearanceOf("private"), now: NOW });
+    }
+    expect(await textAt(f, "shelf/log.md")).toBe("[[/plan]] and [it](../plan.md)\n");
+    expect(await textAt(f, "desk/log.md")).toBe("[[only]] and [it](only.md)\n");
+  });
+
   test("a rename is a move whose parent does not change", async () => {
     const f = await keyedBucket(PARA_SEEDS);
     await movePath(f.store, {

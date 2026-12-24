@@ -694,5 +694,16 @@ async function runWiredChecks(check) {
     succeeded(await call(OWNER, "read_note", { path: "1-projects/gamma/keep.md" }))
   );
 
+  /* -- a note moved to the top level, beside another of its name ----------- */
+
+  await store.put("2-areas/private/plan.md", "# another plan\n");
+  await store.put("2-areas/private/box/plan.md", "# the plan\n");
+  await store.put("2-areas/private/log.md", "[[2-areas/private/box/plan]] and [it](2-areas/private/box/plan.md)\n");
+  const surfaced = await call(OWNER, "move_note", { source: "2-areas/private/box/plan.md", destination: "plan.md" });
+  check(
+    "a link to a note moved to the top level says where it is, when a nearer note has its name",
+    !surfaced?.isError && read("2-areas/private/log.md") === "[[/plan]] and [it](../../plan.md)\n"
+  );
+
   restore();
 }
