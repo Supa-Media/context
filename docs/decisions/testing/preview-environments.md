@@ -252,8 +252,11 @@ default keeps one and cancels the rest. `scripts/preview-room.mjs` decides who
 takes it: a new, recreated or half-made preview, one adding Tex, one leaving the
 shared host, and any it cannot answer for. A push to a finished preview does not
 wait. If a run would add namespaces without the place, `namespaces.mjs check`
-stops it. A cancelled or failed run also stops the Tex deploy it started, which
-would otherwise go on adding namespaces after the next run had counted.
+stops it. A cancelled, failed or pending run also stops the Tex deploy it
+started, which would otherwise go on adding namespaces after the next run had
+counted. While GitHub's rate limit is spent that stop cannot get through either,
+so Tex may still add up to 8 after the place is given back; the 20 kept free
+cover that.
 The group covers this repository's previews only, and production and staging
 never name it. Taking the lock out, or moving the count out of the deploy job,
 brings the bug back; `scripts/preview-room.test.mjs` fails.

@@ -155,9 +155,17 @@ test("the deploy job holds the place for its whole length, and waiting runs are 
 
 test("a cancelled or failed run stops Tex's deploy before it gives the place up", () => {
   const step = deployJob.slice(at("Stop Tex's deploy if this one was cancelled or failed")).split("      - name: ")[1];
-  assert.match(step, /if: \$\{\{ env\.PREVIEW_TEX == 'yes' && always\(\) && \(steps\.tex\.outcome == 'cancelled' \|\| steps\.tex\.outcome == 'failure'\) \}\}/);
+  assert.match(step, /if: \$\{\{ env\.PREVIEW_TEX == 'yes' && always\(\) && \(steps\.tex\.outcome == 'cancelled' \|\| steps\.tex\.outcome == 'failure' \|\| env\.PREVIEW_PENDING == 'true'\) \}\}/);
   assert.match(step, /tex-run\.mjs --stop --workflow deploy-agent-preview\.yml --key "\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT"/);
   assert.match(deployJob.slice(at("Deploy the texting assistant from Tex's repository")).split("      - name: ")[1], /\n {8}id: tex\n/);
+});
+
+test("a pending run, whose Tex step ends as a success, also stops Tex's deploy before it cancels itself", () => {
+  const tex = deployJob.slice(at("Deploy the texting assistant from Tex's repository")).split("      - name: ")[1];
+  assert.match(tex, /if \[ "\$code" = "75" \]; then\n\s+echo "PREVIEW_PENDING=true" >> "\$GITHUB_ENV"[\s\S]*?\n\s+exit 0\n/);
+  const stop = at("Stop Tex's deploy if this one was cancelled or failed");
+  assert.match(deployJob.slice(stop).split("      - name: ")[1], /\n {8}if: .*env\.PREVIEW_PENDING == 'true'/);
+  assert.ok(stop < at("Leave the preview pending while GitHub's rate limit resets"));
 });
 
 test("no other workflow, production's and staging's included, can wait for the place", () => {

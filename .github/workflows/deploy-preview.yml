@@ -602,7 +602,7 @@ jobs:
       # Tex's run is another repository's, so cancelling this one does not stop it. It is stopped here, while this
       # job still holds its place, so it cannot add namespaces after the next preview has counted them.
       - name: Stop Tex's deploy if this one was cancelled or failed
-        if: ${{ env.PREVIEW_TEX == 'yes' && always() && (steps.tex.outcome == 'cancelled' || steps.tex.outcome == 'failure') }}
+        if: ${{ env.PREVIEW_TEX == 'yes' && always() && (steps.tex.outcome == 'cancelled' || steps.tex.outcome == 'failure' || env.PREVIEW_PENDING == 'true') }}
         continue-on-error: true
         timeout-minutes: 3
         env:
