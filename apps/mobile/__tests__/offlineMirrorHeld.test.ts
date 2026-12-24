@@ -5,6 +5,7 @@ import { parseIndex, putMirroredNotes, readIndex, updateIndex, type MirrorEntry,
 import { mirroredTree, treeOf } from "../features/offline/mirror";
 import { adoptMirroredTree } from "../features/console/files/fileBrowser/liveListing";
 import { CONFIRMED_AGAIN_MS, DraftEntries } from "../features/offline/mirrorHeld";
+import { syncContext, type MirrorSyncDeps } from "../features/offline/mirrorSync";
 import { forgetMirrorSearch, searchMirror, SEARCH_KEPT_MS } from "../features/offline/mirrorSearch";
 import { guardMirror, kvMirrorStore, type MirrorStore, type RawMirrorStore } from "../features/offline/mirrorStoreCore";
 
@@ -211,6 +212,40 @@ describe("the tree drawn from it", () => {
       return shell.calls.put;
     };
     expect([await at(60_000), await at(CONFIRMED_AGAIN_MS + 1)]).toEqual([0, 1]);
+  });
+});
+
+describe("a walk that finds nothing new", () => {
+  test("writes no row, whatever is in it", async () => {
+    const listed = ["a/1.md", "a/2.md", "a/pic.png"].map((path) => ({
+      path, etag: "e1", size: 10, updatedAt: 5, visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false,
+    }));
+    let now = 1_000;
+    const deps = {
+      store: shell.store,
+      epoch: currentEpoch(),
+      mine: () => true,
+      now: () => (now += 60_000),
+      needed: async () => () => new Set<string>(),
+      manifest: async () => ({ entries: listed, folders: [], cursor: null, truncated: false, manifestUsable: true }),
+      readNotes: async (_: string, paths: readonly string[]) =>
+        paths.map((path) => ({
+          path,
+          outcome: "read" as const,
+          note: { path, text: "words", etag: "e1", visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false },
+        })),
+    } as unknown as MirrorSyncDeps;
+    const walk = () => syncContext(deps, { workspaceId: "ws", tier: "team" });
+    expect((await walk())?.fetched).toBe(2);
+    await walk();
+    const { value } = (await mirroredTree(shell.store, "team", "ws"))!;
+    shell.calls.put = 0;
+    expect(await walk()).toMatchObject({ complete: true, fetched: 0 });
+    expect(shell.calls.put).toBe(0);
+    expect((await mirroredTree(shell.store, "team", "ws"))!.value).toBe(value);
+    listed[0] = { ...listed[0]!, visibility: "team", updatedAt: 6 };
+    await walk();
+    expect(shell.calls.put).toBe(1);
   });
 });
 

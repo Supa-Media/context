@@ -9,6 +9,7 @@ import {
   type MirrorIndex,
   type Needed,
 } from "./mirror";
+import { CONFIRMED_AGAIN_MS } from "./mirrorHeld";
 import type { MirrorStore } from "./mirrorStoreCore";
 import type { OpenNote, Visibility } from "../console/files/types";
 import type { VisibilityTier } from "../console/visibility";
@@ -213,6 +214,9 @@ export async function commitListing(
         });
         continue;
       }
+      const sized = local.body || entry.size === undefined || entry.size === local.size;
+      const atVersion = isNotePath(entry.path) || local.etag === (entry.etag ?? "");
+      if (says(local, entry) && sized && atVersion) continue;
       index.entries.set(entry.path, {
         ...local,
         ...fieldsOf(entry),
@@ -524,9 +528,12 @@ async function fetchContext(
       }
       if (!isNotePath(entry.path)) {
         // Listed, never downloaded: named so the offline tree matches.
+        const same = local !== undefined && !local.body && says(local, entry);
+        if (same && local.etag === (entry.etag ?? "") && local.size === entry.size) continue;
         index.entries.set(entry.path, {
           ...fieldsOf(entry),
           etag: entry.etag ?? "",
+          ...(entry.size !== undefined ? { size: entry.size } : {}),
           body: false,
           syncedAt: now,
         });
@@ -549,6 +556,7 @@ async function fetchContext(
       // Confirmed at this version: the visibility fields can change without
       // the version changing (an edit to `privacy.md`), so they are taken
       // from the listing every time.
+      if (says(local, entry) && (entry.size === undefined || entry.size === local.size) && now - local.syncedAt < CONFIRMED_AGAIN_MS) continue;
       index.entries.set(entry.path, {
         ...local,
         ...fieldsOf(entry),
@@ -631,6 +639,17 @@ function pruneUnoccupiedFolders(index: MirrorIndex): void {
     }
     if (!occupied) index.folders.delete(folder);
   }
+}
+
+/** Whether a row already says what a listing does. A walk names every note, and nearly none has changed. */
+function says(local: MirrorEntry, entry: ManifestEntry): boolean {
+  return (
+    local.visibility === entry.visibility &&
+    local.inherited === entry.inherited &&
+    local.exception === entry.exception &&
+    local.readOnly === entry.readOnly &&
+    (entry.updatedAt === undefined || local.updatedAt === entry.updatedAt)
+  );
 }
 
 function fieldsOf(
