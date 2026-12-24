@@ -18,7 +18,7 @@ export const censusReportValidator = v.object({
   days: v.number(),
   window: v.array(v.string()),
   truncated: v.boolean(),
-  /** Staff and synthetic accounts are left out of this answer (`growthStaff.ts`). */
+  /** Staff and synthetic accounts are left out of this answer (`leaveOutStaff`, only Growth asks); its lists follow. */
   staffLeftOut: v.boolean(),
   accounts: v.object(populationValidator),
   contexts: v.object({
