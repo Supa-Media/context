@@ -320,11 +320,11 @@ export interface Outgoing {
   /** Where it went. */
   landed?: { thread: string; chat: string };
 }
-/** The messages waiting to go. Keeping one rejects when the device will not hold it. */
+/** The messages waiting to go. Keeping one rejects when it can't go now (`online`) and the device will not hold it. */
 export interface OutboxPort {
   get(): readonly Outgoing[];
   subscribe(listener: () => void): () => void;
-  add(mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">): Promise<string>;
+  add(mail: Pick<Outgoing, "chat" | "thread" | "topic" | "text">, online: boolean): Promise<string>;
   retry(id: string): void;
   drop(id: string): void;
   /** The page has read back one that went. */

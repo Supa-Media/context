@@ -66,7 +66,7 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
     const now = () => (mail.thread === null ? store.start(mail.chat, mail.topic, mail.text) : store.reply(mail.thread, mail.text));
     if (outbox === null) return now();
     try {
-      const kept = await outbox.add(mail);
+      const kept = await outbox.add(mail, !offline);
       return { ok: true, thread: mail.thread ?? waitingThread(kept), chat: mail.chat, at: "" };
     } catch {
       // The device would not keep it, so it goes the way that waits, unless something before it in its thread has not gone.
@@ -83,7 +83,7 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
       let last: string | null = null;
       for (const each of outbox === null ? [] : outgoing.filter((mail) => mail.chat === from && mail.problem !== null)) {
         // Kept under the new one before the old one goes, so it is never on neither.
-        last = await outbox!.add({ chat: to, thread: each.thread, topic: each.topic, text: each.text });
+        last = await outbox!.add({ chat: to, thread: each.thread, topic: each.topic, text: each.text }, !offline);
         outbox!.drop(each.id);
       }
       return last === null ? null : waitingThread(last);

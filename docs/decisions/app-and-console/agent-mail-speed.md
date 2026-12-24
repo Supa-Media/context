@@ -25,7 +25,12 @@ press may wait for one where the page could have asked before:
 - **what is sent is on screen at once.** Replies and new threads all go through the device's waiting mail
   (`offline/mailOutbox.ts`), online too: drawn as they are sent, "Sending" until the server has them, "Didn't send" with
   Try again if it refuses. An ask answered or closed from its row leaves at once, and comes back with its box open, the
-  words in it, if it would not. A device that can't keep the message sends it the old way, which waits;
+  words in it, if it would not. A full device keeps the message in memory for as long as the tab is open and
+  sends it the same way (`offline/mailStore.ts`): until 2026-12-24 it sent it the old way, with the words left in the
+  box until the server answered. A send, a close or any other act is waited for up to 60 seconds, not a read's eight,
+  since an act given up on still happens: that day replies were saved in 12 to 31 seconds and the page said "That didn't
+  send". What is lost is looked for after 60 seconds (`SETTLE_MS`), never sooner than it is waited for, or a slow one
+  would be sent twice;
 - what the top eight chats open on is asked for by the early start as soon as the list names them, and by the page as its
   list lands, in one read and not in line behind anything: a press often comes within half a second of the list. Asks'
   threads are asked for as Asks lands. Timing this needs a browser that speaks HTTP/2, as people's do: the headless shell

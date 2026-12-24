@@ -26,7 +26,7 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
+ * `slow` never hears back about what is sent, `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `problems` has a bot with each kind of problem, and one with a long position. `groups` is that window with a group chat in it, to start another from.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs.
@@ -72,6 +72,7 @@ function OnePage({ at }: { at?: string }) {
     const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
     const mail = fakeMail({ threads: drawn, named, wait: at === "updating" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
+    if (at === "slow") mail.api.reply = () => new Promise(() => {});
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());

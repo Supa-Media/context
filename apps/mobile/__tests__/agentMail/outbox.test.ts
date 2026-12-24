@@ -21,7 +21,9 @@ import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
 import { isOwnTyping } from "../../features/offline/keys";
 import { dropMail, keepMail, onMailOutbox, retryMail, sendWaitingMail, SETTLE_MS, waitingMail, type MailSender } from "../../features/offline/mailOutbox";
+import { openMailStore } from "../../features/offline/mailStore";
 import { memoryStore } from "../../features/offline/memory";
+import { MAIL_ACT_TIMEOUT_MS } from "../../features/console/mailPage/useMailNotes";
 
 const W = "w1";
 const ME = "ada";
@@ -44,6 +46,8 @@ function server() {
   return { has, send, find, lose: (when: typeof lose) => void (lose = when) };
 }
 beforeEach(() => {
+  // What a full device held in memory goes with its session.
+  endSession();
   clock += 10 * SETTLE_MS;
 });
 
@@ -193,6 +197,60 @@ describe("on the device", () => {
   });
 });
 
+describe("on a device that is full", () => {
+  /** Takes nothing new once `full`, as a browser does. */
+  function device() {
+    const under = memoryStore();
+    const at = { full: true };
+    const store = { ...under, durable: true, set: async (key: string, value: string) => (at.full ? Promise.reject(new Error("QuotaExceededError")) : under.set(key, value)) };
+    return { at, under, store: openMailStore(store) };
+  }
+  test("a message that can go now is kept in memory, sent once, and found when its answer is lost", async () => {
+    const { under, store } = device();
+    const at = server();
+    await keepMail(W, ME, reply("one"), store);
+    expect(await waitingMail(W, ME, store)).toMatchObject([{ text: "one", problem: null }]);
+    expect(await under.keys()).toEqual([]);
+    at.lose("after");
+    expect(await sendWaitingMail(() => at, { store, now })).toBe(true);
+    at.lose(null);
+    clock += SETTLE_MS;
+    expect(await sendWaitingMail(() => at, { store, now })).toBe(false);
+    expect(at.send).toHaveBeenCalledTimes(1);
+    expect(await store.keys()).toEqual([]);
+  });
+  test("one that can't go yet is refused, since closing the tab would lose it", async () => {
+    const { store } = device();
+    await expect(keepMail(W, ME, reply("one"), store, false)).rejects.toThrow();
+    expect(await store.keys()).toEqual([]);
+  });
+  test("a record the device can't update is not left behind saying it was never tried", async () => {
+    const { at: disk, under, store } = device();
+    const at = server();
+    disk.full = false;
+    await keepMail(W, ME, reply("one"), store);
+    expect(await under.keys()).toHaveLength(1);
+    disk.full = true;
+    at.lose("after");
+    await sendWaitingMail(() => at, { store, now });
+    expect(await under.keys()).toEqual([]);
+    expect((await waitingMail(W, ME, store))[0]!.tried).not.toBeNull();
+  });
+  test("a sign-out drops it, and it is counted before one", async () => {
+    const { store } = device();
+    await keepMail(W, ME, reply("one"), store);
+    expect((await waitingOnDevice(store, W)).pending).toBe(1);
+    endSession();
+    expect(await store.keys()).toEqual([]);
+  });
+});
+
+test("a send is not looked for, or sent again, while it may still be waited for", () => {
+  // Replies were saved in up to 31 seconds on 2026-12-24.
+  expect(MAIL_ACT_TIMEOUT_MS).toBeGreaterThan(31_000);
+  expect(SETTLE_MS).toBeGreaterThanOrEqual(MAIL_ACT_TIMEOUT_MS);
+});
+
 describe("finding one that may have gone", () => {
   const mail = (more: Partial<Parameters<MailSender["find"]>[0]>) => ({ id: "x", at: "", chat: "ada--marlow", thread: null, topic: "", text: "", tried: null, problem: null, ...more });
   test("a reply is looked for by its words, a new thread by its subject", async () => {
@@ -263,7 +321,7 @@ describe("what the page draws", () => {
     localStorage.clear();
     const box = liveOutbox(W, ME);
     const stop = box.subscribe(() => {});
-    const id = await box.add(begin("Oars"));
+    const id = await box.add(begin("Oars"), true);
     await new Promise((done) => setTimeout(done, 5));
     expect(box.get()).toMatchObject([{ id, topic: "Oars" }]);
     await sendWaitingMail(() => server(), { now });
