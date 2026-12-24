@@ -6,6 +6,7 @@
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { areasRootOf, botCards, speakersOf } from "../tools/notes/botCards.js";
+import { servedListingStore } from "../tree/served.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
 
@@ -13,9 +14,14 @@ const { cardMailName, cardName, cardOwner } = botFolders;
 export async function runnerCard(store, bot, trace) {
   const me = speakersOf(store);
   const root = await areasRootOf(store);
-  // `name` lets the cards be read at their known paths when the tree can't be listed for this session.
+  // Runner calls do not go through the tool dispatcher that supplies a tree listing. Use the
+  // session-bound manifest so a mail name can find a card in a differently named folder.
+  const listing = typeof store.treeEntries === "function" ? store : servedListingStore(store, { narrow: true });
+  const lookupTrace = trace ?? {};
   if (trace) trace.speakers = me.length;
-  const cards = await botCards(store, { root, owners: me, name: bot, trace });
+  const cards = await botCards(listing, { root, owners: me, name: bot, trace: lookupTrace });
+  // A failed listing or facts read is transient, not proof that the bot belongs to someone else.
+  if (!lookupTrace.listed || (lookupTrace.paths > 0 && !lookupTrace.facts)) throw new Error("bot card lookup unavailable");
   if (trace) trace.cards = cards.length;
   const card = cards.find((each) => cardMailName(each) === bot) ?? null;
   if (card === null) return null;
