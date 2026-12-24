@@ -63,3 +63,31 @@ test("the usage export must leave the run's test user out", async () => {
   assert.match(exportProblem({ signups: [{ userId: "u1", channel: "tex" }] }, "u1"), /test user's sign-up is in the usage export/);
   assert.match(exportProblem({}, "u1"), /no sign-ups list/);
 });
+
+// Sabotage (2026-12-24, reverted): `sourceProblem` ignoring `ref`, and `runSources` not throwing, each fail a test below.
+test("a first text's sign-up is held to its channel, its ref and its name", async () => {
+  const { SOURCE_CASES, sourceProblem } = await import("./staging-text-signup-live.mjs");
+  assert.equal(SOURCE_CASES.x.text("Sam"), "Hey Tex, found you on X. My name is Sam");
+  const x = { ref: "x", name: "Sam" };
+  assert.equal(sourceProblem({ channel: "tex", ref: "x", name: "Sam" }, x), null);
+  assert.equal(sourceProblem({ channel: "tex", name: "Sam" }, { ref: null, name: "Sam" }), null);
+  assert.match(sourceProblem({ channel: "tex", name: "Sam" }, x), /expected ref x, got none/);
+  assert.match(sourceProblem({ channel: "tex", ref: "x", name: "Sam" }, { ref: null, name: "Sam" }), /expected ref none, got x/);
+  assert.match(sourceProblem({ channel: "other", ref: "x", name: "Sam" }, x), /expected channel tex/);
+  assert.match(sourceProblem({ channel: "tex", ref: "x", name: "X" }, x), /saved name/);
+});
+
+test("one failed first text fails the run, and the others still report", async () => {
+  const { SOURCE_CASES, runSources } = await import("./staging-text-signup-live.mjs");
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr1", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr1.fake.workers.dev", CONVEX_DEPLOY_KEY: "fake" };
+  const ran = [];
+  const lines = [];
+  const one = async (label) => {
+    ran.push(label);
+    if (label === "edited") throw new Error("private words");
+  };
+  await assert.rejects(runSources(env, { log: (line) => lines.push(line) }, one), /1 of 7 failed \(edited\)/);
+  assert.deepEqual(ran, Object.keys(SOURCE_CASES));
+  assert.doesNotMatch(lines.join("\n"), /private words/);
+  await runSources(env, { log: () => {} }, async () => {});
+});
