@@ -49,6 +49,12 @@ import { runOfCard } from "./runSetup";
 import { useBotPanelOrg } from "./botPanelOrg";
 import { SeatMail } from "./SeatMail";
 import { BotLimit, BotSpend } from "./BotSpend";
+import { answeringNow, answersOf, type OwnComputer } from "./botAnswers";
+import { BotAnswersRows } from "./BotAnswersRows";
+import { BotFilesRows } from "./BotFilesRows";
+import { BotWorkTab } from "./BotWorkTab";
+import { useBotOnTex } from "./botsOnTex";
+import { StatusWords } from "../../../../design/components/StatusWords";
 import { BotRunRows, type RowAsk, type RowId } from "./BotRunRows";
 import { lastRunNote, type HealthFix } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
@@ -132,10 +138,16 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   useEffect(() => {
     if (saved && (saved.slug !== bot.slug || (saved.run.harness === bot.run?.harness && saved.run.model === bot.run.model))) setSaved(null);
   },[bot.run,bot.slug,saved]);
-  const managed = live !== null && settings.runsOn === "cloudflare";
+  // A bot on Tex's system has its own Setup, Activity and status line, and none of the bot runner's (SUPA-367).
+  const cardProps = notes.find((note) => note.path === bot.card.path)?.properties as Record<string, unknown> | undefined;
+  const onTex = useBotOnTex(cardProps);
+  const computers = useOwnComputers(run, onTex && bot.mine);
+  // Its Activity or Setup holds the view's one solid button while a row there is open.
+  const [solidBelow, setSolidBelow] = useState(false);
+  const managed = !onTex && live !== null && settings.runsOn === "cloudflare";
   // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
   // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
-  const managedCard = settings.runsOn === "cloudflare";
+  const managedCard = !onTex && settings.runsOn === "cloudflare";
   // The numbered steps show on Setup only once the status line's fix asks for them (Set it up again, Show it).
   const [stepsShown, setStepsShown] = useState(false);
   // Once it is working again, the next problem asks for them again.
@@ -273,9 +285,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   };
 
   // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
-  const runRows = (only: readonly RowId[]) =>
+  const runRows = (only: readonly RowId[], settingsNow: RunSettings = settings) =>
     live === null || run === undefined ? null : (
-      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
+      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settingsNow} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
     );
   const howRows =
     live === null || run === undefined ? null : (
@@ -285,10 +297,14 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       </>
     );
   // Pause stops the runner starting it (`botRunner/gate.js` reads the card's `paused`); Resume clears it.
-  const cardPaused = notes.find((note) => note.path === bot.card.path)?.properties?.paused === "true";
+  const cardPaused = cardProps?.paused === "true";
   const pauseToggle = async () => setProblem(await chooseMany(bot.card.path, [["paused", cardPaused ? null : "true"]], false));
-  const setupFirst = !managedCard && mayChange && (health?.state === "not set up" || health?.state === "not checking");
-  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
+  const setupFirst = !onTex && !managedCard && mayChange && (health?.state === "not set up" || health?.state === "not checking");
+  const answers = answersOf(cardProps);
+  const texNow = onTex ? answeringNow(answers, cardPaused, computers, bot.mine) : null;
+  // Its plan's sign-in for Context cloud is its environment's, so the row shows wherever the cloud may answer for it.
+  const cloudMayAnswer = answers.with === "own" && !answers.onlyMine;
+  const kind = onTex ? (bot.mine ? "Your bot" : bot.whose ? `${bot.whose}’s bot` : "Bot") : botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
   const prompt = setupPromptOf(bot, hookRow !== null && hookRow !== undefined ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
   const week = scorecard === undefined ? null : headline(scorecard, "week");
   const unreplied = waiting?.unreplied ?? 0;
@@ -298,6 +314,32 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
     ...(seats === null ? [] : [{ value: "seats" as const, label: "Seats" }]),
     { value: "setup", label: "Setup" },
   ];
+
+  // What the bot said through Context, and who is working for it: every bot's Activity, and a Tex bot's until its work
+  // list can be read.
+  const activityToday = (
+    <>
+      {/* What it has working for it now, one quiet line; absent for a bot that has never had a helper. */}
+      <BotHelpers helpers={helpers} now={Date.now()} open={openHelper ?? openMail} />
+      {activity.length === 0 ? (
+        <Text variant="treeMeta" style={styles.muted}>Nothing yet.</Text>
+      ) : (
+        activity.map(({ each, last }) => {
+          const who = last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail";
+          return (
+            <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
+              <Text variant="treeMeta" style={styles.when} numberOfLines={1}>{last ? agoLabel(last.at) : ""}</Text>
+              <Text variant="tree" style={styles.lineText} numberOfLines={1}>
+                {`${who} in ${each.placeTitle}`}
+                <Text variant="tree" style={styles.muted}>{last?.text ? ` · ${last.text}` : ""}</Text>
+              </Text>
+            </Pressable>
+          );
+        })
+      )}
+      {lastRun === null ? null : <TextLink label="Last run" onPress={() => open(lastRun)} testID="bot-panel-last-run" />}
+    </>
+  );
 
   return (
     <View style={[styles.panel, { width: "100%", maxWidth: width }]} testID="bot-panel">
@@ -329,18 +371,20 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
       <View style={styles.top}>
-        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
+        {texNow !== null ? (
+          <StatusWords tone={texNow.tone} variant="tree" testID="bot-panel-status">{texNow.words}</StatusWords>
+        ) : <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />}
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
         <View style={styles.acts}>
           {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}
           {/* Nothing reaches a bot that isn't set up, so it has no Chat until it is. */}
           {openChat !== undefined ? setupFirst ? null : (
-            <Button kind={tab === "mail" ? "quiet" : "primary"} label="Chat" accessibilityLabel={`Chat with ${bot.name}`} onPress={openChat} testID="bot-panel-chat" />
+            <Button kind={tab === "mail" || solidBelow ? "quiet" : "primary"} label="Chat" accessibilityLabel={`Chat with ${bot.name}`} onPress={openChat} testID="bot-panel-chat" />
           ) : (
-            <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
+            <Button kind={setupFirst || tab === "mail" || solidBelow ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
           )}
           {manual ? <Button kind="quiet" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
-          {managed && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
+          {(managed || onTex) && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
         </View>
       </View>
 
@@ -359,25 +403,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             </Pressable>
           )}
           {numbers ? <BotScorecardView card={scorecard} feedback={feedback} obligations={obligations} now={Date.now()} open={open} /> : null}
-          {/* What it has working for it now, one quiet line; absent for a bot that has never had a helper. */}
-          <BotHelpers helpers={helpers} now={Date.now()} open={openHelper ?? openMail} />
-          {activity.length === 0 ? (
-            <Text variant="treeMeta" style={styles.muted}>Nothing yet.</Text>
-          ) : (
-            activity.map(({ each, last }) => {
-              const who = last?.from === bot.slug || last?.from === bot.name.toLowerCase().replace(/\s+/g, "-") ? "Wrote" : helperName(last?.from) !== null ? `${helperName(last?.from)} wrote` : "Got mail";
-              return (
-                <Pressable key={each.path} role="button" onPress={() => openMail(each.path)} style={styles.line} accessibilityLabel={`${who} in ${each.placeTitle}: ${last?.text ?? ""}`}>
-                  <Text variant="treeMeta" style={styles.when} numberOfLines={1}>{last ? agoLabel(last.at) : ""}</Text>
-                  <Text variant="tree" style={styles.lineText} numberOfLines={1}>
-                    {`${who} in ${each.placeTitle}`}
-                    <Text variant="tree" style={styles.muted}>{last?.text ? ` · ${last.text}` : ""}</Text>
-                  </Text>
-                </Pressable>
-              );
-            })
-          )}
-          {lastRun === null ? null : <TextLink label="Last run" onPress={() => open(lastRun)} testID="bot-panel-last-run" />}
+          {onTex ? <BotWorkTab io={run} bot={bot} mayAct={editsCaps} onSolid={setSolidBelow} otherwise={activityToday} /> : activityToday}
         </View>
       ) : null}
 
@@ -395,7 +421,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           {seatTo !== null && org !== null ? (
             <SeatMail key={seatTo.id} seat={seatTo} holder={bot.name} send={org.mailSeat} open={openMail} quiet={setupFirst} />
           ) : canWrite && mine !== null ? (
-            <Composer bot={bot} hasMine={hasMine} reach={health?.via ?? "none"} onSend={send} />
+            <Composer bot={bot} hasMine={hasMine} reach={onTex ? "tex" : (health?.via ?? "none")} onSend={send} />
           ) : null}
           {manual && canWrite && mailIO ? <UrgentMail key={bot.slug} send={sendUrgent} /> : null}
           {sent === null ? null : <Text variant="treeMeta" style={styles.muted} testID="bot-panel-sent">Sent. Its answer comes back in the same note.</Text>}
@@ -425,19 +451,24 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       {tab === "setup" ? (
         <View>
           {/* Setup is the bot's, so it lives here and not on each area it holds (Dev, 2026-11-27). */}
-          <BotSetup
-            bot={bot}
-            health={health}
-            canEdit={canEdit}
-            cardPath={bot.card.path}
-            chooseMany={chooseMany}
-            cloud={managedCard}
-            compact
-            steps={stepsShown}
-            {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
-          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
+          {onTex ? (
+            <BotAnswersRows bot={bot.name} props={cardProps ?? {}} computers={computers} readOnly={!editsCaps} write={writeRun} onEditing={setSolidBelow} />
+          ) : (
+            <BotSetup
+              bot={bot}
+              health={health}
+              canEdit={canEdit}
+              cardPath={bot.card.path}
+              chooseMany={chooseMany}
+              cloud={managedCard}
+              compact
+              steps={stepsShown}
+              {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
+          )}
+          <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={onTex ? (cloudMayAnswer ? runRows(["environment"], { ...settings, runsOn: "cloudflare" }) : null) : runRows(["environment", "workspace"])} />
+          {onTex ? <BotFilesRows card={bot.card.path} notes={notes} open={open} /> : null}
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
+          {onTex ? null : runRows(bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>
@@ -491,8 +522,23 @@ function UrgentMail({ send }: { send: (text: string) => Promise<boolean> }) {
   );
 }
 
+/** Its person's computers, for the Computer row and the status line: undefined while read, null when they couldn't be. */
+function useOwnComputers(run: BotRunIO | undefined, on: boolean): readonly OwnComputer[] | null | undefined {
+  const read = run?.computers;
+  const [computers, setComputers] = useState<readonly OwnComputer[] | null | undefined>(undefined);
+  useEffect(() => {
+    if (!on || read === undefined) return;
+    let live = true;
+    void read().then((next) => live && setComputers(next), () => live && setComputers(null));
+    return () => {
+      live = false;
+    };
+  }, [on, read]);
+  return computers;
+}
+
 /** The box to write to the bot: mail, and it says so. */
-function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean; reach: "webhook" | "check" | "none"; onSend: (text: string) => Promise<void> }) {
+function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean; reach: "webhook" | "check" | "tex" | "none"; onSend: (text: string) => Promise<void> }) {
   const styles = useThemedStyles(makeStyles);
   const [text, setText] = useState("");
   const go = () => {
@@ -510,7 +556,7 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
         </View>
       )}
       <Text variant="treeMeta" style={styles.muted} testID="bot-panel-mail-note">
-        {`Mail, not a chat. ${reach === "webhook" ? "Its webhook is told now" : reach === "check" ? "It sees this at its next check-in" : "It gets this once it is set up"}.`}
+        {`Mail, not a chat. ${reach === "webhook" ? "Its webhook is told now" : reach === "check" ? "It sees this at its next check-in" : reach === "tex" ? "Its answer comes back in the same note" : "It gets this once it is set up"}.`}
       </Text>
     </View>
   );
