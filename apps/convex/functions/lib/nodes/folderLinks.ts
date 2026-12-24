@@ -34,8 +34,9 @@ export async function queueFileLinks(ctx: MutationCtx, workspaceId: Id<"workspac
   await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
 }
 
-/** Queue the links of the folder `root` moved from `from`, and start a pass. */
+/** Queue the links of the folder `root` moved from `from`, and start a pass. One restored from the trash queues nothing: its links never left. */
 export async function queueFolderLinks(ctx: MutationCtx, workspaceId: Id<"workspaces">, root: Id<"nodes">, from: string, now: number): Promise<void> {
+  if (isPlumbing(from)) return;
   await ctx.db.insert("linkRepairs", { workspaceId, pairs: [], folder: { rootId: root, from }, attempts: 0, createdAt: now });
   await ctx.scheduler.runAfter(0, internal.functions.linkRepairs.repairWorkspace, { workspaceId });
 }

@@ -20,6 +20,7 @@ import type { PrivacyState } from "./privacyState";
 import type { TreeNames } from "./treeChecks";
 import { attachedTree, namesListing } from "./walk";
 import { bareNameOf } from "../../../../mcp/src/tree/links.js";
+import { forwardPath, readForwarding } from "../../../../mcp/src/forwarding.js";
 import { areaLineCandidates, withAreaLine } from "../../../../mcp/src/moves/areaLines.js";
 
 /**
@@ -97,13 +98,14 @@ export async function rewriteReferences(
 ): Promise<ReferenceRewrite> {
   if (options.renames.size === 0) return { notes: 0, links: 0, capped: false, failed: [] };
 
-  let keys: string[] | null;
+  let listed: { keys: string[]; files: ReadonlySet<string> } | null;
   try {
-    keys = await visibleNoteKeys(store, options.clearance, options.state, options.renames);
+    listed = await visibleNoteKeys(store, options.clearance, options.state, options.renames);
   } catch {
     return { notes: 0, links: 0, capped: true, failed: [] };
   }
-  if (keys === null) return { notes: 0, links: 0, capped: true, failed: [] };
+  if (listed === null) return { notes: 0, links: 0, capped: true, failed: [] };
+  let keys = listed.keys;
   const wasAt = new Map<string, string>();
   for (const [source, destination] of options.renames) wasAt.set(destination, source);
   // Every visible note names what a bare link resolves against; only the ones that can hold a link to what
@@ -129,6 +131,7 @@ export async function rewriteReferences(
   // was most of a rename's time. Writes stay one at a time, in order.
   const texts = readAhead(store, keys, REFERENCE_READ_AHEAD);
   const reachable = reachableRenames(options.renames, options.state);
+  const forwarded = await forwardedTargets(store, options.clearance, options.state, listed.files);
   for (const key of keys) {
     // One note that cannot be read is that note's failure: thrown, it would send the whole move through again,
     // over notes already rewritten.
@@ -142,7 +145,7 @@ export async function rewriteReferences(
     if (ahead === null) continue;
     const renames = reachable(key);
     const linksOf = (text: string) =>
-      withAreaLine(rewriteLinks(text, { fromPath: wasAt.get(key) ?? key, toPath: key, renames, byName }), text, renames);
+      withAreaLine(rewriteLinks(text, { fromPath: wasAt.get(key) ?? key, toPath: key, renames, byName, forwardTarget: forwarded?.(key) }), text, renames);
     if (linksOf(ahead) === null) continue;
     // A note read ahead may have been edited since. Read it again before
     // writing, so a repair is never built on a version older than it was.
@@ -249,6 +252,33 @@ function reachableRenames(renames: ReadonlyMap<string, string>, state: PrivacySt
   };
 }
 
+/**
+ * Where a link's note went in a move other than this one, by the forwarding ledger, as the gateway's rewrite follows it
+ * for an owner. Two linked notes moved one after the other are two entries (`linkRepairs.ts`): the second's `./one.md`,
+ * read as written from the old folder, names a path the first already left, and without this it would be written out as
+ * that old path. A path means what it says today, so one a file lives at is never forwarded; nor is a link sent to a
+ * name narrower than its own note (`reachableRenames`).
+ */
+async function forwardedTargets(
+  store: FileStore,
+  clearance: Clearance,
+  state: PrivacyState,
+  live: ReadonlySet<string>,
+): Promise<((key: string) => (path: string) => string) | undefined> {
+  if (clearance.scope !== "private") return undefined;
+  const ledger = await readForwarding(store);
+  if (ledger.entries.length === 0) return undefined;
+  return (key) => {
+    const referrer = effectiveVisibility(key, state.rules, state.overrides);
+    return (path) => {
+      if (live.has(path)) return path;
+      const to = forwardPath(ledger, path);
+      if (to === null || to === path) return path;
+      return narrowerVisibility(referrer, effectiveVisibility(to, state.rules, state.overrides)) === referrer ? to : path;
+    };
+  };
+}
+
 /** Notes read ahead of the one being rewritten. */
 const REFERENCE_READ_AHEAD = 8;
 
@@ -322,8 +352,8 @@ function readAhead(store: FileStore, keys: readonly string[], depth: number) {
 }
 
 /**
- * Every note this caller can see, or `null` if the walk ran out of pages
- * before reaching the end.
+ * Every note this caller can see, and every file listed, or `null` if the walk
+ * ran out of pages before reaching the end.
  *
  * `null` rather than a short list, for the reason `keysUnder` gives about its
  * own `complete` flag: a truncated walk reads exactly like a finished one, and
@@ -339,7 +369,7 @@ async function visibleNoteKeys(
   clearance: Clearance,
   state: PrivacyState,
   renames: ReadonlyMap<string, string>,
-): Promise<string[] | null> {
+): Promise<{ keys: string[]; files: ReadonlySet<string> } | null> {
   const found = new Set<string>();
   const names = namesListing(store);
   let cursor: string | undefined;
@@ -369,5 +399,5 @@ async function visibleNoteKeys(
     if (!canSee(key, clearance.scope, state.rules, state.overrides, clearance.names)) continue;
     keys.push(key);
   }
-  return keys;
+  return { keys, files: found };
 }

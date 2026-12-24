@@ -69,6 +69,8 @@ export interface RewriteOptions {
   renames: ReadonlyMap<string, string>;
   /** Basename to every path carrying it, for bare links. See `indexByName`. */
   byName?: ReadonlyMap<string, string[]>;
+  /** Where a path `renames` does not name went in an earlier move, or the path itself. The caller judges who may read it. */
+  forwardTarget?: (path: string) => string;
 }
 
 /* ------------------------------- scanning -------------------------------- */
@@ -544,7 +546,7 @@ function encodeTarget(file: string): string {
  */
 export function rewriteLinks(
   text: string,
-  { fromPath, toPath, renames, byName }: RewriteOptions,
+  { fromPath, toPath, renames, byName, forwardTarget }: RewriteOptions,
 ): { text: string; changed: number } | null {
   const links = parseLinks(text);
   if (links.length === 0) return null;
@@ -556,7 +558,8 @@ export function rewriteLinks(
   for (const link of links) {
     const resolved = resolveLink(link, fromPath, byName, { strict: true });
     if (resolved === null) continue;
-    const destination = renames.get(resolved) ?? resolved;
+    const moved = renames.get(resolved) ?? resolved;
+    const destination = forwardTarget?.(moved) ?? moved;
     // The referrer stayed put and the target stayed put: nothing to say.
     if (destination === resolved && fromPath === toPath) continue;
     /*
