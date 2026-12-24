@@ -25,7 +25,7 @@ notes and gained about 240 threads a day; the largest chat was over 500 KB.
 
 ## The parts, and the only places they meet
 
-`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads and
+`workspaceStore/mailRows/`: `writer.js` (rows from the note, the fill and the repair), `reads.js` (the five reads, the chat a note is in, and
 the ask counts), `live.js` and `seen.js` (the socket and what a person last saw), joined in `index.js`. They call each
 other only through `seams.js` (`changed`, `visibleNotes`) and `reads.js` `askCounts`. `seed.js` fills the rows with
 made-up mail at ten times today's size, which every part tests and times against. This repository is public: no real
@@ -66,6 +66,13 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   rows a chat, and none reads more because the workspace is bigger.
 - **A quiet thread is closed at read time.** Rows are stored as if no time passes, so open threads are looked for in the
   last day only, and `closed_count` is the note's total less those and less any in an archive copy the reader can't see.
+- **A page of chats looks each note up once.** A workspace object does one thing at a time, so what a list costs is what
+  every other reader waits. On mail shaped like a real workspace's (1,200 notes, 33,000 messages) one Inbox read ran 2,411
+  statements, mostly the same few hundred notes found again; it runs 1,021. What was found is kept for that one answer
+  and never for the next: an answer kept longer could outlive a change to who may see a note.
+- **An ask goes with its line.** A mail ask whose thread is no longer in its note is left out of Asks and its counts,
+  and is back if the line is. Its ledger row stays open: the read decides, so an undo loses nothing. Only where the
+  note's rows are whole (`writer.js` `whole`): while they are filled or behind, a missing thread proves nothing.
 - **Several chats' threads can be read at once**, `threads { chats: [up to ten] }`, for what the page fetches ahead: each
   entry is that chat's first page as its own ask answers it, and costs the same rows. What it saves is the trips to a
   busy object. A hidden chat and a missing one are both `found: false`.
@@ -83,7 +90,9 @@ Five reads (`mailRows/reads.js`): chats, a chat's threads, one thread, asks and 
   is the positions' chat (`pos-1--pos-2`), listed once at its newest, its threads and counts from every one of those notes
   the reader may see. The key comes from the note's place, the org chart and the bot cards, never from which other notes
   exist, so it hints at none. Rows keep the key they were written with, because the chart changes; every read and live
-  frame answers the shown key, and a key from before still opens the chat.
+  frame answers the shown key, and a key from before still opens the chat. A bot that holds several positions keeps mail
+  that names none with the one that reports to the other side, else its lowest numbered: taking a second position once
+  split a bot's older mail off as a chat of its own. Mail to its other position is its own chat, and says which it is.
 - **Every answer that names a chat says who it is with and what it is called** (`mailRows/chatSides.js` `headOf`): a row of
   the list, a search hit, an ask and an open thread all carry `title` and `with`, so nothing is named from a chat's key.
   A chat of two sides has no `title`: a pair, or the note a person or a bot keeps in one bot's own folder. A chat that
@@ -112,6 +121,10 @@ built field by field so a caller cannot slip words in.
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
+- **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
+  as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
+  line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
+  from the reader. Threads the reader may not see are never counted.
 
 ## What a person may do from the page
 
@@ -144,6 +157,8 @@ owes or handles an obligation clears it, and the one above that a person closed 
   else, why, and the power or rule it says it acted under. A close with no reason is refused.
 - **The asker is told at once.** A mail ask gets a close line with the reason, and the bot that asked is woken once to
   read it. An ask in a page's comment gets the reason as a reply there, and the comment is not resolved.
+- **Many at once cost what one does.** Each note is read and saved once with every line it gets, the receipts are one call,
+  and an asking bot is woken once a note. One save a line took ten seconds for fifty asks in one note.
 - **A close can be fought.** The asker, or anyone else who may edit the note, can open it again.
 - **What a close is not.** A review still needs a decision, and a project's pinned step still clears only as its sheet
   moves on, so neither is closed here. Where somebody else still owes an answer in the same thread, the line written is a
@@ -160,6 +175,33 @@ owes or handles an obligation clears it, and the one above that a person closed 
   policy, or one that is not enforced, everything above holds.
 
 `apps/mcp/test/closeAsks.test.mjs` fails if any of this is reversed.
+
+## The asks policy is a note, and approvals are its own kind of ask (Seyi, 2026-12-22)
+
+Seyi: "we should make ask policies a first party thing as well with enforcable fields". The right to close stays the
+right to edit; what narrows it is the workspace's own note, `organization/policies/company/asks.md` (front matter
+`policy: asks`), read on every act as the mail policy is. Nothing about who may close is written in code.
+
+- **No note, no limits.** With no such note, or one whose `enforced` is anything but `true`, nothing is refused; an
+  unenforced one logs `ask_policy_would_refuse`. The write check on the ask's note holds under any setting.
+- **The settings.** `who_can_close`, `who_can_reopen` and `approvals_closed_by` each list `editors`, `asker`,
+  `person_asked`, `managers` or `assistants`. `reason_required` and `left_for_you_needs_reason` are true or false. A
+  misspelled `approvals_closed_by` falls back to the person asked and the asker, never to everyone.
+- **An approval** is an ask that wants a yes before something goes ahead. The sender marks it (`mail.approval: true`),
+  kept as `[approval]` at the start of its text, after the topic; a formal review is one with no marking. Nothing is
+  guessed from an ask's words, so an unmarked one is an ordinary ask. A comment on a page can't be marked.
+- **Closing one is never a yes**, and the line the asker reads says "Closed without an answer". An assistant's reply
+  would answer it for its person, so that is held to `approvals_closed_by` too. Anyone else's reply clears nothing and
+  is never judged.
+- **Both ways of closing are judged**: the one act, and a close or a reply sent as ordinary mail. Otherwise the policy
+  would be walked around by the older call.
+- **`closes_unanswered_after_days`** closes an ask on a person that nobody has answered for that many days
+  ([ask-rules](./ask-rules.md#an-ask-nobody-answers-closes-by-itself-seyi-2026-12-23)). Missing or unreadable, none do.
+- **A read that fails** holds approvals and lets the rest through: a policy that can't be read is not "no policy".
+- **Not a person's rules for asks.** Those choose which asks to close; this says who may. A rule's close is judged like
+  any other, so the policy wins.
+
+`apps/mcp/test/askPolicy.test.mjs` and `apps/mcp/test/askPolicyActs.test.mjs` fail if any of this is reversed.
 
 ## Old threads leave by themselves (2026-12-22)
 
@@ -195,15 +237,42 @@ my inbox first", with "an indicator to see if my EA has read something, and want
 - **They show in the assistant's own inbox check, as the person's** (2026-12-23). Seyi: "assistant should go through my ask
   the same way it gets through its ask ... but for my asks it should stop showing in its inbox when it marks something as
   ready for me". The person card's `delegate:` says whose assistant a bot is (`asks/forPerson.js`). It is a view: no row
-  is added to the bot's queue, so none takes one of its 50 places, counts as owed by it, wakes it or ends a held check.
-  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's.
+  is added to the bot's queue, so none takes one of its 50 places, counts as owed by it or ends a held check.
+  Queueing a copy instead would have pushed out the assistant's own asks and scored it on somebody else's. An assistant
+  whose link holds the person's `mail` power has their role mail in its queue already (`positionMail.js`): the check
+  lists that under the person too and once (`listedOnce`), and leaving it for them takes it out of the queue.
+- **A new one wakes the assistant** (SUPA-254, 2026-12-23, reversing "wakes nobody" above). Seyi: "ok, lets have a new
+  ask wake my EA whoever it is, thats important". `asks/personWake.js` reads the same list (`forPerson.js`) a few seconds
+  after a save, on the object's alarm, and wakes each assistant with something new on it once, by its own path (webhook,
+  Context's runner), with `for_person` saying whose it is so it is not answered as the bot's own. New means asked, or a
+  line in its mail thread from someone other than the assistant or the person, and not an ack, close or topic; only
+  within the last hour, so a backlog or a changed assistant is the check's to show. Several together are one wake. Role
+  mail the assistant already gets through the `mail` power is left out, so it is never woken twice. One that has not
+  checked in five minutes later is woken once more. Every call passes `hookClearance.js`: a note the assistant can't read
+  is never named. Comments that tag the person already reach the assistant at once (`commentTags.js`), and a lifecycle
+  step goes to its own queue (`lifecycleAsks.js`); neither is in this list. Tex as an assistant is not woken: Tex's Worker
+  has no signal for it yet. `CONTEXT_PERSON_ASK_WAKE=off` turns it off. Held by `apps/mcp/test/personAskWake.test.mjs`.
+- **An empty list says where else to look.** Asks live in a workspace, and one listed with no `context` reads the
+  person's own, which has none. It names their other shared workspaces (`elsewhere`), so "nothing is waiting on you" is
+  never read off the wrong one.
 - **The list gives facts, not verdicts**: age, last message, whether the asker still waits, whether the projects it names
   are finished. The agent reads the thread and decides.
 - **Two states and no third.** An ask the assistant can settle is closed, through the one close act. One it can't is
   left, with a line saying why (`op: "leave"`, `asks/looks.js`, `ws_ask_looks`). Anything else is not looked at.
   Every reader of asks, the page and the tool alike, gets it as `looked` on the ask itself, set once in `readAsks`.
+- **On the page, what was left leads.** An ask the assistant left is sorted and only the person can answer it, so it comes
+  before their late ones and the rest (`leftFirst`). The server orders it, since a list has pages. An agent's own reads
+  keep late ones first: it is there for the asks nobody has looked at.
 - **Closing one is `op: "close"`** (`tools/asks.js`), which only names who acts: `closeAsks` decides, tells whoever asked and
   keeps the receipt, so the tool, the page and a rule cannot differ. A bot's login signs as that bot, never as its person.
+- **Pushing back is `op: "reopen"`**, the same way, through `asks/reopenAsks.js`: a bot whose ask was closed and still needs
+  it says why, and the bot that closed it is woken.
+- **Many open again as many close: in one save.** Undo after closing 30 was 30 saves and ran out of time. A line that says
+  something to somebody may ride with the first only where it goes to the same reader in the same way, since only the
+  first was checked. One save counts as one send to the hourly limit, and opening an ask again is not held to it.
+- **A group's asks are settled by whoever may edit its note**, a bot outside the group included: it can't write there
+  otherwise, but the right to close is the right to edit (`SETTLES` in `tools/notes/moreLines.js`, a symbol no request can
+  send). A bot that may only read is told to mail whoever asked, since trying again never helps.
 - **Only an explicit act is a look.** Marking an ask because it was listed would tell the person it was considered when it
   was not. A new message takes the look back, and one that landed after the list was read (`seen`) is never covered.
 
@@ -234,3 +303,33 @@ Held by `apps/mcp/test/mailRowsBase.test.mjs`, `mailRowsWriter.test.mjs` (the wr
 reads, their cost and who may see what), `mailRowsChats.test.mjs` (who a chat is with, and which view it is in),
 `mailRowsReach.test.mjs` (the same through the gateway), `mailRowsLive.test.mjs`, `mailRowsSeen.test.mjs`,
 `mailSubjects.test.mjs`, `mailActRoute.test.mjs` and each part's own tests.
+
+## Closed for you, and opening an ask again (2026-12-22)
+
+Whoever may edit a note may close the asks in it, so the person an ask was on has to be able to see that it happened and
+undo it, and whoever still needs it has to be able to fight back (Seyi, 2026-12-22: "the agent can fight back and be
+like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Reopen is that act.
+
+- **The list** (`workspaceStore/mailRows/closedAsks.js`, the `closed` read): asks that were on the reader and were closed
+  by somebody else in the last 30 days, with who, why and by which standing rule, and asks opened again that are still
+  open. An answer given for the reader is not a close and is not listed. A close by one of the reader's own standing
+  rules is listed even though a rule run behind their page signs as them: they pressed nothing, and this list is where
+  they see what the rule took and undo it. It is judged as Asks is: an ask in a note the
+  reader may not open is left out and counted nowhere, a rule's note they may not open is named and never linked, and
+  nobody is named by account id.
+- **Reopening** (`asks/reopenAsks.js`, `{ reopen: [asks], reason? }` on `POST /files/mail`) takes the same right as
+  closing: whoever may edit the note, narrowed only by the asks policy. It puts the ask back as it was, the same
+  obligation with the time it was asked and when it was due, rather than making a new one, so an old ask cannot look new
+  by being closed and opened. In mail it writes one line in the thread to whoever it was on, so the thread waits on them
+  again with no new kind of mail line for readers of the note to learn. The bots that asked it and closed it are woken
+  once each. An ask that was answered is not reopened: a reply does that. In a group the line may name whoever the ask was
+  on though they are none of its bots, as only an ask already on them comes back this way; where nobody by that name can
+  be written to any more, the line goes to everyone in the conversation and the ask still opens.
+- **A reopen keeps the close it undid** (`ws_ask_reopens`), so the list can still say who closed it and who pushed back,
+  and a rule whose closes keep being opened again can be stopped (`reopensOfRule`). `reopened_at` on the obligation says
+  the ask was opened again since it was asked.
+- **What is new** is counted from the person's own last look at the list (`ws_mail_seen`, under `closed`), and is said in
+  words beside the way in. Nothing is new to someone who has never opened Agent Mail.
+- **Several are reopened together**, up to fifty to a call, and one that would not says why in its own row.
+
+Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.

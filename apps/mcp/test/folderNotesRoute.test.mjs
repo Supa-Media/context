@@ -463,6 +463,22 @@ test("fronts keeps only the front notes of the folder and its subfolders, and wo
   }
 });
 
+// @supa's Projects page, 2026-12-23: its 50-odd abouts were asked for in one call, the object takes fifty, and every
+// about was then read on its own. Sabotage, confirmed: send every path in one call → the refusal is logged and this fails.
+test("the words of more abouts than one object call takes are read in several calls, never refused", { skip }, async (t) => {
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_BATCH_READS: "on" };
+  const notes = Object.fromEntries(Array.from({ length: 60 }, (_, at) => [`areas/a${at}/about.md`, `# A${at}\n\nArea ${at}.\n`]));
+  const w = { env, alice: await workspace(ns, env, { pwid: "pManyWords", user: "uManyWords", slug: "manywords", notes }) };
+  const logged = [];
+  t.mock.method(console, "log", (line) => logged.push(String(line)));
+  const { status, body } = await ask(w, w.alice, { folder: "areas", depth: 1, words: true });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.notes.length, 60);
+  for (const note of body.notes) assert.equal(note.text, notes[note.path], note.path);
+  assert.ok(!logged.some((line) => line.includes("read_many_not_served")), logged.filter((line) => line.includes("not_served")).join("\n"));
+});
+
 test("words never carries an about the reader may not see", { skip }, async () => {
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };

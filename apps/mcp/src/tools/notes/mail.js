@@ -29,6 +29,7 @@ import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { MACHINE_RUN_CLIENT_ID } from "../machineRun.js";
 import { botCardOf } from "./botBind.js";
+import { speakersOf } from "./botCards.js";
 import { followUpRole, roleRecipient } from "./mailRoleTo.js";
 import { alsoOfRequest, resolveAlso } from "./mailAlso.js";
 import { isDmNote, privateLine, privateOfRequest } from "./mailPrivate.js";
@@ -48,8 +49,10 @@ import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/share
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
+import { mailAskRefusal } from "../../asks/askPolicy.js";
 import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
 import { archivedReply } from "./mailArchived.js";
+import { MORE, SETTLES, moreMail, stageMore, withLanded } from "./moreLines.js";
 import { isPositionMail, sendPositionMail } from "./mailPosition.js";
 import { isProjectMail, sendProjectMail } from "./mailProject.js";
 import { sendBotPairMail } from "./mailBotPair.js";
@@ -59,6 +62,7 @@ import { toolLeaveMail } from "./mailLeave.js";
 import { escalationOf, reachCheck, sendEscalationCopy } from "./mailReachCheck.js";
 import { seatedBotVerdict } from "./mailSeatHint.js";
 import { joinedText } from "./mailJoinedText.js";
+import { conversationSides } from "../../../../../packages/shared/src/texShared/mailConversation.cjs";
 export { CHECK_DEADLINE, CHECK_RHYTHM, DEVICE_MAIL_RHYTHM, JOB_MAIL_RHYTHM } from "./mailJoinedText.js";
 const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, joinedNames, mailName, pairCount, parseMail } = mail;
 
@@ -131,6 +135,9 @@ export async function mailboxFor(store, args, path) {
   return { mailbox };
 }
 
+/** One save's lines are a millisecond apart (`moreLines.js`), which no two sends are: they count as the one send they were. */
+const sends = (events) => events.filter((event, index) => event.kind !== "mail" || events[index - 1]?.from !== event.from || Date.parse(event.at) - Date.parse(events[index - 1].at) !== 1);
+
 /**
  * Whether one line may be sent, from the note's own mail: null, or why not.
  *
@@ -142,11 +149,11 @@ export async function mailboxFor(store, args, path) {
  *   one recipient an hour, and asks at most `MAX_ASK_DEPTH` deep, so two
  *   agents answering or asking each other forever stop here.
  */
-export function mailGuard({ events, from, to, mailKind, role, now }) {
+export function mailGuard({ events, from, to, mailKind, role, now, settles = false }) {
   if (mailKind === "interrupt" && role !== "tex") return "only Tex or the person can interrupt an agent; send this as a note or an ask instead";
   if (mailKind === "interrupt" && to === EVERYONE) return "an interrupt goes to one name that joined, never to everyone";
   // A close is not counted: it asks nobody, and thirty old asks in one note may be closed at once.
-  if (mailKind !== "close" && pairCount(events, from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
+  if (mailKind !== "close" && !settles && pairCount(sends(events), from, to, now) >= MAX_PER_PAIR_PER_HOUR) {
     return `you already sent ${MAX_PER_PAIR_PER_HOUR} messages to ${to} on this note in the last hour; wait, or tell the person what you need`;
   }
   if (mailKind === "ask" && askDepth(events, from) > MAX_ASK_DEPTH) {
@@ -238,7 +245,12 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
   const device = request.device === undefined ? undefined : typeof request.device === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(request.device) ? request.device : null;
   if (device === null) return toolError("mail.device is not a device id: run `context-machine status --json` and pass the device id it names");
   if (device !== undefined && !joining) return toolError("mail.device goes with join: drop device, or add join");
-  const mailKind = request.kind === undefined ? "note" : request.kind;
+  // An approval is an ask for a yes (`mail.cjs` `approvalOf`), so it needs no `kind` beside it, and somebody to give it.
+  if (request.approval !== undefined && typeof request.approval !== "boolean") return toolError("mail.approval is true or left out");
+  const approval = request.approval === true;
+  if (approval && (joining || (request.kind !== undefined && request.kind !== "ask"))) return toolError('mail.approval goes with text and kind "ask"');
+  if (approval && (request.to === undefined || request.to === EVERYONE)) return toolError("mail.approval needs mail.to: name whose yes you need");
+  const mailKind = approval ? "ask" : request.kind === undefined ? "note" : request.kind;
   // `close` and `topic` lines come only from `close` and `rename` (`mailThread.js`), never from a kind a caller names.
   const ownKind = asLine.request !== args.mail;
   if (!joining && !["note", "ask", "interrupt", "ack"].includes(mailKind) && !ownKind) return toolError('mail.kind must be "note", "ask", "interrupt" or "ack"; pass one of those');
@@ -400,10 +412,20 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });
       if (offBoard) return toolError(offBoard);
       let to = EVERYONE;
-      if (request.to !== undefined && request.to !== EVERYONE) {
-        to = mailName(request.to);
+      // A position conversation (`inbox/mail/direct/pos-A--pos-B.md`): its two sides are positions, and a person there is
+      // signed by their `@handle`, which `to` could not name (`mailName` drops the `@`, and no bot card answers to it):
+      // a bot's `to: "@seyi"` was refused as "nobody joined this note's mail as" (Grok Bot, 2026-12-23). The handle, with
+      // or without its `@`, names that person's side, as `role:pos-N` does.
+      const sides = conversationSides(events, path);
+      let asked = request.to;
+      if (sides !== null && typeof asked === "string" && asked.trim() !== EVERYONE) {
+        const person = sides.personSide(asked);
+        if (person !== null) asked = person;
+      }
+      if (asked !== undefined && asked !== EVERYONE) {
+        to = mailName(asked);
         const names = addressable(events);
-        const resolved = await roleRecipient(store, request.to, to, names, AGENT_MAIL_NOTE.test(path));
+        const resolved = await roleRecipient(store, asked, to, names, AGENT_MAIL_NOTE.test(path));
         if (resolved?.error) return toolError(resolved.error);
         if (resolved) {
           to = resolved.mail;
@@ -430,6 +452,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
           logNamedAsk(store, "mail_named_ask_refused", from, to || null);
           return toolError(
             (to && hasLeft(events, to) ? `"${request.to}" left this note's mail, so nothing here reaches it now.` : `nobody joined this note's mail as "${request.to}", and it is no bot with a card here.`) +
+              (sides !== null ? ` In this conversation the other side is ${sides.pair.map((id) => `"role:${id}"`).join(" or ")}.` : "") +
               ` A line to "${EVERYONE}" is a note nobody owes an answer, so it asks nobody: to ask one reader, name one who is in this mail` +
               (names.length ? ` (${names.join(", ")})` : "") +
               `, a bot by its mail name, or have them join this note's mail first`
@@ -443,7 +466,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (used === null && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) {
         return toolError(`mail.used is required in this mail: say the share of your weekly usage this work took, a whole percent from 0 to ${MAX_USED} (0 when it took next to none), then send again`);
       }
-      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now() });
+      const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now(), settles: args[SETTLES] === true });
       if (refused) return toolError(refused);
       const unnamed = unnamedAskVerdict({ mailKind, to, replyTo });
       if (unnamed?.error) return toolError(unnamed.error);
@@ -476,6 +499,16 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (current?.error) return toolError(current.error);
         if (current) to = current.mail;
       }
+      // A position conversation: a reply there that is an ask and names nobody asks the other side, so it is kept as
+      // `to role:<them>` rather than to everyone, which asks nobody (Seyi, 2026-12-23).
+      if (sides !== null && root && request.to === undefined && mailKind === "ask") {
+        const other = sides.otherSideOf(from);
+        if (other !== null) to = other;
+      }
+      // The workspace's asks policy (`asks/askPolicy.js`): an ask's thread closes, and an approval is answered, by whom it allows.
+      const speaker = helper ? helper.bot : (speakingBot?.bot ?? null);
+      const notAllowed = await mailAskRefusal(store, { events, root, mailKind, reason: args.mail.reason, actor: { bot: speaker, person: store.actor?.userId ?? null, names: speaker === null ? [from, ...speakersOf(store)] : [] } });
+      if (notAllowed) return toolError(notAllowed);
       // Who a bot may mail (Dev2, 2026-12-16; `organization/policies/company/mail.md`): the org chart and the policy note, read now.
       const reach = await reachCheck(store, { bot: helper ? helper.bot : (speakingBot?.bot ?? null), to, events, root, escalation: escalation.reason });
       if (reach.error) return toolError(reach.error);
@@ -497,7 +530,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
         if (reached.warn) warnings.push(reached.warn);
         if (reached.copy && !escalationCopy) escalationCopy = reached.copy;
       }
-      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
+      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(request.approval === true ? { approval: true } : {}), ...(alsoTo.also.length ? { also: alsoTo.also } : {}), ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
     const at = new Date().toISOString();
@@ -505,6 +538,9 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     const base = joinedFirst === null || joinedFirst.error ? text : comments.applyChanges(text, joinedFirst.changes);
     const outcome = appendMail(base, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
+    // The other threads a bulk close ends in this note, in the same save (`moreLines.js`).
+    const more = joining ? null : moreMail(base, args[MORE], { request, events, path, entry, at, bot: helper !== null || speakingBot !== null, tex: isTexOwnClient(store.actor?.clientId), subjects: mailRowsOn(store.env) });
+    const next = comments.applyChanges(base, [...outcome.changes, ...(more?.changes ?? [])]);
     // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
     // (`projects/context-mcp-memory`, 2026-12-05).
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
@@ -518,10 +554,11 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       if (owner && !wake.staged) return toolError("Urgent delivery unavailable. No ask sent.");
       if (wake.warning) warnings.push(wake.warning);
       await stagePersonMail(store, { path, at, entry, bots, helper, speakingBot });
+      await stageMore(store, more, { path, bots, helper, speakingBot });
     }
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
-      content: comments.applyChanges(base, outcome.changes),
+      content: next,
       expected_etag: parsed.fields.etag,
       // The board just made here is team; this call's rules were read before it was, so say so rather than echo them.
       ...(boardMade ? { visibility: "team", confirm_team_publish: true } : {}),
@@ -564,7 +601,7 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       (autoJoin ? `\nmail: ${autoJoin.from} was not a member of this note's mail; this is its own inbox, so it was joined here` : "");
     if (!unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at, answer: sent }); // pending above
     if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
-    return withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => comments.applyChanges(base, outcome.changes) });
+    return withLanded(withSentLine(signedAs(toolText(sent), entry.from), store, { path, at, text: () => next }), more);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
 }

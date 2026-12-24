@@ -42,6 +42,9 @@ export function knowPeople(members: readonly { handle?: string; name?: string }[
   accountNames = new Map(named.filter((each) => same(each.name) === 1).map((each) => [each.handle, each.name]));
 }
 
+/** Another value whenever `knowPeople` has said something new, for a row that is drawn again only when what it is given changes. */
+export const peopleKnown = (): unknown => accountNames;
+
 export function shownName(party: Pick<MailParty, "id" | "name" | "kind">): string {
   const account = party.kind === "person" ? accountNames.get(party.name) : undefined;
   if (account !== undefined) return account;
@@ -53,6 +56,16 @@ export function shownName(party: Pick<MailParty, "id" | "name" | "kind">): strin
 export function seatLine(party: MailParty): string {
   return party.seat.toLowerCase() === shownName(party).toLowerCase() ? "" : party.seat;
 }
+
+/** The chats with one other whose name another such chat has too: a bot holding two positions. Those rows say which one. */
+export function sharedNames(rows: readonly { chat: string; with: readonly MailParty[]; title?: string | null }[]): ReadonlySet<string> {
+  const one = rows.filter((row) => !row.title && row.with.length === 1).map((row) => ({ chat: row.chat, name: shownName(row.with[0]!) }));
+  return new Set(one.filter((each) => one.some((other) => other.chat !== each.chat && other.name === each.name)).map((each) => each.chat));
+}
+
+/** Whether two rows' sides are drawn the same, whichever read each came from. */
+export const sameSides = (a: readonly MailParty[], b: readonly MailParty[]): boolean =>
+  a === b || (a.length === b.length && a.every((each, at) => each.id === b[at]!.id && each.name === b[at]!.name && each.seat === b[at]!.seat && each.kind === b[at]!.kind));
 
 /** An app, as the read says it or by its name: none of the workspace's own bots. */
 export const isApp = (party: MailParty): boolean => party.kind === "app" || (party.kind === "bot" && party.seat === "" && isAppName(party.name) && botOf(party) === undefined);

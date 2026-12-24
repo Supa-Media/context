@@ -44,9 +44,11 @@ export function objectFirstBots(options) {
         const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
         // The asks waiting on the person it assists (`workspaceStore/asks/forPerson.js`).
         const forPeople = Array.isArray(answer.forPeople) && answer.forPeople.length > 0 ? { forPeople: answer.forPeople } : {};
+        // What it asked that closes for want of a reply (`workspaceStore/asks/unanswered.js`).
+        const unanswered = Array.isArray(answer.unanswered?.asks) ? { unanswered: answer.unanswered } : {};
         // The unfinished projects it owns or builds (`workspaceStore/ownedProjects.js`).
         const projects = Array.isArray(answer.projects) && answer.projects.length > 0 ? { projects: answer.projects } : {};
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(typeof answer.blocked === "boolean" ? { blocked: answer.blocked } : {}), ...(Array.isArray(answer.taskBlocks) && answer.taskBlocks.length > 0 ? { taskBlocks: answer.taskBlocks } : {}), ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent, ...forPeople, ...unanswered, ...projects, ...(answer.fulfillment && typeof answer.fulfillment === "object" ? { fulfillment: answer.fulfillment } : {}) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
@@ -115,10 +117,10 @@ export function objectFirstBots(options) {
       }
     },
     /** One lifecycle sheet's text handed over: `{watched, open, added, dropped, unknown}`, or null where unserved. */
-    async lifecycleSaved(path, text) {
+    async lifecycleSaved(path, text, { etag = null, sealed = false } = {}) {
       if (typeof client.lifecycle?.saved !== "function") return null;
       try {
-        const answer = await client.lifecycle.saved({ ...judged, path, text });
+        const answer = await client.lifecycle.saved({ ...judged, path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}) });
         return answer?.served === true ? answer : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });

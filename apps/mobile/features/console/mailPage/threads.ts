@@ -64,7 +64,7 @@ export type NoteThread = MailThread & { readonly path: string };
  */
 export function threadStates(notes: readonly { readonly path: string; readonly events: readonly MailEvent[] }[], now: number = Date.now()): ReadonlyMap<string, NoteThread> {
   const out = new Map<string, NoteThread>();
-  for (const note of notes) for (const thread of noteThreadsOf(note.events, now)) out.set(messageKey({ path: note.path, at: thread.at }), { ...thread, path: note.path });
+  for (const note of notes) for (const thread of noteThreadsOf(note.events, now, note.path)) out.set(messageKey({ path: note.path, at: thread.at }), { ...thread, path: note.path });
   return out;
 }
 

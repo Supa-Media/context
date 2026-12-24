@@ -15,12 +15,15 @@ import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { settle } from "../../asks/ruleMatch.js";
 import { readRule, RULES_PART } from "../../asks/ruleNote.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../../projects/positionPaths.js";
+import { isApproval } from "../mailRows/asks.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { mailReader } from "../mailRows/reader.js";
 import { seatsOf } from "../mailRows/sameChat.js";
 import { all } from "../mailRows/walk.js";
 import { seatOf } from "../positionMail.js";
 import { readerNamed } from "./named.js";
+import { reopensOfRule } from "./reopens.js";
+import { closesUnanswered, MAX_UNANSWERED, unansweredAsks, unansweredRule, unansweredSetting } from "./unanswered.js";
 
 /** Rules read for one person at most; more than this is a list nobody keeps in their head. */
 export const MAX_RULES = 100;
@@ -28,7 +31,6 @@ export const MAX_RULES = 100;
 const MAX_LINES = 50;
 
 const name = (value) => typeof value === "string" && value !== "" && value.length <= 512;
-const hasTable = (sql, table) => all(sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table)).length > 0;
 
 /** The positions a person holds, by account. */
 const heldBy = (sql, person) => seatsOf(sql).filter((seat) => seat.kind === "human" && seat.actor === person);
@@ -37,12 +39,6 @@ const heldBy = (sql, person) => seatsOf(sql).filter((seat) => seat.kind === "hum
 function notesIn(sql, folder) {
   const prefix = `${POSITIONS_ROOT}/${folder}/${RULES_PART}/`;
   return all(sql.exec("SELECT id, note_id, path, kind, storage_key FROM ws_rows WHERE path >= ? AND path < ? AND gone = 0 AND kind = 'file' ORDER BY path LIMIT ?", prefix, `${prefix.slice(0, -1)}0`, MAX_RULES)).filter((row) => row.note_id !== null && isNotePath(row.path) && !row.path.slice(prefix.length).includes("/"));
-}
-
-/** How many closes by this rule were reopened since its note last changed (`asks/reopens.js` keeps them). */
-function reopenedSince(sql, rule, since) {
-  if (!hasTable(sql, "ws_ask_reopens")) return 0;
-  return Number(all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_reopens WHERE rule = ? AND at > ?", rule, since))[0]?.n ?? 0);
 }
 
 /** Every rule of `person`'s this reader may open, usable or not: `{ note, path, position, changed, reopened, …readRule }`. */
@@ -55,7 +51,7 @@ export function rulesOf({ sql, store, judge }, person) {
       const object = store.objects.get(row.storage_key ?? `notes/${row.note_id}.md`, {});
       if (!object?.body) continue;
       const changed = Number(object.uploaded) || 0;
-      rules.push({ ...readRule(new TextDecoder().decode(object.body), row.path), note: row.note_id, path: row.path, position: seat.id, changed, reopened: reopenedSince(sql, row.note_id, changed) });
+      rules.push({ ...readRule(new TextDecoder().decode(object.body), row.path), note: row.note_id, path: row.path, position: seat.id, changed, reopened: reopensOfRule(sql, row.note_id, changed) });
     }
   }
   return rules;
@@ -82,6 +78,7 @@ function factsOf({ sql, now }, reader, given) {
   const names = from === null ? [] : namesOf(reader, from);
   return {
     source: row.source,
+    thread: id,
     names,
     topic: mail ? thread?.topic ?? "" : given.topic ?? "",
     // A thread too long to read whole, and a page's comment, are words nobody read.
@@ -91,7 +88,8 @@ function factsOf({ sql, now }, reader, given) {
     lastAt: thread?.last_at ?? null,
     overdue: Number.isSafeInteger(row.due_at) && row.due_at < now,
     reopened: (row.reopened_at ?? null) !== null,
-    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:"),
+    // An approval waits for a yes that no rule can give, whatever the asks policy says of who else may close it.
+    fixed: (row.source !== "mail" && row.source !== "comment") || row.thread === "assignee" || String(row.thread).startsWith("lifecycle:") || (mail && isApproval(sql, id)),
   };
 }
 
@@ -114,6 +112,20 @@ const answerOf = (found) =>
     ...(found.fought === true ? { fought: true } : {}),
   };
 
+/** Whether an ask no rule speaks of closes for want of a reply (`unanswered.js`). A rule of theirs this reader can't open that keeps it still does. */
+function byAge(ctx, unanswered, person, facts) {
+  if (facts.fixed || facts.reopened || facts.source !== "mail" || !closesUnanswered(ctx, unanswered, { threadId: facts.thread, person })) return false;
+  return ownRule(ctx, person, facts) === null;
+}
+
+const ownRule = (ctx, person, facts) => settle(rulesOf({ ...ctx, judge: { sees: () => true } }, person), facts, ctx.now);
+
+/** Whether a rule of the person's own speaks of an ask that would close by age, so age never closes it. */
+function keptByRule(ctx, { ask, from, whose: person }) {
+  const facts = factsOf(ctx, mailReader(ctx.store, { userId: person }, ctx.judge), { ask, from });
+  return facts === null || ownRule(ctx, person, facts) !== null;
+}
+
 /**
  * What `person`'s rules say of each ask, by its id, where one says anything (`settle`). `asks` are the ones waiting on
  * that person, each `{ ask, from?, topic? }`.
@@ -123,13 +135,15 @@ const answerOf = (found) =>
  */
 export function rulesFor(ctx, { person, asks }) {
   const rules = rulesOf(ctx, person);
+  const unanswered = unansweredSetting(ctx.store, ctx.judge);
   const said = new Map();
-  if (rules.length === 0) return said;
+  if (rules.length === 0 && unanswered?.on !== true) return said;
   const reader = mailReader(ctx.store, { userId: person }, ctx.judge);
   for (const each of asks) {
     const facts = factsOf(ctx, reader, each);
     const found = facts && settle(rules, facts, ctx.now);
     if (found) said.set(each.ask, answerOf(found));
+    else if (facts && unanswered?.on === true && byAge(ctx, unanswered, person, facts)) said.set(each.ask, { then: "close", ...unansweredRule(unanswered) });
   }
   return said;
 }
@@ -155,6 +169,15 @@ function whose(store, fields, judge) {
   return { person, position: seat?.id };
 }
 
+/**
+ * What closes by age here, and the asks of everyone's that would close now: `{ after_days, on, note, count, asks, kept,
+ * unread }`. `kept` and `unread` count the ones past the days that stay, as said and as not read yet.
+ */
+function preview(ctx, setting, { closing, kept, waiting }) {
+  const mine = closing.filter((each) => !keptByRule(ctx, each));
+  return { after_days: setting.days, on: setting.on, note: setting.note, count: mine.length, asks: mine.slice(0, MAX_UNANSWERED).map(({ whose: _whose, ...ask }) => ask), kept: kept + closing.length - mine.length, unread: waiting };
+}
+
 /** `ws.mailrows.rules`: `{ person | for?, asks? }` → the rules, where a new one goes, and what they say of those asks. */
 export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
   const { asks = [] } = fields ?? {};
@@ -167,5 +190,21 @@ export function serveAskRules(store, fields, judge, { now = Date.now() } = {}) {
   const ctx = { sql: store.sql, store, judge, now };
   const rules = rulesOf(ctx, person).filter((rule) => here(rule.position)).map(({ note, path, ...rule }) => ({ id: note, note: path, ...rule }));
   const folders = heldBy(store.sql, person).filter((seat) => here(seat.id)).map((seat) => ({ position: seat.id, folder: `${POSITIONS_ROOT}/${folderOfSeat(seat)}/${RULES_PART}` }));
-  return { served: true, folders, rules, said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+  const setting = unansweredSetting(store, judge);
+  // A run behind somebody's own asks reads theirs; asked for the rules, everyone's that this reader sees.
+  const aged = setting === null ? null : unansweredAsks(ctx, setting, { whose: fields?.person ?? null });
+  return { served: true, folders, rules, ...(aged === null ? {} : { unanswered: preview(ctx, setting, aged), unread: aged.unread }), said: Object.fromEntries(rulesFor(ctx, { person, asks })) };
+}
+
+/** What a bot asked that closes by age now, by the person asked, and what is still to be read, for its own check-in to do behind its answer. */
+export function unansweredFrom(store, bot, judge, { now = Date.now() } = {}) {
+  if (!store?.mailRows || !store.sql || !judge) return null;
+  const setting = unansweredSetting(store, judge);
+  if (setting === null) return null;
+  const ctx = { sql: store.sql, store, judge, now };
+  const { closing, unread } = unansweredAsks(ctx, setting, { from: bot });
+  const asks = setting.on ? closing.filter((each) => !keptByRule(ctx, each)).slice(0, MAX_UNANSWERED) : [];
+  if (asks.length === 0 && unread.length === 0) return null;
+  const { rule } = unansweredRule(setting);
+  return { rule: rule.id, days: setting.days, asks: asks.map(({ ask, topic, note, whose }) => ({ ask, topic, note, whose })), unread };
 }

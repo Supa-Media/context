@@ -27,7 +27,7 @@ import { createWorkerCtx } from "./workerCtx.mjs";
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
 const TEAM = "wTeam";
-const RULES = { etag: "m.1", accessVersion: 1, folders: ["bots", "inbox", "organization", "areas", "archive"].map((prefix) => ({ prefix, visibility: "team" })), notes: [{ path: "inbox/mail/direct/bot-atlas--bot-hush.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: ["bots", "inbox", "organization", "areas", "archive"].map((prefix) => ({ prefix, visibility: "team" })), notes: ["inbox/mail/direct/bot-atlas--bot-hush.md", "organization/positions/founder/ask-rules/hush.md"].map((path) => ({ path, visibility: "private" })) };
 
 const card = (holder, bot) => `---\nholder: ${holder}\nkind: agent\nbot: ${bot}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (pos, kind, actor, title) => `---\nkind: ${kind}\npos: ${pos}\nactor: ${actor}\ntitle: ${title}\n---\n\n# ${title}\n`;
@@ -73,26 +73,32 @@ export async function actWorld({ on = true, settings = {} } = {}) {
   const env = { GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*", ...(on ? MAIL_ROWS_ON : {}), ...settings };
   const ns = namespace(env);
   env.WORKSPACE_STORE = ns;
-  const team = ns.get(ns.idFromName(`workspace:${TEAM}`)).ready();
+  /** One workspace whose notes, members and storage are its own object's. */
+  const openWorkspace = async (workspaceId, slug, kind) => {
+    const held = ns.get(ns.idFromName(`workspace:${workspaceId}`)).ready();
+    const client = workspaceClient(env, workspaceId);
+    await client.setHome("object");
+    await client.setEncryption("none");
+    await client.rules.put(RULES, "member");
+    held.rows.pinWorkspace(workspaceId);
+    held.rows.markBackfilled(1);
+    held.members.setMeta("workspace", { slug, kind });
+    held.members.setHome("object");
+    held.binding.put({
+      sealed: await sealBinding(
+        {
+          binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-mail-act.test", bucket: `bucket-${slug}`, accessKeyId: `key-${slug}`, secretAccessKey: `secret-${slug}`, capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
+          searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
+        },
+        { secret: SECRET, workspaceId },
+      ),
+      at: Date.now(),
+      epoch: held.binding.get().epoch,
+    });
+    return held;
+  };
+  const team = await openWorkspace(TEAM, "team", "shared");
   const client = workspaceClient(env, TEAM);
-  await client.setHome("object");
-  await client.setEncryption("none");
-  await client.rules.put(RULES, "member");
-  team.rows.pinWorkspace(TEAM);
-  team.rows.markBackfilled(1);
-  team.members.setMeta("workspace", { slug: "team", kind: "shared" });
-  team.members.setHome("object");
-  team.binding.put({
-    sealed: await sealBinding(
-      {
-        binding: { workspaceId: TEAM, provider: "r2", endpoint: "https://s3.example-mail-act.test", bucket: "bucket-team", accessKeyId: "key-team", secretAccessKey: "secret-team", capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
-        searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
-      },
-      { secret: SECRET, workspaceId: TEAM },
-    ),
-    at: Date.now(),
-    epoch: team.binding.get().epoch,
-  });
   const tokens = {};
   for (const [name, role] of Object.entries(PEOPLE)) {
     const home = `p${name}`;
@@ -158,11 +164,11 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return response === null ? null : { status: response.status, ...(await response.json()) };
   };
   /** The act itself, for `who`'s own app and past the route's own checks. */
-  const closeDirect = async (who, fields) => await called(who, {}, async (_request, store, session) => await closeAsks(store, session, fields));
+  const closeDirect = async (who, fields, run = closeAsks) => await called(who, {}, async (_request, store, session) => await run(store, session, fields));
   /** `bot` closing asks from its own login, which is `who`'s AI app bound as that bot (`asks/closeAsks.js`). */
-  const closeAs = async (who, bot, fields) => {
+  const closeAs = async (who, bot, fields, run = closeAsks) => {
     await bind(who, bot);
-    return await called(`${who}Ai`, {}, async (_request, store, session) => await closeAsks(store, session, { ...fields, acting: { bot, person: `u${who}`, ...fields.acting } }));
+    return await called(`${who}Ai`, {}, async (_request, store, session) => await run(store, session, { ...fields, acting: { bot, person: `u${who}`, ...fields.acting } }));
   };
   /** `who`'s AI app bound as `bot`, which is how one of its tool calls comes from that bot. */
   const bind = async (who, bot) => await client.mail.bind({ grantId: `g${who}Ai`, bot, name: bot, scope: "private", groups: [], audience: "member", userId: `u${who}` });
@@ -191,5 +197,5 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     return held?.body ? new TextDecoder().decode(held.body) : null;
   };
   const lines = (path) => mail.parseMail(textAt(path) ?? "").events.filter((event) => event.kind === "mail");
-  return { env, team, put, act, bind, closeAs, closeDirect, page, tool, idAt, textAt, lines };
+  return { env, team, tokens, openWorkspace, put, called, act, bind, closeAs, closeDirect, page, tool, idAt, textAt, lines };
 }

@@ -151,3 +151,13 @@ export function markUrgent(sql, bot, items, now) {
   const keys = new Set(rows.map(({ path, thread }) => JSON.stringify([path, thread])));
   return items.map((item) => (item.kind === "mail" && keys.has(JSON.stringify([item.note, item.thread])) ? { ...item, urgency: "urgent" } : item));
 }
+
+/**
+ * Whether `bot`'s ask in `path`'s `thread` is a person's line their own session staged (origin person or typed), still
+ * live: what lets a wake say `urgent` and `sender_type: "human"` (GB-276) without trusting an `@handle` on the line.
+ */
+export function personUrgency(sql, bot, path, thread, now) {
+  if (typeof path !== "string" || path === "" || typeof thread !== "string" || thread === "") return false;
+  init(sql);
+  return first(sql.exec("SELECT 1 AS n FROM ws_mail_urgency WHERE recipient=? AND path=? AND thread=? AND expires>? AND origin>=? LIMIT 1", bot, path, thread, now, PERSON))?.n === 1;
+}

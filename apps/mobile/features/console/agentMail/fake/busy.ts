@@ -62,7 +62,7 @@ export const BUSY_THREADS: FakeThread[] = [
   inChat([ME, "ledger", "tide-keeper"], "Tide gauge cost", "ledger", at(7, 30), "The new gauge fits the budget."),
   inChat([ME, "claude", "deckhand"], "Dock lights", "deckhand", at(7, 20), "Which bulbs?", { waiting_on: ME }),
   inChat([ME, "night-owl"], "Fog report", "night-owl", at(7, 10), "Thick fog from two to five.", { unread: true }),
-  ...Array.from({ length: CLOSED }, (_, i) => inChat(CROWD.split("--"), `${TOPICS[i % TOPICS.length]} (${CLOSED - i})`, "deckhand", at(18 - (i % 12), 59 - (i % 60), 6 + Math.floor(i / 40)), "Done.", { closed: true, closed_by: i % 3 === 0 ? "claude" : null })),
+  ...Array.from({ length: CLOSED }, (_, i) => inChat(CROWD.split("--"), `${TOPICS[i % TOPICS.length]} (${CLOSED - i})`, "deckhand", at(18 - (i % 12), 59 - (i % 60), 6 + Math.floor(i / 40)), "Done.", { closed: true, unread: i < 11, closed_by: i % 3 === 0 ? "claude" : null })),
 
   inChat(["deckhand", "knot-checker"], "Second look at the winch", "deckhand", at(12, 50), "Can you check it before three?", { waiting_on: "knot-checker", due_at: at(13, 0) }),
   inChat(["ledger", "tide-keeper"], "Gauge invoice", "ledger", at(12, 5), "Paid this morning."),

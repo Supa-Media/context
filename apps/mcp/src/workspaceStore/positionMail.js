@@ -4,6 +4,7 @@ import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { orgChart } from "./orgChart.js";
 import { assistantWithPower } from "../projects/assistantPowers.js";
 import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
 const { cardOwner } = folders;
@@ -173,15 +174,19 @@ export function indexPositionLine(sql, bots, noteId, line, { orgCore = false, no
     const addressed = seatOf(seats, id);
     if (!addressed || done.has(addressed.id)) continue;
     done.add(addressed.id);
-    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path });
+    const bot = addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position: id, conversation, orgCore, now, path, person });
     if (bot && !told.includes(bot)) told.push(bot);
   }
   return told;
 }
 
 /** One position a line is addressed to: its entry, reference and obligation; the bot to wake, or null. */
-function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path }) {
-  if (conversation && !["ask", "interrupt"].includes(line.mailKind)) {
+function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, position, conversation, orgCore, now, path, person = null }) {
+  // A person's own line is never an FYI to the bot it is addressed to (Seyi, 2026-12-23: his 18:53Z and 18:55Z
+  // follow-up questions in "Team Output" were plain replies, so they woke Torvalds but reopened nothing, and no run
+  // saw them as owed). It is owed like an ask until that position answers in the thread.
+  const personLine = person !== null || (typeof line.from === "string" && line.from.startsWith("@"));
+  if (conversation && !personLine && !["ask", "interrupt"].includes(line.mailKind)) {
     // An answer in a thread still reaches whoever works the position it is addressed to; a fresh FYI wakes nobody.
     if (!line.replyTo) return null;
     if (!routedSeat(addressed)) return addressed.actor;
@@ -257,8 +262,11 @@ export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Dat
       )) {
         // Handed back to the person after the assistant let it run late: no longer the assistant's to list.
         if (owed.returned("mail", row.note_id, row.thread, delivery.owedBy)) continue;
+        // Been through and left for the person to decide: theirs until something new is said (`asks/looks.js`).
+        if (leftForPerson(sql, { noteId: row.note_id, thread: row.thread, owedBy: delivery.owedBy }, now)) continue;
         out.push({
           ...row,
+          owedBy: delivery.owedBy,
           assigned: row.at,
           bot: handler,
           kind: "mail",

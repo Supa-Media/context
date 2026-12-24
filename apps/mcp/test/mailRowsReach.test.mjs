@@ -9,10 +9,12 @@
 //  4. The workspace check dropped from `readerOf`'s helper → "another workspace's session" fails.
 //  5. `mailRowsOn` dropped from `askMailRows` → "switched off" fails.
 //  6. `canSee` dropped from `toolAsks` → "manage asks refuses the whole answer" fails.
+//  7. The fields' comparison dropped from `takeRowsAhead` → "asked beside the store's open" fails; its audience check
+//     dropped from `askRowsAhead` → "only for a member" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
-import { PRE_PARSED_RULES } from "../src/privacy/engine.js";
+import { askMailAhead, handleMailNotes, MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
+import { PRE_PARSED_RULES, READS_AS_GUEST } from "../src/privacy/engine.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { toolAsks } from "../src/tools/asks.js";
 import { toolReadMail } from "../src/tools/notes/mailRead.js";
@@ -114,6 +116,13 @@ const page = async (s, body) => {
   const response = await handleMailNotes(new Request(`https://gateway.test${MAIL_NOTES_PATH}`, { method: "POST", body: JSON.stringify(body) }), s.store, s.who);
   return { status: response.status, body: await response.json() };
 };
+/** What the page's request asks of the object before the store is open. */
+const ahead = async (w, s, body, env = s.store.env) => {
+  const from = w.ops.length;
+  await askMailAhead(new Request(`https://gateway.test${MAIL_NOTES_PATH}`, { method: "POST", body: JSON.stringify(body) }), s.who, env);
+  await new Promise((done) => setTimeout(done, 0));
+  return w.ops.slice(from).map(({ op }) => op);
+};
 const mailOf = async (s, args) => await toolReadMail(s.store, s.scope, s.parsed.rules, s.parsed.overrides, { path: PLAN, ...args });
 const said = (result) => result.content[0].text;
 const HELPER = { workspaceId: "ws_fake", bot: "ada" };
@@ -146,6 +155,34 @@ test("the page's reads come from the rows, for the person the session is, whatev
   for (const lie of [{ userId: "u-boss" }, { helper: "planner" }, { grantId: "g-2" }, { handles: ["@boss"] }, { scope: "private" }, { path: PLAN }]) assert.equal((await page(owner, { ask: "chats", view: "inbox", ...lie })).status, 400);
 });
 
+test("a read asked beside the store's open is the page's answer, once, and only to the same question", async () => {
+  const w = await world();
+  const s = w.session("private");
+  const inbox = { ask: "chats", view: "inbox" };
+  const plain = await page(s, inbox);
+  assert.deepEqual(await ahead(w, s, inbox), ["ws.mailrows.ask"]);
+  const before = w.ops.length;
+  assert.deepEqual(await page(s, inbox), plain);
+  assert.equal(w.ops.length, before, "nothing more is asked of the object");
+  assert.deepEqual(await page(s, inbox), plain);
+  assert.equal(w.ops.length, before + 1, "used once");
+  const asks = await page(s, { ask: "asks" });
+  await ahead(w, s, inbox);
+  assert.deepEqual(await page(s, { ask: "asks" }), asks, "another question is asked for itself");
+});
+
+test("a read goes out ahead only for a member, only for a read, and one that failed is asked again", async () => {
+  const w = await world();
+  const s = w.session("private");
+  for (const body of [{}, { q: "numbers" }, { read: PLAN }, { ask: "nope" }, { start: { to: "planner", topic: "", text: "x" } }]) assert.deepEqual(await ahead(w, s, body), [], JSON.stringify(body));
+  assert.deepEqual(await ahead(w, { ...s, who: { ...s.who, grantedGroups: new Set([READS_AS_GUEST]) } }, { ask: "asks" }), []);
+  assert.deepEqual(await ahead(w, { ...s, who: { ...s.who, setupRead: true } }, { ask: "asks" }), []);
+  assert.deepEqual(await ahead(w, s, { ask: "asks" }, { ...s.store.env, CONTEXT_MAIL_ROWS: "off" }), []);
+  const down = { ...s.store.env, WORKSPACE_STORE: { idFromName: (name) => name, get: () => ({ fetch: async () => { throw new Error("reset"); } }) } };
+  await ahead(w, s, { ask: "asks" }, down);
+  assert.equal((await page(s, { ask: "asks" })).status, 200);
+});
+
 test("the page's own acts go to their route before a read is looked for, and only while the switch is on", async () => {
   const empty = { start: { to: "planner", topic: "", text: "x" } };
   // This session is not the app's own, so the acts' route is the one that says no, in words for the page.
@@ -158,7 +195,7 @@ test("the page's own acts go to their route before a read is looked for, and onl
 test("a body that is not one of the five is refused, and an ask for what is not there says so", async () => {
   const w = await world();
   const s = w.session("private");
-  for (const body of [{ ask: "new" }, { ask: "constructor" }, { ask: 3 }, { ask: "chats" }, { ask: "chats", view: "inbox", q: "x" }, { ask: "search", q: "x", read: PLAN }]) assert.equal((await page(s, body)).status, 400, JSON.stringify(body));
+  for (const body of [{ ask: "new" }, { ask: "constructor" }, { ask: 3 }, { ask: "chats" }, { ask: "chats", view: "inbox", q: "x" }, { ask: "search", q: "x", read: PLAN }, { ask: "chat" }, { ask: "chat", at: PLAN, userId: "u-boss" }]) assert.equal((await page(s, body)).status, 400, JSON.stringify(body));
   assert.equal((await page(s, { ask: "threads", chat: "no--such" })).status, 404);
   assert.equal((await page({ ...s, who: { ...s.who, scopes: [] } }, { ask: "asks" })).status, 403);
 });
@@ -186,6 +223,10 @@ test("attack: a member is never shown, told of or counted a private note's mail"
   const text = JSON.stringify(answers);
   for (const word of ["Zebra", "boss", "owners", SECRET, idOf(2)]) assert.ok(!text.includes(word), `${word} in ${text}`);
   assert.equal(answers[0].body.chats.length, 1);
+  // An address naming the note (`/mail/…`) says what one that isn't there says.
+  const named = await page(member, { ask: "chat", at: SECRET });
+  assert.deepEqual([named, await page(member, { ask: "chat", at: "private/mail/none.md" })], [{ status: 404, body: { error: "not_found" } }, named]);
+  assert.equal((await page(w.session("private", { helper: HELPER }), { ask: "chat", at: SECRET })).body.note, SECRET);
   for (const body of [{ ask: "threads", chat: idOf(2) }, { ask: "thread", thread: `${idOf(2)}:t_0000` }]) assert.deepEqual(await page(member, body), { status: 404, body: { error: "not_found" } });
 });
 
@@ -193,13 +234,17 @@ test("attack: where the gateway's rules hold a note back that the object showed,
   const w = await world();
   // This session's rules have just made the folder private; the object has not heard yet.
   const member = w.session("team", { helper: HELPER, rules: { ...RULES, folders: [] } });
-  for (const body of [{ ask: "chats", view: "inbox" }, { ask: "threads", chat: idOf(1) }, { ask: "search", q: "numbers" }]) assert.deepEqual(await page(member, body), { status: 503, body: { error: "unavailable" } });
+  for (const body of [{ ask: "chats", view: "inbox" }, { ask: "threads", chat: idOf(1) }, { ask: "chat", at: PLAN }, { ask: "search", q: "numbers" }]) assert.deepEqual(await page(member, body), { status: 503, body: { error: "unavailable" } });
+  // One asked beside the store's open is judged by the opened store's rules all the same.
+  await ahead(w, member, { ask: "chat", at: PLAN });
+  assert.deepEqual(await page(member, { ask: "chat", at: PLAN }), { status: 503, body: { error: "unavailable" } });
 });
 
 test("attack: another workspace's session reads its own object, where none of this mail is", async () => {
   const other = await world({ workspaceId: "ws_other", notes: { "areas/x.md": note([line(at(1), "eve", "sam", "[topic: Theirs] Hello", { kind: "ask" })]) } });
   const eve = other.session("private", { name: "@eve", userId: "u-eve" });
   assert.equal((await page(eve, { ask: "threads", chat: "planner" })).status, 404);
+  assert.equal((await page(eve, { ask: "chat", at: PLAN })).status, 404);
   const everything = JSON.stringify([await page(eve, { ask: "chats", view: "team" }), await page(eve, { ask: "search", q: "numbers" })]);
   assert.ok(everything.includes("Theirs") === false && !everything.includes("Budget") && !everything.includes("planner"));
   // A helper of a bot in another workspace is nobody's bot here.

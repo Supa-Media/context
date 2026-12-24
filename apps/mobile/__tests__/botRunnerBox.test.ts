@@ -38,15 +38,26 @@ import { fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, strip } from "./projectPage/fixtures";
 
 describe("the box table", () => {
-  test("ships off: every limit gets standard-1 until the flag is turned on", () => {
-    expect(BOX_SCALING).toBe(false);
-    for (const limit of [1, 6, 7, 22, 99]) expect(realBoxFor(limit).instance).toBe("standard-1");
+  test("ships on (Seyi, 2026-12-23): a higher limit gets a bigger box, sized to fit beside one heavy command (SUPA-317)", () => {
+    expect(BOX_SCALING).toBe(true);
+    expect([1, 2, 3, 6, 7, 10, 11, 18, 20, 22, 99].map((limit) => realBoxFor(limit).instance)).toEqual([
+      "standard-1", "standard-1", "standard-2", "standard-2", "standard-3", "standard-3", "standard-4", "standard-4", "standard-4", "standard-4", "standard-4",
+    ]);
   });
 
-  test("on, it picks the smallest box that holds the limit", () => {
-    expect([6, 7, 10, 11, 14, 15, 22, 99, Number.NaN].map((limit) => realBoxFor(limit, true).instance)).toEqual([
-      "standard-1", "standard-2", "standard-2", "standard-3", "standard-3", "standard-4", "standard-4", "standard-4", "standard-1",
+  test("off, every limit gets standard-1", () => {
+    for (const limit of [1, 6, 7, 22, 99]) expect(realBoxFor(limit, false).instance).toBe("standard-1");
+  });
+
+  test("with helper classes off, it picks the smallest box by the flat count of before", () => {
+    expect([6, 7, 9, 10, 11, 14, 15, 22, 99, Number.NaN].map((limit) => realBoxFor(limit, true, false).instance)).toEqual([
+      "standard-1", "standard-2", "standard-2", "standard-3", "standard-3", "standard-3", "standard-4", "standard-4", "standard-4", "standard-1",
     ]);
+  });
+
+  test("each box's beside-one-heavy count is (memory - 1 - 1.5) / 0.5 - 1 helpers, and its heavy slots follow its vCPU", () => {
+    expect(BOXES.map((box) => [box.besideHeavy, box.heavySlots])).toEqual([[2, 1], [6, 1], [10, 2], [18, 4]]);
+    for (const box of BOXES) expect(box.besideHeavy).toBe((box.memoryGiB - 1 - 1.5) / 0.5 - 1);
   });
 
   test("its words give each unit and the cost in dollars with two decimals", () => {

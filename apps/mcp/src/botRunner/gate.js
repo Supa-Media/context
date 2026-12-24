@@ -1,3 +1,4 @@
+import { flagOn } from "../flags.js";
 /**
  * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
  * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
@@ -48,9 +49,10 @@ import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
 import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
+import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 
-const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbackOf } = botRunner;
+const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
@@ -108,7 +110,7 @@ function secretsOf(list) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher) } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES);
@@ -116,9 +118,20 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const owner = body.owner.replace(/^@/, "").toLowerCase();
   const where = { owner: `@${owner}`, bot: body.bot };
   if (path === RUNNER_END_PATH) {
+    let rested = false;
+    if (body.rateLimited === true && environmentSignInsOn(env) && validAccount(body.environmentAccount) && ENVIRONMENT_HARNESSES.includes(body.harness)) {
+      const endOpened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach }).catch(() => null);
+      if (endOpened && !endOpened.skipped) {
+        const picked = await environmentOf(endOpened.card, { store: endOpened.store, session: endOpened.session, readNote }).catch(() => ({ skip: "no environment" }));
+        if (!picked.skip && picked.environment?.name) {
+          const outcome = await restEnvironmentAccount(endOpened.store, picked.environment.name, body.harness, body.environmentAccount).catch(() => ({ ok: false }));
+          rested = outcome.ok === true;
+        }
+      }
+    }
     await controlPlane.botRunEnd(body.workspaceId, where).catch(() => null);
-    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot });
-    return json({ ok: true });
+    log({ event: "end", workspaceId: body.workspaceId, bot: body.bot, ...(body.rateLimited === true ? { rateLimited: true, rested } : {}) });
+    return json({ ok: true, ...(body.rateLimited === true ? { rested } : {}) });
   }
   if (path !== RUNNER_START_PATH && path !== RUNNER_TRANSCRIPT_PATH && path !== RUNNER_ALERT_PATH) return json({ error: "not_found" }, 404);
   if (path === RUNNER_ALERT_PATH && !alertShaped(body)) return json({ error: "invalid_request" }, 400);
@@ -134,9 +147,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const primaryAdapter = harnessOf(primary.harness);
   if (!primaryAdapter) return end("self-hosted");
   const cloud = runsOnCloudflare(card.props);
-  // What the card's own harness can't run on falls back to (`fallbackOf`): Codex for Antigravity by default and for
-  // another harness when its card asks, or Claude Code for a Codex card that says `fallback: claude`.
-  const backup = cloud ? fallbackOf(card.props) : null;
+  // What the card's own harness can't run on falls back to, in its ranked order (`fallbacksOf`): the card's
+  // `fallbacks:` list, or else its one `fallback:` (Codex for Antigravity by default and for another harness when its
+  // card asks, or Claude Code for a Codex card that says `fallback: claude`).
+  const backups = cloud ? fallbacksOf(card.props) : [];
+  const backup = backups[0] ?? null;
   const ready = (adapter) => !adapter.preflight || adapter.preflight({ body, session, env, cloud });
   const primaryReady = ready(primaryAdapter);
   if (!primaryReady && !backup) return end(primaryAdapter.unavailable);
@@ -153,17 +168,24 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const exempt = spent >= limitUsd && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
   if (spent >= limitUsd && !exempt) {
-    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner }, { callTool, bind }).catch(() => null);
+    if (body.pausedMailed !== true) await mailPause(store, session, card, { bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner, env) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }));
     return end("limit", { paused: true, limitUsd, mailed: true });
   }
 
-  // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: the backup goes
-  // first then, and the card's own harness is the backup's backup. Otherwise the card's own harness goes first.
-  const order = backup === null ? [primary] : body.fallback === true || !primaryReady ? [backup, ...(primaryReady ? [primary] : [])] : [primary, backup];
+  // Resolve the authorized environment before choosing a harness credential.
+  const picked = await environmentOf(card, { store, session, readNote });
+  if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
+  const environment = picked.environment;
+
+  // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: it moves to the
+  // end, after the ranked fallbacks. Otherwise the card's own harness goes first, then the fallbacks in their order.
+  const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
+  const environmentSignIns = environment !== null && environmentSignInsOn(env);
   let settings = null;
   let adapter = null;
   let credential = null;
   let refused = null;
+  let signIn = null;
   const refuse = (reason, extra = {}) => { refused ??= { reason, extra }; };
   // Nothing could start: the card's own harness's reason is the one its person sees.
   if (!primaryReady) refuse(primaryAdapter.unavailable);
@@ -182,12 +204,27 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       refuse(tried.unavailable ?? "no key", { limitUsd });
       continue;
     }
+    // SUPA-300: the environment's sign-in for this harness, only when the bot has none of its own. Its own one that
+    // did not open, expired or pays the wrong way is never stood in for: the run moves to the next harness instead. A
+    // vault that could not say counts as "it has one".
+    let source = "own";
+    if (!opened && environmentSignIns && tried.environmentCredential) {
+      const present = await Promise.resolve().then(() => ownPresent(store, body.bot, each.harness)).catch(() => true);
+      if (present === false) {
+        source = "environment";
+        authLog("started", "opening_environment_credential");
+        opened = await Promise.resolve()
+          .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store, environment: environment.name, bot: body.bot, settings: each, env, fetcher }))
+          .catch(() => null);
+      }
+    }
     if (!opened || opened.billing !== each.billing) {
       authLog("failed", opened ? "billing_mismatch" : "credential_unavailable");
       refuse(opened ? "no key" : tried.unavailable ?? "no key", { limitUsd });
       continue;
     }
-    authLog("ok", "credential_opened");
+    authLog("ok", source === "environment" ? "environment_credential_opened" : "credential_opened");
+    signIn = source;
     settings = each;
     adapter = tried;
     credential = opened;
@@ -199,9 +236,6 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const bound = await bind(store, { bot: body.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return end("not bound", { limitUsd });
 
-  const picked = await environmentOf(card, { store, session, readNote });
-  if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
-  const environment = picked.environment;
   const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
   // The managed fleet gets only the selected repositories, independent of model.
   // Preserve the original installation policy outside the unified fleet.
@@ -215,7 +249,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
   const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
+  const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, ...(environmentAccount ? { environmentAccount } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -224,8 +260,12 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       harness: settings.harness,
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
+      ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),
       ...adapter.auth?.(credential),
       helperLimit: settings.helperLimit,
+      helperNotes: card.props?.helper_notes === "on",
+      // SUPA-317: light helpers and heavy slots in the box, unless the `runner.helper-classes` flag is off for the person.
+      helperClasses: flagOn(session, "runner.helper-classes"),
       // Minutes the box stays running after the run for the next one (the card's warm_minutes; 0 is off).
       warmMinutes: settings.warmMinutes,
       // The small, medium and large models this run's helpers start on, by the class its orchestrator gives each group.
@@ -309,6 +349,7 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
     endedAt: Number.isFinite(body.endedAt) ? body.endedAt : Date.now(),
     exit: Number.isInteger(body.exit) ? body.exit : null,
     diagnostics: body.diagnostics,
+    sessionDiagnostics: flagOn(session, "runner.session-diagnostics"),
     asks: Array.isArray(body.asks) ? body.asks.slice(0, 100) : [],
     events: Array.isArray(body.events) ? body.events : [],
   });
@@ -327,13 +368,39 @@ async function saveTranscript(body, { store, session, card }, { controlPlane, ca
   return saved ? json({ ok: true, path }) : skip("not saved");
 }
 
-/** The bot tells its person, in their own mail with it, that it stopped at its limit. Once a day; best effort. */
-async function mailPause(store, session, card, { bot, spent, limitUsd, owner }, { callTool, bind }) {
+/**
+ * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, on by default. `CONTEXT_PAUSE_NOTICE_MANAGER=off` is
+ * the rollback switch only (remove it by 2026-12-30). Never the owner twice. Null when there is none to tell.
+ */
+export function pauseManager(card, owner, env = {}) {
+  if (String(env?.CONTEXT_PAUSE_NOTICE_MANAGER ?? "").trim().toLowerCase() === "off") return null;
+  const raw = card?.props?.reports_to;
+  const name = typeof raw === "string" ? raw.trim().replace(/^@/, "").toLowerCase() : "";
+  return HANDLE.test(name) && name !== owner ? name : null;
+}
+
+/** Cloud bot cards with no `daily_limit`, for a person to follow up. Reads only; changes no card. */
+export function cardsWithoutLimit(cards) {
+  return cards.filter((card) => card?.props?.runs_on === "cloudflare" && !String(card.props.daily_limit ?? "").trim()).map((card) => card.path);
+}
+
+/** The bot tells its person (and, with the flag on, its manager), in their own mail with it, that it stopped at its limit. Once a day; best effort. */
+async function mailPause(store, session, card, { bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
   if (folder === null) return;
   await bind(store, { bot, name: card.name }).catch(() => null);
   const text = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today. Open my panel on the Bots page and press Raise for today to let me go on, or I start again after midnight ET.`;
-  await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${owner}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
+  const failed = [];
+  for (const to of manager === null ? [owner] : [owner, manager]) {
+    // One failed write never stops the other; failures are reported to the caller, which logs them.
+    try {
+      const answer = await callTool({ name: "write", arguments: { action: "mail", path: `${folder}/mail/${to}.md`, args: { text, topic: "Paused at my daily limit" } } }, store, session);
+      if (answer?.isError === true) failed.push(to);
+    } catch {
+      failed.push(to);
+    }
+  }
+  if (failed.length > 0) throw new Error(`pause mail not delivered to ${failed.join(", ")}`);
 }
 
 /** Ids and reasons only: never a token, a key or a card's text. */

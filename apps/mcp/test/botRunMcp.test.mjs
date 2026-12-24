@@ -320,17 +320,17 @@ test("only the card owner can set or clear a bot's concurrent helper limit", asy
   const set = (helper_limit, name = "Ledger") =>
     callTool("set_area", { area: "areas/finance", create: true, bot: { name, helper_limit } }, store, "team", { session });
   const read = async () => (await store.get("bots/nora/ledger/about.md")).text();
-  for (const n of [1, 6]) {
+  for (const n of [1, 6, 10, 20]) {
     const saved = await set(n);
     assert.equal(saved.isError, undefined, said(saved));
     assert.match(await read(), new RegExp('^helper_limit: "?' + n + '"?$', "m"));
   }
-  for (const invalid of [0, 7, 12, 2.5, "six", false, "4"]) {
+  for (const invalid of [0, 21, 22, 2.5, "six", false, "4"]) {
     const refused = await set(invalid);
     assert.equal(refused.isError, true);
-    assert.match(said(refused), /1 to 6/);
+    assert.match(said(refused), /1 to 20/);
   }
-  assert.match(await read(), /^helper_limit: "?6"?$/m);
+  assert.match(await read(), /^helper_limit: "?20"?$/m);
   assert.equal((await set(null)).isError, undefined);
   assert.doesNotMatch(await read(), /helper_limit/);
   assert.match(said(await set(5, "Money")), /own person/);
@@ -340,8 +340,8 @@ test("only the card owner can set or clear a bot's concurrent helper limit", asy
 test("run settings parse helper counts from the card, falling back to six", async () => {
   const { default: runner } = await import("../../../packages/shared/src/botRunner.cjs");
   assert.equal(runner.runSettings().helperLimit, 6);
-  for (const value of ["1", 3, "6"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
-  for (const value of [0, 7, 12, 3.1, true, "2e0", "1.5", null]) {
+  for (const value of ["1", 3, "6", 7, "10", 15, "20"]) assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, Number(value));
+  for (const value of [0, 21, 22, 3.1, true, "2e0", "1.5", null]) {
     assert.equal(runner.helperLimitOf(value), null);
     assert.equal(runner.runSettings({ helper_limit: value }).helperLimit, 6);
   }
@@ -718,4 +718,44 @@ test("status carries observed parallel helper counts without container text", as
   };
   assert.deepEqual((await read({...counts, report:"private"})).helpers,counts);
   assert.equal((await read({...counts, peak:11})).helpers,undefined);
+});
+
+test("an environment's sign-in steps go through the door: the handoff and status only, for the person's own environment", async () => {
+  const { store, call, calls } = await world({ runner: { "/codex/start": { code: "ABCD-EFGH", loginId: "a".repeat(32) } } });
+  await store.put("bots/nora/environments/web.md", "---\nnetwork: none\n---\n");
+  store.actor.userId = "user_nora";
+  store.encryptionKey = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+  const started = answer(await call({ op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" }));
+  assert.equal(started.code, "ABCD-EFGH");
+  assert.match(started.next, /loginId only/);
+  assert.match(calls.at(-1).body.bot, /^env-[a-f0-9]{32}$/);
+  const status = answer(await call({ op: "environment-status", bot: "ledger", environment: "web" }));
+  assert.deepEqual(status.signIns.map((each) => each.connected), [false, false, false]);
+  assert.match(said(await call({ op: "environment-status", bot: "ledger", environment: "api" })), /No api environment/);
+  assert.match(said(await call({ op: "environment-status", bot: "money", environment: "web" })), /refused/);
+});
+
+test("stop ends the run going now through the bot's own runner, and says whether one was stopped", async () => {
+  const { call, calls } = await world({ runner: { "/stop": { ok: true, stopped: true, state: "running" } } });
+  const body = answer(await call({ op: "stop", bot: "ledger" }));
+  assert.equal(body.ok, true);
+  assert.equal(body.stopped, true);
+  assert.equal(body.state, "running");
+  assert.match(body.next, /stopped/);
+  assert.deepEqual(calls.at(-1), { path: "/stop", body: { workspaceId: "ws-test", bot: "ledger" } });
+  const idle = await world({ runner: { "/stop": { ok: true, stopped: false, state: "waiting" } } });
+  const none = answer(await idle.call({ op: "stop", bot: "ledger" }));
+  assert.equal(none.stopped, false);
+  assert.match(none.next, /nothing was stopped/);
+});
+
+test("stop: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
+  const { call, calls } = await world({ runner: { "/stop": { ok: true, stopped: true, state: "running" } } });
+  assert.match(said(await call({ op: "stop", bot: "money" })), /Only the bot's own person/);
+  const readOnly = { workspaceId: "ws-test", workspaceSlug: "team", scopes: ["context:read"] };
+  const { store, calls: roCalls } = await world({ runner: { "/stop": { ok: true, stopped: true } } });
+  const result = await callTool("set_area", { bot_run: { op: "stop", bot: "ledger" } }, store, "team", { session: readOnly });
+  assert.equal(result.isError, true);
+  assert.equal(calls.length, 0);
+  assert.equal(roCalls.length, 0);
 });

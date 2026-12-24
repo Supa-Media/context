@@ -1,7 +1,7 @@
 /** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
 
 import type { MailApi } from "../data/types";
-import { NOT_CLOSED, NOT_SENT } from "../data/store";
+import { NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
 import { newWith, NotMail, Wire } from "./wire";
 
 /** One ask of the gateway: its status and body, or null where no answer came. */
@@ -16,15 +16,43 @@ export const unsettled = (status: number | undefined): boolean => status === und
 const READ_AGAIN_MS = [1_000, 2_000];
 const noAnswer = (status: number | undefined): boolean => status === undefined || status >= 500;
 
+/**
+ * How long a read goes unanswered before it is asked a second time beside the first, whichever answers winning. One
+ * request can stall while the next is answered in a tenth of a second, and it then held the page until it timed out at
+ * eight. Once only, and late, so a busy server is not asked much more than it was.
+ */
+export const STALLED_MS = 3_000;
+type Answered = Awaited<ReturnType<AskMail>>;
+function unstalled(ask: () => Promise<Answered>): Promise<Answered> {
+  return new Promise((resolve) => {
+    let waiting = 0;
+    const once = () => {
+      waiting += 1;
+      const heard = (answer: Answered) => {
+        waiting -= 1;
+        // One that failed leaves the other its chance.
+        if (!noAnswer(answer?.status) || waiting === 0) finish(answer);
+      };
+      void ask().then(heard, () => heard(null));
+    };
+    const again = setTimeout(once, STALLED_MS);
+    const finish = (answer: Answered) => {
+      clearTimeout(again);
+      resolve(answer);
+    };
+    once();
+  });
+}
+
 export function liveApi(ask: AskMail, wire: Wire): MailApi {
   const read = async (body: Record<string, unknown>, next: string | null | undefined): Promise<unknown> => {
     const asked = next == null ? body : { ...body, next };
-    let answer = await ask(asked);
+    let answer = await unstalled(() => ask(asked));
     // Reading twice changes nothing, so a lost answer or two is not shown as "didn't load". A send is never repeated here.
     for (const wait of READ_AGAIN_MS) {
       if (!noAnswer(answer?.status)) break;
       await new Promise((done) => setTimeout(done, wait));
-      answer = await ask(asked);
+      answer = await unstalled(() => ask(asked));
     }
     if (answer?.status !== 200) throw new NotMail(`mail read ${answer?.status ?? "unanswered"}`, answer?.status);
     return answer.body;
@@ -47,9 +75,26 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     chats: async (view, next) => wire.chats(await read({ ask: "chats", view }, next)),
     threads: async (chat, { closed = false, next } = {}) =>
       newWith(chat) !== null ? { ...NOBODY, threads: [], closed_count: 0 } : wire.threads(await read({ ask: "threads", chat, ...(closed ? { closed: true } : {}) }, next)),
+    several: async (chats) => {
+      try {
+        return wire.several(await read({ ask: "threads", chats }, null));
+      } catch (error) {
+        // A gateway from before this read refuses it: each chat is then asked for alone.
+        if (error instanceof NotMail && error.status === 400) return {};
+        throw error;
+      }
+    },
     thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
     asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
     search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),
+    chat: async (at) => {
+      try {
+        return wire.chatAt(await read({ ask: "chat", at }, null));
+      } catch (error) {
+        if (error instanceof NotMail && error.status === 404) return null;
+        throw error;
+      }
+    },
     seen: async (thread, at) => void (await ask({ seen: thread, at: Date.parse(at) })),
     start: ({ chat, topic, text }) => {
       const to = newWith(chat);
@@ -60,6 +105,8 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       const said = await act({ close: thread }, NOT_CLOSED);
       return said.ok ? null : said.problem;
     },
+    closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
+    reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),
     closeAsks: (asks, reason) => settle({ closeAsks: { asks, reason } }, NOT_CLOSED),
     answerAsk: (one, text) => settle({ answerAsk: { ask: one, text } }, NOT_SENT),
   };

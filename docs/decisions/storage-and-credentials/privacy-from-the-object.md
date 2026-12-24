@@ -42,3 +42,13 @@ set as open.
 **Test that fails if reversed (to be added with the code).** A `home: object` binding open reads no
 `nodesPrivacy.authority`; an object that cannot answer yields all-private; a stranger and a guest get the same
 decisions as before on a parity fixture.
+
+**Built (SUPA-93, 2026-12-23).** The object already served each reader's rules on every binding it opened itself
+(`apps/mcp/src/store/objectBinding.js`, `ws.open`); Convex rendered them only on a miss (no usable kept binding) and on
+the refresh behind a stale-served open, whose rules were discarded. Both now send `privacyFromObject: true` when the
+object answered this reader's rules, and `/gateway/binding` answers `privacyFrom: "object"` with no `privacy` where the
+workspace is on its object and `files.privacy-from-object` is on for every member (staff first, `everyone` for all).
+A miss before the reader's rules (not a member, behind, no rules held) asks as before, and an answer naming the object
+to a request that held none builds a store with no rules: closed. Once `files.tree-copy-stopped` has stopped the copy (`copyStale`), a gateway holding the object's rules is told to judge by them whatever this flag says, and one holding none gets no rules (#1344): closed. Parity before the staff switch: the production dry run
+on 2026-12-23 compared 98 object-home workspaces, 98 equal, 0 differing, 0 failed. Tests:
+`apps/mcp/test/privacyFromObject.test.mjs`, `apps/convex/__tests__/privacyFromObject.test.ts`.

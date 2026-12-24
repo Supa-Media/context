@@ -318,3 +318,49 @@ test("the card's warm_minutes reaches the run, capped at an hour", async () => {
     assert.equal(answer.run.warmMinutes, minutes, String(line));
   }
 });
+
+test("by default a pause also mails the card's reports_to, once, and a failed write is logged", async () => {
+  const card = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, reports_to: "Boss" }, name: "Ledger", owner: "@nora", mine: true };
+  const on = env;
+  const rollback = { ...env, CONTEXT_PAUSE_NOTICE_MANAGER: "off" };
+  const both = harness({ card });
+  await serveRunnerGate(start({ spentUsd: 10 }), on, both.deps);
+  assert.deepEqual(both.calls.mailed.map((call) => call.arguments.path), ["bots/nora/ledger/mail/nora.md", "bots/nora/ledger/mail/boss.md"]);
+
+  const off = harness({ card });
+  await serveRunnerGate(start({ spentUsd: 10 }), rollback, off.deps);
+  assert.equal(off.calls.mailed.length, 1);
+
+  const same = harness({ card: { ...card, props: { ...card.props, reports_to: "@Nora" } } });
+  await serveRunnerGate(start({ spentUsd: 10 }), on, same.deps);
+  assert.equal(same.calls.mailed.length, 1);
+
+  const failing = harness({ card });
+  failing.deps.callTool = async (params) => { failing.calls.mailed.push(params); return params.arguments.path.endsWith("nora.md") ? { isError: true } : { content: [] }; };
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    const answer = await (await serveRunnerGate(start({ spentUsd: 10 }), on, failing.deps)).json();
+    assert.equal(answer.skip, "limit");
+  } finally {
+    console.log = original;
+  }
+  assert.equal(failing.calls.mailed.length, 2);
+  assert.ok(lines.some((line) => String(line).includes("pause_mail_failed")));
+});
+
+test("the limit inventory lists cloud cards without daily_limit and changes nothing", async () => {
+  const { cardsWithoutLimit } = await import("../src/botRunner/gate.js");
+  const cards = [{ path: "a/about.md", props: { runs_on: "cloudflare" } }, { path: "b/about.md", props: { runs_on: "cloudflare", daily_limit: "5" } }, { path: "c/about.md", props: {} }];
+  const before = JSON.stringify(cards);
+  assert.deepEqual(cardsWithoutLimit(cards), ["a/about.md"]);
+  assert.equal(JSON.stringify(cards), before);
+});
+
+test("a run carries the person's runner.helper-classes flag, so turning it off puts their bots back on one heavy lock (SUPA-317)", async () => {
+  const on = harness({ flags: ["bots.runner", "runner.helper-classes"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, on.deps)).json()).run.helperClasses, true);
+  const off = harness({ flags: ["bots.runner"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, off.deps)).json()).run.helperClasses, false);
+});

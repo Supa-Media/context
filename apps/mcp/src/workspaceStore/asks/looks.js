@@ -12,6 +12,8 @@
  *   words the assistant never saw are never called looked at.
  * - Whoever can open an ask's note may leave it, as they may edit the note. Missing and hidden asks answer alike. A bot
  *   can't mark what it asked itself, which would tell the person their assistant had been through it.
+ * - Somebody whose card names no assistant (`delegate:`) is told nothing of asks nobody looked at: "not looked at by your
+ *   assistant yet" would stand on every ask they have, for good (`looksFor`).
  * - A review carries no `looked`: who may know of one is decided by position, and it is decided, never sorted.
  */
 
@@ -21,7 +23,8 @@ import { mailReader } from "../mailRows/reader.js";
 import { standing } from "../mailRows/reads.js";
 import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { all } from "../mailRows/walk.js";
-import { obligations } from "../obligations.js";
+import { obligationId, obligations } from "../obligations.js";
+import { delegateOfPrincipal, texAssists } from "../principals.js";
 
 export const ASKS_LEAVE_OP = "ws.asks.leave";
 export const MAX_LEFT = 50;
@@ -72,6 +75,9 @@ function askNow(store, ask, now) {
   return { noteId: row.note_id, askedAt, saidAt: said?.last_at ?? null, asker };
 }
 
+/** Whether a look is of the ask as it stands now: a new message, or asking again, ends it. */
+const standsAs = (look, now) => now !== null && now.askedAt === look.asked_at && now.saidAt === look.said_at;
+
 /**
  * `looked` on each of a page's asks but its reviews. `reader` is whoever the answer is for (`mailReader`), who names the
  * looker as every other side is named. Call it with asks the reader was already found to see.
@@ -82,11 +88,54 @@ export function withLooks(store, reader, asks, { now = Date.now() } = {}) {
   for (const each of asks) {
     if (each.source === "review") continue;
     const look = kept.get(each.ask);
-    const stands = look === undefined ? null : askNow(store, each.ask, now);
-    const fresh = stands !== null && stands.askedAt === look.asked_at && stands.saidAt === look.said_at;
+    const fresh = look !== undefined && standsAs(look, askNow(store, each.ask, now));
     each.looked = fresh ? { by: look.by, name: look.app ?? reader.describe(look.by).name, at: look.at, why: look.why } : null;
   }
   return asks;
+}
+
+/** Whether an open mail ask was left for the person who owes it, with nothing newer said since. */
+export function leftForPerson(sql, { noteId, thread, owedBy }, now = Date.now()) {
+  ready(sql);
+  const look = all(sql.exec("SELECT l.* FROM ws_obligations o JOIN ws_ask_looks l ON l.ask = 'ob-' || o.rowid WHERE o.id = ? AND o.receipt IS NULL", obligationId("mail", noteId, thread, owedBy)))[0];
+  return look !== undefined && standsAs(look, askNow({ sql }, look.ask, now));
+}
+
+/** Which of these open asks (`ob-…`, `wait-…`) an assistant has left for whoever they wait on, with nothing said since. */
+export function leftAmong(store, asks, now) {
+  ready(store.sql);
+  const rows = all(store.sql.exec("SELECT ask, asked_at, said_at FROM ws_ask_looks WHERE ask IN (SELECT value FROM json_each(?))", JSON.stringify(asks)));
+  return new Set(rows.filter((look) => standsAs(look, askNow(store, look.ask, now))).map((look) => look.ask));
+}
+
+/** Where a person's card says which bot is their assistant, or null where this workspace can't say. */
+export function cardsIn(store) {
+  const where = { bots: store.areaRoutines?.bots, facts: store.facts, areasRoot: store.facts?.jobs?.({}, null, () => true)?.jobs?.areas ?? null };
+  return !where.bots || !where.facts || where.areasRoot === null ? null : where;
+}
+
+/** Who goes through this person's asks, as a mail name: their own bot, `tex`, or null for nobody. */
+const assistantOf = (cards, handle) => (texAssists(cards, handle) ? "tex" : delegateOfPrincipal(cards, handle));
+
+/**
+ * Every assistant this reader has, by mail name. Their handles are the ones they came with as well as the kept ones: a
+ * person who never signed a comment here is known only by the first.
+ */
+export function assistantsOf(cards, reader) {
+  const handles = new Set([...reader.handlesOf(reader.person), ...reader.me.filter((name) => name.startsWith("@"))]);
+  return new Set([...handles].map((handle) => assistantOf(cards, handle)).filter((name) => name !== null));
+}
+
+/**
+ * `withLooks` for a page of asks going to `reader`: a person with no assistant hears only of looks somebody took, and
+ * nobody hears that their assistant hasn't looked at what it asked them itself, which it never can (`outcomeOf`).
+ */
+export function looksFor(store, reader, asks, options) {
+  withLooks(store, reader, asks, options);
+  const cards = reader.person === null ? null : cardsIn(store);
+  if (cards === null) return;
+  const assistants = assistantsOf(cards, reader);
+  for (const each of asks) if (each.looked === null && (assistants.size === 0 || assistants.has(each.from))) delete each.looked;
 }
 
 /** One line, as the page shows it: runs of space folded, or null for nothing said. */

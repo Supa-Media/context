@@ -664,16 +664,18 @@ describe("opening a board before the device has the folder's notes", () => {
     ]);
   });
 
-  test("draws what it has once it has waited long enough", async () => {
-    const { page } = arriving();
+  test("keeps waiting on a read with none of the folder's notes, rather than saying nothing is a task (SUPA-312)", async () => {
+    const { page, arrive } = arriving();
     await mount(entry("folder", "projects"), PROJECTS, page);
     await press(one("folder-view-board"));
     expect(all("folder-waiting")).toHaveLength(1);
     await act(async () => new Promise((resolve) => setTimeout(resolve, SETTLE_AFTER + 50)));
+    // An incomplete read that holds nothing of the folder is not an empty folder: drawn, it read as "0 active".
+    expect(all("folder-waiting")).toHaveLength(1);
+    expect(all("folder-no-tasks")).toHaveLength(0);
+    await arrive();
     expect(all("folder-waiting")).toHaveLength(0);
-    // Nothing it has says a status, so nothing is a task yet: it says so rather than drawing notes as cards.
-    expect(all("folder-card")).toHaveLength(0);
-    expect(strip(one("folder-no-tasks").textContent)).toContain("Nothing here is a task yet");
+    expect(all("folder-card").length).toBeGreaterThan(0);
   });
 });
 

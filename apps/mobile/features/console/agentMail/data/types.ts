@@ -3,6 +3,8 @@
  * through `MailPorts`, so what answers (the gateway, or the made-up mail in `fake/`) is chosen by whoever mounts it.
  */
 
+import type { MailState } from "./held";
+
 /** One side of a chat: a bot or a person, and the position they hold. */
 export interface MailParty {
   id: string;
@@ -31,6 +33,8 @@ export interface ChatRow {
   /** The note's own title, for a chat kept on one; null or absent for one between two sides. */
   title?: string | null;
   section: "directs" | "others";
+  /** The path of its newest mail's note, which its address is written with; null where there is no mail yet. */
+  note?: string | null;
   /** "" for a direct report there is no mail with yet. */
   last_at: string;
   waiting_on_you: boolean;
@@ -39,6 +43,8 @@ export interface ChatRow {
   /** Who a late chat waits on, by id. */
   waiting_on?: string | null;
   unread: boolean;
+  /** How many of its open threads hold something not read; absent from a server that does not count. */
+  unread_count?: number;
   /** Something the reader wrote in it was refused. */
   refused?: boolean;
 }
@@ -52,6 +58,8 @@ export type ThreadState = "open" | "waiting" | "answered" | "closed";
 
 export interface ThreadRow {
   thread: string;
+  /** The path of the note it lives in. */
+  note?: string | null;
   topic: string;
   state: ThreadState;
   waiting_on: string | null;
@@ -121,12 +129,16 @@ export interface AskRow extends ChatSides {
   comment?: string | null;
   /** How the page asks where no comment does: a line written on it, or its `assignee:` naming them. */
   by?: "line" | "assignee" | null;
+  /** The assistant looked and left it to the reader, or null where it has not since the last message; absent where nothing says. */
+  looked?: { name: string; why: string | null } | null;
   topic: string;
   from: string;
   waiting_on: string;
   since: string;
   due_at: string | null;
   overdue: boolean;
+  /** It wants a yes before something goes ahead: a formal review, or mail sent as an approval. */
+  approval: boolean;
   source: "mail" | "comment" | "review";
   /** False for one that neither an answer nor a close settles: a review needs a decision, a project's step moves on. */
   settles?: boolean;
@@ -135,12 +147,38 @@ export interface AskCounts {
   you: number;
   directs: number;
   team: number;
+  /** The asks others closed for the reader since they last opened that list. */
+  closed_new?: number;
 }
 export interface AsksPage extends Paged {
   you: AskRow[];
   directs: AskRow[];
   team: AskRow[];
   counts: AskCounts;
+}
+
+/** An ask somebody else closed for the reader. */
+export interface ClosedRow extends ChatSides {
+  ask: string;
+  thread: string | null;
+  chat: string | null;
+  note: string | null;
+  comment: string | null;
+  topic: string;
+  from: string;
+  source: "mail" | "comment" | "review";
+  /** What it is listed by: when it was closed, or when somebody else opened it again. */
+  at: string;
+  closed_by: string;
+  reason: string | null;
+  /** The standing rule it was closed by; `path` is null where that note is gone or not the reader's to open. `company`: the workspace's own setting, for an ask nobody answered. */
+  rule: { name: string; path: string | null; company?: boolean } | null;
+  /** It is back in Asks: who opened it again, and what they said. */
+  reopened: { by: string; reason: string | null } | null;
+}
+/** Newest first. */
+export interface ClosedPage extends Paged {
+  closed: ClosedRow[];
 }
 
 export interface SearchHit extends ChatSides {
@@ -158,13 +196,20 @@ export interface SearchPage extends Paged {
   hits: SearchHit[];
 }
 
+/** The chat a note's mail is shown in, for an address that names the note. */
+export interface ChatAt {
+  chat: string;
+  note_id: string;
+  with: MailParty[];
+}
+
 /** What a send answers: the thread it landed in, or why it did not go. */
 export type Sent = { ok: true; thread: string; chat: string; at: string; people?: PeopleMap } | { ok: false; problem: string; /** No answer came, so it may have gone. */ lost?: true };
 
 /** What one ask came to. */
 export interface AskResult {
   ask: string;
-  outcome: "closed" | "already" | "refused";
+  outcome: "closed" | "reopened" | "already" | "refused";
   /** The ask by its own number, which opens it again. */
   ref: string | null;
   /** Whoever asked was told. */
@@ -177,15 +222,25 @@ export type AsksDone = { ok: true; results: AskResult[] } | { ok: false; problem
 export interface MailApi {
   chats(view: MailView, next?: string | null): Promise<ChatsPage>;
   threads(chat: string, options?: { closed?: boolean; next?: string | null }): Promise<ThreadsPage>;
+  /** The first threads of several chats in one read, by chat; one left out has to be asked for alone. */
+  several(chats: readonly string[]): Promise<Readonly<Record<string, ThreadsPage>>>;
   thread(thread: string, next?: string | null): Promise<ThreadPage>;
   asks(next?: string | null): Promise<AsksPage>;
   search(q: string, next?: string | null): Promise<SearchPage>;
-  /** Mark a thread read up to `at`. */
+  /** Null for a note that isn't mail, isn't there or isn't this reader's: the server says only that. */
+  chat(at: string): Promise<ChatAt | null>;
+  /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
+  /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */
+  askedAt?(): string | null;
   /** `chat` is a chat's key, or what `chatWith` made for someone there is no chat with yet. */
   start(mail: { chat: string; topic: string; text: string }): Promise<Sent>;
   reply(mail: { thread: string; text: string }): Promise<Sent>;
   close(thread: string): Promise<string | null>;
+  /** What others closed for the reader. */
+  closed(next?: string | null): Promise<ClosedPage>;
+  /** Opens these again, at most 50, each answered for itself. */
+  reopenAsks(asks: readonly string[]): Promise<AsksDone>;
   /** Close these, at most 50, for one reason that whoever asked reads. */
   closeAsks(asks: readonly string[], reason: string): Promise<AsksDone>;
   /** Answer one where it was asked. */
@@ -208,10 +263,20 @@ export interface SavedMail {
   chats: Partial<Record<MailView, ChatRow[]>>;
   asks?: Pick<AsksPage, "you" | "directs" | "team" | "counts">;
   people: PeopleMap;
+  places?: Readonly<Record<string, MailPlace>>;
+}
+/** The chat one note's mail is shown in. `note_id` is known once a thread of it has been open. */
+export interface MailPlace {
+  chat: string;
+  with: MailParty[];
+  note_id: string | null;
 }
 export interface SavedPort {
   read(): SavedMail | null;
   keep(mail: SavedMail): void;
+  /** Everything the page held when it was last closed, messages too: in memory only, gone with the tab or at sign-out. */
+  held(): MailState | null;
+  hold(state: MailState): void;
 }
 
 /** One message written while offline, until it has gone and the page has read it back. */

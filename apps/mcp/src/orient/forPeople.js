@@ -46,3 +46,15 @@ export function forPeopleLines(answer, now = Date.now()) {
     ...FOR_PEOPLE_RULES,
   ];
 }
+
+/** What this bot asked that is closing because nobody replied, so it can open again what it still needs. */
+export function unansweredLines(answer) {
+  const { asks = [], days } = answer?.unanswered ?? {};
+  if (asks.length === 0) return [];
+  return [
+    `Asks of yours closing now: nobody replied for ${days} ${days === 1 ? "day" : "days"} (${asks.length}):`,
+    ...asks.slice(0, 10).map(({ ask, topic, note }) => `- ${ask}${line(topic) ? ` ${JSON.stringify(line(topic))}` : ""}: ${note}`),
+    ...(asks.length > 10 ? [`- and ${asks.length - 10} more on your next check-ins`] : []),
+    'Still need one? Open it again: manage { action: "asks", args: { op: "reopen", asks: ["<id>"], reason: "<why you still need it>" } }. An ask opened again never closes by itself.',
+  ];
+}

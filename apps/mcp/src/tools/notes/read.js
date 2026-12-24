@@ -9,6 +9,7 @@ import {
 } from "@context/collaboration";
 import { describeDrawing, isDrawingPath, parseDrawing } from "../../../../../packages/drawings/src/excalidraw.js";
 import { drawingEmbedLine } from "../../notes/embeds.js";
+import { attachedLine } from "../../notes/noteFiles.js";
 import { mockEmbedLines } from "../../notes/mockStubs.js";
 import { tableEmbedLines } from "../../notes/tableEmbeds.js";
 import { encryptedNoteRefusal, openStoredNote } from "../../notes/sealing.js";
@@ -244,7 +245,7 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
       // stale address is holding one somewhere, and the next write must use
       // the path it is being given rather than the one it asked for.
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
-      `${drawingEmbedLine(actualText)}${tables}${mockLines}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
+      `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
 }
 

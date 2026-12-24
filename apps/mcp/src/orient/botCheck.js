@@ -23,11 +23,12 @@ import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
 import { taskItem, workList, workTasks } from "./workList.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
+import { phase } from "../mcp/phase.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
 import { orgCheckIn } from "./orgGuide.js";
-import { forPeopleLines } from "./forPeople.js";
+import { forPeopleLines, unansweredLines } from "./forPeople.js";
 
 const { mailJoinName } = areaBots;
 const { answersTo, cardMailName, cardOwner } = botFolders;
@@ -61,6 +62,7 @@ function itemLine(item, now = Date.now()) {
 
 function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc" && typeof item.relay === "string") return `- ${item.relay}`;
   if (item.kind === "doc" && item.lifecycle) return lifecycleLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
@@ -192,7 +194,7 @@ export function waitedWords(since, now = Date.now()) {
 function lifecycleLine(item, now) {
   const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
   const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : "owner")).join(" and ");
-  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their delegate)` : "";
+  const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their executive assistant)` : "";
   const how = roles.includes("waiting")
     ? "the step's owner is blocked on you: do what it needs, then clear waiting_on in the sheet so it returns to the owner"
     : roles.includes("owner")
@@ -241,7 +243,7 @@ function commentLine(item, now = Date.now()) {
   const answer = thread === null ? "" : `\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`;
   // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
   // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
-  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their delegate)` : "";
+  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their executive assistant)` : "";
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
@@ -304,7 +306,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // Only that bot's own connection records a check-in (`recordCheckIn`). Anyone else gets the read-only answer, and
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
-  const bound = checkable ? await boundAs(store, bot, boundOf) : null;
+  // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
+  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundOf)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
@@ -316,14 +319,17 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  await sweepLifecycles(store);
+  await phase(store, "check_sweep", () => sweepLifecycles(store));
   let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) }) : null;
+    answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) })) : null;
   } catch {
     answer = null;
   }
+  // Behind this answer, the asks in it that a standing rule or their age settles are closed (`asks/ruleRun.js`). A managed
+  // bot's work list has no lines to say so in, so it is woken for them instead.
+  if (answer) hold.onAsks?.(answer, { bot: boundMail, wake: work });
   if (work) {
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
@@ -362,10 +368,10 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   const forPeople = forPeopleLines(answer, now);
-  const owned = [...forPeople, ...ownedLines(answer, now)];
+  const owned = [...forPeople, ...unansweredLines(answer), ...ownedLines(answer, now)];
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   // The chart or the guide's rules changed since its last check-in: the full orient, once, as a first check-in gets.
-  const org = await orgCheckIn(store, boundMail, answer.previousAt ?? null, everything);
+  const org = await phase(store, "check_org", () => orgCheckIn(store, boundMail, answer.previousAt ?? null, everything));
   if (full !== null && org.refresh) return withLine(await full(answer.previousAt ?? null), [...owned, ...(cursor ? [cursor] : [])].join("\n") || null);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
@@ -386,7 +392,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       ...states,
       ...owned,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
-      ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
+      ...(await phase(store, "check_threads", () => threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now }))),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,
       CHECK_ANSWER_LINE,
       ...(cursor ? [cursor] : []),

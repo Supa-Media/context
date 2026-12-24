@@ -11,15 +11,18 @@ import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import type { FolderListSource } from "../../files/listBlock/model";
 import { texChatTarget } from "../../layout/slots";
 import type { MailRoute } from "../../mailPage/MailRouteContext";
+import { mailAhead } from "../../mailPage/mailAhead";
 import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
 import type { Presence } from "../../presence/usePresence";
 import { knowPeople } from "../data/names";
+import { promptsOf } from "../data/prompts";
 import type { MailParty } from "../data/types";
 import type { MailPorts, PageBody } from "../ports";
 import { LivePage } from "./LivePage";
 import { liveApi } from "./liveApi";
+import { liveFiles } from "./liveFiles";
 import { liveOutbox } from "./liveOutbox";
 import { liveMail } from "./liveSocket";
 import { savedFor } from "./savedPort";
@@ -46,8 +49,21 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     const token = async (refresh: Parameters<typeof mint>[1]) => (await grant.current({ workspaceId: workspaceId as Id<"workspaces"> }, refresh)).accessToken;
     return {
       wire,
-      api: liveApi(async (body) => (url === null ? null : askMailGatewayFor({ url, token, body })), wire),
-      live: url === null ? null : liveMail({ gatewayOrigin: new URL(url).origin, token }),
+      api: { ...liveApi(async (body) => {
+        if (url === null) return null;
+        if (mailAhead().has(body)) {
+          // Taking the token first is what lets its lists be taken (`mailAhead.ts`).
+          await token(false).catch(() => null);
+          const early = await mailAhead().answer(workspaceId, body);
+          if (early !== null) return early;
+        }
+        return askMailGatewayFor({ url, token, body });
+      }, wire), askedAt: () => {
+        const at = mailAhead().askedAt(workspaceId);
+        return at === null ? null : new Date(at).toISOString();
+      } },
+      files: url === null ? null : liveFiles({ url: url.replace(/\/files\/mail$/, "/files/attachment"), token }),
+      live: url === null ? null : liveMail({ gatewayOrigin: new URL(url).origin, token, askedEarlier: () => mailAhead().askedAt(workspaceId) !== null }),
     };
     // `mint` is read through `grant`; only its type is used here.
   }, [workspaceId, me]);
@@ -65,7 +81,8 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
 
   const scope = approvalsScope(data?.contexts ?? NO_CONTEXTS, workspaceId);
   const target = data === null ? null : texChatTarget(data);
-  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, othersOnOpen: true });
+  const approvals = useApprovals({ workspaceId: scope.workspaceId, workspaceIds: scope.workspaceIds, endpoint: data?.endpoint ?? null, enabled: target !== null && scope.workspaceId !== null, ownWorkspaceId: target?.workspaceId ?? null });
+  const prompts = useMemo(() => (approvals.available ? promptsOf(approvals, workspaceId, target?.workspaceId ?? null) : null), [approvals, workspaceId, target?.workspaceId]);
   const held = useRef(approvals);
   held.current = approvals;
   const texId = target?.workspaceId;
@@ -80,17 +97,20 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     me,
     api: mail.api,
     live: mail.live,
+    files: mail.files,
     saved,
     outbox,
     chatWith: (id) => mail.wire.chatOf(id) ?? newChatWith(id),
     sides: (chat, people) => mail.wire.sides(chat, people),
+    ...(route.address === undefined || route.go === undefined ? {} : { address: { current: route.address, go: route.go } }),
     Page,
     openFull: ({ path }) => onOpen(path),
     // A hook, called once by the page on every render.
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useBot: (party: MailParty | null) => useLiveBot({ party, workspaceId, me: route.me, source: folderLists, canEdit }),
     Tex,
-    tex: { working: false, waiting: approvals.items.length > 0 },
+    tex: { working: false, waiting: approvals.items.length > 0 || approvals.texts.length > 0 },
+    prompts,
     offline: useReachability() === "offline",
   };
 }

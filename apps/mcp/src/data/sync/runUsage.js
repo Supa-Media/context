@@ -24,7 +24,7 @@
  */
 
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
-import { parsedRules } from "../../workspaceStore/serve.js";
+import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
 import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
 import { frontMatterFields } from "./about.js";

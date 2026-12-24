@@ -30,6 +30,11 @@ export { INBOX_POLICY as CODEX_INBOX } from "./prompts.js";
 export const CODEX =
   "codex exec --disable apps --disable plugins --disable enable_request_compression --json --ephemeral --skip-git-repo-check --model \"$MODEL\" -c 'approval_policy=\"never\"' -c 'sandbox_mode=\"danger-full-access\"' -c 'features.multi_agent=true'";
 
+// The main orchestrator alone keeps its rollout ($CODEX_HOME/sessions/.../rollout-<ts>-<thread id>.jsonl, under
+// /tmp/botrun/codex and swept with the run), so the reserved reply slot can fork the live session
+// (`humanReply.mjs`). The probe and the helpers stay ephemeral.
+export const CODEX_ORCHESTRATOR = CODEX.replace(" --ephemeral", "");
+
 // The owner receives the user code through Setup or a trusted MCP client. No workspace restore, tools, mail or grant in a login box.
 export function deviceCode(screen) {
   const plain = screen.replace(/\x1b\[[0-9;]*m/g, "");

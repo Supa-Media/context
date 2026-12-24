@@ -17,6 +17,12 @@ const OPEN = 1;
 /** Past the hourly limit's end, so a clock a little out does not ask too soon. */
 const LIMIT_MARGIN_MS = 2_000;
 
+/**
+ * A deploy drops every open page's connection at once, and all of them asking for their lists together held up the
+ * workspace's object for seconds (2026-12-22, 10:46 PM ET). So each asks at its own moment within this.
+ */
+export const SPREAD_MS = 2_000;
+
 interface SocketLike {
   readyState: number;
   send(data: string): void;
@@ -30,7 +36,10 @@ interface SocketLike {
 export interface LiveMailOptions {
   gatewayOrigin: string;
   token: (refresh: GrantRefresh) => Promise<string>;
+  /** Whether the lists on screen were asked for well before this first came up, so what changed since is unknown. */
+  askedEarlier?: () => boolean;
   /** For tests. */
+  random?: () => number;
   open?: (url: string, protocols: string[]) => SocketLike;
   ticket?: (token: string) => Promise<string>;
 }
@@ -56,12 +65,15 @@ export function liveMail(options: LiveMailOptions): MailLive {
     let missed = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let ping: ReturnType<typeof setInterval> | null = null;
+    let back: ReturnType<typeof setTimeout> | null = null;
 
     const clear = () => {
       if (retry !== null) clearTimeout(retry);
       if (ping !== null) clearInterval(ping);
+      if (back !== null) clearTimeout(back);
       retry = null;
       ping = null;
+      back = null;
     };
     const later = (ms: number) => {
       clear();
@@ -103,7 +115,8 @@ export function liveMail(options: LiveMailOptions): MailLive {
         ping = setInterval(() => {
           if (live.readyState === OPEN) live.send(mailPingFrame());
         }, PING_MS);
-        if (missed) hear({ t: "back" });
+        if (missed) back = setTimeout(() => hear({ t: "back" }), (options.random ?? Math.random)() * SPREAD_MS);
+        else if (options.askedEarlier?.() === true) hear({ t: "back" });
         missed = true;
       };
       live.onmessage = (event) => {

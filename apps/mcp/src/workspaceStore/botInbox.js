@@ -232,13 +232,11 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
   function prune(bot, at) {
     // What the age and size limits drop unanswered is logged `stale`, before it goes; one already fulfilled is not
     // open in the log, so it is never marked stale (SUPA-255).
-    if (owedLog.on()) {
-      const going = [
-        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
-        ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT)),
-      ];
-      for (const row of going) logLeft("stale", row, at, { by: "queue" });
-    }
+    const going = [
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS)),
+      ...all(sql.exec(`SELECT * FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT)),
+    ];
+    for (const row of going) logLeft("stale", row, at, { by: "queue" });
     sql.exec(`DELETE FROM ws_bot_asks WHERE at < ? AND NOT (${LIFECYCLE_KEYS})`, at - BOT_INBOX_KEPT_MS);
     sql.exec(`DELETE FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? AND NOT (${LIFECYCLE_KEYS}) ORDER BY at DESC LIMIT ?)`, bot, bot, MAX_PER_BOT);
   }
@@ -427,7 +425,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         const note=pathOf(row);
         if (!note || !sees(note)) continue;
         const blocker = work ? positionBlocker(sql, { noteId: row.note_id, thread: row.thread, position: row.position }, at) : null;
-        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),
+        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),
           ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}), ...(blocker ? { state: "blocked", blocker } : {})});
       }
       for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
@@ -497,15 +495,17 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
     },
     /**
      * Every item owed an answer that arrived at or after `since` and its bot has not read since its newest line:
-     * `[{bot, at}]`, for the wake (`botWake.js`). Names and times only; any reader's clearance is the bot's own check's.
+     * `[{bot, at, note, noteId, from, thread}]`, for the wake (`botWake.js`). Names, paths and times only; the wake
+     * names an ask's note only where the bot reads it (`hookClearance.js`).
      */
     unread(since) {
+      const ask = (row, at) => ({ bot: row.bot, at, note: pathOf(row) ?? null, noteId: typeof row.note_id === "string" && row.note_id !== "" ? row.note_id : null, from: typeof row.sender === "string" && row.sender !== "" ? row.sender : null, thread: typeof row.thread === "string" && row.thread !== "" ? row.thread : null });
       return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
         .filter((row) => isOwedAsk(row))
-        .map((row) => ({ bot: row.bot, at: Number(row.at) }))
+        .map((row) => ask(row, Number(row.at)))
         .concat(positionAsks(sql, directory(), () => true, undefined, { orgCore: orgCore() })
           .filter(row => row.assigned >= since && pathOf(row) != null)
-          .map(row => ({ bot: row.bot, at: row.assigned })));
+          .map(row => ask(row, row.assigned)));
     },
     /** The event log, for the scorecard's reads (`botEvents.js`). */
     events,

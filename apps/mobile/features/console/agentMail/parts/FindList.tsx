@@ -9,7 +9,8 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
-import { canBeWritten, namesOf, seatLine, shownName } from "../data/names";
+import { canBeWritten, namesOf, peopleKnown, seatLine, shownName } from "../data/names";
+import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
 import { Bar, DidNotLoad, Head, Key, Working } from "./Bits";
 import { ChatFace, MailFace, TexFace } from "./Faces";
@@ -21,7 +22,10 @@ export const SEARCH_WAIT_MS = 150;
 
 export function FindList({
   mode,
+  q,
+  onQ,
   api,
+  held,
   recent,
   people,
   now,
@@ -33,7 +37,12 @@ export function FindList({
   onChat,
 }: {
   mode: "find" | "new";
+  /** The words typed, which the page's address carries for a search. */
+  q: string;
+  onQ: (q: string) => void;
   api: MailApi;
+  /** What the page finds itself, drawn until the server has answered; null for nothing (`data/foundHeld.ts`). */
+  held: (q: string) => SearchPage | null;
   /** The newest chats, before anything is typed. */
   recent: readonly ChatRow[];
   people: PeopleMap;
@@ -51,8 +60,7 @@ export function FindList({
   const colors = useColors();
   const look = useMailLook();
   const fieldFont = useFieldFont(areasType.value);
-  const [q, setQ] = useState("");
-  const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(null);
+  const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(() => (mode === "new" ? everyone.held(api) : null));
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   const loadingMore = useRef(false);
@@ -67,6 +75,7 @@ export function FindList({
           (page) => {
             if (!live) return;
             setAnswer({ q: words, page });
+            if (words === "") everyone.keep(api, page);
             setFailed(false);
           },
           () => live && setFailed(true),
@@ -90,11 +99,13 @@ export function FindList({
         loadingMore.current = false;
       });
   };
-  const all = { ...people, ...answer?.page.people };
-  const found = (answer?.page.found ?? []).filter(canBeWritten);
-  const hits = mode === "find" ? (answer?.page.hits ?? []) : [];
-  const tex = onTex !== null && "tex".includes(words.toLowerCase());
   const settled = answer !== null && answer.q === words;
+  const early = settled || words === "" ? null : held(words);
+  const shown = early ?? answer?.page;
+  const all = { ...people, ...shown?.people };
+  const found = (shown?.found ?? []).filter(canBeWritten);
+  const hits = mode === "find" ? (shown?.hits ?? []) : [];
+  const tex = onTex !== null && "tex".includes(words.toLowerCase());
   return (
     <View style={styles.column} testID={`agent-mail-${mode}`}>
       <Bar>
@@ -108,7 +119,7 @@ export function FindList({
         {mode === "find" ? <Icon name="search" size={16} color={colors.muted} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
         <TextInput
           value={q}
-          onChangeText={setQ}
+          onChangeText={onQ}
           // The field keeps its keys from the page, so the page's own Escape never hears this one.
           onKeyPress={(event) => event.nativeEvent.key === "Escape" && onClose()}
           autoFocus
@@ -125,7 +136,7 @@ export function FindList({
           <>
             {recent.length > 0 ? <Head words="Recent" first inset={10} /> : null}
             {recent.map((row) => (
-              <ChatLine key={row.chat} row={row} people={people} seat={false} on={false} onPress={() => onChat(row)} />
+              <ChatLine key={row.chat} row={row} people={people} known={peopleKnown()} seat={false} on={false} onChat={onChat} />
             ))}
           </>
         ) : failed ? (
@@ -154,7 +165,7 @@ export function FindList({
               return <HitLine key={`${hit.message}:${hit.thread}`} hit={hit} q={words} parties={parties} now={now} onPress={() => onHit(hit, parties)} />;
             })}
             {settled && found.length + hits.length === 0 && !tex ? <Head words={mode === "new" ? `Nobody called “${words}”` : `Nothing holds “${words}”`} first inset={10} /> : null}
-            {answer === null ? <Working words="Looking" /> : null}
+            {answer === null || early !== null ? <Working words="Looking" /> : null}
           </>
         )}
       </ScrollView>

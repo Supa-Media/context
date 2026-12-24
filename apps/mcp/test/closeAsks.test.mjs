@@ -13,7 +13,11 @@
  *  5. a shared thread closed whole in `closeAsks` → "where somebody else still owes an answer in the thread";
  *  6. the bot's name not checked in `open` → "a bot closes its own ask and anybody else's, signed as itself";
  *  7. a review let through `refusalOf` → "a review and a project's pinned step are refused";
- *  8. a `rule` let through `closeAsks` → "a rule closes nothing until the act can check it".
+ *  8. `fits` not asked in `refusalOf` → "a rule closes nothing on its caller's word";
+ *  9. `MORE` not read in `mail.js`, two lines given one time in `moreLines.js`, or a wake for each thread in `wakesOf` →
+ *     "thirty old asks from one sender in one note close together";
+ *  10. `MORE` not read in `comment.js` → "a bot closing several in a note it shares with another bot saves it once";
+ *  11. `askerGone` not asked in `settleAll` → "nobody is said to have been told".
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +27,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { obligations } from "../src/workspaceStore/obligations.js";
+import { moreMail } from "../src/tools/notes/moreLines.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
@@ -94,6 +99,20 @@ test("someone who may edit the note but never owed the ask closes it: the receip
   assert.doesNotMatch(JSON.stringify(answer), /unora|ukim/);
 });
 
+test("nobody is said to have been told where whoever asked is no longer here, or has left that mail", async () => {
+  const w = await world();
+  const asked = (from, topic, minutes) => ({ at: ago(minutes), from, to: "role:pos-1", text: `[topic: ${topic}] Ok?`, mailKind: "ask" });
+  const text = mailNote("Founder and Builder", [asked("bramble", "Moss", 30), asked("atlas", "Budget", 20)]);
+  await w.put(PAIR, text);
+  const [gone, here] = [waitOf(w, PAIR, 0), waitOf(w, PAIR, 1)];
+  const answer = await close(w, "nora", [gone, here]);
+  assert.deepEqual(answer.results.map((each) => [each.ask, each.outcome, each.told]), [[gone, "closed", false], [here, "closed", true]]);
+  const left = await world();
+  const lines = mailNote("Founder and Builder", [asked("atlas", "Budget", 20)]);
+  await left.put(PAIR, comments.applyChanges(lines, mail.appendMail(lines, { kind: "left", from: "atlas", at: ago(5) }).changes));
+  assert.deepEqual((await close(left, "nora", [waitOf(left, PAIR)])).results.map((each) => [each.outcome, each.told]), [["closed", false]]);
+});
+
 test("someone who may only read the note closes nothing, and no line is written", async () => {
   const w = await world();
   await askNora(w);
@@ -130,13 +149,57 @@ test("many at once: each is answered for itself, and a bad one never fails the r
   assert.equal(w.lines(PAIR).length, lines);
 });
 
-test("thirty old asks from one sender in one note close together", async () => {
+/** How many times each note is saved from now on, by path. */
+function saves(w, ...paths) {
+  const kept = new Map(paths.map((path) => [`notes/${w.idAt(path)}.md`, 0]));
+  const put = w.team.objects.put.bind(w.team.objects);
+  w.team.objects.put = (key, ...rest) => (kept.has(key) && kept.set(key, kept.get(key) + 1), put(key, ...rest));
+  return () => [...kept.values()];
+}
+
+test("thirty old asks from one sender in one note close together: one save, a receipt and a line for each, and the asker woken once", async () => {
   const w = await world();
   const lines = Array.from({ length: 30 }, (_, index) => ({ at: ago(100 - index), from: "atlas", to: "role:pos-1", text: `[topic: Item ${index}] Ok?`, mailKind: "ask" }));
   await w.put(PAIR, mailNote("Founder and Builder", lines));
+  const [woken, saved] = [wakes(w), saves(w, PAIR)];
   const answer = await close(w, "nora", lines.map((_, index) => waitOf(w, PAIR, index)));
-  assert.deepEqual([...new Set(answer.results.map((each) => each.outcome))], ["closed"], JSON.stringify(answer.results.find((each) => each.problem)));
-  assert.equal(receipts(w).length, 30);
+  assert.deepEqual([...new Set(answer.results.map((each) => `${each.outcome} ${each.told}`))], ["closed true"], JSON.stringify(answer.results.find((each) => each.problem)));
+  assert.deepEqual(saved(), [1]);
+  assert.deepEqual([...new Set(threads.threadsOf(mail.parseMail(w.textAt(PAIR)).events).map((each) => each.state))], ["closed"]);
+  // Each receipt names its own line, so each can be told apart and opened again.
+  const said = w.lines(PAIR).filter((line) => line.mailKind === "close").map((line) => Date.parse(line.at));
+  assert.deepEqual(receipts(w).map((each) => each.line_at).sort(), said);
+  assert.equal(new Set(said).size, 30);
+  assert.deepEqual(woken.map(({ bot, note, thread }) => ({ bot, note, thread })), [{ bot: "atlas", note: PAIR, thread: null }]);
+});
+
+test("a bot closing several in a note it shares with another bot saves it once, and so does a person with a page's comments", async () => {
+  const w = await world();
+  const old = ["Deploy", "Rollback", "Freeze"].map((topic, index) => ({ at: ago(60 - index), from: "atlas", to: "birch", text: `[topic: ${topic}] Ship it?`, mailKind: "ask" }));
+  await w.team.objects.put(`notes/${w.idAt(BOTS)}.md`, mailNote("Mail between atlas and birch", old));
+  let text = "# Plan\n\nShip the page.\n\nPick a day.\n";
+  for (const quote of ["Ship the page.", "Pick a day."]) text = comments.applyChanges(text, comments.addThread(text, { quote, author: "@kim", body: "@atlas check this by tomorrow 3 PM", at: ago(10) }).changes);
+  const noteId = await w.put(PAGE, text);
+  w.team.onTreeChange({ paths: [PAGE] });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const onPage = w.team.sql.exec("SELECT rowid AS ref FROM ws_obligations WHERE note_id = ?", noteId).toArray().map((row) => `ob-${row.ref}`);
+  assert.equal(onPage.length, 2);
+  const saved = saves(w, BOTS, PAGE);
+  const answer = await w.closeAs("nora", "birch", { asks: old.map((_, index) => waitOf(w, BOTS, index)), reason: "Done elsewhere" });
+  assert.deepEqual(answer.results.map((each) => each.outcome), ["closed", "closed", "closed"], JSON.stringify(answer));
+  assert.deepEqual((await close(w, "nora", onPage)).results.map((each) => each.outcome), ["closed", "closed"]);
+  assert.deepEqual(saved(), [1, 1]);
+  assert.deepEqual(comments.parseComments(w.textAt(PAGE)).threads.map((each) => each.events.at(-1).text), ["Closed this ask: Not needed now", "Closed this ask: Not needed now"]);
+});
+
+test("a line that cannot go with the others says so, and only a close or an ack rides along", () => {
+  const text = mailNote("Founder and Builder", [{ at: ago(9), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Ok?", mailKind: "ask" }]);
+  const { events } = mail.parseMail(text);
+  const id = threads.threadsOf(events)[0].id;
+  const asked = [{ close: id, reason: "Old" }, { close: "t_zzzz", reason: "Old" }, { text: "Hello", to: "atlas" }, { text: "Fine", reply_to: id, kind: "ack" }];
+  const more = moreMail(text, asked, { events, path: PAIR, entry: { kind: "mail", from: "@nora", to: "everyone" }, at: new Date().toISOString(), bot: false, tex: false, subjects: true });
+  assert.deepEqual(more.at.map((at) => at !== null), [true, false, false, true]);
+  assert.deepEqual(more.entries.map((each) => each.mailKind), ["close", "ack"]);
 });
 
 test("where somebody else still owes an answer in the thread, theirs stays open", async () => {
@@ -263,11 +326,43 @@ test("manage asks closes them through the same act, signed as the bot whose logi
   assert.deepEqual([line.from, line.mailKind, line.text], ["birch", "close", "Already paid"]);
 });
 
-test("a rule closes nothing until the act can check it", async () => {
+test("manage asks opens one again for the bot that asked: whoever it was on is asked again, and the bot that closed it is woken", async () => {
+  const w = await world();
+  await askNora(w);
+  const { results } = await w.closeAs("nora", "birch", { asks: [waitOf(w, PAIR)], reason: "Already paid" });
+  assert.equal(results[0].outcome, "closed", JSON.stringify(results));
+  const woken = wakes(w);
+  await w.bind("kim", "atlas");
+  const reopen = (extra) => w.tool("kimAi", "manage", { action: "asks", args: { op: "reopen", asks: [results[0].ref], reason: "The invoice came back", ...extra } });
+  assert.equal((await reopen({ from: "birch" })).isError, true, "a login says only the bots it is");
+  assert.equal(threadOf(w, PAIR).state, "closed");
+  const answer = await reopen({});
+  assert.equal(answer.isError, false, answer.text);
+  assert.match(answer.text, /"outcome":"reopened"/);
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.from, line.to, line.text], ["atlas", "role:pos-1", "Opened this ask again: The invoice came back"]);
+  assert.deepEqual([threadOf(w, PAIR).state, threadOf(w, PAIR).waitingOn], ["waiting", "role:pos-1"]);
+  assert.deepEqual(woken.map((each) => [each.bot, each.from]), [["birch", "atlas"]]);
+});
+
+test("a person's own AI app bound to no bot closes one, with what it used on its line", async () => {
+  const w = await world();
+  await askNora(w);
+  const woken = wakes(w);
+  const answer = await w.tool("noraAi", "manage", { action: "asks", args: { op: "close", asks: [waitOf(w, PAIR)], reason: "Already paid" } });
+  assert.match(answer.text, /"outcome":"closed"/, answer.text);
+  const line = w.lines(PAIR).at(-1);
+  assert.deepEqual([line.mailKind, line.text], ["close", "Already paid"]);
+  assert.equal(threadOf(w, PAIR).state, "closed");
+  assert.deepEqual(receipts(w).map((each) => [each.by, each.signed]), [["unora", "@nora"]]);
+  assert.deepEqual(woken.map((each) => each.bot), ["atlas"]);
+});
+
+test("a rule closes nothing on its caller's word", async () => {
   const w = await world();
   await askNora(w);
   const answer = await w.closeAs("nora", "birch", { asks: [waitOf(w, PAIR)], reason: "By rule", acting: { rule: "rules/spend.md", ruleName: "Spend" } });
-  assert.match(answer.problem, /rule/);
+  assert.deepEqual(answer.results.map((each) => [each.outcome, each.problem]), [["refused", "That rule doesn't close this ask."]]);
   assert.deepEqual(receipts(w), []);
 });
 

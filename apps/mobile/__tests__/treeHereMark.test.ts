@@ -71,6 +71,12 @@ describe("the open note in the file tree", () => {
     expect(rowFor(container, "notes").querySelector("[data-testid='tree-here']")).not.toBeNull();
     expect(rowFor(container, "plan").querySelector("[data-testid='tree-here']")).toBeNull();
   });
+
+  test("a folder is never marked, even when it is the selected row (Sayo, 2026-12-23)", () => {
+    const folder: TreeRow = { ...NOTE, kind: "folder", key: "bots", path: "bots", name: "bots", label: "bots", selected: true };
+    const container = render([folder, NOTE]);
+    expect(container.querySelectorAll("[data-testid='tree-here']")).toHaveLength(0);
+  });
 });
 
 describe("a row with something new under it", () => {

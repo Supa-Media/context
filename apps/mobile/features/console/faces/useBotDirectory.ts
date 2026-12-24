@@ -4,6 +4,9 @@
  * read (`pageCache.ts`), then each card's logo (its `avatar:`, or `avatar-dark:` on a dark screen) read through the
  * card, which is its gate, as Agent Mail reads it (`useBotFaces.ts`). A workspace with no bots leaves
  * the directory empty and every surface draws what it drew before; a read that fails is asked for again.
+ *
+ * What was read is kept for the tab beside the saved mail (`savedMail.ts`, which signs it out and forgets a workspace
+ * left), so a reload draws each bot's own face at once and the cards read again put right what changed.
  */
 
 import { useAction } from "convex/react";
@@ -19,7 +22,9 @@ import { botCardsIn, botsFolder, legacyBotsFolder, peopleFolder } from "../files
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { dataUrlFor } from "../files/imageBytes";
 import { readPicture } from "./botPictures";
-import { botKey, clearBots, setBotSrc, setBots, setBotScheme } from "./botIdentity";
+import { savedMailCopy } from "../../offline/savedMail";
+import type { CacheScope } from "../../offline/keys";
+import { botIdentityFor, botKey, clearBots, setBotSrc, setBots, setBotScheme, setBotsPending, type BotCard } from "./botIdentity";
 
 const word = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
@@ -47,6 +52,29 @@ export function directoryOf(root: string, notes: readonly ListNote[], scheme: "l
 }
 
 const foldersOf = (root: string) => [botsFolder(root), legacyBotsFolder(root), peopleFolder(root)];
+
+/** How long a name no bot has answered to waits for the first read before it is drawn by its own character. */
+const FIRST_READ_MS = 4_000;
+/** The most a tab keeps of pictures, as text: a tab holds about five million characters for everything. */
+const KEPT_PICTURES = 1_500_000;
+
+/** The bots with their pictures as they are kept, first ones first until the room for pictures is gone. */
+export function keptBots(cards: readonly BotCard[], srcOf: (card: BotCard) => string | null): BotCard[] {
+  let room = KEPT_PICTURES;
+  return cards.map((card) => {
+    const src = srcOf(card);
+    if (src === null || src.length > room) return { ...card, src: null };
+    room -= src.length;
+    return { ...card, src };
+  });
+}
+
+/** What was kept, or null where it is not a list of bots, as an older version may have left. */
+export function botsFrom(kept: unknown): BotCard[] | null {
+  if (!Array.isArray(kept)) return null;
+  const whole = kept.every((each) => typeof each?.name === "string" && Array.isArray(each.keys) && each.keys.every((key: unknown) => typeof key === "string") && (each.src === null || (typeof each.src === "string" && each.src.startsWith("data:image/"))));
+  return whole ? (kept as BotCard[]) : null;
+}
 
 /** How long each further try waits for a folder that could not be read. */
 const AGAIN_MS = [2_000, 10_000, 30_000];
@@ -77,7 +105,7 @@ export async function readBotFolders(
   }
 }
 
-export function useBotDirectory(source: FolderListSource | undefined, workspaceId: string | null): void {
+export function useBotDirectory(source: FolderListSource | undefined, workspaceId: string | null, scope: CacheScope | null = null): void {
   const readNoteImage = useAction(api.functions.files.readNoteImage);
   const scheme = useScheme();
   const root = areasFolderNow();
@@ -88,9 +116,13 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
       return;
     }
     let live = true;
+    const saved = scope === null ? null : savedMailCopy<unknown>(workspaceId, scope, `faces:${scheme}`);
     const apply = (notes: readonly ListNote[]) => {
       const found = directoryOf(root, notes, scheme);
-      setBots(found.map((bot) => ({ name: bot.name, keys: bot.keys, pictured: bot.leaf !== "", created: bot.created, chosen: bot.chosen })));
+      const cards = found.map((bot) => ({ name: bot.name, keys: bot.keys, pictured: bot.leaf !== "", created: bot.created, chosen: bot.chosen }));
+      setBots(cards);
+      setBotsPending(false);
+      const reads: Promise<unknown>[] = [];
       for (const bot of found) {
         if (bot.leaf === "") continue;
         const read = async () => {
@@ -101,16 +133,30 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
             return null;
           }
         };
-        void readPicture({ key: `${workspaceId}|${bot.leaf}`, read }).then((src) => {
-          if (live && src !== null) setBotSrc(bot.keys[0] ?? bot.name, src);
-        });
+        reads.push(readPicture({ key: `${workspaceId}|${bot.leaf}`, read }).then((src) => {
+          const key = bot.keys[0] ?? bot.name;
+          // One that can't be read is drawn as its character, unless a picture of it is already up.
+          if (live && (src !== null || botIdentityFor(key)?.src == null)) setBotSrc(key, src);
+        }));
       }
+      void Promise.all(reads).then(() => {
+        if (live) saved?.keep(keptBots(cards, (card) => botIdentityFor(card.keys[0] ?? card.name)?.src ?? null));
+      });
     };
     const cached = (folder: string) => cachedFolder(source, folder)?.notes ?? [];
-    apply(foldersOf(root).flatMap(cached));
+    const known = foldersOf(root).flatMap(cached);
+    const kept = botsFrom(saved?.read());
+    if (kept !== null) setBots(kept);
+    if (known.length > 0) apply(known);
+    else if (kept === null) {
+      setBots([]);
+      setBotsPending(true);
+    }
+    const first = setTimeout(() => setBotsPending(false), FIRST_READ_MS);
     void readBotFolders(foldersOf(root), (folder) => readFolder(source, folder).then((read) => read.notes), cached, () => live, apply);
     return () => {
       live = false;
+      clearTimeout(first);
     };
-  }, [source, workspaceId, root, scheme, readNoteImage]);
+  }, [source, workspaceId, scope, root, scheme, readNoteImage]);
 }

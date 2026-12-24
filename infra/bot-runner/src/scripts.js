@@ -22,23 +22,36 @@ import { streamUsage } from "./streamUsage.js";
 import { BOX_UI } from "./browser.js";
 import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
 import { harnessOf } from "./harnesses.js";
-export { BOT_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
+export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./container.js";
 import { helperAgentsOf } from "./prompts.js";
+import { reliableAsksOf } from "./reliableAsks.js";
+import { personFirstOn } from "./personFirst.mjs";
+import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
-export function orchestrationEnv(adapter, who, run, unified) {
+export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true) {
   const botName = run.botName ?? who.botName;
   const cardPath = run.cardPath ?? "";
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
   return {
     INBOX_BOT: who.bot,
+    INBOX_BOT_NAME: botName ?? who.bot,
+    INBOX_CARD_PATH: cardPath,
     INBOX_HELPER_LIMIT: String(helperLimit),
     // The small, medium and large models a helper starts on (`modelClasses.cjs`); none, and every helper runs MODEL.
     HELPER_MODELS: JSON.stringify(parseModelClasses(JSON.stringify(run.modelClasses ?? null)) ?? {}),
     UNIFIED_INBOX: unified ? "1" : "0",
-    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath }),
-    AGENTS: helperAgentsOf(botName, unified, cardPath),
+    HELPER_NOTES_CARD: cardPath,
+    HELPER_NOTES: run.helperNotes === true ? "1" : "0",
+    HELPER_HARNESS: run.harness ?? "claude-code",
+    PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
+    // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
+    RUN_SCOPE: scope ? JSON.stringify(scope) : "",
+    // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
+    // live-state snapshot says so (`humanReply.mjs` `readLiveState`).
+    RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
+    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
 
@@ -47,7 +60,18 @@ export function orchestrationEnv(adapter, who, run, unified) {
  * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
  */
 export function restartRetryOf(value) {
+  // The same on-unless-"0"-or-"off" reading serves HEAVY_LOCK.
   return value === "0" || value === "off" ? "0" : "1";
+}
+
+/**
+ * SUPA-317's switch for one run: on unless the runner Worker's HELPER_CLASSES is "0" or "off" (the fast rollback), or
+ * the gateway sent `helperClasses: false` (the `runner.helper-classes` flag off for the bot's person). A payload from an
+ * older gateway, with no field, is on. Only "1" or "0" reaches the box.
+ */
+export function helperClassesOf(worker, run) {
+  if (restartRetryOf(worker?.HELPER_CLASSES) === "0") return "0";
+  return run?.helperClasses === false ? "0" : "1";
 }
 
 const INBOX = `${RUN_DIR}/inbox`;
@@ -112,9 +136,14 @@ export function inboxCommand() {
   return ["bash", "-c", `mkdir -p ${INBOX} && f=${INBOX}/$(date +%s%N)-$RANDOM && printf '%s' "$ITEM" > "$f.tmp" && mv "$f.tmp" "$f.json"`];
 }
 
-/** Prints the asks nobody took, one JSON line each, so the next run gets them. */
+/**
+ * Prints the asks nobody took, one JSON line each, so the next run gets them, and a `cutoff` line when a run past its
+ * short-run cutoff held background work back for the next run (`personFirst.mjs`). Unseen steers (`type: "steer"`,
+ * `alreadyRepliedToHuman`) go too, still marked, so the next run acts on them and never replies for them.
+ */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi`];
+  // A steer the orchestrator never saw (`work.mjs`) goes to the next run once: one carried in already is dropped.
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json ${HUMAN_INBOX}/*.json ${HUMAN_ACTIVE}/*.json; do cat "$f"; echo; done; for f in ${STEERS}/*.json; do grep -q '"carried":true' "$f" || { cat "$f"; echo; }; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
 }
 
 /**
@@ -174,6 +203,17 @@ export function runEnvOf(run, extra, worker) {
     GIT_SSL_CAINFO: SYSTEM_BUNDLE,
     SLOW_INBOX_READ: "1",
     RESTART_RETRY: restartRetryOf(worker?.RESTART_RETRY),
+    // SUPA-309's kill switch, the runner Worker's RELIABLE_ASKS: only "1" or "0" reaches the box (`reliableAsks.js`).
+    RELIABLE_ASKS: reliableAsksOf(worker),
+    // The person-first switch, the runner Worker's PERSON_FIRST: only "1" or "0" reaches the box (`personFirst.mjs`).
+    PERSON_FIRST: personFirstOn(worker?.PERSON_FIRST) ? "1" : "0",
+    // Reserved parallel human-reply slot (`humanReply.mjs`), on unless "0" or "off".
+    HUMAN_REPLY_SLOT: humanReplySlotOn(worker?.HUMAN_REPLY_SLOT) ? "1" : "0",
+    // SUPA-309's box-wide build lock (`heavy-lock.sh`) and the code steps it lets run at once (`work.mjs` `buildLimit`):
+    // the runner Worker's HEAVY_LOCK, on unless "0" or "off". Only "1" or "0" reaches the box.
+    HEAVY_LOCK: restartRetryOf(worker?.HEAVY_LOCK),
+    // SUPA-317's helper classes (`heavy-lock.sh`, `budget.mjs`): light helpers and heavy slots, "1" or "0".
+    HELPER_CLASSES: helperClassesOf(worker, run),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
@@ -230,6 +270,8 @@ export function runCommand(harness = "claude-code") {
     `  chmod +x ${RUN_DIR}/work`,
     "fi",
     "(",
+    // SUPA-317: the main run is one light process, counted by its held lock on light.main for as long as it lives.
+    `  if [ "\${HELPER_CLASSES:-1}" != 0 ]; then { : >> ${RUN_DIR}/light.main && exec 7< ${RUN_DIR}/light.main && flock -n 7; } 2>/dev/null; fi`,
     '  status=pending',
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/botrun/work start) || status=failed; fi',
     '  if [ "$status" = pending ]; then',
@@ -248,6 +290,7 @@ export function runCommand(harness = "claude-code") {
     `  export PATH="$PATH:${RUN_DIR}/bin:$HOME/.local/bin"`,
     // A failed browser must be visible to the bot without stopping unrelated work.
     `  timeout 15 ${RUN_DIR}/bin/box-ui check >/dev/null 2>&1 || printf '\\nBrowser preflight failed. Retry box-ui check before UI work.\\n' >> ${RUN_DIR}/prompt.txt`,
+    ...(harness === "antigravity" ? [`  chmod 0770 ${RUN_DIR} ${INBOX} ${RUN_DIR}/taken && chmod -R g+rwX ${RUN_DIR} 2>/dev/null || true`] : []),
     `  touch ${RUN_DIR}/launched`,
     harnessOf(harness).command(RUN_SECONDS),
     "  code=$?",
@@ -296,6 +339,21 @@ export function secretCheckScript() {
  * folder (the MCP config, prompt and output), every temporary file, and any file a harness or tool keeps a credential
  * in. `~/work` and Claude Code's session history (`~/.claude/projects`) stay. Exit 0 only when none of them is left.
  */
+/** Runs a harness's separate-user profile cleanup before BOT_USER sweeps the workspace. */
+export function cleanCommand(harness) {
+  const adapter = harnessOf(harness);
+  if (!adapter?.clean?.length || !adapter.cleanUser) return null;
+  return [
+    "bash",
+    "-c",
+    [
+      `[ -e ${RUN_DIR}/clean ] || exit 3`,
+      ...adapter.clean,
+      "exit 0",
+    ].join("\n"),
+  ];
+}
+
 export function sweepCommand(harness) {
   const adapter = harnessOf(harness);
   const gone = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json", "$HOME/.git-credentials", "$HOME/.config/gh/hosts.yml"];
@@ -304,7 +362,7 @@ export function sweepCommand(harness) {
     "-c",
     [
       `[ -e ${RUN_DIR}/clean ] || exit 3`,
-      ...(adapter.clean ?? []),
+      ...(adapter.cleanUser ? [] : adapter.clean ?? []),
       `rm -rf ${RUN_DIR} ${LOGIN_DIR} ${gone.join(" ")} $HOME/.claude.json.backup* 2>/dev/null`,
       "rm -rf /tmp/* /var/tmp/* 2>/dev/null",
       `for f in ${RUN_DIR} ${gone.join(" ")} $HOME/.claude.json.backup*; do [ -e "$f" ] && exit 4; done`,
@@ -320,7 +378,7 @@ export function pollCommand(progress = false) {
     ? `if [ -s ${RUN_DIR}/prepare ] || [ -e ${RUN_DIR}/launched ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
-    'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 16384 /tmp/botrun/helper-stats.json; fi',
+    'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 262144 /tmp/botrun/helper-stats.json; fi',
     `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
   ] : [];
   return ["bash", "-c", [`cat ${RUN_DIR}/exit 2>/dev/null || ${pending}`, ...report].join("\n")];
@@ -338,7 +396,7 @@ export function resultCommand(cgroup = "/sys/fs/cgroup") {
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const killedNames=()=>{try{const names=[];for(const l of require("child_process").execFileSync("dmesg",{encoding:"utf8",timeout:3000,stdio:["ignore","pipe","ignore"]}).split("\\n")){const m=/Killed process [0-9]+ \\(([A-Za-z0-9_.:-]{1,16})\\)/.exec(l);if(m)names.push(m[1])}return names.length?names.slice(-8):undefined}catch{return undefined}};const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
     `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure,limited:(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
+    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 

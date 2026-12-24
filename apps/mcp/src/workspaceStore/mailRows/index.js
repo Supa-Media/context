@@ -16,10 +16,12 @@ import { serveMailRowAsk } from "./reads.js";
 import { serveMailSeen } from "./seen.js";
 import { checkInShares } from "./check.js";
 import { lookAtAsks, settleAsks } from "../askCloses.js";
+import { serveReopen } from "../asks/reopenAsks.js";
 import { nextToTidy } from "./tidy.js";
 import { serveAskRules } from "../asks/rules.js";
+import { keepAges } from "../asks/unanswered.js";
 
-export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy", LOOK: "ws.mailrows.look", SETTLE: "ws.mailrows.settle", RULES: "ws.mailrows.rules" });
+export const MAIL_ROW_OPS = Object.freeze({ ASK: "ws.mailrows.ask", SEEN: "ws.mailrows.seen", STATUS: "ws.mailrows.status", CHECK: "ws.mailrows.check", TIDY: "ws.mailrows.tidy", LOOK: "ws.mailrows.look", SETTLE: "ws.mailrows.settle", REOPEN: "ws.mailrows.reopen", RULES: "ws.mailrows.rules", AGED: "ws.mailrows.aged" });
 const OPS = new Set(Object.values(MAIL_ROW_OPS));
 export const isMailRowOp = (op) => OPS.has(op);
 
@@ -44,21 +46,24 @@ export function workspaceMailRows(sql, env, deps = {}) {
     /** The notes to tidy next (`tidy.js`), or not served while that switch is off. */
     tidy: (fields, judge) => (mailTidyOn(env) ? nextToTidy(sql, { rows: deps.rows, objects: deps.objects, ready: writer.ready, now: deps.now ?? Date.now }, fields, judge) : { served: false }),
     current: (noteId) => writer.current(noteId),
+    whole: (noteId) => writer.whole(noteId),
     /** Whether `judge`'s reader may see a mail note, by its id: made per call, so access is always judged live. */
-    visible: (judge) => visibleNotes((row) => judge.sees(row), (noteId) => deps.rows?.byNoteId?.(noteId) ?? null),
+    visible: (judge, rowOf = (noteId) => deps.rows?.byNoteId?.(noteId) ?? null) => visibleNotes((row) => judge.sees(row), rowOf),
   };
 }
 
 /** One `ws.mailrows.*` op answered, or `{served: false}` where the rows are off. */
 export function serveMailRows(store, op, fields, judge) {
   if (store.mailRows === null || store.mailRows === undefined) return { served: false };
-  if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge);
+  if (op === MAIL_ROW_OPS.ASK) return serveMailRowAsk(store, fields, judge, { leftFirst: true });
   if (op === MAIL_ROW_OPS.SEEN) return serveMailSeen(store, fields, judge);
   if (op === MAIL_ROW_OPS.STATUS) return store.mailRows.writer.status(fields, judge);
   if (op === MAIL_ROW_OPS.CHECK) return checkInShares((cursor) => store.mailRows.writer.check({ ...fields, cursor }), { cursor: fields?.cursor ?? null });
   if (op === MAIL_ROW_OPS.LOOK) return lookAtAsks(store, fields, judge);
   if (op === MAIL_ROW_OPS.SETTLE) return settleAsks(store, fields, judge);
+  if (op === MAIL_ROW_OPS.REOPEN) return serveReopen(store, fields, judge);
   if (op === MAIL_ROW_OPS.RULES) return serveAskRules(store, fields, judge);
+  if (op === MAIL_ROW_OPS.AGED) return keepAges(store, fields, judge);
   if (op === MAIL_ROW_OPS.TIDY) return store.mailRows.tidy(fields, judge);
   return { served: false };
 }

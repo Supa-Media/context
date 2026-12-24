@@ -9,6 +9,8 @@
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
  * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
  *   so its next run starts from a fresh container.
+ * - `{op: "stop", bot}` → `{ok, stopped, state}`: the run going now is stopped and its container destroyed, so a wedged
+ *   run ends now instead of at its 2-hour cap; queued mail then starts the next run. The kept workspace stays.
  * - `{op: "key", bot, billing, secret}` → `{ok, ends}`: the credential sealed in the vault (`credential.js`).
  * - `{op: "login-start", bot}` → `{loginId, url}`: `claude setup-token` started in a short-lived container; the app
  *   opens `url` and the person signs in to Claude.
@@ -20,6 +22,9 @@
  *   The app's only: an agent's `secret` is refused (`mcpAct.js`).
  * - `{op: "secrets", bot, environment}` → `{secrets: [{environment, host, header, scheme}]}`: never a value.
  * - `{op: "secret-remove", bot, environment, host}` → `{ok, removed}`.
+ * - `environment-status`, `environment-login-start`, `environment-login-finish`, `environment-disconnect`: the
+ *   environment's own Claude, ChatGPT and Antigravity sign-ins, which its person's bots run on when they have none of their own
+ *   (SUPA-300, `environmentSignInAct.js`).
  *
  * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
@@ -29,6 +34,7 @@
 
 import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
+import { environmentSignInAct, isEnvironmentSignInAsk, validEnvironmentSignInAsk } from "./environmentSignInAct.js";
 import { isGoogle as isGoogleAsk } from "./antigravity.js";
 import { adminAssistantOf } from "../projects/assistantAdmin.js";
 import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
@@ -55,12 +61,12 @@ export function runnerOn(env) {
 
 const MAX_BODY_BYTES = 4096;
 const MANUAL_OPS = new Set(["wake", "urgent"]);
-const OPS = new Set([...MANUAL_OPS, "chat", "status", "live", "raise", "reset", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const OPS = new Set([...MANUAL_OPS, "chat", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
 const CODE = /^[\x21-\x7e]{4,512}$/;
-const WRITES = new Set([...MANUAL_OPS, "chat", "raise", "reset", "key", "login-start", "login-finish", "secret", "secret-remove"]);
+const WRITES = new Set([...MANUAL_OPS, "chat", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secret-remove"]);
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HOST = /^[A-Za-z0-9.*-]{1,253}$/;
 
@@ -81,6 +87,8 @@ export async function runAskOf(request) {
 /** The ask from a parsed body (the app's POST or the MCP door's `bot_run`), or null for anything malformed. */
 export function askOfBody(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  // Before a harness switch's check: these carry `harness` too.
+  if (isEnvironmentSignInAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validEnvironmentSignInAsk(body) ? body : null;
   if (isSwitchAsk(body)) return typeof body.bot === "string" && BOT.test(body.bot) && validSwitchAsk(body) ? body : null;
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
@@ -223,6 +231,15 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     if (card || !validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE) || (!person && (consoleDoor || !await unboundOwner(store,session,{mine:true})))) return refused("Use an unbound owner connection and a new bot name.");
     return createGoogleBot(ask,store,session);
   }
+  if (isEnvironmentSignInAsk(ask)) {
+    if (!validEnvironmentSignInAsk(ask)) return [{ error: "invalid_request" }, 400];
+    if (ask.op !== "environment-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+    // As a bot's own: any of the person's own bots may run the sign-in steps; a disconnect is the person's alone,
+    // in the app or on an owner connection no bot is bound to.
+    if (ask.op !== "environment-status" && consoleDoor && !person) return [{ error: "forbidden" }, 403];
+    if (ask.op === "environment-disconnect" && !person && (consoleDoor || !(await unboundOwner(store, session, card)))) return [{ error: "forbidden" }, 403];
+    return environmentSignInAct(ask, store, session, env, card).catch(() => refused("Couldn't check the environment's sign-in. Try again."));
+  }
   if (isSwitchAsk(ask)) {
     if (!validSwitchAsk(ask) || !hasScope(session,SCOPE_WRITE)) return [{error:"forbidden"},403];
     // Any of the owner's bots may sign a bot in to Codex, Antigravity or Claude (Seyi, 2026-12-18: "any bot should be
@@ -276,6 +293,12 @@ export async function runAct(ask, store, session, env, { consoleDoor = false } =
     const answer = await callRunner(env, "/reset", where);
     if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, dropped: answer.dropped === true });
+  }
+  if (ask.op === "stop") {
+    if (card === null) return refused("Add the bot first.");
+    const answer = await callRunner(env, "/stop", where);
+    if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
+    return ok({ ok: true, stopped: answer.stopped === true, state: typeof answer.state === "string" ? answer.state.slice(0, 20) : null });
   }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));

@@ -14,6 +14,8 @@ import { resultCommand } from "../src/scripts.js";
 import { errorOf } from "../src/ledger.js";
 import { helperCounts, runDiagnostics, errorLines } from "../../../packages/shared/src/botRunErrors.cjs";
 import { transcriptMarkdown } from "../../../packages/shared/src/botTranscript.cjs";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 process.env.WORK_HELPERS_HOLD_MS = "0";
 
@@ -30,7 +32,12 @@ function sandbox(t) {
   mkdirSync(dir);
   const fix = local(base, dir);
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
+  writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
+  // SUPA-317: work.mjs counts light helpers through budget.mjs and the box's lock script, installed beside it.
+  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
+  writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
+  writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
   return { base, dir, fix };
 }
 
@@ -39,6 +46,16 @@ async function pool(t) {
   const { dir } = sandbox(t);
   return import(pathToFileURL(join(dir, "helperPool.mjs")).href);
 }
+
+test("managed helper notes require an explicit opt-in", async (t) => {
+  const { dir } = sandbox(t);
+  writeFileSync(join(dir, "mcp.json"), JSON.stringify({ mcpServers: { context: { url: "https://test.invalid" } } }));
+  const { notesOf } = await import(pathToFileURL(join(dir, "helperPool.mjs")).href);
+  const env = { HELPER_NOTES_CARD: "bots/example/forge/about.md", INBOX_BOT: "forge" };
+  assert.equal(notesOf(dir, env), null);
+  assert.equal(notesOf(dir, { ...env, HELPER_NOTES: "0" }), null);
+  assert.ok(notesOf(dir, { ...env, HELPER_NOTES: "1" }));
+});
 
 const TOKEN = "sk-ant-api03-" + "Zx9".repeat(12);
 const GITHUB = "ghp_" + "a1B2".repeat(8);

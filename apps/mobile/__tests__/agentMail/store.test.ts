@@ -34,6 +34,17 @@ afterEach(() => {
 });
 const names = (store: MailStore) => store.get().chats.inbox.rows!.map((each) => each.chat);
 
+test("lists asked for before the page opened mark read only what came before they were asked for", async () => {
+  const mail = fakeMail();
+  const { chats } = mail.api;
+  const marked: string[] = [];
+  mail.api.chats = async (view, next) => ({ ...(await chats(view, next)), first: true });
+  mail.api.seen = async (_thread, at) => void marked.push(at);
+  mail.api.askedAt = () => "2026-12-23T05:00:00.000Z";
+  await opened(mail);
+  expect(marked).toEqual(["2026-12-23T05:00:00.000Z"]);
+});
+
 test("a person's first opening ever marks what came before it read, once; any other marks nothing", async () => {
   const mail = fakeMail();
   const { chats, seen } = mail.api;
@@ -129,7 +140,7 @@ describe("live", () => {
   });
   test("many messages at once are one read of each list, and one more for what came meanwhile", async () => {
     const { store, mail } = await opened();
-    await store.readChats("team");
+    store.show("team");
     store.watch(FIRST);
     await settle();
     const before = mail.asked.length;
@@ -138,23 +149,23 @@ describe("live", () => {
     await settle();
     const asked = mail.asked.slice(before);
     const times = (start: string) => asked.filter((each) => each.startsWith(start)).length;
-    expect([times("chats:inbox"), times("chats:team"), times("thread:")]).toEqual([2, 2, 2]);
+    expect([times("chats:inbox"), times("chats:team"), times(`thread:${FIRST}`)]).toEqual([2, 2, 2]);
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("Message 12.");
     // And the next one on its own is read as ever.
     mail.arrive(FIRST, "One more.");
     await settle();
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more.");
   });
-  test("a thread not on screen is read again when it is opened", async () => {
+  test("a held thread that changes off screen is read behind it, and opens at once with no new line", async () => {
     const { store, mail } = await opened();
     store.watch(FIRST);
     await settle();
     store.watch(null);
     mail.arrive(FIRST, "One more thing.");
     await settle();
-    expect(store.get().mail[FIRST]).toBeUndefined();
+    expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more thing.");
+    expect(mail.threads.find((each) => each.thread === FIRST)!.unread).toBe(true);
     store.watch(FIRST);
-    await settle();
     expect(store.get().mail[FIRST]!.rows!.at(-1)!.text).toBe("One more thing.");
     expect(store.get().mail[FIRST]!.fresh).toBeNull();
   });
@@ -218,6 +229,23 @@ describe("answering", () => {
     store.saw(FIRST);
     expect(mail.asked.filter((each) => each === `seen:${FIRST}`)).toHaveLength(1);
     expect(store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!.unread).toBe(false);
+  });
+  test("reading one of two open threads leaves the chat at one, and a closed one was never counted", async () => {
+    const { store, mail } = await opened();
+    await store.readThreads(MARLOW);
+    const row = () => store.get().chats.inbox.rows!.find((each) => each.chat === MARLOW)!;
+    const other = mail.threads.find((each) => each.chat === MARLOW && each.thread !== FIRST)!;
+    const closed = { ...other, thread: "doc-shut:t_shut", unread: true, closed: true };
+    Object.assign(other, { unread: true, closed: false });
+    mail.threads.push(closed);
+    await store.readChats("inbox", { live: true });
+    expect([row().unread, row().unread_count]).toEqual([true, 2]);
+    for (const [thread, left] of [[closed.thread, 2], [FIRST, 1], [other.thread, 0]] as const) {
+      store.watch(thread);
+      await settle();
+      store.saw(thread);
+      expect([row().unread, row().unread_count]).toEqual([left > 0, left]);
+    }
   });
   test("an answer lands in the thread and takes the ask away", async () => {
     const { store } = await opened();

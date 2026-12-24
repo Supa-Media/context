@@ -21,6 +21,8 @@ export const SAY = {
   busy: "That didn't go through. Try again in a moment.",
   nobody: "Pick a position or a bot to write to.",
   noSeat: "You hold no position in the org chart, so write to the bot instead.",
+  badSeat: "That position can't take mail right now. Check the org chart.",
+  left: "They aren't in this conversation any more.",
   notIn: "You aren't in this conversation. Start one with either side instead.",
 };
 
@@ -33,7 +35,10 @@ export function sayRefusal(text) {
   if (/not found|names no thread|closed and was moved/i.test(first)) return [SAY.missing, 404];
   if (/^permission denied|read-only|read only|insufficient/i.test(first)) return [SAY.readOnly, 403];
   if (/in the last hour/.test(first)) return ["You've sent a lot here in the last hour. Try again later.", 429];
-  if (/no verified destination|no position in the org chart|no role here/.test(first)) return ["That position can't take mail right now. Check the org chart.", 409];
-  if (/left this note's mail|nobody joined/.test(first)) return ["They aren't in this conversation any more.", 409];
+  if (/no verified destination|mail folder note for position mail|no position in the org chart|no role here/.test(first)) return [SAY.badSeat, 409];
+  if (/left this note's mail|nobody joined|is not a member of this note's mail/.test(first)) return [SAY.left, 409];
+  // The workspace's own asks policy is written for people too (`asks/askPolicy.js`); its note's path is for an agent.
+  const policy = /^refused: (.*\bask\b.*?) \([^()]*asks\.md: \w+\)$/.exec(first);
+  if (policy) return [`${policy[1]}.`, 403];
   return [SAY.busy, 400];
 }

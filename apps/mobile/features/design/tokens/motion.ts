@@ -16,5 +16,7 @@
  */
 export const motion = {
   layoutMs: 200,
+  /** A highlight or status mark swiping on, left to right (UI guide, section 6). */
+  drawMs: 280,
   ease: "cubic-bezier(0.2, 0, 0, 1)",
 } as const;

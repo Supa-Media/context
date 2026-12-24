@@ -19,7 +19,7 @@ describe("setup checklist removal", () => {
   });
 
   test("the console route does not mount the checklist host", () => {
-    const route = readFileSync(join(root, "app/(app)/console/[slug]/index.tsx"), "utf8");
+    const route = readFileSync(join(root, "app/(app)/(workspace)/console/[slug]/index.tsx"), "utf8");
     expect(route).not.toMatch(/SetupWidget|setupWidget/);
   });
 });

@@ -24,8 +24,8 @@ import { pairOf } from "./sameChat.js";
 const { alsoOf } = mail;
 const { AUTO_CLOSE_MS } = mailThreads;
 
-/** How many of a chat's newest threads are looked at for one this person has not read. */
-const UNREAD_LOOK = 5;
+/** The most of a chat's threads that are counted as not read: the page says "99+" past 99. */
+const UNREAD_MOST = 100;
 /** How many of a report's notes are looked through for the one that is mail with them alone. */
 const DIRECT_LOOK = 20;
 const list = (values) => JSON.stringify([...values]);
@@ -38,8 +38,12 @@ function callsReader(ctx, notes) {
   const { sql, now, reader } = ctx;
   const forms = list(reader.forms);
   for (const { note_id: noteId } of notes) {
-    for (const [index, open] of OPEN.entries()) {
-      const since = index === 0 ? now : now - AUTO_CLOSE_MS;
+    const day = now - AUTO_CLOSE_MS;
+    // Most notes have no thread open, and one lookup says so.
+    const states = all(sql.exec(OPEN.map((open, index) => `SELECT ${index} AS state WHERE EXISTS (SELECT 1 FROM ${T.threads} t WHERE t.note_id = ? AND ${open})`).join(" UNION ALL "), noteId, now, noteId, day, noteId, day));
+    for (const { state } of states) {
+      const open = OPEN[state];
+      const since = state === 0 ? now : day;
       const named = all(
         sql.exec(
           `SELECT 1 AS found FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.waiting_on IN (SELECT value FROM json_each(?))
@@ -82,23 +86,29 @@ function chatOf(ctx, chat, notes, { parties }) {
       if (other !== null) break;
     }
   }
-  let unread = false;
+  // Its open threads with something in them this person has not read. A closed one needs nothing from them.
+  let unread = 0;
   if (reader.person !== null) {
-    const newest = [...new Set(notes.map((note) => note.chat))].flatMap((written) =>
-      all(sql.exec(`SELECT id, note_id, archived, last_at, last_from FROM ${T.threads} WHERE chat = ? ORDER BY last_at DESC, id DESC LIMIT ?`, written, UNREAD_LOOK)),
-    );
-    unread = newest.some((row) => ctx.sees(row) && ctx.unread(row));
+    const since = ctx.seen.everything ?? 0;
+    for (const { note_id: noteId } of notes) {
+      for (const [state, open] of OPEN.entries()) {
+        const later = all(sql.exec(`SELECT t.id, t.note_id, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND t.last_at > ? ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, UNREAD_MOST));
+        unread += later.filter((row) => ctx.sees(row) && ctx.unread(row)).length;
+      }
+    }
   }
   return {
     chat,
     ...headOf(ctx, chat, notes),
     section: parties.length === 1 && reader.directs.has(reader.seatFor(parties[0])?.id) ? "directs" : "others",
+    note: ctx.uses(notes[0].note_id),
     last_at: notes[0].last_at,
     waiting_on_you: mine.n,
     waiting: mine.n > 0 ? "you" : other === null ? null : "other",
     waiting_on: ctx.id(mine.n > 0 ? mine.who : other),
     overdue: overdueIn(sql, ids, now),
-    unread,
+    unread: unread > 0,
+    unread_count: Math.min(unread, UNREAD_MOST),
   };
 }
 
@@ -122,7 +132,7 @@ function directRow(ctx, seat) {
     if (sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
   if (pair === null) return null;
-  return { chat: pair, ...headOf(ctx, pair, []), section: "directs", last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false };
+  return { chat: pair, ...headOf(ctx, pair, []), section: "directs", note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 };
 }
 
 /** The direct reports none of these rows is with, each as a row of its own. A position the reader can't open is not said. */
@@ -148,7 +158,7 @@ export function readChats(ctx, { view, next }) {
       ? walk((cursor, limit) => all(sql.exec(`SELECT note_id, chat, last_at, last_at AS at, note_id AS id FROM ${T.notes} WHERE (last_at, note_id) < (?, ?) ORDER BY last_at DESC, note_id DESC LIMIT ?`, cursor.at, cursor.id, limit)), from)
       : merged(
           reader.forms.map((side) =>
-            walk((cursor, limit) => all(sql.exec(`SELECT note_id, last_at AS at, note_id AS id FROM ${T.sides} WHERE side = ? AND (last_at, note_id) < (?, ?) ORDER BY last_at DESC, note_id DESC LIMIT ?`, side, cursor.at, cursor.id, limit)), from, shareOf(2)),
+            walk((cursor, limit) => all(sql.exec(`SELECT note_id, last_at AS at, note_id AS id, (SELECT chat FROM ${T.notes} n WHERE n.note_id = ${T.sides}.note_id) AS chat FROM ${T.sides} WHERE side = ? AND (last_at, note_id) < (?, ?) ORDER BY last_at DESC, note_id DESC LIMIT ?`, side, cursor.at, cursor.id, limit)), from, shareOf(2)),
           ),
         );
   const isMine = (note) => sidesOf(ctx, note.note_id).some((side) => reader.isMe(side));
@@ -158,9 +168,8 @@ export function readChats(ctx, { view, next }) {
     if (row.id === before) return null;
     before = row.id;
     if (!ctx.sees(row)) return null;
-    const written = row.chat ?? all(sql.exec(`SELECT chat FROM ${T.notes} WHERE note_id = ?`, row.note_id))[0]?.chat;
-    if (written === undefined) return null;
-    const chat = reader.chats.of(row.note_id, written);
+    if (typeof row.chat !== "string") return null;
+    const chat = reader.chats.of(row.note_id, row.chat);
     const notes = chatNotes(ctx, chat);
     const speaks = view === "team" ? notes[0] : notes.find(isMine);
     if (speaks?.note_id !== row.note_id) return null;

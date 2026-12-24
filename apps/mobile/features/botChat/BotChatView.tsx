@@ -68,7 +68,17 @@ export interface BotChatViewModel {
     readonly steps: readonly HelperStep[];
     /** "Done at 11:20 am.", in place of the box once it has ended; null while it works. */
     readonly ended: string | null;
+    /** When the newest message its live hook handed it was written (SUPA-273): a line at or before it reads Seen. */
+    readonly seenAt?: number | null;
+    /** A managed helper with no live delivery (Codex, Antigravity): a line is read after it finishes. */
+    readonly afterFinish?: boolean;
   };
+}
+
+/** Under a person's newest line in a helper's thread: Seen once its hook handed it over, else when it will be read. */
+export function helperDelivery(helper: { seenAt?: number | null; afterFinish?: boolean }, at: number): string {
+  if (helper.seenAt != null && at <= helper.seenAt + 999) return "Seen";
+  return helper.afterFinish === true ? "Read after it finishes" : "Read at its next check";
 }
 
 export function BotChatView({
@@ -252,7 +262,7 @@ export function BotChatView({
                       <DeliveryLine
                         text={
                           helper !== undefined && (delivery === "sent" || delivery === "woken")
-                            ? `${timeText(row.at)} · Read at its next check`
+                            ? `${timeText(row.at)} · ${helperDelivery(helper, row.at)}`
                             : deliveryWords(delivery, { at: timeText(row.at), bot: name, checksEvery: view.checksEvery ?? null, slow })
                         }
                         tone={delivery === "failed" ? "crit" : slow && helper === undefined ? "warn" : "dim"}

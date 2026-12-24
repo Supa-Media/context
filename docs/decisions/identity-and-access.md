@@ -46,6 +46,10 @@ Moved to [One context is pinned for everybody, and the pin is reach rather than 
 
 See [A routing suggestion is a dry-run, never permission](./identity-and-access/routing-suggestions.md).
 
+### Tex can be a person's Executive assistant
+
+See [Tex can be a person's Executive assistant](./identity-and-access/tex-as-assistant.md).
+
 ### An Executive assistant acts for a person only under a named power
 
 See [An Executive assistant acts for a person only under a named power](./identity-and-access/assistant-powers.md).

@@ -59,6 +59,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
+  "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
@@ -109,7 +111,13 @@ const FLAGS = Object.freeze({
     label: "Tree copy stopped",
     description: "Convex stops copying a workspace's tree and access rows from its workspace object (audit lines are still written). Only for a workspace whose every member has the flag.",
     added: "2026-12-09",
-    expires: "2026-12-24",
+    expires: "2027-01-20",
+  },
+  "files.privacy-from-object": {
+    label: "Privacy judged from the workspace object",
+    description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",
@@ -186,6 +194,27 @@ const FLAGS = Object.freeze({
     description: "The org chart and review pass that orient and a bot's check-in read in the background read position notes, area about.md notes and lifecycle sheets as stored Markdown, without replaying each note's editing history.",
     added: "2026-12-22",
     expires: "2026-12-29",
+    defaultOn: true,
+  },
+  "mcp.fetch-one-hop": {
+    label: "Fetch reads its note beside the open",
+    description: "A fetch of one note asks the workspace to read it in the same call that opens the workspace for the request, instead of opening first and reading after.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    defaultOn: true,
+  },
+  "mcp.check-sweep-behind": {
+    label: "Check-ins wait briefly for the lifecycle sweep",
+    description: "A bot check-in waits at most 300 ms for stale lifecycle sheets to be handed over; the reads still on their way finish after the answer is sent, so the next check-in lists their steps, instead of every check-in waiting up to 3 seconds.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
+    defaultOn: true,
+  },
+  "mcp.orient-batched-reads": {
+    label: "Orient batches its note reads",
+    description: "Within one orient call, bot cards and assistant cards are read once instead of once per area owner, area owners' seats are looked up a few at a time, and a bot check-in hands over stale lifecycle sheets with one lookup and parallel reads instead of one sheet at a time.",
+    added: "2026-12-23",
+    expires: "2026-12-30",
     defaultOn: true,
   },
   "mcp.orient-narrow-listing": {

@@ -100,8 +100,8 @@ export function rowsOf({ events, ids }, { noteId, chat, archived = null }) {
     const last = newest.get(event.thread);
     if (last === undefined || !SILENT_KINDS.includes(event.mailKind)) newest.set(event.thread, event);
   }
-  const still = threadsOf(events, Number.NaN);
-  const ended = threadsOf(events, END_OF_TIME);
+  const still = threadsOf(events, Number.NaN, chat);
+  const ended = threadsOf(events, END_OF_TIME, chat);
   const threads = still.map((thread, index) => {
     const end = ended[index];
     const row = {

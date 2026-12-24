@@ -8,6 +8,7 @@
  * repository is public, and no real mail ever goes into it. The same `seed` and `now` give the same notes.
  */
 import { crc32, deflateSync } from "node:zlib";
+import comments from "../../shared/src/comments.cjs";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -41,6 +42,13 @@ const EMPTY_SEATS = [
   { pos: "pos-16", title: "Weather records", parent: "pos-3" },
   { pos: "pos-17", title: "Volunteer coordination", parent: "pos-3" },
 ];
+/** The reader's newest report: a card and a seat, and no mail with anybody yet. */
+export const NEWCOMER = { id: "nettle", name: "Nettle", pos: "pos-18", title: "Night watch", parent: "pos-1" };
+/** The report with `WAITING_IN_ONE` threads from the bot to the reader, of which one was sent as an ask (only that one waits on them). */
+export const MANY_WAITING = "pos-5";
+export const WAITING_IN_ONE = 8;
+/** The report with old asks of the reader: one from before subjects, which ended by itself, and two that still wait. */
+export const WAITS_BY_AGE = "pos-4";
 /** Names that signed lines and are nobody: other apps, and helpers a bot started for one job. */
 export const APPS = ["claude", "chatgpt", "driftwood", "red-shed-runner", "nursery-via-wheelba-7c1e", "codex-plot-227", "greenhouse-pass-691", "sorting-via-moss-ch-42b7"];
 /** Writers who have left each note they were in. */
@@ -106,17 +114,40 @@ export function peopleNotes({ owner, handle, account, now, faces = {} }) {
     { path: "organization/positions/garden-lead/about.md", text: `---\nid: garden-lead\npos: pos-1\ntitle: Garden lead\nkind: human\nactor: ${account}\nholder: "${handle}"\n${dates}\n---\n# Garden lead\n` },
     { path: "organization/positions/market-lead/about.md", text: `---\nid: market-lead\npos: pos-14\ntitle: Market and catalogue\nkind: human\nactor: "@beta-preview"\nholder: "@beta-preview"\nreports_to: garden-lead\n${dates}\n---\n# Market and catalogue\n` },
   ];
-  const seats = [...BOTS.filter((bot) => bot.pos !== null), ...EMPTY_SEATS];
+  const seats = [...BOTS.filter((bot) => bot.pos !== null), NEWCOMER, ...EMPTY_SEATS];
   for (const { id, name, pos, title, parent } of seats) {
     notes.push({
       path: `organization/positions/${slugOf(title)}/about.md`,
       text: `---\nid: ${slugOf(title)}\npos: ${pos}\ntitle: ${title}\nkind: bot\n${id ? `actor: ${id}\nholder: "${name}"\n` : ""}reports_to: ${parent}\n${dates}\n---\n# ${title}\n`,
     });
   }
-  for (const { id, name } of BOTS) {
+  for (const { id, name } of [...BOTS, NEWCOMER]) {
     notes.push({ path: `bots/${owner}/${id}/about.md`, text: `---\nholder: ${name}\nkind: agent\nbot: claude\nreach: mail\nmail_name: ${id}\nbelongs_to: "${handle}"\n${faces[id] ? `avatar: ${faces[id]}\n` : ""}${dates}\n---\n# ${name}\n\n${name} keeps its corner of the garden in order.\n` });
   }
+  // Who the reader's own asks go through: a project assigned to them is an ask by way of this bot.
+  notes.push({ path: `areas/people/${owner}.md`, text: `---\nkind: person\nhandle: "${handle}"\ndelegate: pip\n${dates}\n---\n# ${handle}\n` });
   return notes;
+}
+
+/**
+ * Pages that ask for something, with no mail behind them: two projects assigned to the reader, and a comment on each of
+ * two pages that asks one of their reports by a day. Saved after `peopleNotes`, which say who the names are.
+ */
+export function pageNotes({ handle, now }) {
+  const dates = `created: ${day(now - 9 * DAY)}\nmodified: ${day(now)}`;
+  const by = day(now + 3 * DAY);
+  const page = (path, title, front, line, comment) => {
+    const text = `---\n${front}${dates}\n---\n# ${title}\n\n${line}\n\n## What is left\n\n- Count what is on the shelf.\n- Say what is missing.\n`;
+    if (comment === undefined) return { path, text };
+    const { changes } = comments.addThread(text, { quote: line, author: comment.from, body: comment.body, at: new Date(now - 6 * MINUTE).toISOString() });
+    return { path, text: comments.applyChanges(text, changes) };
+  };
+  return [
+    page("projects/bee-boxes/about.md", "Bee boxes by the south wall", `assignee: "${handle}"\n`, "Four boxes, painted before the frost ends."),
+    page("projects/bulb-order/about.md", "Bulb order for next autumn", `assignee: "${handle}"\n`, "Two crates of tulips and one of irises."),
+    page("resources/glass-prices.md", "Glass prices", "", "The second quote is the lower one.", { from: "@beta-preview", body: `@marlowe please pick one by ${by} 12:00` }),
+    page("resources/frost-dates.md", "Frost dates", "", "Last frost was on the ninth.", { from: "@fern", body: `@quill check this against the log by ${by} 15:00` }),
+  ];
 }
 
 /**
@@ -153,7 +184,7 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
     const asked = rest[0][0].startsWith("@") || next() < 0.6 ? rest[0][1] : rest[0][0];
     const to = quietly ? "everyone" : asked;
     const about = subject === undefined ? (now - opened > SUBJECTS_SINCE * DAY ? "" : `[topic: ${pick(SUBJECTS).slice(0, 70)}] `) : subject === null ? "" : `[topic: ${subject}] `;
-    const lines = [line(opened, from[0], to, `${about}${words(1, 6)}`, { kind: ask || (next() < 0.6 && to !== "everyone") ? "ask" : undefined })];
+    const lines = [line(opened, from[0], to, `${about}${words(1, 6)}`, { kind: (ask ?? next() < 0.6) && to !== "everyone" ? "ask" : undefined })];
     let at = opened;
     const step = state === "closed" ? HOUR : 9 * MINUTE;
     const count = state === "waiting" ? 0 : (replies ?? Math.floor(next() * 3));
@@ -194,7 +225,18 @@ export function mailNotes({ owner, handle, now, seed = 1, notes: wanted = 1200, 
   for (const each of seated) {
     const sides = [me, bot(each)];
     const mine = each.parent === "pos-1";
-    const open = mine ? [thread(sides, today(), "waiting", { opener: bot(each) }), thread(sides, today(), "answered", { replies: 5 }), thread(sides, justNow(), "waiting", { opener: me, ask: true })] : next() < 0.3 ? [thread(sides, today(), "answered")] : [];
+    const open = mine ? [thread(sides, today(), "waiting", { opener: sides[1], ask: false }), thread(sides, today(), "answered", { replies: 5 }), thread(sides, justNow(), "waiting", { opener: me, ask: true })] : next() < 0.3 ? [thread(sides, today(), "answered")] : [];
+    if (each.pos === MANY_WAITING) {
+      // The first of `open` waits already; its answered one goes, as an answer may ask back. The ask is the last of the eight.
+      open.splice(1, 1);
+      for (let n = 2; n < WAITING_IN_ONE; n += 1) open.push(thread(sides, today(), "waiting", { opener: sides[1], subject: `Night log, page ${n}`, ask: false }));
+      open.push(thread(sides, justNow(), "waiting", { opener: sides[1], subject: "Sign the night log", ask: true }));
+    }
+    if (each.pos === WAITS_BY_AGE) {
+      // An ask with no subject from before subjects ends by itself after a quiet day (`mailThreads.cjs` `archiveOld`).
+      // Any other wait stays until it is answered or closed, with a subject or without.
+      for (const [at, subject] of [[Date.UTC(2026, 11, 2, 15), null], [ago(25 * HOUR), null], [ago(6 * DAY), "Mend the hinge on the north gate"]]) open.push(thread(sides, at, "waiting", { opener: sides[1], subject, ask: true }));
+    }
     add(`inbox/mail/direct/pos-1--${each.pos}.md`, `Mail between Garden lead and ${each.title}`, [...closed(sides, mine ? 14 : 3), ...open]);
   }
 

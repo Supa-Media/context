@@ -1,8 +1,13 @@
+test/hookFields.test.mjs
+test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
+test/orientBatchedReads.test.mjs
+test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
 test/agentFillLogin.test.mjs
 test/agentFillCard.test.mjs
 test/asksForPerson.test.mjs
+test/personAskWake.test.mjs
 test/asksList.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
@@ -33,6 +38,7 @@ test/historyTable.test.mjs
 test/idCopyPage.test.mjs
 test/noteIdResolve.test.mjs
 test/inlineTags.test.mjs
+test/laps.test.mjs
 test/linkScanCost.test.mjs
 test/listingProps.test.mjs
 test/liveGrantAccess.test.js
@@ -264,6 +270,7 @@ test/textsHear.test.mjs
 test/textsSession.test.mjs
 test/workspaceMembersAccess.test.mjs
 test/accessTopics.test.mjs
+test/accessParityTex.test.mjs
 test/accessMirror.test.mjs
 test/objectGrants.test.mjs
 test/personTopics.test.mjs
@@ -362,6 +369,8 @@ test/datePropertiesWrite.test.mjs
 test/starterFill.test.mjs
 test/dateStamp.test.mjs
 test/objectProjectIds.test.mjs
+test/projectIndex.test.mjs
+test/projectSheets.test.mjs
 test/projectIds.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -370,6 +379,7 @@ test/lifecycleAsks.test.mjs
 test/lifecycleAsksWaiting.test.mjs
 test/lifecycleRouting.test.mjs
 test/lifecycleUnknownRoute.test.mjs
+test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
@@ -586,6 +596,8 @@ test/mailWakeWarning.test.mjs
 test/mailRoles.test.mjs
 test/mailSendKey.test.mjs
 test/mailRoleTo.test.mjs
+test/askPolicy.test.mjs
+test/askPolicyActs.test.mjs
 test/mailReach.test.mjs
 test/positionMail.test.mjs
 test/positionMailRoute.test.mjs
@@ -610,7 +622,10 @@ test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs
 test/botTranscript.test.mjs
 test/botEnvironment.test.mjs
+test/botEnvironmentAntigravity.test.mjs
 test/botEnvironmentGate.test.mjs
+test/botEnvironmentSignIns.test.mjs
+test/botEnvironmentMultiAccount.test.mjs
 test/websiteSaveLine.test.mjs
 test/siteMap.test.mjs
 test/grepGlob.test.mjs
@@ -661,6 +676,7 @@ test/reviewActionNote.test.mjs
 test/positionMemoryAcceptance.test.mjs
 test/positionMemorySave.test.mjs
 test/positionMemoryLive.test.mjs
+test/stagingPositionMemory.test.mjs
 test/orgSim.test.mjs
 test/orgCoreHold.test.mjs
 test/assistantAdmin.test.mjs
@@ -669,10 +685,12 @@ test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
+test/orgGuide-latency.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs
 test/lifecycleSweepCost.test.mjs
+test/checkSweepBehind.test.mjs
 test/objectIndexPlans.test.mjs
 test/areaMail.test.mjs
 test/restartRetry.test.mjs
@@ -696,7 +714,18 @@ test/mailRowsSeen.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
 test/closeAsks.test.mjs
+test/mailRowsClosed.test.mjs
+test/reopenAsks.test.mjs
 test/mailRowsCheckTool.test.mjs
 test/askRuleNote.test.mjs
 test/askRulesObject.test.mjs
+test/ownPrompts.test.mjs
 test/askRulesReach.test.mjs
+test/askRuleRun.test.mjs
+test/askUnanswered.test.mjs
+test/attachmentRoute.test.mjs
+test/mailWaitingOn.test.mjs
+test/checkInTimes.test.mjs
+test/objectReadCost.test.mjs
+test/mailSendCost.test.mjs
+test/privacyFromObject.test.mjs

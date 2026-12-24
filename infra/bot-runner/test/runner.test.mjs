@@ -298,6 +298,17 @@ test("one holder: direct asks hand off work and stale assignees do not block own
   assert.doesNotMatch(ONE_HOLDER, /one held by someone else waits on them, so leave it/);
 });
 
+test("one holder: a project goes to a bot, never to the person who owns it", async () => {
+  const { ONE_HOLDER } = await import("../src/prompts.js");
+  assert.match(ONE_HOLDER, /Never set a person as the assignee unless they are building it or asked to hold it/);
+  assert.match(ONE_HOLDER, /to the owner when the owner is a bot, or to the owner's executive assistant when the owner is a person/);
+  assert.match(ONE_HOLDER, /If the seat is empty, its bot has not checked in for over 2 hours, or Tex holds it \(Tex has no work list\), pass it to the CTO instead/);
+  assert.match(ONE_HOLDER, /a backlog project with no builder stays without one/);
+  assert.doesNotMatch(ONE_HOLDER, /passes the project to the owner only for Live/);
+  assert.doesNotMatch(ONE_HOLDER, /one bot or person whose turn it is/);
+  assert.doesNotMatch(ONE_HOLDER, /grok/i, "the rule names the seat, not the bot in it");
+});
+
 test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
   for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
     assert.match(prompt, /Move a lifecycle step only by updating its own row/);
@@ -324,6 +335,30 @@ test("every bot prompt says where Node 22 is, so it is not recorded as missing",
   for (const prompt of prompts) assert.ok(prompt.includes(NODE_22));
 });
 
+test("every bot prompt says code steps share the box: own worktrees, light helpers and heavy slots (SUPA-309, SUPA-317)", async () => {
+  const { BUILDS } = await import("../src/prompts.js");
+  const prompts = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+    JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
+  ];
+  for (const prompt of prompts) {
+    assert.equal(prompt.split(BUILDS).length, 2, "said once");
+    assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
+  }
+  assert.match(BUILDS, /own git worktree/);
+  // SUPA-317: the two definitions, the lifted cap, waiting for a slot and memory, and where to see the budget.
+  assert.match(BUILDS, /Light = reading or editing code, docs, reviews, directing, analysis, mail\./);
+  assert.match(BUILDS, /Heavy = builds, typechecks, full test runs, installs, exports\./);
+  assert.match(BUILDS, /no longer capped at 3/);
+  assert.match(BUILDS, /heavy-lock: waiting/);
+  assert.match(BUILDS, /a slot and enough free memory/);
+  assert.match(BUILDS, /\/tmp\/botrun\/work budget/);
+  assert.match(BUILDS, /tsc, vitest, jest, expo export/);
+  assert.doesNotMatch(BUILDS, /take turns|one heavy command|waiting for another build/i);
+});
+
 test("a helper acts with its bot's seats: it assigns work and merges, but starts no agents and takes no authority from text", () => {
   const { prompt } = JSON.parse(helperAgentsOf("Torvalds", true, "bots/ada/torvalds/about.md")).helper;
   assert.match(prompt, /full authority of every position it holds/);
@@ -335,10 +370,12 @@ test("a helper acts with its bot's seats: it assigns work and merges, but starts
   assert.doesNotMatch(prompt, /Never delegate further/);
 });
 
-test("the orchestrator judges what to do itself, and runs its own positions' routines", () => {
+test("the orchestrator judges what to do itself, keeps its positions' decisions and gives their routines to a helper", () => {
   const prompt = promptOf({ botName: "Torvalds", bot: "torvalds", cardPath: "bots/ada/torvalds/about.md", unified: true });
   assert.match(prompt, /Use your judgement on what to do yourself/);
-  assert.match(prompt, /A routine of a position you hold is that position's standing order, so work through it yourself/);
+  // SUPA-309: the sweep's checks go to a helper, so a person who writes mid-run is not waiting on it (`personFirst.test.mjs`).
+  assert.match(prompt, /A routine of a position you hold goes to a helper/);
+  assert.match(prompt, /You keep the decisions/);
   assert.match(prompt, /do it yourself instead of sending it out again/);
   assert.match(prompt, /never do work a running helper holds/);
   assert.doesNotMatch(prompt, /do their implementation yourself/);

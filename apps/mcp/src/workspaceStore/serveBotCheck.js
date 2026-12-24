@@ -13,7 +13,8 @@ import { botCommentItems } from "./serveComments.js";
 import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
 import { obligationLog } from "./obligationLog.js";
-import { asksForPeople } from "./asks/forPerson.js";
+import { listedOnce } from "./asks/forPerson.js";
+import { unansweredFrom } from "./asks/rules.js";
 
 const { mailJoinName } = areaBots;
 
@@ -57,7 +58,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
   const queued = inbox.check(bot, sees, undefined, fields.work === true);
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
-  const items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
+  let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
   if (fields.work === true) holders(store, name, items);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
@@ -92,12 +93,21 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   // The asks waiting on whoever this bot is the assistant of, until it closes one or leaves it for them (`asks/forPerson.js`).
   let forPeople = [];
   try {
-    forPeople = judge === null ? [] : asksForPeople(store, name, judge, { now: now() });
+    if (judge !== null) ({ forPeople, items } = listedOnce(store, name, judge, items, { now: now() }));
   } catch (error) {
     // Somebody else's list never fails a bot's own check-in.
     console.log(JSON.stringify({ event: "asks_for_person_failed", reason: String(error?.name ?? "Error") }));
   }
-  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
+  // What this bot asked a person and nobody answered for days, for the gateway to close behind this answer (`asks/rules.js`).
+  let unanswered = null;
+  try {
+    unanswered = unansweredFrom(store, name, judge, { now: now() });
+  } catch (error) {
+    console.log(JSON.stringify({ event: "asks_unanswered_failed", reason: String(error?.name ?? "Error") }));
+  }
+  // Whose an item is, by account, was for the line above only.
+  items = items.map(({ owedBy, ...item }) => item);
+  return { served: true, previousAt, ...(forPeople.length > 0 ? { forPeople } : {}), ...(unanswered === null ? {} : { unanswered }), ...(fulfillment ? { fulfillment } : {}), ...(blocked !== null ? { blocked } : {}), ...(blocks.length > 0 ? { taskBlocks: blocks } : {}), items: fields.work === true ? markUrgent(store.sql, name, items, now()) : items, cursor, ...(projects.length > 0 ? { projects } : {}), ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */

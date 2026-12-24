@@ -10,6 +10,7 @@ import { organizationVisible } from "./organization/visibility";
 import { SettingsPane } from "../panes/SettingsPane";
 import { AccountSection } from "./AccountSections";
 import { SettingsHome } from "./home/SettingsHome";
+import { SettingsBackContext, type SettingsBack } from "./settingsBack";
 import { SellingSource } from "./liveRowValues";
 import type { CheckoutOutcome } from "@context/shared";
 import { selectedContext, type ConsoleData } from "../types";
@@ -110,6 +111,8 @@ export function SettingsOverlay({
     a section is a page pushed over it with Back, the way a phone always did.
   */
   const [listing, setListing] = useState(startOnList);
+  /** A page inside the section (Check-in times), while it is drawn: the bar's back leads out of it first. */
+  const [inner, setInner] = useState<SettingsBack | null>(null);
   /*
     Plugins is deprecated in the console and absent unless this context is
     already using them, or the build turned the experiment on — the two
@@ -240,13 +243,13 @@ export function SettingsOverlay({
         carries the way back to the home.
       */
       closeLabel={compact ? "Close settings" : "Back to your notes"}
-      backLabel="Settings"
-      onBack={listing ? undefined : () => setListing(true)}
+      backLabel={inner === null || listing ? "Settings" : inner.label}
+      onBack={listing ? undefined : (inner?.onBack ?? (() => setListing(true)))}
       onDismiss={onDismiss}
       testID="settings-overlay"
     >
       {sellingSource}
-      {listing ? list : content}
+      <SettingsBackContext.Provider value={setInner}>{listing ? list : content}</SettingsBackContext.Provider>
     </Overlay>
   );
 }

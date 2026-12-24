@@ -85,7 +85,7 @@ test("a role held by a person with no delegate bot is refused, and the refusal s
   const { store, text } = await world();
   const refused = await send(store, FINANCE_MAIL, "role:finance");
   assert.equal(refused.isError, true, said(refused));
-  assert.match(said(refused), /role finance is held by @ben, who has no delegate bot; name them with to/);
+  assert.match(said(refused), /role finance is held by @ben, who has no executive assistant or other bot acting for them; name them with to/);
   assert.doesNotMatch(await text(FINANCE_MAIL), /Can you take this/);
 });
 
@@ -264,4 +264,16 @@ test("an empty chart read for a position ID is read again once before it is refu
   assert.equal(sent.isError, undefined, said(sent));
   assert.equal(reads, 2);
   assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-3");
+});
+
+test("a position Tex holds takes mail as its person's does, and one with nobody above it is refused aloud", async () => {
+  const { store, text } = await world();
+  const seat = { id: "pos-9", kind: "bot", actor: "tex", parent: "pos-1", title: "Assistant", path: "organization/positions/assistant.md" };
+  const lead = { id: "pos-1", kind: "human", actor: "acct-ana", handle: "@ana", parent: null, title: "Lead", path: "organization/positions/lead.md" };
+  store.mailPositionChart = async () => ({ version: 2, authorityStale: false, issues: [], deliverySeat: { id: "pos-9" }, chart: { positions: [seat, lead] } });
+  const sent = await send(store, PRODUCT_MAIL, "role:pos-9");
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal((await lastMail(text, PRODUCT_MAIL)).to, "role:pos-9");
+  store.mailPositionChart = async () => ({ version: 2, authorityStale: false, issues: [], deliverySeat: { id: "pos-9" }, chart: { positions: [seat] } });
+  assert.equal((await send(store, PRODUCT_MAIL, "role:pos-9")).isError, true);
 });

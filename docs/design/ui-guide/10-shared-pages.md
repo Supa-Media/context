@@ -1,6 +1,6 @@
 # 10. Shared pages (.page)
 
-By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in the Context project `projects/context-ui-ux-guide/`, which leads this copy.
+By Urkel, Dec 9, 2026. Approved Dec 9, 2026. The text of the [Context UI/UX guide](./README.md); its live mocks and review comments stay in `resources/design/ui-guide/` in Context, which leads this copy.
 
 **Sayo, 9:46 PM ET Dec 8, on the shared status page:** the .page format "needs to go", and "why cant this be a regular note". **Call 8, picked by Sayo (Dec 8): B, a shared page becomes a regular note with a status line, and no pill.** It is read in the same note reader as every other note.
 

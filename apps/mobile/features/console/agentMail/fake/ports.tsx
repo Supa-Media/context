@@ -10,6 +10,7 @@ import type { MailApi, MailParty, Outgoing, OutboxPort, SavedPort } from "../dat
 import { PageEditor } from "../parts/PageEditor";
 import type { BotView, MailPorts, PageBody } from "../ports";
 import type { FakeMail } from "./api";
+import { fakeFiles } from "./files";
 import { ME, chatOf, sidesOf } from "./people";
 
 const PAGES: Record<string, string> = {
@@ -20,6 +21,8 @@ const PAGES: Record<string, string> = {
   "organization/positions/shipwright/memory.md": "# What the seat remembers\n\nLarch with an oak edge held up well for nine winters.\n",
   "team/tide-logbook/about.md":
     "# Tide logbook\n\nOne page a day, written at the turn of the tide.\n\n## What goes in\n\n- High and low water, with the time\n- Wind, and who was on watch\n- Any boat that came in or left\n\n## The first page\n\n<!--c:q7r2-->Open with the tide table<!--/c:q7r2--> and put the crew list on page two. The first page is the one people read standing up, in the rain.\n\n## Keeping it\n\nA finished book goes to the shed, on the dry shelf.\n\n```comments\nq7r2 \"Open with the tide table\"\n- 2026-06-16T15:52:00Z @juniper: @ada Is the tide table right for the first page, or the crew list?\n```\n",
+  "organization/positions/harbor-lead/ask-rules/weekly-updates.md":
+    "---\nrule: on\n---\n\n# Weekly updates need no answer\n\nClose an ask that only reports the week and asks nothing else. Say: noted, no answer needed.\n",
   "bots/marlow/agent.md": "# Marlow\n\nWrite short. Say what you need by when.\n",
 };
 
@@ -69,11 +72,12 @@ function useFakeBot(party: MailParty | null): BotView | null {
 /** A saved copy kept in memory. */
 export function fakeSaved(first: ReturnType<SavedPort["read"]> = null): SavedPort {
   let kept = first;
-  return { read: () => kept, keep: (mail) => void (kept = mail) };
+  let held: ReturnType<SavedPort["held"]> = null;
+  return { read: () => kept, keep: (mail) => void (kept = mail), held: () => held, hold: (page) => void (held = page) };
 }
 
 /** Mail written offline, kept in memory; `online` sends it. */
-export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = []): OutboxPort & { online(): Promise<void> } {
+export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = [], sends = false): OutboxPort & { online(): Promise<void> } {
   let rows = first;
   const ears = new Set<() => void>();
   const put = (next: Outgoing[]) => {
@@ -82,6 +86,16 @@ export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = 
   };
   const change = (id: string, more: Partial<Outgoing>) => put(rows.map((each) => (each.id === id ? { ...each, ...more } : each)));
   let count = 0;
+  /** Whatever waits goes, each once. */
+  const going = new Set<string>();
+  const online = async () => {
+    for (const each of rows.filter((row) => row.problem === null && row.landed === undefined && !going.has(row.id))) {
+      going.add(each.id);
+      const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text }) : api.reply({ thread: each.thread, text: each.text }));
+      going.delete(each.id);
+      change(each.id, sent.ok ? { landed: { thread: sent.thread, chat: sent.chat } } : { problem: sent.problem });
+    }
+  };
   return {
     get: () => rows,
     subscribe: (hear) => {
@@ -91,17 +105,16 @@ export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = 
     add: async (mail) => {
       const id = `w${(count += 1)}`;
       put([...rows, { ...mail, id, at: new Date(now()).toISOString(), problem: null }]);
+      if (sends) void online();
       return id;
     },
-    retry: (id) => change(id, { problem: null }),
+    retry: (id) => {
+      change(id, { problem: null });
+      if (sends) void online();
+    },
     drop: (id) => put(rows.filter((each) => each.id !== id)),
     settle: (id) => put(rows.filter((each) => each.id !== id)),
-    online: async () => {
-      for (const each of rows.filter((row) => row.problem === null)) {
-        const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text }) : api.reply({ thread: each.thread, text: each.text }));
-        change(each.id, sent.ok ? { landed: { thread: sent.thread, chat: sent.chat } } : { problem: sent.problem });
-      }
-    },
+    online,
   };
 }
 
@@ -111,7 +124,8 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     api: mail.api,
     live: mail.live,
     saved: null,
-    outbox: fakeOutbox(mail.api, mail.now),
+    outbox: fakeOutbox(mail.api, mail.now, [], more.offline !== true),
+    files: fakeFiles(),
     chatWith: (id) => chatOf(ME, id),
     sides: (chat, people) => {
       const others = sidesOf(chat).filter((id) => id !== ME);
@@ -122,6 +136,7 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     useBot: useFakeBot,
     Tex,
     tex: { working: false, waiting: false },
+    prompts: null,
     offline: false,
     now: mail.now,
     ...more,

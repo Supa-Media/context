@@ -20,6 +20,7 @@
 import { compareKeys } from "../tree/served.js";
 import { effectiveVisibility, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { folderPathOf, folderVisibleAtScope } from "./listing.js";
+import { FILE_SHAPES } from "./rows.js";
 import { FRONT_NOTES } from "../lists/grammar.js";
 
 /** Entries one answer carries: the tree's own page (`GATEWAY_PAGE_ENTRIES`). */
@@ -70,7 +71,7 @@ export function manifestPage(rows, fields, judge) {
   const prefix = folder === "" ? "" : `${folder}/`;
   const limit = Math.max(1, Math.min(MANIFEST_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : MANIFEST_PAGE_ENTRIES));
   // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does.
-  const under = rows.filesUnder(prefix, cursor.value);
+  const under = rows.filesUnder(prefix, cursor.value, null, FILE_SHAPES.LISTED);
   if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) return { served: true, entries: [], cursor: null };
   const visible = under
     .filter((row) => (cursor.value === null || compareKeys(row.path, cursor.value) > 0) && withinDepth(row.path.slice(prefix.length), depth) && judge.sees(row))
@@ -113,7 +114,7 @@ export function childrenPage(rows, fields, judge) {
   for (const folder of new Set(asked)) {
     const prefix = folder === "" ? "" : `${folder}/`;
     // Read whether or not the folder may be seen, so a hidden folder costs what a visible one does.
-    const under = rows.filesUnder(prefix);
+    const under = rows.filesUnder(prefix, null, null, FILE_SHAPES.PATHS);
     if (folder !== "" && !folderVisibleAtScope(folder, judge.clearance, rules, overrides)) {
       folders[folder] = [];
       continue;
@@ -161,7 +162,7 @@ export function treePage(rows, fields, judge) {
   const { rules, overrides } = judge.parsed;
   const limit = Math.max(1, Math.min(TREE_PAGE_ENTRIES, Number.isFinite(fields?.limit) ? Math.floor(fields.limit) : TREE_PAGE_ENTRIES));
   const under = rows
-    .filesUnder("", cursor.value)
+    .filesUnder("", cursor.value, null, FILE_SHAPES.LISTED)
     .filter((row) => cursor.value === null || compareKeys(row.path, cursor.value) > 0)
     .sort((a, b) => compareKeys(a.path, b.path));
 

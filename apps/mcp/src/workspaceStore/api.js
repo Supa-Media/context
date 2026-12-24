@@ -198,7 +198,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // one handed over (`orient/lifecycleSweep.js`), and the names with no inbox, each at a reader's clearance.
     lifecycle: {
       stale: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.stale", { scope, groups, audience, ...(userId ? { userId } : {}) }),
-      saved: async ({ path, text, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, scope, groups, audience, ...(userId ? { userId } : {}) }),
+      saved: async ({ path, text, etag = null, sealed = false, scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.saved", { path, text, ...(typeof etag === "string" ? { etag } : {}), ...(sealed === true ? { sealed: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
       unknown: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.lifecycle.unknown", { scope, groups, audience, ...(userId ? { userId } : {}) }),
       unreached: async ({ names = [] } = {}) => await ask("ws.lifecycle.unreached", { names }),
     },
@@ -299,8 +299,12 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Asks closed or answered from the Asks list (`askCloses.js`): what each one is, then its receipt.
       look: async (fields) => await ask("ws.mailrows.look", fields),
       settle: async (fields) => await ask("ws.mailrows.settle", fields),
+      // Closed asks opened again (`asks/reopenAsks.js`): looked at, or put back.
+      reopen: async (fields) => await ask("ws.mailrows.reopen", fields),
       // A person's standing rules for asks, and what they say of some (`asks/rules.js`).
       rules: async (fields) => await ask("ws.mailrows.rules", fields),
+      // What a small model said of asks nobody answers, kept with them (`asks/unanswered.js`).
+      aged: async (fields) => await ask("ws.mailrows.aged", fields),
     },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
@@ -316,6 +320,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       bind: async (fields) => await ask("ws.mail.bind", fields),
       unbind: async (fields) => await ask("ws.mail.unbind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
+      // How many logins the workspace holds, for an owner (`workspaceStore/botLogins.js`).
+      logins: async (fields) => await ask("ws.botlogins.count", fields),
       // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
       threads: async (fields) => await ask("ws.mail.threads", fields),
       // Each line a bot sent to agent mail and how it was filed, and the tally per sender (`workspaceStore/mailRefusals.js`).
@@ -337,7 +343,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     setHome: async (home) => await ask("ws.home", { home }),
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
-    open: async (userId, { setupRead = false, audience = null, chatNames = null } = {}) =>
+    // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).
+    open: async (userId, { setupRead = false, audience = null, chatNames = null, readPath = null } = {}) =>
       await ask(
         "ws.open",
         setupRead === true
@@ -346,7 +353,9 @@ export function workspaceClient(env, workspaceId, slug = null) {
             ? { userId, audience }
             : audience === "chat" && Array.isArray(chatNames)
               ? { userId, audience, chatNames }
-              : { userId },
+              : typeof readPath === "string"
+                ? { userId, read: { path: readPath } }
+                : { userId },
       ),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
     search: async (asks) => await ask("ws.search", { asks }),

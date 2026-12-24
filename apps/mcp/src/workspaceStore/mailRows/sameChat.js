@@ -55,8 +55,17 @@ export function handlesKept(sql) {
 
 /** The one seat a name holds, or null: none, or several to choose from. */
 export function seatHeldBy(seats, name) {
-  const holding = seats.filter((each) => each.actor && each.actor === name);
+  const holding = seats.filter((each) => each.actor && each.actor === name && each.tex !== true);
   return holding.length === 1 ? holding[0] : null;
+}
+
+/**
+ * The seat of a bot's own mail with one side. A bot may hold several, and its mail from before positions names none: the
+ * one that reports to that side, else the lowest numbered, so the mail stays in one chat when the bot takes another seat.
+ */
+function seatOfBot(seats, name, isTheirs) {
+  const holding = seats.filter((each) => each.actor && each.actor === name && each.tex !== true && NUMBERED.test(each.id)).sort((p, q) => Number(p.id.slice(4)) - Number(q.id.slice(4)));
+  return holding.find((each) => isTheirs(each.parent)) ?? holding[0] ?? null;
 }
 
 const pairPath = (chat) => `${DIRECT_FOLDER}/${chat}.md`;
@@ -93,12 +102,14 @@ export function sameChats(store, known = {}) {
   };
   /** Which of a person's positions a bot's mail is with: the one it reports to, else their first. */
   const seatToward = (account, seat) => {
-    const held = seats.filter((each) => each.kind === "human" && each.actor === account);
+    const held = seats.filter((each) => each.kind === "human" && each.actor === account && each.tex !== true);
     return held.find((each) => each.id === seat.parent) ?? held[0] ?? null;
   };
   const numbered = (a, b) => (a && b && a.id !== b.id && NUMBERED.test(a.id) && NUMBERED.test(b.id) ? seatPair(a.id, b.id) : null);
 
-  const betweenBots = (a, b) => numbered(seatHeldBy(seats, a), seatHeldBy(seats, b)) ?? botPairNames(botPairPath(a, b))?.map((name) => `bot-${name}`).join("--") ?? null;
+  /** The seat a bot's mail with another bot is with. */
+  const seatBeside = (bot, other) => seatOfBot(seats, bot, (parent) => seatOf(seats, parent)?.actor === other);
+  const betweenBots = (a, b) => numbered(seatBeside(a, b), seatBeside(b, a)) ?? botPairNames(botPairPath(a, b))?.map((name) => `bot-${name}`).join("--") ?? null;
 
   /**
    * Whether a note is one side's mail with a bot, in that bot's own folder and named for that side
@@ -123,7 +134,7 @@ export function sameChats(store, known = {}) {
     // A name that is a person's and a bot's could be either.
     if (other === (account !== null)) return null;
     if (other) return betweenBots(bot, at.name);
-    const seat = seatHeldBy(seats, bot);
+    const seat = seatOfBot(seats, bot, (parent) => seatOf(seats, parent)?.actor === account);
     return seat === null ? null : numbered(seatToward(account, seat), seat);
   };
 

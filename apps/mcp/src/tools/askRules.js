@@ -3,7 +3,7 @@
  * how to resolve feature similarly shaped asks".
  *
  *   { op: "rules", for? }                      their rules, what is wrong with any that can't be read, and how often each
- *                                              was reopened
+ *                                              was reopened; with the asks nobody answers that close by age (`unanswered`)
  *   { op: "teach", for?, rule?, name, from, … } a new rule, or with `rule` a change to one; answers the open asks it
  *                                              fits now
  *
@@ -39,7 +39,7 @@ async function rulesNamed({ reader, who, scope, rules, overrides, store }, whose
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return { refused: BUSY };
   if (answer.error !== undefined) return { refused: answer.error === "nobody" ? NOBODY : BUSY };
   // Judged again by the rules this session reads, as every answer of the object's is.
-  if (!answer.rules.every(({ note }) => canSee(note, scope, rules, overrides, store.objectReading?.names))) return { refused: BUSY };
+  if (![...answer.rules, ...(answer.unanswered ? [answer.unanswered, ...answer.unanswered.asks] : [])].every(({ note }) => canSee(note, scope, rules, overrides, store.objectReading?.names))) return { refused: BUSY };
   return answer;
 }
 
@@ -114,9 +114,25 @@ async function teach(ctx, args) {
   return toolText(JSON.stringify({ ...answer, fits_now: fits, of: asks.you.length, ...(asks.next === null ? {} : { more: true }) }));
 }
 
+/**
+ * A rule whose closes kept being reopened, turned off in its own note with a line saying why. Whether it was saved: a
+ * session that may not write the note leaves it, and the rule goes on settling nothing (`asks/ruleMatch.js`).
+ */
+export async function stopRule({ store, scope, rules, overrides }, rule, { now = Date.now() } = {}) {
+  const held = await store.get(rule.note);
+  if (held === null) return false;
+  const kept = await held.text();
+  const made = writeRule({ ...settingsOf(rule), rule: "off", also: `Turned off on ${new Date(now).toISOString().slice(0, 10)}: asks it closed were reopened ${rule.reopened} times. Change it, then turn it on again.` }, { kept, path: rule.note });
+  if (made.problems) return false;
+  const saved = await toolWriteNote(store, scope, rules, overrides, { path: rule.note, content: made.text, expected_etag: held.etag });
+  return saved?.isError !== true;
+}
+
 /** `ctx` is what `toolAsks` has already settled: the store, this session's access and who is asking. */
 export async function toolAskRules(ctx, args) {
   if (args.op === "teach") return await teach(ctx, args);
   const answer = await rulesNamed(ctx, args.for);
-  return answer.refused ? toolError(answer.refused) : toolText(JSON.stringify({ rules: answer.rules.map(shown), folders: answer.folders }));
+  if (answer.refused) return toolError(answer.refused);
+  ctx.onUnread?.(answer.unread);
+  return toolText(JSON.stringify({ rules: answer.rules.map(shown), folders: answer.folders, ...(answer.unanswered === undefined ? {} : { unanswered: answer.unanswered }) }));
 }

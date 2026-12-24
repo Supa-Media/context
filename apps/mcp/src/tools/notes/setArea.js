@@ -18,6 +18,7 @@
  */
 
 import { toolUnbindBot } from "./botUnbind.js";
+import { toolBotLogins } from "./botLoginCount.js";
 import { toolRunRoutine } from "./routineRunNow.js";
 import areaBots from "../../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
@@ -178,6 +179,8 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (args?.run_routine !== undefined) return await toolRunRoutine(store, args.run_routine, session);
   // A connection stops being bots it bound itself as (`botUnbind.js`); it takes no area.
   if (args?.unbind_bot !== undefined) return await toolUnbindBot(store, args.unbind_bot);
+  // How many bot logins the workspace holds, for an owner (`botLoginCount.js`); it takes no area.
+  if (args?.bot_logins !== undefined) return await toolBotLogins(store, scope, args.bot_logins);
   if (args?.setup_bot !== undefined) return await toolSetupBot(store, scope, rules, overrides, args.setup_bot);
   if (args?.bind_bot !== undefined && (args.area === undefined || args.area === null || args.area === "")) return await toolBindBot(store, scope, rules, overrides, args.bind_bot);
   // A person's one delegate seat, on their person card, for every area they own (`personSeat.js`, SUPA-194).
@@ -219,15 +222,15 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   if (!delegateLine.skip && delegateLine.value && isPerson(owner)) {
     const assistant = await cutOverSeatOf(store, owner.trim());
     if (assistant !== null)
-      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name} holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
+      return toolError(`refused: area delegate lines are retired for ${owner.trim()}: ${assistant.name}, their executive assistant, holds their mail power in the organization chart and answers for every area they own. Change it in the chart, or pass delegate: null to take an old line away.`);
   }
   if (!delegateLine.skip) {
     const to = delegateLine.value;
     if (isPerson(to)) {
-      return toolError(`refused: a person is never a delegate. Make ${to} the owner (owner: "${to}"), or pass a bot's name or Tex as delegate, then try again.`);
+      return toolError(`refused: only a bot or Tex acts for an area's owner, never a person. Make ${to} the owner (owner: "${to}"), or pass a bot's name or Tex as delegate, then try again.`);
     }
     if (to !== null && isBot(owner)) {
-      return toolError(`refused: ${owner} owns ${area} outright, so it has no delegate. Make a person the owner with ${to} as delegate (owner: "@handle", delegate: "${to}"), or leave out the delegate, then try again.`);
+      return toolError(`refused: ${owner} owns ${area} outright, so nobody acts for it. Make a person the owner with ${to} acting for them (owner: "@handle", delegate: "${to}"), or leave out delegate, then try again.`);
     }
     if (to !== null && !isPerson(owner)) return toolError(`refused: ${area} has no owner, so nobody to act for. Pass owner: "@handle" too, then try again.`);
     seat.push(["delegate", to]);

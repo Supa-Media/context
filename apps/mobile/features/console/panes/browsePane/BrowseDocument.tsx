@@ -266,7 +266,7 @@ export function BrowseDocument({
   */
   const mapRoute = useMapRoute();
   const trashRoute = useTrashRoute();
-  const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // `?mail=1`: the Mail page, in this slot
+  const mailSlot = useMailSlot(compact, files.select, { presence, folderLists }); // The Mail page, in this slot
   const orgSlot = useOrgSlot(compact); // `?org=1`: the Org chart page, in this slot
   const vaultPage = useVaultPage();
   // The phone's first page is Inbox, and All opens Folders (`home/homeView.ts`).

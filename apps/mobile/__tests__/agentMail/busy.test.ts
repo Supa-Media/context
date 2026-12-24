@@ -87,10 +87,15 @@ describe("the page", () => {
 
   test("Your directs holds the three one-to-one chats and nothing else", () => {
     const [, directs, others] = /Your directs(.*)Other chats(.*)/.exec(text("agent-mail-rows"))!;
-    expect(directs).toBe("Tide KeeperTide leadLog KeeperLogbook leadBuoyYour assistant");
+    expect(directs).toBe("Tide KeeperTide lead1Log KeeperLogbook lead1BuoyYour assistant");
     expect(others).toContain("Tide gauge");
     expect(others).not.toContain("Ledger and Tide Keeper");
-    expect(others).toContain("Knot Checker and Tide KeeperDeckhand and ClaudeBuoy and Claude");
+    expect(others).toContain("Knot Checker and Tide Keeper1Deckhand and ClaudeBuoy and Claude");
+  });
+  test("a row says how many threads are not read, aloud too, and one with none says nothing", async () => {
+    const owl = [...host.querySelectorAll<HTMLElement>('[data-testid^="agent-mail-chat-"]')].find((each) => each.textContent!.startsWith("Night Owl"))!;
+    expect([owl.textContent, owl.getAttribute("aria-label")]).toEqual(["Night Owl1", "Night Owl. 1 unread"]);
+    expect(find(`agent-mail-chat-${CROWD}`)!.querySelector('[data-testid="agent-mail-unread"]')).toBeNull();
   });
   test("no id is drawn anywhere", async () => {
     await press(`agent-mail-chat-${CROWD}`);
@@ -110,6 +115,8 @@ describe("the page", () => {
     expect(asked.some((each) => each.endsWith(":closed"))).toBe(false);
     await press("agent-mail-closed");
     expect(host.querySelectorAll('[data-testid^="agent-mail-topic-"]').length).toBe(50);
+    // Unread or not, a closed one is not drawn as new.
+    expect([...host.querySelectorAll('[data-testid^="agent-mail-topic-"]')].some((each) => each.getAttribute("aria-label")!.includes("New mail"))).toBe(false);
   });
   test("a new message offers people, seats and bots, never an app or a one-off helper", async () => {
     await press("agent-mail-new");

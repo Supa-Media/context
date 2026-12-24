@@ -1,18 +1,21 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
 import { baseName, displayName } from "../../files/paths";
-import type { AskRow, ChatRow, MessageRow, PeopleMap, ThreadRow } from "./types";
+import type { AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
+import { chatPlainText } from "../../../tex/chat/appChatMarkdown";
 
-const clockOf = (date: Date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\u202f/g, " ");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Put together here: `toLocaleTimeString` builds a formatter each call, a quarter of the time a list took to draw. */
+const clockOf = (date: Date) => `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")} ${date.getHours() < 12 ? "AM" : "PM"}`;
 
 function dayOf(date: Date, now: number): "Today" | "Yesterday" | string {
   const today = new Date(now);
   if (date.toDateString() === today.toDateString()) return "Today";
   const before = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (date.toDateString() === before.toDateString()) return "Yesterday";
-  const year = date.getFullYear() === today.getFullYear() ? {} : ({ year: "numeric" } as const);
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year });
+  const day = `${MONTHS[date.getMonth()]} ${date.getDate()}`;
+  return date.getFullYear() === today.getFullYear() ? day : `${day}, ${date.getFullYear()}`;
 }
 
 /** Beside a row: the clock today, else the day. */
@@ -30,6 +33,13 @@ export function messageTime(at: string, now: number): string {
   const day = dayOf(date, now);
   return day === "Today" ? clockOf(date) : `${day}, ${clockOf(date)}`;
 }
+
+/** "1:12 PM", under a day's own heading. */
+export function clockAt(at: string): string {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? "" : clockOf(date);
+}
+export const dayAt = (at: string, now: number): string => dayOf(new Date(at), now);
 
 /** "noon", "3 PM", or "yesterday" for a deadline already past. */
 export function dueWords(at: string, now: number): string {
@@ -64,6 +74,10 @@ export function appOf(app: string | null | undefined): string | null {
   if (/^context \(?this app\)?$/i.test(first)) return null;
   return /^claude\b/i.test(first) ? "Claude" : first === "" ? null : first;
 }
+
+/** How many of a chat's open threads are not read, as its row says it: "3", "99+", or null for none or a chat not counted. */
+export const unreadWords = (row: Pick<ChatRow, "unread" | "unread_count">): string | null =>
+  !row.unread || !row.unread_count ? null : row.unread_count > 99 ? "99+" : String(row.unread_count);
 
 /** Waiting ones first, then the newest; the order inside each stays what the server sent when times tie. */
 export function orderChats(chats: readonly ChatRow[]): ChatRow[] {
@@ -100,6 +114,15 @@ export function orderThreads(threads: readonly ThreadRow[]): ThreadRow[] {
 export const orderAsks = (asks: readonly AskRow[]): AskRow[] =>
   [...asks].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.since.localeCompare(a.since));
 
+/** The reader's own: what their assistant left for them first, since it was sorted and only they can answer it. The server pages them the same way. */
+export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
+  const rows = orderAsks(asks);
+  return [...rows.filter((each) => each.looked != null), ...rows.filter((each) => each.looked == null)];
+};
+
+/** Every ask as the page lists them. */
+export const asksInOrder = ({ you, directs, team }: Pick<AsksPage, "you" | "directs" | "team">): AskRow[] => [...orderMine(you), ...orderAsks(directs), ...orderAsks(team)];
+
 /** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {
   if (row.refused === true) return { words: NOT_GONE, waiting: true };
@@ -114,6 +137,27 @@ export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: b
 export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
   if (row.closed_by === null) return "Closed after a quiet day";
   return `Closed by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
+}
+
+/** What a close line says for its reason, or null: with none given, the line is the word "closed" (`mailThread.js`). */
+export const closeReason = (text: string): string | null => (/^(closed)?$/i.test(text.trim()) ? null : text.trim());
+
+/** Whose ask it was, who closed it and why: "From Bram. Juniper closed it: the berth is booked." A rule of theirs signs as them, and is said as the rule. */
+export function closedLine(row: Pick<ClosedRow, "from" | "closed_by" | "reason" | "rule">, me: string, people: PeopleMap): string {
+  const closer = row.rule !== null && row.closed_by === me ? "Your rule" : whoOf(row.closed_by, me, people);
+  const own = row.from === row.closed_by;
+  // Nobody chose this one: whoever it is signed as, it closed for want of a reply.
+  const by = row.rule?.company === true ? `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}Closed by itself` : own ? `${closer} closed their own ask` : `${row.from === "" ? "" : `From ${nameOf(row.from, people)}. `}${closer} closed it`;
+  const why = chatPlainText(row.reason ?? "").replace(/\s+/g, " ").trim();
+  return why === "" ? by : `${by}: ${why}`;
+}
+/** Who opened it again. What they said is drawn under it. */
+export const reopenedLine = (how: NonNullable<ClosedRow["reopened"]>, me: string, people: PeopleMap): string =>
+  how.by === me ? "Open again, back in Asks" : `${whoOf(how.by, me, people)} opened it again. Back in Asks`;
+
+function whoOf(id: string, me: string, people: PeopleMap): string {
+  const name = id === me ? "you" : nameOf(id, people);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
 
 /** Over this many characters a message is cut, with "Show all" under it. */
@@ -142,12 +186,12 @@ export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "sinc
   return `Waiting on ${who}${thread.since === null ? "" : ` since ${messageTime(thread.since, now)}`}`;
 }
 
-/** The message a wait is about: the last ask to whoever it waits on. `messages` is oldest first. */
-export function waitedMessage(messages: readonly MessageRow[], waitingOn: string | null): string | null {
+/** The message a wait is about: the last ask to whoever it waits on, never their own line opening it again. `messages` is oldest first. */
+export function waitedMessage(messages: readonly MessageRow[], waitingOn: string | null): MessageRow | null {
   if (waitingOn === null) return null;
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const each = messages[i]!;
-    if (each.kind === "ask" && each.to === waitingOn) return each.message;
+    if (each.kind === "ask" && each.to === waitingOn && each.from !== waitingOn) return each;
   }
   return null;
 }
@@ -168,14 +212,14 @@ export function answeredAt(messages: readonly MessageRow[], me: string): Record<
 /** On a thread or a chat holding something the server would not take. */
 export const NOT_GONE = "Didn’t send";
 
-/** Under a message written offline. It is only "sending" once there is something to send it over. */
+/** Under a message that has not gone yet. It is only "sending" once there is something to send it over. */
 export const unsentWords = (offline: boolean): string => (offline ? "Waiting to send. It goes when you’re back online." : "Sending");
 
 /** Under each question the reader has answered: when, or that the answer has not gone yet. */
-export function answerWords(messages: readonly MessageRow[], me: string, now: number): Record<string, string> {
+export function answerWords(messages: readonly MessageRow[], me: string, now: number, offline = true): Record<string, string> {
   const gone = answeredAt(messages.filter((each) => each.unsent === undefined), me);
   const all = answeredAt(messages.filter((each) => each.unsent === undefined || each.unsent.problem === null), me);
-  return Object.fromEntries(Object.keys(all).map((id) => [id, gone[id] === undefined ? "Your answer is waiting to send" : `You answered at ${messageTime(gone[id]!, now)}`]));
+  return Object.fromEntries(Object.keys(all).map((id) => [id, gone[id] === undefined ? (offline ? "Your answer is waiting to send" : "Sending your answer") : `You answered at ${messageTime(gone[id]!, now)}`]));
 }
 
 /** Why Send did nothing, and which field needs words. */

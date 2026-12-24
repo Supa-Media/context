@@ -42,7 +42,7 @@ import { workspaceStub } from "./workspaceStore/api.js";
 import { workspaceMembers } from "./workspaceStore/members.js";
 import { workspaceRows } from "./workspaceStore/rows.js";
 import { bindingRows } from "./workspaceStore/bindingRows.js";
-import { orgChartFacts } from "./workspaceStore/orgChart.js";
+import { orgChartFacts, seatsFromNotes } from "./workspaceStore/orgChart.js";
 import { workspaceForwarding } from "./workspaceStore/forwardingRows.js";
 import { workspaceSearch } from "./workspaceStore/searchIndex.js";
 import { workspaceMeaning } from "./workspaceStore/meaningIndex.js";
@@ -59,6 +59,8 @@ import { aboutRowsChanged, aboutSaved } from "./workspaceStore/aboutSaved.js";
 import { MAIL_SOCKET_PATH, mailSockets } from "./workspaceStore/mailRows/live.js";
 import { accessSockets } from "./workspaceStore/accessSockets.js";
 import { watchMembers, watchPerson } from "./workspaceStore/accessWatch.js";
+import { keepBotLogins } from "./workspaceStore/botLogins.js";
+import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countObjectCost, objectCaller } from "./observability/callCounts.js";
@@ -69,9 +71,13 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
+import { MIN_GAP_MS as PERSON_WAKE_GAP_MS, personAskWakeHere } from "./workspaceStore/asks/personWake.js";
+import { askLine, botReads, clearForHook, forRunner } from "./workspaceStore/hookClearance.js";
+import { personUrgency } from "./workspaceStore/mailUrgency.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch, retireTranscriptLines } from "./workspaceStore/docAsks.js";
+import { texAssists } from "./workspaceStore/principals.js";
 import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
@@ -83,14 +89,10 @@ import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 import { obligationsDue } from "./workspaceStore/obligations.js";
-import { obligationLogOn, setObligationLog } from "./workspaceStore/obligationLog.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import botFolders from "../../../packages/shared/src/botFolders.cjs";
 
 const CALL = "x-tex-call";
-/** How long a mirror or person-object write that failed waits before it is sent again: doubling to `RETRY_MAX_MS`. */
-const REACH_RETRY_MS = 30_000;
-const RETRY_MAX_MS = 5 * 60 * 1000;
 /** The least time between two runs of a job whose saves mark it "run now" (`dueTimes.js` `gap`). */
 const STALE_GAP_MS = 60_000;
 /** The build calls whose answer says whether an index still has changes waiting. */
@@ -161,8 +163,6 @@ export class WorkspaceStore {
     if (this.store !== null) return this.store;
     this.meter = meteredSql(this.state.storage.sql);
     const sql = this.meter.sql;
-    // The obligation log's rollback flag (SUPA-255): `CONTEXT_OBLIGATION_LOG = "off"` stops it; on for everyone else.
-    setObligationLog(sql, obligationLogOn(this.env));
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
@@ -182,9 +182,11 @@ export class WorkspaceStore {
     // And Agent Mail's rows, written from the note as it lands (`workspaceStore/mailRows/`, SUPA-292); null while off.
     let mailRows = null;
     const objects = texObjects(sql, {
-      onDelete: (key) => mailRows?.removed(key),
+      // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
+      onDelete: (key) => (mailRows?.removed(key), this.store?.facts?.projectIndexNoted?.(key)),
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
+        if (change?.changed === true) this.store?.facts?.projectIndexNoted?.(key);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
@@ -194,9 +196,10 @@ export class WorkspaceStore {
         stalls?.noted(key, change);
         formRows?.noted(key, change);
         mailRows?.noted(key, change);
-        // A save may open or answer an obligation, or land an ask a bot has not read: ask both again at the next arm.
+        // A save may open or answer an obligation, or land an ask a bot (or a person's assistant, SUPA-254) has not read.
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
+        this.store?.personWake?.noted();
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
         if (change?.changed === true && this.store) aboutSaved(this.store, key);
       },
@@ -285,35 +288,25 @@ export class WorkspaceStore {
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
-    // Backing off a failed mirror or member send: 30 s, doubling, at most 5 minutes; a clean flush starts again at 30 s.
-    let failures = 0;
-    let retryAt = null;
-    const retry = {
-      failed(at) {
-        retryAt = at + Math.min(REACH_RETRY_MS * 2 ** failures, RETRY_MAX_MS);
-        failures += 1;
-        return retryAt;
-      },
-      cleared() {
-        failures = 0;
-        retryAt = null;
-      },
-    };
+    const retry = sendBackoff();
     store.retry = retry;
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
     // asked again only when it says its work changed (`armFor`), after it ran, or every few minutes as a safety net.
     store.due = dueTimes(sql, {
       kinds: {
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
-        mirror: { always: true, wake: () => (store.members.pending().length > 0 || store.mirror.count() > 0 ? (retryAt ?? Date.now()) : null) },
+        mirror: { always: true, wake: () => (store.members.pending().length > 0 || store.mirror.count() > 0 ? (retry.at() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
         botwake: { wake: () => store.botWake?.wake() ?? null },
+        personwake: { gap: PERSON_WAKE_GAP_MS, wake: () => store.personWake?.wake() ?? null },
         obligations: { wake: () => store.obligationsDue?.wake() ?? null },
         stalls: { gap: STALE_GAP_MS, wake: () => store.projectStalls?.wake() ?? null },
         forms: { wake: () => store.formRows?.wake() ?? null },
         // Agent Mail's rows filled and repaired from the notes (`workspaceStore/mailRows/writer.js`); never due while off.
         mailrows: { wake: () => store.mailRows?.wake() ?? null },
+        // Bot logins whose connection has ended, cleared once a day (`workspaceStore/botLogins.js`).
+        botlogins: { wake: () => store.botLogins?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -331,16 +324,18 @@ export class WorkspaceStore {
         this.tex().arm();
       }
     };
+    // What a webhook call may carry beyond names and paths, only where the bot reads the note (`hookClearance.js`).
+    const reads = (bot, path) => botReads(store, bot, path);
     const tellBot = (message) => {
       const workspaceId = rows.workspaceId();
       if (workspaceId === null) return null;
-      const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
+      const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
       if (ran !== null) {
         this.state.waitUntil?.(ran);
         return ran;
       }
       const sent = createControlPlane(this.env)
-        .botMail(workspaceId, message)
+        .botMail(workspaceId, clearForHook(message, reads))
         .then((result) => {
           // A wake for a bot with no webhook (status 0) is nobody to call, not a failure.
           if (result?.ok !== true && !(message.type === "wake" && Number(result?.status ?? 0) === 0)) log("bot_wake_not_taken", { workspaceId, kind: message.type ?? "mail", status: Number(result?.status ?? 0) });
@@ -377,7 +372,8 @@ export class WorkspaceStore {
     store.seatSetting = () => this.env?.CONTEXT_DELEGATE_SEAT;
     store.areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
     // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
-    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake") });
+    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.armFor("botwake"), reads, line: (ask) => askLine({ objects, rows }, ask), urgent: (bot, ask) => personUrgency(sql, bot, ask.note, ask.thread, Date.now()) });
+    store.personWake = personAskWakeHere(store, { env: this.env, tell: tellBot, inbox: routines.inbox, arm: () => this.armFor("personwake") });
     // Role mail an assistant left past its due time, handed back to the person who owes it, on the alarm
     // (`workspaceStore/obligations.js` `handBack`, SUPA-228 Step 0).
     store.obligationsDue = obligationsDue(sql);
@@ -395,13 +391,13 @@ export class WorkspaceStore {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return null;
         store.botWake.told();
-        const ran = viaRunner(this.env, workspaceId, message, runnerCards, rows.runnerWorkspace());
+        const ran = viaRunner(this.env, workspaceId, forRunner(message), runnerCards, rows.runnerWorkspace());
         if (ran !== null) {
           this.state.waitUntil?.(ran);
           return ran;
         }
         const sent = createControlPlane(this.env)
-          .botMail(workspaceId, message)
+          .botMail(workspaceId, clearForHook(message, reads))
           .catch((error) => {
             log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") });
             return null;
@@ -459,7 +455,7 @@ export class WorkspaceStore {
       objects,
       inbox: () => routines.inbox,
       isBot: (name) => (routines.bots?.cardOfMail?.(name.trim().toLowerCase().replace(/\s+/g, "-")) ?? null) !== null,
-      delegateOf: (handle) => delegateOf(routines.bots, store.facts, areasRootNow, handle),
+      delegateOf: (handle) => (texAssists({ bots: routines.bots, facts: store.facts, areasRoot: areasRootNow }, handle) ? "tex" : delegateOf(routines.bots, store.facts, areasRootNow, handle)),
       enabled: () => assigneeRoutingOn(this.env),
       orgCore: () => orgCoreOn(this.env, rows.runnerWorkspace()),
     });
@@ -485,6 +481,8 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+      // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
+      dark: { seats: () => seatsFromNotes(sql), lastCheck: (bot) => routines.inbox?.lastCheck?.(bot) ?? null, enabled: () => this.env?.LIFECYCLE_DARK_RELAY !== "off" },
     });
     store.projectHolders = projectHolders(sql, {
       facts: store.facts,
@@ -529,6 +527,7 @@ export class WorkspaceStore {
     const mirror = async (workspaceId, change) => await createControlPlane(this.env).accessMirror(workspaceId, change);
     watchMembers(this.store, this.access, this.env, { mirror });
     watchPerson(this.store, this.access, { mirror });
+    keepBotLogins(this.store, { later: (work) => this.state.waitUntil?.(work) });
     return this.store;
   }
 
@@ -636,6 +635,7 @@ export class WorkspaceStore {
     await runIfDue("routines", "area_routines_failed", () => store.areaRoutines.run());
     // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
     await runIfDue("botwake", "bot_wake_failed", () => store.botWake.run());
+    await runIfDue("personwake", "person_ask_wake_failed", () => store.personWake.run());
     // Obligations an assistant left overdue, handed back to their person (`workspaceStore/obligations.js`).
     await runIfDue("obligations", "obligations_hand_back_failed", () => store.obligationsDue.run());
     // Project stall alerts that are due (`workspaceStore/projectStalls.js`).
@@ -643,6 +643,7 @@ export class WorkspaceStore {
     // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`).
     await runIfDue("forms", "form_rows_failed", () => store.formRows.runDue());
     await runIfDue("mailrows", "mail_rows_failed", () => store.mailRows?.run());
+    await runIfDue("botlogins", "bot_logins_failed", () => store.botLogins.clear());
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     await runIfDue("index", "index_build_failed", () => store.indexBuild.run());
     tex.arm();

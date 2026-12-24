@@ -7,13 +7,15 @@ import type { GrantRefresh } from "../../features/agent/consoleGrantCache";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import type { MailFrame } from "../../features/console/agentMail/data/types";
 import { filesIn, seatNoteOf, statusOf } from "../../features/console/agentMail/live/botFiles";
-import { liveApi } from "../../features/console/agentMail/live/liveApi";
+import { liveApi, STALLED_MS } from "../../features/console/agentMail/live/liveApi";
 import type { ListNote } from "../../features/console/files/listBlock/model";
 import { headingOf, workspaceOf } from "../../features/console/agentMail/live/pageLink";
-import { frameOf, liveMail } from "../../features/console/agentMail/live/liveSocket";
+import { frameOf, liveMail, SPREAD_MS } from "../../features/console/agentMail/live/liveSocket";
 import { savedFor } from "../../features/console/agentMail/live/savedPort";
 import { endSession } from "../../features/offline/epoch";
 import { forgetSavedMail, forgetSavedMailExcept, forgetSavedMailOf } from "../../features/offline/savedMail";
+import type { MailParty } from "../../features/console/agentMail/data/types";
+import { lookedWords } from "../../features/console/agentMail/data/looked";
 import { newChatWith, timeOf, Wire } from "../../features/console/agentMail/live/wire";
 
 const AT = Date.UTC(2026, 5, 16, 15, 52);
@@ -25,7 +27,7 @@ const base = { me: ["ada", "pos-1"], people: { ada, "pos-1": adaSeat, "pos-3": m
 const chats = {
   ...base,
   chats: [
-    { chat: "pos-1--pos-3", with: [adaSeat, marlow], section: "directs", last_at: AT, waiting: "you", waiting_on: "pos-1", overdue: true, unread: true },
+    { chat: "pos-1--pos-3", with: [adaSeat, marlow], section: "directs", last_at: AT, waiting: "you", waiting_on: "pos-1", overdue: true, unread: true, unread_count: 4 },
     { chat: "pos-1--pos-9", with: [empty], section: "others", last_at: AT, waiting: "other", unread: false },
     { chat: "broken", with: [], section: "others", last_at: "never" },
   ],
@@ -38,6 +40,7 @@ describe("reading the gateway's answers", () => {
     const mine = { ...chats, me: ["@ada", "ada", "pos-1"] };
     const read = wire.chats(mine);
     expect(read.chats.map((each) => each.with.map((party) => party.name))).toEqual([["Marlow"], ["Net mender"]]);
+    expect(read.chats.map((each) => each.unread_count)).toEqual([4, undefined]);
     expect(read.chats[0]).toMatchObject({ waiting_on: "@ada", waiting_on_you: true, last_at: new Date(AT).toISOString() });
     const one = wire.one({ ...mine, thread: { ...row, chat: "pos-1--pos-3", note: "inbox/mail/a.md", may_close: true }, messages: [{ message: "m1", at: AT, from: "pos-1", to: "pos-3", kind: "ack", text: "Yes" }, { message: "m0", at: AT - 1 }] });
     expect(one.thread).toMatchObject({ waiting_on: "@ada", last_from: "pos-3", may_close: true });
@@ -48,6 +51,13 @@ describe("reading the gateway's answers", () => {
     const read = new Wire("ada").chats(chats);
     expect(read.chats).toHaveLength(2);
     expect(read.chats[1]!.with[0]).toEqual({ id: "pos-9", name: "Net mender", seat: "", kind: "bot" });
+  });
+
+  test("an ask says whether the assistant has looked at it, and nothing where the answer doesn't", () => {
+    const ask = { note: "team/logbook.md", thread: null, chat: null, source: "comment", topic: "", from: null, waiting_on: "@ada", since: AT, due_at: null, overdue: false };
+    const you = [{ ...ask, ask: "a1", looked: null }, { ...ask, ask: "a2", looked: { by: "pip", name: "Pip", at: AT, why: "it moves the opening day" } }, { ...ask, ask: "a3", looked: { by: "pip", name: "Pip", at: AT, why: null } }, { ...ask, ask: "a4" }];
+    const read = new Wire("ada").asks({ ...chats, you, directs: [], team: [], counts: { you: 4, directs: 0, team: 0 } });
+    expect(read.you.map(lookedWords)).toEqual([{ words: "Assistant hasn’t looked yet", why: null }, { words: "Left for you by Pip", why: "it moves the opening day" }, { words: "Left for you by Pip", why: null }, null]);
   });
 
   test("a direct report there is no mail with yet is a row that opens an empty chat and can be written to", async () => {
@@ -120,6 +130,38 @@ describe("asking the gateway", () => {
   const api = () => liveApi(async (body) => (sent.push(body), answer), new Wire("ada"));
   beforeEach(() => void (sent.length = 0));
 
+  test("a read that stalls is asked once more beside it, and whichever answers first is the answer", async () => {
+    jest.useFakeTimers();
+    try {
+      const page = { status: 200, body: { ...base, chats: [], next: null } };
+      let asked = 0;
+      const hung = liveApi(() => ((asked += 1) === 1 ? new Promise(() => {}) : Promise.resolve(page)), new Wire("ada"));
+      const read = hung.chats("inbox");
+      await jest.advanceTimersByTimeAsync(STALLED_MS - 1);
+      expect(asked).toBe(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect((await read).chats).toEqual([]);
+      // One answered in time is asked once; a slow one still wins if it lands first.
+      asked = 0;
+      const slow = liveApi(() => ((asked += 1) === 1 ? new Promise((done) => setTimeout(() => done(page), STALLED_MS + 100)) : new Promise(() => {})), new Wire("ada"));
+      const late = slow.chats("inbox");
+      await jest.advanceTimersByTimeAsync(STALLED_MS + 100);
+      expect((await late).chats).toEqual([]);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(asked).toBe(2);
+      asked = 0;
+      await liveApi(async () => ((asked += 1), page), new Wire("ada")).chats("inbox");
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(asked).toBe(1);
+      // What is written is never asked twice.
+      asked = 0;
+      void liveApi(() => ((asked += 1), new Promise(() => {})), new Wire("ada")).reply({ thread: "n1:t1", text: "Yes" });
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(asked).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   test("a read that gets no answer, or a server in trouble, is asked again, twice at most; a refusal and a send are not", async () => {
     jest.useFakeTimers();
     try {
@@ -145,6 +187,15 @@ describe("asking the gateway", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+  test("several chats are one read; one not found is left out, and an older server's refusal leaves them all out", async () => {
+    answer = { status: 200, body: { chats: [{ chat: "c", threads: [], closed_count: 2, next: "n" }, { chat: "d", found: false }], people: {}, me: ["ada"] } };
+    expect(await api().several(["c", "d"])).toEqual({ c: expect.objectContaining({ threads: [], closed_count: 2, next: "n" }) });
+    expect(sent).toEqual([{ ask: "threads", chats: ["c", "d"] }]);
+    answer = { status: 400, body: { error: "invalid_request" } };
+    expect(await api().several(["c"])).toEqual({});
+    answer = { status: 403, body: null };
+    await expect(api().several(["c"])).rejects.toThrow("403");
   });
   test("each read and action has the shape the four parts agreed", async () => {
     answer = { status: 200, body: { ...chats, threads: [], closed_count: 0, hits: [], found: [ada, marlow], ok: true, thread: "n1:t_1", chat: "c", at: AT } };
@@ -249,6 +300,14 @@ describe("the live socket", () => {
     expect(socket.closed).toBe(true);
   });
 
+  test("lists asked for before the page opened are asked for again as soon as this is up", async () => {
+    const stop = liveMail({ gatewayOrigin: "https://gateway.test", token: async () => "secret-token", ticket: async () => "once", askedEarlier: () => true, open: (url, protocols) => new Socket(url, protocols) })((frame) => void heard.push(frame));
+    await tick();
+    Socket.all[0]!.onopen!({});
+    expect(heard).toEqual([{ t: "back" }]);
+    stop();
+  });
+
   test("a grant to check again reconnects at once, and what was missed is asked for", async () => {
     const stop = start();
     await tick();
@@ -257,6 +316,9 @@ describe("the live socket", () => {
     await tick();
     expect(Socket.all).toHaveLength(2);
     Socket.all[1]!.onopen!({});
+    // Not at once: every page is back at the same moment after a deploy, so each asks at its own.
+    expect(heard).toEqual([]);
+    await tick(SPREAD_MS);
     expect(heard).toEqual([{ t: "back" }]);
     stop();
   });
@@ -269,6 +331,7 @@ describe("the live socket", () => {
     await tick(500);
     expect(refreshes).toEqual([false, false]);
     Socket.all[1]!.onopen!({});
+    await tick(SPREAD_MS);
     expect(heard[1]).toEqual({ t: "back" });
     stop();
     Socket.all[1]!.onclose!({ code: 1000 });
@@ -301,6 +364,7 @@ describe("the live socket", () => {
     await tick(5_000);
     expect(asked).toHaveBeenCalledTimes(2);
     Socket.all[0]!.onopen!({});
+    await tick(SPREAD_MS);
     expect(heard[1]).toEqual({ t: "back" });
     stop();
   });
@@ -327,7 +391,7 @@ describe("the live socket", () => {
   test("the store polls while nothing is pushed, and stops once the socket is back", async () => {
     let hear: (frame: MailFrame) => void = () => {};
     let reads = 0;
-    const api = liveApi(async (body) => (body.ask === "chats" && (reads += 1), { status: 200, body: { ...chats, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } } }), new Wire("ada"));
+    const api = liveApi(async (body) => (body.view === "inbox" && (reads += 1), { status: 200, body: { ...chats, you: [], directs: [], team: [], counts: { you: 0, directs: 0, team: 0 } } }), new Wire("ada"));
     const store = new MailStore(api, (ear) => ((hear = ear), () => {}), null, "ada");
     const stop = store.open();
     await tick();
@@ -366,6 +430,15 @@ describe("the saved copy", () => {
     const wire = new Wire("@ada");
     expect(open("w1", "private", "@ada", wire).read()).toEqual(mail());
     expect(wire.sides("pos-1--pos-3", {}).map((each) => each.name)).toEqual(["Marlow"]);
+  });
+
+  test("keeps which chat a note's mail is in, and a copy with a broken one is no copy", () => {
+    const places = { "2-areas/shipwright.md": { chat: "pos-1--pos-3", with: [marlow] as MailParty[], note_id: "n1" } };
+    open().keep({ ...mail(), places });
+    reloaded();
+    expect(open().read()?.places).toEqual(places);
+    open().keep({ ...mail(), places: { "a.md": { chat: "pos-1--pos-3" } } } as never);
+    expect(open().read()).toBeNull();
   });
 
   test("is one reader's, at one clearance, in one workspace", () => {

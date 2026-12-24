@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
-import { APPS, BOTS, CLOSED_IN_CROWD, CROWD_PATH, facePng, LEAVERS, mailNotes, peopleNotes } from "./mail-shape.mjs";
+import { APPS, BOTS, CLOSED_IN_CROWD, CROWD_PATH, facePng, LEAVERS, mailNotes, MANY_WAITING, NEWCOMER, pageNotes, peopleNotes, WAITING_IN_ONE, WAITS_BY_AGE } from "./mail-shape.mjs";
 import { saveAll, sessionOf } from "./mail-shape-seed.mjs";
+import comments from "../../shared/src/comments.cjs";
+import { docAsks } from "../../../apps/mcp/src/workspaceStore/docAskLines.js";
+import { assigneeLine } from "../../../apps/mcp/src/workspaceStore/assigneeRoutes.js";
 import { linesOf, rowsOf } from "../../../apps/mcp/src/workspaceStore/mailRows/shapes.js";
 
 const now = Date.UTC(2026, 11, 23, 1);
@@ -74,4 +77,31 @@ test("a bot's picture is a PNG of its own, named on its card, and a bot without 
   const cards = new Map(peopleNotes({ owner: "alpha", handle: "@alpha", account: "a1", now, faces: { fern: "paste-1.png" } }).map((note) => [note.path, note.text]));
   assert.match(cards.get("bots/alpha/fern/about.md"), /^avatar: paste-1\.png$/m);
   assert.doesNotMatch(cards.get("bots/alpha/otto/about.md"), /avatar/);
+});
+
+// Seven of the eight were the bot's plain lines to the reader, which no longer wait on a person (Seyi, 2026-12-23,
+// t_iih2): only the one sent as an ask waits on them now.
+test("one report has eight threads from the bot to the reader, and only the one sent as an ask waits on them", () => {
+  const path = `inbox/mail/direct/pos-1--${MANY_WAITING}.md`;
+  const waiting = rows.get(path).threads.filter((thread) => isOpen(thread) && ["pos-1", "role:pos-1"].includes(thread.waiting_on));
+  assert.equal(WAITING_IN_ONE, 8);
+  assert.equal(waiting.length, 1);
+  const text = notes.find((note) => note.path === path).text;
+  const asked = text.split("\n").filter((line) => / to role:pos-1 \[ask\]/.test(line)).map((line) => /\[topic: ([^\]]+)\]/.exec(line)?.[1]);
+  assert.deepEqual(waiting.map((thread) => thread.topic).filter((topic) => asked.includes(topic)), ["Sign the night log"]);
+  assert.ok(notes.every((note) => !note.path.includes(NEWCOMER.pos) && !note.text.includes(NEWCOMER.id)));
+  assert.ok(peopleNotes({ owner: "alpha", handle: "@alpha", account: "a1", now }).some((note) => note.text.includes(`actor: ${NEWCOMER.id}`)));
+});
+
+test("two projects are the reader's and two pages hold a comment the gateway reads as an ask", () => {
+  const pages = pageNotes({ handle: "@alpha", now });
+  assert.equal(pages.filter((page) => assigneeLine(page.text) === "alpha").length, 2);
+  const asks = pages.flatMap(({ text }) => docAsks(text, { botOf: (tag) => (BOTS.some((bot) => bot.id === tag) ? tag : null), comments: comments.parseComments(text).threads, now }));
+  assert.deepEqual(asks.map((ask) => ask.bot), ["marlowe", "quill"]);
+  assert.ok(asks.every((ask) => ask.due > now && ask.thread !== null));
+});
+
+test("an ask from before subjects has ended by itself, and two later ones, a day and six days old, have not", () => {
+  const waits = rows.get(`inbox/mail/direct/pos-1--${WAITS_BY_AGE}.md`).threads.filter((thread) => thread.state === "waiting" && thread.waiting_on === "role:pos-1" && now - thread.last_at > 19 * 3_600_000);
+  assert.deepEqual(waits.map((thread) => [new Date(thread.last_at).toISOString().slice(0, 10), isOpen(thread)]).sort(), [["2026-12-02", false], ["2026-12-17", true], ["2026-12-22", true]]);
 });

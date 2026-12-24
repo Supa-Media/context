@@ -1,7 +1,7 @@
 // The gateway's decision state lives in the workspace's own SQL, outside its file keys.
 import { REVIEW_OP, serveReviewCall } from "./positionReviews.js";
 import { OWED_OP } from "./owedList.js";
-import { orgChart } from "./orgChart.js";
+import { orgChartAsWritten } from "./orgChart.js";
 
 export const DECISION_OPS = Object.freeze({
   REVIEW: REVIEW_OP,
@@ -145,7 +145,7 @@ function grantsOnly(record) {
  */
 function withLiveSeats(answer, store) {
   if (!store?.sql) return answer;
-  const { seats } = orgChart(store.sql);
+  const { seats } = orgChartAsWritten(store.sql);
   if (answer?.ok) return { ...answer, decision: { ...answer.decision, record: { ...answer.decision.record, mailSeats: seats } } };
   if (answer?.reason === "missing" && seats.length) return { ok: true, decision: { version: 0, record: { mailSeats: seats, links: [], rules: [], authorizedHumans: {} } } };
   return answer;

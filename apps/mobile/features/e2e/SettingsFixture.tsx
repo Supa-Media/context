@@ -70,7 +70,7 @@ const dot = (ink: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmln
 const EMOJI_INK: Record<string, string> = { "ship-it": lightColors.ok, "party-ada": lightColors.warn };
 
 const TEX = {
-  list: async () => ({ kind: "ok", value: { items: [], habits: { checkins: true, quietHours: "11 pm to 7 am", pings: "strict", overnight: true, tidy: false } } }),
+  list: async () => ({ kind: "ok", value: { items: [], habits: { checkins: true, checkinTimes: "10:00 AM, 2:00 PM, 6:00 PM, 11:00 PM", quietHours: "10 pm to 7 am", pings: "strict", overnight: true, tidy: false } } }),
   act: async () => ({ ok: true }),
 } as unknown as TexPageSource;
 

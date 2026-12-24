@@ -166,7 +166,7 @@ test("a new person card for someone else, with a seat, is refused", async () => 
   const { outer, store } = await card();
   outer.actor = MEMBER;
   const fresh = { path: "areas/people/ana.md", noteId: "0199a000-0000-7000-8000-000000000002", key: "notes/0199a000-0000-7000-8000-000000000002.md", text: CARD.replace("@wren", "@ana"), tier: "team", at: 2 };
-  await assert.rejects(() => outer.createInObject(fresh), (error) => /@ana's delegate seat/.test(error.message));
+  await assert.rejects(() => outer.createInObject(fresh), (error) => /who @ana's executive assistant/.test(error.message));
   assert.equal(store.objects.get(fresh.key), null);
 });
 

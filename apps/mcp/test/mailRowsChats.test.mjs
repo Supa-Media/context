@@ -18,6 +18,7 @@
 // 20. each chat given the first one's threads → "several chats' threads" fails; `found: false` told only for a missing chat, by
 //     not filtering its notes → "attack: a hidden chat among several" fails; `MAX_CHATS` unchecked → "refused" fails.
 // 26. the `withLooks` call dropped from `readAsks`, or given only `answer.you` → "each ask says" fails.
+// 27. the `lost` line dropped → "an ask whose line left" fails; `whole` answering true always → "rows still being filled" fails.
 // 16. `openWaits` answering [] → "every thread that waits" fails; the position left out of `asked` → "an ask with an obligation" fails;
 //     `closes_at` not asked about, for an obligation and for a wait → "a wait that ended" fails for each;
 //     `ctx.sees` dropped from `openWaits` → "attack: a hidden thread" fails.
@@ -27,6 +28,9 @@
 // 17. `otherDirects` answering [] → "everyone who reports to the reader is listed" fails.
 // 18. `judge.sees` dropped from `otherDirects` → the same case fails.
 // 19. `seat.handle` left out of `describe` → the same case fails.
+// 28. `UNREAD_MOST` rows not limited, or `ctx.sees` dropped from the count → "more threads than" and "a chat is unread" fail.
+// 30. the `OPEN` range dropped from the count → "closed threads are never counted" fails.
+// 29. `seatOfBot` answering null for a bot with two seats → "a bot that takes a second position" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedSeats } from "./orgSeats.mjs";
@@ -52,9 +56,9 @@ const everything = { sees: () => true };
 /** The fixture's now is Dec 21, 09:00 UTC: mail of day 1 is long closed, and of day 20 after 09:00 is open. */
 const OLD = 1;
 
-async function office(notes) {
+async function office(notes, seats = SEATS) {
   const space = workspace();
-  seedSeats(space.sql, SEATS);
+  seedSeats(space.sql, seats);
   let n = 0;
   for (const [path, text] of Object.entries(notes)) await space.make(idOf((n += 1)), path, text);
   const side = workspaceMailRows(space.sql, { CONTEXT_MAIL_ROWS: "on" }, { rows: space.rows, objects: space.objects, transact: space.transact });
@@ -202,12 +206,49 @@ test("one bot is one row, holding its mail from both places", async () => {
 test("a chat is unread for a new line in either place, and read once both are", async () => {
   const w = await office(twoPlaces());
   const seen = (thread, minute) => w.side.seen?.mark?.(ME, thread, Date.parse(at(minute))) ?? w.space.sql.exec("INSERT OR REPLACE INTO ws_mail_seen (who, thread, seen_at) VALUES (?, ?, ?)", ME, thread, Date.parse(at(minute)));
-  const unread = () => w.list("inbox")[0].unread;
+  const unread = () => [w.list("inbox")[0].unread, w.list("inbox")[0].unread_count];
   seen("", 1);
+  assert.deepEqual(unread(), [true, 2], "one in each place");
   seen(w.space.threads(idOf(1))[0].id, 5);
-  assert.equal(unread(), true, "the older place holds one");
+  assert.deepEqual(unread(), [true, 1], "the older place holds one");
+  const hidden = w.list("inbox", { judge: { sees: (row) => row.path !== OLD_NOTE } })[0];
+  assert.deepEqual([hidden.unread, hidden.unread_count], [false, 0], "attack: a note the reader may not see is not counted");
   seen("", 5);
-  assert.equal(unread(), false);
+  assert.deepEqual(unread(), [false, 0]);
+  // Words moved to an archive copy the reader may not see are not told of, though the note they left is open to them.
+  seen("", 1);
+  w.space.sql.exec("DELETE FROM ws_mail_seen WHERE thread <> ''");
+  w.space.sql.exec("UPDATE ws_mail_threads SET archived = ? WHERE note_id = ?", idOf(2), idOf(1));
+  const moved = w.list("inbox", { judge: { sees: (row) => row.path !== OLD_NOTE } })[0];
+  assert.deepEqual([moved.unread, moved.unread_count], [false, 0], "attack: an archive copy the reader may not see");
+});
+
+test("more threads than are counted stop at a hundred", async () => {
+  const lines = Array.from({ length: 130 }, (_, n) => line(at(n % 60), "planner", "role:pos-1", `[topic: Round ${n}] Hello ${n}.`));
+  const w = await office({ [PAIR_NOTE]: note(lines) });
+  w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, '', ?)", ME, 1);
+  assert.equal(w.list("inbox")[0].unread_count, 100);
+});
+
+test("closed threads are never counted as unread, whether somebody closed them or a quiet day did", async () => {
+  const ended = [line(at(1), "planner", "role:pos-1", "[topic: Ended] Which one?", { kind: "ask" }), line(at(2), "planner", "everyone", "Found it.", { re: at(1), kind: "close" })];
+  const quiet = line(at(1, OLD), "planner", "everyone", "[topic: Quiet] Done.");
+  const count = async (...lines) => {
+    const w = await office({ [PAIR_NOTE]: note(lines) });
+    w.space.sql.exec("INSERT INTO ws_mail_seen (who, thread, seen_at) VALUES (?, '', ?)", ME, 1);
+    assert.equal(w.ask({ ask: "threads", chat: "pos-1--pos-2" }).closed_count, 2);
+    const [chat] = w.list("inbox");
+    return [chat.unread, chat.unread_count];
+  };
+  assert.deepEqual(await count(quiet, ...ended), [false, 0]);
+  assert.deepEqual(await count(quiet, ...ended, line(at(3), "planner", "role:pos-1", "[topic: Week] Ready?")), [true, 1]);
+});
+
+test("a bot that takes a second position keeps its older mail in the chat it was in", async () => {
+  const notes = { ...twoPlaces(), "inbox/mail/direct/bot-bug-basher--bot-planner.md": note([line(at(3), "planner", "bug-basher", "[topic: Names] Hello.")]) };
+  const w = await office(notes, [...SEATS, seat("pos-9", "bot", "planner", "pos-3", "Night desk")]);
+  assert.deepEqual(w.list("inbox").map((chat) => [chat.chat, chat.section, chat.unread_count]), [["pos-1--pos-2", "directs", 0]]);
+  assert.deepEqual(w.ask({ ask: "threads", chat: "pos-1--pos-2" }).threads.map((thread) => thread.topic), ["Week", "Old place"]);
 });
 
 test("two bots are one row, whichever of their notes they wrote in, and a bot with no position keeps its own name", async () => {
@@ -333,7 +374,7 @@ const waitsWorld = () =>
   office({
     [PAIR_NOTE]: note([
       line(at(1), "planner", "role:pos-1", "[topic: One] Which?", { kind: "ask" }),
-      line(at(2), "planner", "role:pos-1", "[topic: Two] And this?"),
+      line(at(2), "planner", "role:pos-1", "[topic: Two] And this?", { kind: "ask" }),
       line(at(3), "@ada", "role:pos-2", "[topic: Three] Ready?", { kind: "ask" }),
       line(at(4), "@ada", "planner", "[topic: Four] By name?", { kind: "ask" }),
       line(at(5), "planner", "role:pos-1", "[topic: Five] Done?", { kind: "ask" }),
@@ -435,4 +476,37 @@ test("each ask says whether an assistant has been through it, a direct's too, an
   const left = asks().filter((each) => each.looked !== null);
   assert.deepEqual(left.map((each) => each.topic).sort(), ["One", "Three"]);
   assert.deepEqual([left[0].looked.by, left[0].looked.at, left[0].looked.why], ["@ada", now, "Yours to call"]);
+});
+
+/** Every note read, as an object in production is once its fill is done. */
+async function filled(w) {
+  for (let n = 0; n < 20 && !w.store.mailRows.writer.ready(); n += 1) await w.store.mailRows.run();
+  assert.ok(w.store.mailRows.writer.ready());
+}
+
+test("an ask whose line left its note leaves Asks and its count, and comes back with the line", async () => {
+  const w = await waitsWorld();
+  await filled(w);
+  const owed = obligations(w.store.sql);
+  for (const thread of w.space.threads(idOf(1)).filter((each) => ["One", "Two"].includes(each.topic))) owed.open({ source: "mail", noteId: idOf(1), thread: thread.id.split(":")[1], position: "pos-1", owedBy: ME, at: thread.since });
+  const text = new TextDecoder().decode(w.store.objects.get(`notes/${idOf(1)}.md`).body);
+  const without = text.split("\n").filter((each) => !each.includes("[topic: One]")).join("\n");
+  assert.notEqual(without, text);
+  await w.space.put(idOf(1), without);
+  const answer = w.ask({ ask: "asks" });
+  assert.deepEqual([topicsOf(answer)[0], answer.counts.you], [["Two"], 1]);
+  // Every line gone, and with it the note's mail.
+  await w.space.put(idOf(1), "# Nothing here\n");
+  assert.deepEqual(topicsOf(w.ask({ ask: "asks" })), [[], [], ["Six"]]);
+  await w.space.put(idOf(1), text);
+  assert.deepEqual(topicsOf(w.ask({ ask: "asks" }))[0], ["One", "Two"]);
+});
+
+test("rows still being filled, or behind for a note, drop no ask", async () => {
+  const w = await waitsWorld();
+  await filled(w);
+  obligations(w.store.sql).open({ source: "mail", noteId: idOf(1), thread: "t_9zzz", position: "pos-1", owedBy: ME, at: Date.parse(at(1)) });
+  assert.equal(w.ask({ ask: "asks" }).counts.you, 2);
+  const behind = { ...w.store, mailRows: { ...w.store.mailRows, whole: () => false } };
+  assert.equal(serveMailRowAsk(behind, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now }).counts.you, 3);
 });

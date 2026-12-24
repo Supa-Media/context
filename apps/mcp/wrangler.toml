@@ -159,6 +159,11 @@ CONTEXT_ORG_CORE = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`): a position note saved without `pos:` gets the
 # next free pos-N, under CONTEXT_ORG_CORE. "on" or a list of workspace names; clear it to roll back (seats keep their numbers).
 CONTEXT_POSITION_NUMBERS = "on"
+# Project index (SUPA-310, src/workspaceStore/projectIndex.js): the Projects List's rollback switch, read on every
+# request. "shadow" answers the old way, builds the index and logs any difference (event project_index_parity);
+# "serve" answers from the index, the old way whenever it cannot answer for certain; "off" reads every note row as
+# before. Serve since 2026-12-23: zero list and lifecycle differences over 100+ compared loads in shadow (SUPA-310). Remove by 2026-12-30.
+CONTEXT_PROJECT_INDEX = "serve"
 
 # SUPA-228 Step 0 (src/workspaceStore/positionMail.js `orgRouting`): CONTEXT_ORG_CORE_HOLD, a list of position ids
 # whose subtree keeps today's route, is left out: every org is on the new routing at Dev2's word (2026-12-16).

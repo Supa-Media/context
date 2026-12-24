@@ -17,6 +17,7 @@
 import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
 import { positionsFromNotes } from "../projects/positionsFromNotes.js";
 import { workspaceFacts } from "./facts.js";
+import { IS_ABOUT } from "./rows.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const hasTable = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
@@ -97,9 +98,9 @@ export function seatsFromNotes(sql) {
   const textVersion = hasTable(sql, "objects")
     ? `COALESCE((SELECT o.etag FROM objects o WHERE o.key = ${NOTE_KEY}), r.etag)`
     : "r.etag";
-  const under = (prefix) =>
-    all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file' ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
-  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/").filter((row) => row.path.endsWith("/about.md"))];
+  const under = (prefix, only = "") =>
+    all(sql.exec(`SELECT r.path AS path, ${textVersion} AS etag FROM ws_rows r WHERE r.path >= ? AND r.path < ? AND r.gone = 0 AND r.kind = 'file'${only} ORDER BY r.path`, prefix, prefix.slice(0, -1) + "0"));
+  const rows = [...under(POSITIONS_ROOT), ...under(areasRoot + "/", ` AND ${IS_ABOUT.replace("path", "r.path")}`)];
   const key = areasRoot + "\n" + rows.map((row) => `${row.path}\t${row.etag ?? ""}`).join("\n");
   const cached = lastRead.get(sql);
   if (cached?.key === key) return cached.seats;
@@ -132,9 +133,11 @@ function sinceOf(sql, seats, legacy, now) {
       }
     }
   }
+  // One question for them all: the chart is read many times a second, and a question a seat was most of its cost.
+  const kept = new Map(all(sql.exec("SELECT id, actor, since FROM ws_seat_since WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(seats.map((seat) => seat.id)))).map((row) => [row.id, row]));
   return seats.map((seat) => {
     const actor = seat.actor ?? "";
-    const row = all(sql.exec("SELECT actor, since FROM ws_seat_since WHERE id = ?", seat.id))[0];
+    const row = kept.get(seat.id);
     if (row && row.actor === actor) return { ...seat, since: Number(row.since) };
     sql.exec("INSERT OR REPLACE INTO ws_seat_since (id, actor, since) VALUES (?, ?, ?)", seat.id, actor, now);
     return { ...seat, since: now };
@@ -142,10 +145,33 @@ function sinceOf(sql, seats, legacy, now) {
 }
 
 /**
+ * A position Tex holds is worked by the person above it (Seyi, 2026-12-23: "Tex should be able to be my EA and figure
+ * out my asks if I give it that position"). Tex is each person's own app and never a bot that checks in, so `actor: tex`
+ * read as a bot's lost every ask sent there. The seat answers as the nearest person it reports up to, marked `tex`: what
+ * reaches it is that person's, for their Tex to go through (`texAssistant.js`). With nobody above, it is as written.
+ */
+export function withTexSeats(seats) {
+  const byId = new Map(seats.map((seat) => [seat.id, seat]));
+  return seats.map((seat) => {
+    if (seat.kind !== "bot" || String(seat.actor ?? "").toLowerCase() !== "tex") return seat;
+    let above = byId.get(seat.parent);
+    for (let hops = 0; above && !(above.kind === "human" && above.actor) && hops < seats.length; hops += 1) above = byId.get(above.parent);
+    if (!(above?.kind === "human" && above.actor)) return seat;
+    return { ...seat, kind: "human", actor: above.actor, tex: true, ...(above.handle ? { handle: above.handle } : {}) };
+  });
+}
+
+/** The chart as mail, asks and reviews read it: `orgChartAsWritten`, each position Tex holds worked by its person. */
+export function orgChart(sql, now = Date.now()) {
+  const chart = orgChartAsWritten(sql, now);
+  return { ...chart, seats: withTexSeats(chart.seats) };
+}
+
+/**
  * `{version, seats, links}`: `seats` read from the notes now (id, kind, actor, path, parent, areas, aliases, title,
  * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
-export function orgChart(sql, now = Date.now()) {
+export function orgChartAsWritten(sql, now = Date.now()) {
   const { version, record } = grantsRow(sql);
   const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,

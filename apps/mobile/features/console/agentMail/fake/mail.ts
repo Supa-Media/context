@@ -13,6 +13,8 @@ export interface FakeThread {
   closed?: boolean;
   unread?: boolean;
   source?: AskRow["source"];
+  approval?: boolean;
+  looked?: AskRow["looked"];
   /** Oldest first. */
   messages: MessageRow[];
 }
@@ -42,7 +44,7 @@ export const FAKE_THREADS: FakeThread[] = [
   thread("marlow", ME, "Which timber for the slipway?", [
     [ME, at(9, 5), "How is the slipway plan coming along?"],
     ["marlow", at(11, 52), PLAN, { kind: "ask" }],
-  ], { waiting_on: ME, due_at: at(12, 0), unread: true }),
+  ], { waiting_on: ME, due_at: at(12, 0), unread: true, approval: true, looked: { name: "Juniper", why: "it moves the opening day" } }),
   thread("marlow", ME, "Winch parts arrived", [
     ["marlow", at(10, 20), "The winch parts came this morning and all of them fit. Bram starts on it tomorrow."],
     [ME, at(10, 31), "Good. Thank you."],
@@ -55,12 +57,13 @@ export const FAKE_THREADS: FakeThread[] = [
   thread("marlow", ME, "Spare anchors", [
     ["marlow", at(9, 0, 3), "We have four spare anchors and room for two. I'd sell the older pair.", { kind: "ask" }],
     [ME, at(9, 20, 3), "Sell them."],
+    [ME, at(9, 21, 3), "The older pair goes to the chandler on Saturday. The price is on [[team/anchors/about|the anchors page]].", { kind: "close" }],
   ], { closed: true, closed_by: ME }),
   thread("marlow", ME, "Rope order", [["marlow", at(16, 0, 5), "The rope order is in. It lands Friday."]], { closed: true, closed_by: null }),
 
   thread("juniper", ME, "Who opens the regatta?", [
     ["juniper", at(13, 1), "The regatta program goes to the printer at four. Should I put you or Tansy down to open it?", { kind: "ask", to_seat: "Harbor lead" }],
-  ], { waiting_on: ME, unread: true }),
+  ], { waiting_on: ME, unread: true, looked: null }),
   thread("juniper", ME, "Your week", [["juniper", at(8, 0), "Two visits this week, both on Thursday. Everything else is clear."]]),
 
   thread("quill", ME, "The logbook’s first page", [

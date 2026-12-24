@@ -34,7 +34,7 @@ import { checksBetween, CHECKS_KEPT_MS } from "./botCheckLog.js";
 import { HOMES } from "./api.js";
 import { OBLIGATION_LOG_OP, serveObligationLog } from "./obligationLog.js";
 import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
-import { orgChart } from "./orgChart.js";
+import { orgChartAsWritten } from "./orgChart.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
@@ -80,7 +80,7 @@ const finite = (value) => (value === null || value === undefined ? null : Number
 
 /** The org chart, read from the position notes (`orgChart.js`). */
 export function publishedChart(sql) {
-  return orgChart(sql);
+  return orgChartAsWritten(sql);
 }
 
 /**

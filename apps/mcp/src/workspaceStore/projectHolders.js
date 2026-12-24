@@ -48,7 +48,7 @@ export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf =
   return {
     /** A project's `about.md` was saved: log its holder's change, if any. Returns what was logged, for tests. */
     saved(path, noteId) {
-      if (!log.on() || typeof path !== "string" || typeof noteId !== "string" || noteId === "") return null;
+      if (typeof path !== "string" || typeof noteId !== "string" || noteId === "") return null;
       const place = projectPlace(path, roots());
       if (place?.kind !== "folder" || !path.toLowerCase().endsWith("/about.md")) return null;
       if (!ready) {

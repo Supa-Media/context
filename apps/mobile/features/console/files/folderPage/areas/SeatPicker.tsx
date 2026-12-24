@@ -119,7 +119,7 @@ export function SeatPicker({
         leading={<Icon name="search" size={16} color={colors.muted} />}
         testID="seat-picker-find"
       />
-      <View role="radiogroup" aria-label={input.which === "owner" ? "Owner" : "Delegate"} style={styles.groups}>
+      <View role="radiogroup" aria-label={input.which === "owner" ? "Owner" : "Acts for the owner"} style={styles.groups}>
         {found.map((group) => (
           <View key={group.title}>
             {group.title === "" ? null : <Text variant="eyebrow" style={styles.head}>{group.title}</Text>}

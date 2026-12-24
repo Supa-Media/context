@@ -145,6 +145,9 @@ export function cleanUrlRedirect(url: URL): string | null {
       return `${origin}/console/${slug}?${params.toString()}`;
     }
 
+    // Agent Mail was `?mail=1` on the console until it had an address of its own (SUPA-290).
+    if (rawSegments.length === 1 && searchParams.get("mail") === "1") return `${origin}/mail/${slug}`;
+
     const hasLegacyQuery = searchParams.has("note") || searchParams.has("slug");
     let canonicalPath: string | null;
 
@@ -176,6 +179,17 @@ export function cleanUrlRedirect(url: URL): string | null {
       return target;
     }
     return null;
+  }
+
+  // Agent Mail, `/mail/<workspace>/<note path>`: the console's address of the note with one word changed, so the
+  // workspace is written the same way. What it asks for rides along as it is.
+  if (/^\/mail\//i.test(pathname)) {
+    const [first, ...rest] = pathname.slice("/mail/".length).split("/").filter((s) => s !== "");
+    const slug = first === undefined ? null : normalizeWorkspaceSlug(first);
+    if (slug === null) return null;
+    const canonical = `/mail/${[slug, ...rest].join("/")}`;
+    // One whose note needs percent-encoding is left to the app, as the console's is: it reads the workspace either way.
+    return pathname === canonical || canonical.includes("%") ? null : `${origin}${canonical}${search}`;
   }
 
   // 3. Legacy `/@workspace` and `/%40workspace` (with optional path) -> `/<workspace>` or `/<workspace>/<path>`

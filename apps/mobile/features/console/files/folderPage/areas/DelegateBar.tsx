@@ -35,7 +35,7 @@ export interface SeatIO {
 
 /** The two dropdowns, in the order the mock reads them. */
 export const SEAT_FIELDS: readonly { field: SeatField; label: string }[] = [
-  { field: "seat", label: "Your delegate" },
+  { field: "seat", label: "Your executive assistant" },
   { field: "dead_letter", label: "Missed asks go to" },
 ];
 
@@ -45,14 +45,16 @@ const NOTE_ID = "__note";
 export function seatItems(state: SeatState, field: SeatField): MenuItem<string>[] {
   const now = (field === "seat" ? state.seat : state.dead_letter) ?? "";
   const bots = state.bots ?? [];
+  // Tex can be the assistant, and has no inbox check to find missed asks in (Seyi, Dec 23 2026).
+  const listed = field === "seat" ? [{ name: "Tex", mail: "tex" }, ...bots] : bots;
   return [
-    ...bots.map((bot) => ({
+    ...listed.map((bot) => ({
       id: bot.name,
       label: bot.name,
       checked: bot.name.toLowerCase() === now.toLowerCase(),
       testID: `seat-${field}-${bot.mail}`,
     })),
-    { id: NOTE_ID, label: bots.length === 0 ? "You have no bots yet" : "Only your own bots are listed", disabled: true, separatorBefore: bots.length > 0 },
+    { id: NOTE_ID, label: bots.length === 0 ? "You have no bots yet" : "Only your own bots are listed", disabled: true, separatorBefore: listed.length > 0 },
   ];
 }
 
@@ -148,7 +150,7 @@ const makeStyles = (colors: Colors) =>
     pair: { flexDirection: "row", alignItems: "center", gap: 6 },
     // Baseline with the value beside it (UI/UX audit, Dec 9); on a phone the two lines line up under each other.
     key: { color: colors.muted, lineHeight: 18 },
-    keyPhone: { minWidth: 118 },
+    keyPhone: { minWidth: 124 },
     drop: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26, paddingHorizontal: 6 },
     // A thumb's target (UI guide §5).
     dropPhone: { minHeight: 44 },

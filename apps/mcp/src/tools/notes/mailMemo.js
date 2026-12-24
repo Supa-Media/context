@@ -16,7 +16,7 @@ import memoMail from "../../../../../packages/shared/src/memoMail.cjs";
 const { FLAG, isReadOnly, postersWords } = memoMail;
 
 export async function toolSetMailMemo(store, scope, rules, overrides, args, on) {
-  if (typeof on !== "boolean") return toolError("mail.read_only is true (only the area's owner or delegate may post) or false (anyone who can edit may)");
+  if (typeof on !== "boolean") return toolError("mail.read_only is true (only the area's owner or the bot acting for them may post) or false (anyone who can edit may)");
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const read = await toolReadNote(store, scope, rules, overrides, args.path);
     if (read?.isError) return read;

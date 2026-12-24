@@ -221,6 +221,7 @@ jobs:
           - 'apps/mcp/src/data/sync/usageToolCalls.js'
           - 'apps/mcp/src/encryption.js'
           - 'apps/mcp/src/encryption/**'
+          - 'apps/mcp/src/flags.js'
           - 'apps/mcp/src/forms.js'
           - 'apps/mcp/src/forms/**'
           - 'apps/mcp/src/forwarding.js'
@@ -402,12 +403,14 @@ jobs:
           node --test scripts/ci-performance-report.test.mjs
           # The test inbox's mail check and the secret-names check (test-account-mail.yml, secret-names.yml).
           node --test scripts/test-account-mail.test.mjs scripts/secret-names-check.test.mjs
+          # The daily check for Claude models the bot model picker does not list (new-claude-models.yml).
+          node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
-          node --test scripts/staging-form-wake-logs.test.mjs
+          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/object-load.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
-          node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs packages/sandbox/src/mail-shape.test.mjs
+          node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs packages/sandbox/src/mail-shape.test.mjs packages/sandbox/src/mail-speed.test.mjs
           node --test scripts/mcp-speed-budgets.test.mjs scripts/mcp-step-trace.test.mjs
           node --test scripts/release-communication-evidence.test.mjs
           # The sandbox picture upload helper bots run instead of curl (apps/mcp/src/orient/botGuide.js, Pictures).
@@ -797,6 +800,7 @@ jobs:
             apps/mcp/src/data/sync/usageToolCalls.js
             apps/mcp/src/encryption.js
             apps/mcp/src/encryption/**
+            apps/mcp/src/flags.js
             apps/mcp/src/forms.js
             apps/mcp/src/forms/**
             apps/mcp/src/forwarding.js

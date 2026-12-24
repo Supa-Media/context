@@ -12,7 +12,8 @@
  * (`record.version`). Convex's `nodeAccessState.version` is the one it held before this write (`heldVersion`):
  * - equal to `baseVersion`: Convex had nothing the object did not see, so the version becomes `record.version`
  *   (or one above what Convex held, if that is higher);
- * - otherwise Convex took its own access change the object has not seen. The version goes one above the object's
+ * - otherwise Convex took its own access change the object has not seen, or the row came out other than the object's
+ *   record (a share's grant Convex leaves where it is, which the object's list write took off). The version goes one above the object's
  *   (`record.version + 1`), and an access push is scheduled so the object takes the workspace's access as Convex now
  *   holds it, at a version above its own.
  *
@@ -99,6 +100,9 @@ export const access = internalMutationMirrored({
   },
 });
 
+/** How many grants on one row the mirror reads back to compare with the object's record (`sameRow`). */
+const KEPT_GRANTS_READ = 500;
+
 async function applyAccess(
   ctx: MutationCtx,
   { workspaceId, objectAt, record }: { workspaceId: Id<"workspaces">; objectAt: number; record: Infer<typeof accessRecordValidator> },
@@ -153,7 +157,16 @@ async function applyAccess(
     actorClientId: record.clientId,
   });
 
-  await settleVersion(ctx, workspaceId, heldVersion, record);
+  // The row as Convex now holds it against the object's record: a grant Convex leaves where it is (a share's named
+  // reader, `writeRowAccess`) or one the merge kept is a row the object does not hold at that version.
+  const after = await ctx.db.get(row._id);
+  // Bounded: a row holds at most the object's list and its shares; one past that is counted as differing (a push).
+  const kept = await ctx.db
+    .query("nodeAccess")
+    .withIndex("by_node", (q) => q.eq("nodeId", row._id))
+    .take(KEPT_GRANTS_READ);
+  const differs = kept.length >= KEPT_GRANTS_READ || !sameRow(after?.access?.base ?? null, kept, record);
+  await settleVersion(ctx, workspaceId, heldVersion, record, differs);
 
   // The row takes the object's clock, as `objectRowsMirror.wrote` does for a note write: never backwards.
   const current = await ctx.db.get(row._id);
@@ -341,21 +354,24 @@ export const narrowBases = internalMutationMirrored({
 });
 
 /**
- * Convex's access version after a mirrored change: the object's when Convex had nothing the object did not see, else one
- * above it, with an access push so the object takes the access as Convex now holds it.
+ * Convex's access version after a mirrored change: the object's when Convex had nothing the object did not see and the
+ * row came out as the object's record, else one above it, with an access push so the object takes the access as Convex
+ * now holds it. A row that differs at the object's own version would never be sent back: the object refuses a set at a
+ * version it minted (`accessRows.js` `put`), and the two would judge that row differently until the next change.
  */
 async function settleVersion(
   ctx: MutationCtx,
   workspaceId: Id<"workspaces">,
   heldVersion: number,
   record: { baseVersion: number; version: number },
+  rowDiffers = false,
 ): Promise<void> {
   const fresh = await ctx.db
     .query("nodeAccessState")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
     .unique();
   if (fresh === null) return;
-  const sawSame = heldVersion === record.baseVersion;
+  const sawSame = heldVersion === record.baseVersion && !rowDiffers;
   const version = sawSame ? Math.max(heldVersion + 1, record.version) : Math.max(heldVersion + 1, record.version + 1);
   if (fresh.version !== version) await ctx.db.patch(fresh._id, { version });
   await putAccessVersion(ctx, workspaceId, version);
@@ -398,6 +414,22 @@ function granteesOf(ctx: MutationCtx, grantees: ReadonlyArray<{ kind: string; id
 }
 
 const keyOf = (grantee: { kind: string; id: string }) => `${grantee.kind}:${grantee.kind === "email" ? grantee.id.trim().toLowerCase() : grantee.id}`;
+
+/** Whether Convex's row, its base and every grant on it (shares included, as the access set sends them), is the object's record. */
+function sameRow(
+  base: "private" | "team" | null,
+  grants: readonly Doc<"nodeAccess">[],
+  record: { base: "private" | "team" | null; grantees: ReadonlyArray<{ kind: string; id: string; role: "view" | "edit" }> },
+): boolean {
+  if (base !== record.base) return false;
+  const held = new Set<string>();
+  for (const grant of grants) {
+    const grantee = granteeOfGrant(grant);
+    if (grantee !== null) held.add(`${keyOf(grantee)}:${grantee.role}`);
+  }
+  const object = new Set(record.grantees.map((grantee) => `${keyOf(grantee)}:${grantee.role}`));
+  return held.size === object.size && [...held].every((key) => object.has(key));
+}
 
 /** A Convex grant in the object's `{kind, id, role}` shape, or `null` for one with no grantee. */
 function granteeOfGrant(grant: Doc<"nodeAccess">): { kind: string; id: string; role: "view" | "edit" } | null {

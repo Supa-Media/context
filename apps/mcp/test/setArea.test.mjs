@@ -240,7 +240,7 @@ test("a person is never a delegate, a bot owner has none, and helper is gone", a
   const { store, props } = await world({ "areas/finance/about.md": "---\nowner: \"@nora\"\ndelegate: Finance\n---\n\n# Finance\n" });
   const person = await run(store, { area: "areas/finance", delegate: "@ana" });
   assert.equal(person.isError, true);
-  assert.match(said(person), /never a delegate/);
+  assert.match(said(person), /never a person/);
   assert.equal((await run(store, { area: "areas/finance", helper: "Finance" })).isError, true);
   // A bot taking the area holds it outright: its delegate goes.
   assert.equal((await run(store, { area: "areas/finance", owner: "Finance" })).isError, undefined);
