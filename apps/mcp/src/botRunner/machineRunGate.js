@@ -113,10 +113,22 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const owner = handleOf(ask.owner);
   const where = { owner: `@${owner}`, bot: ask.bot };
   const body = { workspaceId: ask.workspaceId, bot: ask.bot, botName: ask.bot };
-  const opened = await openForBot(body, owner, where, env, d);
+  // A mint the control plane could not answer is told apart from one it refused: the first is retried and says which
+  // call failed (a status, never a body), the second means the person may not be acted for there.
+  let failed = null;
+  const watched = Object.create(d.controlPlane);
+  watched.botRunGrant = async (...args) => {
+    try {
+      return await d.controlPlane.botRunGrant(...args);
+    } catch (error) {
+      failed = Number.isInteger(error?.status) ? `controlPlane${error.status}` : "controlPlane";
+      throw error;
+    }
+  };
+  const opened = await openForBot(body, owner, where, env, { ...d, controlPlane: watched });
   if (opened.skipped) {
     const said = await opened.skipped.json().catch(() => ({}));
-    return { ok: false, reason: SKIPS[said?.skip] ?? "noSession" };
+    return { ok: false, reason: failed ?? SKIPS[said?.skip] ?? "noSession" };
   }
   const { grant, store, session, card, end } = opened;
   // Whose bot this is, for the computer's own `bots` rule: the person the control plane minted the grant for.
