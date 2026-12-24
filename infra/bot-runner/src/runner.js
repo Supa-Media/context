@@ -48,6 +48,7 @@ import { fallbackAsk, rest, restAfterRun } from "./fallback.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
+import { logReplyEnds } from "./replyEndLog.js";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
 import { coordinatorOn, coordinatorSwitch, hasLoop } from "./coordinatorPlan.mjs";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
@@ -494,6 +495,7 @@ export class BotRunner extends DurableObject {
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
         await this.signal(run);
+        await logReplyEnds({ container, storage: this.storage, run, log });
         if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
         return;
@@ -508,6 +510,7 @@ export class BotRunner extends DurableObject {
     let unreadable = true;
     let cut = false;
     if (container.running) {
+      await logReplyEnds({ container, storage: this.storage, run, log });
       try {
         const out = await within(container.exec(leftoverCommand(), { stderr: "ignore" }).then((p) => p.output()), STEP_MS, "leftover");
         leftover = itemsOf(decode(out.stdout));
