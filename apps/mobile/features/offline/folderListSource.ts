@@ -208,6 +208,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           // The last complete answer this session, where there is one: what the server said a moment ago.
           const held = heldComplete(key, error);
           if (held !== undefined) return held;
+          if (isServerRefusal(error)) throw error;
           // The server did not answer: the device's copy, where there is one, rather than nothing.
           const store = await openMirror().catch(() => null);
           if (store === null) throw error;
@@ -242,7 +243,10 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         } catch (error) {
           // A restart mid-deploy: the front notes this list last read, rather than none (a bot "with no card"). Never
           // after a refusal, for the reason `heldComplete` gives.
-          if (isServerRefusal(error)) lastFront.delete(key);
+          if (isServerRefusal(error)) {
+            lastFront.delete(key);
+            throw error;
+          }
           const held = keepsCompleteTree() ? lastFront.get(key) : undefined;
           return held ?? (await offlineFront());
         }
