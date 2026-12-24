@@ -885,7 +885,7 @@ CONTEXT_POSITION_NUMBERS = "on"
 CONTEXT_COMMENT_ROLES = "on"
 # Project index (SUPA-310, `src/workspaceStore/projectIndex.js`): served, as production does, so a preview shows the
 # Projects List people get. Unset it was shadow here. Remove with production's by 2026-12-30.
-CONTEXT_PROJECT_INDEX = "serve"
+CONTEXT_PROJECT_INDEX = "off"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
