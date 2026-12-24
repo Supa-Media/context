@@ -143,14 +143,14 @@ test("no session (a caller that isn't routed) is refused", async () => {
   assert.equal(result.isError, true);
 });
 
-test("the bot's card is found at its own path when the tree can't be listed for this session", async () => {
+test("runner status stays off when the tree cannot verify the bot's card", async () => {
   const { store, call } = await world({ runner: { "/status": { state: "idle", spentUsd: 0, raisedUsd: 0, tokensIn: 0, tokensOut: 0, runsToday: 0, lastRunAt: null, lastError: null } } });
   store.treeEntries = async () => {
     throw new Error("listing refused");
   };
   const body = answer(await call({ op: "status", bot: "ledger" }));
   assert.equal(body.on, true);
-  assert.equal(body.run.state, "idle");
+  assert.equal(body.run.state, "off");
 });
 
 test("a bot's own person sets its mail batch window on its card through set_area bot; anyone else is refused", async () => {
