@@ -35,7 +35,9 @@ row keeps one record, and `by` says Context did it.
 the link already held). No other row, and never `approved`.
 
 **When.** Behind the answer of a `write` that saved `about.md` or the sheet, and
-three seconds after the app saves `about.md` if nobody has typed on. The sheet is
+three seconds after the app saves `about.md` if none of the three facts was typed
+over since. A comment, or the id, owner and dates Context adds, may land in that
+pause and do not stop it: they start no run of their own. The sheet is
 read first and `about.md` after it, just before the write. The write is an
 ordinary rows change in the saver's own session, on the version that was read:
 it can do nothing the saver could not, a sheet that moved on is left alone, and
@@ -53,5 +55,6 @@ rows already closed stay closed. Each run over an open planning row logs
 `planning_close` with `closed`, or `open` and a reason code: `sheet`, `rule`,
 `state`, `waiting_on`, `approvers`, `not_current`, `no_note`, `priority`,
 `estimate`, `builder`, `code_row`, `code_owner`, `check_owner` are rules;
-`typing` and `changed` mean a later save has its turn; `refused` and `error` are
+`typing` (a fact was typed over in the pause) and `changed` (the sheet moved on)
+mean a later save has its turn; `refused` and `error` are
 faults. Never a path or a word of either file.

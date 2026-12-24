@@ -4,11 +4,15 @@
 // Sabotage record, each applied alone and confirmed to fail a case here (2026-12-24): the write without `expected_etag`;
 // no `ownersProblem`; no check of the rows' `builder` cell; no `PLACEHOLDER`, and one that matches inside a word; the
 // shared reader's state in place of the cell's; no current-step, approvers or waiting_on rule; no `stillCurrent`; the
-// note read before the sheet; no `closesPlanning` guard; the switch ignored; the link overwritten; each of the three hooks
-// (`tools/session.js`, `live/collaborationRoute.js`, `live/noteWriteRoute.js`) removed.
+// note read before the sheet; no `closesPlanning` guard; the switch ignored; the link overwritten; each of the four hooks
+// (`tools/session.js`, `live/collaborationRoute.js`, and the update and the new note in `live/noteWriteRoute.js`)
+// removed. From the two reviews: any change to the note counted as typing; no pause; no code row, or two, or two planning
+// rows allowed; P5 to P9 accepted; an unreadable sheet let through; the self-review half of the approvers rule, either
+// half of the Lab test chat guard, and the wait where the host can't defer, removed; no `summary`.
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { LAB_SANDBOX_KEY } from "../src/labSandbox/policy.js";
 import { closePlanningAfterTool } from "../src/projects/planningClose.js";
 import { parseSheet } from "../src/sheets/csv.js";
 
@@ -94,14 +98,58 @@ test("closes when the last fact is saved in the app: a whole note, and a live ed
   }
 });
 
-test("typing that goes on in the app: only the last save is judged, as the note then stands", { skip }, () =>
+test("a fact typed over in the pause: only the last save is judged, as the note then stands", { skip }, () =>
   inWorld(open({ estimate: null }), async (w) => {
     await w.write({ path: SHEET, content: sheet() });
+    const end = w.hold();
+    await w.app(ABOUT, about({ estimate: "3" }));
     await w.app(ABOUT, about());
-    await w.app(ABOUT, about({}, "Plan the orbit, twice."));
+    end();
     await w.settled();
     assert.deepEqual(reasons(w), ["estimate", "typing"]);
     assert.equal(closes(w), 1);
+  }));
+
+test("nothing is written before the pause ends", { skip }, () =>
+  inWorld(open({ estimate: null }), async (w) => {
+    await w.write({ path: SHEET, content: sheet() });
+    const end = w.hold();
+    await w.app(ABOUT, about());
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(w.saves().length, 1);
+    end();
+    await w.settled();
+    assert.equal(closes(w), 1);
+  }));
+
+test("a comment in the pause is not typing: the save before it still closes planning", { skip }, () =>
+  inWorld(open({ estimate: null }), async (w) => {
+    await w.write({ path: SHEET, content: sheet() });
+    const end = w.hold();
+    await w.app(ABOUT, about());
+    // Its answer waits for a pause of its own, so the pauses end once the note holds it.
+    const comment = w.tool("write", { action: "comment", path: ABOUT, args: { action: "add", quote: "Plan the orbit.", text: "By when?" } });
+    const landed = () => w.files.puts.some((put) => put.text.includes("By when?") && put.text.includes("# Orbit"));
+    for (let tries = 0; !landed() && tries < 100; tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(landed(), true, "the comment changed the note");
+    end();
+    assert.equal((await comment).isError, false);
+    await w.settled();
+    assert.deepEqual(reasons(w), ["estimate"]);
+    assert.equal(closes(w), 1);
+  }));
+
+test("a project's first save in the app, with no id and a blank owner: what Context fills in is not typing", { skip }, () =>
+  inWorld({ notes: {} }, async (w) => {
+    await w.write({ path: SHEET, content: sheet() });
+    assert.deepEqual(reasons(w), ["no_note"]);
+    await w.app(ABOUT, about({ owner: "" }).replace("id: ALICE-1\n", ""));
+    await w.settled();
+    const note = (await w.tool("fetch", { id: ABOUT })).text;
+    assert.match(note, /^id: ALICE-\d+$/m, "Context gave it an id");
+    assert.match(note, /^owner: \S/m, "and an owner");
+    assert.equal(closes(w), 1);
+    assert.deepEqual(reasons(w), ["no_note"]);
   }));
 
 test("a fact typed and taken out again in the app closes nothing", { skip }, () =>
@@ -174,6 +222,8 @@ test("writes nothing, and says why, for every other row it must leave alone", { 
   const cases = [
     ["priority", { priority: null }, {}],
     ["priority", { priority: "high" }, {}],
+    ["priority", { priority: "P5" }, {}],
+    ["priority", { priority: "P9" }, {}],
     ["estimate", { estimate: null }, {}],
     ["builder", { builder: null }, {}],
     ["state", {}, { fields: { state: "blocked" } }],
@@ -185,6 +235,7 @@ test("writes nothing, and says why, for every other row it must leave alone", { 
     [null, {}, { fields: { state: "done", link: ABOUT } }],
     ["waiting_on", {}, { fields: { waiting_on: "Bug Anvil" } }],
     ["approvers", {}, { fields: { approvers: "Bug Anvil" } }],
+    ["approvers", {}, { fields: { approvers: "Builder's QA subagent" } }],
     ["not_current", {}, { brief: { state: "waiting" } }],
     ["rule", {}, { fields: { "done when": "the builder says so" } }],
     ["check_owner", {}, { qa: { owner: "Bug Anvil" } }],
@@ -194,6 +245,36 @@ test("writes nothing, and says why, for every other row it must leave alone", { 
   // Another reviewer's row is not the builder's to own.
   await closesWith({}, { qa: { owner: "Bug Anvil", "done when": "Bug Anvil signs off", builder: "" } });
 });
+
+test("a sheet with no code row, two, or two planning rows is left alone, and so is one that does not read back", { skip }, async () => {
+  const lineOf = (id) => sheet().split("\n").find((line) => line.startsWith(`${id},`)) + "\n";
+  const cases = [
+    ["code_row", sheet().replace(lineOf("code"), "")],
+    ["code_row", sheet() + lineOf("code")],
+    ["sheet", sheet() + lineOf("fields")],
+    ["sheet", sheet() + 'late,"never closed'],
+  ];
+  for (const [reason, text] of cases) {
+    await inWorld(open({ estimate: null }), async (w) => {
+      await w.write({ path: SHEET, content: sheet() });
+      // Put in the bucket as it is: a tool's save may refuse such a sheet, and one can still arrive another way.
+      const key = [...w.files.kept.keys()].find((each) => each.endsWith(".csv"));
+      w.files.kept.set(key, { body: new TextEncoder().encode(text), etag: w.files.kept.get(key).etag });
+      await w.write({ path: ABOUT, args: { edits: [{ old: "priority: P2", new: "priority: P2\nestimate: 3 hours" }] } });
+      assert.equal(w.saves().length, 1, `written over: ${text}`);
+      assert.equal(reasons(w).at(-1), reason, text);
+    });
+  }
+});
+
+test("the sheet's history says Context closed the step", { skip }, () =>
+  inWorld(open(), async (w) => {
+    await w.write({ path: SHEET, content: sheet() });
+    assert.equal(closes(w), 1);
+    const recorded = w.files.puts.filter((put) => put.key.includes("/.context/audit/")).map((put) => JSON.parse(put.text));
+    const close = recorded.filter((entry) => entry.details.summary === "Context closed the planning step");
+    assert.deepEqual(close.map((entry) => [entry.paths, entry.actor_user_id]), [[[SHEET], "uAlice"]]);
+  }));
 
 test("the switch: off, or left out, writes nothing and logs nothing", { skip }, async () => {
   for (const value of ["off", undefined]) assert.equal(await leftOpen({}, {}, { CONTEXT_PLANNING_CLOSES: value }), null);
@@ -296,7 +377,7 @@ test("only a save of a project's own note or sheet sets it off", async () => {
   let ran = 0;
   const store = { env: { CONTEXT_PLANNING_CLOSES: "on" }, defer: (work) => { ran += 1; work.catch(() => {}); } };
   const ok = { content: [{ type: "text", text: "ok" }] };
-  const run = (call, over = {}) => closePlanningAfterTool({ ...store, ...over }, { scope: "private" }, { name: "write_note", result: ok, ...call }, () => assert.fail("saved"));
+  const run = (call, over = {}, session = {}) => closePlanningAfterTool({ ...store, ...over }, { scope: "private", ...session }, { name: "write_note", result: ok, ...call }, () => assert.fail("saved"));
   await run({ name: "read_note", args: { path: ABOUT } });
   await run({ args: { path: "projects/orbit/brief.md" } });
   await run({ args: { path: ABOUT, comment: { text: "hello" } } });
@@ -304,8 +385,25 @@ test("only a save of a project's own note or sheet sets it off", async () => {
   await run({ args: { path: ABOUT }, result: { ...ok, isError: true } });
   await run({ args: { path: SHEET }, options: { closesPlanning: true } });
   await run({ args: { path: ABOUT } }, { env: {} });
+  // A Lab test chat, told by its session or by its turn's gate.
+  await run({ args: { path: ABOUT } }, {}, { labSandbox: {} });
+  await run({ args: { path: ABOUT } }, { env: { ...store.env, [LAB_SANDBOX_KEY]: { record: () => {} } } });
   assert.equal(ran, 0);
   await run({ args: { path: ABOUT } });
   await run({ args: { path: SHEET, rows: {} } });
   assert.equal(ran, 2, "the same calls without what ruled them out");
+});
+
+test("where the host can't run work behind the answer, the close is waited for", async () => {
+  const said = [];
+  const log = console.log;
+  console.log = (line) => said.push(line);
+  try {
+    const store = { env: { CONTEXT_PLANNING_CLOSES: "on" }, list: () => new Promise((_, refuse) => setTimeout(refuse, 20, new Error("away"))) };
+    store.get = store.list;
+    await closePlanningAfterTool(store, { scope: "private" }, { name: "write_note", args: { path: ABOUT }, result: { content: [] } }, () => assert.fail("saved"));
+  } finally {
+    console.log = log;
+  }
+  assert.equal(said.filter((line) => String(line).includes("planning_close")).length, 1);
 });

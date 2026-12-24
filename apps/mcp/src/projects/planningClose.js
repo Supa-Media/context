@@ -18,7 +18,6 @@
 
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { noteProperties } from "../lists/properties.js";
-import { contentChangedBesideDates } from "../notes/addedDates.js";
 import { DATE_QUIET_MS } from "../notes/dateStamp.js";
 import { normalizePath } from "../notes/paths.js";
 import { parseSheet } from "../sheets/csv.js";
@@ -29,6 +28,8 @@ import { projectRootsOf } from "./projectIds.js";
 const ABOUT_FILE = "about.md";
 const PLANNING = "fields";
 const CODE = "code";
+/** What the sheet's history says of a save its author did not make by hand. */
+const SUMMARY = "Context closed the planning step";
 const CLOSED = new Set(["done", "skipped", "historical"]);
 
 /** Whether the switch is on for this deployment. */
@@ -135,7 +136,7 @@ function folderOf(path) {
 
 /**
  * Close the planning row of the project in `folder` if every rule holds. The sheet is read first and `about.md` after
- * it, just before the write. `stillCurrent(text)` false means a later save of the note is waiting its own turn.
+ * it, just before the write. `stillCurrent(text)` false means a later save changed the facts and has its own turn.
  * Answers `closed`, `nothing` (no open planning row here) or the reason the row was left open.
  */
 async function closePlanning(store, session, folder, { by, callTool, stillCurrent = () => true, now = Date.now }) {
@@ -156,7 +157,7 @@ async function closePlanning(store, session, folder, { by, callTool, stillCurren
       const problem = missingFact(properties) ?? ownersProblem(planning.steps, wordsOf(properties.builder));
       if (problem !== null) return problem;
       const saved = await callTool(
-        { name: "write_note", arguments: { path, rows: closingChange(planning, about, now()), expected_etag: sheet.etag } },
+        { name: "write_note", arguments: { path, rows: closingChange(planning, about, now()), expected_etag: sheet.etag, summary: SUMMARY } },
         store,
         session,
         { legacy: true, closesPlanning: true },
@@ -201,20 +202,24 @@ export async function closePlanningAfterTool(store, session, { name, args, resul
   if (!behind(store, work)) await work;
 }
 
-/** The note without the lines Context itself adds behind an app save: its project id and its dates. */
-const withoutId = (text) => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---/, (front) => front.replace(/^id:.*\r?\n/m, ""));
+/** The three facts as one value to compare. */
+const factsOf = (text) => {
+  const { priority, estimate, builder } = noteProperties(text);
+  return JSON.stringify([priority, estimate, builder].map(wordsOf));
+};
 
 /**
  * After the app saves a note (`live/collaborationRoute.js`, `live/noteWriteRoute.js`): a project's `about.md`, once
- * typing has paused. `text` is the note as that save left it; when somebody has typed on since, that later save has
- * its own turn. Context's own id and date stamps land in the same pause, so they don't count as typing.
+ * typing has paused. `text` is the note as that save left it; when one of the three facts was typed over since, the save
+ * that did it has its own turn. Nothing else counts as typing on: a comment, or the id, owner and dates Context itself
+ * adds, change the note in the same pause and start no run of their own.
  * Returns the work's promise, for tests; null when there is nothing to do.
  */
 export function closePlanningAfterAppSave(store, session, path, text, callTool, { quietMs = DATE_QUIET_MS } = {}) {
   if (typeof text !== "string" || !path.endsWith(`/${ABOUT_FILE}`) || !runsHere(store, session)) return null;
   // Most saves of a project's note leave a fact out or are no project at all: those never wait or read.
   if (missingFact(noteProperties(text)) !== null) return null;
-  const stillCurrent = (now) => !contentChangedBesideDates(withoutId(text), withoutId(now));
+  const stillCurrent = (now) => factsOf(now) === factsOf(text);
   const work = new Promise((resolve) => setTimeout(resolve, quietMs)).then(() =>
     closePlanning(store, session, folderOf(path), { by: "app", callTool, stillCurrent }),
   );

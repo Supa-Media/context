@@ -380,6 +380,7 @@ test/objectProjectIds.test.mjs
 test/projectIndex.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
 test/lifecycleOnCreate.test.mjs
@@ -753,5 +754,4 @@ test/objectReadCost.test.mjs
 test/mailSendCost.test.mjs
 test/privacyFromObject.test.mjs
 test/texSessionPlaces.test.mjs
-test/planningClose.test.mjs
 test/narrowSheet.test.mjs

@@ -71,7 +71,12 @@ export async function inWorld(options, work) {
     if (new URL(request.url).hostname.endsWith("example-files.test")) return await files.fetch(request);
     return new Response("{}", { status: 503 });
   };
-  globalThis.setTimeout = (run, ms, ...rest) => real.setTimeout(run, ms === DATE_QUIET_MS ? QUIET_MS : ms, ...rest);
+  // The typing pauses a case holds open (`world.hold`), so what happens inside one can be tested without a race.
+  let held = null;
+  globalThis.setTimeout = (run, ms, ...rest) => {
+    if (ms === DATE_QUIET_MS && held !== null) return void held.push(() => run(...rest));
+    return real.setTimeout(run, ms === DATE_QUIET_MS ? QUIET_MS : ms, ...rest);
+  };
   console.log = (line) => {
     try {
       const said = JSON.parse(line);
@@ -183,6 +188,15 @@ export async function inWorld(options, work) {
         const response = await post("/collaboration", { path, replacement: { expectedEtag: opened.etag, text } }, token);
         assert.equal(response.status, 200, await response.clone().text());
       },
+      /** Hold every typing pause that starts from now; the answer ends them all. */
+      hold: () => {
+        held = [];
+        return () => {
+          const runs = held;
+          held = null;
+          for (const run of runs) run();
+        };
+      },
       /** The sheet held back to the owner, and the person made an editor who can no longer see it. */
       holdSheetBack: async () => {
         await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "editor", groups: [], at: 2 }]);
@@ -197,6 +211,9 @@ export async function inWorld(options, work) {
     world.sheet = () => world.saves().at(-1);
     return await work(world);
   } finally {
+    // A case that failed while it held the pauses must not wait for them for ever.
+    for (const run of held?.splice(0) ?? []) run();
+    held = null;
     await settle();
     globalThis.fetch = real.fetch;
     console.log = real.log;
