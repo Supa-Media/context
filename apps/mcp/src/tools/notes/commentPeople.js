@@ -5,6 +5,8 @@
  *
  * - `mention: ["kim", "@lee"]` beside `text`: each name is tagged in the comment's words (a mention is the words
  *   `@kim`, so a person reading the note sees who was asked, and an app comment and an agent's reach people alike).
+ * - `mention: ["role:pos-3"]` asks a position (`workspaceStore/commentRoles.js`): whoever works it now, and after a
+ *   handover whoever works it then.
  * - A mention of someone who may not open the note is refused before anything is written, naming them.
  * - `subscribe` / `unsubscribe` a whole note, `mute` / `unmute` one thread: no text, nothing written in the note.
  */
@@ -15,11 +17,11 @@ import { readerOf } from "../../store/objectComments.js";
 import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 
-const { commentTags, MAX_TAGS } = commentTagsModule;
+const { commentTags, commentRoles, MAX_TAGS } = commentTagsModule;
 const { botShortName } = areaRoutines;
 
 export const FOLLOW_ACTIONS = new Set(["subscribe", "unsubscribe", "mute", "unmute"]);
-const NAME = /^@?[a-z0-9][a-z0-9_.-]{0,39}$/i;
+const NAME = /^@?(?:role:(?=[a-z0-9-]*$))?[a-z0-9][a-z0-9_.-]{0,39}$/i;
 
 /** Who this connection reads and follows as: its person, and the bot it is bound as for this path, if any. */
 export async function commentReader(store, path = null) {
@@ -66,10 +68,10 @@ export async function delegateAuthor(store, path, thread, sanitize) {
 export function withMentions(text, mention) {
   if (mention === undefined || mention === null) return { text };
   const list = Array.isArray(mention) ? mention : [mention];
-  if (list.length > MAX_TAGS) return { error: `comment.mention names at most ${MAX_TAGS} people or bots; split them into replies` };
+  if (list.length > MAX_TAGS) return { error: `comment.mention names at most ${MAX_TAGS} people, bots or positions; split them into replies` };
   const bad = list.find((name) => typeof name !== "string" || !NAME.test(name.trim()));
-  if (bad !== undefined) return { error: `comment.mention takes @handles or bot names, like ["kim", "@grok-bot"]; ${JSON.stringify(bad)} is neither` };
-  const tagged = new Set(commentTags(text));
+  if (bad !== undefined) return { error: `comment.mention takes @handles or bot names, or a position, like ["kim", "@grok-bot", "role:pos-3"]; ${JSON.stringify(bad)} is none of these` };
+  const tagged = new Set([...commentTags(text), ...commentRoles(text)]);
   const missing = [...new Set(list.map((name) => name.trim().replace(/^@/, "").toLowerCase()))].filter((name) => !tagged.has(name));
   return { text: missing.length === 0 ? text : `${text}${text.endsWith(" ") || text === "" ? "" : " "}${missing.map((name) => `@${name}`).join(" ")}` };
 }
@@ -80,17 +82,19 @@ export function withMentions(text, mention) {
  * object that would tell them judges the same way.
  */
 export async function refusedMention(store, path, text) {
-  const names = commentTags(text).filter((name) => name !== "tex");
+  const names = [...commentTags(text).filter((name) => name !== "tex"), ...commentRoles(text)];
   if (names.length === 0 || typeof store.objectComments?.check !== "function") return null;
   const answer = await store.objectComments.check(path, names);
   if (answer === null || answer.found !== true) return null;
   const people = (answer.names ?? []).filter((each) => each.kind === "person" && each.ok !== true);
-  if (people.length === 0) return null;
+  const positions = (answer.names ?? []).filter((each) => each.kind === "position" && each.ok !== true);
+  if (people.length + positions.length === 0) return null;
   const refused = people.filter((each) => each.unknown !== true).map((each) => each.name);
   const unknown = people.filter((each) => each.unknown === true).map((each) => each.name);
   const said = [
     ...(refused.length > 0 ? [`${refused.join(", ")} can't open this note, so ${refused.length === 1 ? "isn't" : "aren't"} mentioned in it: share the note first (only an owner can), or leave the mention out`] : []),
     ...(unknown.length > 0 ? [`${unknown.join(", ")} ${unknown.length === 1 ? "isn't" : "aren't"} someone this workspace can confirm may open this note (not a member here, or not known by that name yet); check the handle, or leave the mention out`] : []),
+    ...positions.map((each) => (each.off === true ? `${each.name}: comments can't ask a position in this workspace yet; mention its holder instead` : each.unknown === true ? `${each.name} isn't a position you can see here; manage project_authority { action: "chart" } lists them` : `whoever holds ${each.name} can't open this note, so it isn't asked here: share the note first (only an owner can), or leave the mention out`)),
   ];
   return toolError(`not written: ${said.join("; ")}.`);
 }
@@ -116,11 +120,17 @@ export async function followComments(store, path, request) {
   return toolText(`comment: ${done}`);
 }
 
-/** A reply or resolve answers what waited for this connection's person (or bot) in that thread. Never fails the comment. */
-export async function answeredComment(store, path, thread) {
+/**
+ * A reply or resolve answers what waited for this connection's person (or bot) in that thread. Never fails the comment.
+ * `signed`: who the comment was signed as. Only one signed as the person carries their account, which is what answers
+ * for a position they hold (`workspaceStore/commentRoles.js`): a bot's reply is never its person's.
+ */
+export async function answeredComment(store, path, thread, { signed = null } = {}) {
   if (typeof store.objectComments?.answer !== "function") return;
   try {
-    await store.objectComments.answer(await commentReader(store, path), path, thread);
+    const { userId, ...reader } = await commentReader(store, path);
+    const person = typeof signed === "string" && signed.startsWith("@");
+    await store.objectComments.answer({ ...reader, ...(person && userId !== undefined ? { userId } : {}) }, path, thread);
   } catch {
     // The item stays unread; the person's next reply or a resolve answers it.
   }

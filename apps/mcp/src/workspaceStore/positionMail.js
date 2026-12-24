@@ -3,7 +3,7 @@
 import folders from "../../../../packages/shared/src/botFolders.cjs";
 import { orgChart } from "./orgChart.js";
 import { assistantWithPower } from "../projects/assistantPowers.js";
-import { obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
+import { isWorking, obligationId, obligations, ROLE_MAIL_DUE_MS } from "./obligations.js";
 import { leftForPerson } from "./asks/looks.js";
 import { orgCoreOn } from "../projects/orgCore.js";
 import { fromPositionOf, isConversation, issueRef } from "./positionConversations.js";
@@ -237,6 +237,16 @@ function addressOne({ sql, bots, noteId, line, at, entries, current, addressed, 
     return addressed.actor;
   }
   return routed ? delivery.handler : null;
+}
+
+/**
+ * Whether `name` picked up this ask with an ack by reference since its latest line (`positionConversations.js`
+ * `startRef`), while that claim is live. A newer line from the asker, a lapsed claim, or another holder's is not one.
+ */
+export function positionAccepted(sql, { note_id: noteId, thread, position, at }, name, now = Date.now()) {
+  return obligations(sql)
+    .forPosition({ source: "mail", noteId, thread, position })
+    .some((row) => row.started_by === name && row.worked_at >= at && isWorking(row, now));
 }
 
 export function positionAsks(sql, bots, sees, name, { orgCore = false, now = Date.now() } = {}) {

@@ -734,3 +734,28 @@ test("an environment's sign-in steps go through the door: the handoff and status
   assert.match(said(await call({ op: "environment-status", bot: "ledger", environment: "api" })), /No api environment/);
   assert.match(said(await call({ op: "environment-status", bot: "money", environment: "web" })), /refused/);
 });
+
+test("stop ends the run going now through the bot's own runner, and says whether one was stopped", async () => {
+  const { call, calls } = await world({ runner: { "/stop": { ok: true, stopped: true, state: "running" } } });
+  const body = answer(await call({ op: "stop", bot: "ledger" }));
+  assert.equal(body.ok, true);
+  assert.equal(body.stopped, true);
+  assert.equal(body.state, "running");
+  assert.match(body.next, /stopped/);
+  assert.deepEqual(calls.at(-1), { path: "/stop", body: { workspaceId: "ws-test", bot: "ledger" } });
+  const idle = await world({ runner: { "/stop": { ok: true, stopped: false, state: "waiting" } } });
+  const none = answer(await idle.call({ op: "stop", bot: "ledger" }));
+  assert.equal(none.stopped, false);
+  assert.match(none.next, /nothing was stopped/);
+});
+
+test("stop: another person's bot is refused, and so is a read-only connection, before the runner is reached", async () => {
+  const { call, calls } = await world({ runner: { "/stop": { ok: true, stopped: true, state: "running" } } });
+  assert.match(said(await call({ op: "stop", bot: "money" })), /Only the bot's own person/);
+  const readOnly = { workspaceId: "ws-test", workspaceSlug: "team", scopes: ["context:read"] };
+  const { store, calls: roCalls } = await world({ runner: { "/stop": { ok: true, stopped: true } } });
+  const result = await callTool("set_area", { bot_run: { op: "stop", bot: "ledger" } }, store, "team", { session: readOnly });
+  assert.equal(result.isError, true);
+  assert.equal(calls.length, 0);
+  assert.equal(roCalls.length, 0);
+});

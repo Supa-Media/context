@@ -393,18 +393,31 @@ test("all project launchers can find tools installed by setup in the bot home", 
 
 import { boxFor } from "../src/container.js";
 test("boxFor: off is always standard-1; on picks the smallest box that holds the limit", () => {
-  // The shared flag is on (Seyi, 2026-12-23), so a run with no argument follows its helper limit.
-  assert.equal(boxFor(6), "standard-1");
+  // The shared flag is on (Seyi, 2026-12-23), so a run with no argument follows its helper limit. With helper classes
+  // on (SUPA-317), the limit must fit beside one heavy slot: up to 2 on standard-1, 3 to 6 on standard-2, 7 to 10 on
+  // standard-3, 11 and up on standard-4.
+  assert.equal(boxFor(2), "standard-1");
+  assert.equal(boxFor(6), "standard-2");
   assert.equal(boxFor(10), "standard-3");
   assert.equal(boxFor(22), "standard-4");
   for (const flag of [false, "1", "true", 1]) assert.equal(boxFor(22, flag), "standard-1");
-  assert.equal(boxFor(6, true), "standard-1");
-  assert.equal(boxFor(7, true), "standard-2");
-  assert.equal(boxFor(9, true), "standard-2");
+  for (const [limit, box] of [[1, "standard-1"], [2, "standard-1"], [3, "standard-2"], [6, "standard-2"], [7, "standard-3"], [10, "standard-3"], [11, "standard-4"], [18, "standard-4"], [19, "standard-4"], [20, "standard-4"], [99, "standard-4"], [NaN, "standard-1"]]) {
+    assert.equal(boxFor(limit, true), box, `helper_limit ${limit}`);
+    assert.equal(boxFor(limit, true, "1"), box, `helper_limit ${limit}`);
+  }
+  // Helper classes off (HELPER_CLASSES=0): the flat count of before.
+  assert.equal(boxFor(6, true, "0"), "standard-1");
+  assert.equal(boxFor(7, true, "0"), "standard-2");
+  assert.equal(boxFor(9, true, "0"), "standard-2");
   // 10 helpers get standard-3 (8 GiB), with room for heavy builds beside the helpers.
-  assert.equal(boxFor(10, true), "standard-3");
-  assert.equal(boxFor(14, true), "standard-3");
-  assert.equal(boxFor(15, true), "standard-4");
-  assert.equal(boxFor(99, true), "standard-4");
-  assert.equal(boxFor(NaN, true), "standard-1");
+  assert.equal(boxFor(10, true, "0"), "standard-3");
+  assert.equal(boxFor(14, true, "0"), "standard-3");
+  assert.equal(boxFor(15, true, "0"), "standard-4");
+  assert.equal(boxFor(99, true, "0"), "standard-4");
+  assert.equal(boxFor(NaN, true, "0"), "standard-1");
+});
+
+test("asks: /stop takes a workspace and a bot, nothing else", () => {
+  assert.deepEqual(askOf("/stop", JSON.stringify({ workspaceId: "ws_1", bot: "workhorse" })), { workspaceId: "ws_1", bot: "workhorse" });
+  assert.equal(askOf("/stop", JSON.stringify({ workspaceId: "ws_1", bot: "workhorse", force: true })), null);
 });

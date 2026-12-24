@@ -25,7 +25,7 @@
  * What it keeps: note ids, paths, areas, who wrote and when. Never a message's words.
  */
 
-import {preparePositions, positionAsks} from "./positionMail.js";
+import {preparePositions, positionAccepted, positionAsks} from "./positionMail.js";
 import { refOfAsk } from "./positionConversations.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { botEvents } from "./botEvents.js";
@@ -426,7 +426,9 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         if (!note || !sees(note)) continue;
         const blocker = work ? positionBlocker(sql, { noteId: row.note_id, thread: row.thread, position: row.position }, at) : null;
         items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),
-          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}), ...(blocker ? { state: "blocked", blocker } : {})});
+          ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}),
+          // Acked is accepted, as on any other mail (`askStates.js`): still owed, but not left unanswered (SUPA-309).
+          ...(blocker ? { state: "blocked", blocker } : positionAccepted(sql, row, name, at) ? { state: "accepted" } : {})});
       }
       for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
         const path = pathOf(row);

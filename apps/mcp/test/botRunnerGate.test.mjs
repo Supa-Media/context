@@ -10,6 +10,7 @@ import { serveRunnerGate } from "../src/botRunner/gate.js";
 import { itemOf, urgentOf, viaRunner } from "../src/botRunner/deliver.js";
 import { harnessInjection, credentialShaped, INJECTED_PLACEHOLDER } from "../src/botRunner/credential.js";
 import { runAskOf } from "../src/botRunner/appRoute.js";
+import { runnerCard } from "../src/botRunner/cards.js";
 
 const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
@@ -51,6 +52,37 @@ function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, nam
 const start = (body) =>
   new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger", spentUsd: 0, raisedUsd: 0, inject: true, ...body }) });
 const env = { CONTEXT_BOT_RUNNER: "on", PUBLIC_ORIGIN: "https://mcp.example.invalid" };
+
+test("a mail wake finds the owner's renamed card through the session manifest", async () => {
+  const { deps } = harness();
+  const path = "bots/nora/new-folder/about.md";
+  const asked = [];
+  deps.findCard = runnerCard;
+  deps.openStore = async () => ({
+    treeManifest: async ({ folder }) => {
+      asked.push(folder);
+      return { served: true, entries: folder === "bots" ? [{ path }] : [], cursor: null };
+    },
+  });
+  deps.attach = (store) => {
+    store.treeFacts = async ({ ask, paths }) => ask === "jobs"
+      ? { served: true, jobs: { areas: "areas" }, roots: [] }
+      : { served: true, props: paths.filter((p) => p === path).map((p) => ({ path: p, props: JSON.stringify({ properties: { ...CLOUD, bot: "Ledger", mail_name: "ledger", belongs_to: "@nora" } }) })) };
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, undefined);
+  assert.equal(answer.run.model, "claude-sonnet-5-5");
+  assert.ok(asked.includes("bots"));
+  assert.ok(!asked.includes(undefined), "lookup does not list the whole workspace");
+});
+
+test("an unavailable card listing is retried rather than mistaken for another person's bot", async () => {
+  const { deps } = harness();
+  deps.findCard = runnerCard;
+  deps.openStore = async () => ({ treeManifest: async () => ({ served: false }) });
+  deps.attach = (store) => { store.treeFacts = async () => ({ served: true, jobs: {}, roots: [] }); };
+  assert.equal((await (await serveRunnerGate(start({}), env, deps)).json()).skip, "workspace busy");
+});
 
 test("a run starts with placeholders in its environment and the credential and per-run grant as injected secrets, bound as the bot", async () => {
   const { calls, deps } = harness();
@@ -356,4 +388,11 @@ test("the limit inventory lists cloud cards without daily_limit and changes noth
   const before = JSON.stringify(cards);
   assert.deepEqual(cardsWithoutLimit(cards), ["a/about.md"]);
   assert.equal(JSON.stringify(cards), before);
+});
+
+test("a run carries the person's runner.helper-classes flag, so turning it off puts their bots back on one heavy lock (SUPA-317)", async () => {
+  const on = harness({ flags: ["bots.runner", "runner.helper-classes"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, on.deps)).json()).run.helperClasses, true);
+  const off = harness({ flags: ["bots.runner"] });
+  assert.equal((await (await serveRunnerGate(start({}), env, off.deps)).json()).run.helperClasses, false);
 });

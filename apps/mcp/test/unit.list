@@ -80,6 +80,7 @@ test/remember.test.mjs
 test/setArea.test.mjs
 test/setAreaCharacter.test.mjs
 test/botHookUpload.test.mjs
+test/botRunnerCards.test.mjs
 test/reportProblem.test.mjs
 test/routineSignal.test.mjs
 test/routines.test.mjs
@@ -565,6 +566,7 @@ test/activityConcurrentWrite.test.mjs
 test/generatedRewriteRace.test.mjs
 test/commentTags.test.mjs
 test/commentPings.test.mjs
+test/commentRoles.test.mjs
 test/commentInbox.test.mjs
 test/mailThreads.test.mjs
 test/mailThreadsViews.test.mjs
@@ -685,6 +687,7 @@ test/projectMail.test.mjs
 test/botPairMail.test.mjs
 test/botGroupMail.test.mjs
 test/orgGuide.test.mjs
+test/orgGuide-latency.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
 test/lifecycleOwners.test.mjs

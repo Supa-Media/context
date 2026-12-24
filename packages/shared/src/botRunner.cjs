@@ -61,14 +61,19 @@ const DEFAULT_HELPER_LIMIT = 6;
  * projects/bot-box-scaling/brief.md). `perHour` is US dollars per running hour, Cloudflare Containers pricing of
  * Dec 17, 2026. The runner starts a run on `boxFor(...).instance` and the bot's Run panel shows `boxParts`, so both
  * read this one table and this one flag.
+ *
+ * SUPA-317 (brief projects/helper-classes-and-budgets/brief.md): every helper is light and a heavy command takes one of
+ * the box's `heavySlots` while it runs, under the bound 1 GiB + 0.5 GiB x live light processes (the main run and each
+ * helper) + 1.5 GiB x held heavy slots <= memory (`infra/bot-runner/src/heavy-lock.sh`). `besideHeavy` is the helpers
+ * that fit beside the main run and one heavy slot: (memory - 1 - 1.5) / 0.5 - 1.
  */
 const BOXES = Object.freeze([
-  Object.freeze({ instance: "standard-1", label: "Standard-1", vcpu: 0.5, memoryGiB: 4, helpers: 6, perHour: 0.07 }),
+  Object.freeze({ instance: "standard-1", label: "Standard-1", vcpu: 0.5, memoryGiB: 4, helpers: 6, besideHeavy: 2, heavySlots: 1, perHour: 0.07 }),
   // Nine, not the rule of thumb's ten: 10 helpers go to standard-3 (8 GiB), which has room for heavy builds and tests
   // beside the helpers (Seyi, 12:05 PM ET Dec 23, 2026: "lets get bigger boxes and raise the cap to 10").
-  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 9, perHour: 0.13 }),
-  Object.freeze({ instance: "standard-3", label: "Standard-3", vcpu: 2, memoryGiB: 8, helpers: 14, perHour: 0.22 }),
-  Object.freeze({ instance: "standard-4", label: "Standard-4", vcpu: 4, memoryGiB: 12, helpers: 22, perHour: 0.4 }),
+  Object.freeze({ instance: "standard-2", label: "Standard-2", vcpu: 1, memoryGiB: 6, helpers: 9, besideHeavy: 6, heavySlots: 1, perHour: 0.13 }),
+  Object.freeze({ instance: "standard-3", label: "Standard-3", vcpu: 2, memoryGiB: 8, helpers: 14, besideHeavy: 10, heavySlots: 2, perHour: 0.22 }),
+  Object.freeze({ instance: "standard-4", label: "Standard-4", vcpu: 4, memoryGiB: 12, helpers: 22, besideHeavy: 18, heavySlots: 4, perHour: 0.4 }),
 ]);
 /**
  * The off switch: while false every run gets BOXES[0], today's box. Turned on by Seyi at 12:05 PM ET on Dec 23, 2026
@@ -77,11 +82,17 @@ const BOXES = Object.freeze([
  */
 const BOX_SCALING = true;
 
-/** The smallest box that holds a helper limit; BOXES[0] whenever `scaling` is off. */
-function boxFor(helperLimit, scaling = BOX_SCALING) {
+/**
+ * The smallest box that holds a helper limit; BOXES[0] whenever `scaling` is off. With helper classes on (SUPA-317,
+ * the `runner.helper-classes` flag, `classes`), the limit must fit beside one heavy slot: up to 2 on standard-1, 3 to 6
+ * on standard-2, 7 to 10 on standard-3, and more on standard-4, where a heavy command waits for helpers to drop to 18.
+ * Off, the flat count of before.
+ */
+function boxFor(helperLimit, scaling = BOX_SCALING, classes = true) {
   if (scaling !== true) return BOXES[0];
   const limit = Number.isInteger(helperLimit) && helperLimit > 0 ? helperLimit : 0;
-  return BOXES.find((box) => box.helpers >= limit) ?? BOXES[BOXES.length - 1];
+  const fits = (box) => (classes === false ? box.helpers : box.besideHeavy) >= limit;
+  return BOXES.find(fits) ?? BOXES[BOXES.length - 1];
 }
 
 /** The Run panel's Box line, in its spec's order (projects/bot-box-scaling/ui-spec.md): size, memory, vCPU, cost, helpers. */

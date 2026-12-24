@@ -397,13 +397,16 @@ jobs:
           node --test scripts/github-rate-limit.test.mjs
           node --test scripts/convex-tests.test.mjs
           node --test scripts/deploy-plan.test.mjs
+          node --test scripts/carry-previous-expo.test.mjs
           node --test scripts/worker-secrets.test.mjs
           node --test scripts/email-worker-binding.test.mjs
           node --test scripts/ci-performance-report.test.mjs
           # The test inbox's mail check and the secret-names check (test-account-mail.yml, secret-names.yml).
           node --test scripts/test-account-mail.test.mjs scripts/secret-names-check.test.mjs
+          # The daily check for Claude models the bot model picker does not list (new-claude-models.yml).
+          node --test scripts/new-claude-models.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
-          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/object-load.test.mjs scripts/object-profile.test.mjs
+          node --test scripts/staging-form-wake-logs.test.mjs scripts/mail-read-timings.test.mjs scripts/object-load.test.mjs scripts/object-profile.test.mjs scripts/binding-refusals.test.mjs scripts/privacy-staff-window.test.mjs
           # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
           node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).

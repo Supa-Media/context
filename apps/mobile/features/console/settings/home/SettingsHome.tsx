@@ -203,7 +203,7 @@ function WorkspacePicker({
                     {/* The workspace you are in has a highlighter swipe behind its name, not a check (UI guide, section 4). */}
                     <SketchBox
                       look={here ? "marker" : null}
-                      color={colors.hereWash}
+                      color={colors.pickWash}
                       opaque
                       seed={`workspace-here:${context.slug}`}
                       style={styles.markBox}

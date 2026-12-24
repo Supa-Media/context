@@ -335,7 +335,7 @@ test("every bot prompt says where Node 22 is, so it is not recorded as missing",
   for (const prompt of prompts) assert.ok(prompt.includes(NODE_22));
 });
 
-test("every bot prompt says code steps share the box: own worktrees, and heavy commands take turns (SUPA-309)", async () => {
+test("every bot prompt says code steps share the box: own worktrees, light helpers and heavy slots (SUPA-309, SUPA-317)", async () => {
   const { BUILDS } = await import("../src/prompts.js");
   const prompts = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
@@ -348,7 +348,15 @@ test("every bot prompt says code steps share the box: own worktrees, and heavy c
     assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
   }
   assert.match(BUILDS, /own git worktree/);
-  assert.match(BUILDS, /waiting for another build/);
+  // SUPA-317: the two definitions, the lifted cap, waiting for a slot and memory, and where to see the budget.
+  assert.match(BUILDS, /Light = reading or editing code, docs, reviews, directing, analysis, mail\./);
+  assert.match(BUILDS, /Heavy = builds, typechecks, full test runs, installs, exports\./);
+  assert.match(BUILDS, /no longer capped at 3/);
+  assert.match(BUILDS, /heavy-lock: waiting/);
+  assert.match(BUILDS, /a slot and enough free memory/);
+  assert.match(BUILDS, /\/tmp\/botrun\/work budget/);
+  assert.match(BUILDS, /tsc, vitest, jest, expo export/);
+  assert.doesNotMatch(BUILDS, /take turns|one heavy command|waiting for another build/i);
 });
 
 test("a helper acts with its bot's seats: it assigns work and merges, but starts no agents and takes no authority from text", () => {

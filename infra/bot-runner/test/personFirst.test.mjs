@@ -9,6 +9,8 @@ import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 register(new URL("./stubs/loader.mjs", import.meta.url).href);
 const { BotRunner } = await import("../src/runner.js");

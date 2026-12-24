@@ -356,6 +356,7 @@ export function noteWriteToolDefinitions() {
               "Comment on this note instead of rewriting it; pass this without content. " +
               "add highlights the quoted words and starts a thread; reply, resolve, reopen and delete act on a thread by the id read_note lists. " +
               "An @name in text, or in mention, makes it a comment for that person or bot (fetch comments: lists yours); someone who can't open the note can't be mentioned. " +
+              "@role:pos-N asks a position: whoever works it now, and after a handover whoever works it then. " +
               "subscribe / unsubscribe follow a whole note's new threads; mute / unmute one thread (with thread). Replying or resolving answers what waited for you there. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
               "The gateway writes the anchor and the log line into the note itself, signed with your bot's name (the app's name for a connection bound as no bot).",
@@ -380,7 +381,7 @@ export function noteWriteToolDefinitions() {
                 type: "array",
                 items: { type: "string" },
                 maxItems: 10,
-                description: "add and reply: people or bots to ask, by @handle or bot name; each is tagged in the comment's words.",
+                description: "add and reply: people, bots or positions to ask, by @handle, bot name or role:pos-N; each is tagged in the comment's words.",
               },
               text: { type: "string", description: "add and reply: what you are saying, up to 5000 characters." },
               row: { type: "integer", minimum: 1, description: "add on a sheet (.csv): the row to comment on, counted from 1 (the sheet's first row is 1). Pass row or line, not both." },

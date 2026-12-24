@@ -75,7 +75,7 @@ export function createEmailMethods({ post }) {
         const why = Array.isArray(answer.unansweredWhy)
           ? answer.unansweredWhy.filter((entry) => typeof entry?.address === "string" && typeof entry?.why === "string" && /^[A-Za-z0-9_]{1,80}$/.test(entry.why)).map(({ address, why: code }) => ({ address, why: code }))
           : [];
-        return { ok: true, results: answer.results, mailboxes: named(answer.mailboxes), incomplete: answer.incomplete === true, unanswered, unansweredWhy: why, reconnect, aiAccess };
+        return { ok: true, results: answer.results, mailboxes: named(answer.mailboxes), incomplete: answer.incomplete === true, unanswered, unansweredWhy: why, reconnect, aiAccess, ...(answer.more === true ? { more: true } : {}) };
       }
       return {
         ok: false,

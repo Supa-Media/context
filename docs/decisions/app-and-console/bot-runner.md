@@ -45,6 +45,11 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   Spend is estimated at list price from each run's token counts, with cache writes at 1.25 times and cache reads at
   a tenth of the input price, also for a subscription, which shows no plan-window percentage in v1. A bot at its
   limit is paused, mails its person once that day, and "Raise for today" adds $5 until midnight ET.
+- **The model list is kept by hand, and a daily check watches it.** `MODELS` carries each model's price, which the
+  spend estimate and the helper classes need, so a new Claude model is added by a person or agent, never automatically.
+  `new-claude-models.yml` compares it with Anthropic's pricing page once a day and keeps one open issue, labelled
+  `new-claude-model`, while a newer model is missing (asked by Dev, 2026-12-23, after Opus 5.6 and Sonnet 5.6 were).
+  Test: `scripts/new-claude-models.test.mjs`.
 - **An agent does all of it too** (Dev, 2026-12-11: "we really need to be ai native"). The run settings are card
   lines `write` changes; `manage set_area { bot_run }` reads the day's spend, raises the limit, and does the Claude
   sign-in (it answers the sign-in link for the person, and takes back the code they paste), through the same code as
@@ -516,8 +521,8 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
   Its exact triggering threads are in scope and owed whoever sent the row, so mail from a person's proxy (a queued
   item marked `human: "1"` whose inbox row is from a mailbox like `seyis-driver`, not an `@handle`) is not dropped
   (`work.mjs` `scopedThread`; Dec 23, a fast run ended with `owed: 0` and the reply came from a later run).
-- **Disposition.** A person ask counts as done only when the final inbox read shows a reply or a close (the row left
-  the work list) or an ack (`state: "accepted"`), whatever the run recorded about it locally (`work.mjs` `owedOf`).
+- **Disposition.** A person ask is done only when the final inbox read shows a reply, a close (the row is gone) or an
+  ack (`state: "accepted"`; on role mail, `positionAccepted`), whatever the run recorded locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
   starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
 
@@ -584,6 +589,51 @@ off, the wrappers pass every command straight through and the code-step cap is 1
 dev server (`expo start`) or a browser is not a heavy command, and the 256 MiB per code step is an estimate, not a
 measurement; the session note's `memory_peak` and `helper_memory_peak` are where to check it.
 
+## Light helpers and heavy slots (SUPA-317, Seyi, 2026-12-23)
+
+Approved spec: `projects/helper-classes-and-budgets/brief.md` in `@supa` (Grok Bot and Torvalds). Every helper counted
+about 0.5 GiB and code steps were held to 3 on every box, but a helper that reads or edits code measures about
+0.16 GiB; memory only spikes while a build, typecheck, full test run, install or export runs (1.375 GiB for one
+export). So a helper is light, and a heavy command takes a heavy slot only while it runs:
+
+- **The bound.** `1 GiB + 0.5 GiB x live light processes + 1.5 GiB x held heavy slots <= box memory`, kept before every
+  start, never by stopping something after it started. A light process (the main run, `light.main`, taken by the run
+  script, and each helper, `light.helper-<group>`, taken by `light-run`, which `helperPool.mjs` starts every helper
+  through) holds a flock on its own file for its life. Helper starts and heavy starts decide under one short
+  `admission.lock`. A waiting heavy command holds `heavy.wait.<pid>`; while one waits and no slot is held, helpers
+  start only if a slot would still fit, so they drain until it can start. All locks are dropped by the kernel when
+  their holder dies.
+- **Heavy slots.** `heavy.slot.1..N`: 1 on 4 and 6 GiB, 2 on 8 GiB, 4 on 12 GiB (about one per vCPU), or
+  `HEAVY_SLOTS`, or `INBOX_BUILD_LIMIT` (1 to 6). The box is read from the lower of `/proc/meminfo` MemTotal and the
+  cgroup's limit (v2 `memory.max`, v1 `memory.limit_in_bytes`), rounded to the Cloudflare size it is.
+- **Live memory too.** A heavy start also needs the live free memory, the lower of MemAvailable and the cgroup's
+  limit minus its use, to hold 1.5 GiB and a 128 MiB margin, plus what each slot already held may still grow to (its
+  process tree's resident memory against 1.5 GiB). Otherwise it waits and says so: `heavy-lock: waiting; only 0.9 GiB
+  memory free, a heavy command needs about 1.6 GiB. Keep editing; do not start another build.`
+- **Which commands.** pnpm, npm, npx and yarn as before, and now `tsc`, `vitest`, `jest` and `expo` by their own names
+  (wrappers in `/usr/local/bin` that find the repository's `node_modules/.bin`): `tsc` is heavy unless it prints a
+  version or help, `vitest`/`jest` are heavy unless they name test files, `expo` only for `export`, `prebuild` and
+  `run:*`. Other tools (`cargo`) still run outside the lock: the rollback rule in the brief covers them.
+- **The single lock stays coordinated.** Every heavy command holds a shared flock on `heavy.lock` while it runs, so an
+  exclusive holder (the rollback path or an older script) never overlaps a slot holder, either way.
+- **Fail closed.** In a run's box, a lock file that cannot be opened is exit 75, `heavy-lock: cannot open the lock
+  files; <command> did not run.`; a dispatch is refused the same way. A box with no `/tmp/botrun` runs unlocked.
+- **Dispatch.** With helper classes on, `isBuild` no longer gates dispatch (no `BUILD_LIMIT`); a wave is refused past
+  the light count the bound allows now ("Light helpers full (10 of 10 while a heavy command runs). Wait for a helper to
+  finish, then dispatch."). `HEAVY_LOCK=0` still means one code step at a time.
+- **What bots see.** `/tmp/botrun/work budget`, and the same lines at the top of `work overview`: the box, live memory
+  and the five largest processes, light helpers running and free, heavy slots in use and free, and the two
+  definitions (`budget.mjs`). The prompt's `BUILDS` paragraph says the same.
+- **Box per `helper_limit`.** `boxFor` picks the smallest box whose beside-one-heavy count fits: up to 2 on
+  Standard-1, 3 to 6 on Standard-2, 7 to 10 on Standard-3, 11 to 20 on Standard-4 (`BOXES[].besideHeavy`). This moves
+  limits 3 to 6 from Standard-1 to Standard-2, 7 to 9 from Standard-2 to Standard-3, and 11 to 14 from Standard-3 to
+  Standard-4; with helper classes off the runner picks by the flat count of before.
+
+Off switches: the runner Worker's `HELPER_CLASSES` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or
+`0`, and the `runner.helper-classes` flag (the gateway sends `helperClasses` with each run). Off, the box goes back to
+one exclusive `heavy.lock`, `BUILD_LIMIT = 3` and the flat box table, exactly as before. Reversing it:
+`infra/bot-runner/test/heavySlots.test.mjs` and `test/helperClasses.test.mjs` fail. Remove the flag by 2026-12-30.
+
 ## Bots share their environment's model sign-ins (SUPA-300, 2026-12-23)
 
 Approved spec: `projects/environment-model-signins/brief.md` in `@supa` (Torvalds and Bug Basher). An environment
@@ -624,3 +674,27 @@ none of its own for that harness:
 On for everyone. `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` on the gateway restores runs on each bot's own sign-ins only and
 refuses the operations; nothing migrates or writes a bot's own sign-in either way. Reversing it:
 `apps/mcp/test/botEnvironmentSignIns.test.mjs` fails.
+
+## A mid-run reply forks the live run, and hands its directive back (2026-12-23)
+
+The reserved human-reply slot (`HUMAN_REPLY_SLOT`, `infra/bot-runner/src/humanReply.mjs`) answers a person who writes
+while the bot's run is busy, until its last helper is done (2026-12-24: not only while the main session lives). It
+once used a fresh session that knew nothing of the run: it said "0 helpers running" of six, and lost a "pause that".
+
+- **It forks the live orchestrator's session.** The daemon records the orchestrator's session id from the head of
+  `/tmp/botrun/out.jsonl` in `/tmp/botrun/orchestrator-session.json` and runs the reply as `claude -p --resume <id>
+  --fork-session` or `codex exec fork ... <thread id> -`, with the fresh reply's restrictions (read-only, no shell, no
+  helpers, no edits, 8 turns). The id must be UUID-shaped before it is put in a command. The fork gets 40 of the
+  60 seconds; a fork that failed before any output is retried fresh with what is left, and one that failed after
+  output goes to the main inbox, as any failed reply does, never a second reply from the slot. Claude's fork session
+  is deleted after the reply; Codex's fork is ephemeral.
+- **The main Codex orchestrator keeps its rollout** (no `--ephemeral`), under `/tmp/botrun/codex`, swept with the run.
+- **It knows the live state.** The reply prompt carries a bounded snapshot: phase, elapsed time, helper counts and
+  what running helpers hold, held claims, and whether the run is past its person-first cutoff, wrapping up, or
+  started past the daily limit (`RUN_URGENT_EXTRA`).
+- **A directive comes back as a steer.** A reply ends with `STEER: <directive>` when the person told the run to do
+  something; the daemon writes `{type: "steer", alreadyRepliedToHuman: true, ...}` to the main inbox. `fromPerson`
+  refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
+  `next-asks` prints it marked, and an unseen one is carried to the next run once.
+
+`HUMAN_REPLY_SLOT=0` turns the slot off. Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.

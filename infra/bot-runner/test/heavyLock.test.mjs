@@ -1,5 +1,6 @@
 // SUPA-309: heavy commands on a bot's box take turns through one lock (`src/heavy-lock.sh`), so several helpers can be
-// on code steps at once without two app exports or full test runs filling the box (SUPA-241).
+// on code steps at once without two app exports or full test runs filling the box (SUPA-241). These run with
+// HELPER_CLASSES=0, the rollback to that single lock; SUPA-317's heavy slots are in heavySlots.test.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -32,7 +33,7 @@ function box(t) {
     ].join("\n") + "\n");
     chmodSync(join(bin, name), 0o755);
   }
-  const env = { PATH: `${shims}:${bin}:/usr/bin:/bin`, HEAVY_LOCK_FILE: join(root, "heavy.lock") };
+  const env = { PATH: `${shims}:${bin}:/usr/bin:/bin`, HEAVY_LOCK_FILE: join(root, "heavy.lock"), HELPER_CLASSES: "0" };
   const run = (args, extra = {}) => {
     const child = spawn(join(shims, args[0]), args.slice(1), { env: { ...env, ...extra }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stderr = "";
@@ -155,15 +156,32 @@ test("HEAVY_LOCK=0 turns the lock off", async (t) => {
   await holder.done;
 });
 
-test("the image puts the lock in front of pnpm, npm, npx and yarn, as root, for login shells and Node 22 too", () => {
+test("the image puts the lock in front of pnpm, npm, npx, yarn, tsc, vitest, jest and expo, as root, for login shells and Node 22 too", () => {
   const dockerfile = readFileSync(new URL("../Dockerfile", import.meta.url), "utf8");
   const install = dockerfile.indexOf("ln -s /usr/local/lib/heavy-lock/heavy-lock.sh /usr/local/bin/$name");
   assert.ok(install > 0);
-  assert.match(dockerfile, /for name in pnpm npm npx yarn; do/);
+  assert.match(dockerfile, /for name in pnpm npm npx yarn tsc vitest jest expo; do/);
+  // SUPA-317: helpers start through light-run, and work.mjs reads the budget through budget.mjs beside it.
+  assert.match(dockerfile, /ln -s \/usr\/local\/lib\/heavy-lock\/heavy-lock.sh \/usr\/local\/lib\/heavy-lock\/light-run/);
+  assert.match(dockerfile, /COPY [^\n]*src\/budget\.mjs[^\n]* \/usr\/local\/lib\//);
   assert.ok(install < dockerfile.indexOf("USER bot"), "installed as root");
   // After every global npm install, so the image's own installs never wait on the lock.
   assert.ok(install > dockerfile.lastIndexOf("npm install -g"));
   assert.match(dockerfile, /PATH="\/usr\/local\/lib\/heavy-lock\/bin:\/opt\/node22\/bin:\$PATH"/);
+});
+
+test("the runner Worker's HELPER_CLASSES and the person's flag reach the box as 1 or 0 (SUPA-317)", async () => {
+  const { runEnvOf } = await import("../src/scripts.js");
+  const of = (worker, run = {}) => runEnvOf({ harness: "claude-code", ...run }, {}, worker).HELPER_CLASSES;
+  assert.equal(of({}), "1");
+  assert.equal(of({ HELPER_CLASSES: "1" }), "1");
+  assert.equal(of({ HELPER_CLASSES: "0" }), "0");
+  assert.equal(of({ HELPER_CLASSES: "off" }), "0");
+  // The gateway's `runner.helper-classes` flag, off for the bot's person; an older gateway sends no field: on.
+  assert.equal(of({}, { helperClasses: false }), "0");
+  assert.equal(of({}, { helperClasses: true }), "1");
+  assert.equal(of({ HELPER_CLASSES: "0" }, { helperClasses: true }), "0");
+  assert.equal(runEnvOf({ harness: "claude-code", environment: { variables: { HELPER_CLASSES: "0" } } }, {}, {}).HELPER_CLASSES, "1");
 });
 
 test("the runner Worker's HEAVY_LOCK reaches the box as 1 or 0: on unless 0 or off", async () => {

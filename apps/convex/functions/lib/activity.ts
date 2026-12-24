@@ -138,6 +138,8 @@ export interface ActivityEntry {
   vis: "team" | "private";
   by: string | null;
   via: string | null;
+  /** The bot a login bound as one made this change as; absent on a line with none. */
+  bot?: string;
   note: string | null;
   /**
    * On a `moved` or `archived` line: where each thing went, `[from, to]`, as recorded —

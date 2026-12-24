@@ -351,10 +351,12 @@ function FileRow({
         {/*
           The open note's name sits on the "where you are" highlighter
           (`HereMark`), drawn behind the name only. Its own row is not washed:
-          the UI guide keeps the row plain and marks the name.
+          the UI guide keeps the row plain and marks the name. Only a note or
+          file is marked, never a folder (Sayo, 2026-12-23: "folders don't need
+          highlights, only actual files do").
         */}
-        {row.selected ? (
-          <HereMark seed={row.path} testID="tree-here">
+        {row.selected && row.kind !== "folder" ? (
+          <HereMark seed={row.path} group="tree" testID="tree-here">
             <Text variant="tree" numberOfLines={1} style={[styles.label, styles.nodeSelectedLabel]}>
               {name}
             </Text>

@@ -52,3 +52,63 @@ A miss before the reader's rules (not a member, behind, no rules held) asks as b
 to a request that held none builds a store with no rules: closed. Once `files.tree-copy-stopped` has stopped the copy (`copyStale`), a gateway holding the object's rules is told to judge by them whatever this flag says, and one holding none gets no rules (#1344): closed. Parity before the staff switch: the production dry run
 on 2026-12-23 compared 98 object-home workspaces, 98 equal, 0 differing, 0 failed. Tests:
 `apps/mcp/test/privacyFromObject.test.mjs`, `apps/convex/__tests__/privacyFromObject.test.ts`.
+
+### An outsider's grants in an object-home workspace are resolved from the object, not from Convex (2026-12-24)
+
+*Status: proposed by Workhorse under SUPA-93 step 2 (point 5 above). It applies the owner's 2026-12-22 decision above
+(who may see a note is checked from the workspace's own storage, the privacy rules unchanged, staff first) to the one
+reader it left for its own entry. It changes where the rows come from, never what they allow; if building it shows a
+rule has to change, it stops and asks the owner.*
+
+**Today.** Everything an outsider (an account that is not a member, named on a row by account or confirmed address)
+reaches is decided in `apps/convex/functions/lib/grants/outsider.ts` from Convex's copy: `guestViewOf` reads the
+workspace's `nodeAccess` rows (`accessRowsOf`), derives the caller's names (`accessNamesFor`), drops names held only
+through grants written by someone the caller blocked (`blockedGrantNames`, which needs each grant's `grantedBy`), and
+renders the guest rules (`renderAccess(rows, "guest")`). `authorizeGrant` and `visibleGrantedPaths` then judge one
+node or one listing; `liveNodeFor` finds the node in Convex `nodes`; `outsiderGrantsFor` finds candidates through the
+global `nodeAccess` indexes `by_grantee_user` and `by_grantee_email`. Callers: `lib/shares/grantedRead.ts`,
+`lib/shares/grantedInbox.ts`, `shares.ts`, `noteLinks.ts`, `lib/textGroupReach.ts`, `lib/reports/target.ts`. Once
+`files.tree-copy-stopped` stops the copy, every one of these reads a stale row: a grant removed in the object stays
+open, and one added there is missing.
+
+**Decision.**
+1. **The rows come from the workspace object.** For `home: object`, the object answers a caller's guest view from the
+   access set it already holds (`apps/mcp/src/workspaceStore/accessRows.js`, the same `renderAccess` as
+   `readerRules.ts`): given the caller's account id and confirmed addresses, the names they hold there, the guest
+   rules and overrides, and the access version. A node is found by note id or path in the object's own tree rows, and
+   is live only as the object holds it. Convex's `guestViewOf` keeps the same shape and refusals, fed by that answer.
+2. **Candidates come from the person object.** `outsiderGrantsFor` lists the caller's person object's `sharedToMe`
+   rows (`workspaceStore/personRows.js`, already written by `accessHandOff`), and each candidate is kept only if its
+   workspace object's answer still names the caller on that row and the path opens to them, as today. The global
+   indexes are read only for workspaces not on their object.
+3. **The block rule moves with the rows.** The object's held grantees carry `{kind, id, role}` and no granter, so it
+   cannot yet drop a blocked person's grants. The access push adds `grantedBy` to each grantee (the field
+   `nodeAccess` already has), and the object's answer leaves out names held only through grants a blocked account
+   wrote, given the caller's blocked list. Until a workspace's held set carries `grantedBy`, its outsiders are
+   resolved from Convex as today (before the stop), or refused (after it).
+   *Landed (2026-12-24):* each `user` and `email` grantee in the pushed set carries `grantedBy` when its grant has
+   one, and the set says `granters: true` only when its rows came from the scan or from a snapshot rebuilt since
+   (`nodeAccessState.snapshotGranters`); an older snapshot sends `granters: false` until its next rebuild. The object
+   keeps each writer through its own writes (a grant kept as it was keeps its writer; one added or given another role
+   names the actor, as `setAccess` does) and never sends a writer on to the mirror or the share list. Tests:
+   `apps/convex/__tests__/accessSetGranters.test.ts`, `apps/mcp/test/accessWrite.test.mjs`.
+4. **The rules do not change.** Guests never see `team`; a listed row opens only through its token; an edit grant
+   adds the edit name; the reviewer account reaches nothing; a member never takes this path. Same engine, different
+   source.
+5. **Fail closed.** An object that cannot answer, is behind, or holds no access set gives the outsider nothing. After
+   the stop (`copyStale`) it never falls back to Convex.
+6. **Parity before the switch, staff first.** A read-only dry run compares, for every outsider grant in object-home
+   workspaces, Convex's guest view (names after the block rule, guest rules) with the object's, counts only, to zero
+   differences; then a flag that defaults off (`shares.grants-from-object`) turns it on for staff, then everyone
+   after a clean week.
+
+**Rollback.** Turn the flag off: `guestViewOf` reads Convex's rows again, which stay written until
+`files.tree-copy-stopped` is on.
+
+**What a "simplification" would cost.** Reading the object's rows without the granter would reopen grants from
+people the caller blocked. Keeping the global indexes would leave `files.tree-copy-stopped` unable to turn on, since
+those indexes only exist on the copy.
+
+**Test that fails if reversed (to be added with the code).** With the flag on, an object-home grant read touches no
+`nodeAccess` or `nodes` row; a grant removed in the object refuses; a grant written by a blocked account opens
+nothing; an object that cannot answer opens nothing; on a parity fixture a guest gets the same decisions as before.

@@ -81,7 +81,8 @@ import { texAssists } from "./workspaceStore/principals.js";
 import { assigneeRoutesWatch, assigneeRoutingOn } from "./workspaceStore/assigneeRoutes.js";
 import { lifecycleAsksWatch } from "./workspaceStore/lifecycleAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
-import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
+import { delegateOf, handleSees, noteOwners, propsOf, userOfHandle } from "./workspaceStore/commentReach.js";
+import { commentRoles, commentRolesOn } from "./workspaceStore/commentRoles.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
@@ -419,11 +420,18 @@ export class WorkspaceStore {
     moveBotCommentItems(sql, pings);
     // Who made each mock, recorded by the gateway from a save's signer (`workspaceStore/mockMakers.js`).
     store.mockMakers = mockMakers(sql);
+    // Who works each position a comment asks, read from the org chart each time (`workspaceStore/commentRoles.js`).
+    store.commentRoles = commentRoles(sql, {
+      enabled: () => commentRolesOn(this.env, rows.runnerWorkspace()),
+      routing: () => orgRouting(this.env, rows.runnerWorkspace()),
+      userOf: (handle) => userOfHandle(store, pings, handle),
+    });
     commentTags = commentTagWatch(sql, {
       rows,
       objects,
       bots: () => routines.bots,
       pings,
+      roles: store.commentRoles,
       makers: store.mockMakers,
       reach: {
         sees: (who, path) => handleSees(store, pings, who, path),

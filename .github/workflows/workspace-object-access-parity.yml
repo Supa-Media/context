@@ -2,7 +2,8 @@
 # (`apps/convex/functions/workspaceObjectAccessParity.ts` `dryRun`). For every workspace at `home: object`, the
 # object renders its rules from the access set Convex sends and compares them with Convex's rules. Nothing is
 # written anywhere, unless `resync` is on: then each workspace whose object holds no access set, an older one, or one
-# that renders other rules gets the ordinary access push queued (the round any access change sends). Counts only,
+# that renders other rules gets the ordinary access push queued (the round any access change sends); one holding a
+# set it minted itself that renders other rules gets Convex's set taken again one version up first. Counts only,
 # never a path, a name or a message: this job's log is public, and so is
 # `docs/decisions/storage-and-credentials/workspace-objects.md`.
 name: Workspace object access parity
@@ -66,6 +67,8 @@ jobs:
             echo "page $page: $(echo "$answer" | jq -c '{checked, equal, differs, skipped, failed}')"
             # The held-set comparison by word (equal, differs <audiences>, skipped:<why>): counts only, never a path.
             echo "page $page held: $(echo "$answer" | jq -c '[.rows[] | .held // "absent"] | group_by(.) | map({key: .[0], value: length}) | from_entries')"
+            # A differing held set in counts: minted:same|older|none, rows and pending held/Convex's, per audience f:/n: counts.
+            echo "page $page held detail: $(echo "$answer" | jq -c '[.rows[] | .heldDetail // empty]')"
             if [ "$RESYNC" = "true" ]; then echo "page $page resynced: $(echo "$answer" | jq -r '.resynced // 0')"; fi
             total=$(jq -cn --argjson a "$total" --argjson b "$answer" '{checked: ($a.checked + $b.checked), equal: ($a.equal + $b.equal), differs: ($a.differs + $b.differs), skipped: ($a.skipped + $b.skipped), failed: ($a.failed + $b.failed)}')
             if [ "$(echo "$answer" | jq -r '.next')" = "null" ]; then break; fi

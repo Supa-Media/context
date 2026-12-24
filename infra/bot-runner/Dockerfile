@@ -30,7 +30,8 @@ RUN npm install -g playwright@1.66.0 \
   && rm -rf /var/lib/apt/lists/*
 # The base image's `node` user holds uid 1000; the bot takes its place.
 RUN userdel -r node; useradd --create-home --uid 1000 --shell /bin/bash bot \
-  && useradd --system --uid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy \
+  && groupadd --gid 1001 agy \
+  && useradd --system --uid 1001 --gid 1001 --no-create-home --shell /usr/sbin/nologin -G bot agy \
   && mkdir -p /home/bot/work \
   && chown -R bot:bot /home/bot \
   && chmod 0750 /home/bot \
@@ -88,18 +89,24 @@ RUN printf '%s\n' \
   && chmod 0440 /etc/sudoers.d/agy-run \
   && chown root:root /etc/sudoers.d/agy-run \
   && visudo -cf /etc/sudoers.d/agy-run \
+  && test "$(id -u agy):$(id -g agy)" = "1001:1001" \
+  && id -Gn agy | grep -qw bot \
   && su -s /bin/sh agy -c 'test -x /usr/local/bin/agy && test -x /usr/local/bin/agy-run'
-COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs /usr/local/lib/
+COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs src/budget.mjs src/steers.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
 # SUPA-309: pnpm, npm, npx and yarn go through the box-wide build lock, so heavy commands (install, test, typecheck,
 # build, export) take turns while several helpers are on code steps. The lock takes the commands' own names in
 # /usr/local/bin, which is first on the box's PATH and on the PATH a login shell sets (`bash -lc`, as Codex runs
 # commands); the real ones move to /usr/local/lib/heavy-lock/real. `with-node22` puts heavy-lock/bin first, so Node 22's
 # npm goes through it too.
+# SUPA-317: tsc, vitest, jest and expo too, so a typecheck, a full test run or an export by its own name takes a heavy
+# slot; the real one is found on PATH after this or in the repository's node_modules/.bin. `light-run` starts each
+# helper when the box's memory bound allows one more (`helperPool.mjs`).
 COPY src/heavy-lock.sh /usr/local/lib/heavy-lock/heavy-lock.sh
 RUN chmod 755 /usr/local/lib/heavy-lock/heavy-lock.sh \
   && mkdir -p /usr/local/lib/heavy-lock/real /usr/local/lib/heavy-lock/bin \
-  && for name in pnpm npm npx yarn; do \
+  && ln -s /usr/local/lib/heavy-lock/heavy-lock.sh /usr/local/lib/heavy-lock/light-run \
+  && for name in pnpm npm npx yarn tsc vitest jest expo; do \
        if [ -e /usr/local/bin/$name ]; then ln -s "$(readlink -f /usr/local/bin/$name)" /usr/local/lib/heavy-lock/real/$name && rm /usr/local/bin/$name; fi; \
        ln -s /usr/local/lib/heavy-lock/heavy-lock.sh /usr/local/bin/$name; \
        ln -s /usr/local/lib/heavy-lock/heavy-lock.sh /usr/local/lib/heavy-lock/bin/$name; \

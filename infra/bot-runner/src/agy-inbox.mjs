@@ -106,10 +106,14 @@ export async function handle(message, execute = promisify(execFile)) {
     );
     let text = stdout.trim();
     if (["overview", "refresh"].includes(a.action)) {
-      const all = JSON.parse(text),
+      // SUPA-317: `work overview` prints the box's budget lines before its rows; they hold no "[".
+      const start = Math.max(0, text.indexOf("["));
+      const budget = text.slice(0, start).trim();
+      const all = JSON.parse(text.slice(start)),
         offset = a.offset ?? 0;
       const rows = all.slice(offset, offset + 20);
       text = JSON.stringify({
+        ...(budget ? { budget } : {}),
         rows,
         total: all.length,
         nextOffset:

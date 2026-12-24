@@ -26,7 +26,7 @@ export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./conta
 import { helperAgentsOf } from "./prompts.js";
 import { reliableAsksOf } from "./reliableAsks.js";
 import { personFirstOn } from "./personFirst.mjs";
-import { HUMAN_ACTIVE, HUMAN_INBOX, humanReplySlotOn } from "./humanReplyPlan.mjs";
+import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
@@ -48,6 +48,9 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     PROMPT: adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst }),
     // A fast run's scope (SUPA-309): `work.mjs` lists only these people's threads and refuses dispatch.
     RUN_SCOPE: scope ? JSON.stringify(scope) : "",
+    // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
+    // live-state snapshot says so (`humanReply.mjs` `readLiveState`).
+    RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
     AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
@@ -59,6 +62,16 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
 export function restartRetryOf(value) {
   // The same on-unless-"0"-or-"off" reading serves HEAVY_LOCK.
   return value === "0" || value === "off" ? "0" : "1";
+}
+
+/**
+ * SUPA-317's switch for one run: on unless the runner Worker's HELPER_CLASSES is "0" or "off" (the fast rollback), or
+ * the gateway sent `helperClasses: false` (the `runner.helper-classes` flag off for the bot's person). A payload from an
+ * older gateway, with no field, is on. Only "1" or "0" reaches the box.
+ */
+export function helperClassesOf(worker, run) {
+  if (restartRetryOf(worker?.HELPER_CLASSES) === "0") return "0";
+  return run?.helperClasses === false ? "0" : "1";
 }
 
 const INBOX = `${RUN_DIR}/inbox`;
@@ -125,10 +138,12 @@ export function inboxCommand() {
 
 /**
  * Prints the asks nobody took, one JSON line each, so the next run gets them, and a `cutoff` line when a run past its
- * short-run cutoff held background work back for the next run (`personFirst.mjs`).
+ * short-run cutoff held background work back for the next run (`personFirst.mjs`). Unseen steers (`type: "steer"`,
+ * `alreadyRepliedToHuman`) go too, still marked, so the next run acts on them and never replies for them.
  */
 export function leftoverCommand() {
-  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json ${HUMAN_INBOX}/*.json ${HUMAN_ACTIVE}/*.json; do cat "$f"; echo; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
+  // A steer the orchestrator never saw (`work.mjs`) goes to the next run once: one carried in already is dropped.
+  return ["bash", "-c", `shopt -s nullglob; for f in ${INBOX}/*.json ${HUMAN_INBOX}/*.json ${HUMAN_ACTIVE}/*.json; do cat "$f"; echo; done; for f in ${STEERS}/*.json; do grep -q '"carried":true' "$f" || { cat "$f"; echo; }; done; if [ -e ${RUN_DIR}/continue ]; then echo '{"type":"continuation","unified":"1"}'; fi; if [ -s ${RUN_DIR}/owed ]; then cat ${RUN_DIR}/owed; fi; if [ -e ${RUN_DIR}/cutoff ]; then echo '{"type":"cutoff","unified":"1"}'; fi`];
 }
 
 /**
@@ -197,6 +212,8 @@ export function runEnvOf(run, extra, worker) {
     // SUPA-309's box-wide build lock (`heavy-lock.sh`) and the code steps it lets run at once (`work.mjs` `buildLimit`):
     // the runner Worker's HEAVY_LOCK, on unless "0" or "off". Only "1" or "0" reaches the box.
     HEAVY_LOCK: restartRetryOf(worker?.HEAVY_LOCK),
+    // SUPA-317's helper classes (`heavy-lock.sh`, `budget.mjs`): light helpers and heavy slots, "1" or "0".
+    HELPER_CLASSES: helperClassesOf(worker, run),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
@@ -253,6 +270,8 @@ export function runCommand(harness = "claude-code") {
     `  chmod +x ${RUN_DIR}/work`,
     "fi",
     "(",
+    // SUPA-317: the main run is one light process, counted by its held lock on light.main for as long as it lives.
+    `  if [ "\${HELPER_CLASSES:-1}" != 0 ]; then { : >> ${RUN_DIR}/light.main && exec 7< ${RUN_DIR}/light.main && flock -n 7; } 2>/dev/null; fi`,
     '  status=pending',
     '  if [ "${UNIFIED_INBOX:-0}" = 1 ]; then status=$(/tmp/botrun/work start) || status=failed; fi',
     '  if [ "$status" = pending ]; then',

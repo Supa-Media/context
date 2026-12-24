@@ -59,6 +59,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
   "runner.session-diagnostics": { label: "Runner session diagnostics", description: "Show helper and failed tool summaries in session notes.", added: "2026-12-23", expires: "2026-12-30", defaultOn: true },
   "mail.in-notes": {
     label: "Mail in notes",
@@ -117,6 +118,7 @@ const FLAGS = Object.freeze({
     description: "When the gateway opens a workspace on its object and already holds the reader's access rules from that object, Convex no longer renders the same rules from its own copy. Only for a workspace whose every member has the flag, or everyone.",
     added: "2026-12-23",
     expires: "2026-12-30",
+    staff: true,
   },
   "tex.invite-confirm": {
     label: "Tex asks about workspace invites",

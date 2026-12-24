@@ -11,6 +11,8 @@ import { dispatchedGroups, helperModel, work } from "../src/work.mjs";
 import { workList } from "../../../apps/mcp/src/orient/workList.js";
 import { orient } from "../src/work.mjs";
 import { promptOf } from "../src/prompts.js";
+// SUPA-317: a fixed box size (Standard-4), so the light-helper count never depends on the machine running the tests.
+process.env.BOX_MEMORY_MIB ??= "12288";
 
 const { modelOf, MODELS } = botRunner;
 const { modelClassesOf, parseModelClasses, tierOf } = classes;

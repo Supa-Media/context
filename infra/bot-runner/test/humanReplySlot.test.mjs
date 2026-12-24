@@ -3,10 +3,12 @@
 // cleanly to /tmp/botrun/inbox whenever the slot is absent, disabled, or fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { register } from "node:module";
 
 register(new URL("./stubs/loader.mjs", import.meta.url).href);
@@ -371,3 +373,56 @@ test("humanInboxCommand checks daemon liveness and stop marker before writing", 
   const leftover = execFileSync("bash", ["-c", local(leftoverCommand()[2])], { env: { PATH: process.env.PATH }, encoding: "utf8" });
   assert.deepEqual(itemsOf(leftover).map((x) => x.thread).sort(), ["t_fast1", "t_fast2"]);
 });
+
+// Torvalds, 2026-12-24: the main session ended at 00:27, two helpers worked on, and a person who wrote at 00:39 and
+// 00:44 was still unanswered at 00:46, because the slot had stopped with the main session.
+test("run script: the slot answers a person after the main session ends while a helper runs, and stops before the run does",
+  { skip: process.platform !== "linux", timeout: 30000 }, async (t) => {
+    const base = mkdtempSync(join(tmpdir(), "human-late-"));
+    const dir = join(base, "run");
+    const bin = join(base, "bin");
+    for (const d of [dir, bin, join(dir, "inbox")]) mkdirSync(d, { recursive: true });
+    const at = (name) => join(dir, name);
+    const until = async (ready, what) => {
+      for (const end = Date.now() + 10_000; !ready(); await sleep(25)) assert.ok(Date.now() < end, "timed out: " + what);
+    };
+    // The fixture harness: the main session ends at once; a reply (8 turns) answers and hands back a directive.
+    const init = JSON.stringify({ type: "system", subtype: "init", session_id: "11111111-2222-4333-8444-555555555555" });
+    const reply = JSON.stringify({ type: "result", is_error: false, result: "Told them.\nSTEER: pause the export" });
+    writeFileSync(join(bin, "claude"), `#!/bin/bash\ncase "$*" in\n  *"--max-turns 8"*) cat > /dev/null; echo x >> ${at("replies")}; echo '${reply}' ;;\n  *) echo '${init}' ;;\nesac\n`, { mode: 0o755 });
+    // The fixture pool: one helper that works until the test lets it finish.
+    writeFileSync(at("helperPool.mjs"), `import { existsSync } from "node:fs";\nwhile (!existsSync(${JSON.stringify(at("helper-done"))})) await new Promise((r) => setTimeout(r, 25));\n`);
+    writeFileSync(at("prompt.txt"), "main");
+    const src = fileURLToPath(new URL("../src/", import.meta.url));
+    const local = (text) => text.replaceAll("/usr/local/lib/helperPool.mjs", at("helperPool.mjs"))
+      .replaceAll("/usr/local/lib/humanReply.mjs", join(base, "lib", "humanReply.mjs")).replaceAll("/tmp/botrun", dir);
+    mkdirSync(join(base, "lib"));
+    for (const file of ["humanReply.mjs", "humanReplyPlan.mjs", "personFirst.mjs"]) writeFileSync(join(base, "lib", file), local(readFileSync(join(src, file), "utf8")));
+    const env = { PATH: bin + ":" + process.env.PATH, HOME: base, UNIFIED_INBOX: "1", HUMAN_REPLY_SLOT: "1", MODEL: "claude-opus-5-5", AGENTS: "{}" };
+    const run = spawn("bash", ["-c", local(harnessOf("claude-code").command(60))], { env, stdio: "ignore" });
+    let exit = null;
+    const ended = new Promise((resolve) => run.once("close", (code) => { exit = code; resolve(); }));
+    t.after(async () => {
+      writeFileSync(at("helper-done"), "");
+      writeFileSync(at("human-slot.stop"), "");
+      await ended;
+      rmSync(base, { recursive: true, force: true });
+    });
+
+    await until(() => existsSync(at("model-exit")) && existsSync(at("human-slot.ready")), "the main session's end");
+    assert.equal(readFileSync(at("model-exit"), "utf8").trim(), "0");
+    execFileSync("bash", ["-c", local(humanInboxCommand()[2])], { env: { ...env, ITEM: JSON.stringify(PERSON_MAIL) } });
+    await until(() => readJsonDir(at("human-done")).length === 1, "the slot's reply");
+    assert.equal(exit, null, "the helper is still running");
+
+    writeFileSync(at("helper-done"), "");
+    await ended;
+    assert.equal(exit, 0);
+    assert.equal(existsSync(at("human-slot.stop")), true);
+    assert.equal(existsSync(at("human-slot.ready")), false, "the slot stopped before the run ended");
+    assert.equal(readFileSync(at("replies"), "utf8"), "x\n", "one reply");
+    const leftover = itemsOf(execFileSync("bash", ["-c", local(leftoverCommand()[2])], { env, encoding: "utf8" }));
+    const steers = leftover.filter((item) => item.type === "steer");
+    assert.deepEqual(steers.map((item) => item.directive), ["pause the export"], "the next run gets the directive once");
+    assert.equal(leftover.some((item) => item.thread === PERSON_MAIL.thread && item.type === "mail"), false, "never the answered message again");
+  });

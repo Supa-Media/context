@@ -133,6 +133,12 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     },
     [store, closePrompt],
   );
+  // Knowing the reader's role a moment late makes the store again, and a new one has read nothing of what is open.
+  useEffect(() => {
+    if (chat !== null) void store.openThreads(chat);
+    if (open !== null && waitingId(open.thread) === null) store.watch(open.thread);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another store asks this again; a press reads for itself.
+  }, [store]);
   const go = (next: Place) => {
     // One answered in the Tex chat, or on another device, is gone from the list it comes back to.
     if (next?.kind === "asks") ports.prompts?.relist();
