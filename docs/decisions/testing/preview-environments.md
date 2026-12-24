@@ -240,6 +240,19 @@ warns below 100 free, and the Preview workflow checks before a new preview's
 first Worker deploys, failing at once with what to do rather than leaving a
 half-deployed preview. A preview whose Workers already exist always redeploys.
 
+**A preview's gateway binds none of Tex's objects (2026-12-24, SUPA-225).** It
+used to bind `TexChat` and `TexJob` in the preview's Tex Worker by class name,
+and no code in the gateway read either. A binding like that keeps its class, and
+so a namespace, alive in the other Worker. The bindings are gone from
+`[env.preview]`, and the trusted render drops them from a branch that still
+carries them (`packages/sandbox/src/config.mjs`, `stripTexObjects`), so Tex can
+run all its classes on a preview in one namespace instead of eight. A gateway
+that needs one of those objects asks Tex's Worker over `TEXTING`. Binding them
+again breaks the first deploy of every preview whose Tex shares its namespace
+(Cloudflare refuses a class that is not there);
+`packages/sandbox/src/config.test.mjs` fails. Staging's and production's
+bindings are unchanged.
+
 **One new preview at a time adds namespaces (2026-12-24).** A count holds
 nothing: that morning two new previews each read the same 41 free within a
 minute, both deployed, and the account reached 503 of 500, with the 20 kept for

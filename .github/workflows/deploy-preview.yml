@@ -478,8 +478,8 @@ jobs:
       # The gateway and the texting assistant bind each other, and Cloudflare
       # refuses a binding to a Worker, or to a Durable Object class in one, that
       # does not exist. So on a preview whose texting assistant does not exist
-      # yet, the gateway goes up first without its TEXTING binding and its
-      # bindings to Tex's objects in the texting assistant, Tex's repository
+      # yet, the gateway goes up first without its TEXTING binding and
+      # any binding to an object in the texting assistant, Tex's repository
       # then deploys the texting assistant (its own bootstrap included), and
       # the gateway goes up again in full (packages/sandbox/src/bootstrap.mjs).
       - name: Verify gateway credentials before uploading branch code
