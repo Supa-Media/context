@@ -22,6 +22,8 @@ things broke or could break, and each is fixed for every engine rather than behi
   needs `NOT_A_HANDLE` (`engine/dragHandle.ts`) beside it, or the empty space between tabs moves the window. Held by
   `appFrameRender/chrome.test.ts`. The styles go when the Electron shell does.
 
-**What this does not prove.** Playwright's WebKit and WebKitGTK are not the Mac's `WKWebView`. Composition, dropping
-files from Finder, pasting pictures, the Cmd shortcuts, focus on Tab, and how long `localStorage` lives are only
-settled on a Mac.
+**What is proven where.** In the Rust app on a GitHub Mac (2026-12-24) the console opens, draws right and throws nothing,
+and the page's own web view offers WebM recording, `getUserMedia`, `navigator.locks` and the private file system.
+Playwright's WebKit and WebKitGTK are not that web view, so what was only tried there is not settled: composition, a
+drop from the tree or from Finder, pasting pictures, the Cmd shortcuts, focus on Tab, whether a service worker
+registers, and how long `localStorage` lives.
