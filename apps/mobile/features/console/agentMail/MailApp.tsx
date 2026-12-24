@@ -426,6 +426,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
           void store.readThreads(place.chat);
           return problems.length === 0 ? null : which.length === 1 ? problems[0]! : `${problems.length} of ${which.length} were not marked done: ${problems[0]}`;
         }}
+        onUnread={async (which) => {
+          topicPicks.clear();
+          return (await Promise.all(which.map((thread) => store.unread(place.chat, thread)))).find((each) => each !== null) ?? null;
+        }}
         onThread={(row) => pressThread({ thread: row.thread, chat: place.chat, parties: place.parties })}
         onExpect={(thread) => store.expect({ thread })}
         onClosed={() => {

@@ -218,6 +218,12 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
         const held = threads.find((each) => each.thread === thread);
         if (held) held.unread = false;
       }),
+    unread: (thread) =>
+      answer(`unread:${thread}`, () => {
+        const held = threads.find((each) => each.thread === thread);
+        if (held) held.unread = true;
+        return null;
+      }),
     pin: (chat, on) =>
       answer(`${on ? "pin" : "unpin"}:${chat}`, () => {
         pinned = [...pinned.filter((each) => each !== chat), ...(on ? [chat] : [])];

@@ -98,9 +98,10 @@ function chatOf(ctx, chat, notes, { parties }) {
   let unread = 0;
   if (reader.person !== null) {
     const since = ctx.seen.everything ?? 0;
+    const kept = list([...ctx.seen.kept]);
     for (const { note_id: noteId } of notes) {
       for (const [state, open] of OPEN.entries()) {
-        const later = all(sql.exec(`SELECT t.id, t.note_id, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND t.last_at > ? ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, UNREAD_MOST));
+        const later = all(sql.exec(`SELECT t.id, t.note_id, t.archived, t.last_at, t.last_from FROM ${T.threads} t WHERE t.note_id = ? AND ${open} AND (t.last_at > ? OR t.id IN (SELECT value FROM json_each(?))) ORDER BY t.last_at DESC, t.id DESC LIMIT ?`, noteId, state === 0 ? now : now - AUTO_CLOSE_MS, since, kept, UNREAD_MOST));
         unread += later.filter((row) => ctx.sees(row) && ctx.unread(row)).length;
       }
     }

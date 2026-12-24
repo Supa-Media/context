@@ -3,6 +3,7 @@
 import type { MailApi } from "../data/types";
 import { NOT_PINNED, NOT_UNPINNED } from "../data/pins";
 import { NOT_CHANGED, NOT_CLOSED, NOT_REOPENED, NOT_SENT } from "../data/store";
+import { NOT_UNREAD } from "../data/unread";
 import { MAY_HAVE_SENT } from "../data/words";
 import { newWith, NotMail, startOf, Wire } from "./wire";
 
@@ -102,6 +103,10 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       }
     },
     seen: async (thread, at) => void (await ask({ seen: thread, at: Date.parse(at) })),
+    unread: async (thread) => {
+      const answer = await ask({ seen: thread, unread: true });
+      return answer?.status === 200 && (answer.body as { ok?: unknown } | null)?.ok === true ? null : NOT_UNREAD;
+    },
     start: ({ chat, topic, text }) => act({ start: { ...startOf(chat), topic, text } }, NOT_SENT, MAY_HAVE_SENT),
     group: async (chat, change) => {
       const answer = await ask({ group: { chat, ...change } });

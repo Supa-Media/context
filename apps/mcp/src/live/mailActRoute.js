@@ -8,6 +8,7 @@
  *   { close: thread }                       a thread closed by its id
  *   { rename: { thread, topic } }           a thread renamed by its id
  *   { seen: thread | "all" | "closed", at }            read up to `at`, in milliseconds, on every device of the person's
+ *   { seen: thread, unread: true }           marked unread again, until they read it
  *     → { ok: true, thread, chat, at }  or  { problem } in words the page shows, with a 4xx or 503
  *   { pin: { chat, on } }                  a chat pinned for this person, or unpinned (`mailRows/pins.js`) → { ok: true }
  *   { closeAsks: { asks, reason } }         asks from the Asks list, closed with one reason (`asks/closeAsks.js`)
@@ -84,7 +85,7 @@ async function actOf(request) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const act = MAIL_ACTS.find((name) => Object.hasOwn(body, name));
   if (act === undefined) return null;
-  const allowed = act === "seen" ? ["seen", "at"] : act === "reopen" ? ["reopen", "reason"] : [act];
+  const allowed = act === "seen" ? ["seen", "at", "unread"] : act === "reopen" ? ["reopen", "reason"] : [act];
   return Object.keys(body).every((key) => allowed.includes(key)) ? { act, body } : { act: null };
 }
 
@@ -246,11 +247,12 @@ async function rename(open, value) {
 }
 
 /** Read marks go to the object, which takes whose they are from the judged reader (`workspaceStore/mailRows/seen.js`). */
-async function seen(store, { seen: thread, at }) {
-  if (typeof thread !== "string" || !Number.isSafeInteger(at) || at <= 0) return stop(SAY.unreadable);
+async function seen(store, { seen: thread, at, unread }) {
+  const mark = unread === true && at === undefined ? { unread } : { at };
+  if (typeof thread !== "string" || (mark.unread !== true && (unread !== undefined || !Number.isSafeInteger(at) || at <= 0))) return stop(SAY.unreadable);
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.seen !== "function") return stop(SAY.busy, 503);
-  const answer = await reader.client.mailRows.seen({ thread, at, ...reader.judged }).catch(() => null);
+  const answer = await reader.client.mailRows.seen({ thread, ...mark, ...reader.judged }).catch(() => null);
   if (answer === null || reader.settledBehind(answer) || answer.served !== true) return stop(SAY.busy, 503);
   return answer.ok === true ? { ok: true, thread, chat: answer.chat, at: answer.at } : stop(SAY.missing, 404);
 }

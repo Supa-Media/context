@@ -46,6 +46,10 @@ export const TOOL_NEWS = Object.freeze([
   },
   {
     date: "2026-12-24",
+    text: 'manage action mail_pins also marks mail unread for the person: args { op: "mark_unread", note, thread } puts one thread back to unread for them until they read it, and { op: "mark_read", note, thread } ends it.',
+  },
+  {
+    date: "2026-12-24",
     newTool: true,
     text:
       'manage action mail_pins keeps the chats a person pinned to the top of Agent Mail: args { op: "list" }, or { op: "pin", chat } and { op: "unpin", chat }, where chat is a position ("pos-4"), a person\'s @handle, a bot\'s mail name or a mail note\'s path. Pins are theirs alone.',
@@ -798,7 +802,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "eb7aaa48";
+export const TOOL_SHAPE = "7ba63d4c";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

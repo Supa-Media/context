@@ -13,6 +13,7 @@ import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
 import { join, keepOrder, MAY_HAVE_SENT, NOT_SENT, orderChats } from "./words";
+import { markedAs, NOT_UNREAD, oneLess, oneMore } from "./unread";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
 
@@ -27,12 +28,6 @@ const PLACES = 50;
 export const SLOW_MS = 1_000;
 
 const chatKey = (row: ChatRow) => row.chat;
-/** A chat with one of its open threads read. */
-const lessOne = (row: ChatRow, allRead: boolean): ChatRow => {
-  if (row.unread_count === undefined) return allRead ? { ...row, unread: false } : row;
-  const left = Math.max(0, row.unread_count - 1);
-  return { ...row, unread: left > 0, unread_count: left };
-};
 const threadKey = (row: ThreadRow) => row.thread;
 const messageKey = (row: MessageRow) => row.message;
 const askKey = (row: AskRow) => row.ask;
@@ -541,21 +536,41 @@ export class MailStore {
     const wasUnread = held.thread.unread || rows?.open.rows?.some((each) => each.thread === thread && each.unread) === true;
     if (!wasUnread) return;
     void this.api.seen(thread, last.at).catch(() => {});
-    const read = <T extends ThreadRow>(each: T): T => (each.thread === thread ? { ...each, unread: false } : each);
-    this.setMail(thread, (had) => ({ ...had, thread: had.thread === null ? null : read(had.thread) }));
-    const open = (rows?.open.rows ?? []).map(read);
-    if (rows !== undefined && rows.open.rows !== null) this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, rows: open } }));
-    if (rows !== undefined && rows.closed.rows !== null) this.setThreads(chat, (had) => ({ ...had, closed: { ...had.closed, rows: (had.closed.rows ?? []).map(read) } }));
+    this.draw(chat, thread, false);
     // A closed thread was never counted.
     if (held.thread.state === "closed") return;
     // Without a count, a chat is read once every open thread in it is.
-    const allRead = rows !== undefined && rows.open.next === null && !open.some((each) => each.unread);
-    const less = (each: ChatRow) => (each.chat === chat ? lessOne(each, allRead) : each);
+    const open = this.state.threads[chat]?.open;
+    const allRead = open !== undefined && open.next === null && !(open.rows ?? []).some((each) => each.unread);
+    this.recount(chat, (each) => oneLess(each, allRead));
+  }
+
+  /** Marks an open topic of `chat` unread until the reader opens it again. It shows at once; answers why it was not kept, or null. */
+  async unread(chat: string, thread: string): Promise<string | null> {
+    if (this.state.threads[chat]?.open.rows?.some((each) => each.thread === thread && !each.unread) !== true) return null;
+    this.draw(chat, thread, true);
+    this.recount(chat, oneMore);
+    const problem = await this.api.unread(thread).catch(() => NOT_UNREAD);
+    if (problem !== null) void Promise.all([this.readThreads(chat), this.readChats("inbox", { live: true })]);
+    return problem;
+  }
+
+  /** One topic read or unread, wherever it is held. */
+  private draw(chat: string, thread: string, unread: boolean): void {
+    const as = markedAs(thread, unread);
+    if (this.state.mail[thread] !== undefined) this.setMail(thread, (had) => ({ ...had, thread: had.thread === null ? null : as(had.thread) }));
+    if (this.state.threads[chat] === undefined) return;
+    this.setThreads(chat, (had) => ({ ...had, open: { ...had.open, rows: had.open.rows?.map(as) ?? null }, closed: { ...had.closed, rows: had.closed.rows?.map(as) ?? null } }));
+  }
+
+  /** A chat's row counted again, in both lists and the pins. */
+  private recount(chat: string, count: (row: ChatRow) => ChatRow): void {
+    const counted = (each: ChatRow) => (each.chat === chat ? count(each) : each);
     for (const view of ["inbox", "team"] as const) {
       const list = this.state.chats[view].rows;
-      if (list !== null) this.setChats(view, { rows: list.map(less) });
+      if (list !== null) this.setChats(view, { rows: list.map(counted) });
     }
-    if (this.saidPins.some((each) => each.chat === chat)) this.setPins(this.saidPins.map(less));
+    if (this.saidPins.some((each) => each.chat === chat)) this.setPins(this.saidPins.map(counted));
   }
 
   private async after(sent: Sent): Promise<Sent> {

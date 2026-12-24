@@ -133,6 +133,10 @@ built field by field so a caller cannot slip words in.
   taken away while someone is connected stops their frames at once, and someone removed has the socket closed.
 - **Read and unread follow the person** (`mailRows/seen.js`): one mark per person and thread, plus one for "all". A mark
   only moves forward, never past now, and is told only to that person's own devices. Guests keep none.
+- **Mark as unread is a row of its own, never a mark moved back** (Dev, 2026-12-24): `unread:<thread>` in the same table.
+  Moving the mark back would call unread only what somebody else wrote last, and the mark for "all" would hide it. The
+  thread is unread whoever wrote last, until its reader reads it or marks everything read, and one person keeps 200 at
+  most. The page sends `{ seen: thread, unread: true }`; an assistant uses `manage mail_pins` with `mark_unread`.
 - **A chat says how many of its open threads are not read** (Dev, 2026-12-23): `unread_count` beside `unread`, up to 100, shown
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing

@@ -35,6 +35,7 @@ import { newCloses, readClosed } from "./closedAsks.js";
 import { readSearch } from "./search.js";
 import { noteAt, readNew } from "./fresh.js";
 import { pin, unpin } from "./pins.js";
+import { keptUnread } from "./seen.js";
 import { seatOf } from "../positionMail.js";
 import { spoken } from "./words.js";
 
@@ -107,17 +108,19 @@ function contextOf(whole, fields, judge, now) {
 
 /** When this person last saw a thread, or null where nothing is known (then nothing is called unread); `known` is whether they have ever marked everything read. */
 function seenBy(sql, person) {
-  if (person === null) return Object.assign(() => null, { known: false, everything: null });
+  if (person === null) return Object.assign(() => null, { known: false, everything: null, kept: new Set() });
   const at = (thread) => all(sql.exec(`SELECT seen_at FROM ${T.seen} WHERE who = ? AND thread = ?`, person, thread))[0]?.seen_at ?? null;
   const everything = at(SEEN_ALL);
   const seen = (thread) => {
     const one = at(thread);
     return one === null ? everything : everything === null ? one : Math.max(one, everything);
   };
-  return Object.assign(seen, { known: everything !== null, everything });
+  return Object.assign(seen, { known: everything !== null, everything, kept: new Set(keptUnread(sql, person)) });
 }
 
 function unreadOf(ctx, row) {
+  // Marked unread by the person themselves, until they read it.
+  if (ctx.seen.kept.has(row.id)) return true;
   // Read already, with everything up to then: the common case, and nothing is looked up for it.
   if (ctx.seen.everything !== null && row.last_at <= ctx.seen.everything) return false;
   if (ctx.reader.isMe(row.last_from)) return false;

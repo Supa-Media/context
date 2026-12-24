@@ -243,6 +243,8 @@ export interface MailApi {
   chat(at: string): Promise<ChatAt | null>;
   /** Mark a thread read up to `at`; `closed` is the list of what others closed, and `all` is everything. */
   seen(thread: string, at: string): Promise<void>;
+  /** Mark a thread unread for this reader until they open it. Answers why it was not, or null. */
+  unread(thread: string): Promise<string | null>;
   /** Pin a chat to the top for this reader, or unpin it. Answers why it did not, or null. */
   pin(chat: string, on: boolean): Promise<string | null>;
   /** When the first lists were asked for, where that was before the page opened (`mailPage/mailAhead.ts`). */

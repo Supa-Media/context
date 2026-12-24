@@ -1,7 +1,7 @@
 /**
  * One topic of a chat, drawn as a line of an inbox (Dev, 2026-12-24): a box to pick it, its subject, how its last
  * message starts and when that was. An unread one is bold on a lighter ground; a small reply arrow says it waits on
- * the reader. A pointer passing over it finds Mark done where the time was. A phone keeps the two-line row (`MailRow`).
+ * the reader. A pointer passing over it finds Mark done and Mark as unread where the time was. A phone keeps the two-line row (`MailRow`).
  */
 
 import { useState } from "react";
@@ -39,9 +39,10 @@ export interface TopicRowProps {
   onIntent?: () => void;
   onPick: () => void;
   onDone: () => void;
+  onUnread: () => void;
 }
 
-export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, picked, picking, label, onPress, onIntent, onPick, onDone }: TopicRowProps) {
+export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, picked, picking, label, onPress, onIntent, onPick, onDone, onUnread }: TopicRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -50,6 +51,11 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
   const [marked, setMarked] = useState(false);
   const shown = !done && !picking && (over || focused);
   const id = `agent-mail-topic-${thread}`;
+  const unread = () => {
+    // The key goes as the row turns unread, and a key that goes while it is focused never says it lost the focus.
+    setFocused(false);
+    onUnread();
+  };
   return (
     <View onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)} onPointerLeave={() => setOver(false)}>
       <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on || picked} radius={radii.card} style={[styles.row, fresh && styles.fresh]} hoverStyle={styles.over} selectedStyle={styles.picked} testID={id}>
@@ -68,6 +74,8 @@ export function TopicRow({ thread, subject, words, time, on, fresh, mine, done, 
         // Always there for the keyboard, which shows it by reaching it.
         <View style={[styles.keys, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
           <Button kind="icon" size="sm" label={`Mark done: ${subject}`} onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-done-${thread}`} />
+          {/* Its place is kept, or Mark done would slide under a second press. */}
+          {fresh ? <View style={styles.none} /> : <Button kind="icon" size="sm" label={`Mark as unread: ${subject}`} onPress={unread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID={`agent-mail-unread-${thread}`} />}
         </View>
       )}
     </View>
@@ -94,5 +102,6 @@ const makeStyles = (colors: Colors) =>
     mark: { position: "absolute", left: space.x3, top: space.x1, height: 44, width: BOX, justifyContent: "center" },
     /** A button starts at its row's top unless told. */
     key: { alignSelf: "center" },
+    none: { width: 28 },
     keys: { position: "absolute", right: space.x2, top: space.x1, height: 44, flexDirection: "row", alignItems: "center", gap: space.x1 },
   });

@@ -44,6 +44,7 @@ export function TopicRows({
   onExpect,
   onClosed,
   onDone,
+  onUnread,
   onRetry,
 }: Shape & {
   chat: ChatThreads | undefined;
@@ -63,6 +64,8 @@ export function TopicRows({
   onClosed: () => void;
   /** Marks these done; answers why some were not, or null. */
   onDone: (threads: readonly string[]) => Promise<string | null>;
+  /** Marks these unread; answers the same way. */
+  onUnread: (threads: readonly string[]) => Promise<string | null>;
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -78,6 +81,7 @@ export function TopicRows({
     setProblem(await onDone(which));
     setBusy(false);
   };
+  const unread = async (which: readonly string[]) => setProblem(await onUnread(which));
   const line = (row: ThreadRow) => {
     const { words, waiting } = threadLine(row, me, people, two);
     const time = rowTime(row.last_at, now);
@@ -105,6 +109,7 @@ export function TopicRows({
         onIntent={() => onExpect?.(row.thread)}
         onPick={() => picks.pick(row.thread)}
         onDone={() => void done([row.thread])}
+        onUnread={() => void unread([row.thread])}
       />
     );
   };
@@ -133,6 +138,7 @@ export function TopicRows({
         onAll={() => picks.all(pickable)}
         onClear={picks.clear}
         onDone={() => void done([...picks.picked])}
+        onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
         busy={busy}
         problem={problem}
       />

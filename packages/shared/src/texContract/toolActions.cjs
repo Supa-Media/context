@@ -233,7 +233,7 @@ const ACTIONS = {
     },
     mail_pins: {
       tool: "mail_pins",
-      summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note).",
+      summary: "List the chats this person pinned to the top of Agent Mail, or pin or unpin one (chat: a position, a @handle, a bot or a mail note), or mark a thread unread.",
       take: plain,
     },
     data_sync: {

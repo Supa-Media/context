@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { toolMailPins } from "../src/tools/mailPins.js";
 import { actWorld } from "./mailActWorld.mjs";
 
+const BOTS = "inbox/mail/direct/bot-atlas--bot-birch.md";
 const pinned = async (w, who) => (await w.page(who, { ask: "chats", view: "inbox" })).pinned.map((row) => row.chat);
 const tool = async (w, who, args) => {
   const answer = await w.tool(who, "manage", { action: "mail_pins", args });
@@ -55,6 +56,20 @@ test("a person's assistant pins, lists and unpins for that person, and says what
   assert.match(await tool(w, "noraAi", { op: "pin", chat: "nobody-here" }), /No chat like that here/);
   assert.match(await tool(w, "noraAi", { op: "pin" }), /pin and unpin take chat/);
   assert.deepEqual(await tool(w, "noraAi", { op: "unpin", chat: "atlas" }), []);
+});
+
+test("a person's assistant marks a thread unread and read again for that person alone", async () => {
+  const w = await actWorld();
+  const { thread } = w.lines(BOTS)[0];
+  const ask = async (who, args) => await w.tool(who, "manage", { action: "mail_pins", args });
+  const unread = async (who) => (await w.page(who, { ask: "threads", chat: "pos-2--pos-3" })).threads.map((each) => each.unread);
+  assert.deepEqual(await unread("nora"), [false]);
+  assert.deepEqual(JSON.parse((await ask("noraAi", { op: "mark_unread", note: BOTS, thread })).text), { note: BOTS, thread, unread: true });
+  assert.deepEqual([await unread("nora"), await unread("kim")], [[true], [false]]);
+  assert.deepEqual(JSON.parse((await ask("noraAi", { op: "mark_read", note: BOTS, thread })).text), { note: BOTS, thread, unread: false });
+  assert.deepEqual(await unread("nora"), [false]);
+  for (const args of [{ op: "mark_unread", note: BOTS, thread: "t_0000" }, { op: "mark_unread", note: "no/such/mail.md", thread }, { op: "mark_unread", note: BOTS, thread: `${thread}~5` }]) assert.match((await ask("noraAi", args)).text, /No thread like that/);
+  for (const args of [{ op: "mark_unread", note: BOTS }, { op: "mark_unread", note: BOTS, thread, chat: "pos-2" }, { op: "list", note: BOTS }]) assert.equal((await ask("noraAi", args)).isError, true);
 });
 
 test("a group chat has no pins, and an answer from a note its session may not read is refused whole", async () => {
