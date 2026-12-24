@@ -111,6 +111,8 @@ function FlagRow({ flag, groups }: { flag: Listed["flags"][number]; groups: List
           label={`Who has ${flag.label}`}
           options={MODES}
           value={flag.mode as Mode}
+          // No saved mode reads as Off, but staff can still have the flag from code (`staff: true`): a saved Off takes it.
+          unset={flag.mode === "off" && flag.updatedAt === null}
           onChange={(mode) => void act(() => setMode({ flagId: flag.id, mode }), "That did not change. Try again.")}
           disabled={busy}
           testID={`admin-flag-${flag.id}`}

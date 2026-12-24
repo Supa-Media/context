@@ -10,7 +10,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Dot, Text, space, useThemedStyles, type Colors, type DotTone } from "../design";
 import { useCompact } from "./AdminKit";
-import { TableHead, type Column } from "../design/components/Table";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { FileTreeDetail } from "./FileTreeDetail";
 import { whenLabel } from "./agent";
 import { canRestartMeaning } from "./meaningIndexes";
@@ -42,7 +42,7 @@ export function IndexRows({ rows, actions }: { rows: readonly WorkspaceIndexes[]
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (id: string) => setOpen((was) => (was === id ? null : id));
   return (
-    <>
+    <View {...(compact ? {} : { role: "table" as const })}>
       {compact ? null : <TableHead columns={COLUMNS} />}
       {rows.map((row, index) => (
         <Row
@@ -54,7 +54,7 @@ export function IndexRows({ rows, actions }: { rows: readonly WorkspaceIndexes[]
           actions={actions}
         />
       ))}
-    </>
+    </View>
   );
 }
 
@@ -75,60 +75,60 @@ function Row({
   const compact = useCompact();
   const now = Date.now();
   const id = row.slug ?? row.workspaceId;
+  const spoken = `${name(row)}, ${open ? "hide" : "show"} details`;
   return (
     <View style={[!first && styles.ruled, open && styles.openRow]} testID={`admin-indexes-row-${id}`}>
-      <Pressable
-        onPress={onToggle}
-        role="button"
-        aria-expanded={open}
-        aria-label={`${name(row)}, ${open ? "hide" : "show"} details`}
-        style={compact ? styles.compactHead : styles.tr}
-        testID={`admin-indexes-open-${id}`}
-      >
-        {compact ? (
-          <>
-            <View style={styles.compactTop}>
-              <Text variant="rowTitle" numberOfLines={1} style={styles.grow}>
-                {name(row)}
-              </Text>
-              <View style={styles.dots} aria-label="File tree, fast search, search by meaning">
-                <Dot tone={healthTone(row.files.health)} />
-                <Dot tone={healthTone(row.fast.health)} />
-                <Dot tone={healthTone(row.meaning.health)} />
-              </View>
+      {compact ? (
+        <Pressable
+          onPress={onToggle}
+          role="button"
+          aria-expanded={open}
+          aria-label={spoken}
+          style={styles.compactHead}
+          testID={`admin-indexes-open-${id}`}
+        >
+          <View style={styles.compactTop}>
+            <Text variant="rowTitle" numberOfLines={1} style={styles.grow}>
+              {name(row)}
+            </Text>
+            <View style={styles.dots} aria-label="File tree, fast search, search by meaning">
+              <Dot tone={healthTone(row.files.health)} />
+              <Dot tone={healthTone(row.fast.health)} />
+              <Dot tone={healthTone(row.meaning.health)} />
             </View>
-            <Text variant="meta">{compactLine(row)}</Text>
-          </>
-        ) : (
-          <>
-            <View style={[styles.td, { flex: 1.1 }]}>
-              <Text variant="rowTitle" numberOfLines={1}>
-                {name(row)}
-              </Text>
-            </View>
-            <CellView cell={row.files} flex={1.8} />
-            <CellView cell={row.fast} flex={1.5} />
-            <CellView cell={row.meaning} flex={1.8} />
-            <View style={[styles.td, { flex: 0.8 }]}>
-              <Text variant="rowSub">{row.changedAt === null ? "—" : whenLabel(row.changedAt, now)}</Text>
-            </View>
-            <View style={[styles.td, styles.chevBox]}>
-              <Text variant="meta" aria-hidden>
-                {open ? "▴" : "▾"}
-              </Text>
-            </View>
-          </>
-        )}
-      </Pressable>
+          </View>
+          <Text variant="meta">{compactLine(row)}</Text>
+        </Pressable>
+      ) : (
+        // The line between workspaces is the wrapper's, so an open one's detail sits under its row with none.
+        <TableRow
+          columns={COLUMNS}
+          last
+          onPress={onToggle}
+          expanded={open}
+          label={spoken}
+          testID={`admin-indexes-open-${id}`}
+          cells={[
+            name(row),
+            <CellView key="files" cell={row.files} />,
+            <CellView key="fast" cell={row.fast} />,
+            <CellView key="meaning" cell={row.meaning} />,
+            row.changedAt === null ? "—" : whenLabel(row.changedAt, now),
+            <Text key="open" variant="meta" aria-hidden>
+              {open ? "▴" : "▾"}
+            </Text>,
+          ]}
+        />
+      )}
       {open ? <Detail row={row} actions={actions} /> : null}
     </View>
   );
 }
 
-function CellView({ cell, flex }: { cell: IndexCell; flex: number }) {
+function CellView({ cell }: { cell: IndexCell }) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <View style={[styles.td, styles.cell, { flex }]}>
+    <View style={styles.cell}>
       <View style={styles.cellTop}>
         {cell.health === "none" ? null : <Dot tone={healthTone(cell.health)} />}
         <Text variant="rowSub" style={styles.strong} numberOfLines={1}>
@@ -264,12 +264,9 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ruled: { borderTopWidth: 1, borderTopColor: colors.line },
     openRow: { backgroundColor: colors.surface2 },
-    tr: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.x4, paddingVertical: space.x3, gap: space.x3 },
-    td: { minWidth: 0 },
-    cell: { gap: 4 },
+    cell: { gap: 4, maxWidth: "100%" },
     cellTop: { flexDirection: "row", alignItems: "center", gap: 6 },
     strong: { fontWeight: "600", color: colors.text },
-    chevBox: { width: 28, alignItems: "flex-end" },
     compactHead: { paddingHorizontal: space.x4, paddingVertical: space.x3, gap: 4 },
     compactTop: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     dots: { flexDirection: "row", gap: 4 },

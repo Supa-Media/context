@@ -5,7 +5,9 @@ import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from
 import { BackButton } from "../../../design/components/BackButton";
 import { Button } from "../../../design/components/Button";
 import { CloseButton } from "../../../design/components/CloseButton";
+import { EmptyState } from "../../../design/components/EmptyState";
 import { Icon, type IconName } from "../../../design/components/Icon";
+import { PickedName } from "../../../design/components/PickedName";
 import { StatusIcon } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
@@ -45,12 +47,14 @@ export function Bar({ children, style }: { children: ReactNode; style?: ViewStyl
 }
 
 /** Words that are waiting on somebody: the clock every waiting status has, then the words at the size around them. `more` is never cut short. */
-export function Waiting({ words, more = null, size, bold = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; style?: ViewStyle }) {
+export function Waiting({ words, more = null, size, bold = false, open = false, whole = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; /** The one that is open: the highlighter is behind the name, not the clock. */ open?: boolean; whole?: boolean; style?: ViewStyle }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={[bits.waiting, style]}>
       <StatusIcon tone="waiting" />
-      <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
+      <PickedName on={open} seed={`waiting:${words}`} whole={whole}>
+        <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
+      </PickedName>
     </View>
   );
 }
@@ -81,9 +85,16 @@ export function Head({ words, first = false, inset = 0, end = null }: { words: s
 export const listInset = { paddingHorizontal: space.x2 } as const;
 
 /** A read that did not answer, and the way to ask again. */
-export function DidNotLoad({ what, retry }: { what: string; retry: () => void }) {
+export function DidNotLoad({ what, retry, place = "line" }: { what: string; retry: () => void; /** `pane` where nothing else is on the page: the kit's `EmptyState`, in the middle. */ place?: "pane" | "line" }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
+  if (place === "pane") {
+    return (
+      <View role="alert">
+        <EmptyState headline={`${what} didn’t load`} action={{ label: "Try again", onPress: retry }} />
+      </View>
+    );
+  }
   return (
     <View style={bits.failed} role="alert">
       <Text style={[styles.muted, { fontSize: look.sub }]}>{`${what} didn’t load.`}</Text>

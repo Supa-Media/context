@@ -61,6 +61,7 @@ import { toConvexError } from "./lib/adminFns/errors";
 import { COUNT_CEILING, usageReportHandler, usageReportValidator, type CountedTotal, type MetricSeries } from "./lib/adminFns/usage";
 import { ROSTER_LIMIT, censusReportHandler } from "./lib/adminFns/census";
 import { censusReportValidator } from "./lib/adminFns/censusShape";
+import { staffLeftOut } from "./lib/adminFns/growthStaff";
 import { jevUsageReportHandler, jevUsageReportValidator, setJevSwitchHandler } from "./lib/jev/admin";
 import {
   applySecretHandler,
@@ -153,13 +154,13 @@ export const amIAdmin = query({
  * full-table scan.
  */
 export const usageReport = query({
-  args: { days: v.optional(v.number()) },
+  args: { days: v.optional(v.number()), leaveOutStaff: v.optional(v.boolean()) },
   returns: usageReportValidator,
   handler: async (ctx, args) => {
-    await requireAdmin(ctx).catch((error: unknown) => {
+    const actor = await requireAdmin(ctx).catch((error: unknown) => {
       throw toConvexError(error);
     });
-    return await usageReportHandler(ctx, args);
+    return await usageReportHandler(ctx, { days: args.days, leaveOutStaff: await staffLeftOut(ctx, actor.userId, args) });
   },
 });
 
@@ -666,13 +667,13 @@ export const deleteCommunityLink = mutation({
  * filled, and the standing rule that this stays metadata only.
  */
 export const censusReport = query({
-  args: { days: v.optional(v.number()) },
+  args: { days: v.optional(v.number()), leaveOutStaff: v.optional(v.boolean()) },
   returns: censusReportValidator,
   handler: async (ctx, args) => {
-    await requireAdmin(ctx).catch((error: unknown) => {
+    const actor = await requireAdmin(ctx).catch((error: unknown) => {
       throw toConvexError(error);
     });
-    return await censusReportHandler(ctx, args);
+    return await censusReportHandler(ctx, { days: args.days, leaveOutStaff: await staffLeftOut(ctx, actor.userId, args) });
   },
 });
 

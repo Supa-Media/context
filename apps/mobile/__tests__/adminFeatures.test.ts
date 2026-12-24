@@ -81,6 +81,24 @@ test("each flag shows its words, expiry and testers, and its controls send its i
   ]);
 });
 
+test("Off is sent for a flag with no saved mode, though Off is already the word shown (SB-100)", async () => {
+  // No row reads as off, yet staff can have the flag from code (`staff: true`): only a saved off takes it from them.
+  mockListed = { ...LISTED, flags: [{ ...LISTED.flags[0], mode: "off", updatedAt: null }] };
+  act(() => root.render(createElement(FeaturesSection)));
+  expect(container.querySelector('[data-testid="admin-flag-tex.sample-off"]')!.getAttribute("aria-checked")).toBe("true");
+  await click("admin-flag-tex.sample-off");
+  expect(mockSent).toEqual([{ flagId: "tex.sample", mode: "off" }]);
+});
+
+test("pressing the mode a flag was already set to, or a default other than Off, sends nothing", async () => {
+  for (const saved of [{ mode: "off", updatedAt: 1 }, { mode: "everyone", updatedAt: 1 }, { mode: "everyone", updatedAt: null }]) {
+    mockListed = { ...LISTED, flags: [{ ...LISTED.flags[0], ...saved }] };
+    act(() => root.render(createElement(FeaturesSection)));
+    await click(`admin-flag-tex.sample-${saved.mode}`);
+  }
+  expect(mockSent).toEqual([]);
+});
+
 test("with no flags in code, the tab says where one is added", () => {
   mockListed = { ...LISTED, flags: [], retired: [] };
   act(() => root.render(createElement(FeaturesSection)));

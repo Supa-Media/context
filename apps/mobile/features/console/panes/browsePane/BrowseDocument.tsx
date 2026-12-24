@@ -24,12 +24,15 @@ import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
 import { NotFoundPage } from "./NotFoundPage";
 import { notFoundOnScreen } from "../../files/notFound";
+import { followOrMake, useLinkedNote } from "../../files/useLinkedNote";
+import { WhichNoteMenu } from "../../files/WhichNoteMenu";
+import { searchHref } from "../../nav";
 import { DocumentPage } from "./DocumentPage";
 import { NoteLoading } from "./NoteLoading";
 import { preloadFronts } from "../../files/folderPage/pageCache";
 import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
 import { noteNameEdit } from "./nameEdit";
-import { opensAsDocument, parentPath } from "../../files/paths";
+import { isMarkdown, opensAsDocument, parentPath } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
 import type { BrowseEncryption } from "./useBrowseEncryption";
 import type { BrowseNoticeState } from "./useBrowseNotices";
@@ -387,6 +390,15 @@ export function BrowseDocument({
   const didntOpen = didntOpenOnScreen(files);
   // Asked for and not there (or not shared): drawn as one page, never a notice over a skeleton.
   const notFound = notFoundOnScreen(files.notFound, files.selectedPath, pendingNote) ? (files.notFound ?? null) : null;
+  // Pressing a link to a note that isn't there makes it, for who may add notes (`useLinkedNote.ts`).
+  const linked = useLinkedNote({
+    files,
+    from: notFound ?? files.editor.path,
+    follow: nav?.follow,
+    onSearch: onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, current?.slug == null ? [] : [current.slug])),
+    allowed: files.canEdit && data.visitor === undefined && (notFound !== null || !files.editor.readOnly),
+  });
+  const whichNote = linked.asked === null ? null : <WhichNoteMenu name={linked.asked.name} paths={linked.asked.paths} anchor={linked.asked.at} onPick={linked.pick} onDismiss={linked.dismiss} />;
   // Tell the people and tools on the map which note this person has open.
   useAnnounceOpenNote(
     current?.id,
@@ -442,6 +454,7 @@ export function BrowseDocument({
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}
+        onCreate={linked.press !== undefined && isMarkdown(notFound) ? () => linked.press?.(notFound.includes("/") ? notFound : `./${notFound}`) : undefined}
         onNavigate={onNavigate} notices={compact && selected !== null ? notices : null} />
     ) : selected === null ? (
       /*
@@ -674,7 +687,8 @@ export function BrowseDocument({
           landing page's demo — and the editor then draws links as plain text
           rather than as a control that does nothing.
         */
-        onOpenLink={nav?.follow}
+        onOpenLink={followOrMake(nav?.follow, linked.press, files)}
+        onMissingNote={linked.press === undefined ? undefined : (target, at) => linked.press?.(target, undefined, at)}
         // A drawn `#tag` shows the notes carrying it; see `ConsoleNav.openTag`.
         onOpenTag={nav?.openTag}
         // The file tree's own listings, unioned with the search index's
@@ -684,6 +698,7 @@ export function BrowseDocument({
         // to every note in a folder nobody had expanded — which on a phone,
         // where no file tree is drawn at all, was close to every note.
         notePaths={files.linkPaths}
+        notePathsWhole={files.notePathsIndexed === true}
         /*
           Absent wherever there is no context to run the passphrase machinery
           against — `noteEncryption` refuses cleanly with no workspace, but a
@@ -704,7 +719,8 @@ export function BrowseDocument({
       )
     ));
 
-  return openDocument;
+  // Always the one wrapper: a picker that added it would mount the editor again and lose the caret.
+  return <>{openDocument}{whichNote}</>;
 
   /*
     A routine note's run bar and recent runs ask the control plane through this

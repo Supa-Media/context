@@ -131,6 +131,9 @@ export function ConnectionsPane({ data }: { data: ConsoleData }) {
       </View>
 
       <View style={styles.group}>
+        <Text variant="eyebrow" style={styles.addHead}>
+          Add an app
+        </Text>
         <ConnectClients endpoint={connectEndpoint} clients={data.clients} />
       </View>
 
@@ -186,6 +189,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     maxWidth: 720,
     alignSelf: "center",
   },
+  addHead: { marginBottom: 8 },
   group: { marginTop: space.x8 },
   eyebrow: { marginBottom: space.x2 },
   startIn: { marginTop: space.x6 },

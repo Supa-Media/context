@@ -279,6 +279,8 @@ each switch is the way back. Both tools run for a day, then Sentry's copy ends.
 | Incident notes | nothing; PostHog's alert files the note | delete the alert | delete Sentry's webhook |
 
 A message is never sent from the web or a Worker: it can hold a note's words.
+Nor is a web function's name: each frame says `?`, because PostHog's reader
+rejects the whole event, and so files no issue or alert, when the field is absent.
 Convex's integrations send it as Convex always has to Sentry, and nothing in
 this repository can scrub that, so turning on its PostHog card is a choice made
 in the dashboard: Deployment Settings → Integrations → PostHog Error Tracking,

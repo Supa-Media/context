@@ -165,7 +165,8 @@ describe("the chat's history file", () => {
     expect(byTestId("tex-history-entry-calls:me-j2")?.textContent).toBe("2 tool calls · browse ×2 · 1 failed");
     expect(byTestId("tex-history-entry-me-j4")?.textContent).toBe("advisor · Pricing page is the one to read; skip the blog.");
     await press("tex-history-entry-calls:me-j2");
-    expect(byTestId("tex-history-entry-me-j3")?.textContent).toBe("✕ browse · failed");
+    expect(byTestId("tex-history-entry-me-j3")?.textContent).toBe("browse · failed");
+    expect(byTestId("tex-history-entry-me-j3")?.querySelector('[data-icon="close"]')).not.toBeNull();
     expect(text()).not.toContain("The blog is old");
     await press("tex-history-show-thinking");
     expect(text()).toContain("advisor thinking · They want cost first. The blog is old.");
@@ -262,7 +263,7 @@ describe("the chat's history file", () => {
     // Cy's 👍 sits under the text it was on, never as a line of its own.
     expect(byTestId("tex-history-entry-g-team-e7")).toBeNull();
     expect(byTestId("tex-history-reactions-g-team-e6")?.textContent).toBe("👍 Cy");
-    expect(byTestId("tex-history-entry-g-team-e8")?.textContent).toBe("Bo9:05 AM↳ Ada: what's on my calendar today?I'll bring snacks to standup");
+    expect(byTestId("tex-history-entry-g-team-e8")?.textContent).toBe("Bo9:05 AMAda: what's on my calendar today?I'll bring snacks to standup");
     const source = fixtureSource();
     expect((await source.ledger("g-someone-elses", {})).kind).toBe("notYours");
     expect((await source.sees("g-someone-elses")).kind).toBe("notYours");

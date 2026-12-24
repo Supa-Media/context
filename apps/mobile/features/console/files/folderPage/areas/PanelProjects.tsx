@@ -101,7 +101,7 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
       {rest === "" ? null : (
         <Pressable onPress={() => setRestOpen((open) => !open)} role="button" aria-expanded={restOpen} style={styles.rest} testID="area-panel-projects-rest">
           <Text variant="treeMeta" style={styles.muted}>
-            {restOpen ? "Show only in progress" : `${rest} ›`}
+            {restOpen ? "Show only in progress" : rest}
           </Text>
         </Pressable>
       )}

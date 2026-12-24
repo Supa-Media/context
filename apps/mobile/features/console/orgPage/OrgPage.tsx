@@ -81,20 +81,22 @@ export function OrgPage({
   const counts = chart.kind === "ready" ? seatCounts(chart.positions) : null;
   return (
     <View style={[styles.page, compact && styles.pagePhone]} testID="org-page">
-      <View style={styles.head}>
-        <View style={styles.headText}>
-          <PageTitle compact={compact}>{title}</PageTitle>
-          {counts !== null && counts.seats > 0 ? (
-            <Text variant="paneSub" style={styles.muted} testID="org-counts">
-              {counts.seats === 1 ? "1 seat" : `${counts.seats} seats`}
-              {counts.vacant > 0 ? `, ${counts.vacant} vacant` : ""}. From the position notes in organization/.
-            </Text>
-          ) : null}
+      <View style={styles.top}>
+        <View style={styles.head}>
+          <View style={styles.headText}>
+            <PageTitle compact={compact}>{title}</PageTitle>
+          </View>
+          <View style={styles.headSide}>
+            {beside}
+            {close}
+          </View>
         </View>
-        <View style={styles.headSide}>
-          {beside}
-          {close}
-        </View>
+        {counts !== null && counts.seats > 0 ? (
+          <Text variant="paneSub" style={styles.muted} testID="org-counts">
+            {counts.seats === 1 ? "1 seat" : `${counts.seats} seats`}
+            {counts.vacant > 0 ? `, ${counts.vacant} vacant` : ""}. From the position notes in organization/.
+          </Text>
+        ) : null}
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         {view ?? (
@@ -172,8 +174,9 @@ const makeStyles = (colors: Colors) =>
     page: { flex: 1, minHeight: 0, paddingTop: space.x8, paddingHorizontal: space.x8, gap: space.x8 },
     empty: { flexGrow: 1, justifyContent: "center" },
     pagePhone: { paddingTop: space.x2, paddingHorizontal: space.x4, gap: space.x4 },
-    head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
-    headText: { flex: 1, minWidth: 0, gap: space.x2 },
+    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x4 },
+    top: { gap: space.x2 },
+    headText: { flex: 1, minWidth: 0 },
     headSide: { flexDirection: "row", alignItems: "center", gap: space.x4 },
     muted: { color: colors.muted },
     scroll: { flex: 1, minHeight: 0 },

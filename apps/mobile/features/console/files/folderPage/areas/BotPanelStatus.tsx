@@ -18,7 +18,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs";
 import { agoLabel, timeLabel } from "../../mail/model";
-import { HealthWord, type BotHealth } from "./botHealth";
+import { healthWordsTone, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
 import { RunHealthLine } from "./RunHealthLine";
 import type { HealthFix } from "./runHealth";
@@ -158,12 +158,10 @@ export function shortWhy(health: BotHealth, lastCallAt: number | null): string {
 
 /** The word with its mark, then why, on one wrapping line. */
 function Line({ health, why }: { health: BotHealth; why: string }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <Text variant="tree" style={[styles.reason, styles.shrink]} testID="bot-panel-status">
-      <HealthWord health={health} strong />
-      {` ${why}`}
-    </Text>
+    <StatusWords tone={healthWordsTone(health.tone)} variant="tree" testID="bot-panel-status">
+      {`${health.word}, ${why}`}
+    </StatusWords>
   );
 }
 
@@ -171,7 +169,6 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     box: { gap: space.x2 },
     reason: { color: colors.text2 },
-    shrink: { flexShrink: 1 },
     muted: { color: colors.muted },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     inline: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.x2 },

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -9,7 +10,7 @@ import { CenteredScroll } from "../design/components/CenteredScroll";
 import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
 import { clamp, fonts, leading, pointerType as t } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { CONSOLE_ROUTE } from "../auth/redirect";
 import { firstParam } from "../invite/invite";
 import {
@@ -34,7 +35,6 @@ const SIGN_IN_FIRST = "Sign in to Context in this browser, then open the link fr
  */
 export function ConnectCallbackScreen() {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const { width } = useWindowDimensions();
   const titleSize = clamp(26, 2.9, 36, width);
   const params = useLocalSearchParams<{
@@ -126,7 +126,7 @@ export function ConnectCallbackScreen() {
             </Text>
             <Card style={styles.card}>
               <View style={styles.loadingRow}>
-                <ActivityIndicator color={colors.text2} size="small" />
+                <Busy />
                 <Text variant="rowSub" role="status" style={styles.loadingBody}>
                   Finishing the connection…
                 </Text>

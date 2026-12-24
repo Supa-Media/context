@@ -81,15 +81,17 @@ export function noteDocument(view: NoteView) {
     titleHint,
     itemHint,
     setLineState,
-    setHeldLink,
+    holdLink,
     moving,
     settledAt,
     setFocused,
     scroller,
     offset,
     notePaths,
+    notePathsWhole,
     onOpenLink,
     onOpenTag,
+    onMissingNote,
     onSuggest,
     onPickSuggestion,
     voice,
@@ -537,6 +539,7 @@ export function noteDocument(view: NoteView) {
           accessibilityLabel={`${state.path} markdown`}
           notePath={state.path}
           notePaths={notePaths}
+          notePathsWhole={notePathsWhole}
           /*
             A click and a tap go to the note; a ⌘-click opens it behind. The
             asymmetry is the gesture's, not the destination's — see
@@ -545,7 +548,8 @@ export function noteDocument(view: NoteView) {
           */
           onOpenNote={onOpenLink === undefined ? undefined : onOpenLink}
           onOpenTag={onOpenTag}
-          onLinkHold={setHeldLink}
+          onMissingNote={onMissingNote}
+          onLinkHold={holdLink}
           onSuggest={onSuggest}
           onPickSuggestion={onPickSuggestion}
           /*

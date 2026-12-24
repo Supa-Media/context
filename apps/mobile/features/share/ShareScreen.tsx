@@ -27,7 +27,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -38,7 +39,7 @@ import { CenteredScroll } from "../design/components/CenteredScroll";
 import { StageBackdrop } from "../design/components/StageBackdrop";
 import { Text } from "../design/components/Text";
 import { radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { noteHref } from "../console/nav";
 import { PLATFORM_ORIGIN } from "../site/host";
 import { NoteBody } from "./NoteBody";
@@ -366,12 +367,11 @@ function PublishedWith() {
 }
 
 function Loading() {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   return (
     <Card>
       <View style={styles.centered}>
-        <ActivityIndicator color={colors.muted} />
+        <Busy size={24} />
         <Text variant="meta">Opening the note…</Text>
       </View>
     </Card>
@@ -591,7 +591,7 @@ function Note({
               accessibilityRole="link"
               testID="share-edit"
             >
-              <Text variant="meta">Open in your console to edit →</Text>
+              <Text variant="meta">Open in your console to edit</Text>
             </Pressable>
           )}
         </View>

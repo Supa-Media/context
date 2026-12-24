@@ -15,6 +15,7 @@ import {
   firstName,
   fromPill,
   growthFunnel,
+  growthPeople,
   growthTiles,
   monthDay,
   newestArrivals,
@@ -36,8 +37,8 @@ const ACCOUNTS_PAGE = 100;
 const TILE_LABELS = ["Accounts", "Workspaces", "Active workspaces", "Can text Tex"] as const;
 
 function useGrowthData(): GrowthData {
-  const census = useSharedReport(api.functions.admin.censusReport, { days: 30 }).value;
-  const usage = useSharedReport(api.functions.admin.usageReport, { days: 30 }).value;
+  const census = useSharedReport(api.functions.admin.censusReport, { days: 30, leaveOutStaff: true }).value;
+  const usage = useSharedReport(api.functions.admin.usageReport, { days: 30, leaveOutStaff: true }).value;
   // Every account, a page at a time (the People page's paginated read), and each one's AI clients and last use, read
   // once per visit: grants are stamped on every MCP call.
   const accounts = usePaginatedQuery(api.functions.consolePeople.accountsPage, {}, { initialNumItems: ACCOUNTS_PAGE });
@@ -65,6 +66,7 @@ function useGrowthData(): GrowthData {
         lastSeenAt: g?.lastSeenAt ?? null,
         archived: a.archived,
         test: a.test,
+        staff: a.staff,
       };
     });
   }, [status, accounts.results, peopleUsage]);
@@ -80,12 +82,13 @@ function tiles(d: GrowthData | undefined): string {
     .join("");
 }
 
-function newest(people: PersonLike[] | undefined): string {
+/** `everyone` only names inviters, who may be staff the list itself leaves out. */
+function newest(people: PersonLike[] | undefined, everyone: PersonLike[] = []): string {
   if (!people) return `<div class="empty">Loading…</div>`;
   const newest = newestArrivals(people);
   if (!newest.length) return `<div class="empty">Nobody has signed up yet.</div>`;
   return `<div class="tl">${newest.map((p) => {
-    const pl = fromPill(p, people);
+    const pl = fromPill(p, everyone);
     return `<div class="it"><span class="sub">${esc(monthDay(p.joinedAt ?? 0))}</span><button class="link" data-act="person" data-id="${esc(p.id)}" style="color:var(--text)">${esc(displayName(p))}</button>${pl ? pill(pl.text, pl.tone) : ""}</div>`;
   }).join("")}</div>`;
 }
@@ -118,13 +121,16 @@ export const growthPage: ConsolePage<GrowthData> = {
   useData: useGrowthData,
   render: (d) => {
     const aud = audience();
+    // Held until the census says whether staff are left out, so nobody shows in a list and then leaves it.
+    const people = d?.people && d.census ? growthPeople(d.people, d.census) : undefined;
     return (
       `<div class="kpis">${tiles(d)}</div>` +
       `<div class="grid2">` +
-      panel("g-new", "Newest arrivals", "", newest(d?.people)) +
+      panel("g-new", "Newest arrivals", "", newest(people, d?.people)) +
       panel("g-fun", "How far people get", "", funnel(d?.census, aud), seg("Audience", [["all", "Everyone"], ["wait", "From the waitlist"]], aud, "aud")) +
-      panel("g-nudge", "Needs a nudge", "", nudge(d?.people)) +
-      `</div>`
+      panel("g-nudge", "Needs a nudge", "", nudge(people)) +
+      `</div>` +
+      (d?.census?.staffLeftOut ? '<div class="sub" style="margin-top:10px">Staff and test accounts are left out.</div>' : "")
     );
   },
   acts: {

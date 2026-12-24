@@ -126,7 +126,7 @@ describe("who can use a login saved from a chat", () => {
     press("vault-who-workspace");
     expect(checked("vault-who-workspace")).toBe("true");
     const members = find("vault-who-members")?.textContent ?? "";
-    expect(members).toContain("Segun✓ In workspace");
+    expect(members).toContain("SegunIn workspace");
     expect(members).toContain("MomNot in workspace");
     expect(find("vault-who-add-segun")).toBeNull();
     // Nothing is sent by opening the list.

@@ -20,6 +20,7 @@ export function NotFoundPage({
   compact,
   nav,
   onNavigate,
+  onCreate,
   notices,
 }: {
   path: string;
@@ -29,6 +30,7 @@ export function NotFoundPage({
   compact: boolean;
   nav: ReturnType<typeof useConsoleNav>;
   onNavigate?: BrowsePaneProps["onNavigate"];
+  onCreate?: () => void;
   notices?: ReactNode;
 }) {
   return (
@@ -41,6 +43,7 @@ export function NotFoundPage({
       // The root is Home, not a selection of "".
       onOpen={(to) => (to === "" ? files.deselect() : files.select(to))}
       onSearch={onNavigate === undefined ? undefined : (words) => onNavigate(searchHref(words, slug === undefined ? [] : [slug]))}
+      onCreate={onCreate}
       onBack={!compact && nav?.canBack === true ? nav.back : undefined}
       notices={notices}
     />

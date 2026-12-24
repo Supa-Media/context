@@ -421,7 +421,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radii.cta,
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    backgroundColor: colors.surface3,
   },
 
   /** `decisionPrimary` — `decision`'s box, the primary fill. */

@@ -40,8 +40,15 @@ sections 1, 2, 3 and 6; this is why they are what they are, and what holds them.
   own height, line and arrow. A row says one fact and offers one thing on the
   right, and Report moved behind the row's ••• so it is not the loudest word on
   every row. A table is only for a list somebody sorts, and is rows on a phone.
+- **Nothing is typed that could be drawn.** Every arrow, tick, cross and sort
+  mark is an icon of the set (a sheet's kinds of column too, in its header and
+  in a table inside a note), and the only waiting mark is the # writing itself:
+  `Busy` where it stands beside words, `Loading` where it stands for a page.
+- **A sheet's menus are the shared menu's**: under the thing pressed on a phone
+  as on a computer, the same rows, with the field, the switch and the choices
+  of the kit on top where the menu also sets something.
 
 Held by `buttonPick`, `backAndClose`, `listAndTable`, `switchInk`, `cardMock`, `typeScale`, `menuRender*`,
 `sharedDialogButtons`, `folderViewSwitchUnderline`, `areaStatus` and
-`icons` under `apps/mobile/__tests__`, and by the component sheet at
+`icons`, `typedMarks` and `kitLoadingMoved` under `apps/mobile/__tests__`, and by the component sheet at
 `/preview/kit`.

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Button } from "../design/components/Button";
 import { Card } from "../design/components/Card";
 import { FieldList } from "../design/components/Field";
@@ -140,7 +141,7 @@ export function VaultViewPage({
           disabled={view.busy}
           onPress={revealed !== null ? () => setCovered(false) : onReveal}
           accessibilityLabel={`Reveal the values in ${entry.name}`}
-          trailing={view.busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+          trailing={view.busy ? <Busy color={colors.ink} /> : null}
           testID="vault-view-reveal"
         />
       )}

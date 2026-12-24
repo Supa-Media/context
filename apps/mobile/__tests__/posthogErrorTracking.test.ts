@@ -76,6 +76,32 @@ test("an exception keeps its deployment, build and Sentry id, and only in their 
   for (const key of Object.keys(known)) expect(clean?.properties).not.toHaveProperty(key);
 });
 
+/**
+ * What PostHog's reader insists on for a web frame (RawJSFrame in PostHog's
+ * rust/cymbal, langs/js.rs): `function` is a required string. One frame without
+ * it and the whole event is stored unread: no source, no issue, so no alert.
+ */
+const readable = (frame: Record<string, unknown>) =>
+  frame.platform === "web:javascript" && typeof frame.function === "string";
+
+test("every frame we send can be read by PostHog, and none carries its real function name", () => {
+  prefs.mockReturnValue({ crashReports: true, screenCounts: true, recordings: false });
+  const sent = event("$exception");
+  const filename = "https://context.lc/_expo/static/js/web/entry-abcdef0123456789.js";
+  const chunk = "018bcfe5-6800-7000-8000-000000000000";
+  sent.properties.$exception_list = [{ type: "Error", value: "Fictional private note title", stacktrace: { type: "raw", frames: [
+    { platform: "web:javascript", filename, lineno: 12, colno: 34, chunk_id: chunk, function: "fictionalPrivateName" },
+    { platform: "web:javascript", filename, lineno: 56, colno: 78, chunk_id: chunk },
+  ] } }];
+  const clean = options().before_send(sent);
+  const frames = clean?.properties.$exception_list[0].stacktrace.frames as Record<string, unknown>[];
+  expect(frames).toHaveLength(2);
+  expect(frames.filter((frame) => !readable(frame))).toEqual([]);
+  expect(new Set(frames.map((frame) => frame.function)).size).toBe(1);
+  expect(frames[0]).toMatchObject({ filename, lineno: 12, colno: 34, chunk_id: chunk });
+  expect(JSON.stringify(clean)).not.toContain("fictionalPrivateName");
+});
+
 test("turning off usage disables DOM capture while keeping errors enabled", () => {
   const client = { set_config: jest.fn(), opt_in_capturing: jest.fn(), opt_out_capturing: jest.fn() };
   setWebCapturing(client, false, "/", true);

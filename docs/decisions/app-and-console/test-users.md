@@ -22,3 +22,18 @@ them as test users or something and get them out of my dashboards, and out of my
 - **What a "simplification" would cost.** Reading `archivedUserIds` alone in the census, or dropping the sheet filter
   in `runUsage.js`, puts fake people back in Growth and Active humans; `__tests__/testAccounts.test.ts` and
   `test/dataSyncUsage.test.mjs` ("a test user's rows leave every sheet") fail.
+
+## The Growth page leaves staff out too (2026-12-24, SUPA-347)
+
+Approved for engineering by the CTO and the DevOps lead, 2026-12-24, so the page agrees with Active humans (non-staff).
+
+- **What.** Growth asks `censusReport` and `usageReport` for `leaveOutStaff`, and drops the same people from its lists.
+  Staff and synthetic accounts are `staffUserIds` (`apps/convex/functions/lib/staffAccounts.ts`), the rule the usage
+  sheets use; the workspaces they made go with them. Home and Usage don't ask, and still count staff.
+- **The off switch** is the flag `console.growth-no-staff`, read on the server (`lib/adminFns/growthStaff.ts`). The
+  census says which way it answered (`staffLeftOut`), so figures and lists can't disagree.
+- **A customer in a workspace our team made** still counts as in a shared workspace; only the workspace is left out.
+- **Old accounts.** Nothing is stored: every account, whatever its age, is judged by who is staff now. A deleted
+  account is in no account figure, before or after. Its workspace's active days are kept without an owner to judge, so
+  they stay in "Active workspaces" until they leave the 30 days.
+- `__tests__/growthStaff.test.ts` fails if any of this is undone.

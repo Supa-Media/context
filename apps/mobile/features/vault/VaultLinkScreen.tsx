@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -116,7 +117,7 @@ export function VaultLinkBody({
       return (
         <Card>
           <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.text2} size="small" />
+            <Busy />
             <Text variant="rowSub">Opening your link…</Text>
           </View>
         </Card>
@@ -183,7 +184,7 @@ export function VaultLinkBody({
               disabled={view.busy}
               accessibilityLabel={`Share ${view.entry.name} with ${who}`}
               onPress={onShare}
-              trailing={view.busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
+              trailing={view.busy ? <Busy color={colors.ink} /> : null}
               testID="vault-share-confirm"
             />
             <Button

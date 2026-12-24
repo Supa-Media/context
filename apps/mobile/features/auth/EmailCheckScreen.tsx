@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { useRouter } from "expo-router";
 import { useAction } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
@@ -94,7 +95,7 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
     })();
   };
 
-  const spinner = busy ? <ActivityIndicator color={colors.ink} size="small" /> : null;
+  const spinner = busy ? <Busy color={colors.ink} /> : null;
 
   return (
     <View style={styles.ground}>
@@ -202,7 +203,7 @@ export function EmailCheckScreen({ onUseGmail }: { onUseGmail?: () => void } = {
                   testID="email-check-resend"
                 />
                 <Button
-                  label="Continue →"
+                  label="Continue"
                   variant="accent"
                   disabled={busy || code.length !== OTP_LENGTH}
                   onPress={() => void confirm()}

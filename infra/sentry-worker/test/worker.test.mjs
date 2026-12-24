@@ -344,6 +344,48 @@ globalThis.fetch = async () => new Response("down", { status: 503 });
 const retry = await worker.fetch(await signedRequest(payload), env);
 check("a failed Context write tells Sentry to retry", retry.status === 503);
 
+// Every delivery says how it ended, and a refusal by Context is reported, in fixed words only.
+const lines = [];
+const reported = [];
+const real = { log: console.log, error: console.error };
+async function outcomeOf(request, contextAnswer) {
+  lines.length = 0;
+  reported.length = 0;
+  const waiting = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith("https://us.i.posthog.com/")) { reported.push(JSON.parse(init.body)); return new Response("ok"); }
+    return contextAnswer();
+  };
+  console.log = (...parts) => lines.push(parts.join(" "));
+  console.error = (...parts) => lines.push(parts.join(" "));
+  try {
+    const response = await worker.fetch(request, { ...posthogEnv, POSTHOG_PROJECT_TOKEN: "phc_fixture" }, { waitUntil: (promise) => waiting.push(promise) });
+    await Promise.all(waiting);
+    return response.status;
+  } finally {
+    Object.assign(console, real);
+  }
+}
+const SECRET_TEXT = "Fictional private note title";
+const written = () => Response.json({ result: { content: [{ type: "text", text: SECRET_TEXT }] } });
+const logged = (door, status, outcome) => lines.length === 1 && lines[0] === JSON.stringify({ event: "incident_inbox", door, status, outcome });
+await outcomeOf(await posthogRequest({ ...alert, name: SECRET_TEXT }), written);
+check("a filed alert logs one line without its words", logged("posthog", 202, "filed") && reported.length === 0);
+await outcomeOf(await posthogRequest({ ...alert, environment: "ci-check", name: SECRET_TEXT }), written);
+check("an ignored alert logs that it was ignored", logged("posthog", 202, "ignored"));
+await outcomeOf(await signedRequest(payload, { secret: "attacker-secret" }), written);
+check("a forged delivery logs that it was refused", logged("sentry", 401, "refused"));
+for (const [label, answer, word] of [
+  ["a tool refusal", () => Response.json({ result: { isError: true, content: [{ type: "text", text: SECRET_TEXT }] } }), "context_write_refused"],
+  ["a protocol error", () => Response.json({ error: { code: -32602, message: SECRET_TEXT } }), "context_rpc_error"],
+  ["a refused token", () => new Response(SECRET_TEXT, { status: 401 }), "context_http_401"],
+  ["an unreadable answer", () => new Response(SECRET_TEXT), "context_answer_unreadable"],
+]) {
+  const status = await outcomeOf(await posthogRequest(alert), answer);
+  check(`${label} asks for a retry, is logged by name and is reported`, status === 503 && lines.length === 1 && lines[0] === `sentry_inbox_failed ${word}` && reported.length === 1);
+  check(`${label} never passes on what Context said`, !JSON.stringify([lines, reported]).includes(SECRET_TEXT));
+}
+
 const tokenState = new Map();
 const broker = new ContextTokenBroker({ storage: {
   get: async (key) => tokenState.get(key),

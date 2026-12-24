@@ -9,6 +9,7 @@
  * from that number would be told anyway.
  */
 
+import { isTextedSource } from "@context/shared";
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
@@ -127,7 +128,7 @@ export async function agentTextsInviteHandler(
 }
 
 /**
- * `POST /agent-texts/setup` — `{ phone, flow: "model", said? | peek?, sms? }`
+ * `POST /agent-texts/setup` — `{ phone, flow: "model", said? | peek?, sms?, source? }`
  * → one step of setting the phone up by text (`functions/textSetup.ts`), as
  * Tex's onboarding turn read it. `said` is one thing held to its shape here:
  * `name`, `word` (the username) or `code` (six digits, hashed here and never
@@ -140,6 +141,9 @@ export async function agentTextsInviteHandler(
  * `sms: true` marks a green text. Over SMS a fresh code is minted for every
  * step; it is kept, as a keyed hash, only when a picked handle waits on it,
  * and only then texted back.
+ *
+ * `source` is where their text said they found Tex (`TEXTED_SOURCES`, SUPA-326), for counting. Anything not on the
+ * list is dropped and never refused, so it can't slow or stop a sign-up.
  */
 export async function agentTextsSetupHandler(
   ctx: ActionCtx,
@@ -164,6 +168,7 @@ export async function agentTextsSetupHandler(
       ...(peek === true ? { peek } : {}),
       ...(said === undefined ? {} : { said }),
       ...(sms === true ? { sms } : {}),
+      ...(isTextedSource(body.source) ? { source: body.source } : {}),
       ...(code === undefined ? {} : { newCodeHash: await hashOneTimeCode("text-setup", `${phone}:${code}`) }),
     });
   } catch (error) {

@@ -148,7 +148,8 @@ function cleanExceptionProperties(properties: Record<string, unknown>, projectKe
         const url = new URL(frame.filename);
         if (url.protocol !== "https:" || !FIRST_PARTY_HOSTS.has(url.hostname) || url.port ||
             !/^\/_expo\/static\/js\/web\/[\w-]+-[a-f0-9]{8,64}\.js$/.test(url.pathname)) return [];
-        const clean: Record<string, unknown> = { platform: "web:javascript", filename: `${url.origin}${url.pathname}` };
+        // PostHog cannot read the event at all if a frame has no `function`, so send a fixed one, never the real name.
+        const clean: Record<string, unknown> = { platform: "web:javascript", filename: `${url.origin}${url.pathname}`, function: "?" };
         for (const key of ["lineno", "colno"]) {
           if (typeof frame[key] === "number" && Number.isSafeInteger(frame[key]) && (frame[key] as number) >= 0) clean[key] = frame[key];
         }

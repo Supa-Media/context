@@ -73,6 +73,7 @@ export function ModeSwitch<T extends string>({
   label,
   options,
   value,
+  unset = false,
   onChange,
   disabled,
   testID,
@@ -80,6 +81,8 @@ export function ModeSwitch<T extends string>({
   label: string;
   options: { value: T; label: string }[];
   value: T;
+  /** The word shown is only a default nobody has saved, so pressing it still sends it. */
+  unset?: boolean;
   onChange: (value: T) => void;
   disabled: boolean;
   testID: string;
@@ -91,7 +94,7 @@ export function ModeSwitch<T extends string>({
       options={options}
       value={value}
       disabled={disabled}
-      onChange={(next) => (next === value ? undefined : onChange(next))}
+      onChange={(next) => (next === value && !unset ? undefined : onChange(next))}
       testID={testID}
     />
   );

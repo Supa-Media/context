@@ -99,9 +99,11 @@ export function LiveEditor({
   accessibilityLabel,
   onOpenNote,
   onOpenTag,
+  onMissingNote,
   onLinkHold,
   notePath,
   notePaths,
+  notePathsWhole,
   onSubmitForm,
   onReadFormResponses,
   onVoteForm,
@@ -185,9 +187,11 @@ export function LiveEditor({
   links.current = {
     path: notePath ?? null,
     paths: notePaths,
+    whole: notePathsWhole,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,
+    onMissing: onMissingNote,
     onHold: onLinkHold,
   };
 
@@ -417,7 +421,7 @@ export function LiveEditor({
   // The note list often lands after the note, and no transaction carries it: draw the links again (`noteLinks.ts`).
   useEffect(() => {
     view.current?.dispatch({ effects: refreshNoteLinks.of(null) });
-  }, [notePaths]);
+  }, [notePaths, notePathsWhole, onMissingNote !== undefined]);
 
   const shownPath = useRef(notePath ?? null);
   useEffect(() => {

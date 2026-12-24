@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, TextInput, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, TextInput, View, type GestureResponderEvent } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { PressRow } from "../design/components/Button";
 import { Dot, type DotTone } from "../design/components/Dot";
 import { Icon, type IconName } from "../design/components/Icon";
@@ -49,7 +50,6 @@ export function TexToolbar(props: {
   onMode: () => void;
   onMenu: (id: TexMenuId) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   return (
@@ -60,7 +60,7 @@ export function TexToolbar(props: {
           {props.status.label}
           {props.status.where ? <Text variant="rowSub" style={styles.where}>{` · ${props.status.where}`}</Text> : null}
         </Text>
-        {props.busy ? <ActivityIndicator size="small" color={colors.muted} /> : null}
+        {props.busy ? <Busy /> : null}
       </View>
       {props.controls ? (
         <View style={styles.tools}>
