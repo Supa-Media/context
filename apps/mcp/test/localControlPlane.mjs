@@ -185,8 +185,12 @@ export async function startLocalControlPlane({ port, gatewaySecret, bindingName 
             },
             status: "active",
           },
+          // Access rules travel beside the binding now (`store/privacyAuthority.js`).
+          privacy: { etag: "rules-1", accessVersion: 1, folders: [{ prefix: "1-projects", visibility: "team" }], notes: [] },
         });
       }
+
+      if (req.url === "/gateway/tree/touch") return send(200, { ok: true });
 
       // Everything else this verification does not exercise.
       return send(200, null);
