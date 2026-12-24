@@ -481,8 +481,8 @@ export const readNoteImage = action({
     notePath: v.string(),
     leaf: v.string(),
   },
-  returns: v.union(v.object({ bytes: v.bytes(), contentType: v.string() }), v.null()),
-  handler: async (ctx, args): Promise<{ bytes: ArrayBuffer; contentType: string } | null> => await readNoteImageHandler(ctx, args),
+  returns: v.object({ bytes: v.bytes(), contentType: v.string() }),
+  handler: async (ctx, args): Promise<{ bytes: ArrayBuffer; contentType: string }> => await readNoteImageHandler(ctx, args),
 });
 
 /** See `readRemoteImageHandler` in `lib/filesFns/images.ts`. */

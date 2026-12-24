@@ -159,7 +159,6 @@ export function useFolderLists(
       if (offline.current) return keptLogo(tier, workspaceId, leaf);
       try {
         const read = await convex.action(api.functions.files.readNoteImage, { workspaceId: id, notePath, leaf });
-        if (read === null) return null;
         const src = dataUrlFor(read.bytes, read.contentType);
         keepLogo(tier, workspaceId, leaf, src);
         return src;

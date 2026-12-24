@@ -135,7 +135,6 @@ export function useWritesAndImages(deps: WritesAndImagesDeps) {
         const read = isRemoteImageTarget(target)
           ? await readRemoteImageAction({ workspaceId, notePath, url: target })
           : await readNoteImageAction({ workspaceId, notePath, leaf: target });
-        if (read === null) return null;
         const src = dataUrlFor(read.bytes, read.contentType);
         imageCache.current.set(cacheKey, src);
         return src;

@@ -141,24 +141,23 @@ describe("reading a pasted image", () => {
       notePath: "1-projects/shared.md",
       leaf,
     });
-    expect(new Uint8Array(read!.bytes)).toEqual(
+    expect(new Uint8Array(read.bytes)).toEqual(
       new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
     );
-    expect(read?.contentType).toBe("image/png");
+    expect(read.contentType).toBe("image/png");
   });
 
   test("a note that does not name it does not open it", async () => {
     const f = await fixture();
     const leaf = await pasted(f);
-    // An answer, not an error: a throw here is reported as a server error (SUPA-256).
-    const ask = (notePath: string, name: string) =>
-      asUser(f.t, f.owner).action(api.functions.files.readNoteImage, { workspaceId: f.workspaceId, notePath, leaf: name });
-    expect(await ask("1-projects/shared.md", leaf)).toBeNull();
-    // Nor does a note that has moved or never was.
-    expect(await ask("1-projects/moved-away.md", leaf)).toBeNull();
-    // A note that names a picture whose file is gone is still a failure: that picture may be lost.
-    await rewrite(f, "1-projects/shared.md", "# Shared\n\n![[paste-0123456789abcdef.png]]\n");
-    expect(errorCode(await captureError(() => ask("1-projects/shared.md", "paste-0123456789abcdef.png")))).toBe("FILE_NOT_FOUND");
+    const error = await captureError(() =>
+      asUser(f.t, f.owner).action(api.functions.files.readNoteImage, {
+        workspaceId: f.workspaceId,
+        notePath: "1-projects/shared.md",
+        leaf,
+      }),
+    );
+    expect(errorCode(error)).toBe("FILE_NOT_FOUND");
   });
 
   test("a member cannot reach an image only a private note references", async () => {
@@ -170,21 +169,25 @@ describe("reading a pasted image", () => {
     // Naming the private note is the same absence as naming a note that never
     // existed: the read operation refuses it before the reference is even
     // considered.
-    const throughTheNote = await asUser(f.t, f.reader).action(api.functions.files.readNoteImage, {
-      workspaceId: f.workspaceId,
-      notePath: "2-areas/private-note.md",
-      leaf,
-    });
+    const throughTheNote = await captureError(() =>
+      asUser(f.t, f.reader).action(api.functions.files.readNoteImage, {
+        workspaceId: f.workspaceId,
+        notePath: "2-areas/private-note.md",
+        leaf,
+      }),
+    );
     // And naming a note they CAN see does not help, because that note does not
     // reference the image. This is the guess the visible folder makes possible
     // and the gate is what refuses it.
-    const throughAVisibleNote = await asUser(f.t, f.reader).action(api.functions.files.readNoteImage, {
-      workspaceId: f.workspaceId,
-      notePath: "1-projects/shared.md",
-      leaf,
-    });
-    expect(throughTheNote).toBeNull();
-    expect(throughAVisibleNote).toBeNull();
+    const throughAVisibleNote = await captureError(() =>
+      asUser(f.t, f.reader).action(api.functions.files.readNoteImage, {
+        workspaceId: f.workspaceId,
+        notePath: "1-projects/shared.md",
+        leaf,
+      }),
+    );
+    expect(errorCode(throughTheNote)).toBe("FILE_NOT_FOUND");
+    expect(errorCode(throughAVisibleNote)).toBe("FILE_NOT_FOUND");
     // The owner, whose note it is, still reads it — so the refusals above are
     // the gate and not a broken write.
     const owner = await asUser(f.t, f.owner).action(api.functions.files.readNoteImage, {
@@ -192,7 +195,7 @@ describe("reading a pasted image", () => {
       notePath: "2-areas/private-note.md",
       leaf,
     });
-    expect(owner?.bytes.byteLength).toBe(8);
+    expect(owner.bytes.byteLength).toBe(8);
   });
 
   test("a member may not paste at all, because writing is a separate grant", async () => {

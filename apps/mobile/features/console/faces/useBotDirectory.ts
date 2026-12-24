@@ -128,7 +128,7 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
         const read = async () => {
           try {
             const image = await readNoteImage({ workspaceId: workspaceId as Id<"workspaces">, notePath: bot.path, leaf: bot.leaf });
-            return image === null ? null : dataUrlFor(image.bytes, image.contentType);
+            return dataUrlFor(image.bytes, image.contentType);
           } catch {
             return null;
           }
