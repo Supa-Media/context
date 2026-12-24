@@ -18,7 +18,7 @@ export function SendTexts({ backup }: { backup: ReturnType<typeof useBackupStatu
       title="Send texts"
       value={
         refused
-          ? "Allow Context to control Messages in System Settings, Privacy & Security, Automation"
+          ? "Allow Context to control Messages in System Settings › Privacy & Security › Automation"
           : unread
             ? "Needs Full Disk Access, to see whether a text was delivered"
             : "Only ones you say yes to, while this Mac is on"
