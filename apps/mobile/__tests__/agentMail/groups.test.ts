@@ -71,7 +71,10 @@ afterEach(() => {
 for (const [where, width] of [["a computer", 1400], ["a phone", 390]] as const) {
   test(`on ${where}, a group is started from New message and opens under the name of who is in it`, async () => {
     const mail = await show(width);
-    await press("agent-mail-new");
+    // A phone's key is in the bar at the bottom, and known by its words.
+    const start = find("agent-mail-new") ?? host.querySelector<HTMLElement>('[aria-label="New"]');
+    await act(async () => void start!.click());
+    await settle();
     await press("agent-mail-new-group-key");
     expect(find("agent-mail-group-start")!.getAttribute("aria-disabled")).toBe("true");
     expect(words()).toContain(TEAM_READS);
@@ -85,7 +88,7 @@ for (const [where, width] of [["a computer", 1400], ["a phone", 390]] as const) 
     expect(find("agent-mail-group-name")!.getAttribute("placeholder")).toBe("Marlow, Tansy and @pike");
     expect(find("agent-mail-group-start")!.textContent).toBe("Start group of 4");
     await press("agent-mail-group-start");
-    expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Marlow, Tansy and @pike");
+    expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe(width > 700 ? "Message Marlow, Tansy and @pike" : "Message the group");
     expect(mail.asked).not.toContain("start");
     await type("agent-mail-subject", "Saturday");
     await type("agent-mail-words", "Who is bringing the boats?");
@@ -151,7 +154,7 @@ test("people of the workspace who hold no position and have no mail can be picke
 });
 
 test("a picked group goes to the server whole, and one sent on a lost answer is found by its name", async () => {
-  const parties = [GROUP_PEOPLE.marlow!, GROUP_PEOPLE.pike!];
+  const parties = [{ id: "marlow", name: "marlow", seat: "", kind: "bot" as const }, GROUP_PEOPLE.pike!];
   const key = groupKey({ name: " Regatta--week ", with: parties });
   expect(newGroupOf(key)).toEqual({ name: "Regatta--week", with: parties });
   expect(newGroupOf("new:marlow")).toBeNull();

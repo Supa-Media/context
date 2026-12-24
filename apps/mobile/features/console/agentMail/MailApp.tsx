@@ -417,7 +417,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
             attach
             draft={draftOf(startKey)}
             onDraft={(draft) => setDraft(startKey, draft)}
-            placeholder={`Message ${namesOf(parties, titleOf(place.chat))}`}
+            // A group nobody named is called by everyone in it, which a phone's one line can't hold.
+            placeholder={`Message ${compact && newGroupOf(place.chat)?.name === "" ? "the group" : namesOf(parties, titleOf(place.chat))}`}
             label={`Message ${namesOf(parties, titleOf(place.chat))}`}
             note={note}
             onSend={async (draft) => {

@@ -54,7 +54,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.surface },
     title: { color: colors.text, fontWeight: "600", paddingLeft: space.x1 },
-    label: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginHorizontal: space.x3, marginBottom: 6 },
+    label: { color: colors.muted, fontWeight: "600", lineHeight: 18, marginHorizontal: space.x5, marginBottom: 6 },
     name: { height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
     nameTouch: { height: 44 },
     muted: { color: colors.muted, textAlign: "center" },

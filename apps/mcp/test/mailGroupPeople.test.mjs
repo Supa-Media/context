@@ -71,7 +71,7 @@ test("a group nobody named is called by who is in it, and a second one of that n
   const w = await actWorld();
   const made = await w.page("nora", start(["atlas", "birch"], { group: { name: "" } }));
   assert.equal(made.status, 200, JSON.stringify(made));
-  assert.ok(await groupIn(w, "nora", "inbox", "Atlas, Birch and @nora"));
+  assert.ok(await groupIn(w, "nora", "inbox", "Atlas and Birch"));
   // Pressed again by a page that lost the answer: the same group, not a second one.
   const again = await w.page("nora", start(["atlas", "birch"], { group: { name: "" }, topic: "Oars" }));
   assert.equal(again.chat, made.chat);

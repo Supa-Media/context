@@ -84,7 +84,7 @@ async function startGroup(store, scope, rules, overrides, request, { sender, per
   const members = groupMembers([...who.map((each) => each.member), sender]);
   if (members.length < GROUP_MIN) return { error: 'refused: two in all is a pair, not a group: path "inbox/mail/direct" with to the other bot' };
   if (members.length > GROUP_MAX) return { error: `refused: a group has at most ${GROUP_MAX} members` };
-  const name = said !== "" ? said : groupNameFrom([...new Map([...who.map((each) => [each.member, each.shown]), [sender, sender]]).values()]);
+  const name = said !== "" ? said : groupNameFrom([...new Map(who.filter((each) => each.member !== sender).map((each) => [each.member, each.shown])).values()]);
   const slug = groupSlug(name) ?? "group";
   for (let nth = 1; nth <= SAME_NAME; nth += 1) {
     const path = groupPath(nth === 1 ? slug : `${slug}-${nth}`);

@@ -127,7 +127,7 @@ const ACTIONS = {
     },
     comment: { tool: "write_note", summary: "Comment on words in a note, reply, resolve or delete.", take: nested("comment") },
     rows: { tool: "write_note", summary: "Add, change or delete rows of a sheet (.csv): args { append } or { update: { match, set } } or { delete: { match } }.", take: sheetRows },
-    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it.", take: nested("mail") },
+    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it; start a group chat of people and bots (path inbox/mail/groups, members, group: its name), or change one (its path, with group, add or remove and no text).", take: nested("mail") },
     upload: {
       tool: "write_note",
       summary: "Get upload commands for image files too big to send inline.",
