@@ -212,6 +212,7 @@ impl Shell {
     /// recording that `quit` never saw.
     pub fn stop_now(self: &Arc<Self>) {
         if !self.stopping.swap(true, Ordering::SeqCst) {
+            picture::forget_if_left(self);
             tauri::async_runtime::block_on(self.stop_work());
         }
     }

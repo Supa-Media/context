@@ -98,10 +98,13 @@ A picture is a copy of somebody's notes outside the store they live in, so:
   is a kind of page nobody has added. `lastLook.test.ts` has a row for each.
 - The app asks on both sides of the snapshot and keeps it only if the page gave
   the same answer twice, so a screen that changed in between is not kept.
-- The first no deletes the picture. So does signing out or forgetting a
-  workspace, including one that is being taken at that moment.
-- One picture, readable by this account alone, beside the notes that are already
-  on this disk in the same way.
+- The first no deletes the picture. So does forgetting a workspace, and so does
+  nobody being signed in, however that came about: the root layout says so for a
+  sign-out, a switch of account and a session ended elsewhere alike. One that is
+  being taken at that moment is not written. Nobody is shown the last person's.
+- One picture, in a file only this Mac account can read, like the offline notes.
+  Unlike them it is left out of backups, because a backup would keep it after it
+  was deleted here. If it cannot be left out it is not kept. No log names it.
 
 It is shown only at the same size and in the same light or dark setting. The
 window opens at the picture's size if that fits the screen.

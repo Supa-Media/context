@@ -1,5 +1,7 @@
 //! The picture in AppKit: a snapshot of the web view, and an image laid over it.
 
+use std::path::Path;
+
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -9,7 +11,10 @@ use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSImageScaling,
     NSImageView, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{ns_string, NSArray, NSData, NSDictionary, NSError, NSNumber};
+use objc2_foundation::{
+    ns_string, NSArray, NSData, NSDictionary, NSError, NSNumber, NSString,
+    NSURLIsExcludedFromBackupKey, NSURL,
+};
 use tauri::WebviewWindow;
 
 use super::Picture;
@@ -67,6 +72,13 @@ pub fn uncover(window: &WebviewWindow) {
             }
         }
     });
+}
+
+pub fn leave_out_of_backups(file: &Path) -> bool {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
+    let yes = NSNumber::new_bool(true);
+    // SAFETY: the key takes a boolean number, which this is.
+    unsafe { url.setResourceValue_forKey_error(Some(&yes), NSURLIsExcludedFromBackupKey) }.is_ok()
 }
 
 pub async fn take(window: &WebviewWindow) -> Option<Picture> {

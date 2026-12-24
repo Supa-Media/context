@@ -12,6 +12,9 @@ use crate::picture;
 
 const NO_ANSWER: &str = "This computer's storage did not answer.";
 
+/// The app's own, and no business of the notes' store.
+const FORGET_PICTURE: &str = "forgetPicture";
+
 struct Offline {
     stores: Arc<Stores>,
     data_dir: PathBuf,
@@ -19,7 +22,10 @@ struct Offline {
 
 /// The page is forgetting what this computer holds, so the picture goes too.
 fn forgets(asked: &Value) -> bool {
-    matches!(asked["call"].as_str(), Some("clearAll" | "forgetWorkspace"))
+    matches!(
+        asked["call"].as_str(),
+        Some(FORGET_PICTURE | "clearAll" | "forgetWorkspace")
+    )
 }
 
 /// `None` when it will not open. The page then keeps to the browser's storage.
@@ -41,6 +47,9 @@ impl OfflineService for Offline {
     async fn call(&self, asked: Value) -> Answer<Value> {
         if forgets(&asked) {
             picture::forget(&self.data_dir);
+        }
+        if asked["call"] == FORGET_PICTURE {
+            return Ok(Value::Null);
         }
         let stores = self.stores.clone();
         // The disk is waited for, so not on a thread the rest of the app needs.
@@ -72,6 +81,7 @@ mod tests {
                 false,
             ),
             (json!({ "call": "clearAll" }), false),
+            (json!({ "call": "forgetPicture" }), false),
         ] {
             std::fs::write(&picture, "x").unwrap();
             offline.call(call.clone()).await.unwrap();

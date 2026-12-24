@@ -71,6 +71,11 @@ fn write(data_dir: &Path, picture: &Picture) -> io::Result<()> {
     writeln!(out, "{head}")?;
     out.write_all(&picture.jpeg)?;
     drop(out);
+    // A backup would keep it after the app has deleted it.
+    if !system::leave_out_of_backups(&half) {
+        let _ = fs::remove_file(&half);
+        return Err(io::Error::other("it could not be kept out of backups"));
+    }
     fs::rename(half, file(data_dir))
 }
 
@@ -176,6 +181,15 @@ pub async fn keep(shell: Arc<Shell>) {
     }
 }
 
+/// The process is ending with no time to ask the page. Its address is enough to
+/// know that somebody signed out.
+pub fn forget_if_left(shell: &Shell) {
+    let at = window::get(shell).and_then(|window| window.url().ok());
+    if !at.is_some_and(|url| url.path().starts_with("/console")) {
+        forget(&shell.data_dir);
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[path = "picture/mac.rs"]
 mod system;
@@ -188,6 +202,9 @@ mod system {
         false
     }
     pub fn uncover(_: &WebviewWindow) {}
+    pub fn leave_out_of_backups(_: &std::path::Path) -> bool {
+        true
+    }
     pub async fn take(_: &WebviewWindow) -> Option<Picture> {
         None
     }

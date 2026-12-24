@@ -5,7 +5,10 @@
  * picture. Sabotage record: dropping any one condition from `mayPicture` fails
  * the row that names it.
  */
-import { describe, expect, test } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, test } from "@jest/globals";
+import { forgetLastLook } from "../features/console/lastLook/forgetLastLook";
 import { mayPicture, type OnScreen } from "../features/console/lastLook/lastLook";
 
 const note: OnScreen = {
@@ -35,5 +38,23 @@ describe("a picture of the window", () => {
     ["a kind of page nobody has added", { selected: { kind: "vault", path: "a.md" } }],
   ])("not %s", (_, change) => {
     expect(mayPicture({ ...note, ...change })).toBe(false);
+  });
+});
+
+describe("nobody signed in", () => {
+  const held = globalThis as { window?: { desktop?: unknown } };
+  const before = held.window;
+  afterEach(() => {
+    if (before === undefined) delete held.window;
+    else held.window = before;
+  });
+
+  test("the root layout has the picture deleted, whichever way the session ended", () => {
+    const layout = readFileSync(join(__dirname, "../app/_layout.tsx"), "utf8");
+    expect(layout).toMatch(/if \(isLoading \|\| isAuthenticated\) return;\s+noteNobodySignedIn\(\);[^}]*forgetLastLook\(\);/);
+  });
+
+  test("a desktop app that keeps none, and a browser, are asked nothing", () => {
+    expect(() => forgetLastLook()).not.toThrow();
   });
 });

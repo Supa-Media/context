@@ -124,7 +124,9 @@ async function launchOutside(arm, n) {
   if (arm === "branch-look") {
     execFileSync("open", ["-a", "Finder"]);
     await sleep(1500);
-    if (!existsSync(join(data, "last-look"))) console.error(`${arm} ${n}: no picture was kept`);
+    const picture = join(data, "last-look");
+    if (!existsSync(picture)) console.error(`${arm} ${n}: no picture was kept`);
+    else if (n === 0) console.error(execFileSync("sh", ["-c", 'ls -l "$1"; tmutil isexcluded "$1"', "sh", picture], { encoding: "utf8" }).trim());
   }
   child.kill("SIGTERM");
   await sleep(1500);

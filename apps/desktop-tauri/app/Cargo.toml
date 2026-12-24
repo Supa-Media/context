@@ -33,7 +33,7 @@ url.workspace = true
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAppearance", "NSBitmapImageRep", "NSControl", "NSImage", "NSImageCell", "NSImageRep", "NSImageView", "NSResponder", "NSSpellChecker", "NSUserInterfaceItemIdentification", "NSView"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSObject", "NSRange", "NSSet", "NSString", "NSUUID", "NSValue"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSObject", "NSRange", "NSSet", "NSString", "NSURL", "NSUUID", "NSValue"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKProcessPool", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 rfd = { version = "0.18", default-features = false }

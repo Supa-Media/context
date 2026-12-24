@@ -21,6 +21,7 @@ import { useColors, useScheme } from "../features/design/theme";
 import { useConvexAuth } from "convex/react";
 import { useEffect, useState } from "react";
 import { appearanceLoaded } from "../features/design/appearance";
+import { forgetLastLook } from "../features/console/lastLook/forgetLastLook";
 import { useAccountAppearanceSync } from "../features/design/useAccountAppearanceSync";
 import { useSpellingSync } from "../features/console/files/spelling/useSpellingSync";
 import { SiteRoot } from "../features/site/SiteRoot";
@@ -161,7 +162,10 @@ function AppGround() {
   // cleanup. Clear vendor identity as soon as Convex resolves that state, so a
   // later account on the same device cannot inherit the previous user's ID.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) noteNobodySignedIn();
+    if (isLoading || isAuthenticated) return;
+    noteNobodySignedIn();
+    // And the picture of their last screen, which the desktop app opens on.
+    forgetLastLook();
   }, [isAuthenticated, isLoading]);
 
   return (
