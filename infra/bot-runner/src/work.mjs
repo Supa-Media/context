@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint } from "./workHints.mjs";
+import { correctiveHint, settleComment } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
@@ -614,7 +614,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     state.jobs[id] = { status: action, evidence: hash(evidence) };
     // The next helper on this row reads these words (`dispatchedGroups`): with only a hash, a retry repeated the first try.
     if (action === "retry") state.jobs[id].remains = evidence.slice(0, MAX_REMAINS);
-    let saved = "";
+    let saved = action === "verified" && route?.kind === "comment" ? await settleComment(call, id) : "";
     if (action === "blocked" && route?.kind !== "task") {
       const deadline = words[2].trim();
       const due = Date.parse(deadline.length === 10 ? deadline + "T23:59:59Z" : deadline);

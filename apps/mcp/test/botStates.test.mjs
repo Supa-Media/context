@@ -176,6 +176,9 @@ test("the model: its first choice, or its backup and when the first is tried aga
   assert.deepEqual([sign({}, null).model, sign({}, null).backup], ["Opus 5.6", null]);
   const on = sign({ fallbacks: "codex gpt-6-luna" }, said({ backup: { model: "gpt-6-luna", until: NOW + 60 * MIN } }));
   assert.deepEqual([on.model, on.first, on.backup, on.retryAt], ["Luna 6", "Opus 5.6", null, NOW + 60 * MIN]);
+  // A coordinator's turns may run on another model than the card's first choice, and that is not its backup.
+  const small = sign({ fallbacks: "codex gpt-6-luna" }, said({ running: { model: "claude-haiku-5-5", backup: false, until: NOW + MIN } }));
+  assert.deepEqual([small.model, small.first, small.retryAt], ["Haiku 5.5", undefined, undefined]);
   assert.deepEqual(["claude-opus-5-6", "gpt-6.1-terra", "gpt-6-luna", null, ""].map(shortModel), ["Opus 5.6", "Terra 6.1", "Luna 6", null, null]);
 });
 

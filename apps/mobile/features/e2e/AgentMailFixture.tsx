@@ -8,7 +8,7 @@ import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
-import { FAKE_SIGNS, signThread } from "../console/agentMail/fake/signs";
+import { FAKE_SIGNS, signClock, signThread } from "../console/agentMail/fake/signs";
 import { learnBot } from "../console/agentMail/data/botState";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
@@ -70,7 +70,7 @@ function OnePage({ at }: { at?: string }) {
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
     const named = at === "problems" ? { ...PEOPLE, quill: { ...PEOPLE.quill!, seat: "Lead of the harbor logbook, tide tables and weather notes" } } : PEOPLE;
-    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" ? 60_000 : 0 });
+    const mail = fakeMail({ threads: drawn, named, wait: at === "updating" ? 60_000 : 0, ...(sign === undefined ? {} : { now: signClock() }) });
     if (at === "arrive" || at === "long") setTimeout(() => mail.arrive(threads[0]!.thread, "One more thing: the oak edge comes from the same yard."), 5_000);
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();

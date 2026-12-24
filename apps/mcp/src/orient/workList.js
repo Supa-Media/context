@@ -150,6 +150,19 @@ export async function taskItem(bot, items, id, version) {
 }
 
 /**
+ * The comment behind the task `id` at `version`, or null: one written to the bot itself, which it may settle with no reply
+ * (`workspaceStore/serveComments.js`). One asked of a position it works, or of somebody it stands in for, is not its own.
+ */
+export async function ownComment(bot, items, id, version) {
+  for (const item of items) {
+    if (item?.kind !== "comment" || item.position || item.via || typeof item.thread !== "string") continue;
+    const task = await taskOf(bot, item);
+    if (task.id === id) return task.version === version ? item : null;
+  }
+  return null;
+}
+
+/**
  * Every task of a check-in, unsorted and before any task blocker applies: what `workList` lists, and what a blocker on
  * a project, step or decision is matched against (`botCheck.js`).
  */
@@ -192,7 +205,7 @@ export function withTaskBlock(task, blocks) {
   return { ...task, disposition: "waiting", state: "blocked", blocker };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -204,7 +217,7 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
   );
   const cursor = String(answer.cursor);
   const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version)));
-  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
+  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}), ...(typeof settled === "boolean" ? { settled } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;
   if (workPage != null) {

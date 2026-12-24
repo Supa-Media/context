@@ -43,3 +43,28 @@ export function replyEndOf({ n, outcome, sent, mode, durationMs, waitMs }) {
   const how = outcome.ok ? (sent ? "answered" : "no_reply") : outcome.reason.endsWith("timeout") ? "timed_out" : "model_error";
   return { n, outcome: how, reason: outcome.reason, sent, toInbox: !outcome.ok, mode, durationMs: Math.round(durationMs), waitMs: Math.round(waitMs) };
 }
+
+/**
+ * A coordinator has no reply slot (`coordinator.mjs`): its own turns answer people. So its ends are the people a turn
+ * was shown who are no longer waiting after it: how long each had waited since the loop first saw them, how long that
+ * turn took and how many turns had shown them. `stats` is `human-stats.json` as read (or null) and `first` maps a
+ * person's key to when the loop first saw it; answers the file to write, or null when nobody was answered. Keys stay
+ * in the box: an end never says who or where.
+ */
+export function coordinatorEnds({ stats, before, after, first, asked, at, durationMs }) {
+  const waiting = new Set((after?.people ?? []).map((p) => p.key));
+  const done = (before?.people ?? []).filter((p) => typeof p?.key === "string" && !waiting.has(p.key));
+  if (!done.length) return null;
+  const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+  const next = { ...(stats && typeof stats === "object" && !Array.isArray(stats) ? stats : {}) };
+  next.ends = Array.isArray(next.ends) ? [...next.ends] : [];
+  next.started = count(next.started);
+  for (const p of done) {
+    next.started += 1;
+    next.ends.push({ n: next.started, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "coordinator",
+      durationMs: Math.round(durationMs), waitMs: Math.max(0, Math.round(at - (first.get(p.key) ?? at))), turns: Math.min(99, count(asked.get(p.key))) });
+    first.delete(p.key);
+  }
+  next.ends = next.ends.slice(-MAX_ENDS);
+  return next;
+}

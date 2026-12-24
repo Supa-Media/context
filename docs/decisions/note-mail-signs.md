@@ -30,7 +30,7 @@ first mock's sentences were turned down as too wordy.
   its own clock (`agentMail/data/signs.ts`).
 - A coordinator (SUPA-325) is on every person's message its run was given, claimed or not: it answers a person itself, or
   starts a thread with no claim, so claims alone left the first real run saying nothing (Torvalds, Dec 24). The sign ends
-  at the bot's answer. A bot's message still needs a claim. Reversing it fails "a coordinator is on a person's message it
+  at the bot's answer; an "on it" (`ack`) is not one. A bot's message still needs a claim. Reversing it fails "a coordinator is on a person's message it
   has, claimed or not" in `infra/bot-runner/test/workSignal.test.mjs`.
 - A bot run outside Context never says it is working: nothing there tells us.
 
@@ -40,6 +40,17 @@ A step is the bot's own words. One helper can hold work from several notes, and 
 the runner sends a step only where all of that helper's work is in the thread's own note. Whoever may read the thread may
 then read the step. Reversing it fails "attack: a step is never sent for a helper that holds work in two notes" in
 `infra/bot-runner/test/workSignal.test.mjs`.
+
+A coordinator answers from its main session, which keeps no steps. It says what it is doing by the tool its turn last
+called (`coordinator-now.json`, written as the turn goes, since its log is written only once the turn is over), in words from a fixed list (`DOING`: "Reading notes", "Starting a helper"). Only the tool's name leaves the box,
+and one not on the list says nothing. Reversing it fails "attack: a tool nobody listed, or words the box made up, are
+never shown".
+
+## The time counts beside the words
+
+Asked for by Dev on 2026-12-24. "3m 5s" counts from the message, or from when work on it began if that was later, so a
+run older than the message does not lend it hours. Every report of a run gives the run's own start, a reply slot's too,
+so the time never goes back. A screen reader is told the words, not the seconds.
 
 ## Only the face moves
 

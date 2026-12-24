@@ -133,3 +133,26 @@ test("a busy refresh retries only the read, preserving held claims and consuming
   await assert.rejects(work(dir,async()=>{denied++;throw Object.assign(Error(),{status:403});},["refresh"]));
   assert.equal(denied,1);
 });
+
+// Sabotage, confirmed: without the save in `work.mjs`, or with it for mail too, this fails.
+test("settling a comment is saved in Context, and nothing else is; a save that fails still settles it for this run", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "context-settle-"));
+  mkdirSync(join(dir, "inbox"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const tasks = ["comment", "comment", "comment", "mail"].map((kind, i) => ({ kind, note: "areas/kitchen.md", thread: `aaa${i}`, id: `t${i}`, version: "v1", disposition: "actionable" }));
+  const saved = [];
+  const call = async ({ block }) => {
+    if (!block) return { snapshot: "s", total: tasks.length, tasks };
+    saved.push(block);
+    if (block.id === "t2") throw Error("no answer");
+    return { snapshot: "s2", total: 0, tasks: [], settled: block.id === "t0" };
+  };
+  await work(dir, call, ["start"]);
+  const settle = async (id) => (await work(dir, call, ["claim", `${id}:v1`]), await work(dir, call, ["verified", `${id}:v1`, "read it, it asks nothing"]));
+  assert.equal(await settle("t0"), "verified");
+  assert.match(await settle("t1"), /^verified \(for this run only: a person's comment/);
+  assert.equal(await settle("t2"), "verified");
+  assert.equal(await settle("t3"), "verified");
+  assert.deepEqual(saved, ["t0", "t1", "t2"].map((id) => ({ id, version: "v1", done: true })));
+  assert.deepEqual(await work(dir, call, ["list"]), []);
+});
