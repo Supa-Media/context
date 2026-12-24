@@ -14,12 +14,15 @@ export function newEnds(text, last = 0) {
   const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
   return (Array.isArray(raw?.ends) ? raw.ends : []).slice(-MAX_ENDS)
     .filter((end) => count(end?.n) > last && OUTCOMES.includes(end.outcome) && REASON.test(end.reason))
-    .map((end) => ({ n: end.n, outcome: end.outcome, reason: end.reason, sent: end.sent === true, toInbox: end.toInbox === true, mode: end.mode === "forked" ? "forked" : "fresh", durationMs: count(end.durationMs), waitMs: count(end.waitMs) }));
+    .map((end) => ({ n: end.n, outcome: end.outcome, reason: end.reason, sent: end.sent === true, toInbox: end.toInbox === true, mode: ["forked", "coordinator"].includes(end.mode) ? end.mode : "fresh", durationMs: count(end.durationMs), waitMs: count(end.waitMs), ...(end.mode === "coordinator" ? { turns: Math.min(99, count(end.turns) ?? 0) } : {}) }));
 }
 
-/** Logs the ends a run has not logged yet. Only for a run a person wrote to; a failed read is left for the next one. */
+/**
+ * Logs the ends a run has not logged yet. Only for a run a person wrote to, or a coordinator's, whose people arrive
+ * during the run (`replyEnds.mjs` `coordinatorEnds`); a failed read is left for the next one.
+ */
 export async function logReplyEnds({ container, storage, run, log }) {
-  if (run.coordinator || !(run.asks ?? []).some(fromPerson)) return;
+  if (!run.coordinator && !(run.asks ?? []).some(fromPerson)) return;
   try {
     const seen = await storage.get("replyEnds");
     const last = seen?.run === run.startedAt ? seen.n : 0;
