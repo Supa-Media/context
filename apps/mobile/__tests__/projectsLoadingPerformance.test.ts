@@ -233,10 +233,12 @@ describe("FolderPage Projects loading states (no fake 0 active / P0 · 0)", () =
 
     test("a Projects Board uses project wording when a read fails", async () => {
       const read = sourceOf([fails]);
-      const container = mountFolderPage({ rows: [makeEntry("alpha")], source: read.source, view: "board" });
+      const container = mountFolderPage({ rows: [makeEntry("alpha"), makeEntry("beta")], source: read.source, view: "board" });
       await flush(15_000);
       expect(container.querySelector('[data-testid="folder-load-failed"]')?.textContent).toContain("Couldn’t load projects.");
       expect(container.querySelector('[data-testid="folder-load-failed"]')?.textContent).not.toContain("this list");
+      expect(container.querySelector('[data-testid="projects-loops"]')).toBeNull();
+      expect(container.textContent).not.toContain("2 notes");
     });
 
     test("an empty incomplete read keeps loading and never shows 0 active", async () => {
