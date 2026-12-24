@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { radii, space, texChatType } from "../../design/tokens";
+import { space, texChatType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import {
   cardReplyWords,

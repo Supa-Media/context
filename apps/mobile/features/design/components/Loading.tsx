@@ -6,6 +6,7 @@ import { useThemedStyles, type Colors } from "../theme";
 import { useFlagOrDefaultWhereConnected } from "../../flags/useFlag";
 import { useReducedMotion } from "../useReducedMotion";
 import { HashLoader } from "./HashLoader";
+import { useDrawsMark } from "./LoadingGroup";
 import { Text } from "./Text";
 
 /** The rollback switch for the shared loading state (packages/shared/src/texShared/flags.cjs). */
@@ -23,6 +24,7 @@ export const LOADING_FLAG = "design.kit-loading";
  * - `place="line"`: one more piece of a list is coming ("Loading more"), at the list's foot, in the list's own column.
  * - `wordless`: a column too narrow for words (the mail strip) shows the # alone; the words are still what a
  *   screen reader hears.
+ * - Several on one page share one mark: see `LoadingGroup`.
  * - Under reduced motion the # stands still, so the words are shown with it (section 6), even when `wordless`.
  *
  * Behind `design.kit-loading` (on for everyone, the console's off row the rollback): off, it shows at once and a pane
@@ -54,14 +56,23 @@ export function Loading({
   const type = typeFor(densityFor(useWindowDimensions().width));
   const alone = (wordless || (place === "pane" && on)) && !reduced;
   const [quietOver, setQuietOver] = useState(false);
-  const shown = quietOver || !on;
+  const { draws, onWidth } = useDrawsMark();
+  const shown = (quietOver && draws) || !on;
   useEffect(() => {
     if (!on) return;
     const timer = setTimeout(() => setQuietOver(true), motion.loadingQuietMs);
     return () => clearTimeout(timer);
   }, [on]);
   return (
-    <View style={[place === "pane" && on ? styles.pane : styles.line, style]} accessible role="status" aria-busy accessibilityLabel={words} {...(testID === undefined ? {} : { testID })}>
+    <View
+      onLayout={place === "pane" ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
+      style={[place === "pane" && on ? styles.pane : styles.line, style]}
+      accessible
+      role="status"
+      aria-busy
+      accessibilityLabel={words}
+      {...(testID === undefined ? {} : { testID })}
+    >
       {shown ? (
         <View style={place === "pane" && on ? styles.stack : styles.row}>
           <HashLoader size={place === "pane" && on ? PANE_MARK : LINE_MARK} still={reduced} testID={testID === undefined ? undefined : `${testID}-spinner`} />
