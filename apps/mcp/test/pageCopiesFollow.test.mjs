@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { encryptNoteForPassphrase } from "../src/encryption/passphrase.js";
 import { toBase64, toBase64Url } from "../src/encryption/primitives.js";
 import { encryptNote } from "../src/encryption/workspace.js";
-import { pageCopies, passphraseOnly } from "../src/workspaceStore/pageCopies.js";
+import { pageCopies, sealedToOthers } from "../src/workspaceStore/pageCopies.js";
 import { HELD, NORA, NOTE, object, OPEN, WS } from "./pushedObject.mjs";
 
 const COPY = "0190aaaa-0000-7000-8000-00000000000c";
@@ -139,7 +139,7 @@ test("a passphrase put on a note takes its original with it, and taken off leave
   assert.equal(o.original(), "private");
   put("# Plan\n", o.now + 30);
   assert.equal(o.original(), "private");
-  assert.equal(passphraseOnly(await sealedText("workspace")), false, "the same people read a note only the workspace's key seals");
+  assert.equal(sealedToOthers(await sealedText("workspace")), false, "the same people read a note only the workspace's key seals");
 });
 
 test("an original that cannot be closed is said to be open, by name, and closed when it can be", async () => {

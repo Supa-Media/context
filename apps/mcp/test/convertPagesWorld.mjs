@@ -16,6 +16,7 @@ import { toolConvertPages } from "../src/tools/convertPages.js";
 import { toolReadNote } from "../src/tools/notes/read.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
+import { pageCopies } from "../src/workspaceStore/pageCopies.js";
 import { actWorld } from "./mailActWorld.mjs";
 
 export const ON = { CONTEXT_PAGE_CONVERSION: "on" };
@@ -59,6 +60,7 @@ export async function world(pages = { [DINNER]: page("Dinner") }, settings = ON)
   for (const [path, text] of Object.entries(pages)) await w.put(path, text);
   team = w.team;
   team.repairs = [];
+  team.pageCopies ??= pageCopies(team.sql);
   team.forwarding.put({ version: 1, entries: [] });
   // Every folder here is the team's until somebody holds a note back; the object then decides access and moves itself.
   seedAccess(team, { bases: ["areas", "archive", "projects", "website", "tex", "bots", "inbox", "organization"].map((path) => ({ path, kind: "folder", base: "team" })) });

@@ -18,7 +18,7 @@ import { commitAccess, judgingSet } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 import { effectiveVisibility, PrivacyOverrides } from "../privacy/engine.js";
 import { isEncryptedNote, parseEncryptedNote } from "../encryption/format.js";
-import { RECIPIENT_PASSPHRASE } from "../encryption/primitives.js";
+import { RECIPIENT_WORKSPACE } from "../encryption/primitives.js";
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS ws_page_copies (
   copy_id TEXT PRIMARY KEY,
@@ -38,12 +38,12 @@ const keyOf = (grantee) => `${grantee.kind}:${grantee.id}`;
 const refusal = (code) => ({ answer: { ok: false, code }, change: null, narrows: false });
 const kept = (row) => ({ copyId: row.copy_id, noteId: row.note_id, reach: JSON.parse(row.reach), closed: row.closed === 1, lost: JSON.parse(row.lost), locked: row.locked === 1, open: row.open === 1 });
 
-/** Whether a note's text opens only with a passphrase. One that says it is sealed and cannot be read is taken as such. */
-export function passphraseOnly(content) {
+/** Whether a note's text is sealed and the workspace's key does not open it. One that cannot be read is taken as such. */
+export function sealedToOthers(content) {
   if (!isEncryptedNote(content)) return false;
   try {
     const { recipients } = parseEncryptedNote(content);
-    return recipients.length > 0 && recipients.every((recipient) => recipient.kind === RECIPIENT_PASSPHRASE);
+    return !recipients.some((recipient) => recipient.kind === RECIPIENT_WORKSPACE);
   } catch {
     return true;
   }
@@ -149,9 +149,17 @@ function pageCopy(ctx, body) {
   return { answer: { ok: true }, change: null, narrows: false };
 }
 
-/** `ws.write.originals`: settled again, and the originals still open to somebody who lost their note, by path. */
-function originals(ctx) {
-  return { answer: { ok: true }, change: null, narrows: false, names: () => openOriginals(ctx) };
+/**
+ * `ws.write.originals`: settled again, and the originals still open to somebody who lost their note, by path. With
+ * `note`, a note just brought back, also `closed`: its original, where that stays closed to people the note is open to.
+ */
+function originals(ctx, body) {
+  if (body.note !== undefined && !text(body.note)) throw new WriteOpRefused("a note is named by its path");
+  const noteId = body.note === undefined ? undefined : ctx.rows.byPath(body.note)?.noteId;
+  const links = noteId ? all(ctx.sql.exec("SELECT * FROM ws_page_copies WHERE note_id = ?", noteId)).map(kept) : [];
+  const reach = links.length > 0 ? reachIn(ctx)(noteId) : NOBODY;
+  const closed = links.filter((link) => wider(link, reach)).flatMap((link) => ctx.rows.byNoteId(link.copyId)?.path ?? []);
+  return { answer: { ok: true, ...(closed.length > 0 ? { closed } : {}) }, change: null, narrows: false, names: () => openOriginals(ctx) };
 }
 
 const openOriginals = (ctx) =>
@@ -168,7 +176,7 @@ export function pageCopies(sql) {
       if (noteId === undefined) return false;
       const links = all(sql.exec("SELECT * FROM ws_page_copies WHERE note_id = ?", noteId));
       if (links.length === 0) return false;
-      const locked = passphraseOnly(new TextDecoder().decode(change.bytes)) ? 1 : 0;
+      const locked = sealedToOthers(new TextDecoder().decode(change.bytes)) ? 1 : 0;
       if (links.every((link) => link.locked === locked)) return false;
       sql.exec("UPDATE ws_page_copies SET locked = ? WHERE note_id = ?", locked, noteId);
       return settleStore(store, now).changes.length > 0;

@@ -144,6 +144,13 @@ export function workspaceClient(env, workspaceId, slug = null) {
   const stub = restartSafeStub(() => workspaceStub(env, workspaceId), env);
   if (stub === null) return null;
   const ask = async (op, fields = {}) => await (await callTexStore(stub, op, {}, new TextEncoder().encode(JSON.stringify({ ...fields, workspaceId, ...(op === "ws.open" && slug ? { runnerWorkspace: slug } : {}) })))).json();
+  let originalsDue = false;
+  /** A write op. One the object left to the control plane, or that left an original open, is noted. */
+  const written = async (op, fields) => {
+    const answer = await ask(op, fields);
+    if (answer?.ok === false || answer?.originals > 0) originalsDue = true;
+    return answer;
+  };
   return {
     bodies: new R2Store(texBucket(stub)),
     // A whole decision transition, including delivery intent, replaces exactly one version.
@@ -240,18 +247,23 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     apply: async ({ rows = [], removed = [], at = null, rules = {} }) => await ask("ws.apply", { rows, removed, at, rules }),
     // Write ops (`workspaceStore/writeOps.js`); `ask` names the workspace in every body.
+    /** Whether a write of this client's left the originals of converted pages to be asked after (`notes/originalsTold.js`). */
+    originalsDue: () => originalsDue,
     write: {
-      wrote: async (record) => await ask("ws.write.wrote", record),
-      access: async (change) => await ask("ws.write.access", change),
-      dropGrantee: async (body) => await ask("ws.write.dropGrantee", body),
-      narrowMoves: async (body) => await ask("ws.write.narrowMoves", body),
-      adopt: async (note) => await ask("ws.write.adopt", note),
-      noteVisibility: async (body) => await ask("ws.write.noteVisibility", body),
-      trash: async (body) => await ask("ws.write.trash", body),
-      restore: async (body) => await ask("ws.write.restore", body),
-      erase: async (body) => await ask("ws.write.erase", body),
-      move: async (body) => await ask("ws.write.move", body),
-      moveMany: async (body) => await ask("ws.write.moveMany", body),
+      wrote: async (record) => await written("ws.write.wrote", record),
+      access: async (change) => await written("ws.write.access", change),
+      // The originals of converted pages (`workspaceStore/pageCopies.js`): one tied to its note, and those still open.
+      pageCopy: async (body) => await written("ws.write.pageCopy", body),
+      originals: async (body = {}) => await ask("ws.write.originals", body),
+      dropGrantee: async (body) => await written("ws.write.dropGrantee", body),
+      narrowMoves: async (body) => await written("ws.write.narrowMoves", body),
+      adopt: async (note) => await written("ws.write.adopt", note),
+      noteVisibility: async (body) => await written("ws.write.noteVisibility", body),
+      trash: async (body) => await written("ws.write.trash", body),
+      restore: async (body) => await written("ws.write.restore", body),
+      erase: async (body) => await written("ws.write.erase", body),
+      move: async (body) => await written("ws.write.move", body),
+      moveMany: async (body) => await written("ws.write.moveMany", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {
