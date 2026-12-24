@@ -25,7 +25,7 @@ import { restoreFor } from "../../../offline/restore";
 import { NOT_CACHED, cachedNotice } from "../../../offline/copy";
 import { findEntry } from "../tree";
 import type { OpenNote } from "../types";
-import type { RestoredDraft } from "../editor";
+import { carriedDraft } from "./carriedDraft";
 import { INSTANT_OPEN_MS } from "./timing";
 import { useReadAhead, type NoteRead } from "./useReadAhead";
 import { noteReaderHandoff } from "../noteReaderHandoff";
@@ -117,23 +117,6 @@ export function useOpenNote(deps: OpenNoteDeps) {
   /** Not found, and shown in the trash instead (`openMissing`): nothing left to refuse. */
   const shownTrashed = async (error: unknown, path: string, current: () => boolean): Promise<boolean> =>
     toFileError(error).code === "FILE_NOT_FOUND" && openMissing.current !== null && (await openMissing.current(path, current));
-
-  /*
-    The text the editor was holding at `from`, when it is still on `from` and
-    holds something the bucket's copy at the new name does not — typing that
-    went on while the rename was in flight. Read at the moment the answer
-    lands rather than when the rename was asked for, so a word typed during
-    the read itself is not the one dropped.
-  */
-  const carriedDraft = (from: string | undefined, note: OpenNote): RestoredDraft | undefined => {
-    if (from === undefined || note.readOnly || note.encrypted === true) return undefined;
-    // A shared document carries its own keystrokes across a rename; the room
-    // at the new name is the authority there, not this draft.
-    if (collaborationPaths.current.has(from)) return undefined;
-    const shown = editorRef.current;
-    if ((shown.path !== from && shown.path !== note.path) || shown.draft === note.text || shown.draft === shown.baseline) return undefined;
-    return { text: shown.draft, status: "dirty" };
-  };
 
   /**
    * Put a note in the editor, from the bucket if it can be reached and from the
@@ -397,7 +380,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         // in an editor that has moved on to another context, another note, or
         // no note at all — see the module comment at the top of this file.
         if (openRun.current !== mine) return;
-        const carried = carriedDraft(carriedFrom, note);
+        const carried = carriedDraft(carriedFrom, note, editorRef.current, collaborationPaths.current);
         dispatch({ type: "opened", note, fromCache, notice, restored: restored ?? carried });
         // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
         if (forwardedTo !== null) setSelectedPath(forwardedTo);
