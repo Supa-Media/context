@@ -317,6 +317,7 @@ test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
 test/trashKeepsAccess.test.mjs
 test/trashOwnName.test.mjs
+test/accessBetweenCalls.test.mjs
 test/accessHandles.test.mjs
 test/objectAddGrantees.test.mjs
 test/workspaceSearchIndex.test.mjs
