@@ -141,8 +141,8 @@ export function Row({
         One column, so a detail line stacks under its label instead of sitting
         beside it and pushing the chord and the chevron off the edge.
       */}
-      <View style={styles.labelColumn} testID={`menu-labels-${id}`}>
-        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.picked]}>
+      <View style={[styles.labelColumn, checked === true && styles.pickedColumn]} testID={`menu-labels-${id}`}>
+        <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.pickedReach]}>
           <Text
             variant={touch ? "treeTouch" : "tree"}
             numberOfLines={1}
@@ -153,7 +153,7 @@ export function Row({
           </Text>
         </SketchBox>
         {detail === undefined ? null : (
-          <Text variant="treeMeta" numberOfLines={2} testID={`menu-detail-${id}`}>
+          <Text variant="treeMeta" numberOfLines={2} style={checked === true && styles.pickedReach} testID={`menu-detail-${id}`}>
             {detail}
           </Text>
         )}
@@ -265,7 +265,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   labelColumn: { flexShrink: 1, gap: 2, justifyContent: "center", alignItems: "flex-start" },
   /** A long name stops at the row and ends in "…", never past the menu. */
   held: { maxWidth: "100%" },
-  picked: { paddingHorizontal: 6, marginHorizontal: -6 },
+  /**
+   * The highlighter stands 6 outside the words, and the column makes the room for it. With the reach taken out of the
+   * box itself, `held` measured it against a column 12 too narrow, and a short name was cut with the row empty beside it.
+   */
+  pickedColumn: { marginHorizontal: -6 },
+  pickedReach: { paddingHorizontal: 6 },
   pickedLabel: { color: colors.pickInk, fontWeight: "600" },
   dangerLabel: { color: colors.crit },
   /** Present but unavailable. See `MenuItem.disabled`. */

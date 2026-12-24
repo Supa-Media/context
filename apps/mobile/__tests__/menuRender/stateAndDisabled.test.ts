@@ -265,3 +265,27 @@ describe("a disabled row refuses the keyboard as well as the pointer", () => {
     expect(menu.dismissals).toBe(0);
   });
 });
+
+describe("the chosen row's highlighter", () => {
+  /*
+    jsdom lays nothing out, so what is held is the arithmetic that cut "Today" to "To…" beside an empty row: the box is
+    at most its column's width, so the reach outside the words must be the column's. On the box, the column measures
+    itself 12 narrower than the box needs.
+  */
+  test("makes its reach in the column, so a short name is not cut", () => {
+    const menu = mountWebWith(
+      [
+        { id: "today", label: "Today", checked: true },
+        { id: "all", label: "All days", checked: false },
+      ] as unknown as MenuItem[],
+      { width: 1280, height: 800 },
+    );
+    const column = menu.find("menu-labels-today")!;
+    const box = column.firstElementChild as HTMLElement;
+    expect(styleOf(box, "max-width")).toBe("100%");
+    expect(styleOf(box, "padding-left")).toBe("6px");
+    expect(parseFloat(styleOf(box, "margin-left")) || 0).toBe(0);
+    expect(styleOf(column, "margin-left")).toBe("-6px");
+    expect(parseFloat(styleOf(menu.find("menu-labels-all")!, "margin-left")) || 0).toBe(0);
+  });
+});
