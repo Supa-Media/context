@@ -31,3 +31,12 @@ export function isRetryable(error: unknown): boolean {
 export function isSyncRefused(error: unknown): boolean {
   return grantRetryAfterMs(error) !== null || /^(429|5\d\d)$/.test(status(error));
 }
+
+/**
+ * The gateway read this request and would not take it, so its words are not
+ * there. Not a limit, a lost sign-in or a failing service: those say nothing
+ * about whether the same request landed the time before.
+ */
+export function isTurnedDown(error: unknown): boolean {
+  return /^4\d\d$/.test(status(error)) && !/^(401|403|404|408|429)$/.test(status(error));
+}

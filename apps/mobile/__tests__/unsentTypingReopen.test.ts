@@ -56,6 +56,8 @@ const PATH = "1-projects/note.md", BASE = "# Note\n\nbase\n", ETAG = "c2.doc-1.r
 const NOTE = { path: PATH, text: BASE, etag: ETAG, visibility: "private", inherited: "private", exception: false, readOnly: false };
 let files: any, room: any, server: any;
 let note: any, readFails: any, editable: boolean, sent: any[], revisions: Map<string, string>;
+/** How long the server takes to answer, whether its answers get lost on the way, and the replacements it remembers. */
+let answersIn = 0, answersLost = false, replaced: Map<string, string>;
 const answer = (status: number, body: unknown) => ({ ok: status === 200, status, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) });
 const etag = () => [...revisions.keys()].at(-1)!;
 const revise = () => { revisions.set(`c2.doc-1.r${revisions.size + 1}`, server.snapshot()); };
@@ -83,7 +85,7 @@ function mount() {
 
 beforeEach(() => {
   jest.useFakeTimers(); localStorage.clear();
-  note = NOTE; readFails = null; editable = true; sent = []; mockRefused = null;
+  note = NOTE; readFails = null; editable = true; sent = []; mockRefused = null; answersIn = 0; answersLost = false; replaced = new Map();
   server = createSharedDoc({}); server.doc.transact(() => server.text.insert(0, BASE), "server");
   revisions = new Map(); revise();
   actions["functions/files:listFiles"] = async () => ({ path: "", folderDefault: "private", truncated: false, manifestUsable: true, entries: [{ ...NOTE, kind: "file", name: "note.md" }] });
@@ -95,13 +97,21 @@ beforeEach(() => {
     if (mockRefused === "503" || mockRefused === "403") return answer(Number(mockRefused), { error: "refused" });
     if (body.update) { server.applyRemote(body.update); revise(); }
     if (body.replacement) {
-      const base = new Y.Doc();
-      Y.applyUpdate(base, fromBase64(revisions.get(body.replacement.expectedEtag)!));
-      applyTextDiff(base.getText("note"), base.getText("note").toString(), body.replacement.text);
-      server.applyRemote(toBase64(Y.encodeStateAsUpdate(base)));
+      // The same replacement again is the same edit, as `replaceText` in `@context/collaboration` has it.
+      const key = JSON.stringify(body.replacement);
+      if (!replaced.has(key)) {
+        const base = new Y.Doc();
+        Y.applyUpdate(base, fromBase64(revisions.get(body.replacement.expectedEtag)!));
+        applyTextDiff(base.getText("note"), base.getText("note").toString(), body.replacement.text);
+        replaced.set(key, toBase64(Y.encodeStateAsUpdate(base)));
+      }
+      server.applyRemote(replaced.get(key));
       revise();
     }
-    return answer(200, { documentId: "doc-1", update: server.snapshot(), text: server.markdown(), etag: etag(), applied: true });
+    const reply = { documentId: "doc-1", update: server.snapshot(), text: server.markdown(), etag: etag(), applied: true };
+    if (answersIn > 0) await new Promise((done) => setTimeout(done, answersIn));
+    if (answersLost) throw new TypeError("Failed to fetch");
+    return answer(200, reply);
   };
 });
 afterEach(() => { jest.useRealTimers(); });
@@ -231,4 +241,58 @@ for (const surface of SURFACES) {
     unmount = await syncAgain(unmount); unmount();
     expect(server.markdown()).toBe(`${BASE}FIRST SECOND`);
   });
+}
+
+const times = (text: string, word: string) => text.split(word).length - 1;
+/** Somebody types `x` every 200 ms for `ms`, on whatever the editor shows. Returns how many. */
+const typeOn = async (ms: number) => {
+  let keys = 0;
+  for (let at = 0; at < ms; at += 200) { keys += 1; await act(async () => { room.onChange(`${files.editor.draft}x`); }); await wait(200); }
+  return keys;
+};
+
+// QA, SUPA-368: the next send was marked as made on the answer that had just come, with text that never had its new words.
+for (const surface of SURFACES) for (const reload of [false, true]) {
+  test(`${surface}, ${reload ? "after a reload" : "note left open"}: somebody else's saved words stay while typing goes on as sync returns`, async () => {
+    on(surface); mockRefused = "503";
+    let unmount = mount(); await tick(1000); await open(5000);
+    await act(async () => { room.onChange(`${BASE}FIRST `); }); await tick(2000);
+    peerWrites("# Note PEER\n\nbase\n");
+    if (reload) { unmount(); unmount = mount(); await tick(1000); await open(3000); }
+    answersIn = 150; mockRefused = null;
+    const keys = await typeOn(20_000); await tick(40_000);
+    const shown = files.editor.draft; unmount();
+    expect(server.markdown()).toBe(`# Note PEER\n\nbase\nFIRST ${"x".repeat(keys)}`);
+    expect(shown).toBe(server.markdown());
+  }, 30_000);
+
+  test(`${surface}, ${reload ? "after a reload" : "note left open"}: words the server took before its answer was lost are not put in twice`, async () => {
+    on(surface); mockRefused = "503";
+    let unmount = mount(); await tick(1000); await open(5000);
+    await act(async () => { room.onChange(`${BASE}FIRST `); }); await tick(2000);
+    answersLost = true; mockRefused = null;
+    for (let i = 0; i < 400 && times(server.markdown(), "FIRST") === 0; i += 1) await tick(100);
+    await tick(1000);
+    peerWrites(server.markdown().replace("# Note", "# Note PEER"));
+    if (reload) { unmount(); unmount = mount(); await tick(1000); await open(3000); }
+    await act(async () => { room.onChange(`${files.editor.draft}MORE`); }); await tick(3000);
+    answersLost = false; await tick(60_000); unmount();
+    expect(server.markdown()).toBe("# Note PEER\n\nbase\nFIRST MORE");
+  }, 30_000);
+
+  test(`${surface}, ${reload ? "after a reload" : "note left open"}: a keystroke sent before the editor drew their words does not delete them`, async () => {
+    on(surface); mockRefused = "503";
+    let unmount = mount(); await tick(1000); await open(5000);
+    await act(async () => { room.onChange(`${BASE}FIRST `); }); await tick(2000);
+    peerWrites("# Note PEER\n\nbase\n");
+    if (reload) { unmount(); unmount = mount(); await tick(1000); await open(3000); }
+    // As the iPhone app's editor can: it lives in a web view, and goes on from its own text until the new one reaches it.
+    const own = files.editor.draft; mockRefused = null;
+    for (let i = 0; i < 400 && !files.editor.draft.includes("PEER"); i += 1) await tick(100);
+    await act(async () => { room.onChange(`${own}x`); }); await tick(50);
+    await act(async () => { room.onChange(`${own}xy`); }); await tick(50);
+    await act(async () => { room.onChange(`${files.editor.draft}z`); });
+    await tick(40_000); unmount();
+    expect(server.markdown()).toBe("# Note PEER\n\nbase\nFIRST xyz");
+  }, 30_000);
 }

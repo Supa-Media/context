@@ -6,7 +6,7 @@ import { applyTextDiff } from "./textEdits";
 import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, keepsEveryWord, keptOver, type Recovery } from "./offlineDraft";
 import { closeNote, openNote } from "./noteLease";
 import { emptyRecord, validRecord, type Persisted } from "./record";
-import { isRetryable, isRevoked, isSyncRefused, isUnavailable } from "./refusals";
+import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { UnseenWords } from "./unseenWords";
 
 export { textEdits } from "./textEdits";
@@ -606,10 +606,17 @@ export class DurableCollaborationController {
       return;
     }
     const expectedBaseEtag = recovery.baseEtag;
+    const text = recovery.sent ?? recovery.desired;
     try {
+      if (recovery.sent === undefined) {
+        // On the device before it goes: a reload must send the same text again.
+        this.record.recovery = { ...recovery, sent: text };
+        await this.persist();
+        if (this.stopped || this.isRevokedState()) return;
+      }
       const response = await this.send({
         path: this.options.path,
-        replacement: { expectedEtag: expectedBaseEtag, text: recovery.desired },
+        replacement: { expectedEtag: expectedBaseEtag, text },
       });
       if (this.stopped || this.statusState === "revoked") return;
       if (response.documentId !== documentId) {
@@ -626,13 +633,16 @@ export class DurableCollaborationController {
       // generation. A response from a recreated note must never consume an
       // old offline draft.
       const adopted = recovery;
-      const typedSince = this.record.recovery === recovery ? undefined : this.record.recovery;
+      const now = this.record.recovery ?? recovery;
+      // The answer can hold somebody else's words, which no editor here has drawn yet.
+      const all = this.unseen.answered(text, response.text, now.desired);
       this.record.documentId = response.documentId;
       this.record.etag = response.etag;
-      if (typedSince !== undefined) {
-        // Typed while this draft was on its way: sent next, against the
-        // version that just answered, before the editor binds.
-        this.record.recovery = { ...typedSince, baseline: response.text, baseEtag: response.etag };
+      if (now.desired !== text) {
+        // Typed while this was on its way: sent next, before the editor binds, merged into the version that just
+        // answered. Sent as typed, it would read as deleting what that version gained (SUPA-368).
+        this.record.recovery = { ...now, baseline: response.text, desired: all, baseEtag: response.etag, sent: undefined };
+        this.options.onText(all);
         if (!(await this.persist())) return;
         this.emit("syncing");
         void this.readRemote();
@@ -645,9 +655,11 @@ export class DurableCollaborationController {
       // An offline draft was never in the legacy queue, unless it began as the editor's own (`adopt`).
       this.emit(this.record.pending.length > 0 ? "syncing" : "saved", adopted.adopt !== undefined
         ? { path: this.options.path, ...adopted.adopt }
-        : adopted.offline === true ? undefined : { path: this.options.path, text: adopted.desired, baseEtag: expectedBaseEtag });
+        : adopted.offline === true ? undefined : { path: this.options.path, text, baseEtag: expectedBaseEtag });
       this.scheduleFlush();
     } catch (error) {
+      // Turned down, so the server does not hold it: the newest words go next.
+      if (isTurnedDown(error) && this.record.recovery !== undefined) this.record.recovery = { ...this.record.recovery, sent: undefined };
       // A draft kept for an earlier note at this path names that note's
       // document, and the gateway refuses it; see whether the note was replaced.
       if (error instanceof Error && error.message === "409" && (await this.adoptIfReplaced())) return;
@@ -664,8 +676,8 @@ export class DurableCollaborationController {
       this.draft(text);
       return;
     }
-    if (text === this.doc.markdown()) return;
-    this.applyText(text);
+    const shared = this.doc.markdown();
+    if (text !== shared) applyTextDiff(this.doc.text, shared, this.unseen.overShared(shared, text));
   }
 
   /** Derive an update from the exact rendered Yjs snapshot, then apply it to now. */
@@ -714,11 +726,6 @@ export class DurableCollaborationController {
     });
     this.options.onText(this.doc.markdown());
     this.scheduleFlush();
-  }
-
-  private applyText(text: string): void {
-    if (this.stopped || text === this.doc.markdown()) return;
-    applyTextDiff(this.doc.text, this.doc.markdown(), text);
   }
 
   private scheduleFlush(delay = 120): void {
