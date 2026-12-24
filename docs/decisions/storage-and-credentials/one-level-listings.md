@@ -55,3 +55,14 @@ note the tree handed by mistake. `test/objectManifest.test.mjs` holds the object
 `test/organizationFiles.test.mjs` that the chart asks narrowly and opens nothing hidden or beside the notes when the
 tree hands everything, and `test/orientArea.test.mjs` that the seats read the same either way (each confirmed by
 sabotage).
+
+## Bot cards are listed only as deep as a card can be (2026-12-24)
+
+After the two changes above went live, the largest listings left were of the bots folder: about 3,700 keys, every
+note every bot wrote, read and judged to find a few dozen cards on every bot run, runner call and mail send (56 in ten
+minutes of logs, a quarter to half a second each). A caller that lists for the cards alone marks its listing
+`cardLevels` (`botRunner/cards.js`, `tools/notes/mailRoleTo.js`), and `tools/notes/botCards.js` then asks each folder
+with a `depth`: three levels of the bots folder, two of the older one in the areas folder, one of `people/`. Depth, not
+`only: "abouts"`, because a card's file name is matched in any case and the index is not. Orient is left as it is: it
+reads those folders once for everything it shows, and narrowing the cards there would add trips.
+`test/botRunnerCards.test.mjs` holds the depths asked and that an owner's card is found, capitals included.

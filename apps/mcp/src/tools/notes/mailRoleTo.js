@@ -27,7 +27,7 @@ const { holderOfArea, roleArea } = mailRoles;
 export function listed(store) {
   if (typeof store?.treeEntries === "function" || typeof store?.treeManifest !== "function") return store;
   const listing = servedListingStore(store, { narrow: true });
-  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries(), treeEntriesUnder: (folders) => listing.treeEntriesUnder(folders) });
+  return Object.assign(Object.create(store), { treeEntries: () => listing.treeEntries(), treeEntriesUnder: (folders) => listing.treeEntriesUnder(folders), cardLevels: true });
 }
 
 /** Why a position address was refused, logged by reason (never a note's words), so a refusal can be traced. */
