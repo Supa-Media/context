@@ -21,9 +21,10 @@ const globalInput = (path) =>
 
 const loadTrustedModule = createRequire(import.meta.url);
 
-/** Whether an expression is one of `names`, however many parentheses are around it. */
+/** Whether an expression is one of `names`, inside any parentheses or TypeScript casts, which a bundler removes. */
 function isNamed(ts, node, ...names) {
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) ||
+      ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node)) node = node.expression;
   return ts.isIdentifier(node) && names.includes(node.text);
 }
 
@@ -45,7 +46,9 @@ function onlyAName(ts, node) {
   // A plain `const require = ...` in a nearer scope may be a loader: stop there, unproven.
   for (let scope = parent, from = node; scope; from = scope, scope = scope.parent) {
     if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
-      const names = scope.statements.filter(ts.isVariableStatement)
+      // A `declare` is erased, so it shadows nothing.
+      const names = scope.statements.filter((statement) => ts.isVariableStatement(statement) &&
+        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))
         .flatMap((statement) => statement.declarationList.declarations.map((declaration) => declaration.name));
       if (names.some((name) => ts.isIdentifier(name) && name.text === "require")) return false;
       if (names.some((name) => binds(name, false))) return true;

@@ -118,6 +118,16 @@ test("a field or argument named require does not switch sharing off, and a loade
   assert.equal(commonjs('module.exports = module?.require("./state.js");\n'), true);
   assert.equal(commonjs('module.exports = module["require"]("./state.js");\n'), true);
   assert.equal(commonjs('const name = "require";\nmodule.exports = module[name]("./state.js");\n'), true);
+  // TypeScript's casts and `declare` are erased before a bundler looks.
+  const typescript = (source) => isolated('export * from "./load.cts";\n', { "apps/mcp/src/load.cts": source });
+  assert.equal(typescript("export const f = (args: any) => (args as any).require;\n"), false);
+  assert.equal(typescript("export function f(args: any) { const { require }: any = args; return require; }\n"), false);
+  for (const cast of ["(module as any)", "module!", "(module satisfies any)", "(<any>module)"]) {
+    assert.equal(typescript(`module.exports = ${cast}.require("./state.js");\n`), true, cast);
+    assert.equal(typescript(`module.exports = ${cast}["require"]("./state.js");\n`), true, cast);
+  }
+  assert.equal(typescript('declare const { require }: any;\nexport const load = require;\n'), true);
+  assert.equal(typescript('declare var [require]: any;\nexport const load = require;\n'), true);
   // A computed method name runs outside the method's own parameters.
   for (const method of ["[load]({ require }) { return require; }", "set [load]({ require }) { use(require); }"]) {
     const loaded = method.replace("load", 'require("./hidden.js").k');
