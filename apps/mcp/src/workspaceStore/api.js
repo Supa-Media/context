@@ -41,6 +41,8 @@ import { objectByName } from "../objectPlace.js";
 import { callTexStore, texBucket } from "../texStore/wire.js";
 import { personAccessClient } from "./personClient.js";
 import { restartSafeStub } from "./restartRetry.js";
+import { TEX_GIVEN_OP } from "./texGiven.js";
+import { TEX_HELPER_OP } from "./texHelpers.js";
 
 /** Where a workspace's note bodies are read from. */
 export const HOMES = Object.freeze({ BUCKET: "bucket", DUAL: "dual", OBJECT: "object" });
@@ -96,7 +98,10 @@ export function workspaceStub(env, workspaceId) {
  * - `rows.manifest({folder, cursor, scope, groups, audience})` → `{served: true, entries: [{path, etag, size, updatedAt, noteId}], cursor}`
  *   or `{served: false}`: the agent tools' listing, judged the same way (`workspaceStore/manifest.js`)
  * - `rows.tree({cursor, scope, groups, audience})` → `{served: true, entries, folders, cursor, truncated, manifestUsable}`
- *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`)
+ *   or `{served: false}`: the app's whole-tree walk, `syncManifest`'s shape (`manifest.js` `treePage`). With `mark: true`
+ *   the first page may carry a `marker`; with `since: marker` the answer is only what changed, `{served: true, changes:
+ *   true, entries, gone, folders, goneFolders, marker}`, or `{served: true, full: reason}` for "take the whole list".
+ *   Tex's setup read is given neither: its rules are made for each call
  * - `rows.put(rows)`, `rows.remove(ids, at)`, `rows.get(ids)`, `rows.list({after, limit})`
  * - `rows.snapshot({epoch, rows, last, mode})`: a whole copy in pages; `replace` swaps on the last page, `merge` upserts
  * - `rows.names({paths, canWrite})` → `{served, files, folders, behind?}`: a writer's "is that name taken?", unfiltered,
@@ -151,6 +156,10 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // The unified inbox (`owedList.js`): `{actors}` lists, `{actors, claim}` marks one as being worked on.
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
+    // Which run of a Tex bot started which helper (`texHelpers.js`).
+    texHelper: fields => ask(TEX_HELPER_OP, fields),
+    // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
+    texGiven: fields => ask(TEX_GIVEN_OP, fields),
     owed: fields => ask(DECISION_OPS.OWED, fields),
     // Position reviews (SUPA-236, `positionReviews.js`): `{call, actors, ...}`, the actors the gateway resolved.
     positionReview: fields => ask(DECISION_OPS.REVIEW, fields),
@@ -177,8 +186,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.files", { after: options.after ?? null, limit: options.limit ?? 1000, root: options.root ?? null, audience: options.audience ?? "member", ...(options.rulesOnly ? { rulesOnly: true } : {}), ...(options.compact ? { compact: true } : {}) }),
       manifest: async ({ folder = "", cursor = null, depth = null, only = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.manifest", { folder, ...(cursor ? { cursor } : {}), ...(Number.isInteger(depth) ? { depth } : {}), ...(typeof only === "string" ? { only } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
-      tree: async ({ cursor = null, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
-        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
+      tree: async ({ cursor = null, since = null, mark = false, setupRead = false, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
+        await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), ...(since && !setupRead ? { since } : {}), ...(mark === true && !setupRead ? { mark: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       snapshot: async ({ epoch, rows, last = false, mode = "replace" }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode }),
@@ -190,6 +199,11 @@ export function workspaceClient(env, workspaceId, slug = null) {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
       // The stamp folder the daily emptying erases next (`dueStampFolder`), for the control plane once its copy has stopped.
       due: async () => await ask("ws.trash.due", {}),
+    },
+    // The bots that keep a store of their own (`botStores.js`): one bot's id by its mail name, and the stores a reader may copy.
+    botStores: {
+      open: async ({ bot, handles, ...reader }) => await ask("ws.botstore.open", { bot, handles, ...reader }),
+      list: async ({ handles, ...reader }) => await ask("ws.botstore.list", { handles, ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {

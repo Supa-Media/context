@@ -1,5 +1,7 @@
 /** Types for `botRunner.cjs`; see that file for the reasons. */
 
+import type { BotSystem } from "./texContract/engineChoice.cjs";
+
 export type RunsOn = "self-hosted" | "cloudflare";
 export type Harness = "antigravity" | "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
 export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
@@ -24,6 +26,10 @@ export interface RunSettings {
   /** Maximum concurrent helpers per run, 1 to 20. */
   helperLimit: number;
   warmMinutes: number;
+  /** Which system runs the bot: `runner` unless its card says `system: tex`. */
+  system: BotSystem;
+  /** The card's `only_my_computers:` line. */
+  onlyMyComputers: boolean;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];

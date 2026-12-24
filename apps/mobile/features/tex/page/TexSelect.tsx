@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../design/components/Icon";
 import { Menu } from "../../design/components/Menu";
+import { TouchSlop } from "../../design/components/TouchSlop";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "./TexPageParts";
@@ -14,6 +15,9 @@ export interface SelectOption {
 
 /** The menu draws an icon for an action id it knows, and a chat keyed `me` was given a person beside two bare rows. */
 const OPTION = "option:";
+
+/** Above and below the drawn 30, from inside its border, to the 44 a thumb wants. The drawing stays its size. */
+const REACH = 9;
 
 /**
  * The mock's `<select>`, two looks: `sel` (a setting's value) and
@@ -55,6 +59,7 @@ export function TexSelect({
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         onPress={open}
+        hitSlop={{ top: REACH, bottom: REACH }}
         style={[styles.trigger, look === "pick" ? styles.pick : styles.sel]}
         testID={testID}
       >
@@ -62,6 +67,7 @@ export function TexSelect({
           {current}
         </T>
         <Icon name="chevronDown" size={11} />
+        <TouchSlop y={REACH} />
       </Pressable>
       {anchor === null ? null : (
         <Menu<string>

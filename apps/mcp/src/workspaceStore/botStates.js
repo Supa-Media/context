@@ -15,12 +15,15 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botSigns from "../../../../packages/shared/src/botSign.cjs";
+import { lostOn, serveTexBots } from "./texGiven.js";
 
 const { cardMailName, cardOwner } = botFolders;
 const { runsOnCloudflare } = botRunner;
 const { botSign, readHealth, readWork } = botSigns;
 
 export const BOT_STATE_OP = "ws.bots.signal";
+/** The calls about a bot on Tex's system, beside the ones about how a bot is doing (`serve.js`). */
+export { serveTexBots };
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bot_states (bot TEXT PRIMARY KEY, health TEXT, work TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL)";
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 
@@ -60,6 +63,9 @@ export function botStates(store, { now = Date.now } = {}) {
     /** A bot's card was saved: its pause, limit or model may be another now. */
     cardSaved: (path) => tell({ path }),
 
+    /** Something else said of the bot changed (`texGiven.js`): its sign is looked at again. */
+    changed: (path) => tell({ path }),
+
     /** The sign of the bot `card` is for one person, judged by `judge`; null where they may not see the card. */
     signOf(card, { judge, handles }) {
       if (!judge.sees({ path: card.path })) return null;
@@ -68,7 +74,10 @@ export function botStates(store, { now = Date.now } = {}) {
       const held = rowOf(bot);
       const owner = plain(cardOwner(card));
       const mine = owner !== "" && handles.some((handle) => plain(handle) === owner);
-      const sign = botSign({ props: card.props, health: readHealth(JSON.parse(held?.health ?? "null")), checkedAt: lastCheck(bot), mine, now: at });
+      const said = botSign({ props: card.props, health: readHealth(JSON.parse(held?.health ?? "null")), checkedAt: lastCheck(bot), mine, now: at });
+      // A run on Tex's system that a restart ended part way, which nothing will finish by itself.
+      const lost = said.word === undefined ? lostOn(store, card, at) : null;
+      const sign = lost === null ? said : { ...said, word: "stopped", ...(mine ? { why: { kind: "stopped", since: lost.since } } : {}), until: lost.until };
       if (!runsOnCloudflare(card.props)) return sign;
       const work = JSON.parse(held?.work ?? "[]").filter((each) => {
         const row = each.until > at ? rows.byNoteId(each.noteId) : null;

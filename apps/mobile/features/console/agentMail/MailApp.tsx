@@ -36,7 +36,8 @@ import { isYours, namesOf, reachWords, shownName, shownSides, useBotCards } from
 import { makeStyles } from "./parts/appStyles";
 import { AskFoot } from "./parts/AskFoot";
 import { BackKey, Waiting } from "./parts/Bits";
-import { Details, type OpenFile } from "./parts/Details";
+import type { OpenFile } from "./parts/BotDetails";
+import { Details } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";

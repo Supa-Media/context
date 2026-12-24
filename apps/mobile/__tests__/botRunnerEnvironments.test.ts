@@ -146,7 +146,7 @@ describe("the health line's fix, per cause", () => {
     const opened: string[] = [];
     const runs = ["2026-12-12T09-00-00Z", "2026-12-12T11-30-00Z"].map((at) => ({ path: `bots/steve-jobs/sessions/${at}.md`, properties: {} }));
     const { container } = await panel({ run: sick("failing", "Its last 3 runs failed."), notes: runs, open: (path) => opened.push(path) });
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you last 3 runs failed Open last run");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you: Last 3 runs failedOpen last run");
     await press(one("bot-run-health-fix", container));
     expect(opened).toEqual(["bots/steve-jobs/sessions/2026-12-12T11-30-00Z.md"]);
   });
@@ -154,7 +154,7 @@ describe("the health line's fix, per cause", () => {
   test("a stuck bot's Start fresh next run resets its workspace, with the Undo line where the fix was", async () => {
     const io = sick("stuck", "Its mail has waited 40 minutes and no run has started.");
     const { container } = await panel({ run: io });
-    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you mail waiting 40 min Start fresh next run");
+    expect(strip(one("bot-run-health", container).textContent)).toBe("Needs you: Mail waiting 40 minStart fresh next run");
     jest.useFakeTimers();
     await press(one("bot-run-health-fix", container));
     expect(all("bot-run-health-fix", container)).toHaveLength(0);

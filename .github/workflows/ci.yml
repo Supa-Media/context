@@ -186,6 +186,7 @@ jobs:
           - 'apps/mcp/src/workspacePath.js'
           - 'apps/mcp/src/workspaceStore/projectSheets.js'
           - 'apps/mcp/test/encryptionPassphraseVector.fixtures.json'
+          - 'infra/email-worker/src/note.ts'
           - 'infra/router/src/cspReport.ts'
           - 'infra/router/src/download.ts'
           - 'infra/router/src/homeSite.ts'
@@ -212,6 +213,7 @@ jobs:
           # list; check-ci-path-gates.mjs fails when it stops covering them).
           - 'apps/mcp/src/activity/**'
           - 'apps/mcp/src/asks/**'
+          - 'apps/mcp/src/botRunner/onTex.js'
           - 'apps/mcp/src/chaos/**'
           - 'apps/mcp/src/communications/**'
           - 'apps/mcp/src/context/**'
@@ -394,6 +396,7 @@ jobs:
       - name: Releases require staging, deploy what changed, and cover everything Convex bundles
         run: |
           node --test scripts/production-release.test.mjs
+          node --test scripts/web-frame-policy.test.mjs
           node --test scripts/promote-production.test.mjs
           node --test scripts/egress-base-image.test.mjs
           node --test scripts/tex-folder-edit-grants.test.mjs
@@ -795,6 +798,7 @@ jobs:
           paths: |
             apps/mcp/src/activity/**
             apps/mcp/src/asks/**
+            apps/mcp/src/botRunner/onTex.js
             apps/mcp/src/chaos/**
             apps/mcp/src/communications/**
             apps/mcp/src/context/**

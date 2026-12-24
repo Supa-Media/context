@@ -294,6 +294,17 @@ test("an unbound owner can wake a managed bot through MCP but cannot stage a con
   assert.equal(calls.filter((c) => c.path === "/deliver").length, 1);
 });
 
+test("a wake of a bot on Tex's system tells one side only: never the box for one on our own models, the box for any other engine", async () => {
+  const lost = async () => { throw new Error("lost"); };
+  for (const [harness, wired, reached] of [["pi", lost, 0], ["pi", async () => ({ on: false }), 0], ["claude-code", lost, 1]]) {
+    const { store, call, calls } = await manualWorld();
+    await store.put("bots/nora/ledger/about.md", CARD.replace("---\n", `---\nsystem: tex\nharness: ${harness}\n`));
+    store.env.TEXTING = { botRun: async () => ({}), runWired: wired };
+    assert.equal((await call({ op: "wake", bot: "ledger" })).isError === true, reached === 0);
+    assert.equal(calls.filter((c) => c.path === "/deliver").length, reached);
+  }
+});
+
 test("MCP manual wake denies bots, helpers, unknown bindings, read-only grants and other workspaces", async () => {
   for (const change of [
     ({ store }) => { store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] }); },

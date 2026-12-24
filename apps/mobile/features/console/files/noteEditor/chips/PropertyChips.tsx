@@ -15,7 +15,6 @@ import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
 import { GAP } from "../../../../design/components/popoverPlacement";
-import { StatusIcon } from "../../../../design/components/StatusWords";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -179,7 +178,8 @@ export function PropertyChips({
         status={chip.key === "status"}
         markColor={colors.text}
         label={chip.label}
-        lead={chip.key === "status" ? <StatusIcon tone={groupWordsTone(statusTone(chip, statuses))} /> : null}
+        lead={null}
+        {...(chip.key === "status" ? { tone: groupWordsTone(statusTone(chip, statuses)) } : {})}
         accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
         onPress={writable ? (anchor) => choose(chip.key, anchor) : undefined}
         testID={`note-chip-${chip.key}`}
@@ -264,7 +264,8 @@ export function PropertyChips({
           items={open.items}
           {...(open.anchor === undefined ? {} : { anchor: open.anchor })}
           title={open.title}
-          onDismiss={() => setOpen(null)}
+          // The menu dismisses itself after every choice: close only a menu, never the box that choice just opened.
+          onDismiss={() => setOpen((now) => (now?.kind === "menu" ? null : now))}
           onSelect={(id) => select(id, open.anchor)}
         />
       ) : null}

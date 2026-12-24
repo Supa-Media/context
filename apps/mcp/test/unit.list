@@ -228,6 +228,8 @@ test/texStoreTicketCache.test.mjs
 test/texMerge.test.mjs
 test/texStoreMove.test.mjs
 test/texRouting.test.mjs
+test/botStore.test.mjs
+test/texKeyDoors.test.mjs
 test/texStoreReadsContract.test.mjs
 test/texMail.test.mjs
 test/texAlarms.test.mjs
@@ -358,6 +360,7 @@ test/machineRunSettings.test.mjs
 test/machineApp.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
+test/machineNoLending.test.mjs
 test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
 test/directoryEndpoint.test.mjs
@@ -781,3 +784,8 @@ test/texSessionPlaces.test.mjs
 test/narrowSheet.test.mjs
 test/checkInReadsOnce.test.mjs
 test/texSeatGrant.test.mjs
+test/oneKindOfBot.test.mjs
+test/treeChanges.test.mjs
+test/botRunnerGrants.test.mjs
+test/texBots.test.mjs
+test/texBots.workerd.test.mjs

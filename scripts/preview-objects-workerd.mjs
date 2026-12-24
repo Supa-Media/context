@@ -1,4 +1,4 @@
-// One namespace for a preview gateway's own ten object classes (packages/sandbox/src/pool/objects.mjs), held in
+// One namespace for a preview gateway's own eleven object classes (packages/sandbox/src/pool/objects.mjs), held in
 // workerd itself with the gateway's real classes. Run with the workspace dependencies installed:
 //   node scripts/preview-objects-workerd.mjs
 import { strict as assert } from "node:assert";
@@ -20,6 +20,7 @@ const entry = `
 import { OBJECTS_VERSIONS, objectsEnv, previewObjectsClass } from "./packages/sandbox/src/pool/objects.mjs";
 import { WorkspaceStore } from "./apps/mcp/src/workspaceStore.js";
 import { TexStore } from "./apps/mcp/src/texStore.js";
+import { BotStore } from "./apps/mcp/src/botStore.js";
 import { BenchStore } from "./apps/mcp/src/searchBench/store.js";
 import { dataSyncClass, dataSyncStub, callDataSync } from "./apps/mcp/src/data/sync/object.js";
 import { workspaceClient, workspaceStub } from "./apps/mcp/src/workspaceStore/api.js";
@@ -60,7 +61,7 @@ class Probe {
 const BINDINGS = { ...OBJECTS_VERSIONS.v2.kinds, PROBE: "Probe" };
 const previewEnv = (env) => objectsEnv(env, BINDINGS);
 export const PreviewAllObjects = previewObjectsClass({
-  WorkspaceStore, TexStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
+  WorkspaceStore, TexStore, BotStore, DataSync: dataSyncClass(), SearchBench: BenchStore, PresenceRoom, LiveTicket: LiveTicketObject, Probe,
   SearchQualityKey: SearchQualityKeyObject, CreditRest: creditRest.CreditRestObject, GmailPushMailbox: GmailPushMailboxObject, SearchTestSet: SearchTestSetObject,
 }, previewEnv);
 
@@ -278,4 +279,4 @@ try {
 } finally {
   await mf.dispose();
 }
-console.log("workerd: ten kinds in one namespace, each its own objects; no kind without a name; alarm and hibernated socket wake by name");
+console.log("workerd: eleven kinds in one namespace, each its own objects; no kind without a name; alarm and hibernated socket wake by name");
