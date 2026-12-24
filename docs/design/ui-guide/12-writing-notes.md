@@ -13,7 +13,7 @@ Title,"Libron 600, 32/40 (28/34 on a phone) (call 10b); its lines balance. A not
 Details line,"One line under the title, 13 in Instrument Sans, muted: owner, date and status first, three values at most, then '3 more'. The status is plain words with its mark (section 7). 'Add a property' shows on a new note, and under the pointer on any other; on a phone it is in •••"
 Body,"Libron 16/24 (17/26 on a phone); paragraphs 16 apart; one column 640 wide at most, gutters 20 on a phone"
 Headings,"Libron semibold. H2 23/32 (22 on a phone), 32 above, 16 below; H3 24 above, 8 below; headings stay serif on the phone"
-Links to notes that exist,"Link blue words, #3B5BDB in light and #657CE6 in dark, regular weight, no underline. The underline shows only on hover or keyboard focus (call 10c)"
+Links to notes that exist,"Link blue words, #3B5BDB in light and #7087EA in dark, regular weight, no underline. The underline shows only on hover or keyboard focus (call 10c)"
 Links to notes that don't exist,"The same blue, faded: 55% in light, 75% in dark so it stays readable. Pressing one makes the note"
 Tex blue,"Stays for buttons, highlights and the logo; never for link text"
 Tasks,"A checkbox only, no bullet; done tasks at 50% with a line through"
