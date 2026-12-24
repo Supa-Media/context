@@ -16,7 +16,7 @@ import {
   styleOf,
   TogglesProbe,
   topChromeHoldsLights,
-  tauriHandleOf,
+  keptOutOfTheHandle,
 } from "./fixtures";
 
 /**
@@ -104,8 +104,8 @@ describe("the top bar holds the traffic lights", () => {
       `${SHELL_TITLE_BAND_LEAD_PX}px`,
     );
     expect(appRegionOf(bar!)).toBe("drag");
-    // The Tauri app draws in WebKit, which has no `app-region`; Tauri reads this (`engine/dragHandle.ts`).
-    expect(tauriHandleOf(bar!)).toBe("deep");
+    // Unmarked, so the Tauri app may move the window by it (`engine/dragHandle.ts`).
+    expect(keptOutOfTheHandle(bar!)).toBe(false);
     // ...and the band above the whole app is told to stand down.
     expect(topChromeHoldsLights()).toBe(true);
 
@@ -129,7 +129,7 @@ describe("the top bar holds the traffic lights", () => {
       expect(stub).not.toBeNull();
       const slot = stub!.parentElement as HTMLElement;
       expect(appRegionOf(slot)).toBe("no-drag");
-      expect(tauriHandleOf(slot)).toBe("false");
+      expect(keptOutOfTheHandle(slot)).toBe(true);
     }
 
     mounted.unmount();
@@ -241,7 +241,6 @@ describe("the top bar holds the traffic lights", () => {
     expect(styleOf(bar!, "padding-left")).not.toBe(`${SHELL_TITLE_BAND_LEAD_PX}px`);
     expect(styleOf(mounted.find("frame-column-head")!, "padding-left")).toBe(`${space.x3}px`);
     expect(appRegionOf(bar!)).toBeNull();
-    expect(tauriHandleOf(bar!)).toBeNull();
     expect(topChromeHoldsLights()).toBe(false);
 
     mounted.unmount();

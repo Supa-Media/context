@@ -356,9 +356,9 @@ export function appRegionOf(node: HTMLElement): string | null {
   return null;
 }
 
-/** The same question as Tauri asks it: the nearest answer going up. `deep` drags the window, `false` does not. */
-export function tauriHandleOf(node: HTMLElement): string | null {
-  return node.closest("[data-tauri-drag-region]")?.getAttribute("data-tauri-drag-region") ?? null;
+/** Whether the Tauri app is told a press here never moves the window: its own mark, or one around it. */
+export function keptOutOfTheHandle(node: HTMLElement): boolean {
+  return node.closest('[data-tauri-drag-region="false"]') !== null;
 }
 
 export function installMacShell(): void {

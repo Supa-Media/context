@@ -8,7 +8,7 @@ import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
 import { FrameIconButton, SearchTrigger } from "./controls";
 import type { FrameStyles } from "./styles";
-import { NOT_A_HANDLE, WINDOW_HANDLE } from "../../engine/dragHandle";
+import { NOT_A_HANDLE } from "../../engine/dragHandle";
 
 /**
  * The frame's top bar: the phone's account mark, the tabs, the
@@ -132,7 +132,6 @@ export function frameTopBar({
 
   return (
     <View
-      {...(holdsLights ? WINDOW_HANDLE : null)}
       style={[
         styles.topBar,
         compact && styles.topBarCompact,

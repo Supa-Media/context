@@ -17,8 +17,9 @@ things broke or could break, and each is fixed for every engine rather than behi
 - **A drag that carries nothing.** WebKitGTK ends it as it starts. A tree row carries its path under a type of the
   app's own, never as text, so letting go over a note types nothing. Held by `folderViewDrag.test.ts` and, in a real
   engine, `e2e/webkit/treeDrag.spec.ts`.
-- **Moving the window.** WebKit has no `-webkit-app-region`. `engine/dragHandle.ts` says the same thing in the
-  attribute Tauri reads. Every `NO_DRAG_REGION` inside the bar needs `NOT_A_HANDLE` beside it. Held by
+- **Moving the window.** WebKit drops `-webkit-app-region` as it parses it. The Tauri shell moves the window by the
+  page's top edge, all but the controls, so the page only says what to leave out: every `NO_DRAG_REGION` inside the bar
+  needs `NOT_A_HANDLE` (`engine/dragHandle.ts`) beside it, or the empty space between tabs moves the window. Held by
   `appFrameRender/chrome.test.ts`. The styles go when the Electron shell does.
 
 **What this does not prove.** Playwright's WebKit and WebKitGTK are not the Mac's `WKWebView`. Composition, dropping

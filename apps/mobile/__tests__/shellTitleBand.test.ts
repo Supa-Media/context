@@ -207,8 +207,6 @@ describe("ShellTitleBand", () => {
     // read straight out of the injected sheet, which is the only place in
     // this environment that still has it.
     expect(RNStyleSheet.getSheet().textContent).toMatch(/-webkit-app-region:\s*drag;/);
-    // The same handle, said the way the Tauri app reads it (`engine/dragHandle.ts`).
-    expect(node?.getAttribute("data-tauri-drag-region")).toBe("deep");
     mounted.unmount();
   });
 });

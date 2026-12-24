@@ -14,7 +14,6 @@ import {
   windowFillsScreen,
 } from "./shellTitleBand";
 import { useTopChromeHoldsLights } from "./topChrome";
-import { WINDOW_HANDLE } from "../engine/dragHandle";
 
 /**
  * The band that keeps the desktop shell's traffic lights off the console's
@@ -58,7 +57,6 @@ export function ShellTitleBand({ color }: { color?: string } = {}) {
   return (
     <View
       testID="shell-title-band"
-      {...WINDOW_HANDLE}
       style={[styles.band, { backgroundColor: color ?? colors.surface2 }]}
     />
   );

@@ -1,9 +1,8 @@
 /**
- * Which parts of the page move the Mac app's window.
+ * A part of the top bar that never moves the Mac app's window.
  *
- * Electron reads this from the `-webkit-app-region` style beside each use. The Tauri app draws the page in WebKit,
- * which does not know that style, and Tauri reads this attribute instead (its own `drag.js`): `deep` makes everything
- * inside a handle but its buttons, links and fields, and `false` keeps a part of one out. A browser reads neither.
+ * Electron reads this from the `-webkit-app-region: no-drag` style beside each use. WebKit, which the Tauri app draws
+ * the page in, drops that style as it parses it. The Tauri shell moves the window by the page's top edge instead, all
+ * of it but the controls and whatever carries this attribute. A browser reads neither.
  */
-export const WINDOW_HANDLE = { dataSet: { tauriDragRegion: "deep" } } as object;
 export const NOT_A_HANDLE = { dataSet: { tauriDragRegion: "false" } } as object;
