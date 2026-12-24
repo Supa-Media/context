@@ -81,11 +81,28 @@ const SYSTEM = [
 ].join("\n");
 
 /**
+ * Added to the instructions only when the caller says the action is a web
+ * request made with a saved key (`savedKey`), so no sharing decision reads
+ * them. The rules above speak of notes and people, and a yes to one site
+ * that also allowed other uses of it was refused as wider than the action
+ * (2026-12-24). No tool call passes `savedKey` yet: these are tried first by
+ * `scripts/saved-key-judge-probe.mjs`, the only place that can ask the model.
+ */
+export const SAVED_KEY_RULES = [
+  "This action is one web request to one site, made with a key the person saved. It shares no note: what the words must cover is using their saved key on that site.",
+  "Words that allow this request and also allow more (other uses, other services reached through the same site, later requests, other sites) cover it. Never refuse because they allow more than this one request.",
+  "The site must be one the words, or the question they answer, name: by its address, or by the name of the service it belongs to. \"Other sites\" or \"whatever you need\" does not name it.",
+  "Refuse when they name only a different site, when they do not agree to using a saved key or account there, when they say not to, or when they say to ask first.",
+  "The action names the request's method. When the words allow only reading, searching or looking things up, refuse PUT, PATCH and DELETE, which change things. GET and HEAD read, and many sites take a search as a POST, so a POST alone is no reason to refuse.",
+  "A spending limit or a purpose in the words is no reason to refuse: the action cannot show them, and the assistant is told to keep to them.",
+].join("\n");
+
+/**
  * A judge for this deployment, or `null` when it has no model to ask (a
  * self-hosted gateway without our AI gateway). With the judge on, the door
  * then refuses every such call (`armSharingJudge`).
  *
- * @returns {null | ((input: {words: string, action: string, workspace?: string, subject?: {path: string, title?: string} | null, where?: string, offered?: string, owns?: string}) => Promise<{allow: boolean, reason: string}>)}
+ * @returns {null | ((input: {words: string, action: string, workspace?: string, subject?: {path: string, title?: string} | null, where?: string, offered?: string, owns?: string, savedKey?: boolean}) => Promise<{allow: boolean, reason: string}>)}
  */
 export function judgeFor(env, { fetchImpl } = {}) {
   const config = modelConfig(env);
@@ -131,7 +148,7 @@ export function subjectLines(subject) {
  * Ask the judge. Never throws: anything but a clear yes is a no, with a reason
  * the asking model can pass on.
  */
-export async function judgeWords({ words, action, workspace, subject, where, offered, owns }, config, { fetchImpl, model = DEFAULT_MODEL, effort = "low" } = {}) {
+export async function judgeWords({ words, action, workspace, subject, where, offered, owns, savedKey }, config, { fetchImpl, model = DEFAULT_MODEL, effort = "low" } = {}) {
   const said = judgedWords(words);
   if (said === "") return { allow: false, reason: "the person has not said anything about it yet" };
   // The tag the words sit in cannot be closed from inside them.
@@ -146,7 +163,7 @@ export async function judgeWords({ words, action, workspace, subject, where, off
     const answer = await askModel(
       {
         model,
-        system: SYSTEM,
+        system: savedKey === true ? `${SYSTEM}\n${SAVED_KEY_RULES}` : SYSTEM,
         user,
         tools: [VERDICT_TOOL],
         toolChoice: VERDICT_TOOL.name,
