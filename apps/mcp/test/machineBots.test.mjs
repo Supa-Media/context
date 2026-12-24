@@ -151,7 +151,7 @@ test("when governs a bot's run: never refuses it, and a mail-only device never t
   assert.deepEqual(w.machines.admit("mch_mail", mine, true), { code: "mail_only" });
 });
 
-test("the picker lists the machines that would admit a bot now, its owner's own first", async () => {
+test("the picker lists the machines that would admit a bot now: its owner's own, or the one named", async () => {
   const w = machineWorld();
   const add = async (id, ownerId, settings, facts = NEW, online = true) => {
     const machine = await w.add(id, { ownerId });
@@ -168,26 +168,24 @@ test("the picker lists the machines that would admit a bot now, its owner's own 
   const online = (id) => w.sockets.online(id);
   const bot = { ownerId: "user_owner", name: "triage" };
 
-  assert.deepEqual(machinesForBot(w.machines, online, bot), [
-    { id: "mch_b", name: "mch_b", ownerId: "user_owner", tool: "claude" },
-    { id: "mch_a", name: "mch_a", ownerId: "user_ade", tool: "claude" },
-  ]);
-  assert.deepEqual(machinesForBot(w.machines, online, bot, { machineId: "any" }).map((m) => m.id), ["mch_b", "mch_a"]);
+  // mch_a is a colleague's, lent to every bot here: "any" never picks it.
+  assert.deepEqual(machinesForBot(w.machines, online, bot), [{ id: "mch_b", name: "mch_b", ownerId: "user_owner", tool: "claude" }]);
+  assert.deepEqual(machinesForBot(w.machines, online, bot, { machineId: "any" }).map((m) => m.id), ["mch_b"]);
   assert.deepEqual(machinesForBot(w.machines, online, { ownerId: "user_ade" }).map((m) => m.id), ["mch_a", "mch_c"]);
   // Naming a machine picks it or nothing: never another in its place.
   assert.deepEqual(machinesForBot(w.machines, online, bot, { machineId: "mch_a" }).map((m) => m.id), ["mch_a"]);
   for (const machineId of ["mch_c", "mch_d", "mch_e", "mch_f", "mch_g", "mch_none", "../x"]) assert.deepEqual(machinesForBot(w.machines, online, bot, { machineId }), [], machineId);
   // A tool the machine lacks, or a folder its owner did not allow, picks nothing.
-  assert.deepEqual(machinesForBot(w.machines, online, bot, { tool: "claude" }).map((m) => m.id), ["mch_b", "mch_a"]);
+  assert.deepEqual(machinesForBot(w.machines, online, bot, { tool: "claude" }).map((m) => m.id), ["mch_b"]);
   w.machines.set("mch_b", { tools: ["codex"] });
-  assert.deepEqual(machinesForBot(w.machines, online, bot).map((m) => [m.id, m.tool]), [["mch_b", "codex"], ["mch_a", "claude"]]);
-  assert.deepEqual(machinesForBot(w.machines, online, bot, { tool: "claude" }).map((m) => m.id), ["mch_a"]);
+  assert.deepEqual(machinesForBot(w.machines, online, bot).map((m) => [m.id, m.tool]), [["mch_b", "codex"]]);
+  assert.deepEqual(machinesForBot(w.machines, online, bot, { tool: "claude" }).map((m) => m.id), []);
   assert.deepEqual(machinesForBot(w.machines, online, bot, { folder: "/etc" }), []);
   // Nobody's bot picks nothing, and looking takes no slot.
   assert.deepEqual(machinesForBot(w.machines, online, { name: "x" }), []);
   assert.equal(w.machines.liveRuns("mch_a").length, 0);
   // Across the wire, the same answer.
-  assert.deepEqual((await w.call("ws.machine.forBot", { bot, machineId: "any" })).machines.map((m) => m.id), ["mch_b", "mch_a"]);
+  assert.deepEqual((await w.call("ws.machine.forBot", { bot, machineId: "any" })).machines.map((m) => m.id), ["mch_b"]);
   assert.deepEqual(await w.call("ws.machine.forBot", { bot: null }), { ok: true, machines: [] });
 
   assert.deepEqual(botMachineOrder([{ id: "b", ownerId: "x" }, { id: "c", ownerId: "me" }, { id: "a", ownerId: "y" }, { id: "a0", ownerId: "me" }], "me").map((row) => row.id), ["a0", "c", "a", "b"]);

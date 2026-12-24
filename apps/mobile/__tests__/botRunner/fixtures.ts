@@ -67,7 +67,7 @@ export async function render(element: ReturnType<typeof createElement>) {
   return container;
 }
 
-export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?: Record<string, string>; me?: string; notes?: ListNote[]; open?: (path: string) => void; editEnvironment?: (name: string | null) => void } = {}) {
+export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?: Record<string, string>; me?: string; notes?: ListNote[]; open?: (path: string) => void; editEnvironment?: (name: string | null) => void; openChat?: () => void } = {}) {
   const writes: Array<[string, PropertyChanges]> = [];
   const notes = [...notesWith(options.props ?? CARD), ...(options.notes ?? [])];
   const bot = botsOf("areas", notes, options.me ?? "@nora")[0]!;
@@ -85,6 +85,7 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     open: options.open ?? (() => undefined),
     onClose: () => undefined,
     ...(options.editEnvironment === undefined ? {} : { editEnvironment: options.editEnvironment }),
+    ...(options.openChat === undefined ? {} : { openChat: options.openChat }),
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));

@@ -78,11 +78,12 @@ describe("the card's lines", () => {
 describe("which computers are offered", () => {
   test("one lent to its owner's bots or to every bot is offered with its state; one lent to none is listed disabled", () => {
     expect(computerChoices(COMPUTERS, true)).toEqual([
-      { id: "any", label: "Any with room" },
+      { id: "any", label: "Any with room", meta: "Your computers" },
       { id: "m-studio", label: "Studio Mac", meta: "Online" },
       { id: "m-server", label: "Build server", meta: "Offline" },
       { id: "m-laptop", label: "Lin's laptop", meta: "Not lent to bots", disabled: true },
     ]);
+    expect(computerChoices(COMPUTERS, false)[0]).toEqual({ id: "any", label: "Any with room", meta: "Its owner's computers" });
   });
 
   test("'only mine' means the computer owner's own bots: not someone else's bot, and not someone else's computer", () => {
@@ -95,6 +96,9 @@ describe("which computers are offered", () => {
   test("Add a bot offers a computer only to someone with one that takes their bots", () => {
     expect(anyComputerAllows(COMPUTERS)).toBe(true);
     expect(anyComputerAllows([COMPUTERS[2]!, COMPUTERS[3]!])).toBe(false);
+    // A colleague's, lent to every bot here, is no reason: a new bot says "any", which is only ever their own.
+    expect(computerRefusal(COMPUTERS[1]!, true)).toBeNull();
+    expect(anyComputerAllows([COMPUTERS[1]!])).toBe(false);
     expect(anyComputerAllows(null)).toBe(false);
   });
 
@@ -163,6 +167,27 @@ describe("the bot's panel", () => {
     expect(all("bot-run-runs-on-computer", off.container)).toHaveLength(0);
   });
 
+  /*
+    One solid button a view (UI guide section 3): while a row's editor is open its Save is the solid one, so Chat goes
+    quiet, and comes back when the editor closes. Of two open editors, the newest is solid.
+    SABOTAGE (2026-12-24, temporary, reverted): Chat drawn always primary, and Save drawn always primary: this fails each time.
+  */
+  test("while a row's editor is open Chat is quiet and Save is the one solid button", async () => {
+    const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER, openChat: () => undefined });
+    await settle();
+    const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
+    const [solid, quiet] = [fill("bot-panel-chat"), fill("bot-panel-pause")];
+    expect(solid).not.toBe(quiet);
+    await press(one("bot-run-row-computer", container));
+    expect([fill("bot-panel-chat"), fill("bot-run-computer-save")]).toEqual([quiet, solid]);
+    await press(one("bot-run-row-model", container));
+    expect([fill("bot-panel-chat"), fill("bot-run-computer-save"), fill("bot-run-model-save")]).toEqual([quiet, quiet, solid]);
+    await press(one("bot-run-model-cancel", container));
+    expect([fill("bot-panel-chat"), fill("bot-run-computer-save")]).toEqual([quiet, solid]);
+    await press(one("bot-run-computer-cancel", container));
+    expect(fill("bot-panel-chat")).toBe(solid);
+  });
+
   test("on a computer Helper limit sits with the Computer row, under More settings", async () => {
     const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
     await settle();
@@ -175,7 +200,7 @@ describe("the bot's panel", () => {
     await settle();
     await press(one("bot-run-row-computer", container));
     const editor = one("bot-run-editor-computer", container);
-    expect(strip(one("bot-run-computer-any", editor).textContent)).toBe("Any with room");
+    expect(strip(one("bot-run-computer-any", editor).textContent)).toBe("Any with roomYour computers");
     expect(strip(one("bot-run-no-computers", editor).textContent)).toBe("No computers are lent to bots yet.");
     // Only a waiting one counts as none; a read that failed claims nothing about it.
     const failed = await panel({ run: withComputers(status("idle", 0), null), props: ON_COMPUTER });
@@ -216,7 +241,7 @@ describe("the bot's panel", () => {
     await settle();
     await press(one("bot-run-row-computer", container));
     const editor = one("bot-run-editor-computer", container);
-    expect(strip(one("bot-run-computer-any", editor).textContent)).toBe("Any with room");
+    expect(strip(one("bot-run-computer-any", editor).textContent)).toBe("Any with roomYour computers");
     expect(strip(one("bot-run-computer-m-studio", editor).textContent)).toBe("Studio MacOnline");
     expect(strip(one("bot-run-computer-m-server", editor).textContent)).toBe("Build serverOffline");
     const lent = one("bot-run-computer-m-laptop", editor);

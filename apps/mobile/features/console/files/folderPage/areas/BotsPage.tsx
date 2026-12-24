@@ -40,7 +40,7 @@ import { botCardsIn } from "./seat";
 import { AddBotPanel, type AddBotPanelProps } from "./AddBotPanel";
 import { addMemoryOf, rememberAdd } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
-import { appForHarness, draftChanges } from "./runSetup";
+import { appForHarness, draftChanges, harnessWords } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 import { placeStatus } from "./botComputers";
 import { useBotRun } from "./useBotRun";
@@ -438,6 +438,8 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
   const now = botStatusNow(health, runner.status?.on === true ? runner.status.run.state : null);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   const unread = (mail?.unread ?? 0) > 0;
+  // On a computer it is what runs there, as its panel says, never the app its card once named.
+  const kind = bot.run?.runsOn === "computer" ? harnessWords(bot.run) : botLabel(bot.card.bot) || "Bot";
   // One line under the name, the one that matters most now: what needs its person, then the helpers it has at work
   // (`botHelpers.ts`), then its newest line with the reader, then what it is and where.
   const under =
@@ -448,7 +450,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
     ) : helpers !== null ? (
       <RowFact testID={`areas-bot-helpers-${bot.name}`}>{helpers}</RowFact>
     ) : (
-      <RowFact testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>{(last === null ? null : lastLineWords(last)) ?? `${botLabel(bot.card.bot) || "Bot"} · ${where}`}</RowFact>
+      <RowFact testID={last?.last ? `areas-bot-last-${bot.name}` : undefined}>{(last === null ? null : lastLineWords(last)) ?? `${kind} · ${where}`}</RowFact>
     );
   return (
     <ListRow
@@ -457,7 +459,7 @@ function BotRow({ bot, compact, io, face, selected, helpers, last, onPress }: { 
       sub={under}
       fresh={unread}
       picked={selected}
-      label={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${now === null ? "" : `, ${now.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      label={`${bot.name}, ${kind}${now === null ? "" : `, ${now.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       onPress={onPress}
       testID={`areas-bot-${bot.name}`}
       side={

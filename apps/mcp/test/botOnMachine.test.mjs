@@ -146,7 +146,7 @@ test("what counts as needing secrets: a repository, a network secret, an environ
 });
 
 test("another person's bot is refused on a computer lent only to its owner's own", async () => {
-  const cards = { digest: { path: "bots/ade/digest/about.md", slug: "digest", ownerFolder: "ade", props: { ...COMPUTER, belongs_to: "@ade", holder: "Digest" } } };
+  const cards = { digest: { path: "bots/ade/digest/about.md", slug: "digest", ownerFolder: "ade", props: { ...COMPUTER, computer: "mch_nora", belongs_to: "@ade", holder: "Digest" } } };
   const w = world({ cards });
   const machine = await w.add("mch_nora", "user_nora", { bots: "mine" });
   const server = await w.connect(machine);
@@ -160,7 +160,7 @@ test("another person's bot is refused on a computer lent only to its owner's own
   assert.deepEqual(lied, { ok: false, code: "botsNotAllowed" });
   // And nothing in an assignment's fields can turn it into a job, another folder or the screen.
   w.machines.set("mch_nora", { bots: "workspace" });
-  const placed = await w.computers.place({ bot: { ownerId: "user_ade", name: "digest" }, want: { machineId: "any", tool: "claude" }, assign: { jobId: "bot_digest", part: 1, permission: "full", brief: "x", grant: { token: TOKEN, expiresAt: w.clock.at + MINUTE, mcpUrl: "https://mcp.example.invalid/mcp" }, kind: "job", folder: "/srv/code", computerUse: true, machineId: "mch_other" } });
+  const placed = await w.computers.place({ bot: { ownerId: "user_ade", name: "digest" }, want: { machineId: "mch_nora", tool: "claude" }, assign: { jobId: "bot_digest", part: 1, permission: "full", brief: "x", grant: { token: TOKEN, expiresAt: w.clock.at + MINUTE, mcpUrl: "https://mcp.example.invalid/mcp" }, kind: "job", folder: "/srv/code", computerUse: true, machineId: "mch_other" } });
   assert.equal(placed.ok, true);
   const sent = w.assigns(server)[0];
   assert.deepEqual([sent.kind, sent.folder, sent.computerUse, sent.fromOwner], ["bot", "@work", false, false]);
@@ -168,6 +168,36 @@ test("another person's bot is refused on a computer lent only to its owner's own
   await w.frame(server, { type: "result", runId: placed.runId, outcome: "finished", answer: "", wallMs: 5 });
   assert.equal(w.assigns(server).length, 2);
   assert.equal(w.row("digest").state, "running");
+});
+
+test("any computer means any its owner owns: a colleague's, lent to every bot here, is taken only by name", async () => {
+  const card = (props = {}) => ({ path: "bots/ade/digest/about.md", slug: "digest", ownerFolder: "ade", props: { ...COMPUTER, belongs_to: "@ade", holder: "Digest", ...props } });
+  const message = { bot: "digest", note: "bots/ade/digest/mail/ade.md", from: "@ade" };
+  // No line, an empty one and the word itself are all "any". None of them is a yes to a colleague's computer.
+  for (const props of [{}, { computer: "" }, { computer: "any" }]) {
+    const w = world({ cards: { digest: card(props) } });
+    const server = await w.connect(await w.add("mch_nora", "user_nora", { bots: "workspace" }));
+    await w.deliver(message);
+    w.clock.at += 10 * MINUTE;
+    await w.computers.run();
+    await w.settle();
+    assert.equal(w.assigns(server).length, 0, JSON.stringify(props));
+    assert.equal(w.machines.liveRuns("mch_nora").length, 0);
+    assert.deepEqual([w.row("digest").state, w.row("digest").reason], ["waiting", "noComputer"]);
+    assert.equal(w.calls.ended.length, w.calls.minted.length, "no grant outlives the refusal");
+    // Its owner's own computer connects: that one takes it, and the colleague's still gets nothing.
+    const own = await w.connect(await w.add("mch_zade", "user_ade"));
+    w.clock.at += 60 * MINUTE;
+    await w.computers.run();
+    await w.settle();
+    assert.equal(w.assigns(own).length, 1, JSON.stringify(props));
+    assert.equal(w.assigns(server).length, 0);
+  }
+  // Named, the colleague's own yes ("Every bot here") is enough.
+  const w = world({ cards: { digest: card({ computer: "mch_nora" }) } });
+  const server = await w.connect(await w.add("mch_nora", "user_nora", { bots: "workspace" }));
+  await w.deliver(message);
+  assert.equal(w.assigns(server).length, 1);
 });
 
 test("a card whose owner is not the person the control plane knows starts nothing", async () => {
