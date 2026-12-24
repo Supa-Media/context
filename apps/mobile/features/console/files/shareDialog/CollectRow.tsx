@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { Switch } from "../../../design/components/Switch";
-import { useColors, useThemedStyles } from "../../../design/theme";
+import { useThemedStyles } from "../../../design/theme";
 import { Icon } from "../../../design/components/Icon";
 import type { NoteShare } from "../shares";
 import { makeStyles } from "./styles";
@@ -45,7 +45,6 @@ export function CollectRow({
   onSetCollecting: (shareId: string, collecting: boolean) => Promise<boolean>;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [busy, setBusy] = useState(false);
   /*
     The switch shows what the SERVER said, except while a press is in flight.
@@ -69,7 +68,7 @@ export function CollectRow({
 
   return (
     <View style={[styles.subRow, last && styles.subRowLast]} testID="share-collect-row">
-      <Icon name="bulletList" size={16} color={colors.muted} />
+      <Icon name="bulletList" size={16} />
       <View style={styles.rowMain}>
         <Text style={[styles.name, compact && styles.nameCompact]}>Collect form answers</Text>
         <Text variant="meta" style={[styles.meta, compact && styles.metaCompact]}>

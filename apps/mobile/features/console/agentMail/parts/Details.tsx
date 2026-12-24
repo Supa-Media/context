@@ -108,7 +108,7 @@ function Section({ head, children }: { head: string; children: React.ReactNode }
   const look = useMailLook();
   return (
     <View style={styles.section}>
-      <Text role="heading" aria-level={3} style={[styles.head, { fontSize: look.meta }]}>{head}</Text>
+      <Text role="heading" aria-level={3} style={[styles.head, { fontSize: look.row }]}>{head}</Text>
       {children}
     </View>
   );
@@ -216,7 +216,7 @@ const makeStyles = (colors: Colors) =>
     acts: { flexDirection: "row", gap: space.x2 },
     problem: { color: colors.warnText, textAlign: "center" },
     section: { paddingBottom: space.x5 },
-    head: { color: colors.muted, fontWeight: "600", lineHeight: 18, paddingHorizontal: space.x5, paddingBottom: space.x1 },
+    head: { color: colors.text, fontWeight: "600", lineHeight: 20, paddingHorizontal: space.x5, paddingBottom: space.x1 },
     pad: { paddingHorizontal: space.x5 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 36, paddingVertical: 6, paddingHorizontal: space.x5 },
     rowTouch: { minHeight: 48 },

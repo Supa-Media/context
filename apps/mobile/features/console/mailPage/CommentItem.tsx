@@ -114,7 +114,7 @@ export function CommentItem({
     <>
       {ask !== null ? (
         <Pressable onPress={() => void followAs("mute")} accessibilityRole="button" accessibilityLabel="Mute this thread" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, !wide && styles.touch, hovered && styles.hover]} testID="comment-mute">
-          <Icon name="bellOff" size={wide ? 14 : 18} color={colors.text2} />
+          <Icon name="bellOff" size={wide ? 14 : 18} />
           <Text variant="treeMeta" style={[styles.quietWord, !wide && styles.touchWord]}>
             Mute
           </Text>
@@ -174,7 +174,7 @@ export function CommentItem({
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Comments" style={styles.back} testID="mail-back">
-          <Icon name="chevronLeft" size={20} color={colors.accent} />
+          <Icon name="chevronLeft" size={20} />
           <Text style={styles.backWord}>Comments</Text>
         </Pressable>
       ) : null}

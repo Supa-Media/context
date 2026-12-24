@@ -15,7 +15,7 @@ import { anchorFromEvent } from "../../../../design/components/menuAnchor";
 import type { Anchor as Rect } from "../../../../design/components/popoverPlacement";
 import { Text } from "../../../../design/components/Text";
 import { pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { GOAL_SHAPES, goalParts, goalTarget, type GoalWord } from "./goalDirection";
 import { InlineField } from "./PanelSeatFields";
 import { leadingNumber } from "./readings";
@@ -35,7 +35,6 @@ export function PanelGoal({
   inRow?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const goal = goalParts(target);
   const [word, setWord] = useState<GoalWord>(goal.word);
   useEffect(() => setWord(goal.word), [goal.word]);
@@ -72,7 +71,7 @@ export function PanelGoal({
             <Text variant="treeMeta" style={styles.shapeWord}>
               {word}
             </Text>
-            <Icon name="chevronDown" size={12} color={colors.text2} />
+            <Icon name="chevronDown" size={12} />
           </Pressable>
         </View>
       ) : goal.bar === "" ? null : (

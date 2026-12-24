@@ -350,7 +350,7 @@ export function RankedList(props: RankedListProps) {
   );
 }
 
-const HEALTH_TONE: Record<ReturnType<typeof healthOf>["tone"], StatusTone> = { ok: "ok", warn: "waiting", crit: "blocked" };
+const HEALTH_TONE: Record<ReturnType<typeof healthOf>["tone"], StatusTone> = { ok: "track", warn: "waiting", crit: "blocked" };
 
 /**
  * A row's health words, the Board card's (`cardStatus`, from the project's own lifecycle; a folder's copy above it says
@@ -485,7 +485,7 @@ function RankedRow({
   // On a phone the health words take the row's second line, so the name never gives way to them (guide section 5: a row
   // drops its least important part first). On track says nothing.
   const healthLine =
-    !narrow || done || health.tone === "ok" ? null : (
+    !narrow || done || health.tone === "track" ? null : (
       <View style={styles.healthLine}>
         <StatusWords tone={health.tone} variant="pill" numberOfLines={1} testID="projects-health">
           {health.words}
@@ -548,7 +548,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     list: { gap: space.x2 },
     toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
-    chips: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
+    // The choices carry 6 of their own room for the highlighter; the first word still starts on the title's line.
+    chips: { marginLeft: -6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
     tools: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     caption: { flexDirection: "row", justifyContent: "space-between", gap: space.x3, marginBottom: space.x2 },
     captionText: { color: colors.chromeMuted },
@@ -570,7 +571,7 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
     },
     lifted: { opacity: 0.4 },
-    chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
+    chipScroll: { marginLeft: -6, flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
     chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     captionNarrow: { alignItems: "center", marginBottom: 0 },
     captionLead: { flexShrink: 1 },

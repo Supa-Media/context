@@ -98,7 +98,7 @@ describe("the caret decorations", () => {
     const long = buildCaretDecorations([tool], 10, 1_000 + CARET_LABEL_MS * 100, moved, resolve);
     // Drawn by its face, then its name: never a robot (2026-12-03), and since
     // the shared face (UI/UX guide 3-components) never a letter either: a bot
-    // with no logo wears the Supa mark.
+    // with no logo wears a brush drawing.
     expect(label(long)).toBe("Some Client");
     const widgetOf = (set: ReturnType<typeof buildCaretDecorations>) => {
       const cursor = set.iter();

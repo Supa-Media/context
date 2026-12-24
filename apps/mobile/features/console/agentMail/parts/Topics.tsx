@@ -7,7 +7,7 @@ import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
@@ -55,7 +55,6 @@ export function TopicRows({
   onRetry: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const look = useMailLook();
   const threads = chat?.open.rows ?? null;
   const two = shownSides(parties).length > 1;
@@ -83,7 +82,7 @@ export function TopicRows({
       {count === 0 ? null : (
         <PressRow accessibilityLabel={`${count} closed`} ariaExpanded={closedShown} onPress={onClosed} radius={radii.control} style={[styles.fold, look.compact && styles.foldTouch, narrow && styles.foldNarrow]} testID="agent-mail-closed">
           <Text style={[styles.muted, { fontSize: look.sub }]}>{`${count} closed`}</Text>
-          <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />
+          <Icon name={closedShown ? "chevronDown" : "chevronRight"} size={12} />
         </PressRow>
       )}
       {closedShown ? (

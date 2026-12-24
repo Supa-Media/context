@@ -87,7 +87,7 @@ export function Tile({
       accessibilityHint={onLongPress === undefined ? undefined : "Hold for more actions"}
       style={({ pressed }) => [styles.tile, style, pressed || opening ? styles.pressed : null]}
     >
-      <Icon name={icon} size={20} color={colors.text2} />
+      <Icon name={icon} size={20} />
       <View style={styles.tileTitleRow}>
         <Text style={styles.tileTitle} numberOfLines={1}>
           {title}
@@ -119,7 +119,6 @@ export function NoteRow({
   opening?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const detail = [note.place, note.lede].filter((part): part is string => !!part).join(" · ");
   return (
     <Pressable
@@ -129,7 +128,7 @@ export function NoteRow({
       accessibilityLabel={[note.title, detail, when].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.row, pressed || opening ? styles.rowPressed : null]}
     >
-      <Icon name="file" size={20} color={colors.text2} />
+      <Icon name="file" size={20} />
       <View style={styles.rowText}>
         <View style={styles.rowTop}>
           <Text style={styles.rowTitle} numberOfLines={1}>
@@ -222,13 +221,13 @@ export function FolderLine({
       testID="phone-home-folder"
     >
       {icon === null ? (
-        <Icon name="folder" size={20} color={colors.text2} />
+        <Icon name="folder" size={20} />
       ) : (
         <EmojiGlyph
           emoji={icon}
           size={20}
           textStyle={styles.folderEmoji}
-          fallback={<Icon name="folder" size={20} color={colors.text2} />}
+          fallback={<Icon name="folder" size={20} />}
           testID="phone-home-folder-emoji"
         />
       )}
@@ -241,7 +240,7 @@ export function FolderLine({
       <Text numberOfLines={1} style={styles.counts}>
         {count}
       </Text>
-      <Icon name="chevronRight" size={16} color={colors.muted} />
+      <Icon name="chevronRight" size={16} />
       {opening ? <RowOpeningBar /> : null}
     </Pressable>
   );

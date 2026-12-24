@@ -31,12 +31,12 @@ describe("the web build opens a menu from its button, at every width", () => {
     expect(menu.find("menu-title")?.textContent).toBe("plan.md");
   });
 
-  test("its rows are thumb targets — 44pt, from the web bundle", () => {
+  test("its rows are thumb targets — 48pt, from the web bundle", () => {
     const menu = mountWeb(PHONE, "touch");
 
     // The row that must not be mis-tapped, and the one directly under it.
-    expect(styleOf(menu.find("menu-item-delete")!, "min-height")).toBe("44px");
-    expect(styleOf(menu.find("menu-item-open")!, "min-height")).toBe("44px");
+    expect(styleOf(menu.find("menu-item-delete")!, "min-height")).toBe("48px");
+    expect(styleOf(menu.find("menu-item-open")!, "min-height")).toBe("48px");
     // And nothing is pinned to the pointer height that caused this.
     expect(styleOf(menu.find("menu-item-delete")!, "height")).not.toBe("28px");
   });
@@ -62,19 +62,19 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     expect(menu.find("menu-root")).not.toBeNull();
     expect(menu.find("menu-sheet")).toBeNull();
-    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("32px");
+    expect(styleOf(menu.find("menu-item-delete")!, "height")).toBe("34px");
     expect(menu.text()).toContain("⌘D");
   });
 
   test("the switch is the layout token, not a number typed into the component", () => {
     const narrow = mountWeb({ width: layout.narrowBreakpoint - 1, height: 844 }, "touch");
     expect(narrow.find("menu-root")).not.toBeNull();
-    expect(styleOf(narrow.find("menu-item-delete")!, "min-height")).toBe("44px");
+    expect(styleOf(narrow.find("menu-item-delete")!, "min-height")).toBe("48px");
     while (mounted.length > 0) mounted.pop()?.();
 
     const wide = mountWeb({ width: layout.narrowBreakpoint, height: 844 }, "web");
     expect(wide.find("menu-root")).not.toBeNull();
-    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("32px");
+    expect(styleOf(wide.find("menu-item-delete")!, "height")).toBe("34px");
   });
 
   /**
@@ -124,7 +124,7 @@ describe("the web build opens a menu from its button, at every width", () => {
 
     expect(styleOf(danger!, "color")).not.toBe(styleOf(ordinary!, "color"));
     expect(styleOf(danger!, "color").replace(/\s/g, "")).toBe(
-      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.critText.slice(at, at + 2), 16)).join(",")})`,
+      `rgb(${[1, 3, 5].map((at) => parseInt(darkColors.crit.slice(at, at + 2), 16)).join(",")})`,
     );
   });
 });

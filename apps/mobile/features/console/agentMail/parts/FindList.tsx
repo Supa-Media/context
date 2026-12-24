@@ -117,7 +117,7 @@ export function FindList({
         <Key icon="close" label="Close" onPress={onClose} testID="agent-mail-find-close" />
       </Bar>
       <View style={[styles.field, look.compact && styles.fieldTouch]}>
-        {mode === "find" ? <Icon name="search" size={16} color={colors.muted} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
+        {mode === "find" ? <Icon name="search" size={16} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
         <TextInput
           value={q}
           onChangeText={onQ}

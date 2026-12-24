@@ -171,7 +171,7 @@ export function PhoneInbox({
             style={({ pressed }) => [styles.roundButton, pressed ? styles.pressed : null]}
             testID="phone-home-actions"
           >
-            <Icon name="more" size={20} color={colors.text} />
+            <Icon name="more" size={20} />
           </Pressable>
         )}
       </View>
@@ -196,13 +196,13 @@ export function PhoneInbox({
             >
               <View style={styles.dotCircle}>
                 {emoji === null ? (
-                  <Icon name="folder" size={20} color={colors.text2} />
+                  <Icon name="folder" size={20} />
                 ) : (
                   <EmojiGlyph
                     emoji={emoji}
                     size={21}
                     textStyle={styles.dotEmoji}
-                    fallback={<Icon name="folder" size={20} color={colors.text2} />}
+                    fallback={<Icon name="folder" size={20} />}
                   />
                 )}
               </View>
@@ -334,7 +334,6 @@ function FiledRow({
   opening: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const where = `${note.place} · by ${note.who}, ${when}`;
   return (
     <Pressable
@@ -350,13 +349,13 @@ function FiledRow({
           {note.title}
         </Text>
         <View style={styles.filedWhere}>
-          <Icon name="arrowRight" size={13} color={colors.muted} />
+          <Icon name="arrowRight" size={13} />
           <Text style={[styles.rowSub, styles.filedPlace]} numberOfLines={1}>
             {where}
           </Text>
         </View>
       </View>
-      <Icon name="chevronRight" size={16} color={colors.muted} />
+      <Icon name="chevronRight" size={16} />
       {opening ? <RowOpeningBar /> : null}
     </Pressable>
   );
@@ -369,7 +368,7 @@ const makeStyles = (colors: Colors) =>
     headText: { flex: 1, gap: space.x1 },
     title: {
       fontFamily: fonts.display,
-      fontSize: touchType.page,
+      fontSize: touchType.title,
       lineHeight: 40,
       fontWeight: "700",
       letterSpacing: -0.7,

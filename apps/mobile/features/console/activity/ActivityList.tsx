@@ -129,7 +129,7 @@ export function ActivityList({
             hoverStyle={styles.rowHover}
           >
             <View style={styles.mark}>
-              <Icon name={MARKS[markFor(entry)]} size={14} color={styles.markInk.color} />
+              <Icon name={MARKS[markFor(entry)]} size={14} />
             </View>
             <View style={styles.body}>
               <Text variant="tree" numberOfLines={2} style={styles.title}>
@@ -164,7 +164,6 @@ const sheet = (colors: Colors) =>
     },
     rowHover: { backgroundColor: colors.rowSelected },
     mark: { width: 16, paddingTop: 2 },
-    markInk: { color: colors.muted },
     body: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     title: { color: colors.text },
     meta: { color: colors.muted },

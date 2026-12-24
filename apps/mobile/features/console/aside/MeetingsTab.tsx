@@ -250,7 +250,7 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
                 style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
                 testID="aside-meeting-discard"
               >
-                <Icon name="trash" size={13} color={colors.muted} />
+                <Icon name="trash" size={13} />
               </Pressable>
             )}
             <Pressable
@@ -350,7 +350,7 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
             style={({ pressed }) => [styles.addNote, pressed && styles.roundPressed]}
             testID="aside-meeting-note-add"
           >
-            <Icon name="enter" size={14} color={colors.text2} />
+            <Icon name="enter" size={14} />
           </Pressable>
         )}
       </View>

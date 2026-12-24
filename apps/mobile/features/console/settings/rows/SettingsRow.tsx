@@ -134,7 +134,7 @@ export function SettingsRow({
   const compact = useCompactSettings();
   const styles = useThemedStyles(makeStyles);
   const mark = picture ?? (logo !== undefined ? <AppLogo name={logo} /> : icon !== undefined ? <SettingsIcon name={icon} color={iconMuted ? colors.muted : undefined} /> : null);
-  const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} color={colors.muted} />;
+  const chevron = disclosure === undefined ? null : <Icon name={disclosure.open ? "chevronDown" : "chevronRight"} size={12} />;
   const name = (
     <Text style={[styles.name, compact ? styles.nameTouch : null, strong ? styles.nameStrong : null, chosen ? styles.nameChosen : null, idle ? styles.idle : null]} numberOfLines={wrap ? undefined : 2}>
       {title}
@@ -329,9 +329,9 @@ const makeStyles = (colors: Colors) =>
     control: { flexShrink: 0 },
     page: { gap: 28 },
     /* The phone's large title, the size its other top pages have. */
-    titleTouch: { fontSize: pointerType.page, lineHeight: leading(pointerType.page, 1.15) },
+    titleTouch: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1.15) },
     groupHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: space.x3, marginBottom: space.x1 },
-    groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "700", color: colors.text, flexShrink: 1 },
+    groupName: { fontFamily: fonts.body, fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600", color: colors.text, flexShrink: 1 },
     groupNameTouch: { fontSize: pointerType.body, lineHeight: 22 },
     aside: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "500", color: colors.muted },
     firstLine: { position: "absolute", top: 0, left: 0, right: 0, height: 1 },

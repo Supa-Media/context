@@ -72,7 +72,7 @@ describe("the default face", () => {
 
   test("is a fixed function: these handles keep these palettes", () => {
     // Pinned, so a change to the hash is a visible change to everybody's face.
-    expect(["@opal", "@shay", "@jon", "@ivy", "@maya"].map(faceIndex)).toEqual([10, 2, 6, 11, 1]);
+    expect(["@opal", "@shay", "@jon", "@ivy", "@maya"].map(faceIndex)).toEqual([94, 50, 6, 71, 97]);
   });
 
   test("gives short, similar handles different colours", () => {
@@ -81,12 +81,13 @@ describe("the default face", () => {
     expect(new Set(handles.map(faceIndex)).size).toBeGreaterThanOrEqual(6);
   });
 
-  test("spreads people across the palettes", () => {
-    const used = new Set(Array.from({ length: 200 }, (_, i) => faceIndex(`@person${i}`)));
-    expect(used.size).toBe(DEFAULT_FACE_GROUNDS.length);
+  test("spreads people across the drawings and the colours", () => {
+    const people = Array.from({ length: 200 }, (_, i) => defaultFace(`@person${i}`));
+    expect(new Set(people.map((face) => face.ground)).size).toBe(DEFAULT_FACE_GROUNDS.length);
+    expect(new Set(people.map((face) => face.drawing)).size).toBe(16);
   });
 
-  test("in the editor's DOM, a person with no picture is the Supa mark on their colour, never lettered", () => {
+  test("in the editor's DOM, a person with no picture is a brush drawing on their colour, never lettered", () => {
     const node = faceNode("@jon", "cm-cmt-av");
     expect(node.querySelector("img")?.getAttribute("src")).toBe(defaultFace("@jon").logo);
     expect(node.style.background).not.toBe("");
