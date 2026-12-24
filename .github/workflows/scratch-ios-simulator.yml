@@ -37,6 +37,7 @@ jobs:
           echo "SIM=$ID" >> "$GITHUB_ENV"
       - name: Drive its Safari
         run: |
+          mkdir -p web-build/row && cp scratch-ios/row/* web-build/row/
           sudo safaridriver --enable
           node apps/mobile/e2e/webkit/static-server.mjs "$PWD/web-build" 4173 > server.log 2>&1 &
           safaridriver -p 4444 > driver.log 2>&1 &

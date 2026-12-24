@@ -10,7 +10,7 @@ const call = async (method, path, body) => {
   if (j.value?.error) throw new Error(path + " " + j.value.error + " " + j.value.message);
   return j.value;
 };
-const made = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": process.env.SIM } } });
+let made; for (let i = 0; !made; i++) try { made = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": process.env.SIM } } }); } catch (e) { console.log("Safari did not start", i, e.message.slice(0, 160)); if (i > 3) throw e; await wait(15000); }
 const S = "/session/" + made.sessionId;
 console.log("session", made.capabilities.browserVersion, JSON.stringify(made.capabilities["safari:deviceName"] ?? made.capabilities["safari:platformVersion"] ?? ""));
 const js = (script, ...args) => call("POST", S + "/execute/sync", { script, args });
@@ -40,17 +40,16 @@ for (const way of ["click", "quick"]) for (const which of [0, 1]) for (let n = 0
   await wait(2200); const st = await state(); shot("t-" + way + which + n);
   console.log("TAP", way, which, n, "on", line.t.slice(0, 18), "->", JSON.stringify(st), st.caret === line.t ? "CARET KEPT" : "CARET ELSEWHERE", "|", await heard());
 } catch (e) { console.log("TAP", way, which, n, "ERR", e.message.slice(0, 200)); }
-// Search filters (context#1727)
+// The real filter row by itself (context#1727)
 try {
-  await call("POST", S + "/url", { url: URL_ });
-  await until("Back", "return !!document.querySelector('[data-testid=\"phone-back\"]')"); await wait(2000);
-  for (let i = 0; i < 4 && await js("return !!document.querySelector('[data-testid=\"phone-back\"]')"); i++) { console.log("BACK", await js("return document.querySelector('[data-testid=\"phone-back\"]').getAttribute('aria-label')")); await press("document.querySelector('[data-testid=\"phone-back\"]')"); await wait(1500); }
-  shot("s-home");
-  await press("document.querySelector('[data-testid=\"notes-bar-search\"]')"); await until("filters", "return !!document.querySelector('[data-testid=\"search-filters\"]')"); await wait(1500);
-  const row = () => js("const r=document.querySelector('[data-testid=\"search-filters\"]');return {w:innerWidth,x:Math.round(r.scrollLeft),b:[...r.querySelectorAll('[data-testid^=\"look-in-\"],[data-testid^=\"palette-scope-\"]')].map(e=>{const q=e.getBoundingClientRect();return e.dataset.testid+(e.getAttribute('aria-pressed')==='true'?'*':'')+' '+Math.round(q.left)+'-'+Math.round(q.right)+' h'+Math.round(q.height)})}");
-  const type = (q) => js("const i=document.querySelector('[data-testid=\"palette-input\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,arguments[0]);i.dispatchEvent(new Event('input',{bubbles:true}))", q);
-  console.log("ROW empty", JSON.stringify(await row())); shot("s-1empty");
-  await type("notes"); await wait(2500); console.log("ROW typed", JSON.stringify(await row())); shot("s-2typed");
-  await js("[...document.querySelectorAll('[data-testid^=\"palette-scope-\"]')].at(-1).click()"); await wait(2500); console.log("ROW picked", JSON.stringify(await row())); shot("s-3picked");
-} catch (e) { console.log("ROW ERR", e.message.slice(0, 300)); shot("s-err"); }
+  await call("POST", S + "/url", { url: "http://127.0.0.1:4173/row/index.html" });
+  await until("the row", "return !!document.querySelector('[data-testid=\"search-filters\"]')"); await wait(1500);
+  const row = async (n) => { await wait(1500); shot("s-" + n); console.log("ROW", n, JSON.stringify(await js("const r=document.querySelector('[data-testid=\"search-filters\"]');return {w:innerWidth,x:Math.round(r.scrollLeft),b:[...r.querySelectorAll('[data-testid^=\"look-in-\"],[data-testid^=\"scope-\"]')].map(e=>{const q=e.getBoundingClientRect();return e.dataset.testid+(e.getAttribute('aria-pressed')==='true'?'*':'')+' '+Math.round(q.left)+'-'+Math.round(q.right)+' h'+Math.round(q.height)})}"))); };
+  const set = (o) => js("window.set(arguments[0])", o);
+  await row("1empty"); await set({ q: "work" }); await wait(80); await set({ f: 11 }); await row("2typed");
+  await js("document.querySelector('[data-testid=\"scope-lumio\"]').click()"); await row("3picked");
+  await set({ q: "works", f: 400 }); await row("4words");
+  await js("document.querySelector('[data-testid=\"search-filters\"]').scrollLeft=0"); await wait(300); await set({ f: 3 }); await row("5hand");
+  await set({ q: "wor" }); await row("6newwords");
+} catch (e) { console.log("ROW ERR", e.message.slice(0, 300)); }
 await call("DELETE", S);
