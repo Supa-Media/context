@@ -15,7 +15,7 @@ import { isPerson, whenLabel } from "./model";
 import { TEX_AUTHOR } from "./tex/contract";
 import { delegateLabel } from "./mentions";
 import { texMarkNode } from "../../../chaos/texMarkDom";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);

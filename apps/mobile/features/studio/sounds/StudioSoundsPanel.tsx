@@ -8,7 +8,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { CAST_MOMENTS, type CastMoment } from "../../home/cast/castRun";
 import { MOMENT_LABELS, MOMENT_SOUNDS, isUploadedSound, momentCount, soundLabel, type SoundPlan } from "./castSounds";
 import type { StudioSounds } from "./useStudioSounds";
-import { chooseFiles } from "../../design/chooseFiles";
+import { chooseFiles } from "../../engine/chooseFiles";
 
 const VOLUME_STEP = 10;
 

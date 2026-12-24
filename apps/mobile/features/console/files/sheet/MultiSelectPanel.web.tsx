@@ -21,7 +21,7 @@ import { CHOICE_BLUR_MS } from "./CellEditor";
 import { addOption, chosenOf, draftOf, optionFor, pickerList } from "./multiSelect";
 import { useFieldFont } from "../../../design/fieldFont";
 import { OptionChip, type MultiSelectEditorProps } from "./multiSelectParts";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 const PANEL_MIN = 300;
 const LIST_MAX = 248;

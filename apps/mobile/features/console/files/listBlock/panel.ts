@@ -15,7 +15,7 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import type { ListCondition, ListConfig, ListNote } from "./model";
 import { listProblem } from "./words";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 export interface ListPanelHost {
   /** The notes the list last drew from, for suggesting property names. */

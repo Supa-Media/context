@@ -16,7 +16,7 @@ import { useComposerDictation } from "../../../tex/chat/useComposerDictation";
 import { quotable } from "../data/compose";
 import { useMailLook } from "./look";
 import { heardLine, MicKey } from "./MicKey";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 /** Marks a message's words as ones that can be quoted. */
 export const QUOTABLE = { dataSet: { mailWords: "" } } as object;

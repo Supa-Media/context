@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { chooseFiles, openChooser } from "../features/design/chooseFiles";
+import { chooseFiles, openChooser } from "../features/engine/chooseFiles";
 
 /**
  * THE FILE CHOOSER'S INPUT IS KEPT UNTIL IT ANSWERS.

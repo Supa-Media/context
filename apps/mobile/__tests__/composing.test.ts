@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { isComposing } from "../features/design/composing";
+import { isComposing } from "../features/engine/composing";
 
 /**
  * THE ENTER THAT PICKS A JAPANESE OR CHINESE WORD IS NOT A SEND.

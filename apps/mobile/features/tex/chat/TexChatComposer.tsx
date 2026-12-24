@@ -13,8 +13,8 @@ import { chatPlainText } from "./appChatMarkdown";
 import { pageOnComputer } from "../../app/density";
 import { useComposerDictation } from "./useComposerDictation";
 import type { DictationEngine } from "../../voice/engine";
-import { isComposing } from "../../design/composing";
-import { chooseFiles } from "../../design/chooseFiles";
+import { isComposing } from "../../engine/composing";
+import { chooseFiles } from "../../engine/chooseFiles";
 
 /** What the reply bar names: who the row is from, and its first line of words. */
 export interface ReplyTarget {

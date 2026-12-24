@@ -86,7 +86,7 @@ import {
   type SheetFilter,
   type SheetViewState,
 } from "./sheetModel";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 export type SheetViewProps = {
   path: string;

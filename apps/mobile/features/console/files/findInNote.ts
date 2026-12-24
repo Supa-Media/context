@@ -76,7 +76,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
-import { isComposing } from "../../design/composing";
+import { isComposing } from "../../engine/composing";
 
 /**
  * ⌘F/Ctrl-F opens the find bar and closes it again; Escape closes it from the

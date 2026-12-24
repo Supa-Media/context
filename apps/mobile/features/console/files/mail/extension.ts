@@ -23,7 +23,7 @@ import { commentHost } from "../comments/extension";
 import { avatar, button, el } from "../comments/dom";
 import { foldedSummary, mailBody, positionTitles, recipientLabel, recipients, senderLabel, timeLabel, type MailInline } from "./model";
 import { PHONE_READER_MAX } from "../mockFrame/device";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 export interface ParsedMail {
   block: CommentsBlock | null;

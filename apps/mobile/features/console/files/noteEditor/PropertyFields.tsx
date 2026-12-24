@@ -7,7 +7,7 @@ import { radii } from "../../../design/tokens";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { PropertyRow } from "./propertyEdit";
 import { makeStyles } from "./styles";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 /**
  * Sets one property (a string) or removes it (`null`). Answers `null` when the

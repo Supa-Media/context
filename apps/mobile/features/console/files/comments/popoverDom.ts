@@ -23,7 +23,7 @@ import { createDictationEngine } from "../../../voice/engine.web";
 import type { DictationEngine } from "../../../voice/engine";
 import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 

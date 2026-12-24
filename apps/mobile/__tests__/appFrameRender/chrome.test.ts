@@ -104,7 +104,7 @@ describe("the top bar holds the traffic lights", () => {
       `${SHELL_TITLE_BAND_LEAD_PX}px`,
     );
     expect(appRegionOf(bar!)).toBe("drag");
-    // The Tauri app draws in WebKit, which has no `app-region`; Tauri reads this (`design/dragHandle.ts`).
+    // The Tauri app draws in WebKit, which has no `app-region`; Tauri reads this (`engine/dragHandle.ts`).
     expect(tauriHandleOf(bar!)).toBe("deep");
     // ...and the band above the whole app is told to stand down.
     expect(topChromeHoldsLights()).toBe(true);

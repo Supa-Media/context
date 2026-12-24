@@ -8,7 +8,7 @@ import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
 import { FrameIconButton, SearchTrigger } from "./controls";
 import type { FrameStyles } from "./styles";
-import { NOT_A_HANDLE, WINDOW_HANDLE } from "../../design/dragHandle";
+import { NOT_A_HANDLE, WINDOW_HANDLE } from "../../engine/dragHandle";
 
 /**
  * The frame's top bar: the phone's account mark, the tabs, the

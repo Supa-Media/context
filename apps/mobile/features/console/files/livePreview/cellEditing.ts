@@ -38,7 +38,7 @@ import {
   selectInCell,
 } from "./gridDom";
 import { stopWritingTable, writingTable } from "./writingTable";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 /**
  * ⌘B, IN THE CELL RATHER THAN IN THE DOCUMENT.

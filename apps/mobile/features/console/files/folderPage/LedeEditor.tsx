@@ -27,7 +27,7 @@ import { Text, useTextStyles } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { noteLede } from "./lede";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 export interface LedeEditing {
   /** The paragraph as written, for the field; "" when there is none. */

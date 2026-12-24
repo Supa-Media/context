@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import { isApplePlatform } from "../applePlatform";
 import { resolve } from "../keymap";
-import { isComposing } from "../composing";
 
 /**
  * Whether `mod` means ⌘.
@@ -46,7 +45,7 @@ export function usePaletteKeys({
 
     const onKeyDown = (event: KeyboardEvent) => {
       // An IME's Enter confirms a composition, not a row (`useKeymap.web.ts`).
-      if (isComposing(event)) return;
+      if (event.isComposing || event.keyCode === 229) return;
 
       const command = resolve(
         {

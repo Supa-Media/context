@@ -22,7 +22,7 @@ import { compareGroups } from "../../../../../mcp/src/lists.js";
 import type { ListNote } from "./model";
 import { ownerRows, type OwnerResults, type OwnerSearch } from "../owners";
 import { isWritableProperty } from "./writable";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 export interface ValueMenuHost {
   /** Apply a choice; `null` clears. Resolves to a sentence when it did not land. */

@@ -13,7 +13,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { parseImageLine, type ImageAlign } from "../imageLine";
 import { MIN_IMAGE_WIDTH, WIDTH_STEPS, selectImage, type ImageHostRef, type ImageRow } from "./model";
 import { planAlign, planAlt, planDrop, planRemove, planReplace, planResize, widthFromDrag } from "./planning";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 /* -------------------------------------------------------------------------- */
 /*                                 the widget                                 */

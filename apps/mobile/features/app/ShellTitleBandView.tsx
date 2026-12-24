@@ -14,7 +14,7 @@ import {
   windowFillsScreen,
 } from "./shellTitleBand";
 import { useTopChromeHoldsLights } from "./topChrome";
-import { WINDOW_HANDLE } from "../design/dragHandle";
+import { WINDOW_HANDLE } from "../engine/dragHandle";
 
 /**
  * The band that keeps the desktop shell's traffic lights off the console's

@@ -12,7 +12,7 @@ import { avatar, el } from "./dom";
 import { filterRows, mentionRows, refusalCopy, refusedMentions, stepActive, type MentionRow } from "./mentions";
 import type { Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 

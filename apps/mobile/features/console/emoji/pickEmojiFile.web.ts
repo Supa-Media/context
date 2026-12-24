@@ -1,4 +1,4 @@
-import { chooseFiles } from "../../design/chooseFiles";
+import { chooseFiles } from "../../engine/chooseFiles";
 
 /**
  * Choose a picture for an emoji, in a browser: the file exactly as it is on

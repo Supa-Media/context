@@ -25,8 +25,8 @@ import { useMailLook } from "./look";
 import { heardLine, MicKey } from "./MicKey";
 import { Shelf } from "./Shelf";
 import { CAN_PICK, useTakesFiles } from "./useTakesFiles";
-import { isComposing } from "../../../design/composing";
-import { chooseFiles } from "../../../design/chooseFiles";
+import { isComposing } from "../../../engine/composing";
+import { chooseFiles } from "../../../engine/chooseFiles";
 
 export { NO_DRAFT, type Draft };
 

@@ -23,7 +23,7 @@ import { makeStyles } from "./styles";
 import type { ExplorerState } from "./useExplorer";
 import { useMapRoute } from "../../map/live/MapRouteContext";
 import { FrameContext } from "../../../app/appFrame/context";
-import { NOT_A_HANDLE } from "../../../design/dragHandle";
+import { NOT_A_HANDLE } from "../../../engine/dragHandle";
 
 type NewId = "new-note" | "new-folder" | "new-drawing" | "new-sheet" | "data-source";
 type ViewId = `sort-${ListingSort}` | "sort-default" | "collapse";

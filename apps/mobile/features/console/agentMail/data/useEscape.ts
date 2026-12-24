@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
-import { isComposing } from "../../../design/composing";
+import { isComposing } from "../../../engine/composing";
 
 /** Escape anywhere on the page. `close` answers whether there was something to close; an editor or a menu that took the key first keeps it. */
 export function useEscape(close: () => boolean): void {
