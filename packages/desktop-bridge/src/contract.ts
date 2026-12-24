@@ -54,6 +54,7 @@ export type { LocalAgentAsk, LocalAgentReply, LocalAgentStatus };
 import type { UpcomingMeetings } from "./calendar.ts";
 import type { SpellingCheck } from "./spelling.ts";
 import type { MachineRunStatus } from "./machine.ts";
+import type { OfflineStoreBridge } from "./offlineStore.ts";
 export type { UpcomingMeetings, UpcomingMeetingView } from "./calendar.ts";
 export type { SpellingCheck } from "./spelling.ts";
 export type { MachineRunState, MachineRunStatus } from "./machine.ts";
@@ -709,6 +710,8 @@ export interface DesktopBridge {
   };
   /** Today's meetings for the menu bar. **Version 9.** See `calendar.ts` for what the shell does with them. */
   calendar?: { setUpcoming(upcoming: UpcomingMeetings): void };
+  /** The offline copy, kept by the shell. Not tied to a version: read it with `offlineStoreOf`. */
+  offlineStore?: OfflineStoreBridge;
 }
 
 
