@@ -31,7 +31,7 @@ export function Fact({ label, value, tone, testID }: { label: string; value: str
         <Text style={[styles.ink, styles.value, words]}>{value}</Text>
       ) : (
         <View style={styles.toned}>
-          <StatusWords tone={tone} textStyle={[styles.ink, words]}>{value}</StatusWords>
+          <StatusWords tone={tone} style={styles.end} textStyle={[styles.ink, words]}>{value}</StatusWords>
         </View>
       )}
     </View>
@@ -47,5 +47,6 @@ const makeStyles = (colors: Colors) =>
     ink: { color: colors.text },
     muted: { color: colors.muted },
     value: { flex: 1, textAlign: "right" },
-    toned: { flex: 1, alignItems: "flex-end" },
+    toned: { flex: 1 },
+    end: { alignSelf: "flex-end" },
   });
