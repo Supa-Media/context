@@ -23,7 +23,7 @@ export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fre
     <View role="alert" testID="bot-run-health">
       <View style={styles.line}>
         {/* One line of words, as the Bots list says it. */}
-        <StatusWords tone="waiting" variant={variant} testID="bot-run-health-reason">
+        <StatusWords tone="waiting" variant={variant} style={styles.words} testID="bot-run-health-reason">
           {`Needs you: ${line.reason}`}
         </StatusWords>
         {line.fix === null || asked ? null : <TextLink style={link} label={FIX_LABEL[line.fix]} onPress={() => onFix(line.fix!)} testID="bot-run-health-fix" />}
@@ -35,4 +35,6 @@ export function RunHealthLine({ health, fresh, onFix }: { health: RunHealth; fre
 
 const styles = StyleSheet.create({
   line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x2 },
+  // Level with its fix, whose press area is taller than the words.
+  words: { alignSelf: "center" },
 });

@@ -159,7 +159,7 @@ export function shortWhy(health: BotHealth, lastCallAt: number | null): string {
 function Line({ health, why }: { health: BotHealth; why: string }) {
   const variant = useRowVariant();
   return (
-    <StatusWords tone={healthWordsTone(health.tone)} variant={variant} testID="bot-panel-status">
+    <StatusWords tone={healthWordsTone(health.tone)} variant={variant} style={{ alignSelf: "center" }} testID="bot-panel-status">
       {`${health.word}, ${why}`}
     </StatusWords>
   );
@@ -171,5 +171,5 @@ const makeStyles = (colors: Colors) =>
     reason: { color: colors.text2 },
     muted: { color: colors.muted },
     actions: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    inline: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.x2 },
+    inline: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.x2 },
   });
