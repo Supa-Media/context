@@ -30,6 +30,30 @@ and the app's panel all need to know what each helper is doing, so the pool says
   thread ended without reading is shown again as unread. Only a bot with `coordinator: on` has this, since only there
   does someone read the copies. Another bot's thread is never addressed: that goes through its coordinator.
 
+## Old threads can be found and reopened (2026-12-24)
+
+Asked for by Seyi: a bot's coordinator can go back to a thread that ended, in any earlier run, as a Claude project can.
+
+- **A record of each thread, in the bot's kept home.** `~/.coordinator/thread-records.json` (`threadRecords.mjs`, written
+  only by the pool): name, a one-sentence description the coordinator gives when it starts the thread, brief, result, pull
+  request and the rows it worked on. At most 300, for 30 days. `find_threads` searches these and not the notes in Context,
+  so looking for an old thread costs the workspace's object nothing. The description is also on the thread's note.
+- **Thread numbers no longer start again each run.** `t-12` is one thread for good, so "reopen t-12" can't mean two things.
+- **A reopened thread gets a new number and says what it continues.** Every file of a run is keyed by the number, so
+  reusing one would mix two runs' reports. The conversation itself is the same: Claude Code's `--resume`, Codex's
+  `exec resume`. It is told when it ended and to check what may have changed since.
+- **What the runner keeps, and why.** A deploy changes the image and throws the kept workspace away, and the conversations
+  with it. So the runner copies the records and conversations into the bot's own Durable Object (`threadKeeper.js`): every
+  5 minutes, at a run's end, only what moved, at most 4 MB a conversation and 32 MB a bot, newest first. Every known
+  secret shape is taken out before anything leaves the box; a thought that holds one is left out whole, since a signed one
+  can't be edited. The logs count files and never name one. A workspace reset deletes the copy, and a run that was going
+  on during the reset can't write it again.
+- **When the conversation is gone** (it was too large, it ran on another provider, or it is from before this), the
+  coordinator is told so, and the new thread gets the old brief, result and pull request instead. It is never presented as
+  a reopened one.
+- **Not kept:** Antigravity threads, which have no coordinator; files a thread left uncommitted; and the side files Claude
+  Code keeps for very large tool output, whose first part is in the conversation.
+
 Off switches on the runner Worker (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`: `HELPER_NOTES`,
-`HELPER_MEMORY_LIMIT` and `THREAD_MESSAGES`. Reversing any of it: `infra/bot-runner/test/threads.test.mjs`
-or `threadMessages.test.mjs` fails.
+`HELPER_MEMORY_LIMIT`, `THREAD_MESSAGES` and `THREAD_RESUME`. Reversing any of it: `infra/bot-runner/test/threads.test.mjs`,
+`threadMessages.test.mjs`, `threadRecords.test.mjs` or `threadKeeper.test.mjs` fails.

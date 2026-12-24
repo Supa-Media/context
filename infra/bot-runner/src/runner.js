@@ -52,6 +52,7 @@ import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
 import { logReplyEnds } from "./replyEndLog.js";
 import { humanInboxCommand, humanReplyCommandOf, humanReplySlotOn } from "./humanReplyPlan.mjs";
 import { COORDINATOR_REST_MS, coordinatorOn, coordinatorSwitch, hasLoop, neverReached } from "./coordinatorPlan.mjs";
+import { SAVE_MS, bringThreads, saveThreads } from "./threadKeeper.js";
 import { PULLS_MS, lastSignals, sendSignals, signalsOn, splitSignals } from "./signals.js";
 
 const GRACE_MS = 2 * 60 * 1000;
@@ -86,6 +87,7 @@ export class BotRunner extends DurableObject {
   #phase = null; // Suppress repeated progress logs across polls. Never used for control flow.
   #lastHeartbeatAt = 0; // Rate-limit periodic mid-run heartbeat logs across polls.
   #pullsAt = 0; // Rate-limit reading the threads' pull requests across polls.
+  #threadsAt = 0; // Rate-limit copying out the threads' conversations (`threadKeeper.js`).
 
   #handoff(work) {
     const done = this.#tail.then(work);
@@ -440,6 +442,7 @@ export class BotRunner extends DurableObject {
         for (const key of ["workspace", "boxImage"]) await this.storage.delete(key);
         log({ event: "coordinator_missing" });
       }
+      if (run.coordinator) await bringThreads(this, log);
       report(stage, "ok", opened.warm ? "warm" : opened.restored ? "restored" : opened.note ? "restore_fallback" : "fresh");
       stage = "authenticate";
       report(stage, "started", "checking");
@@ -507,6 +510,7 @@ export class BotRunner extends DurableObject {
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
         await this.signal(run);
+        if (Date.now() - this.#threadsAt >= SAVE_MS) { this.#threadsAt = Date.now(); await saveThreads(this, run, log); }
         await logReplyEnds({ container, storage: this.storage, run, log });
         if (refreshDue(run)) await this.refreshCredentials(run).catch(() => null);
         await this.storage.setAlarm(Date.now() + POLL_MS);
@@ -571,6 +575,8 @@ export class BotRunner extends DurableObject {
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, diagnostics);
+    // Before the box is swept or destroyed, whatever became of the run.
+    await saveThreads(this, run, log, { all: true });
     const adapter = harnessOf(run.harness);
     let kept = null;
     if (container.running && adapter && exit !== null) {

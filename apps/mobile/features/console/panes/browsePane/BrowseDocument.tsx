@@ -21,6 +21,7 @@ import type { classifyCommsPath } from "../../communications/paths";
 import { Empty } from "./Empty";
 import { LayingOutPage } from "./LayingOutFolders";
 import { UnreadableNote } from "./UnreadableNote";
+import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
 import { NotFoundPage } from "./NotFoundPage";
 import { notFoundOnScreen } from "../../files/notFound";
 import { DocumentPage } from "./DocumentPage";
@@ -380,6 +381,8 @@ export function BrowseDocument({
 
   // In storage but can't be opened: drawn with no editor, so nothing saves over it.
   const unreadable = files.unreadable ?? null;
+  // The server never got to it: one page with Try again, never an empty editor under a notice.
+  const didntOpen = didntOpenOnScreen(files);
   // Asked for and not there (or not shared): drawn as one page, never a notice over a skeleton.
   const notFound = notFoundOnScreen(files.notFound, files.selectedPath, pendingNote) ? (files.notFound ?? null) : null;
   // Tell the people and tools on the map which note this person has open.
@@ -432,6 +435,8 @@ export function BrowseDocument({
         onRetry={() => files.select(unreadable)}
         notices={compact ? notices : null}
       />
+    ) : didntOpen !== null ? (
+      <DidntOpenNote path={didntOpen} trying={files.opening === didntOpen} onRetry={() => files.select(didntOpen)} />
     ) : notFound !== null ? (
       // With no entry for it, the surface draws the band and path itself (`DocumentSurface`); passing them too doubled them.
       <NotFoundPage path={notFound} files={files} slug={current?.slug} contextLabel={contextLabel} compact={compact} nav={nav}

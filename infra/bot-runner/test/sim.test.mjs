@@ -78,6 +78,13 @@ test("the other known failures play to the end with something to score", async (
   }
 });
 
+test("a thread from before a deploy is reopened with its conversation, and without THREAD_RESUME it is a named gap", async () => {
+  const now = await named("old-thread");
+  assert.deepEqual([now.facts.stalls, now.parts.stalls], [1, 1]);
+  const without = await named("old-thread", { switches: { THREAD_RESUME: "0" } });
+  assert.match(words(without), /harbor's old thread went silent and nothing noticed/);
+});
+
 test("the money is split over what it bought, and many days are added up before they are scored", async () => {
   const [fine, hung] = [await named("mid-run"), await named("hung")];
   assert.equal(fine.counts.usd.retried, 0);
@@ -193,4 +200,19 @@ test("a card that says `coordinator: on` really runs the coordinator's loop", as
   const { world, minutes } = namedDay(code, "coordinator", { seed: 1 });
   await world.run(minutes);
   assert.ok(world.turns.some((turn) => turn.kind === "wake"));
+});
+
+test("a day with coordinators on never plays, or scores, like one with them off", async () => {
+  // Two gaps made it so on 2026-12-24, and neither failed anything: the box had no loop, and the simulated coordinator
+  // showed no answer to its tool calls, so the runner took its runs for ones that never reached their tools.
+  const day = async (cardFields) => {
+    const made = randomDay(code, { seed: 3, trouble: false, cardFields });
+    const score = await played(made);
+    const kinds = Map.groupBy(made.world.turns, (turn) => turn.kind);
+    return { main: kinds.get("main")?.length ?? 0, wakes: kinds.get("wake")?.length ?? 0, usdPerTask: breakdownOf([score]).tokens.usdPerTask };
+  };
+  const [off, on] = [await day({}), await day({ coordinator: "on" })];
+  assert.ok(off.main > 0 && off.wakes === 0);
+  assert.ok(on.wakes > 0 && on.main === 0, `${on.main} turns of ordinary sessions with every coordinator on`);
+  assert.ok(on.usdPerTask < 0.75 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
 });

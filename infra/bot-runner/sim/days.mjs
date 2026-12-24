@@ -181,6 +181,20 @@ export const SCENARIOS = Object.freeze({
       for (let i = 0; i < 3; i += 1) world.context.send({ from: LEAD, to: "harbor", kind: "work", minutes: 20 });
     },
   }),
+  "old-thread": small({
+    about: "A runner is deployed after a thread finished, then a person asks its bot for one more change: the thread is reopened with its conversation",
+    minutes: 120,
+    play(world) {
+      const host = world.host("harbor");
+      host.card = { ...host.card, coordinator: "on" };
+      world.context.send({ from: LEAD, to: "harbor", kind: "work", size: "large", minutes: 10 });
+      world.fault(60, "deploy", "harbor");
+      world.clock.after(65 * 60_000, () => {
+        message(world, "@nora", "harbor").reopen = true;
+        world.stalled(host, "old thread").reopens = true;
+      });
+    },
+  }),
   restart: small({
     about: "A deploy restarts the runner mid-run, just as a person writes",
     minutes: 90,
