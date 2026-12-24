@@ -27,7 +27,7 @@ export function AllClear({ back, children }: { back: ReactNode; children: ReactN
     <View style={styles.empty}>
       {back === null ? null : <Bar>{back}</Bar>}
       <View style={styles.centre}>
-        <EmptyState headline="All caught up" testID="agent-mail-clear">{children}</EmptyState>
+        <EmptyState icon="checkCircle" headline="All caught up" testID="agent-mail-clear">{children}</EmptyState>
       </View>
     </View>
   );
