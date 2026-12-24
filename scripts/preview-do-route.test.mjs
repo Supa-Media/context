@@ -106,25 +106,34 @@ test("only the gateway and the router bind a preview's Tex Worker", () => {
   assert.deepEqual(naming.sort(), ["apps/mcp/wrangler.toml", "infra/router/wrangler.jsonc"]);
 });
 
-test("a fresh preview keeps its own four classes in one when its build exports the class", async () => {
-  const { sharedObjectsPlan } = await import("./preview-do-route.mjs");
-  const bundle = "var x = 1;\nexport {\n  WorkspaceStore3 as WorkspaceStore,\n  PreviewObjects,\n  index_default as default\n};\n";
-  const older = "var x = 1;\nexport {\n  WorkspaceStore3 as WorkspaceStore,\n  index_default as default\n};\n";
-  const marked = { bindings: [{ name: "POOL_AUTH", type: "plain_text", text: "v1" }, { name: "PREVIEW_OBJECTS", type: "plain_text", text: "v1" }] };
-  const dedicated = { bindings: [{ name: "POOL_AUTH", type: "plain_text", text: "v1" }, { name: "WORKSPACE_STORE", type: "durable_object_namespace", class_name: "WorkspaceStore" }] };
+test("a preview keeps its object classes in the newest layout its build has, and never changes layout", async () => {
+  const { deployedObjects, sharedObjectsPlan } = await import("./preview-do-route.mjs");
+  const exporting = (...names) => `var x = 1;\nexport {\n${names.map((name) => `  ${name},\n`).join("")}  index_default as default\n};\n`;
+  const bundle = exporting("WorkspaceStore", "PreviewObjects", "PreviewAllObjects");
+  const four = exporting("WorkspaceStore", "PreviewObjects");
+  const older = exporting("WorkspaceStore");
+  const scoped = { name: "POOL_AUTH", type: "plain_text", text: "v1" };
+  const on = (text) => ({ bindings: [scoped, { name: "PREVIEW_OBJECTS", type: "plain_text", text }] });
+  const dedicated = { bindings: [scoped, { name: "WORKSPACE_STORE", type: "durable_object_namespace", class_name: "WorkspaceStore" }] };
 
-  assert.equal(sharedObjectsPlan({ existing: null, bundle }), true);
-  assert.equal(sharedObjectsPlan({ existing: null, bundle: older }), false, "a branch cut before the class keeps four classes");
-  assert.equal(sharedObjectsPlan({ existing: null, bundle: "" }), false);
-  assert.equal(sharedObjectsPlan({ existing: null, bundle, off: true }), false, "the switch leaves a fresh preview on four classes");
-  // A gateway whose four classes exist never has its bindings moved off them: its notes would be stranded.
-  assert.equal(sharedObjectsPlan({ existing: dedicated, bundle }), false);
-  // A gateway already on the one class stays on it, whatever the switch says, and is never deployed without it.
-  assert.equal(sharedObjectsPlan({ existing: marked, bundle }), true);
-  assert.equal(sharedObjectsPlan({ existing: marked, bundle, off: true }), true);
-  assert.throws(() => sharedObjectsPlan({ existing: marked, bundle: older }), /Merge main into the branch/);
-  for (const forged of [{ name: "PREVIEW_OBJECTS", type: "plain_text", text: "v2" }, { name: "PREVIEW_OBJECTS", type: "secret_text" }]) {
-    assert.throws(() => sharedObjectsPlan({ existing: { bindings: [forged] }, bundle }), /Invalid preview shared-object marker/);
+  assert.equal(sharedObjectsPlan({ existing: null, bundle }), "v2");
+  assert.equal(sharedObjectsPlan({ existing: null, bundle: four }), "v1", "a branch cut before the second layout");
+  assert.equal(sharedObjectsPlan({ existing: null, bundle: older }), null, "a branch cut before either");
+  assert.equal(sharedObjectsPlan({ existing: null, bundle: "" }), null);
+  assert.equal(sharedObjectsPlan({ existing: null, bundle, off: true }), null, "the switch leaves a fresh preview a namespace per class");
+  // A gateway whose classes exist never has its bindings moved off them: its notes would be stranded.
+  assert.equal(sharedObjectsPlan({ existing: dedicated, bundle }), null);
+  // A gateway already on a layout stays on it, whatever the switch says, and is never deployed without its class.
+  for (const version of ["v1", "v2"]) {
+    assert.equal(sharedObjectsPlan({ existing: on(version), bundle }), version);
+    assert.equal(sharedObjectsPlan({ existing: on(version), bundle, off: true }), version);
+    assert.throws(() => sharedObjectsPlan({ existing: on(version), bundle: older }), /Merge main into the branch/);
+  }
+  assert.throws(() => sharedObjectsPlan({ existing: on("v2"), bundle: four }), /Merge main into the branch/);
+  assert.equal(deployedObjects(null), null);
+  assert.equal(deployedObjects(dedicated), null);
+  for (const forged of [on("v3"), on("constructor"), { bindings: [{ name: "PREVIEW_OBJECTS", type: "secret_text" }] }, { bindings: [...on("v1").bindings, ...on("v2").bindings] }]) {
+    assert.throws(() => sharedObjectsPlan({ existing: forged, bundle }), /Invalid preview shared-object marker/);
   }
 });
 
@@ -138,7 +147,9 @@ test("the plan reads the staged build and the switch, and the budget reads the p
   // After the pool's transforms, so the one migration keeps its place whichever of them ran.
   assert.ok(route.indexOf("provisionLocal(readFileSync(file") < route.indexOf("sharedObjectsConfig(readFileSync(file"));
   assert.ok(route.indexOf('POOL_AUTH = "v1"') < route.indexOf("sharedObjectsConfig(readFileSync(file"));
-  assert.ok(route.includes('"PREVIEW_SHARED_OBJECTS=" + (objects ? "yes" : "no")'));
+  assert.ok(route.includes('"PREVIEW_SHARED_OBJECTS=" + (objects ?? "no")'));
+  // The second layout is planned before the shared host's transform, which it replaces.
+  assert.ok(route.indexOf('objects === "v2" ?') < route.indexOf("poolConfig(readFileSync(file"));
   const budget = readFileSync(new URL("../packages/sandbox/src/namespaces.mjs", import.meta.url), "utf8");
-  assert.ok(budget.includes('objects: env.PREVIEW_SHARED_OBJECTS === "yes"'));
+  assert.ok(budget.includes("objects: env.PREVIEW_SHARED_OBJECTS"));
 });
