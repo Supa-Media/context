@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { BackButton } from "../../design/components/BackButton";
 import { PressRow } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles } from "../../design/theme";
 import { HistoryHead } from "../../tex/history/HistoryFileView";
 import { HistoryFileLines } from "../../tex/history/HistoryFileLines";
 import { DEFAULT_SHOWN } from "../../tex/history/historyLines";
@@ -43,9 +43,7 @@ export function SharedHistoryView({
     <View style={styles.page} testID="shared-history">
       <View style={styles.head}>
         {phone ? (
-          <PressRow accessibilityLabel="Back to Shared with me" onPress={onList} radius={radii.pill} style={styles.back} testID="shared-history-back">
-            <Icon name="chevronLeft" size={16} />
-          </PressRow>
+          <BackButton to="Shared with me" onPress={onList} touch testID="shared-history-back" />
         ) : (
           <PressRow accessibilityLabel="Shared with me" onPress={onList} radius={radii.sm} style={styles.crumb} testID="shared-history-root">
             <Text variant="treeMetaMono">Shared with me</Text>
@@ -71,20 +69,10 @@ export function SharedHistoryView({
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     page: { flex: 1, minHeight: 0 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x7, paddingTop: space.x3, paddingBottom: space.x2 },
     crumb: { paddingHorizontal: 2 },
-    back: {
-      width: 36,
-      height: 36,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface2,
-    },
     grow: { flex: 1, minWidth: 0 },
   });

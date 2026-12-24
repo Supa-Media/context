@@ -12,6 +12,7 @@ import { messageEnv } from "./helperMessages.mjs";
 import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
+import { peoplePrompt } from "./peopleNote.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
 import { threadRecords } from "./threadRecords.mjs";
 export { STDERR_TAIL, stderrTail };
@@ -354,7 +355,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         let shown = null;
         reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
-        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + (note?.path
+        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
           ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
           : ""), children, usage, stats, save, model, detail, thread, { ...messageEnv(dir, note, group), ...record.env }, idleMs); })
           .catch(() => ({ status: "failed", reason: "supervisor" }))

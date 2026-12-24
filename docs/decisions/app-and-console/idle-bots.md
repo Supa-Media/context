@@ -32,6 +32,11 @@ minutes while they have work they can move?", Seyi said "Yes, build it".
   asker's bot is not woken, as nothing is left to do, and an ask opened again stays open. It goes through the one close
   act, so a reader who may not write closes nothing, and `CONTEXT_ASK_RULES=off` stops it.
   `apps/mcp/test/finishedAsks.test.mjs` fails if it is reversed.
+- **A comment a bot settles is saved** (2026-12-24, the first hour live: Closer and Bug Basher were each woken again for
+  five comments they had already settled, which only their own run had kept). The runner's "verified" on a comment marks
+  that bot's item read in the workspace object, up to the comment it read, so it is not listed again until a newer line
+  comes. Never a person's comment, or one asked of a position: those are settled by a reply. The comment stays in the note.
+  `apps/mcp/test/settleComment.test.mjs` and `infra/bot-runner/test/workReconcile.test.mjs` fail if it is reversed.
 - **Two tries at the same rows, then a rest** of 6 hours or until a row is new or changes. A bot whose runs failed gets
   one, because the runner already retried it. This is what keeps a bot with work it can't move from running all day.
 - **Bots take turns,** one a minute at most, each every 15 minutes.

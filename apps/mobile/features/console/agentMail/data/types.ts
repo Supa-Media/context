@@ -89,7 +89,7 @@ export interface ThreadsPage extends Paged {
   closed_count: number;
 }
 
-export type MessageKind = "ask" | "reply" | "note" | "close" | "topic";
+export type MessageKind = "ask" | "reply" | "note" | "ack" | "close" | "topic";
 
 export interface MessageRow {
   message: string;

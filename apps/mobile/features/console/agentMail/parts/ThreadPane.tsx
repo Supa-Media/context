@@ -13,7 +13,7 @@ import type { MailParty, PeopleMap } from "../data/types";
 import { boxName } from "../data/groups";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
-import { Key } from "./Bits";
+import { BackKey, CloseKey } from "./Bits";
 import { BotLine } from "./BotLine";
 import { Composer, type Draft } from "./Composer";
 import { NoteContext } from "./filesPort";
@@ -117,7 +117,7 @@ export function ThreadPane({
       */}
       <View style={[styles.pane, page !== null && styles.under]} aria-hidden={page !== null} testID="agent-mail-thread-log">
         <View style={[styles.head, alone && styles.headTouch]}>
-          {alone ? <Key icon="chevronLeft" label="All topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
+          {alone ? <BackKey to="all topics" onPress={onBack} testID="agent-mail-to-topics" /> : null}
           <View style={styles.titles}>
             {names || alone ? (
               <PressRow accessibilityLabel={[who, trouble, "details"].filter(Boolean).join(", ")} onPress={onNames} hitSlop={8} style={styles.whoLine} testID="agent-mail-thread-who">
@@ -129,7 +129,7 @@ export function ThreadPane({
           </View>
           {look.compact ? status : null}
           {thread === null || closed || thread.may_close !== true ? null : <TextLink label="Close thread" disabled={closing} onPress={() => void close()} style={{ fontSize: look.sub, paddingVertical: look.compact ? space.x3 : 7 }} testID="agent-mail-close" />}
-          {alone ? null : <View style={styles.hide}><Key icon="close" label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
+          {alone ? null : <View style={styles.hide}><CloseKey label="Hide this panel" onPress={onHide} testID="agent-mail-hide" /></View>}
         </View>
         {problem === null ? null : <Text role="alert" style={styles.problem}>{problem}</Text>}
         <NoteContext.Provider value={thread?.note ?? null}>

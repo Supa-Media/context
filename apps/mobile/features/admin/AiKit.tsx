@@ -12,11 +12,12 @@ import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { Button, Pill, Text, space, useThemedStyles, type Colors, type PillTone } from "../design";
 import { TextLink } from "../design/components/TextLink";
 import { useCompact } from "./AdminKit";
-import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import type { SetupStatus } from "./aiModel";
 
 export { Primary } from "./AiViews";
-export type { Column } from "./AdminTable";
+export type { Column } from "../design/components/Table";
 
 /** The page's head: crumbs that go back, a one-line title, a short line beside it, and buttons on the right. */
 export function PageHead({ crumbs = [], title, sub, actions, testID }: {

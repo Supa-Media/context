@@ -214,5 +214,6 @@ test("a day with coordinators on never plays, or scores, like one with them off"
   const [off, on] = [await day({}), await day({ coordinator: "on" })];
   assert.ok(off.main > 0 && off.wakes === 0);
   assert.ok(on.wakes > 0 && on.main === 0, `${on.main} turns of ordinary sessions with every coordinator on`);
-  assert.ok(on.usdPerTask < 0.75 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
+  // Their wakes run on the card's own model since 2026-12-24, so a day saves less than on the small one.
+  assert.ok(on.usdPerTask < 0.9 * off.usdPerTask, `$${on.usdPerTask} a task with coordinators on, $${off.usdPerTask} with them off`);
 });

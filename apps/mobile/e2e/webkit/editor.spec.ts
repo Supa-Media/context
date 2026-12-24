@@ -181,7 +181,7 @@ test("back retraces the way in: the note's folder, then Notes", async ({ page })
   // The note was reached Notes → areas (the folder row) → the note, and ‹ goes
   // back to the page before each time (Dev2, 2026-10-18: "it should take me to
   // the previous page").
-  await tap(page, "Back to areas");
+  await tap(page, "Back to Areas");
   // One level up: the note's own folder, with the note in it and nothing open.
   await expect(page.getByTestId("note-scroll")).toHaveCount(0);
   await expect(page.getByLabel("weekly-review", { exact: true })).toBeVisible();

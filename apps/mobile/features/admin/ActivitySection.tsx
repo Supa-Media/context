@@ -25,13 +25,8 @@ import {
   Skeleton,
   useCompact,
 } from "./AdminKit";
-import {
-  ListRow,
-  RowValue,
-  TableHead,
-  TableRow,
-  type Column,
-} from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { TrendBars } from "./Charts";
 import { TokenUsageSection } from "./TokenUsageSection";
 import { isTokenMetric } from "./tokens";

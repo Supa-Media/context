@@ -8,13 +8,16 @@
  * and says so: no question, answer or note is read for it.
  */
 
-import { Pressable, StyleSheet, View } from "react-native";
+import { CloseButton } from "../design/components/CloseButton";
+import { BackButton } from "../design/components/BackButton";
+import { StyleSheet, View } from "react-native";
 import type { AiCostsAccount as AccountShape } from "@context/convex/functions/lib/adminFns/aiCostsShape";
 import { Card, Text, leading, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { PersonFace } from "../console/faces/PersonFace";
 import { EmptyNote, Skeleton, useCompact } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { MeterBar, SubHead } from "./AiCostsParts";
 import {
   featureName,
@@ -75,9 +78,7 @@ function Head({
   return (
     <View style={[styles.head, compact && styles.headCompact]}>
       {compact ? (
-        <Pressable role="button" aria-label="Back to AI costs" onPress={onClose} hitSlop={10} testID="ai-costs-drawer-back">
-          <Text style={styles.back}>‹ Back</Text>
-        </Pressable>
+        <BackButton to="AI costs" onPress={onClose} touch testID="ai-costs-drawer-back" />
       ) : null}
       {account && !compact ? <PersonFace name={account.email} size={28} /> : null}
       <View style={styles.headText}>
@@ -95,11 +96,7 @@ function Head({
         )}
       </View>
       {compact ? null : (
-        <Pressable role="button" aria-label="Close" onPress={onClose} hitSlop={10} testID="ai-costs-drawer-close" style={styles.close}>
-          <Text style={styles.closeGlyph} aria-hidden>
-            ×
-          </Text>
-        </Pressable>
+        <CloseButton onPress={onClose} testID="ai-costs-drawer-close" />
       )}
     </View>
   );
@@ -220,9 +217,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x5, paddingTop: space.x5, paddingBottom: space.x3 },
     headCompact: { paddingHorizontal: space.x4, paddingTop: space.x3 },
     headText: { flex: 1, minWidth: 0, gap: 2 },
-    back: { fontSize: pointerType.lede, fontWeight: "500", color: colors.noteLink },
-    close: { paddingHorizontal: 4 },
-    closeGlyph: { fontSize: pointerType.title, lineHeight: leading(pointerType.title, 1), color: colors.muted },
     body: { paddingHorizontal: space.x5, paddingBottom: space.x5, gap: space.x4 },
     bodyCompact: { paddingHorizontal: space.x4 },
     gap: { marginTop: space.x3 },
