@@ -62,3 +62,6 @@ channels! { IN_PRELOAD:
 /// inside the preload, where its checker lives. Here the checker is the
 /// system's, so the word has to cross.
 pub const SPELLING_CHECK: &str = "context:spelling-check";
+
+/// Also in no contract: every method of `offlineStore` is a call on this one.
+pub const OFFLINE_STORE: &str = "context:offline-store";

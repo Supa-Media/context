@@ -90,6 +90,7 @@ impl Shell {
             imessage: native.imessage,
             machine: native.machine,
             local_agent: native.local_agent,
+            offline: native.offline,
             connection: Arc::new(crate::connect::Connection(shell.clone())),
             platform: Arc::new(Platform(shell.clone())),
         }));

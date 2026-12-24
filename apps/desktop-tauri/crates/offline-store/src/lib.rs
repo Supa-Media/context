@@ -13,11 +13,13 @@
 //! No Tauri here, and no opinion about what a key or a note record means: the
 //! page owns that (`apps/mobile/features/offline`).
 
+mod call;
 mod error;
 mod files;
 mod notes;
 mod queue;
 
+pub use call::Stores;
 pub use error::{Error, Result};
 pub use notes::{Changes, FolderPage, Head, NoteRead, NotesStore, Root, Scope, Slot};
 pub use queue::{QueueStore, Row};
