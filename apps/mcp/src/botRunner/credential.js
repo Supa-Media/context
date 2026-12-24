@@ -12,7 +12,7 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { listMeta, newEntryId, readSecret, writeEntry } from "../vault/entries.js";
+import { deleteEntry, listMeta, newEntryId, readSecret, writeEntry } from "../vault/entries.js";
 
 const { BILLINGS, CLAUDE_SIGN_IN } = botRunner;
 
@@ -29,14 +29,26 @@ export function credentialShaped(secret) {
   return typeof secret === "string" && SECRET.test(secret.trim());
 }
 
-/** The bot's entry this person saved: `{id, meta}`, or null. */
-async function entryOf(store, bot) {
+/** Every entry this person saved for the bot, newest first. */
+async function entriesOf(store, bot) {
   const user = userOf(store);
-  if (user === null || !BOT.test(bot ?? "")) return null;
+  if (user === null || !BOT.test(bot ?? "")) return [];
   const entries = await listMeta(store, keysOf(store), workspaceOf(store));
   const mine = entries.filter((entry) => entry.meta?.runner?.bot === bot && entry.meta?.createdBy === user);
   mine.sort((a, b) => Number(b.meta.updatedAt ?? 0) - Number(a.meta.updatedAt ?? 0));
-  return mine[0] ?? null;
+  return mine;
+}
+
+/** The bot's entry this person saved: `{id, meta}`, or null. */
+async function entryOf(store, bot) {
+  return (await entriesOf(store, bot))[0] ?? null;
+}
+
+/** Erases every Claude sign-in this person saved for the bot, and how many there were. An API key is left alone. */
+export async function removeClaudeSignIn(store, bot) {
+  const signIns = (await entriesOf(store, bot)).filter((entry) => entry.meta.runner.billing === CLAUDE_SIGN_IN);
+  for (const entry of signIns) await deleteEntry(store, entry.id);
+  return signIns.length;
 }
 
 /** What the app may know: `{saved, billing, ends}`. */

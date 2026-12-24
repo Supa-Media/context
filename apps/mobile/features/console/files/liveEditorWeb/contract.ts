@@ -134,6 +134,8 @@ export interface LiveEditorProps {
   /** The authoritative text. Written into the editor only when it differs. */
   value: string;
   editable: boolean;
+  /** Not editable yet, and about to be: drawn in its typing shape already (`livePreview/typingSoon.ts`). */
+  typingSoon?: boolean;
   onChange: (text: string) => void;
   /** Native WebView edits include the document version they were based on. */
   onVersionedChange?: (text: string, baseSnapshot: string) => string | void;

@@ -50,6 +50,7 @@ export function mountEditor({
   view,
   value,
   editable,
+  typingSoon,
   editableCompartment,
   latestValue,
   bound,
@@ -74,6 +75,7 @@ export function mountEditor({
   view: { current: EditorView | null };
   value: string;
   editable: boolean;
+  typingSoon?: boolean;
   editableCompartment: { current: Compartment };
   latestValue: { current: string };
   bound: { current: SharedDoc | null };
@@ -167,6 +169,7 @@ export function mountEditor({
       EditorView.cspNonce.of(pageStyleNonce()),
       ...editorExtensions({
         editable,
+        typingSoon,
         editableCompartment: editableCompartment.current,
         handlers: bridged,
         // Absent when this surface has nowhere to navigate to; the extension

@@ -174,7 +174,9 @@ function live(t, { env = {}, run = {}, pulls = [], start = null, noLoop = false 
       return { exitCode: done.then((out) => out.exitCode), output: () => done };
     },
   };
-  const ctx = { storage, container, waitUntil: () => undefined, blockConcurrencyWhile: (work) => work(), exports: { InjectSecrets: () => ({}), AllowHost: () => ({}) } };
+  // What a poll sends in the background (`botState.js`) is done before the next one is looked at.
+  const behind = [];
+  const ctx = { storage, container, waitUntil: (work) => void behind.push(work), blockConcurrencyWhile: (work) => work(), exports: { InjectSecrets: () => ({}), AllowHost: () => ({}) } };
   bot.runner = new BotRunner(ctx, { ...env, GATEWAY: { fetch: async (request) => Response.json(start && request.url.endsWith("/runner/start") ? { run: start } : { ok: true }) } });
   bot.container = container;
   bot.alarm = () => alarm;
@@ -183,7 +185,7 @@ function live(t, { env = {}, run = {}, pulls = [], start = null, noLoop = false 
   bot.poll = async () => {
     const say = console.log;
     console.log = () => undefined;
-    try { await bot.runner.alarm(); } finally { console.log = say; }
+    try { await bot.runner.alarm(); await Promise.all(behind.splice(0)); } finally { console.log = say; }
   };
   data.set("who", WHO);
   data.set("state", "running");
