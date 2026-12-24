@@ -32,7 +32,8 @@ import { botEvents } from "./botEvents.js";
 import { logCheck } from "./botCheckLog.js";
 import { helperOfNote } from "./botMail.js";
 import { obligationLog } from "./obligationLog.js";
-import { obligationId } from "./obligations.js";
+import { obligationId, obligations } from "./obligations.js";
+import { dueOf } from "./asks/answerBy.js";
 import { addBlockerColumns, addTaskBlocks, blockAsk, blockTask, blockerOf, positionBlocker, reopenSet, taskBlocks } from "./askBlockers.js";
 
 const { mailJoinName } = areaBots;
@@ -222,6 +223,7 @@ export function queueObligation(row) {
  */
 export function botInbox(sql, { rows = null, now = Date.now, directory = () => null, orgCore = () => false } = {}) {
   preparePositions(sql);
+  obligations(sql);
   for (const statement of SCHEMA) sql.exec(statement);
   addDueColumn(sql);
   const events = botEvents(sql, { now });
@@ -443,7 +445,8 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         const note=pathOf(row);
         if (!note || !sees(note)) continue;
         const blocker = work ? positionBlocker(sql, { noteId: row.note_id, thread: row.thread, position: row.position }, at) : null;
-        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),
+        const due = dueOf(sql, { noteId: row.note_id, thread: row.thread, position: row.position });
+        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),...(due === null ? {} : { due }),
           ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}),
           // Acked is accepted, as on any other mail (`askStates.js`): still owed, but not left unanswered (SUPA-309).
           ...(blocker ? { state: "blocked", blocker } : positionAccepted(sql, row, name, at) ? { state: "accepted" } : {})});
@@ -458,7 +461,8 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
         if (!sees(path) || !isListed({ ...row, note: path }) || (isGroupLine(row) && !unread(row))) continue;
         const legacy = Number(row.legacy ?? 0) === 1;
         const threaded = (row.kind === "comment" || row.kind === "mail" || row.kind === "doc" || row.kind === "board") && typeof row.thread === "string" && row.thread !== "";
-        const due = row.due === null || row.due === undefined ? null : Number(row.due);
+        const kept = row.due === null || row.due === undefined ? null : Number(row.due);
+        const due = kept ?? (row.kind === "mail" && threaded ? dueOf(sql, { noteId: row.note_key, thread: row.thread, bot: name }) : null);
         // An ask handed over from another bot says so, and why (`botHandover.js`): names only.
         const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};
         // A blocker its bot recorded (`askBlockers.js`): the work list reads the ask as waiting until it lapses.
