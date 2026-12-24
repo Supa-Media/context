@@ -156,6 +156,16 @@ export function PressRow({
       {...(ariaHasPopup === undefined
         ? {}
         : ({ "aria-haspopup": ariaHasPopup } as unknown as { "aria-haspopup": string }))}
+      // A box to tick takes Space; react-native-web presses only a button with it.
+      {...(role !== "checkbox"
+        ? {}
+        : ({
+            onKeyDownCapture: (event: { key: string; repeat?: boolean; preventDefault: () => void; currentTarget: { click(): void } }) => {
+              if (event.key !== " " || disabled) return;
+              event.preventDefault();
+              if (event.repeat !== true) event.currentTarget.click();
+            },
+          } as object))}
       hitSlop={hitSlop}
       onPress={onPress}
       onLongPress={onLongPress}

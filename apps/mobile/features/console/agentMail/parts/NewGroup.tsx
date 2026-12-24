@@ -8,18 +8,28 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { GROUP_LEAST, GROUP_MOST, GROUP_NAME_MOST, nameFrom, TEAM_READS, type NewGroup as Picked } from "../data/groups";
-import type { MailApi, MailParty } from "../data/types";
+import type { MailApi } from "../data/types";
 import { Bar, Key } from "./Bits";
 import { useMailLook } from "./look";
 import { PickPeople } from "./PickPeople";
 
-export function NewGroup({ api, me, yours, onBack, onStart }: { api: MailApi; me: string; yours: ReadonlySet<string>; onBack: () => void; onStart: (group: Picked) => void }) {
+export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
+  api: MailApi;
+  me: string;
+  yours: ReadonlySet<string>;
+  /** What is picked so far, kept by the page so that going back loses nothing. */
+  group: Picked;
+  onGroup: (group: Picked) => void;
+  onBack: () => void;
+  /** Answers why it can't start, or null. */
+  onStart: (group: Picked) => string | null;
+}) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
   const fieldFont = useFieldFont(areasType.value);
-  const [name, setName] = useState("");
-  const [picked, setPicked] = useState<MailParty[]>([]);
+  const { name, with: picked } = group;
+  const [problem, setProblem] = useState<string | null>(null);
   const all = picked.length + 1;
   const label = [styles.label, { fontSize: look.meta }];
   return (
@@ -31,7 +41,7 @@ export function NewGroup({ api, me, yours, onBack, onStart }: { api: MailApi; me
       <Text style={label}>Name</Text>
       <TextInput
         value={name}
-        onChangeText={setName}
+        onChangeText={(next) => (setProblem(null), onGroup({ ...group, name: next }))}
         onKeyPress={(event) => event.nativeEvent.key === "Escape" && onBack()}
         maxLength={GROUP_NAME_MOST}
         accessibilityLabel="Name"
@@ -41,10 +51,10 @@ export function NewGroup({ api, me, yours, onBack, onStart }: { api: MailApi; me
         testID="agent-mail-group-name"
       />
       <Text style={label}>Who is in it</Text>
-      <PickPeople api={api} me={me} yours={yours} inIt={[]} picked={picked} onPicked={setPicked} most={GROUP_MOST - 1} onEscape={onBack} />
+      <PickPeople api={api} me={me} yours={yours} inIt={[]} picked={picked} onPicked={(next) => onGroup({ ...group, with: next })} most={GROUP_MOST - 1} onEscape={onBack} />
       <View style={styles.foot}>
-        <Text style={[styles.muted, { fontSize: look.meta }]}>{TEAM_READS}</Text>
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label={all < GROUP_LEAST ? "Start group" : `Start group of ${all}`} disabled={all < GROUP_LEAST} onPress={() => onStart({ name: name.trim(), with: picked })} style={styles.wide} testID="agent-mail-group-start" />
+        {problem === null ? <Text style={[styles.muted, { fontSize: look.meta }]}>{TEAM_READS}</Text> : <Text variant="error" role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>}
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label={all < GROUP_LEAST ? "Start group" : `Start group of ${all}`} disabled={all < GROUP_LEAST} onPress={() => setProblem(onStart({ name: name.trim(), with: picked }))} style={styles.wide} testID="agent-mail-group-start" />
       </View>
     </View>
   );
@@ -58,6 +68,7 @@ const makeStyles = (colors: Colors) =>
     name: { height: 36, flexShrink: 0, marginHorizontal: space.x3, marginBottom: space.x3, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.control, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
     nameTouch: { height: 44 },
     muted: { color: colors.muted, textAlign: "center" },
+    problem: { textAlign: "center" },
     wide: { alignSelf: "stretch" },
     foot: { flexShrink: 0, gap: space.x2, padding: space.x3 },
   });

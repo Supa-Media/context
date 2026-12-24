@@ -9,7 +9,7 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { everyone } from "../data/ahead";
-import { pickable } from "../data/groups";
+import { GROUP_MOST, pickable } from "../data/groups";
 import type { MailApi, MailParty } from "../data/types";
 import { DidNotLoad, Head, listInset } from "./Bits";
 import { SEARCH_WAIT_MS } from "./FindList";
@@ -66,13 +66,15 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
   const lists = pickable({ found: found?.found ?? [], words, yours, inIt, me });
   const none = lists.yours.length + lists.others.length === 0;
   const on = (party: MailParty) => picked.some((each) => each.id === party.id);
+  const full = picked.length >= most;
   const rows = (parties: readonly MailParty[]) =>
     parties.map((party) => (
       <PartyRow
         key={party.id}
         party={party}
         picked={on(party)}
-        onPress={() => (on(party) ? onPicked(picked.filter((each) => each.id !== party.id)) : picked.length < most ? onPicked([...picked, party]) : undefined)}
+        disabled={full && !on(party)}
+        onPress={() => (on(party) ? onPicked(picked.filter((each) => each.id !== party.id)) : onPicked([...picked, party]))}
         testID={`agent-mail-pick-${party.id}`}
       />
     ));
@@ -83,7 +85,7 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
         <TextInput
           value={q}
           onChangeText={setQ}
-          onKeyPress={(event) => event.nativeEvent.key === "Escape" && onEscape()}
+          onKeyPress={(event) => event.nativeEvent.key === "Escape" && (q === "" ? onEscape() : setQ(""))}
           autoFocus={focus}
           autoCorrect={false}
           accessibilityLabel="Who is in it"
@@ -93,6 +95,7 @@ export function PickPeople({ api, me, yours, inIt, picked, onPicked, most, onEsc
           testID="agent-mail-pick-q"
         />
       </View>
+      {full ? <Text role="status" style={[styles.full, { fontSize: look.meta }]} testID="agent-mail-group-full">{`That’s ${GROUP_MOST}, the most a group holds.`}</Text> : null}
       <ScrollView style={styles.grow} contentContainerStyle={styles.rows} keyboardShouldPersistTaps="handled">
         {failed ? (
           <DidNotLoad what="That list" retry={() => setAgain((n) => n + 1)} />
@@ -120,5 +123,6 @@ const makeStyles = (colors: Colors) =>
     fieldTouch: { height: 44 },
     input: { flex: 1, height: "100%", minWidth: 0, fontSize: areasType.value, color: colors.text, outlineStyle: "none" } as never,
     rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
+    full: { color: colors.muted, marginHorizontal: space.x5, marginBottom: space.x2 },
     none: { color: colors.muted, paddingHorizontal: 10 },
   });

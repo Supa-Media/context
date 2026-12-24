@@ -73,7 +73,8 @@ async function startGroup(store, scope, rules, overrides, request, { sender, per
   // Only a person's group may go unnamed: a bot says what one is for (Dev2, 2026-12-16).
   if (said === "" && person === null) return { error: `refused: name the group before its first line: group "<what it is for>" with members, path "inbox/mail/groups"` };
   if (said.length > GROUP_NAME_MAX) return { error: `refused: a group's name is at most ${GROUP_NAME_MAX} characters` };
-  if (said !== "" && groupSlug(said) === null) return { error: "refused: the group's name needs letters or digits" };
+  // A bot reads a group by its note's name; a person's may be all in another alphabet, and its note is then plain "group".
+  if (said !== "" && person === null && groupSlug(said) === null) return { error: "refused: the group's name needs letters or digits" };
   const others = (Array.isArray(request.members) ? request.members : []).filter((each) => groupMember(each) !== sender);
   if (others.length > GROUP_MAX) return { error: `refused: a group has at most ${GROUP_MAX} members` };
   let cards = null;
@@ -92,9 +93,11 @@ async function startGroup(store, scope, rules, overrides, request, { sender, per
     if (!held?.isError) {
       const text = parseRead(held)?.body ?? "";
       const now = groupMembersOf(text);
-      if (now.join(",") === members.join(",")) return { path, sender, members, name, started: false };
+      const called = groupNameOf(text) ?? "";
+      const plain = said !== "" && groupSlug(said) === null;
+      if (now.join(",") === members.join(",") && (!plain || called === said)) return { path, sender, members, name, started: false };
       // Someone picked this name, and a group has it. A name nobody picked, or one its group has since left, moves on.
-      if (said !== "" && groupSlug(groupNameOf(text) ?? "") === slug) return { error: `refused: a group named "${slug}" is already ${now.join(", ")}. Write in ${path} if you are one of them, or name this group something else` };
+      if (said !== "" && (plain ? called === said : groupSlug(called) === slug)) return { error: `refused: a group named "${slug}" is already ${now.join(", ")}. Write in ${path} if you are one of them, or name this group something else` };
       continue;
     }
     if (!/not found/i.test(textOf(held))) return { error: textOf(held) };

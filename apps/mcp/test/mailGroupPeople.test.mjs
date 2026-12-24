@@ -81,6 +81,20 @@ test("a group nobody named is called by who is in it, and a second one of that n
   assert.notEqual(beside.chat, made.chat);
 });
 
+test("a person's group is named in any alphabet, and two of them are never taken for one", async () => {
+  const w = await actWorld();
+  const boats = await w.page("nora", start(["atlas", "birch"], { group: { name: "船の週" } }));
+  assert.equal(boats.status, 200, JSON.stringify(boats));
+  assert.ok(await groupIn(w, "nora", "inbox", "船の週"));
+  const again = await w.page("nora", start(["atlas", "birch"], { group: { name: "船の週" }, topic: "Oars" }));
+  assert.equal(again.chat, boats.chat);
+  const crew = await w.page("nora", start(["atlas", "birch"], { group: { name: "乗組員" } }));
+  assert.equal(crew.status, 200, JSON.stringify(crew));
+  assert.notEqual(crew.chat, boats.chat);
+  const taken = await w.page("nora", start(["atlas", "@kim"], { group: { name: "船の週" } }));
+  assert.match(taken.problem, /already a group/);
+});
+
 test("a name another group has is refused, and so are too few, too many and strangers", async () => {
   const w = await actWorld();
   await w.page("nora", start(["atlas", "birch"]));

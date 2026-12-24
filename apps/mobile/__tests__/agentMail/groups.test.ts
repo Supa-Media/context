@@ -21,7 +21,7 @@ jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () =>
 
 import { MailApp } from "../../features/console/agentMail/MailApp";
 import { addressOf } from "../../features/console/agentMail/data/address";
-import { groupKey, nameFrom, newGroupOf, pickable, TEAM_READS } from "../../features/console/agentMail/data/groups";
+import { boxName, groupKey, nameFrom, newGroupOf, pickable, TEAM_READS } from "../../features/console/agentMail/data/groups";
 import { knowPeople } from "../../features/console/agentMail/data/names";
 import { fakeMail, type FakeMail } from "../../features/console/agentMail/fake/api";
 import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../../features/console/agentMail/fake/groups";
@@ -130,6 +130,106 @@ test("a change the server refuses says so where it was asked, and changes nothin
   await press("agent-mail-remove-pike");
   expect(find("agent-mail-group")!.textContent).toContain("A group needs someone else in it.");
   expect(find("agent-mail-member-pike")).not.toBeNull();
+});
+
+const pick = async (...ids: string[]) => {
+  for (const id of ids) await press(`agent-mail-pick-${id}`);
+};
+const making = async (mail?: FakeMail, width = 1400) => {
+  const shown = await show(width, mail);
+  await press("agent-mail-new");
+  await press("agent-mail-new-group-key");
+  return shown;
+};
+const key = (id: string, name: string) => act(async () => void find(id)!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+
+test("a name a group already has is said at Start, before anything is written", async () => {
+  const mail = await making();
+  await pick("marlow", "tansy");
+  await type("agent-mail-group-name", "regatta  WEEK");
+  await press("agent-mail-group-start");
+  expect(find("agent-mail-new-group")!.textContent).toContain("There’s already a group with that name.");
+  await type("agent-mail-group-name", "Race week");
+  expect(find("agent-mail-new-group")!.textContent).not.toContain("already a group");
+  await press("agent-mail-group-start");
+  expect(find("agent-mail-who")!.textContent).toContain("Race week");
+  expect(mail.asked).not.toContain("start");
+});
+
+test("a first message the server refused over its name goes again once the group is renamed, with nothing typed twice", async () => {
+  const mail = harbor();
+  const starts: string[] = [];
+  const { start } = mail.api;
+  mail.api.start = async (what) => {
+    starts.push(what.chat);
+    return newGroupOf(what.chat)?.name === "Crew" ? { ok: false, problem: "There's already a group with that name. Pick another name." } : start(what);
+  };
+  await making(mail);
+  await pick("marlow", "tansy");
+  await type("agent-mail-group-name", "Crew");
+  await press("agent-mail-group-start");
+  await type("agent-mail-subject", "Saturday");
+  await type("agent-mail-words", "Who is bringing the boats?");
+  await press("agent-mail-send");
+  await settle();
+  await press("agent-mail-unsent-group");
+  await press("agent-mail-group-rename");
+  await type("agent-mail-group-name", "Boat crew");
+  await press("agent-mail-group-save");
+  await settle();
+  await settle();
+  expect(starts.map((chat) => newGroupOf(chat)!.name)).toEqual(["Crew", "Boat crew"]);
+  expect(mail.threads.at(-1)).toMatchObject({ topic: "Saturday" });
+  expect(find("agent-mail-unsent-retry")).toBeNull();
+  expect((await mail.api.chats("inbox")).chats.filter((row) => row.title === "Boat crew")).toHaveLength(1);
+});
+
+test("before its first message a group is renamed, added to and taken from, down to three", async () => {
+  await making();
+  await pick("marlow", "tansy", "pike");
+  await press("agent-mail-group-start");
+  await type("agent-mail-words", "Half a thought");
+  await press("agent-mail-who");
+  const panel = () => find("agent-mail-group")!.textContent!;
+  expect(panel()).toMatch(/4 in it.*You.*Marlow.*Tansy.*@pike/);
+  await press("agent-mail-remove-pike");
+  expect(panel()).toContain("3 in it");
+  expect(find("agent-mail-remove-tansy")).toBeNull();
+  await press("agent-mail-group-add");
+  await pick("della");
+  await press("agent-mail-add");
+  expect(panel()).toMatch(/4 in it.*@della/);
+  expect(find("agent-mail-who")!.textContent).toContain("Marlow");
+  expect((find("agent-mail-words") as HTMLTextAreaElement).value).toBe("Half a thought");
+});
+
+test("Escape clears the search first, and going back keeps who was picked", async () => {
+  await making();
+  await pick("marlow", "tansy");
+  await type("agent-mail-pick-q", "Qui");
+  await key("agent-mail-pick-q", "Escape");
+  expect((find("agent-mail-pick-q") as HTMLInputElement).value).toBe("");
+  expect(find("agent-mail-new-group")).not.toBeNull();
+  await press("agent-mail-group-back");
+  await press("agent-mail-new-group-key");
+  expect(find("agent-mail-group-start")!.textContent).toBe("Start group of 3");
+});
+
+test("Space ticks a box, and at twelve the rest can't be ticked and the list says why", async () => {
+  await making();
+  await key("agent-mail-pick-marlow", " ");
+  expect(find("agent-mail-pick-marlow")!.getAttribute("aria-checked")).toBe("true");
+  const rows = () => [...host.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  for (const row of rows().filter((each) => each.getAttribute("aria-checked") !== "true").slice(0, 10)) await act(async () => void row.click());
+  expect(find("agent-mail-group-full")!.textContent).toContain("12");
+  expect(rows().filter((each) => each.getAttribute("aria-disabled") === "true").length).toBeGreaterThan(0);
+  expect(find("agent-mail-pick-marlow")!.getAttribute("aria-disabled")).not.toBe("true");
+});
+
+test("a long group name gives way to words that fit one line in the box", () => {
+  expect(boxName("Regatta week", true)).toBe("Regatta week");
+  expect(boxName("@pike, Marlow and Quill", true)).toBe("the group");
+  expect(boxName("@pike, Marlow and Quill", false)).toBe("@pike, Marlow and Quill");
 });
 
 test("someone reading along sees who is in a group and no way to change it", async () => {

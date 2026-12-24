@@ -12,7 +12,7 @@ import type { MailParty } from "../data/types";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
 
-export function PartyRow({ party, onPress, picked, testID }: { party: MailParty; onPress: () => void; picked?: boolean; testID: string }) {
+export function PartyRow({ party, onPress, picked, disabled = false, testID }: { party: MailParty; onPress: () => void; picked?: boolean; disabled?: boolean; testID: string }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -20,9 +20,10 @@ export function PartyRow({ party, onPress, picked, testID }: { party: MailParty;
     <PressRow
       accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")}
       {...(picked === undefined ? {} : { role: "checkbox" as const, ariaChecked: picked })}
+      disabled={disabled}
       onPress={onPress}
       radius={radii.card}
-      style={[styles.row, look.compact && styles.rowTouch]}
+      style={[styles.row, look.compact && styles.rowTouch, disabled && styles.off]}
       hoverStyle={styles.hover}
       testID={testID}
     >
@@ -50,6 +51,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     row: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingHorizontal: 10, borderRadius: radii.card },
     rowTouch: { height: 48 },
+    off: { opacity: 0.5 },
     hover: { backgroundColor: colors.surface2 },
     box: { width: 18, height: 18, borderRadius: radii.xs, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center", marginRight: space.x1 },
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },

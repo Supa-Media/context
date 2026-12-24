@@ -4,7 +4,7 @@
  */
 
 import { canBeWritten, membersKnown, shownName } from "./names";
-import type { MailParty } from "./types";
+import type { ChatRow, GroupChange, MailParty } from "./types";
 
 /** The fewest a group is started with, and the most it holds, the reader counted (`apps/mcp/src/mail/botGroups.js`). */
 export const GROUP_LEAST = 3;
@@ -20,6 +20,8 @@ export interface NewGroup {
   name: string;
   with: MailParty[];
 }
+
+export const NO_GROUP: NewGroup = { name: "", with: [] };
 
 const KEY = "new:group:";
 /** The chat key it goes by until then. It carries the whole group, so a first message kept on the device still says whom it is to. */
@@ -45,6 +47,20 @@ export function nameFrom(parties: readonly MailParty[]): string {
   while (kept > 1 && cut().length > GROUP_NAME_MOST) kept -= 1;
   return cut().slice(0, GROUP_NAME_MOST);
 }
+
+/** Two names a group's note can't tell apart: "Regatta Week" and "regatta-week" (`groupSlug` in `botGroups.js`). */
+const noted = (name: string): string => name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || name.trim();
+/** Why a group can't take this name, before anything is sent, or null. A group the page has not read is the server's to say. */
+export const nameProblem = (name: string, rows: readonly ChatRow[]): string | null =>
+  name.trim() !== "" && rows.some((row) => row.group !== undefined && newGroupOf(row.chat) === null && noted(row.title ?? "") === noted(name)) ? "There’s already a group with that name. Pick another name." : null;
+
+/** A group nobody has written in yet, changed. `added` are those `add` names. */
+export function changedGroup(group: NewGroup, { name, remove = [] }: GroupChange, added: readonly MailParty[]): NewGroup {
+  return { name: name ?? group.name, with: [...group.with.filter((each) => !remove.includes(each.id)), ...added] };
+}
+
+/** What a group is called in a box to write in, which holds one line: a name too long for it would be cut in half. */
+export const boxName = (name: string, compact: boolean): string => (name.length > (compact ? 16 : 36) ? "the group" : name);
 
 /** The name a chat's title is drawn with before any read has said it. */
 export const newGroupName = (chat: string): string | null => {

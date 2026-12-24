@@ -28,8 +28,12 @@ interface Props {
   inIt: boolean;
   api: MailApi;
   yours: ReadonlySet<string>;
-  /** Answers why it did not change, or null. */
-  onChange: (change: GroupChange) => Promise<string | null>;
+  /** Nothing about it can change just now. */
+  fixed?: boolean;
+  /** The fewest it can have, the reader counted. */
+  least?: number;
+  /** Answers why it did not change, or null. `added` are those `add` names. */
+  onChange: (change: GroupChange, added: readonly MailParty[]) => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -37,22 +41,23 @@ export function GroupDetails(props: Props) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
-  const { title, parties, self, inIt, onChange, onClose } = props;
+  const { title, parties, self, inIt, fixed = false, least = 2, onChange, onClose } = props;
   const [doing, setDoing] = useState<"add" | "rename" | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const change = async (what: GroupChange) => {
+  const change = async (what: GroupChange, added: readonly MailParty[] = []) => {
     setBusy(true);
-    const why = await onChange(what);
+    const why = await onChange(what, added);
     setBusy(false);
     setProblem(why);
     if (why === null) setDoing(null);
   };
   const said = problem === null ? null : <Text variant="error" role="alert" style={[styles.problem, { fontSize: look.sub }]}>{problem}</Text>;
   const to = (next: typeof doing) => (setProblem(null), setDoing(next));
-  if (doing === "add") return <AddSomeone {...props} busy={busy} said={said} onAdd={(add) => void change({ add })} onBack={() => to(null)} />;
+  if (doing === "add") return <AddSomeone {...props} busy={busy} said={said} onAdd={(added) => void change({ add: added.map((each) => each.id) }, added)} onBack={() => to(null)} />;
 
   const count = parties.length + (inIt ? 1 : 0);
+  const may = inIt && !fixed;
   const row = [styles.row, look.compact && styles.rowTouch];
   return (
     <View style={styles.panel} role="complementary" accessibilityLabel="Who is in it" testID="agent-mail-group">
@@ -69,7 +74,7 @@ export function GroupDetails(props: Props) {
           ) : (
             <>
               <Text role="heading" aria-level={2} style={styles.name}>{title}</Text>
-              {inIt ? <TextLink label="Rename" onPress={() => to("rename")} style={{ fontSize: look.sub }} testID="agent-mail-group-rename" /> : null}
+              {may ? <TextLink label="Rename" onPress={() => to("rename")} style={{ fontSize: look.sub }} testID="agent-mail-group-rename" /> : null}
             </>
           )}
           {said}
@@ -78,10 +83,10 @@ export function GroupDetails(props: Props) {
         {inIt ? <View style={row}><PartyWords party={self} name="You" /></View> : null}
         {parties.map((party) => (
           <View key={party.id} style={row} testID={`agent-mail-member-${party.id}`}>
-            <PartyWords party={party} end={inIt && parties.length > 1 ? <TextLink label="Remove" accessibilityLabel={`Remove ${shownName(party)}`} disabled={busy} onPress={() => void change({ remove: [party.id] })} style={{ fontSize: look.sub }} testID={`agent-mail-remove-${party.id}`} /> : null} />
+            <PartyWords party={party} end={may && count > least ? <TextLink label="Remove" accessibilityLabel={`Remove ${shownName(party)}`} disabled={busy} onPress={() => void change({ remove: [party.id] })} style={{ fontSize: look.sub }} testID={`agent-mail-remove-${party.id}`} /> : null} />
           </View>
         ))}
-        {inIt && count < GROUP_MOST ? (
+        {may && count < GROUP_MOST ? (
           <PressRow accessibilityLabel="Add someone" onPress={() => to("add")} style={row} hoverStyle={styles.hover} testID="agent-mail-group-add">
             <View style={[styles.plus, { width: look.compact ? 32 : 24 }]}><Icon name="plus" size={16} color={colors.accentText} /></View>
             <Text style={[styles.add, { fontSize: look.row }]}>Add someone</Text>
@@ -122,7 +127,7 @@ function Rename({ title, busy, onRename, onCancel }: { title: string; busy: bool
   );
 }
 
-function AddSomeone({ parties, self, api, yours, busy, said, onAdd, onBack }: Props & { busy: boolean; said: React.ReactNode; onAdd: (ids: string[]) => void; onBack: () => void }) {
+function AddSomeone({ parties, self, api, yours, busy, said, onAdd, onBack }: Props & { busy: boolean; said: React.ReactNode; onAdd: (added: MailParty[]) => void; onBack: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [picked, setPicked] = useState<MailParty[]>([]);
@@ -135,7 +140,7 @@ function AddSomeone({ parties, self, api, yours, busy, said, onAdd, onBack }: Pr
       <PickPeople api={api} me={self.name} yours={yours} inIt={parties} picked={picked} onPicked={setPicked} most={GROUP_MOST - parties.length - 1} onEscape={onBack} focus />
       <View style={styles.foot}>
         {said ?? <Text style={[styles.muted, { fontSize: look.meta }]}>{TEAM_READS}</Text>}
-        <Button kind="primary" size={look.compact ? "lg" : "md"} label={picked.length < 2 ? "Add" : `Add ${picked.length}`} disabled={busy || picked.length === 0} onPress={() => onAdd(picked.map((each) => each.id))} style={styles.wide} testID="agent-mail-add" />
+        <Button kind="primary" size={look.compact ? "lg" : "md"} label={picked.length < 2 ? "Add" : `Add ${picked.length}`} disabled={busy || picked.length === 0} onPress={() => onAdd(picked)} style={styles.wide} testID="agent-mail-add" />
       </View>
     </View>
   );

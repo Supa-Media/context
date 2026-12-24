@@ -99,7 +99,8 @@ export interface MessageRow {
   /** The page a comment was left on. */
   comment_on?: string | null;
   /** Written here and not sent yet: its id among the waiting ones, and why the server refused it, if it did. */
-  unsent?: { id: string; problem: string | null };
+  /** `group`: it was to start a group, which can be changed before it is sent again. */
+  unsent?: { id: string; problem: string | null; group?: true };
 }
 /** Who a chat is with, where it is named outside the list of chats: as that list's own row has it. */
 export interface ChatSides {

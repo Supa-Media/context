@@ -9,6 +9,7 @@ import { pointerType, radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
 import type { MailParty, PeopleMap } from "../data/types";
+import { boxName } from "../data/groups";
 import { namesOf, shownSides } from "../data/names";
 import type { PageBody } from "../ports";
 import { Key } from "./Bits";
@@ -75,7 +76,7 @@ export function ThreadPane({
   /** Null for a thread begun offline: it takes a reply once it has gone. */
   onSend: ((draft: Draft) => Promise<string | null>) | null;
   offline: boolean;
-  onUnsent: (id: string, what: "retry" | "drop") => void;
+  onUnsent: (id: string, what: "retry" | "drop" | "group") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
@@ -83,8 +84,9 @@ export function ThreadPane({
   const [problem, setProblem] = useState<string | null>(null);
   const thread = held?.thread ?? null;
   const who = namesOf(parties, held?.thread?.title ?? null);
+  const box = held?.thread?.title == null ? who : boxName(who, look.compact);
   const closed = thread?.state === "closed";
-  const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${who}` : `Reply to ${who}`;
+  const placeholder = closed ? "Reply to reopen" : thread?.waiting_on === me ? `Answer ${box}` : `Reply to ${box}`;
   /** Counts the quotes added from here, so the box takes the cursor for what comes next. */
   const [added, setAdded] = useState(0);
   const latest = useRef(draft);
