@@ -99,12 +99,13 @@ export function openAtCell(cell: () => HTMLElement | null, open: () => void): ()
   };
   const look = () => {
     const node = cell();
-    if (node === null && Date.now() < until) {
-      frame = requestAnimationFrame(look);
+    if (node === null) {
+      if (Date.now() < until) frame = requestAnimationFrame(look);
+      else stop();
       return;
     }
     stop();
-    node?.scrollIntoView?.({ block: "center", inline: "center" });
+    node.scrollIntoView?.({ block: "center", inline: "center" });
     open();
   };
   for (const each of ["pointerdown", "wheel"]) document.addEventListener(each, stop, { capture: true, passive: true });
