@@ -163,7 +163,7 @@ export function agentInstructions(tab: InstallTab): string {
 
 export const AGENT_CARD_TITLE = "Let your agent do it";
 export const AGENT_CARD_LEAD =
-  "Paste this into Claude Code or Codex on that computer. You still approve it yourself, in your browser or by texting the code to Tex.";
+  "On that computer. You still approve it yourself, in your browser or by texting the code to Tex";
 export const INSTALL_FOOT = "Windows isn't supported yet.";
 
 export function sectionFor(tab: InstallTab): InstallSection {

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenScroll } from "../app/Screen";
 import { ShellTitleBand } from "../app/ShellTitleBandView";
-import { SettingsGroup, useCompactSettings } from "../console/settings/rows/SettingsRow";
+import { PaperContext, SettingsGroup, useCompactSettings } from "../console/settings/rows/SettingsRow";
 import { SETTINGS_ICON_SIZE } from "../console/settings/rows/SettingsIcon";
 import { BackButton } from "../design/components/BackButton";
 import { CloseButton } from "../design/components/CloseButton";
@@ -80,13 +80,15 @@ export function FlowBody({ title, children, foot, testID, titleTestID }: { title
 }
 
 /** A whole route: the bar, then the page, scrolling together on a short window. */
-export function FlowPage({ bar = {}, ground, testID, ...body }: { bar?: FlowBar; ground?: ReactNode; testID?: string } & Omit<Parameters<typeof FlowBody>[0], "testID">) {
+export function FlowPage({ bar = {}, ground, testID, ...body }: { /** `null` on a customer's own domain, which is their site and not ours. */ bar?: FlowBar | null; ground?: ReactNode; testID?: string } & Omit<Parameters<typeof FlowBody>[0], "testID">) {
   const styles = useThemedStyles(makeStyles);
   return (
-    <ScreenScroll style={styles.ground} contentContainerStyle={GROWS} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID={testID}>
+    <ScreenScroll style={styles.sheet} contentContainerStyle={GROWS} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID={testID}>
       {ground}
-      <FlowTop {...bar} />
-      <FlowBody {...body} />
+      <PaperContext.Provider value="noteSheet">
+        {bar === null ? null : <FlowTop {...bar} />}
+        <FlowBody {...body} />
+      </PaperContext.Provider>
     </ScreenScroll>
   );
 }
@@ -211,6 +213,8 @@ const FIELD_ROOM = { paddingTop: 8, paddingBottom: 10 } as const;
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ground: { flex: 1, backgroundColor: colors.ground },
+    /** A route of its own has the page colour the rest of the app has, as the sign-in does (Dev, 2026-12-24). */
+    sheet: { flex: 1, backgroundColor: colors.noteSheet },
     scroll: { flex: 1 },
     bar: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4 },
     barTouch: { height: 52, paddingHorizontal: 20 },

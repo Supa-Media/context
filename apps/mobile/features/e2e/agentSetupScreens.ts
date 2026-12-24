@@ -1,17 +1,17 @@
 /**
- * The guide's screens with mock props, for `/preview/onboarding/<key>` — so
+ * The guide's screens with mock props, for `/e2e-fixture?screen=agent-guide&at=<key>`, so
  * each state can be looked at, and photographed, without an agent actually
  * connecting. Every state here is a `BringView` or a step the real overlay
  * reaches; nothing is drawn that the guide cannot show.
  */
 
 import type { ComponentType } from "react";
-import { bringPrompt, DEFAULT_TOPICS } from "./bring";
-import type { WrittenNote } from "./checks";
-import type { BringView } from "./guideState";
-import type { SetupAgent } from "./guides";
-import { BringStep } from "./ui/BringStep";
-import { ConnectStep } from "./ui/ConnectSteps";
+import { bringPrompt, DEFAULT_TOPICS } from "../agentSetup/bring";
+import type { WrittenNote } from "../agentSetup/checks";
+import type { BringView } from "../agentSetup/guideState";
+import type { SetupAgent } from "../agentSetup/guides";
+import { BringStep } from "../agentSetup/ui/BringStep";
+import { ConnectStep } from "../agentSetup/ui/ConnectSteps";
 
 const noop = () => {};
 const NOTES: WrittenNote[] = [
