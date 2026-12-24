@@ -29,8 +29,11 @@
  * `/agent/machine/run` reads it (Tex's machine part check),
  * its model round asked of Context over the Tex door (`tools/texModel.js`).
  *
+ * A bot's own run grant (`context_bot_runner_<bot>`) starts, reads, tells and
+ * ends its own helpers and nothing else: `botHelpers.js`.
+ *
  * A run is only ever read, steered or stopped by the person whose job it is
- * (`askerId`); any other run id answers `unknown_run`, as a run that does not
+ * (`askerId`), or the bot whose helper it is; any other run id answers `unknown_run`, as a run that does not
  * exist would.
  */
 
@@ -43,8 +46,10 @@ import { jobChatOf, reachedWorkspace, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } f
 import { machineAskLine, ownerHandleIn } from "./groupAsk.js";
 import { personHubUrl } from "../../../../packages/shared/src/texContract/personHub.cjs";
 import { backgroundedBrief } from "./jobBackground.js";
-import { bodyOf, call, grantFrame, ID, invalid, mintRunId, ownRun, partDeadline, refused, RUN_ID } from "./jobCalls.js";
-import { assignNode, grantEnded, isNode, nodeFacts, statusRoute } from "./nodeRoutes.js";
+import { botOfRun } from "../botRunner/texBotCard.js";
+import { assignBotHelper } from "./botHelpers.js";
+import { bodyOf, call, callerWorkspace, grantFrame, ID, invalid, mintRunId, ownRun, partDeadline, refused, runGrantEnded, RUN_ID } from "./jobCalls.js";
+import { assignNode, isNode, nodeFacts, statusRoute } from "./nodeRoutes.js";
 import { MAX_RUN_WAIT_MS } from "../workspaceStore/runWait.js";
 
 export const MACHINE_RUN_CLIENT_ID = "context_tex_machine_run";
@@ -72,9 +77,10 @@ const shownRun = (run) => ({
   ...nodeFacts(run),
 });
 
-async function assign(request, env, session, controlPlane, origin, now, store) {
+async function assign(request, env, session, controlPlane, origin, now, store, deps) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
+  if (botOfRun(session) !== null) return await assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps });
   // A chat's turn or a helper: its own rules, behind its own flag.
   if (isNode(body.kind)) return await assignNode(body, { env, session, controlPlane, origin, now, store });
   if (typeof body.machineId !== "string" || !ID.test(body.machineId)) return invalid("machineId");
@@ -145,13 +151,13 @@ function fixLink(env, session, machine, code) {
 async function readRun(request, env, session, controlPlane, store) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
+  const covered = await callerWorkspace(session, controlPlane, body.workspaceId);
   if (covered === null || typeof body.runId !== "string" || !RUN_ID.test(body.runId)) return refused("unknown_run");
   const held = typeof body.seen === "string" && body.seen.length <= 200 && Number.isFinite(body.waitMs) ? { seen: body.seen, waitMs: Math.min(MAX_RUN_WAIT_MS, Math.max(0, body.waitMs)) } : null;
   const answer = await ownRun(env, session, covered.workspaceId, body.runId, held);
   if (answer === null) return refused("unknown_run");
   // Ended before its grant ran out: the grant goes now, not at its expiry.
-  if (answer.run.state === "ended") await controlPlane.texMachineRunRevoke(body.runId).catch(() => null);
+  if (answer.run.state === "ended") await runGrantEnded(controlPlane, covered.workspaceId, answer.run);
   // Written only when the run moved: a held read that timed out on the same version has nothing new for the record.
   // A turn's or a helper's record is its caller's to write: these lines are a job's part.
   if (!isNode(answer.run.kind) && (held === null || answer.version !== held.seen)) await ledgerSteps(store, session, answer.run, typeof answer.machineName === "string" ? answer.machineName : null);
@@ -214,13 +220,13 @@ async function ledgerSteps(store, session, run, machineName) {
 async function cancel(request, env, session, controlPlane) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
+  const covered = await callerWorkspace(session, controlPlane, body.workspaceId);
   if (covered === null || typeof body.runId !== "string" || !RUN_ID.test(body.runId)) return refused("unknown_run");
   const held = await ownRun(env, session, covered.workspaceId, body.runId);
   if (held === null) return refused("unknown_run");
   const reason = CANCEL_REASONS.has(body.reason) ? body.reason : "stopped";
   const answer = await call(env, covered.workspaceId, "ws.machine.cancel", { runId: body.runId, reason });
-  const ended = await grantEnded(controlPlane, body.runId);
+  const ended = await runGrantEnded(controlPlane, covered.workspaceId, held.run);
   // The caller goes on to do the work another way, so it hears when the old grant might still act.
   if (isNode(held.run.kind) && !ended) return refused("grant_not_ended");
   return json({ ok: answer?.ok === true });
@@ -229,7 +235,7 @@ async function cancel(request, env, session, controlPlane) {
 async function deliver(request, env, session, controlPlane) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  const covered = await reachedWorkspace(session, controlPlane, body.workspaceId);
+  const covered = await callerWorkspace(session, controlPlane, body.workspaceId);
   if (covered === null || typeof body.runId !== "string" || !RUN_ID.test(body.runId)) return refused("unknown_run");
   if (typeof body.messageId !== "string" || !ID.test(body.messageId)) return invalid("messageId");
   if (typeof body.text !== "string" || body.text.trim() === "") return invalid("text");
@@ -240,9 +246,12 @@ async function deliver(request, env, session, controlPlane) {
   // reviewer's mail reached a MacBook part as "Mail from the person"). A name can never read "the person".
   const mail = body.mail === undefined ? null : mailFrom(body.mail);
   if (body.mail !== undefined && (mail === null || body.interrupt === true)) return invalid("mail");
+  // A bot speaks to its helper as itself, and stops one by ending it: only a person's own words stop a step.
+  const bot = botOfRun(session);
+  if (bot !== null && body.interrupt === true) return invalid("interrupt");
   // Their own words, from their own chat: the one sender who may interrupt (with Tex), checked by who holds this grant.
   const op = body.interrupt === true ? "ws.machine.interrupt" : "ws.machine.deliver";
-  const answer = await call(env, covered.workspaceId, op, { runId: body.runId, messageId: body.messageId, kind: mail?.kind ?? "note", from: mail?.from ?? "the person", text, ...(mail?.path ? { path: mail.path } : {}) });
+  const answer = await call(env, covered.workspaceId, op, { runId: body.runId, messageId: body.messageId, kind: mail?.kind ?? "note", from: mail?.from ?? bot ?? "the person", text, ...(mail?.path ? { path: mail.path } : {}) });
   // The runner's own word on a turn's or a helper's message: taken and how, or why not (`workspaceStore/nodeRuns.js`).
   if (isNode(held.run.kind)) return json(answer?.ok === true ? { ok: true, state: answer.state } : { ok: false, code: answer?.code ?? "server_error" });
   return json({ ok: answer?.ok === true });
@@ -264,12 +273,14 @@ export function mailFrom(value) {
 export const MACHINE_JOB_PATHS = new Set(["/agent/machine/assign", "/agent/machine/run", "/agent/machine/cancel", "/agent/machine/deliver", "/agent/machine/status"]);
 
 /** One of `MACHINE_JOB_PATHS`, for a session already resolved from the job's texting token. */
-export async function handleMachineJob(request, env, session, { path, controlPlane, origin, store = null, now = Date.now }) {
+export async function handleMachineJob(request, env, session, { path, controlPlane, origin, store = null, now = Date.now, deps = {} }) {
   if (request.method !== "POST") return new Response(null, { status: 405 });
   // A person's own texts, or a group chat's turn on the computers lent to it (`reach.js`).
-  if ((session.actorClientId !== TEXTS_CLIENT_ID && session.actorClientId !== TEXTS_GROUP_CLIENT_ID) || !hasScope(session, SCOPE_WRITE) || jobChatOf(session) === null) return forbidden();
+  // Or a bot's own run, for its own helpers (`botHelpers.js`).
+  const texts = (session.actorClientId === TEXTS_CLIENT_ID || session.actorClientId === TEXTS_GROUP_CLIENT_ID) && jobChatOf(session) !== null;
+  if ((!texts && botOfRun(session) === null) || !hasScope(session, SCOPE_WRITE)) return forbidden();
   if (!env.WORKSPACE_STORE) return json({ error: "machines_unavailable" }, 501);
-  if (path === "/agent/machine/assign") return await assign(request, env, session, controlPlane, origin, now, store);
+  if (path === "/agent/machine/assign") return await assign(request, env, session, controlPlane, origin, now, store, deps);
   if (path === "/agent/machine/run") return await readRun(request, env, session, controlPlane, store);
   if (path === "/agent/machine/cancel") return await cancel(request, env, session, controlPlane);
   if (path === "/agent/machine/status") return await statusRoute(request, env, session, controlPlane);

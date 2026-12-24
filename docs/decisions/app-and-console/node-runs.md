@@ -19,10 +19,35 @@ workspace object does it again, and the runner refuses either kind when `fromOwn
 
 A bot's helper is its bot's work (`forBot: true`). It keeps every rule its bot has, the locked folder for somebody
 else's included ([computer-runs](./computer-runs.md)). The job routes refuse a body that names a bot, so no words in a
-request make work a bot's.
+request make work a bot's; a bot's own grant does (below).
 
 The runner names a stranger's folder after the job id, and ends an older part by it. So the id it is sent is a hash of
 the kind, the person, the bot and the caller's id. A thread called `bot_b` never gets the folder of the bot `bot_b`.
+
+## A bot's own helpers
+
+A bot that runs on Tex starts helpers itself, on the same five routes, with its own run grant as the bearer. Until now
+they took a person's texting grant alone. `bots.own-computers`, `bots.on-tex` and `bots.grant-per-run` must all be on
+for the bot's person; otherwise `notOn` (the last because, without a grant for each run, making the helper's would end
+the run that asks).
+
+- **Whose bot** is the grant's word, never the body's. The card is read again at each start: it must say `system: tex`
+  and `runs_on: computer`, not be paused, and pick no environment that needs a secret.
+- **Which computer:** one in the bot's own workspace whose owner lent it, to their own bots or to every bot there. On
+  somebody else's, the locked folder of [computer-runs](./computer-runs.md) holds it as it holds any bot. Every other
+  computer answers `unknown_machine`, the same as one that isn't there. With none named, or `any`, the card's
+  `computer:` line decides, and any means one the bot's own person owns: a lent computer is only used by name. A card
+  with `only_my_computers` on uses no lent one at all.
+- **The helper's grant** is one more run grant of that bot. It is never made from its person's grant, so a bot reaches
+  no computer through its person, and it is not the asking run's, so either may end without the other. Its hash is
+  kept with the run, and every end names it: a cancel, a read of an ended run, a newer part, a start that failed.
+- **Who may read, tell or end it:** that bot. Another bot, a helper and the person's own texts get `unknown_run`. The
+  texts can't stop it because they could not take back its grant, and would be told it was over when it was not.
+- A cancel asks no flag and reads no card, so a bot paused, renamed or switched off mid-run never leaves a grant live.
+- A bot speaks to its helper as itself and can't interrupt a step. It can end the run.
+
+The grant can live up to an hour, and the helper at most 30 minutes. If whatever started a helper dies without ever
+reading or cancelling it, that grant runs out by itself.
 
 ## One attempt is one run
 

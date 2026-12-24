@@ -88,12 +88,12 @@ function attempts(machines, fields) {
 export function notNew(machines, fields) {
   const { same, later } = attempts(machines, fields);
   if (later) return refused("superseded");
-  return same === null ? null : Response.json({ ok: true, already: true, runId: same.runId, deadline: same.deadline, powers: same.powers, grant: same.grantHash });
+  return same === null ? null : Response.json({ ok: true, already: true, runId: same.runId, machineId: same.machineId, deadline: same.deadline, powers: same.powers, grant: same.grantHash });
 }
 
 /**
  * `ws.machine.claim`, before a grant is made for a start: the run already there, or every earlier part ended here and
- * named, so the caller takes their grants back before the new one exists.
+ * named with what its grant is ended by, so the caller takes them back before the new one exists.
  */
 export function claim(store, fields) {
   if (!isNode(fields.kind) || !Number.isSafeInteger(fields.part)) return refused("bad_assign");
@@ -107,7 +107,7 @@ export function claim(store, fields) {
     store.machineSockets.send(run.machineId, { type: "cancel", runId: run.runId, reason: "superseded" });
     store.machines.end(run.runId, { outcome: "cancelled", error: "superseded" });
   }
-  return Response.json({ ok: true, earlier: earlier.map((run) => run.runId) });
+  return Response.json({ ok: true, earlier: earlier.map(({ runId, kind, bot, grantHash, grantOwner }) => ({ runId, kind, bot, grantHash, grantOwner })) });
 }
 
 /** A message or an interrupt into a live turn or helper, answered only once its runner said what became of it. */
