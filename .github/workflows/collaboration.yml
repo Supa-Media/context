@@ -41,7 +41,7 @@ permissions:
 jobs:
   browser:
     name: Two editors, agents, and offline recovery
-    if: ${{ inputs.what == 'editors' }}
+    if: ${{ !inputs.what || inputs.what == 'editors' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
