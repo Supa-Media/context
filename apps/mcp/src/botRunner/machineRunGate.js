@@ -225,7 +225,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     .then(() =>
       step("place", place)({
         bot: { ownerId, name: ask.bot },
-        want: { machineId: settings.computer, tool },
+        want: { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers },
         assign: {
           jobId: `bot_${ask.bot}`,
           part: 1,

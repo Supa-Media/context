@@ -118,11 +118,9 @@ describe("html-preview fences", () => {
     expect(doc).not.toMatch(/(?:img|font|default)-src[^;"]*https?:/);
   });
 
-  test("the fence's content is inside that document, unaltered", () => {
-    // Not sanitized, not escaped, not rewritten. The browser is the boundary —
-    // a filter of ours would be a second mechanism nobody tests.
-    const html = '<div class="cmap" style="--x:1">a &amp; b</div>';
-    expect(previewDocument(html)).toContain(html);
+  test("where nothing can parse the markup, none of it is drawn", () => {
+    // This file runs without a DOM; `htmlPreviewFrame.test.ts` has one and reads what is drawn.
+    expect(previewDocument("<div>x</div>")).not.toContain("<div>");
   });
 
   /* ---------------------------------------------------------------------- */

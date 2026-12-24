@@ -1,5 +1,9 @@
 /** Types for `botRunner.cjs`; see that file for the reasons. */
 
+import type { BotSystem } from "./texContract/engineChoice.cjs";
+
+export { ANY_COMPUTER, computerOf } from "./texContract/engineChoice.cjs";
+
 export type RunsOn = "self-hosted" | "cloudflare" | "computer";
 export type Harness = "antigravity" | "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
 export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
@@ -26,6 +30,10 @@ export interface RunSettings {
   warmMinutes: number;
   /** For `runs_on: computer`: `any`, one machine's id, or null when the card's `computer:` is no id. */
   computer: string | null;
+  /** Which system runs the bot: `runner` unless its card says `system: tex`. */
+  system: BotSystem;
+  /** The card's `only_my_computers:` line. */
+  onlyMyComputers: boolean;
 }
 
 export declare const RUNS_ON: readonly RunsOn[];
@@ -33,8 +41,6 @@ export declare const HARNESSES: readonly Harness[];
 export declare const CLOUD_HARNESSES: readonly Harness[];
 /** What a lent computer can start. */
 export declare const COMPUTER_HARNESSES: readonly Harness[];
-export declare const ANY_COMPUTER: "any";
-export declare function computerOf(value: unknown): string | null;
 /** Whether a card says `runs_on: computer`. Never true of a Cloudflare card. */
 export declare function runsOnComputer(props: Record<string, unknown> | null | undefined): boolean;
 export declare const BILLINGS: readonly Billing[];

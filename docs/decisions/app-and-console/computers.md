@@ -93,7 +93,7 @@ runner refuses again, and the gateway can never widen what the runner's owner na
 `computer: <machine id>` or `computer: any`. `any` takes the first online machine that
 admits the bot **among its owner's own** (Torvalds, 2026-12-24). A colleague's machine, even one
 set to every bot here, runs somebody else's bot only when the card names it: "any" is not
-a yes to run on another person's computer.
+a yes to run on another person's computer. With `only_my_computers: on` a name is not enough either.
 
 The wire: `Assign` gains an optional `kind: "job" | "bot"` (absent means `job`), sent only
 to a runner whose facts carry `botRuns: true`. A bot run is otherwise an ordinary

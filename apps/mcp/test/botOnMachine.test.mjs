@@ -198,6 +198,12 @@ test("any computer means any its owner owns: a colleague's, lent to every bot he
   const server = await w.connect(await w.add("mch_nora", "user_nora", { bots: "workspace" }));
   await w.deliver(message);
   assert.equal(w.assigns(server).length, 1);
+  // Unless the card also says only_my_computers: then not even by name.
+  const held = world({ cards: { digest: card({ computer: "mch_nora", only_my_computers: "on" }) } });
+  const theirs = await held.connect(await held.add("mch_nora", "user_nora", { bots: "workspace" }));
+  await held.deliver(message);
+  assert.equal(held.assigns(theirs).length, 0);
+  assert.equal(held.calls.ended.length, held.calls.minted.length);
 });
 
 test("a card whose owner is not the person the control plane knows starts nothing", async () => {
