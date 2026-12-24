@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
+import { reopenAsks } from "../src/asks/reopenAsks.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const BOTS = "inbox/mail/direct/pos-2--pos-3.md";
@@ -72,7 +73,8 @@ test("opened again it stays open", async () => {
   const w = await office([ask("ORG-1 notes")]);
   await w.checkIn("kim", "birch");
   const [{ id }] = w.team.sql.exec("SELECT rowid AS id FROM ws_obligations WHERE receipt IS NOT NULL").toArray();
-  assert.equal((await w.act("nora", { reopen: [`ob-${id}`] })).status, 200);
+  // By the bot that asked: a person's own line in the thread would keep it open too.
+  await w.closeAs("kim", "atlas", { asks: [`ob-${id}`], reason: "Still broken" }, reopenAsks);
   assert.equal(w.states()["ORG-1 notes"], "waiting");
   // Even once the finished project's sheet is saved again.
   w.team.rows.put([{ ...w.team.rows.byPath("areas/org-1/about.md"), at: Date.now() + HOUR * 60_000 }]);
