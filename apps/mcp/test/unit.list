@@ -652,6 +652,8 @@ test/siteMap.test.mjs
 test/grepFolderScope.test.mjs
 test/grepGlob.test.mjs
 test/grepIndex.test.mjs
+test/grepIndexAccess.test.mjs
+test/grepIndexBuild.test.mjs
 test/grepInObject.test.mjs
 test/grepObjectFallback.test.mjs
 test/groupRuleARoom.test.mjs

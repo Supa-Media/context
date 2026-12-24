@@ -21,6 +21,9 @@
  * every row judged against every rule (`canSee`) in one unbroken turn, about 110 ms on a laptop for 6,000 rows and 200
  * folder rules, several times that in the object. Now rows come `GREP_LIST_ROWS` at a time and are judged
  * `GREP_JUDGE_ROWS` at a time, with a turn between each.
+ *
+ * Where the object serves its trigram index (`store.grepIndexServes`), `grepIndex.js` answers instead, from the few
+ * notes that can match, and what is below answers whenever it cannot. Both give the same matches and the same cursor.
  */
 
 import { compareKeys } from "../tree/served.js";
@@ -31,7 +34,7 @@ import { TEX_TABLES, texObjects } from "../texStore/objects.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { isEncryptedNote } from "../encryption.js";
 import { isArchived } from "../search/priors.js";
-import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "../search/grep.js";
+import { compileGlob, compileGrep, matchingLines, PATTERN_CAP, planGrep } from "../search/grep.js";
 import { FILE_SHAPES } from "./rows.js";
 import { limitWorkspaceGrep } from "./grepConcurrency.js";
 
@@ -94,8 +97,37 @@ async function filesUnderInTurns(rows, prefix, yieldTo) {
   }
 }
 
+/** A folder no note is in: a hidden folder is asked for as this, so it costs and answers what an absent one does. */
+const NOWHERE = "\u0001";
+
+/** The index's answer (`grepIndex.js`), or `null` where the grep below must give it: too far behind, or it failed. */
+async function fromIndex(store, judge, { fields, folder, files, base, glob, matcher, cursor, limit, yieldTo }) {
+  if (store.grepIndexServes !== true || !store.grepIndex) return null;
+  try {
+    const plan = planGrep(fields.pattern, { regex: fields.regex === true, caseSensitive: fields.caseSensitive === true });
+    if (plan === null) return null;
+    const inside = base !== "" && (folder === "" || `${base}/`.startsWith(`${folder}/`));
+    const hidden = folder !== "" && !folderVisibleAtScope(folder, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
+    const answer = await store.grepIndex.grep({
+      plan, matcher, judge, glob, cursor, limit, yieldTo,
+      folder: hidden ? NOWHERE : inside ? base : folder,
+      // A pattern with no wildcard is one note's path.
+      exact: !hidden && inside && !/[*?{]/.test(files) ? files : null,
+      archive: isArchived(`${folder}/x`),
+      maxBytes: GREP_BYTES_PER_CALL,
+      maxLines: GREP_OBJECT_LINES_MAX,
+    });
+    if (answer === null) return null;
+    return { served: true, indexed: true, notes: answer.notes, read: answer.read, encrypted: answer.encrypted, cursor: answer.cursor, total: null, before: null, queueWaitMs: 0 };
+  } catch (error) {
+    // The error's kind alone: its message can quote the pattern.
+    console.error(JSON.stringify({ event: "grep_index_failed", kind: error instanceof Error ? error.name : typeof error }));
+    return null;
+  }
+}
+
 /**
- * @param {{rows: ReturnType<import("./rows.js").workspaceRows>, objects: {get(key: string, options?: object): object|null}, sql?: object}} store
+ * @param {{rows: ReturnType<import("./rows.js").workspaceRows>, objects: {get(key: string, options?: object): object|null}, sql?: object, grepIndex?: object|null, grepIndexServes?: boolean}} store
  * @param {ReturnType<import("./serve.js").judgeFor>} judge
  * @param {{pattern?: unknown, regex?: unknown, caseSensitive?: unknown, folder?: unknown, files?: unknown, cursor?: unknown, limit?: unknown}} fields
  */
@@ -118,6 +150,10 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, conc
   if (matcher.error) return { served: true, error: matcher.error };
 
   try {
+    const files = glob === null ? "" : fields.files.trim().replace(/^\/+/, "");
+    const indexed = await fromIndex(store, judge, { fields, folder, files, base, glob, matcher, cursor, limit, yieldTo });
+    if (indexed !== null) return indexed;
+
     const { rules, overrides } = judge.parsed;
     // A pattern that names its folder (`inbox/mail/direct/a.md`) lists that folder, never the whole tree.
     const within = base !== "" && (folder === "" || `${base}/`.startsWith(`${folder}/`)) ? base : folder;

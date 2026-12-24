@@ -8,6 +8,18 @@
 //   `judge.sees` left out of `wants`                      → the same test fails.
 //   the private tables asked for a team reader            → "answered from the team tables alone" fails.
 //   `plan.crosses` ignored                                → "a match that takes in two lines" fails.
+//   Paths, paging and turns, each on its own:
+//   no `sync` after a turn, a changed note's number not skipped, a taken note not dropped, `judge.sees` left out
+//                                                         → "whatever changes while others are let in" fails.
+//   a note moved behind the page's start left out, or an edited one there given again → "moved behind the page's start".
+//   the member or guest rules not compared after a turn    → "rules that change while others are let in" fails.
+//   paths sorted as JavaScript sorts, encrypted ones not counted, the archive told by the glob, a cursor ignored
+//                                                         → "the index gives today's pages" fails.
+//   only the first page of offered parts taken            → "a pattern thousands of notes hold" fails.
+//   a page ended between two notes at one path            → "two notes at one path" fails.
+//   no turns taken                                        → "lets other requests in on today's budget" fails.
+//   the error not caught, its message logged, the matcher freed twice → "one that throws" fails.
+//   a hidden folder asked as itself                       → "a hidden folder is asked of the index" fails.
 //
 // The index only offers places to look, so its one way to be wrong is to leave a match out; these look for that.
 import { test } from "node:test";
@@ -16,7 +28,8 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { judgeFor } from "../src/workspaceStore/serve.js";
-import { grepHere } from "../src/workspaceStore/grepHere.js";
+import { GREP_SLICE_BYTES, GREP_SLICE_NOTES, grepHere } from "../src/workspaceStore/grepHere.js";
+import { compareKeys } from "../src/tree/served.js";
 import { partsOf, workspaceGrepIndex } from "../src/workspaceStore/grepIndex.js";
 import { compileGlob, compileGrep, matchingLines, matchingLinesOfBytes, planGrep } from "../src/search/grep.js";
 
@@ -79,16 +92,16 @@ function workspace() {
 }
 
 /** Every page of the index's answer, and every page of the exhaustive one, each as `path:line: text` in order. */
-function fromIndex(ws, scope, { pattern, regex = false, caseSensitive = false, folder = "", files = null }, limit) {
+async function fromIndex(ws, scope, { pattern, regex = false, caseSensitive = false, folder = "", files = null }, limit) {
   const options = { regex, caseSensitive };
   const matcher = compileGrep(pattern, options);
   assert.equal(matcher.error, undefined, pattern);
   const glob = files === null ? null : compileGlob(files).test;
   const judge = judgeFor(ws.rows, { scope, groups: [] });
   const out = [];
-  let cursor = 0;
+  let cursor = null;
   do {
-    const answer = ws.index.grep({ plan: planGrep(pattern, options), matcher, judge, folder, exact: null, glob, cursor, limit, maxBytes: 1 << 24, maxLines: 500 });
+    const answer = await ws.index.grep({ plan: planGrep(pattern, options), matcher, judge, folder, exact: null, glob, cursor, limit, maxBytes: 1 << 24, maxLines: 500 });
     assert.notEqual(answer, null, "the index answered");
     for (const note of answer.notes) for (const { line, text } of note.found) out.push(`${note.path}:${line}: ${text}`);
     cursor = answer.cursor;
@@ -163,7 +176,7 @@ test("the index answers what reading every note answers, through edits, moves an
           const where = pick.of([{}, {}, { folder: "projects" }, { folder: "projects/a" }, { folder: "archive" }, { files: "projects/**/*.md" }, { files: "n1*.md" }]);
           for (const scope of ["team", "private"]) {
             const full = { ...ask, ...where };
-            assert.deepEqual(fromIndex(ws, scope, full, pick.of([3, 100])), await fromEveryNote(ws, scope, full, 100), JSON.stringify({ seed, round, settled, scope, ...full }));
+            assert.deepEqual(await fromIndex(ws, scope, full, pick.of([3, 100])), await fromEveryNote(ws, scope, full, 100), JSON.stringify({ seed, round, settled, scope, ...full }));
           }
         }
       }
@@ -171,7 +184,7 @@ test("the index answers what reading every note answers, through edits, moves an
   }
 });
 
-test("a team reader is answered from the team tables alone, so a private match costs nothing they can see", { skip }, () => {
+test("a team reader is answered from the team tables alone, so a private match costs nothing they can see", { skip }, async () => {
   const ws = workspace();
   ws.row(1, "projects/plan.md");
   ws.text(1, "nothing");
@@ -181,22 +194,22 @@ test("a team reader is answered from the team tables alone, so a private match c
   }
   ws.settle();
   ws.sql.log.length = 0;
-  assert.deepEqual(fromIndex(ws, "team", { pattern: "xylophone" }, 100), []);
-  assert.equal(ws.sql.log.some((query) => query.includes("FROM ws_grep_private")), false);
+  assert.deepEqual(await fromIndex(ws, "team", { pattern: "xylophone" }, 100), []);
+  assert.equal(ws.sql.log.some((query) => query.includes("ws_grep_private")), false);
   assert.equal(ws.sql.log.some((query) => query.includes("FROM chunks")), false, "and no private note is read");
-  assert.equal(fromIndex(ws, "private", { pattern: "xylophone" }, 100).length, 58);
+  assert.equal((await fromIndex(ws, "private", { pattern: "xylophone" }, 100)).length, 58);
 });
 
-test("a rule that hides a folder is not answered from the old tables", { skip }, () => {
+test("a rule that hides a folder is not answered from the old tables", { skip }, async () => {
   const ws = workspace();
   ws.row(1, "projects/plan.md");
   ws.text(1, "xylophone\n");
   ws.settle();
   ws.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, folders: [{ prefix: "projects", visibility: "private" }] });
-  const ask = { plan: planGrep("xylophone"), matcher: compileGrep("xylophone"), judge: judgeFor(ws.rows, { scope: "team", groups: [] }), folder: "", exact: null, glob: null, cursor: 0, limit: 100, maxBytes: 1 << 24, maxLines: 500 };
-  assert.equal(ws.index.grep(ask), null, "not served until the tables follow the rules");
+  const ask = { plan: planGrep("xylophone"), matcher: compileGrep("xylophone"), judge: judgeFor(ws.rows, { scope: "team", groups: [] }), folder: "", exact: null, glob: null, cursor: null, limit: 100, maxBytes: 1 << 24, maxLines: 500 };
+  assert.equal(await ws.index.grep(ask), null, "not served until the tables follow the rules");
   ws.settle();
-  assert.deepEqual(ws.index.grep(ask).notes, []);
+  assert.deepEqual((await ws.index.grep(ask)).notes, []);
 });
 
 test("an edit to a long note writes only the parts it touched", { skip }, () => {
@@ -218,7 +231,7 @@ test("an edit to a long note writes only the parts it touched", { skip }, () => 
   }
 });
 
-test("a match that takes in two lines is found where the note is cut between them", { skip }, () => {
+test("a match that takes in two lines is found where the note is cut between them", { skip }, async () => {
   const ws = workspace();
   const lines = Array.from({ length: 4000 }, (_, n) => (n % 2 === 0 ? `row ${n} ends with alpha` : `bravo starts row ${n}`));
   const text = lines.join("\n");
@@ -228,7 +241,7 @@ test("a match that takes in two lines is found where the note is cut between the
   ws.text(1, text);
   ws.settle();
   const matcher = compileGrep("alpha\\s+bravo", { regex: true });
-  const answer = ws.index.grep({ plan: planGrep("alpha\\s+bravo", { regex: true }), matcher, judge: judgeFor(ws.rows, { scope: "private", groups: [] }), folder: "", exact: null, glob: null, cursor: 0, limit: 5000, maxBytes: 1 << 24, maxLines: 5000 });
+  const answer = await ws.index.grep({ plan: planGrep("alpha\\s+bravo", { regex: true }), matcher, judge: judgeFor(ws.rows, { scope: "private", groups: [] }), folder: "", exact: null, glob: null, cursor: null, limit: 5000, maxBytes: 1 << 24, maxLines: 5000 });
   assert.equal(answer.notes[0].found.length, 2000);
 });
 
@@ -241,5 +254,258 @@ test("lines cut from bytes read as lines cut from text do", () => {
     const matcher = compileGrep("needle");
     assert.deepEqual(matchingLinesOfBytes(new TextEncoder().encode(text), matcher, 10), matchingLines(text, matcher, 10));
     matcher.release();
+  }
+});
+
+/** One page through `grepHere`, from the index or from the grep that reads every note. */
+const page = (ws, scope, ask, { index = true, yieldTo = async () => {}, grepIndex = ws.index } = {}) =>
+  grepHere({ ...ws.store, grepIndex, grepIndexServes: index }, judgeFor(ws.rows, { scope, groups: [] }), ask, { yieldTo });
+
+/** Every page of an answer; `index` says for each whether the index is asked. */
+async function pagesOf(ws, scope, ask, index) {
+  const pages = [];
+  let cursor;
+  do {
+    const asked = index(pages.length);
+    const answer = await page(ws, scope, { ...ask, cursor }, { index: asked });
+    assert.equal(answer.served, true);
+    assert.equal(answer.indexed === true, asked, "answered by the one asked");
+    pages.push(answer);
+    assert.ok(pages.length < 500, "a grep that never ends");
+    cursor = answer.cursor;
+  } while (cursor !== null);
+  return pages;
+}
+const withNotes = (pages) => pages.map(({ notes }) => notes).filter((notes) => notes.length > 0);
+
+/** Notes whose numbers, paths and matches are in no order together. */
+function scattered(count, text, tops = ["\u{1f600}", "\uffee"]) {
+  const ws = workspace();
+  const pick = random(count);
+  for (let n = 0; n < count; n += 1) {
+    ws.row(n, `${pick.of(["projects/b", "projects/a", "projects/secret", "areas", "projects", "archive", ...tops])}/${pick.upTo(1e6)}-${n}.md`);
+    ws.text(n, text(n, pick));
+  }
+  ws.settle();
+  return ws;
+}
+
+test("through grepHere, the index gives today's pages, and a page goes on from either", { skip }, async () => {
+  const ws = scattered(160, (n, pick) => (n % 41 === 0 ? "---\ncontext_encryption: v1\n---\nneedle\n" : `row ${n}\n${"needle\nhay\n".repeat(pick.upTo(4))}`));
+  const asks = [{}, { folder: "projects" }, { folder: "projects/a" }, { folder: "archive" }, { files: "projects/**/*7.md" }, { folder: "projects", files: "projects/b/*" }, { folder: "projects/a", files: "projects/b/*" }, { files: "archive/**" }, { folder: "nowhere" }, { folder: "projects/secret" }];
+  const one = ws.rows.filesUnder("projects/a/")[3].path;
+  asks.push({ files: one }, { files: `/${one} ` }, { folder: "projects/b", files: one });
+  for (const scope of ["team", "private"]) {
+    for (const where of asks) {
+      for (const [pattern, regex] of [["needle", false], ["ow 1", false], ["w", false], ["row \\d+7$", true], ["hay\\nneedle", true]]) {
+        for (const limit of [3, 500]) {
+          const ask = { pattern, regex, limit, ...where };
+          const what = JSON.stringify({ scope, ...ask });
+          const today = await pagesOf(ws, scope, ask, () => false);
+          const indexed = await pagesOf(ws, scope, ask, () => true);
+          assert.deepEqual(withNotes(indexed), withNotes(today), what);
+          assert.deepEqual(indexed.map(({ total, before, queueWaitMs }) => [total, before, queueWaitMs]), indexed.map(() => [null, null, 0]));
+          const locked = (pages) => pages.reduce((sum, { encrypted }) => sum + encrypted, 0);
+          assert.equal(locked(indexed), locked(today), `encrypted notes counted alike: ${what}`);
+          for (const turn of [0, 1]) assert.deepEqual(withNotes(await pagesOf(ws, scope, ask, (n) => n % 2 === turn)).flat(), withNotes(today).flat(), `in turns, ${what}`);
+        }
+      }
+    }
+  }
+});
+
+test("a pattern thousands of notes hold is answered in path order too", { skip }, async () => {
+  // More parts than one page of the index's (2,048) and more notes than are looked up by number (500).
+  const ws = scattered(3000, (n) => `needle ${n}${n % 9 === 0 ? " rare" : ""}${n % 5 === 0 ? " some" : ""}\n`, Array(6).fill("projects/c"));
+  for (const scope of ["team", "private"]) {
+    for (const ask of [{ pattern: "needle", limit: 400 }, { pattern: "needle", folder: "projects/a", limit: 100 }, { pattern: "needle", folder: "projects", limit: 500 }, { pattern: "some", limit: 200 }, { pattern: "rare", limit: 50 }]) {
+      assert.deepEqual(withNotes(await pagesOf(ws, scope, ask, () => true)), withNotes(await pagesOf(ws, scope, ask, () => false)), JSON.stringify({ scope, ...ask }));
+    }
+  }
+});
+
+test("two notes at one path are never split by a page's end", { skip }, async () => {
+  const ws = workspace();
+  for (const n of [1, 2, 3]) {
+    ws.row(n, n === 3 ? "projects/z.md" : "projects/twin.md");
+    ws.text(n, `needle ${n}\n`);
+  }
+  ws.settle();
+  const [first, second] = await pagesOf(ws, "team", { pattern: "needle", limit: 1 }, () => true);
+  assert.deepEqual(first.notes.map((note) => note.found[0].text).sort(), ["needle 1", "needle 2"]);
+  assert.deepEqual(second.notes.map((note) => note.path), ["projects/z.md"]);
+});
+
+test("an index too far behind, or one that throws, leaves today's grep to answer", { skip }, async () => {
+  const ws = scattered(150, (n) => `needle ${n}\n`);
+  const ask = { pattern: "needle", limit: 500 };
+  const today = await page(ws, "private", ask, { index: false });
+  for (let n = 0; n < 101; n += 1) ws.text(n, `needle ${n}\n `);
+  assert.deepEqual(await page(ws, "private", ask), today, "whole, with its counts");
+  ws.settle();
+  assert.equal((await page(ws, "private", ask)).indexed, true);
+
+  const logged = [];
+  const error = console.error;
+  console.error = (line) => logged.push(line);
+  let released = 0;
+  try {
+    const broken = {
+      async grep({ matcher, yieldTo }) {
+        const { release } = matcher;
+        matcher.release = () => {
+          released += 1;
+          release();
+        };
+        await yieldTo();
+        throw new Error("fts5: syntax error near needle in projects/a.md");
+      },
+    };
+    assert.deepEqual(await page(ws, "private", ask, { grepIndex: broken }), today);
+  } finally {
+    console.error = error;
+  }
+  assert.equal(released, 1, "the matcher both used is freed once");
+  assert.deepEqual(logged, ['{"event":"grep_index_failed","kind":"Error"}'], "counted, with nothing of the pattern, a path or a note");
+  assert.deepEqual(await page(ws, "private", ask, { grepIndex: null }), today, "no index at all");
+});
+
+test("a hidden folder is asked of the index as an absent one is", { skip }, async () => {
+  const ws = scattered(200, (n) => `needle ${n}\n`);
+  // Somebody who holds a name is answered from the private tables too, where the hidden folder's notes are.
+  for (const groups of [[], ["@ada"]]) {
+    const work = async (folder) => {
+      const answered = [];
+      const { exec } = ws.sql;
+      ws.sql.exec = (query, ...binds) => {
+        const answer = exec(query, ...binds);
+        answered.push([query, answer.toArray().length]);
+        return answer;
+      };
+      const answer = await grepHere({ ...ws.store, grepIndex: ws.index, grepIndexServes: true }, judgeFor(ws.rows, { scope: "team", groups }), { pattern: "needle", folder }, { yieldTo: async () => {} });
+      ws.sql.exec = exec;
+      return { answer, answered };
+    };
+    const hidden = await work("projects/secret");
+    assert.equal(hidden.answer.indexed, true);
+    assert.deepEqual(hidden.answer.notes, []);
+    assert.deepEqual(hidden, await work("areas/none"));
+    assert.deepEqual(hidden, await work("projects/none"));
+  }
+});
+
+test("a long answer from the index lets other requests in on today's budget", { skip }, async () => {
+  const ws = scattered(300, (n) => `needle ${n}\n${"x".repeat(n % 50 === 0 ? GREP_SLICE_BYTES : 10)}\n`);
+  let reads = 0;
+  let longest = 0;
+  let bytes = 0;
+  const exec = ws.sql.exec;
+  ws.sql.exec = (query, ...binds) => {
+    const answer = exec(query, ...binds);
+    if (/^SELECT data FROM chunks/.test(query)) {
+      reads += 1;
+      bytes += answer.toArray().reduce((sum, { data }) => sum + data.byteLength, 0);
+      longest = Math.max(longest, reads);
+      assert.ok(reads === 1 || bytes < 2 * GREP_SLICE_BYTES + 1000, `${bytes} bytes in one turn`);
+    }
+    return answer;
+  };
+  const answer = await page(ws, "private", { pattern: "needle", limit: 500 }, { yieldTo: async () => void (reads = bytes = 0) });
+  assert.equal(answer.indexed, true);
+  assert.ok(answer.read > 200);
+  assert.ok(longest <= GREP_SLICE_NOTES, `${longest} notes in one turn`);
+});
+
+test("whatever changes while others are let in, the answer is the notes as they are at its end", { skip }, async () => {
+  let turns = 0;
+  let fell = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const pick = random(seed * 7919);
+    const texts = () => pick.of(["needle a\n", "needle b\nneedle c\n", "hay\n", "nee<!--c:ab12-->dle\n", "---\ncontext_encryption: v1\n---\nneedle\n"]);
+    const ws = scattered(180, texts);
+    const gone = new Set();
+    let next = 180;
+    const folder = () => pick.of(["projects/a", "projects/b", "projects/secret", "areas", "archive", "projects"]);
+    const change = async () => {
+      turns += 1;
+      for (let one = pick.upTo(5); one > 0; one -= 1) {
+        const n = pick.upTo(next);
+        const what = pick.next();
+        if (gone.has(n)) continue;
+        if (what < 0.35) ws.text(n, texts());
+        else if (what < 0.75) ws.row(n, `${folder()}/${pick.upTo(1e6)}-${n}.md`);
+        else if (what < 0.85) {
+          gone.add(n);
+          ws.row(n, `projects/${n}.md`, true);
+        } else {
+          ws.text(next, texts());
+          ws.row(next, `${folder()}/${pick.upTo(1e6)}-${next}.md`);
+          next += 1;
+        }
+      }
+      if (pick.next() < 0.5) ws.index.catchUp({ rows: 1 + pick.upTo(6) });
+    };
+    const scope = pick.of(["team", "private"]);
+    const ask = { pattern: pick.of(["needle", "e"]), limit: pick.of([40, 90, 500]), ...pick.of([{}, {}, { folder: "projects" }]) };
+    const answer = await page(ws, scope, ask, { yieldTo: change });
+    if (answer.indexed !== true) {
+      fell += 1;
+      continue;
+    }
+    const now = [];
+    let cursor;
+    do {
+      const today = await page(ws, scope, { ...ask, limit: 500, cursor }, { index: false });
+      now.push(...today.notes);
+      cursor = today.cursor;
+    } while (cursor !== null);
+    const due = now.filter(({ path }) => answer.cursor === null || compareKeys(path, answer.cursor) <= 0);
+    assert.deepEqual(answer.notes, due, JSON.stringify({ seed, scope, ...ask }));
+  }
+  assert.ok(turns > 60, `${turns} turns`);
+  assert.equal(fell, 0);
+});
+
+test("a note moved behind the page's start while others are let in is still on the page", { skip }, async () => {
+  const ws = workspace();
+  for (let n = 0; n < 60; n += 1) {
+    ws.row(n, `projects/m/${String(n).padStart(2, "0")}.md`);
+    ws.text(n, `needle ${n}\n`);
+  }
+  ws.settle();
+  for (const settled of [false, true]) {
+    let moved = false;
+    const from = settled ? 50 : 40;
+    const answer = await page(ws, "team", { pattern: "needle", limit: 500, cursor: "projects/m/09.md" }, {
+      yieldTo: async () => {
+        if (moved) return;
+        moved = true;
+        ws.row(from, `projects/a/${from}.md`);
+        ws.text(3, "needle 3, edited where the last page was\n");
+        if (settled) ws.settle();
+      },
+    });
+    assert.equal(answer.indexed, true);
+    const paths = answer.notes.map((note) => note.path);
+    assert.ok(paths.includes(`projects/a/${from}.md`), "its line was there throughout");
+    assert.equal(paths.includes("projects/m/03.md"), false, "and one the last page gave is not given again");
+  }
+});
+
+test("rules that change while others are let in are not answered from the index", { skip }, async () => {
+  // The tables following the new rules by then or not: the reader was judged by the old ones.
+  for (const [audience, settled] of [["member", true], ["member", false], ["guest", true]]) {
+    const ws = scattered(120, (n) => `needle ${n}\n`);
+    ws.rows.putRules({ ...RULES, folders: [] }, "guest");
+    const matcher = compileGrep("needle");
+    const answer = await ws.index.grep({
+      plan: planGrep("needle"), matcher, judge: judgeFor(ws.rows, { scope: "team", groups: [] }), folder: "", limit: 500, maxBytes: 1 << 24, maxLines: 500,
+      yieldTo: async () => {
+        ws.rows.putRules({ ...RULES, etag: "m.2", accessVersion: 2, folders: [] }, audience);
+        if (settled) ws.settle();
+      },
+    });
+    matcher.release();
+    assert.equal(answer, null, `${audience}, ${settled}`);
   }
 });
