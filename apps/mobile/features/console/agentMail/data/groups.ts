@@ -52,7 +52,7 @@ const folded = (name: string): string => name.normalize("NFKD").replace(/[\u0300
 /** Whether two groups' names are one to the server (`sameGroupName` in `botGroups.js`): "Regatta Week" and "regatta-week" are, and names in other alphabets are compared whole. */
 export function sameGroupName(one: string, other: string): boolean {
   const [a, b] = [folded(one), folded(other)];
-  if ([a, b].some((each) => /[^\u0000-\u007f]/.test(each.replace(/[^\p{L}\p{N}]/gu, "")))) return a === b;
+  if ([a, b].some((each) => /\P{ASCII}/u.test(each.replace(/[^\p{L}\p{N}]/gu, "")))) return a === b;
   const noted = (name: string) => name.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return noted(a) === noted(b);
 }
