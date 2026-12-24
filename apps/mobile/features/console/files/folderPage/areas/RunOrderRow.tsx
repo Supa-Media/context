@@ -64,10 +64,43 @@ export function useRunOrder(io: BotRunIO, bot: string, on: boolean, key: string)
   return { state, reload, save };
 }
 
-export function RunOrderEditor({ control }: { control: OrderControl }) {
-  const { state } = control;
+/**
+ * Saving and loading switch off or take away the very button pressed, and a browser then drops the focus to the top of
+ * the page. This gives it back: to the button that stands there now, or the first tick when that one is off.
+ */
+function keepFocus(root: View | null) {
+  if (Platform.OS !== "web" || root === null) return;
+  const box = root as unknown as HTMLElement;
+  const at = document.activeElement;
+  if (at !== null && at !== document.body && (!box.contains(at) || at.getAttribute("aria-disabled") !== "true")) return;
+  const on = ':not([aria-disabled="true"])';
+  (box.querySelector<HTMLElement>(`[data-testid="bot-run-order-foot"] [role="button"]${on}`) ?? box.querySelector<HTMLElement>(`[role="checkbox"]${on}`))?.focus();
+}
+
+export function RunOrderEditor({ control: given }: { control: OrderControl }) {
+  const { state } = given;
+  const root = useRef<View>(null);
+  const pressed = useRef(false);
+  const control: OrderControl = {
+    ...given,
+    reload: () => {
+      pressed.current = true;
+      given.reload();
+    },
+    save: async (backups, revision) => {
+      pressed.current = true;
+      const why = await given.save(backups, revision);
+      if (why !== null) pressed.current = false;
+      return why;
+    },
+  };
+  useEffect(() => {
+    if (!pressed.current || state.kind === "loading") return;
+    pressed.current = false;
+    keepFocus(root.current);
+  }, [state]);
   return (
-    <>
+    <View ref={root} style={EDITOR}>
       <Text variant="treeMeta">The bot tries these from the top. A login that has hit its limit is skipped for a while.</Text>
       {state.kind === "loading" ? (
         <>
@@ -80,16 +113,16 @@ export function RunOrderEditor({ control }: { control: OrderControl }) {
           <Foot><Button label="Retry" kind="primary" size="lg" onPress={control.reload} testID="bot-run-order-retry" /></Foot>
         </>
       ) : (
-        <Order key={`${state.order.revision} ${state.saved ?? 0}`} order={state.order} saved={state.saved !== undefined} control={control} />
+        <Order key={`${state.order.revision} ${state.saved ?? 0}`} order={state.order} saved={state.saved !== undefined} control={control} refocus={() => keepFocus(root.current)} />
       )}
-    </>
+    </View>
   );
 }
 
 /** What to focus once a move or a tick has redrawn the list. */
 type Focus = `${ProviderId}-${"up" | "down" | "use"}`;
 
-function Order({ order, saved: justSaved, control }: { order: RunOrder; saved: boolean; control: OrderControl }) {
+function Order({ order, saved: justSaved, control, refocus }: { order: RunOrder; saved: boolean; control: OrderControl; refocus: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const known = [...order.backups, ...order.available];
   const saved = order.backups.map((each) => each.id);
@@ -111,15 +144,17 @@ function Order({ order, saved: justSaved, control }: { order: RunOrder; saved: b
     box?.querySelector<HTMLElement>('[role="button"], [role="checkbox"]')?.focus();
   }, [backups]);
 
-  // Back from a save the list is drawn again and Save is off: say so, and give the focus the first thing to press.
+  // Back from a save the list is drawn again: a screen reader hears so.
   useEffect(() => {
     if (!justSaved) return;
     setHeard("Saved");
-    if (Platform.OS !== "web") return AccessibilityInfo.announceForAccessibility("Saved");
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    const box = [...targets.current].find(([id, view]) => id.endsWith("-use") && view !== null)?.[1] as unknown as HTMLElement | undefined;
-    box?.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
+    if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility("Saved");
   }, [justSaved]);
+  const land = useRef(refocus);
+  land.current = refocus;
+  useEffect(() => {
+    if (problem !== null) land.current();
+  }, [problem]);
 
   const changed = backups.join() !== saved.join();
   const change = (next: readonly ProviderId[], words: string, focus: Focus) => {
@@ -157,7 +192,7 @@ function Order({ order, saved: justSaved, control }: { order: RunOrder; saved: b
   const editable = order.sharing && order.sharedLogins > 0;
   const rows = backups.flatMap((id) => known.filter((each) => each.id === id));
   const unused = editable ? known.filter((each) => !backups.includes(each.id)) : [];
-  const drops = dropWords(order.drops, order.environment);
+  const drops = dropWords(order.drops, order.environment, changed);
   const nothing = order.main.position === null && rows.length === 0;
 
   return (
@@ -195,7 +230,7 @@ function Order({ order, saved: justSaved, control }: { order: RunOrder; saved: b
       ) : null}
       {order.sharedLogins > 0 && !order.sharing ? <Said testID="bot-run-order-cost">If you switch, this bot will use the shared logins first. Its work will count against their plans.</Said> : null}
       {order.sharedLogins > 0 && drops !== null ? <Said testID="bot-run-order-drops">{drops}</Said> : null}
-      {problem === null ? null : <Said role="alert" testID="bot-run-order-problem">{problem.stale === true ? problem.error : `${problem.error} ${order.sharing ? "Your changes are still here." : "Nothing changed."}`}</Said>}
+      {problem === null ? null : <Said role="alert" testID="bot-run-order-problem">{problem.stale === true ? `${problem.error.replace(/'/g, "’")}${changed ? " Your changes here will be lost." : ""}` : `${problem.error} ${order.sharing ? "Your changes are still here." : "Nothing changed."}`}</Said>}
       <Foot>
         {problem?.stale === true ? (
           <Button label="Reload" kind="primary" size="lg" onPress={control.reload} testID="bot-run-order-reload" />
@@ -206,7 +241,7 @@ function Order({ order, saved: justSaved, control }: { order: RunOrder; saved: b
         )}
         {editable ? <Text variant="treeMeta" testID="bot-run-order-changed">{changed ? "Unsaved changes" : justSaved ? "Saved" : "No changes"}</Text> : null}
       </Foot>
-      <Text variant="treeMeta">Applies on next run</Text>
+      {order.sharedLogins === 0 ? null : <Text variant="treeMeta">Applies on next run</Text>}
       <View role="status" aria-live="polite" style={styles.heard} testID="bot-run-order-heard">
         <Text variant="treeMeta">{heard}</Text>
       </View>
@@ -284,9 +319,11 @@ function Said({ children, role, testID }: { children: ReactNode; role?: "alert" 
 
 function Foot({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  return <View style={styles.foot}>{children}</View>;
+  return <View style={styles.foot} testID="bot-run-order-foot">{children}</View>;
 }
 
+// The rows' own editor spacing (`BotRunRows`), kept inside the one box the focus is looked for in.
+const EDITOR = { gap: space.x3 } as const;
 const ARROW = { width: layout.minTouchTarget, height: layout.minTouchTarget } as const;
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
