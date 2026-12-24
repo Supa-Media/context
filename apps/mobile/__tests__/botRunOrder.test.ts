@@ -223,6 +223,7 @@ describe("the other states", () => {
     await page.press("bot-run-environment-research");
     expect(page.text("bot-run-environment-lost")).toBe("Codex has no login in Research, so this bot will stop using it as a backup.");
     expect(page.writes).toEqual([]);
+    expect(page.asks.filter((each) => each.op === "order").slice(-2)).toEqual([{ op: "order", bot: "ledger" }, { op: "order", bot: "ledger", environment: "research" }]);
     await page.press("bot-run-environment-save");
     expect(page.writes).toEqual([[["environment", "research"]]]);
   });

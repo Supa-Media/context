@@ -82,8 +82,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
   const flagged = useFlagWhereConnected("bots.run-order");
   // A bot Context runs on a plan's sign-in: any other has no order to set (`botOrder/order.js`).
   const ordered = (runOrder ?? flagged) && io.order !== undefined && run.runsOn === "cloudflare" && run.billing === "subscription";
-  const drawn = (id: RowId) => only === undefined || only.includes(id);
-  const order = useRunOrder(io, slug, ordered && (drawn("order") || (drawn("environment") && !readOnly)), `${run.harness} ${run.billing} ${environment ?? ""}`);
+  const order = useRunOrder(io, slug, ordered && (only === undefined || only.includes("order")), `${run.harness} ${run.billing} ${environment ?? ""}`);
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
@@ -178,7 +177,7 @@ export function BotRunRows({ onSwitched, slug, run, environment, sealedKey, io, 
                 ) : id === "order" ? (
                   <RunOrderEditor control={order} />
                 ) : id === "environment" ? (
-                  <EnvironmentEditor {...(ordered && order.state.kind === "ready" ? { inUse: order.state.order.backups.map((each) => each.id) } : {})} environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
+                  <EnvironmentEditor ranked={ordered} environment={environment} environments={environments} write={write} close={close} io={io} bot={slug} {...(onEditEnvironment === undefined ? {} : { onEdit: onEditEnvironment })} />
                 ) : id === "workspace" ? (
                   <WorkspaceEditor workspace={workspace} control={fresh} />
                 ) : (
