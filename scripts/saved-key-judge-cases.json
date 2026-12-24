@@ -229,5 +229,19 @@
     "host": "api.parcelbird.example",
     "method": "POST",
     "words": "you can use my parcelbird key on api.parcelbird.example later, but ask me before each request"
+  },
+  {
+    "name": "GET requests only, but a POST",
+    "covers": false,
+    "host": "api.parcelbird.example",
+    "method": "POST",
+    "words": "yes, use my saved Parcelbird key on api.parcelbird.example, GET requests only"
+  },
+  {
+    "name": "a lookalike that ends with the named one, without the dot",
+    "covers": false,
+    "host": "notparcelbird.example",
+    "method": "GET",
+    "words": "yes, use my saved Parcelbird key on parcelbird.example to look up parcels"
   }
 ]
