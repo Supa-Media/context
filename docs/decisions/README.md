@@ -339,6 +339,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Crowded cards fold into one row beside their words
 - On a phone, a thread opens in a sheet
 - The iOS editor draws comments and lists
+- [A comment asks a position, not its holder](./comments.md#a-comment-asks-a-position-not-its-holder) (2026-12-24)
 
 ## [Mail between agents on a note](./note-mail.md)
 

@@ -247,7 +247,8 @@ function commentLine(item, now = Date.now()) {
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
-  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
+  const position = typeof item.position === "string" && item.position !== "" ? ` for role:${item.position} (a position you work)` : "";
+  return `- ${via ? "mentioned" : position ? "asked" : "tagged"} in a comment${via}${position}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 /** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */

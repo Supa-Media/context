@@ -277,6 +277,40 @@ the note shows who was asked) and `subscribe`, `unsubscribe`, `mute` and
 `unmute` (with `thread`); a reply or resolve through it answers the
 connection's own item. Test: `apps/mcp/test/commentInbox.test.mjs`.
 
+## A comment asks a position, not its holder
+
+SUPA-236, 2026-12-24. `@role:pos-3` in a comment (or `mention: ["role:pos-3"]`,
+or the position's older slug, `role:cto`) asks whoever works that position. The
+item is kept for `role:pos-3` and its obligation is owed by `pos-3`
+(`apps/mcp/src/workspaceStore/commentRoles.js`); neither names a holder. Who
+works it is read from the org chart on every read, as role mail reads it, so a
+handover writes nothing: the next read finds the new holder, and the former one
+no longer finds what their position was asked. Keeping the item for the holder
+instead would need every handover to find and move open threads, and one it
+missed would stay with somebody who left the position.
+
+- **One thread, one ask.** The obligation is keyed by the comment thread, and a
+  reader tagged by name and by position sees the thread once.
+- **Only a receipt clears it**: a reply in that thread by whoever works the
+  position now, or the thread resolved or taken out of the note. A comment
+  elsewhere in the note, a mail `close` and a former holder's reply clear
+  nothing. No words in a comment are a vote; a decision is
+  [a position review](./identity-and-access/position-reviews.md).
+- **A person is named on a receipt only by their account.** An author line is
+  note text anyone who may edit the note can write, so a person's reply read
+  from the note clears the ask as answered in the note and names nobody.
+- **It opens nothing.** Every list reads at its reader's own clearance. A
+  position held by a person who may not open the note is refused at write time,
+  and one whose own note the writer can't open reads as one that is not there.
+- **Vacant**, it goes up to the first held position, as role mail does.
+- **Not yet:** a comment on a sheet's cell asks nobody this way, as it tells
+  nobody it tags by name, and the app's @ list does not offer positions.
+
+Off unless `CONTEXT_COMMENT_ROLES` covers the workspace, under
+`CONTEXT_ORG_CORE`: on in previews, off in staging and production until its QA
+passes. Turned off again, what was asked is kept and resolving still clears it.
+Reversing any of this fails `apps/mcp/test/commentRoles.test.mjs`.
+
 ## There is no comment email (removed by Dev2, 2026-12-16)
 
 The opt-in comment email digest (part 1d of projects/doc-collaboration,

@@ -21,6 +21,7 @@ import { threadKeyOf } from "./mailRows/seen.js";
 import { handlesKept, seatHeldBy } from "./mailRows/sameChat.js";
 import { obligations } from "./obligations.js";
 import { placeOf, refOf, seatOfRow } from "./owedList.js";
+import { roleThreadOf, roleWho } from "./commentRoleKeys.js";
 import { namesOf, seatOf } from "./positionMail.js";
 
 /** The most asks one act takes. */
@@ -96,6 +97,8 @@ function openIn(ctx, noteId, short, thread) {
 
 /** The comment thread a page's ask was written in (`docAsks.js`), or null for one made from a line of the page. */
 function commentOf(sql, row) {
+  const asked = roleThreadOf(row.thread);
+  if (asked !== null) return asked;
   if (!row.thread.startsWith("c")) return null;
   return orNull(all(sql.exec("SELECT thread FROM ws_doc_asks WHERE note_id = ? AND key = ?", row.note_id, row.thread))[0]?.thread, 64);
 }
@@ -178,6 +181,9 @@ function dropWaiting(ctx, row, path, at) {
     if (row.source === "comment") inbox?.dropDoc?.(bot, where, row.thread);
     else inbox?.closeAsk?.(bot, where, at, { thread: row.thread });
   }
+  // A comment that asked a position: its item is held by the position (`commentRoles.js`).
+  const asked = row.source === "comment" ? roleThreadOf(row.thread) : null;
+  if (asked !== null) store.commentPings?.answer(roleWho(row.position), row.note_id, asked, at);
   const seat = row.source === "mail" && text(row.position) ? seatOf(reader.seats, row.position) : null;
   if (row.source !== "mail" || !text(row.position)) return;
   for (const position of seat ? namesOf(seat) : [row.position]) sql.exec("UPDATE ws_position_mail SET pending = 0 WHERE position = ? AND note_id = ? AND thread = ?", position, row.note_id, row.thread);
