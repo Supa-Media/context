@@ -100,8 +100,9 @@ fn later_scripts(table: &str) -> String {
 /// Loads the hosted page instead, once, if a kept script will not load or nothing is drawn in ten seconds.
 ///
 /// A copy that does not start must not be what every launch opens. Reloading
-/// asks the network, because the live address is where this document is shown.
-const GIVE_UP: &str = r#"(function(){var key="context.kept-copy-failed";var done=false;function hosted(){if(done)return;done=true;try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch(e){return;}location.reload();}addEventListener("error",function(event){var from=event.target;if(from&&from.tagName==="SCRIPT"&&String(from.src).indexOf("app://")===0)hosted();},true);setTimeout(function(){var root=document.getElementById("root");if(!root||!root.firstElementChild)hosted();},10000);})();"#;
+/// asks the network, because the live address is where this document is shown. With no network it stays: the hosted
+/// page is not there either.
+const GIVE_UP: &str = r#"(function(){var key="context.kept-copy-failed";var done=false;function hosted(){if(done||navigator.onLine===false)return;done=true;try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1");}catch(e){return;}location.reload();}addEventListener("error",function(event){var from=event.target;if(from&&from.tagName==="SCRIPT"&&String(from.src).indexOf("app://")===0)hosted();},true);setTimeout(function(){var root=document.getElementById("root");if(!root||!root.firstElementChild)hosted();},10000);})();"#;
 
 /// The part of the live document's policy that a tag can carry. The document shown from here has no headers of its own.
 const POLICY: &str = r#"<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">"#;
