@@ -550,7 +550,7 @@ function RankedRow({
                 ) : (
                   <>
                     {done ? "" : `${health.words} · `}
-                    <Text variant="treeMeta" testID="projects-status">
+                    <Text variant="meta" testID="projects-status">
                       {statusLabel}
                     </Text>
                   </>

@@ -70,6 +70,7 @@ const CORPUS = [
   '---\nactor: "[[2-products/context-lc/overview]]"\n---\nfront matter, rooted',
   '---\nactor: "[Bot](../../2-products/context-lc/overview.md)"\n---\nfront matter, relative',
   "---\nactor: [[2-products/context-lc/overview|Bot]]\n---\nfront matter, unquoted",
+  "from the root [[/index]], [[/2-products/context-lc/overview#shape|the app]] and [x](/index.md)",
   "loose names [[Eve]], [[Love Thy Neighbor]], [[Unique_Name]] and [[OVERVIEW]]",
 ];
 
@@ -84,6 +85,7 @@ const NAMES = [
   "1-projects/persistence/assets/diagram.png",
   "2-areas/people/eve.md",
   "1-projects/love-thy-neighbor.md",
+  "index.md",
 ];
 
 const RENAMES: [string, string][] = [
@@ -91,6 +93,7 @@ const RENAMES: [string, string][] = [
   ["1-projects/persistence/sibling.md", "4-archive/2026/sibling.md"],
   ["3-resources/unique-name.md", "3-resources/renamed-name.md"],
   ["2-areas/people/eve.md", "2-areas/people/eve-adams.md"],
+  ["index.md", "home.md"],
 ];
 
 /** Every place the referring note might be, including two it was moved to. */
@@ -174,6 +177,54 @@ describe("the shared link engine and the gateway's agree", () => {
         }
       }
     }
+  });
+
+  // Sabotage, confirmed to fail: drop the leading slash in either `expressLink`.
+  describe("a repair where a folder has a note of the top-level note's name", () => {
+    const at = "1-projects/persistence/overview.md";
+    const twin = "1-projects/persistence/home.md";
+    const cases: [written: string, from: string, to: string, repaired: string][] = [
+      ["[[/index]]", "index.md", "home.md", "[[/home]]"],
+      ["![[/index#part|start]]", "index.md", "home.md", "![[/home#part|start]]"],
+      ["[x](/index.md)", "index.md", "home.md", "[x](/home.md)"],
+      ['[x](</index.md#part> "a title")', "index.md", "home.md", '[x](</home.md#part> "a title")'],
+      ["[[/2-areas/index]]", "2-areas/index.md", "home.md", "[[/home]]"],
+      ["[x](/2-areas/index.md)", "2-areas/index.md", "2-areas/home.md", "[x](/2-areas/home.md)"],
+    ];
+    test.each(cases)("%s keeps its leading slash and opens the same note", (written, from, to, repaired) => {
+      const renames = new Map([[from, to]]);
+      const before = [from, twin, at];
+      const after = [to, twin, at];
+      for (const engine of [shared, gateway]) {
+        const answer = engine.rewriteLinks(written, { fromPath: at, toPath: at, renames, byName: engine.indexByName(before) });
+        expect(answer).toEqual({ text: repaired, changed: 1 });
+        const link = engine.parseLinks(answer!.text)[0] as shared.Link;
+        expect(engine.resolveLink(link, at, engine.indexByName(after))).toBe(to);
+      }
+      const inbound = { relative: "rooted" as const, names: shared.indexByName(after) };
+      expect(shared.rewriteLinks(written, { fromPath: at, toPath: at, renames, byName: shared.indexByName(before), inbound })?.text).toBe(repaired);
+    });
+
+    test("a link with no leading slash is written as before", () => {
+      const unslashed: typeof cases = [
+        ["[[2-areas/index]]", "2-areas/index.md", "2-areas/home.md", "[[2-areas/home]]"],
+        ["[x](../../index.md)", "index.md", "home.md", "[x](../../home.md)"],
+        ["[[index]]", "index.md", "home.md", "[[home]]"],
+      ];
+      for (const [written, from, to, repaired] of unslashed) {
+        for (const engine of [shared, gateway]) {
+          const options = { fromPath: at, toPath: at, renames: new Map([[from, to]]), byName: engine.indexByName([from, twin, at]) };
+          expect(engine.rewriteLinks(written, options)?.text, written).toBe(repaired);
+        }
+      }
+    });
+
+    test("only the note holding the link moved: its link from the root is left as written", () => {
+      for (const engine of [shared, gateway]) {
+        const options = { fromPath: at, toPath: "4-archive/overview.md", renames: new Map<string, string>(), byName: engine.indexByName(["index.md", twin, at]) };
+        expect(engine.rewriteLinks("[[/index]] and [x](/index.md)", options)).toBeNull();
+      }
+    });
   });
 
   test("a whole rewrite produces the same bytes, and the same count", () => {

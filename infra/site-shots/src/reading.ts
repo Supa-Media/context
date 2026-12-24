@@ -16,9 +16,12 @@ export const MAX_BROWSE_TEXT = 12_000;
  * bus checkout's card boxes, terms box and Purchase button sat past the 80th
  * (the owner's review, 2026-10-26), so they had no number to fill or press.
  * The gateway shows the model the first ones and every box past them, and
- * pages through the rest (Tex's `gateway/agent/browse.js`).
+ * pages through the rest (Tex's `gateway/agent/browse.js`). It was 300 until
+ * a Wikipedia article's See also links sat past it on some loads and could not
+ * be read or pressed (2026-12-24). Kept under `FRAME_REF_BASE`, where frames'
+ * numbers start.
  */
-export const MAX_ELEMENTS = 300;
+export const MAX_ELEMENTS = 900;
 /** How many of the page's elements a reading looks at for something to number; past it a page is read as far as here. */
 export const MAX_SCANNED = 5_000;
 
@@ -55,10 +58,15 @@ export function snapshotSource(base: number, max: number): string {
     something already numbered by what it is.
   */
   const clickable = (el) => pointer(el) && !pointer(el.parentElement) && !el.querySelector(query);
+  // The headings passed since the last numbered element: the next one is where their section starts.
+  let headings = [];
+  const heading = "h1, h2, h3, h4, h5, h6, [role=heading]";
   const all = document.body ? document.body.querySelectorAll("*") : [];
   for (let i = 0; i < all.length && i < ${MAX_SCANNED}; i++) {
     const el = all[i];
     if (elements.length >= ${max}) break;
+    // A heading inside a link is that link's own words, not a section's.
+    if (el.matches(heading) && !el.closest(query) && visible(el) && clean(el.innerText)) headings.push(clean(el.innerText));
     const named = el.matches(query);
     if (!named && !clickable(el)) continue;
     if (!visible(el) || el.disabled) continue;
@@ -73,6 +81,9 @@ export function snapshotSource(base: number, max: number): string {
     else if (tag === "input" || tag === "textarea") item.filled = (el.value || "").length > 0;
     else if (el.isContentEditable) item.filled = (el.innerText || "").trim().length > 0;
     if (tag === "select") item.label = item.label + " (now: " + clean(el.selectedOptions[0] && el.selectedOptions[0].innerText) + ")";
+    const section = headings.filter((words) => words !== item.label).slice(-3).join(" / ");
+    if (section) item.section = section;
+    headings = [];
     elements.push(item);
   }
   const text = (document.body ? document.body.innerText : "") || "";
@@ -125,6 +136,7 @@ export async function snapshot(page: BrowsePage): Promise<Reading> {
     }
     if (typeof e.filled === "boolean") element.filled = e.filled;
     if (typeof e.checked === "boolean") element.checked = e.checked;
+    if (typeof e.section === "string" && e.section) element.section = e.section.slice(0, 160);
     elements.push(element);
   }
   return {

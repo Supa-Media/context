@@ -12,7 +12,8 @@
  * (`isOwedAsk`, the one rule every count reads). A note to everyone, an ack, a close and a line in a helper's own note
  * are not asks. The bot's own line in a mail ask's thread clears it, and a line in another thread of that note does
  * not; a close line in its thread, by the bot or anyone, drops it; a routine is also cleared where it is marked
- * answered. Rows older than two weeks go, and a bot keeps at most `MAX_PER_BOT`.
+ * answered. A mail ask whose thread left its note goes with it (`tidy`): dropped where it ended with nothing owed, moved
+ * where it went on in another note. Rows older than two weeks go, and a bot keeps at most `MAX_PER_BOT`.
  *
  * The queue kept before (`ws_bot_inbox`, one row per bot and note) moves in once, each row tagged `legacy`: still
  * listed and counted in the bot's check, cleared by any line of its bot in that note as before, and never escalated or
@@ -34,6 +35,8 @@ import { helperOfNote } from "./botMail.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId, obligations } from "./obligations.js";
 import { dueOf } from "./asks/answerBy.js";
+import { threadPlace } from "./askThread.js";
+import { moveRows } from "./mailAdopt.js";
 import { addBlockerColumns, addTaskBlocks, blockAsk, blockTask, blockerOf, positionBlocker, reopenSet, taskBlocks } from "./askBlockers.js";
 
 const { mailJoinName } = areaBots;
@@ -221,7 +224,7 @@ export function queueObligation(row) {
  * @param {any} sql
  * @param {{rows?: any, now?: () => number}} deps
  */
-export function botInbox(sql, { rows = null, now = Date.now, directory = () => null, orgCore = () => false } = {}) {
+export function botInbox(sql, { rows = null, objects = null, now = Date.now, directory = () => null, orgCore = () => false } = {}) {
   preparePositions(sql);
   obligations(sql);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -260,7 +263,29 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
     return rows.byNoteId(row.note_id)?.path ?? null;
   }
 
+  /**
+   * The mail asks of `bot` (every bot's with none) whose thread is no longer in its note (`askThread.js`): one that
+   * ended with nothing owed leaves the queue, and one live in another note follows it there, with its state and
+   * obligation (`mailAdopt.js` `moveRows`). Any doubt leaves the ask where it is.
+   */
+  function tidy(bot = null, at = now()) {
+    const held = all(sql.exec(`SELECT rowid AS id, * FROM ws_bot_asks WHERE kind = 'mail' AND thread_key != ''${bot === null ? "" : " AND bot = ?"}`, ...(bot === null ? [] : [bot])));
+    for (const row of held) {
+      const place = threadPlace(sql, objects, { noteId: row.note_id, thread: row.thread_key, sender: row.sender, at: Number(row.at), names: [row.bot, row.handed_from] }, at);
+      if (place === null) continue;
+      if (place.ended) {
+        drop(row);
+        logLeft("cleared", row, at, { by: "thread", outcome: "closed" });
+        events.record({ bot: row.bot, event: "closed", noteKey: row.note_key, note: row.note, mailKind: mailKindOf(row), by: "thread", at });
+        continue;
+      }
+      const path = rows?.byNoteId?.(place.movedTo)?.path ?? null;
+      if (path !== null) moveRows(sql, row.note_id, row.note, place.movedTo, path, { threads: [row.thread_key], rest: false });
+    }
+  }
+
   return {
+    tidy,
     /**
      * One item for `bot` per note and thread: kept once, with its newest time and sender. Only what is owed an answer
      * (`isOwedAsk`) is kept; every line is still logged as asked, since the scorecard counts the notes too. A new line
@@ -440,6 +465,7 @@ export function botInbox(sql, { rows = null, now = Date.now, directory = () => n
     /** The same list without a check-in: nothing says the bot was here, so an idle bot's time is not moved (`workWake.js`). */
     list(bot, sees = () => true, at = now(), work = false) {
       const name = mailJoinName(bot);
+      tidy(name, at);
       const items = [];
       for (const row of positionAsks(sql,directory(),sees,name,{orgCore:orgCore()})) {
         const note=pathOf(row);

@@ -256,6 +256,8 @@ jobs:
           node --test scripts/image-model-probe.test.mjs
           # The made-up asks the quiet-ask judge is tried on, and the sums that say where it was wrong.
           node --test scripts/ask-age-probe.test.mjs
+          # The made-up yeses the saved-key judge is tried on, and the sums that say where it was wrong.
+          node --test scripts/saved-key-judge-probe.test.mjs
           # The staging Google events job prints to its public log only event and reason words.
           node --test scripts/google-connect-events.test.mjs
           # The reach-based test selection precheck runs before a push (scripts/precheck-tests.mjs), proved on a
