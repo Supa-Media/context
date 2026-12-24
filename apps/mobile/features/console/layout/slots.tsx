@@ -116,6 +116,25 @@ export function consoleAccountSlot({
   );
 }
 
+/** The phone's bars as they are on Home, for the Home under a page being swiped away (`AppFrame`'s `homeBar`). */
+export function homeBars({
+  switcherProps,
+  setSyncOpen,
+  ...bottom
+}: Omit<Parameters<typeof consoleBottomBar>[0], "browsing" | "noteOpen" | "mapOpen"> & {
+  switcherProps: ComponentProps<typeof SwitcherMenu>;
+  setSyncOpen: Dispatch<SetStateAction<boolean>>;
+}) {
+  const { data } = bottom;
+  // On Home the search is of everything, whatever folder the page over it is.
+  const onHome = { ...data, files: { ...data.files, selectedPath: null } };
+  return {
+    accountSlot: <SwitcherMenu {...switcherProps} trigger="phone" phoneNamed={data.visitor === undefined} />,
+    syncSlot: consoleSyncSlot({ phone: true, browsing: true, data, setSyncOpen }),
+    bottomBar: consoleBottomBar({ ...bottom, data: onHome, browsing: true, noteOpen: false }),
+  };
+}
+
 export function consoleAsidePanel({
   data,
   meetingsAt,
