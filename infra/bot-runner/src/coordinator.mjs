@@ -115,6 +115,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const shown = new Set(); // inbox and signal files a turn has seen
   const seen = new Set(); // signals by thread, kind and time: the runner may send one twice
   const ends = new Set(); // threads whose end a turn has seen
+  const told = new Set(); // messages between threads a turn has seen
   const asked = new Map(); // how many turns were shown each unanswered message
   let steers = [], turns = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
@@ -217,7 +218,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // A slow provider can use up a whole turn before a reply is sent. The next one then only answers, with longer to do it;
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
-    const outcome = await turn((recaps) => wakeText({ snapshot: before, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
+    const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
+    const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
     last = outcome;
     cut = outcome.cut;
@@ -228,6 +230,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       }
       for (const t of before.threads) if (t.ended) ends.add(`helper-${t.id.slice(2)}.json`);
       for (const p of before.people) asked.set(p.key, (asked.get(p.key) ?? 0) + 1);
+      for (const m of messages) told.add(m.id);
       steers = [];
     } else for (const e of events) if (e.item.type === "signal") seen.delete([e.item.thread, e.item.signal, e.item.at].join("|"));
     if (!outcome.ok) {

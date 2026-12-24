@@ -92,10 +92,12 @@ RUN printf '%s\n' \
   && test "$(id -u agy):$(id -g agy)" = "1001:1001" \
   && id -Gn agy | grep -qw bot \
   && su -s /bin/sh agy -c 'test -x /usr/local/bin/agy && test -x /usr/local/bin/agy-run'
-COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/threads.mjs src/threadSteps.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs src/budget.mjs src/steers.mjs src/coordinatorLedger.mjs src/workHints.mjs src/coordinator.mjs src/coordinatorWake.mjs src/coordinatorTools.mjs /usr/local/lib/
+COPY src/helperPool.mjs src/managedHelperNote.mjs src/helperMessages.mjs src/threads.mjs src/threadSteps.mjs src/threadMessages.mjs src/agy-profile.mjs src/agy-headless.mjs src/agy-inbox.mjs src/personFirst.mjs src/humanReplyPlan.mjs src/humanReply.mjs src/budget.mjs src/steers.mjs src/coordinatorLedger.mjs src/workHints.mjs src/coordinator.mjs src/coordinatorWake.mjs src/coordinatorTools.mjs /usr/local/lib/
 COPY src/work.mjs /usr/local/lib/context-work.mjs
 # SUPA-325: the command a helper keeps its checklist with, the same in every harness.
 RUN printf '%s\n' '#!/bin/sh' 'exec node /usr/local/lib/threadSteps.mjs "$@"' > /usr/local/bin/thread-steps && chmod 755 /usr/local/bin/thread-steps
+# And the one a thread messages another thread of its bot with (`threadMessages.mjs`).
+RUN printf '%s\n' '#!/bin/sh' 'exec node /usr/local/lib/threadMessages.mjs "$@"' > /usr/local/bin/thread-message && chmod 755 /usr/local/bin/thread-message
 # SUPA-309: pnpm, npm, npx and yarn go through the box-wide build lock, so heavy commands (install, test, typecheck,
 # build, export) take turns while several helpers are on code steps. The lock takes the commands' own names in
 # /usr/local/bin, which is first on the box's PATH and on the PATH a login shell sets (`bash -lc`, as Codex runs
