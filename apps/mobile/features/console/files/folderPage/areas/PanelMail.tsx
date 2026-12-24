@@ -10,13 +10,13 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { radii, space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel } from "../../mail/model";
 import { OwnerFace, type Face } from "../Glyphs";
 import { titleOf } from "@context/shared/src/texShared/mailThreads.cjs";
@@ -71,14 +71,12 @@ function useThreads(paths: readonly string[], read: PanelMailTools["read"]): Rea
 
 export function PanelMail({ area, holder, label, tools }: { area: string; holder: string | null; label: (owner: string) => string; tools: PanelMailTools }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const paths = tools.notesIn(area);
   const threads = useThreads(paths, tools.read);
   const mine = tools.me === undefined ? null : senderNote(area, tools.me);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
-  const fieldFont = useFieldFont(pointerType.ui);
   const hasMine = mine !== null && (paths.includes(mine) || sent === mine);
   const canStart = holder !== null && mine !== null && tools.create !== undefined && tools.me !== undefined && !hasMine;
 
@@ -136,17 +134,18 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
       ) : null}
       {canStart && holder !== null ? (
         <View style={styles.write}>
-          <TextInput
+          <TextField
+            label={`Write to ${label(holder)}`}
+            labelHidden
+            size="sm"
             value={text}
             onChangeText={(next) => {
               setText(next);
               setProblem(null);
             }}
             onSubmitEditing={() => void start()}
-            accessibilityLabel={`Write to ${label(holder)}`}
             placeholder={`Write to ${label(holder)}…`}
-            placeholderTextColor={colors.muted}
-            style={[styles.input, fieldFont]}
+            containerStyle={styles.input}
             testID="area-panel-mail-input"
           />
           <Button label="Send" kind="primary" size="sm" style={{ alignSelf: "center" }} onPress={() => void start()} testID="area-panel-mail-send" />
@@ -167,6 +166,6 @@ const makeStyles = (colors: Colors) =>
     hover: { backgroundColor: colors.chipFill },
     threadText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     write: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x1 },
-    input: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.body, color: colors.text, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
+    input: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     problem: { color: colors.critText },
   });

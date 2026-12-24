@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, type StyleProp, type TextStyle } from "react-native";
+import { listenForLinkKeys } from "../linkKeys";
 import { pointerType as t } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { Text } from "./Text";
+
+listenForLinkKeys();
 
 /**
  * A secondary action drawn as words: link blue (#3B5BDB on paper, #657CE6 on

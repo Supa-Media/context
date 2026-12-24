@@ -12,6 +12,9 @@
  *   `expectedEtag` (every move of a `ws.write.moveMany`). If the first ask did land before the restart, the second
  *   finds the etag moved on and is refused as a conflict, so it can never apply twice.
  *
+ * `ws.grep` is a read and is left out: it is the heaviest one, and when greps themselves ran the object out of memory,
+ * every one of them was sent again to the restarted object at once (2026-12-24). The agent is told to try again.
+ *
  * Every other write is sent once, as before: a write with no etag that landed before the throw would apply twice.
  * An overloaded object is not asked again either (Cloudflare's advice: more asks only deepen the queue).
  *
@@ -66,7 +69,6 @@ export const READ_OPS = Object.freeze(
     "ws.facts.rows",
     "ws.orient.survey",
     "ws.org.live",
-    "ws.grep",
     "ws.search",
     "ws.meaning.query",
     "ws.meaning.snippets",
