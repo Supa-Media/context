@@ -66,7 +66,8 @@ export function ExplorerTree({
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}
-      role="tree"
+      // A place to go from, not an ARIA tree: its rows are buttons that say open or closed, reached by Tab.
+      role="navigation"
       aria-label="Folders and notes"
       testID="explorer-tree"
     >

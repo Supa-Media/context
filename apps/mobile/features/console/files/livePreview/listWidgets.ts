@@ -97,6 +97,8 @@ export class TaskWidget extends WidgetType {
     if (this.trailingSpace) classes.push("cm-lp-task-spaced");
     span.className = classes.join(" ");
     span.setAttribute("role", "checkbox");
+    // The words of the task are the line it is in, which is read after it.
+    span.setAttribute("aria-label", "Task");
     span.setAttribute("aria-checked", this.checked ? "true" : "false");
     const box = document.createElement("span");
     box.className = "cm-lp-task-box";

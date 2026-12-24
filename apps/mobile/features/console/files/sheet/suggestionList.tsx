@@ -28,6 +28,7 @@ export function SuggestionList({ suggestions, highlight, onPick }: Omit<Suggesti
           key={s}
           accessibilityRole="button"
           accessibilityState={{ selected: i === highlight }}
+          {...({ "aria-current": i === highlight } as object)}
           onPress={() => onPick(s)}
           style={(state) => [styles.option, (i === highlight || (state as { hovered?: boolean }).hovered) && styles.optionOn]}
         >

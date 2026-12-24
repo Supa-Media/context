@@ -24,7 +24,7 @@ const messageOf = (mail: Outgoing, me: string): MessageRow => ({
   kind: mail.thread === null ? "note" : "reply",
   text: mail.text,
   reply_to: null,
-  unsent: { id: mail.id, problem: mail.problem, ...(newGroupOf(mail.chat) === null ? {} : { group: true as const }) },
+  unsent: { id: mail.id, problem: mail.problem, ...(mail.tabOnly === true ? { tabOnly: true as const } : {}), ...(newGroupOf(mail.chat) === null ? {} : { group: true as const }) },
 });
 
 /** A thread's row with this message as its last. */
