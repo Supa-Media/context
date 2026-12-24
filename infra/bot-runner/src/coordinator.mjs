@@ -39,6 +39,8 @@ export const TIMES = Object.freeze({
 });
 /** Turns one run may take before only a person's message wakes it again. */
 export const MAX_TURNS = 150;
+/** In the run's folder: `{model, doing}`, kept as each turn goes. */
+export const NOW_FILE = "coordinator-now.json";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
@@ -46,9 +48,9 @@ const writeJson = (file, value) => { writeFileSync(file + ".tmp", JSON.stringify
 const names = (dir, pattern) => (existsSync(dir) ? readdirSync(dir).filter((name) => pattern.test(name)).sort() : []);
 
 /** Runs a program in a process group of its own, stopped at `timeoutMs` or when `until()` says so. */
-function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, until = null, poll = 250, onChild = () => {} }) {
+function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, until = null, poll = 250, onChild = () => {}, onLine = null }) {
   return new Promise((resolve) => {
-    let stdout = "", cut = false, done = false, killer = null;
+    let stdout = "", rest = "", cut = false, done = false, killer = null;
     const child = spawn(program, args, { env, cwd, detached: true, stdio: ["pipe", "pipe", "inherit"] });
     onChild(child);
     const kill = (signal) => { try { process.kill(-child.pid, signal); } catch { /* gone */ } };
@@ -68,7 +70,13 @@ function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, un
       resolve({ code, cut, stdout });
     };
     child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      if (onLine === null) return;
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop();
+      lines.forEach(onLine);
+    });
     child.on("error", () => end(127));
     child.on("close", (code) => { kill("SIGKILL"); end(code); });
     child.stdin.on("error", () => {});
@@ -109,6 +117,19 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const deadline = Number(env.POOL_DEADLINE_MS) > 0 ? Number(env.POOL_DEADLINE_MS) : Infinity;
   const session = loadSession(home, harness);
   const saveSession = () => { try { writeJson(join(home, "session.json"), session); } catch { /* the next run starts a new one */ } };
+  // What it is on now, for the runner's poll (`workSignal.js`): the turn's model, and the tool it last called. A turn's
+  // output is written only once the turn is over, so it can't say.
+  const on = { model, doing: null };
+  const say = (doing) => {
+    if (on.doing === doing && doing !== null) return;
+    on.doing = doing;
+    try { writeJson(join(dir, NOW_FILE), on); } catch { /* it only says less */ }
+  };
+  const heard = (line) => {
+    let tool;
+    try { tool = models.tool(JSON.parse(line)); } catch { return; }
+    if (typeof tool === "string") say(tool);
+  };
   const usage = noUsage();
   const shown = new Set(); // inbox and signal files a turn has seen
   const seen = new Set(); // signals by thread, kind and time: the runner may send one twice
@@ -166,7 +187,9 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       const resume = session.id !== null;
       const id = session.id ?? randomUUID();
       const input = text(resume ? [] : session.recaps);
-      const result = await program(claude ?? models.program, models.args(prepared, { model, session: { id, resume } }), { cwd: home, input, timeoutMs, env: { ...env, MODEL: model, ...models.env(prepared) } });
+      say(null);
+      const result = await program(claude ?? models.program, models.args(prepared, { model, session: { id, resume } }), { cwd: home, input, timeoutMs, onLine: heard, env: { ...env, MODEL: model, ...models.env(prepared) } });
+      say("waiting");
       emit(result.stdout.endsWith("\n") || !result.stdout ? result.stdout : result.stdout + "\n");
       const outcome = models.outcome(result, prepared, session);
       addUsage(usage, outcome.usage);

@@ -18,6 +18,16 @@ export interface ThreadSign {
   party: MailParty;
   /** It needs somebody, so it has a pencil line under it; one that ends by itself has none. */
   marked: boolean;
+  /** Working: since when, for the time beside the words. */
+  since?: number;
+}
+
+/** How long it has worked: "42s", "3m 5s", "1h 12m". Under a second, nothing. */
+export function workedFor(since: number, now: number): string | null {
+  const seconds = Math.floor((now - since) / 1000);
+  if (seconds < 1) return null;
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return hours > 0 ? `${hours}h ${minutes}m` : minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
 }
 
 /** Mail to a bot Context runs is fetched within a minute or two; one run elsewhere looks every quarter of an hour, and three missed looks is late. */
@@ -49,9 +59,12 @@ export function threadSign({ thread, closed, talk, me, bots, now }: { thread: st
   for (const { party, work } of of) {
     if (work === undefined) continue;
     again(work.until);
-    // Its answer ends what was only for the answer.
-    if (work.how === "stopped" || (work.how !== "main" && last.from === party.id)) continue;
-    return { sign: { kind: "working", words: work.how === "quick" ? "Writing" : (work.step ?? "Working"), party, marked: false }, until };
+    // Its answer ends what was only for the answer; "on it" is not one.
+    if (work.how === "stopped" || (work.how !== "main" && last.from === party.id && last.kind !== "ack")) continue;
+    // A run can be older than the message it is on: the time counts from whichever came last.
+    const asked = [...talk].reverse().find((each) => each.from !== party.id);
+    const since = Math.max(work.since, asked === undefined ? 0 : Date.parse(asked.at));
+    return { sign: { kind: "working", words: work.how === "quick" ? "Writing" : (work.step ?? "Working"), party, marked: false, since }, until };
   }
   // The rest is about a message of the reader's nobody has answered, and only from the bot it was sent to.
   const asked = last.from === me && last.unsent === undefined ? of.find((each) => each.party.id === last.to) : undefined;
