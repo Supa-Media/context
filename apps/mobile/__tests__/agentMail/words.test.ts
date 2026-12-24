@@ -139,7 +139,7 @@ describe("a person's name", () => {
 test("a refused message gives the reason once, and only that it didn't go where there was none", () => {
   expect(refusedWords("They aren't in this conversation any more.")).toBe("Didn’t send. They aren't in this conversation any more.");
   expect(refusedWords(NOT_SENT)).toBe("Didn’t send.");
-  expect(refusedWords(NOT_SENT, true)).toBe("Didn’t send. Keep this tab open until it goes.");
+  expect(refusedWords(NOT_SENT, true)).toBe("Didn’t send. Keep this tab open until you send it again.");
 });
 test("one only this tab holds says to keep the tab open, whether or not there is a network", () => {
   expect(unsentWords(false)).toBe("Sending");
