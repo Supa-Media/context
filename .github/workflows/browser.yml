@@ -103,6 +103,9 @@ jobs:
             apps/mobile/e2e/webkit/drawingFonts.spec.ts
             apps/mobile/e2e/webkit/mermaid.spec.ts
             apps/mobile/e2e/webkit/htmlPreview.spec.ts
+            apps/mobile/e2e/webkit/htmlBlockFrame.spec.ts
+            infra/embed-sandbox/src/still.js
+            infra/embed-sandbox/src/worker.js
             apps/mobile/e2e/webkit/cspCandidateRules.spec.ts
             apps/mobile/e2e/webkit/cspOpaqueSelf.spec.ts
             apps/mobile/e2e/webkit/cspDiagramFrame.spec.ts
@@ -304,7 +307,7 @@ jobs:
           pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=webkit --reporter=list
           e2e/webkit/editor.spec.ts e2e/webkit/editorFormatting.spec.ts e2e/webkit/callouts.spec.ts
           e2e/webkit/tables.spec.ts e2e/webkit/comments.spec.ts e2e/webkit/pasting.spec.ts
-          e2e/webkit/sidebarFolderNavigation.spec.ts
+          e2e/webkit/sidebarFolderNavigation.spec.ts e2e/webkit/htmlBlockFrame.spec.ts
       - name: Keep editor failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
