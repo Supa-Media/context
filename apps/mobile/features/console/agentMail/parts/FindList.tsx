@@ -1,6 +1,6 @@
 /** Search and New message, in the list's place: a field and what it finds. */
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
@@ -9,14 +9,15 @@ import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { ChatRow, MailApi, MailParty, PeopleMap, SearchHit, SearchPage } from "../data/types";
-import { canBeWritten, namesOf, peopleKnown, seatLine, shownName } from "../data/names";
+import { canBeWritten, namesOf, peopleKnown } from "../data/names";
 import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
 import { Loading } from "../../../design/components/Loading";
 import { Bar, DidNotLoad, Head, Key, listInset } from "./Bits";
-import { ChatFace, MailFace, TexFace } from "./Faces";
+import { ChatFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
 import { ChatLine, nearEnd } from "./MailList";
+import { PartyRow } from "./PartyRow";
 
 /** How long after the last key a search is asked. */
 export const SEARCH_WAIT_MS = 150;
@@ -33,6 +34,8 @@ export function FindList({
   sides,
   onClose,
   onTex,
+  onGroup,
+  yours,
   onPerson,
   onHit,
   onChat,
@@ -53,6 +56,10 @@ export function FindList({
   onClose: () => void;
   /** Tex leads the names; null where there is no Tex. */
   onTex: (() => void) | null;
+  /** Opens New group; null where the reader can start none. */
+  onGroup: (() => void) | null;
+  /** The ids of the reader's own people, who lead in New message. */
+  yours: ReadonlySet<string>;
   onPerson: (party: MailParty) => void;
   onHit: (hit: SearchHit, with_: MailParty[]) => void;
   onChat: (row: ChatRow) => void;
@@ -105,16 +112,17 @@ export function FindList({
   const shown = early ?? answer?.page;
   const all = { ...people, ...shown?.people };
   const found = (shown?.found ?? []).filter(canBeWritten);
+  const mine = mode === "new" ? found.filter((each) => yours.has(each.id)) : [];
+  const rest = found.filter((each) => !mine.includes(each));
   const hits = mode === "find" ? (shown?.hits ?? []) : [];
   const tex = onTex !== null && "tex".includes(words.toLowerCase());
   return (
     <View style={styles.column} testID={`agent-mail-${mode}`}>
       <Bar>
+        <Key icon="chevronLeft" label="Close" onPress={onClose} testID="agent-mail-find-close" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>
           {mode === "new" ? "New message" : "Search"}
         </Text>
-        <View style={styles.grow} />
-        <Key icon="close" label="Close" onPress={onClose} testID="agent-mail-find-close" />
       </Bar>
       <View style={[styles.field, look.compact && styles.fieldTouch]}>
         {mode === "find" ? <Icon name="search" size={16} color={colors.muted} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
@@ -146,19 +154,23 @@ export function FindList({
           <>
             {mode === "find" && (tex || found.length > 0) ? <Head words="People and bots" first inset={10} /> : null}
             {tex ? (
-              <PressRow accessibilityLabel="Tex" onPress={onTex!} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID="agent-mail-to-tex">
-                <TexFace size={look.compact ? 48 : 36} />
+              <PressRow accessibilityLabel="Tex" onPress={onTex!} radius={radii.card} style={[styles.short, look.compact && styles.shortTouch]} hoverStyle={styles.hover} testID="agent-mail-to-tex">
+                <TexFace size={look.compact ? 32 : 24} />
                 <Text style={[styles.ink, { fontSize: look.row }]}>Tex</Text>
               </PressRow>
             ) : null}
-            {found.map((party) => (
-              <PressRow key={party.id} accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")} onPress={() => onPerson(party)} radius={radii.card} style={[styles.row, look.compact && styles.rowTouch]} hoverStyle={styles.hover} testID={`agent-mail-to-${party.id}`}>
-                <MailFace party={party} size={look.compact ? 48 : 36} />
-                <View style={styles.words}>
-                  <Text numberOfLines={1} style={[styles.ink, { fontSize: look.row, lineHeight: 20 }]}>{shownName(party)}</Text>
-                  {seatLine(party) === "" ? null : <Text numberOfLines={1} style={[styles.muted, { fontSize: look.sub, lineHeight: 20 }]}>{seatLine(party)}</Text>}
-                </View>
+            {onGroup !== null && mode === "new" && words === "" ? (
+              <PressRow accessibilityLabel="New group" onPress={onGroup} radius={radii.card} style={[styles.short, look.compact && styles.shortTouch]} hoverStyle={styles.hover} testID="agent-mail-new-group-key">
+                <View style={[styles.icon, { width: look.compact ? 32 : 24 }]}><Icon name="people" size={look.icon} color={colors.text} /></View>
+                <Text style={[styles.ink, { fontSize: look.row }]}>New group</Text>
               </PressRow>
+            ) : null}
+            {mine.length > 0 ? <Head words="Your people" inset={10} /> : null}
+            {[mine, rest].map((parties, index) => (
+              <Fragment key={index}>
+                {index === 1 && mine.length > 0 && rest.length > 0 ? <Head words="Everyone else" inset={10} /> : null}
+                {parties.map((party) => <PartyRow key={party.id} party={party} onPress={() => onPerson(party)} testID={`agent-mail-to-${party.id}`} />)}
+              </Fragment>
             ))}
             {hits.length > 0 ? <Head words="In Inbox and Team" first={found.length === 0} inset={10} /> : null}
             {hits.map((hit) => {
@@ -215,6 +227,9 @@ const makeStyles = (colors: Colors) =>
     rows: { paddingHorizontal: 10, paddingBottom: space.x4 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, height: 56, paddingHorizontal: 10, borderRadius: radii.card },
     rowTouch: { height: 68 },
+    short: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingHorizontal: 10, borderRadius: radii.card },
+    shortTouch: { height: 48 },
+    icon: { alignItems: "center" },
     line: { flexDirection: "row", alignItems: "baseline", gap: 6 },
     hover: { backgroundColor: colors.surface2 },
     words: { flex: 1, minWidth: 0 },

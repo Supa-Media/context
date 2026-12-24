@@ -4,6 +4,7 @@
  * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
  */
 
+import { newGroupOf } from "../data/groups";
 import { commentFromQuery } from "../../files/comments/wantedThread";
 import type { AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
@@ -24,6 +25,18 @@ export function timeOf(value: unknown): string | null {
 const NEW = "new:";
 export const newChatWith = (id: string) => `${NEW}${id}`;
 export const newWith = (chat: string): string | null => (chat.startsWith(NEW) ? chat.slice(NEW.length) : null);
+
+/** Where a first message goes, as `start` names it: a chat there is, someone there is none with yet, or a group to make. */
+export function startOf(chat: string): Record<string, unknown> {
+  const group = newGroupOf(chat);
+  if (group !== null) return { group: { name: group.name, members: group.with.map((each) => each.id) } };
+  const to = newWith(chat);
+  return to === null ? { chat } : { to };
+}
+const groupOf = (each: Raw): { group?: { in: boolean } } => {
+  const group = raw(each.group);
+  return group === null ? {} : { group: { in: group.in === true } };
+};
 
 /** What the assistant made of an ask: left to the reader by a name, or null for not looked at. */
 const lookedOf = (value: unknown): AskRow["looked"] => {
@@ -51,6 +64,9 @@ export class Wire {
   private readonly mine: Set<string>;
   /** Who each chat is with, as the reads said; the key alone does not say which side is the reader. */
   private readonly withs = new Map<string, MailParty[]>();
+
+  /** The chats that are groups: one left with two in it is still the group, and no chat with that one. */
+  private readonly groups = new Set<string>();
 
   constructor(readonly me: string) {
     this.mine = new Set([me]);
@@ -84,29 +100,35 @@ export class Wire {
 
   /** Learn who the chats of a saved copy are with, before any read has said. */
   recall(chats: readonly ChatRow[]): void {
-    for (const each of chats) if (!this.withs.has(each.chat)) this.withs.set(each.chat, each.with);
+    for (const each of chats) if (!this.withs.has(each.chat)) this.keep(each.chat, each.with, { group: each.group });
   }
 
   /** Who a chat is with. Before a read has said, the key's own two sides, less the reader. */
   sides(chat: string, people: PeopleMap): MailParty[] {
     const known = this.withs.get(chat);
     if (known !== undefined) return known;
+    const group = newGroupOf(chat);
+    if (group !== null) return group.with;
     // A chat not begun yet is named by who it would be with.
     const ids = [...new Set((newWith(chat) ?? chat).split("--").map((each) => this.id(each)!))].filter((id) => id !== this.me);
     return ids.map((id) => people[id] ?? { id, name: id, seat: "", kind: "bot" });
   }
   /** The chat that is between the reader and only this one, where a read has shown it. */
   chatOf(id: string): string | null {
-    for (const [chat, sides] of this.withs) if (sides.length === 1 && sides[0]!.id === id) return chat;
+    for (const [chat, sides] of this.withs) if (sides.length === 1 && sides[0]!.id === id && !this.groups.has(chat)) return chat;
     return null;
   }
 
+  private keep(chat: string, sides: MailParty[], each: Raw): void {
+    this.withs.set(chat, sides);
+    if (raw(each.group) !== null) this.groups.add(chat);
+  }
   /** Who a thread, an ask or a hit is with, kept for its chat as a row of the list is. */
   private sidesOf(each: Raw, chat: string | null): ChatSides {
     const sides = Array.isArray(each.with) ? list(each.with, this.party).filter((party) => party.id !== this.me) : [];
-    if (chat === null || sides.length === 0) return { title: word(each.title) };
-    this.withs.set(chat, sides);
-    return { title: word(each.title), with: sides };
+    if (chat === null || sides.length === 0) return { title: word(each.title), ...groupOf(each) };
+    this.keep(chat, sides, each);
+    return { title: word(each.title), ...groupOf(each), with: sides };
   }
 
   chats(value: unknown): ChatsPage {
@@ -120,11 +142,12 @@ export class Wire {
       // A direct report there is no mail with yet: the row opens an empty chat, ready for the first message.
       const none = each.last_at === null && each.section === "directs" && sides.length === 1;
       if (last_at === null && !none) return null;
-      if (!none) this.withs.set(chat, sides);
+      if (!none) this.keep(chat, sides, each);
       return {
         chat: none ? newChatWith(sides[0]!.id) : chat,
         with: sides,
         title: word(each.title),
+        ...groupOf(each),
         section: each.section === "directs" ? "directs" : "others",
         note: none ? null : word(each.note),
         last_at: last_at ?? "",

@@ -1,0 +1,58 @@
+/** Someone as a row: face, name and the position they hold, on one line. With `picked` it is a box to tick. */
+
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
+import { PressRow } from "../../../design/components/PressRow";
+import { Text } from "../../../design/components/Text";
+import { radii, space } from "../../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { seatLine, shownName } from "../data/names";
+import type { MailParty } from "../data/types";
+import { MailFace } from "./Faces";
+import { useMailLook } from "./look";
+
+export function PartyRow({ party, onPress, picked, testID }: { party: MailParty; onPress: () => void; picked?: boolean; testID: string }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const look = useMailLook();
+  return (
+    <PressRow
+      accessibilityLabel={[shownName(party), seatLine(party)].filter(Boolean).join(", ")}
+      {...(picked === undefined ? {} : { role: "checkbox" as const, ariaChecked: picked })}
+      onPress={onPress}
+      radius={radii.card}
+      style={[styles.row, look.compact && styles.rowTouch]}
+      hoverStyle={styles.hover}
+      testID={testID}
+    >
+      {picked === undefined ? null : <View style={[styles.box, picked && styles.full]}>{picked ? <Icon name="check" size={12} color={colors.primaryLabel} /> : null}</View>}
+      <PartyWords party={party} />
+    </PressRow>
+  );
+}
+
+/** The face, the name and the position, for a row that holds something else at its end. */
+export function PartyWords({ party, name, end = null }: { party: MailParty; name?: string; end?: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = useMailLook();
+  return (
+    <>
+      <MailFace party={party} size={look.compact ? 32 : 24} />
+      <Text numberOfLines={1} style={[styles.name, { fontSize: look.row }]}>{name ?? shownName(party)}</Text>
+      <Text numberOfLines={1} style={[styles.seat, { fontSize: look.sub }]}>{seatLine(party)}</Text>
+      {end}
+    </>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    row: { flexDirection: "row", alignItems: "center", gap: 10, height: 36, paddingHorizontal: 10, borderRadius: radii.card },
+    rowTouch: { height: 48 },
+    hover: { backgroundColor: colors.surface2 },
+    box: { width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center", marginRight: space.x1 },
+    full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
+    name: { color: colors.text, flexShrink: 1 },
+    seat: { color: colors.muted, flexGrow: 1, flexShrink: 2, flexBasis: 0, minWidth: 0 },
+  });

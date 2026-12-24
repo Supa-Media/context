@@ -8,7 +8,9 @@ import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
 import { FAKE_THREADS, type FakeThread } from "../console/agentMail/fake/mail";
 import { fakeOutbox, fakePorts, fakeSaved } from "../console/agentMail/fake/ports";
+import { FAKE_GROUPS, GROUP_DIRECTS, GROUP_PEOPLE, GROUP_THREADS } from "../console/agentMail/fake/groups";
 import { ME } from "../console/agentMail/fake/people";
+import type { MailPorts } from "../console/agentMail/ports";
 import { clearBots, setBots } from "../console/faces/botIdentity";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import { TexChatView } from "../tex/chat/TexChatTab";
@@ -21,22 +23,32 @@ import { useFakeTexChat } from "./TexChatFixture";
  * `/e2e-fixture?screen=agent-mail`: Agent Mail over made-up mail, with no account and no network, for the screenshots
  * and for trying it by hand. `at`: `clear` leaves nothing waiting, `offline` is a device with no network, `updating`
  * draws the saved copy before the current one lands, and `arrive` sends one new message five seconds in,
- * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `busy` is the whole app window over mail in the
+ * `refused` holds an answer the server would not take, `first` is someone's first opening, with nothing kept and nothing marked new, and `long` gives the first thread 120 messages, to scroll and load. `pages` adds asks made in comments on pages, and `prompts` adds what AIs wait for a yes on. `groups` is that window with a group chat in it, to start another from. `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads.
  */
 export function AgentMailFixture({ at }: { at?: string }) {
+  if (at === "groups") return <GroupsWindow />;
   return at === "busy" ? <BusyWindow /> : <OnePage at={at} />;
 }
 
 const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
 
+function GroupsWindow() {
+  const ports = useMemo(() => fakePorts(fakeMail({ threads: GROUP_THREADS, named: GROUP_PEOPLE, directs: GROUP_DIRECTS, groups: FAKE_GROUPS }), { Tex: FakeTex }), []);
+  return <Window ports={ports} />;
+}
+
 function BusyWindow() {
-  const phone = densityFor(useWindowDimensions().width) === "compact";
   const ports = useMemo(() => fakePorts(fakeMail({ threads: BUSY_THREADS, named: BUSY_PEOPLE, directs: BUSY_DIRECTS, titles: BUSY_TITLES }), { Tex: FakeTex }), []);
   useEffect(() => {
     setBots(BUSY_CARDS.map((card) => ({ ...card, src: card.name === "Buoy" ? LOGOS["grok-bot"]! : card.name === "Ledger" ? LOGOS.finance! : null })));
     return clearBots;
   }, []);
+  return <Window ports={ports} />;
+}
+
+function Window({ ports }: { ports: MailPorts }) {
+  const phone = densityFor(useWindowDimensions().width) === "compact";
   const page = <MailApp ports={ports} onBack={() => {}} />;
   if (phone) return <View style={styles.page}>{page}</View>;
   return (

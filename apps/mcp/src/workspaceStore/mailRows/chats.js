@@ -104,7 +104,7 @@ function chatOf(ctx, chat, notes, { parties }) {
   return {
     chat,
     ...headOf(ctx, chat, notes),
-    section: parties.length === 1 && reader.directs.has(reader.seatFor(parties[0])?.id) ? "directs" : "others",
+    section: groupIn(notes) === null && parties.length === 1 && reader.directs.has(reader.seatFor(parties[0])?.id) ? "directs" : "others",
     note: ctx.uses(notes[0].note_id),
     last_at: notes[0].last_at,
     waiting_on_you: mine.n,
@@ -133,7 +133,7 @@ function directRow(ctx, seat) {
   for (const [chat, notes] of known) {
     if (notes.length === 0) continue;
     const sides = withOf(ctx, chat, notes);
-    if (sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
+    if (groupIn(notes) === null && sides.parties.length === 1 && isInbox(ctx, chat, notes, sides)) return chatOf(ctx, chat, notes, sides);
   }
   if (pair === null) return null;
   return { chat: pair, ...headOf(ctx, pair, []), section: "directs", note: null, last_at: null, waiting_on_you: 0, waiting: null, waiting_on: null, overdue: false, unread: false, unread_count: 0 };

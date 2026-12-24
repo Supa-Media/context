@@ -36,11 +36,16 @@ let accountNames: ReadonlyMap<string, string> = new Map();
  * Who is in the workspace, told by whoever draws the page. A name two people share says neither, so both keep their
  * handles.
  */
-export function knowPeople(members: readonly { handle?: string; name?: string }[]): void {
-  const named = members.flatMap((each) => (each.handle && each.name?.trim() ? [{ handle: `@${each.handle.replace(/^@/, "")}`, name: each.name.trim() }] : []));
+export function knowPeople(people: readonly { handle?: string; name?: string }[]): void {
+  members = people.flatMap((each) => (each.handle ? [{ id: `@${each.handle.replace(/^@/, "")}`, name: `@${each.handle.replace(/^@/, "")}`, seat: "", kind: "person" as const }] : []));
+  const named = people.flatMap((each) => (each.handle && each.name?.trim() ? [{ handle: `@${each.handle.replace(/^@/, "")}`, name: each.name.trim() }] : []));
   const same = (name: string) => named.filter((each) => each.name.toLowerCase() === name.toLowerCase()).length;
   accountNames = new Map(named.filter((each) => same(each.name) === 1).map((each) => [each.handle, each.name]));
 }
+
+let members: readonly MailParty[] = [];
+/** The workspace's people as sides of a chat, each by their handle. */
+export const membersKnown = (): readonly MailParty[] => members;
 
 /** Another value whenever `knowPeople` has said something new, for a row that is drawn again only when what it is given changes. */
 export const peopleKnown = (): unknown => accountNames;

@@ -6,7 +6,7 @@
  */
 
 import { each, joined, NONE, only, putBack, rowsOf, staying, take, type Section, type Taken } from "./askList";
-import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage } from "./types";
+import type { AskResult, AskRow, AsksDone, ChatRow, MailApi, MailFrame, MailLive, MailPlace, MailView, MessageRow, PeopleMap, SavedPort, Sent, ThreadRow, ThreadsPage, GroupChange } from "./types";
 import { AHEAD_THREADS, everyone, nextReads, ReadAhead, resting } from "./ahead";
 import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState } from "./held";
 import { sameSides } from "./names";
@@ -548,6 +548,13 @@ export class MailStore {
     return null;
   }
 
+  /** A group renamed, or its members changed; then the lists it moved in are read again. */
+  async group(chat: string, change: GroupChange): Promise<string | null> {
+    const problem = await this.api.group(chat, change).catch(() => NOT_CHANGED);
+    if (problem === null) await Promise.all([this.readChats("inbox", { live: true }), ...(this.state.chats.team.rows === null ? [] : [this.readChats("team", { live: true })])]);
+    return problem;
+  }
+
   /** The asks that are settled leave the list at once; then what they changed is read again. `had`: rows taken out before. */
   private settled(done: AsksDone, had: Taken = NONE): AsksDone {
     if (!done.ok) return done;
@@ -617,6 +624,7 @@ const refusedOf = (results: readonly AskResult[]) => new Set(results.filter((one
 /** Whether a read was refused because there is no such thing for this reader (`NotMail`), not because it was not answered. */
 const notTheirs = (error: unknown): boolean => [403, 404].includes((error as { status?: number } | null)?.status ?? 0);
 
+export const NOT_CHANGED = "That didn’t change. Try again in a moment.";
 export const NOT_CLOSED = "That didn’t close. Try again in a moment.";
 export const NOT_REOPENED = "That didn’t open again. Try again in a moment.";
 export const NOT_SENT = "That didn’t send. Your words are still here.";
