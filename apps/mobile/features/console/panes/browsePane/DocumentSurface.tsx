@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 import { ScreenViewport, type useSurfacePadding } from "../../../app/Screen";
 import { PageSlide } from "../../../design/components/PageSlide";
 import { useThemedStyles } from "../../../design/theme";
+import { computerSlideDirection } from "../../home/computerHistory";
 import { slideDirection } from "../../home/phoneBack";
 import { EdgeSwipeHome } from "../../home/EdgeSwipeHome";
 import type { classifyCommsPath } from "../../communications/paths";
@@ -207,31 +208,41 @@ export function DocumentSurface({
             )}
           </PageSlide>
         </EdgeSwipeHome>
-      ) : documentOwnsScroller && !centred ? (
-        <>
-          {notices}
-          <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>
-        </>
       ) : (
         /*
-          The pointer layout's page scroller, for the documents that do not
-          bring one — see `documentOwnsScroller` for which and why.
-
-          The padding is the content container's rather than the box's, for the
-          same reason the phone's scroller pays its chrome in content padding: a
-          scroller inset by its parent has a hard edge and a track that floats
-          away from the pane. `flexGrow: 1` on the content keeps a short page
-          filling the region, which is what `FolderView`'s own `flexGrow`
-          needs — its right-click background is the whole area, not a strip
-          under the last row, and a content container that hugged its children
-          would shrink that target to the height of the listing.
+          A computer's page arrives too: a small nudge and a fade, where a
+          phone's crosses a third of the screen (`pageArrival`). One slide
+          around both branches below, so going from a folder into a note is
+          one navigation it can see.
         */
-        <>
-          {notices}
-          <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} testID="document-scroll">
-            {openDocument}
-          </ScrollView>
-        </>
+        <PageSlide pageKey={pageKey} directionOf={computerSlideDirection} testID="page-slide">
+          {documentOwnsScroller && !centred ? (
+            <>
+              {notices}
+              <View style={flush ? styles.bodyFlush : styles.body}>{openDocument}</View>
+            </>
+          ) : (
+            /*
+              The pointer layout's page scroller, for the documents that do not
+              bring one — see `documentOwnsScroller` for which and why.
+
+              The padding is the content container's rather than the box's, for the
+              same reason the phone's scroller pays its chrome in content padding: a
+              scroller inset by its parent has a hard edge and a track that floats
+              away from the pane. `flexGrow: 1` on the content keeps a short page
+              filling the region, which is what `FolderView`'s own `flexGrow`
+              needs — its right-click background is the whole area, not a strip
+              under the last row, and a content container that hugged its children
+              would shrink that target to the height of the listing.
+            */
+            <>
+              {notices}
+              <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} testID="document-scroll">
+                {openDocument}
+              </ScrollView>
+            </>
+          )}
+        </PageSlide>
       )}
     </>
   );

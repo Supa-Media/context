@@ -294,12 +294,12 @@ export function FolderRow({
       )}
       {home === null ? (
         titleAfter === undefined ? (
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }], done && styles.rowNameDone]} numberOfLines={nameLines}>
             {label}
           </Text>
         ) : (
           // The name keeps its words first; the words after it take what is left of the column (Mock Verifier, #529).
-          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && { minWidth: nameMinWidth }]}>
+          <View style={[styles.rowNameWith, nameWidth !== undefined && { maxWidth: nameWidth }, nameMinWidth !== undefined && [styles.rowNameYields, { minWidth: nameMinWidth }]]}>
             <Named here={here} seed={row.path}>
               <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, styles.rowNameBeside, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone, here && styles.rowNameHere]} numberOfLines={nameLines}>
                 {label}
@@ -564,6 +564,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   // A name with words after it: the pair takes the row's room, the name shrinks first.
   // Its right padding keeps the step words clear of the next column (Mock Verifier, #674).
   rowNameWith: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x2, paddingRight: space.x4 },
+  // With a least width, the name (and any words after it) asks for no more than that and takes what the trail leaves:
+  // asking for a long name's whole width made the trail shrink too, and cut "Not started" to "Not …" (A-H28).
+  rowNameYields: { flexBasis: 0 },
   rowNameBeside: { flexGrow: 0, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
 
   /**

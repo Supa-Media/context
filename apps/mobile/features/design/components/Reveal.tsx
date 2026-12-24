@@ -170,8 +170,12 @@ function NativeReveal({
   five hundred notes would hold five hundred media-query listeners to learn one
   fact. Same answer and the same "assume reduced until known" start, one
   subscription.
+
+  A browser can be asked and answers at once, so there the first frame already
+  knows. Assuming reduced for that one frame drew a page in place and then
+  sent it back to arrive (the design review of Dec 24, 2026).
 */
-let reducedMotion = true;
+let reducedMotion: boolean | null = null;
 let reducedMotionStarted = false;
 const reducedMotionListeners = new Set<() => void>();
 
@@ -194,6 +198,14 @@ function subscribeReducedMotion(listener: () => void): () => void {
   return () => reducedMotionListeners.delete(listener);
 }
 
+function reducedMotionNow(): boolean {
+  if (reducedMotion === null) {
+    const asks = Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function";
+    reducedMotion = asks ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : true;
+  }
+  return reducedMotion;
+}
+
 export function useSharedReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, () => reducedMotion, () => true);
+  return useSyncExternalStore(subscribeReducedMotion, reducedMotionNow, () => true);
 }
