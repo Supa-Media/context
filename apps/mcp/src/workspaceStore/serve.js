@@ -277,6 +277,13 @@ function pathsTouched(rows, ids, incoming = []) {
   return [...new Set([...before, ...incoming.map((row) => row?.path).filter((path) => typeof path === "string")])];
 }
 
+/** The rows a push gives another path, read before it lands, as `{from, to}`: a move may take a note out of reach (`treeHead.js`). */
+function renamedBy(rows, incoming) {
+  if (!Array.isArray(incoming)) return [];
+  const to = new Map(incoming.map((row) => [row?.id, row?.path]));
+  return rows.get([...to.keys()]).filter((row) => to.get(row.id) !== row.path).map((row) => ({ from: row.path, to: to.get(row.id) }));
+}
+
 /**
  * `store` is `{rows: workspaceRows(sql), objects: texObjects(sql), onTreeChange?}`. `onTreeChange({paths, rules})`
  * runs after a row or rules change lands (the app's live tree), and never fails the call.
@@ -494,8 +501,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         return Response.json(await rows.digest());
       case "ws.rows.put": {
         const paths = Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : [];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = rows.put(fields.rows);
-        changed(store, { paths, rules: false });
+        changed(store, { paths, rules: false, renamed });
         return Response.json(answer);
       }
       case "ws.rows.remove": {
@@ -516,6 +524,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           ...(Array.isArray(fields.rows) ? pathsTouched(rows, fields.rows.map((row) => row?.id), fields.rows) : []),
           ...(Array.isArray(fields.removed) ? pathsTouched(rows, fields.removed) : []),
         ];
+        const renamed = renamedBy(rows, fields.rows);
         const answer = run(() => {
           const kept = Array.isArray(fields.rows) && fields.rows.length > 0 ? rows.put(fields.rows).kept : 0;
           const removed = Array.isArray(fields.removed) && fields.removed.length > 0 ? rows.remove(fields.removed, fields.at).removed : 0;
@@ -530,7 +539,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
-        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept), renamed });
         if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }

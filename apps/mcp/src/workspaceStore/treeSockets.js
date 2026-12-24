@@ -36,7 +36,7 @@ import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
 import { folderPathOf, listFolderFromRows } from "./listing.js";
 import { treeRows } from "./treeRows.js";
-import { clearanceKey, HEAD_GATHER_MS, headFor } from "./treeHead.js";
+import { clearanceKey, HEAD_GATHER_MS, headFor, movedNarrower } from "./treeHead.js";
 
 export const TREE_READER_HEADER = "x-tree-reader";
 const SCOPES = new Set(["private", "team"]);
@@ -50,6 +50,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_tree_watch (socket TEXT NOT NULL, folder TEXT NOT NULL, sent TEXT, PRIMARY KEY (socket, folder))`,
   // A socket that asked for the workspace's change signal (`treeHead.js`), and the head it was last sent.
   `CREATE TABLE IF NOT EXISTS ws_tree_head (socket TEXT PRIMARY KEY, sent TEXT NOT NULL DEFAULT '')`,
+  // How many moves took a note somewhere fewer may read (`treeHead.js` `movedNarrower`): one row, part of every head.
+  `CREATE TABLE IF NOT EXISTS ws_tree_narrowed (id INTEGER PRIMARY KEY CHECK (id = 1), moves INTEGER NOT NULL)`,
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -187,6 +189,7 @@ export function treeSockets(state, sql, store, deps = {}) {
    */
   const sendHeads = async (sockets) => {
     const held = store.rows.rules("member");
+    const narrowed = Number(all(sql.exec("SELECT moves FROM ws_tree_narrowed WHERE id = 1"))[0]?.moves ?? 0);
     const byClearance = new Map();
     for (const { ws, id, reader } of sockets) {
       const clearance = clearanceOf(reader);
@@ -196,7 +199,7 @@ export function treeSockets(state, sql, store, deps = {}) {
         continue;
       }
       const key = clearanceKey(clearance);
-      if (!byClearance.has(key)) byClearance.set(key, await headFor(sql, held, clearance));
+      if (!byClearance.has(key)) byClearance.set(key, await headFor(sql, held, clearance, narrowed));
       const token = byClearance.get(key);
       if (token === null) continue;
       const row = all(sql.exec("SELECT sent FROM ws_tree_head WHERE socket = ?", id))[0];
@@ -345,9 +348,13 @@ export function treeSockets(state, sql, store, deps = {}) {
 
     /**
      * The object's `onTreeChange` (`serve.js`): `paths` a row write touched
-     * before and after, `null` for a whole copy; `rules` when the rules changed.
+     * before and after, `null` for a whole copy; `rules` when the rules changed. `moves` (the object's own op) or
+     * `renamed` (a push) are the rows that changed path, as `{from, to}`.
      */
-    changed({ paths, rules = false } = {}) {
+    changed({ paths, rules = false, moves, renamed } = {}) {
+      if (movedNarrower(store.rows.rules("member"), moves ?? renamed ?? [])) {
+        sql.exec("INSERT INTO ws_tree_narrowed (id, moves) VALUES (1, 1) ON CONFLICT(id) DO UPDATE SET moves = moves + 1");
+      }
       if (paths === null || paths === undefined || rules) return this.notice({ all: true });
       const rows = paths.filter((path) => typeof path === "string" && path !== "").map((path) => ({ path, kind: tree.kindAt(path) ?? "folder" }));
       return this.notice({ rows });

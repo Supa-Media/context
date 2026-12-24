@@ -254,18 +254,20 @@ export async function commitListing(
 /**
  * Walk one context's manifest and commit its metadata — no bodies. What the
  * console asks for when a person opens a context, so the tree is current
- * before any download starts. `false` when nothing was committed.
+ * before any download starts. `failed` when the walk could not be made or was cut
+ * short, so what the device holds may still name notes this person lost.
  */
 export async function refreshMetadata(
   deps: MirrorSyncDeps,
   target: { workspaceId: string; tier: VisibilityTier },
-): Promise<boolean> {
+): Promise<"listed" | "failed" | "nothing"> {
   const listing = await listForSync(deps, target);
-  if (listing === null || listing === "aborted" || listing.pagesListed === 0) return false;
-  if (listing.unchanged === true) return false;
+  if (listing === null || listing === "aborted" || listing.unchanged === true) return "nothing";
+  if (listing.pagesListed === 0) return "failed";
   const committed = await commitListing(deps, listing);
   if (committed !== null && deps.mine()) deps.onListed?.(listing.workspaceId);
-  return committed !== null;
+  if (listing.incomplete === "interrupted") return "failed";
+  return committed === null ? "nothing" : "listed";
 }
 
 /** Sync one context. `null` when there is nothing this run may do for it. */

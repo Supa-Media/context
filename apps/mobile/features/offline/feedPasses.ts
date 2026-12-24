@@ -33,6 +33,13 @@
 /** The least time between two passes of one context that start only because something changed there. */
 export const FEED_PASS_FLOOR_MS = 5 * 60_000;
 
+/**
+ * The same for a change to what this person may see (a share taken back, a note made private, a group left), whose
+ * saved copy must leave the device sooner. Also for every change where the head cannot tell the two apart
+ * (`objectHeads.ts` `accessOf`): the wait both had before the longer floor (SUPA-203).
+ */
+export const PROMPT_FLOOR_MS = 60_000;
+
 export interface FeedPasses {
   /** The feed as it stands now. Schedules a pass for each context whose head is new or moved. */
   heads(feed: ReadonlyMap<string, string>): void;
@@ -51,6 +58,8 @@ export function feedPasses(options: {
   schedule: (fn: () => void, ms: number) => unknown;
   cancel: (handle: unknown) => void;
   floorMs?: number;
+  /** Whether a moved head of this context waits for no floor at all. */
+  atOnce?: (workspaceId: string) => boolean;
 }): FeedPasses {
   const floor = options.floorMs ?? FEED_PASS_FLOOR_MS;
   /** The head each context was last seen at. */
@@ -85,6 +94,7 @@ export function feedPasses(options: {
       let moved = false;
       for (const [workspaceId, head] of feed) {
         if (seen.get(workspaceId) === head) continue;
+        if (seen.has(workspaceId) && options.atOnce?.(workspaceId) === true) startedAt.delete(workspaceId);
         seen.set(workspaceId, head);
         due.add(workspaceId);
         moved = true;

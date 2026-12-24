@@ -1,0 +1,221 @@
+/**
+ * @jest-environment jsdom
+ */
+
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { ManifestPage } from "../features/offline/mirrorSync";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/**
+ * How long a note somebody may no longer read stays saved in their open app (SUPA-203). Other changes wait five
+ * minutes for a background listing (`FEED_PASS_FLOOR_MS`); losing a note must take no longer than it did before that.
+ *
+ * What the app hears is one head per workspace. With an updated gateway its second half moves only when access does
+ * (`apps/mcp/test/treeHeadAccess.test.mjs` holds which changes move it: a share taken back, a note or folder made
+ * private, a group left or deleted). An older gateway sends one digest that cannot say.
+ *
+ * Sabotage record (2026-12-24), each run and seen to fail:
+ * - `promptFeed` following nothing fails every "leaves" test;
+ * - dropping `atOnce` fails "the workspace on screen";
+ * - `accessOf` answering "" for an older head fails both "before the server is updated" tests;
+ * - dropping the `failed` retry fails "a listing that failed".
+ */
+
+jest.mock("../features/offline/mirrorStore", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { memoryMirrorStore } = require("../features/offline/mirrorStoreCore");
+  let store = memoryMirrorStore();
+  return { openMirrorStore: async () => store, mirrorSupported: () => true, freshStore: () => (store = memoryMirrorStore()) };
+});
+jest.mock("../features/offline/reachability", () => ({ useReachability: () => "online" }));
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { FEED_PASS_FLOOR_MS, PROMPT_FLOOR_MS } = require("../features/offline/feedPasses") as typeof import("../features/offline/feedPasses");
+const { openMirrorStore, freshStore } = require("../features/offline/mirrorStore") as typeof import("../features/offline/mirrorStore") & { freshStore: () => void };
+const { requestMirrorRefresh } = require("../features/offline/mirrorEvents") as typeof import("../features/offline/mirrorEvents");
+const { useMirrorSync } = require("../features/offline/useMirrorSync") as typeof import("../features/offline/useMirrorSync");
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+const NOTE = "projects/shared.md";
+const MINUTE = 60_000;
+/** A head from an updated gateway, and one from an older gateway. */
+const head = (content: number, access: number) => `object:${String(content).padStart(32, "0")}${String(access).padStart(32, "a")}`;
+const oldHead = (content: number) => `object:${String(content).padStart(32, "0")}`;
+
+let readable = true;
+let refused = false;
+let walks: string[] = [];
+const actions = {
+  syncManifest: async ({ workspaceId }: { workspaceId: string }): Promise<ManifestPage> => {
+    walks.push(workspaceId);
+    if (refused) throw new Error("busy");
+    const shown = readable || workspaceId !== "w1";
+    return {
+      entries: shown ? [{ path: NOTE, etag: "e1", size: 5, visibility: "team" }] : [],
+      folders: [{ path: "", visibility: "private" }],
+      cursor: null,
+      truncated: false,
+      manifestUsable: true,
+    } as ManifestPage;
+  },
+  readNotes: async ({ paths }: { paths: string[] }) => ({ results: paths.map((path) => ({ path, ok: true as const, text: "hello", etag: "e1" })) }),
+};
+
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 80; i += 1) await Promise.resolve();
+  });
+}
+async function wait(ms: number) {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+  await settle();
+}
+const saved = async () => (await (await openMirrorStore())!.readBody("team", "w1", "current", NOTE)) !== null;
+
+beforeEach(() => {
+  readable = true;
+  refused = false;
+  walks = [];
+  freshStore();
+  jest.useFakeTimers({ doNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+/** The app open on `opened`, its first listings and downloads done and every floor run out. */
+async function openApp(first: string, opened: string) {
+  let feed = new Map([["w1", first], ["w2", first]]);
+  const contexts = [{ workspaceId: "w1", role: "member" }, { workspaceId: "w2", role: "member" }];
+  function Harness() {
+    useMirrorSync({ contexts, actions: actions as never, feed });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  const render = async () => {
+    await act(async () => root.render(createElement(Harness)));
+    await settle();
+  };
+  await render();
+  await act(async () => requestMirrorRefresh(opened));
+  await settle();
+  await wait(FEED_PASS_FLOOR_MS);
+  await wait(FEED_PASS_FLOOR_MS);
+  expect(await saved()).toBe(true);
+  walks = [];
+  return {
+    hears: async (next: string) => {
+      feed = new Map([...feed, ["w1", next]]);
+      await render();
+    },
+    signal: async () => {
+      await act(async () => requestMirrorRefresh("w1", { background: true }));
+      await settle();
+    },
+    close: async () => act(async () => root.unmount()),
+  };
+}
+
+describe("with the server updated", () => {
+  test("a save waits the five minutes, and so does the tree signal", async () => {
+    const app = await openApp(head(1, 1), "w1");
+    await app.hears(head(2, 1));
+    await wait(FEED_PASS_FLOOR_MS);
+    walks = [];
+    await app.hears(head(3, 1));
+    await app.signal();
+    await wait(FEED_PASS_FLOOR_MS - 1);
+    expect(walks).toEqual([]);
+    await wait(1);
+    expect(walks).toEqual(["w1"]);
+    await app.close();
+  });
+
+  test("the workspace on screen: the note leaves at once, even just after another listing", async () => {
+    const app = await openApp(head(1, 1), "w1");
+    await app.hears(head(2, 2));
+    expect(await saved()).toBe(true);
+    readable = false;
+    await app.hears(head(3, 3));
+    expect(await saved()).toBe(false);
+    await app.close();
+  });
+
+  test("another workspace: the note leaves at once, or within a minute of the last such listing", async () => {
+    const app = await openApp(head(1, 1), "w2");
+    // Somebody else's sharing, just before: this one has its floor to wait out.
+    await app.hears(head(2, 2));
+    expect(walks).toEqual(["w1"]);
+    readable = false;
+    await app.hears(head(3, 3));
+    await wait(PROMPT_FLOOR_MS - 1);
+    expect(await saved()).toBe(true);
+    await wait(1);
+    expect(await saved()).toBe(false);
+
+    readable = true;
+    await app.hears(head(4, 4));
+    await wait(FEED_PASS_FLOOR_MS);
+    await wait(MINUTE);
+    expect(await saved()).toBe(true);
+    readable = false;
+    await app.hears(head(5, 5));
+    expect(await saved()).toBe(false);
+    await app.close();
+  });
+
+  test("a listing that failed is asked again a minute later, though nothing else changes", async () => {
+    const app = await openApp(head(1, 1), "w1");
+    readable = false;
+    refused = true;
+    await app.hears(head(2, 2));
+    expect(await saved()).toBe(true);
+    refused = false;
+    await wait(PROMPT_FLOOR_MS);
+    expect(await saved()).toBe(false);
+    const after = walks.length;
+    await wait(PROMPT_FLOOR_MS);
+    expect(walks.length).toBe(after);
+    await app.close();
+  });
+});
+
+describe("before the server is updated", () => {
+  test("a share taken back leaves the workspace on screen at once, by the tree signal, as today", async () => {
+    const app = await openApp(oldHead(1), "w1");
+    await app.hears(oldHead(2));
+    readable = false;
+    await app.signal();
+    expect(await saved()).toBe(false);
+    await app.close();
+  });
+
+  test("any moved head is listed within a minute, as today: a share, or a group once the socket reopens", async () => {
+    expect(PROMPT_FLOOR_MS).toBe(MINUTE);
+    const app = await openApp(oldHead(1), "w2");
+    await app.hears(oldHead(2));
+    readable = false;
+    await app.hears(oldHead(3));
+    await wait(MINUTE - 1);
+    expect(await saved()).toBe(true);
+    await wait(1);
+    expect(await saved()).toBe(false);
+    await app.close();
+  });
+
+  test("the server updating under an open app costs one listing, and the wait is the new one from then on", async () => {
+    const app = await openApp(oldHead(1), "w1");
+    await app.hears(head(1, 1));
+    await wait(FEED_PASS_FLOOR_MS);
+    walks = [];
+    await app.hears(head(2, 1));
+    await wait(PROMPT_FLOOR_MS);
+    expect(walks).toEqual([]);
+    await app.close();
+  });
+});
