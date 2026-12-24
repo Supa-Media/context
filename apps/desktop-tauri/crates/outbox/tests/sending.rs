@@ -73,6 +73,8 @@ fn answered(answer: (u16, &'static str)) -> (Report, Outbox) {
     let dir = tempdir().unwrap();
     let (url, _heard) = gateway(vec![answer]);
     let outbox = open(dir.path(), move || Some(grant(&url)));
+    // Opening asks for a pass of its own. Left to start late, it would take the answer this one is to report.
+    outbox.drain();
     outbox
         .queue(
             A,

@@ -379,8 +379,9 @@ impl Host {
             .arg(&grant_file)
             .args(["--socket-url", &registration.socket_url])
             .args(["--machine-id", &registration.machine_id])
-            .args(["--status-json", "--no-keep-awake"])
-            .stdin(Stdio::null())
+            .args(["--status-json", "--no-keep-awake", "--stop-with-stdin"])
+            // Never written to. It closes when this app ends, a crash and a force quit included, and the runner stops.
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             // It can carry what somebody's tools print, which is not ours to log.
             .stderr(Stdio::null())

@@ -34,6 +34,7 @@ for a in "$@"; do
   prev="$a"
 done
 pwd > "$FAKE_LOG.cwd"
+echo $$ > "$FAKE_LOG.pid"
 printf '%s\n' "$@" > "$FAKE_LOG.argv"
 echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$sid\"}"
 IFS= read -r first
@@ -130,12 +131,17 @@ fn write_0600(p: &Path, s: &str) {
 }
 
 fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
+    runner(r, port).spawn().unwrap()
+}
+
+fn runner(r: &Rig, port: u16) -> tokio::process::Command {
     let path = format!(
         "{}:{}",
         r.bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"))
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_context-machine"));
+    command
         .args([
             "--data-dir",
             r.state.to_str().unwrap(),
@@ -149,9 +155,8 @@ fn start_runner(r: &Rig, port: u16) -> tokio::process::Child {
         .env("FAKE_LOG", &r.log)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap()
+        .kill_on_drop(true);
+    command
 }
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
@@ -499,6 +504,53 @@ async fn a_background_process_never_holds_a_finished_run_open() {
         started.elapsed()
     );
     let _ = runner.kill().await;
+}
+
+/// A force quit gives the app no chance to stop its runner, and Tex would go on working on that computer with nothing
+/// there to turn it off. The system still closes the app's end of the pipe.
+#[tokio::test]
+async fn the_runner_and_its_job_end_with_the_app() {
+    let r = rig();
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // The stand-in app: a process that holds the pipe and does nothing else.
+    let mut app = std::process::Command::new("sleep")
+        .arg("300")
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut runner = runner(&r, l.local_addr().unwrap().port())
+        .arg("--stop-with-stdin")
+        .stdin(app.stdout.take().unwrap())
+        .spawn()
+        .unwrap();
+    let (mut ws, _) = accept(&r, &l, &[]).await;
+    send(
+        &mut ws,
+        assignment("run_q", "job_q", &r.repo, "work sleep:60"),
+    )
+    .await;
+    let noted = r.log.with_extension("pid");
+    let job = loop {
+        let pid = std::fs::read_to_string(&noted).unwrap_or_default();
+        if let Ok(pid) = pid.trim().parse::<i32>() {
+            break pid;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(runner.try_wait().unwrap().is_none(), "it ran with the app");
+    assert_eq!(unsafe { libc::kill(job, 0) }, 0);
+
+    app.kill().unwrap(); // SIGKILL
+    app.wait().unwrap();
+    let status = tokio::time::timeout(Duration::from_secs(9), runner.wait())
+        .await
+        .expect("the runner stopped");
+    assert_eq!(status.unwrap().code(), Some(0));
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while unsafe { libc::kill(job, 0) } == 0 {
+        assert!(std::time::Instant::now() < end, "the job is still running");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// The model and the wait after an answer come from the run's settings, so the
