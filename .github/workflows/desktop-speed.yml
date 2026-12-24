@@ -39,11 +39,12 @@ jobs:
           node "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/fetch-console.mjs" "$PWD/console"
           swiftc -O "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/WebViewProbe.swift" -o probe
           swiftc -O "$GITHUB_WORKSPACE/apps/desktop-tauri/bench/WindowWatch.swift" -o windowwatch
+          cargo run -q --release --manifest-path "$GITHUB_WORKSPACE/apps/desktop-tauri/Cargo.toml" -p context-mirror --example keep -- "$PWD/kept"
           { sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; echo "download bytes: $(stat -f %z app.zip)"; echo "installed KB: $(du -sk Context.app | cut -f1)"; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Measure
         run: |
           echo >> "$GITHUB_STEP_SUMMARY"
-          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 4 electron secure picture | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/desktop-tauri/bench/measure-mac.mjs "$RUNNER_TEMP/work" 4 electron kept picture broken | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

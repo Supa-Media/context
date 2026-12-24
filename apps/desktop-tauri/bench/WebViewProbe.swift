@@ -10,13 +10,16 @@
 //   app      everything from app://console, which changes the page's origin
 //   secure   "scheme", with app:// first registered as a secure scheme (WebKit private call)
 //   inject   the document as in "inline", its scripts handed to WebKit as user scripts
-//   picture  "secure", with the last window's picture drawn over the page until its words are there
+//   kept     the launch document the mirror crate makes (its "keep" example), beside its files
+//   broken   "kept" with the main script missing, which must end on the hosted page
+//   picture  "kept", with the last window's picture drawn over the page until its words are there
 import AppKit
 import WebKit
 
 let args = CommandLine.arguments
 let mode = args[1]
 let folder = URL(fileURLWithPath: args[2])
+let kept = folder.deletingLastPathComponent().appendingPathComponent("kept")
 let marks = try! String(contentsOfFile: args[3], encoding: .utf8)
 let settle = args.count > 4 ? Double(args[4])! : 4
 let live = URL(string: "https://context.lc/console")!
@@ -25,9 +28,11 @@ func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 final class Files: NSObject, WKURLSchemeHandler {
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     let path = task.request.url!.path
-    let file = folder.appendingPathComponent(path == "/" || path == "/console" ? "index.html" : path)
+    let from = ["kept", "broken", "picture"].contains(mode) ? kept : folder
+    let gone = mode == "broken" && path.contains("/entry-")
+    let file = from.appendingPathComponent(path == "/" || path == "/console" ? "index.html" : path)
     let kinds = ["js": "text/javascript", "css": "text/css", "html": "text/html", "woff2": "font/woff2", "ico": "image/x-icon", "png": "image/png"]
-    guard let body = try? Data(contentsOf: file) else {
+    guard !gone, let body = try? Data(contentsOf: file) else {
       task.didReceive(HTTPURLResponse(url: task.request.url!, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [:])!)
       task.didFinish()
       return
@@ -42,12 +47,15 @@ final class Files: NSObject, WKURLSchemeHandler {
 
 var injected: [String] = []
 func document() -> String {
+  if ["kept", "broken", "picture"].contains(mode) {
+    return try! String(contentsOf: kept.appendingPathComponent("launch.html"), encoding: .utf8)
+  }
   var html = try! String(contentsOf: folder.appendingPathComponent("index.html"), encoding: .utf8)
   let pattern = try! NSRegularExpression(pattern: "<script src=\"(/_expo/[^\"]+)\" defer></script>")
   for match in pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)).reversed() {
     let whole = Range(match.range, in: html)!
     let path = String(html[Range(match.range(at: 1), in: html)!])
-    if ["scheme", "secure", "picture"].contains(mode) {
+    if ["scheme", "secure"].contains(mode) {
       html.replaceSubrange(whole, with: "<script src=\"app://console\(path)\" defer></script>")
     } else if mode == "inject" {
       injected.insert(try! String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8), at: 0)
@@ -69,7 +77,7 @@ final class App: NSObject, NSApplicationDelegate {
   let picture = folder.deletingLastPathComponent().appendingPathComponent("last-window.jpg")
   func applicationDidFinishLaunching(_ note: Notification) {
     let config = WKWebViewConfiguration()
-    if ["secure", "picture"].contains(mode) {
+    if ["secure", "kept", "broken", "picture"].contains(mode) {
       let call = NSSelectorFromString("_registerURLSchemeAsSecure:")
       if config.processPool.responds(to: call) { config.processPool.perform(call, with: "app") } else { fputs("no secure scheme call\n", stderr) }
     }
