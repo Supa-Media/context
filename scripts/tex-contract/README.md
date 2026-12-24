@@ -45,6 +45,10 @@ Since 0.16.225 (one kind of bot, SUPA-367), each with its types:
 - `texContract/workList.cjs` is a bot's work list (`workListOf`).
 - `texStoreWire.cjs` and `texKeys.cjs` know a bot's own store, `bot:<workspaceId>:<botId>`, in the `BOT_STORE` binding.
 
+Since 0.16.228 (no computers lent to group chats, SUPA-367):
+
+- `computerTool.cjs` adds `NO_GROUP_LENDING_FLAG` and `computerToolDefinition({ lending })`. `lending: false` is the computers tool without `lend`, `unlend`, `who` and `ask_first`; with no argument it is `COMPUTER_TOOL_DEFINITION`, unchanged.
+
 The contract carries facts, never Tex's wording, and Tex's titles, lines and judge questions stay in Tex.
 
 The snapshots are written by `node scripts/tex-contract/snapshot.mjs [--tex <Tex checkout>]`, and `--check` fails when they are stale. When Tex adds a model step or changes what a person can get it to do, it runs the snapshot against its checkout and a Context pull request bumps the contract.

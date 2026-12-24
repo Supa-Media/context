@@ -78,6 +78,25 @@ request, because the list may only name actions that exist, and it is written fr
 | Move a bot over or back | bot page, Move | `bot_run move` |
 | Rename your Tex | Tex settings | Tex's about note |
 
+## Lending a computer to a group chat ends
+
+Behind `tex.no-group-lending`. Seyi, 2026-12-24: "same tex, except let's get rid of the lending computer for long work stuff".
+
+- **The control plane decides, in one place** (`apps/convex/functions/texMachineChats.ts`). With the flag on for the person
+  asking or for a computer's owner, that computer is not listed for the chat, so no job starts there, and lending it is
+  refused (`LENDING_OFF`). Either person is enough: in a chat where only one of them is staff, the flag still holds for
+  whatever touches that person. Between two people without the flag, lending works as before.
+- **A part already running is finished or stopped, not abandoned.** Reading, stopping or messaging a run asks with
+  `started: true`, which leaves the flag out. Otherwise the job would lose sight of the run and start the same work again
+  in the cloud while the computer carried on.
+- **The rows stay.** Nothing is deleted, so turning the flag off brings back what each person lent. An owner can still
+  take a computer back. Emptying the table and dropping it is a later step that needs the owner's own yes.
+- **The words follow the asker's own flag**: the computers tool drops lending, the app's group settings lose Machines, and
+  a computer's page loses "Shared with". A stale answer there changes only what is said.
+
+The tests are `apps/convex/__tests__/noGroupLending.test.ts`, `apps/mcp/test/machineNoLending.test.mjs` and
+`apps/mobile/__tests__/texNoGroupLending.test.ts`.
+
 ## Flags
 
 `bots.engine-choice`, `bots.own-computers`, `bots.one-home`, `bots.on-tex`, `bots.work-list` and `tex.no-group-lending`,

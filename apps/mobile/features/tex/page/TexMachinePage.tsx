@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Linking, StyleSheet, View } from "react-native";
+import { NO_GROUP_LENDING_FLAG } from "@context/shared/src/texContract/computerTool.cjs";
+import { useFlagWhereConnected } from "../../flags/useFlag";
 import { Switch } from "../../design/components/Switch";
 import { TextField } from "../../design/components/Input";
 import { useThemedStyles } from "../../design/theme";
@@ -49,6 +51,8 @@ const OTHERS_OPTIONS: readonly SelectOption[] = OTHERS_PER_DAY.map((n) => ({ key
 export function MachinePage(props: ViewProps) {
   const { source, page, chat, go, machine: id } = props;
   const [again, setAgain] = useState(0);
+  // Lending to group chats has ended for them (SUPA-367): "Shared with" would list only themselves.
+  const lendingEnded = useFlagWhereConnected(NO_GROUP_LENDING_FLAG);
   const read = useTexMachines(source, chat, page.changes, again);
   const now = useNow();
   // The coding tool being signed in from here, while its panel is open.
@@ -399,7 +403,7 @@ export function MachinePage(props: ViewProps) {
       {notReady ? null : codingTools}
       {canUse}
       {notReady ? null : limits}
-      {notReady ? null : shared}
+      {notReady || lendingEnded ? null : shared}
       {confirming ? (
         <View style={styles.confirm}>
           <T testID="tex-machine-disconnect-confirm">

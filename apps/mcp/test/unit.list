@@ -358,6 +358,7 @@ test/machineRunSettings.test.mjs
 test/machineApp.test.mjs
 test/machineTexActions.test.mjs
 test/machineGroupAsk.test.mjs
+test/machineNoLending.test.mjs
 test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
 test/directoryEndpoint.test.mjs

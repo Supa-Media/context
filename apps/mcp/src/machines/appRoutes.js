@@ -21,7 +21,8 @@
  *   (`chat`, the chat's key). The control plane records the lending, which is
  *   how the group's grant finds it (`reach.js`), and the object keeps who
  *   there may send it work: "Only me" unless the owner says `everyone` or
- *   names people, with "Ask me first" on unless they turn it off.
+ *   names people, with "Ask me first" on unless they turn it off. Refused
+ *   as `lending_off` where `tex.no-group-lending` is on for them.
  * - `POST /machines/app/unlend` `{ workspaceId, machineId, chat }` → `{ ok }`.
  * - `POST /machines/app/raise` `{ workspaceId, machineId, minutes }` → `{ ok,
  *   machine }`: "more time today", added to today's limit and gone tomorrow.
@@ -183,7 +184,7 @@ async function lend(env, session, body, controlPlane) {
   if (found === null) return refused("unknown_machine");
   // The control plane checks they are one of the chat's people.
   const lent = await controlPlane.texMachineChatAttach(session.actorUserId, found.machine.id, body.chat);
-  if (lent?.attached !== true) return refused(lent?.refused === 409 ? "too_many" : "unknown_chat");
+  if (lent?.attached !== true) return refused(lent?.refused === 409 ? "too_many" : lent?.refused === 410 ? "lending_off" : "unknown_chat");
   const who = body.who === "everyone" ? "everyone" : Array.isArray(body.who) ? body.who : "owner";
   const rule = { ...(found.machine.chats?.[groupChatId(body.chat)] ?? {}), who, askFirst: body.askFirst !== false };
   const answer = await call(env, found.row.workspaceId, "ws.machine.set", { id: found.machine.id, patch: { chats: { ...found.machine.chats, [groupChatId(body.chat)]: rule } } });

@@ -8,6 +8,8 @@
  *   call (`texMachinesForChat`, by the grant's token hash), live and with their owner still in the chat.
  *   A group's grant reaches only its shared workspace, never a person's own,
  *   so a lent laptop is reached through the lending, not the grant.
+ *   With `tex.no-group-lending` on for the asker or the owner the control
+ *   plane lists none, so no new work starts there (SUPA-367).
  *
  * Who in the chat may send it work, and whether its owner asks first, is the
  * computer's own rule in its workspace object (`machines.js` `admit`), under
@@ -31,23 +33,26 @@ export function groupChatId(groupKey) {
   return `group-${groupKey.slice(0, 58)}`;
 }
 
-/** The computers lent to this group chat, or null when the session is not a group's. */
-export async function lentToChat(controlPlane, session) {
+/**
+ * The computers lent to this group chat, or null when the session is not a group's. `started`: for a run already going
+ * there, which outlives lending being turned off.
+ */
+export async function lentToChat(controlPlane, session, { started = false } = {}) {
   if (session.actorClientId !== TEXTS_GROUP_CLIENT_ID || !CHAT_KEY.test(session.texChatId ?? "")) return null;
   // Asked by the grant itself (its token's hash): the control plane takes the chat and its person from the grant, and
   // lists nothing unless that person is one of the chat's people. The key alone opens nothing.
-  const lent = await controlPlane.texMachinesForChat(session).catch(() => []);
+  const lent = await controlPlane.texMachinesForChat(session, { started }).catch(() => []);
   return lent.filter((entry) => ID.test(entry?.workspaceId ?? "") && ID.test(entry?.machineId ?? ""));
 }
 
 /**
  * The workspace a job's call names, when this grant reaches a computer there, or null. A person's own texts reach
  * the workspaces they are a member of; a group reaches only those a lent computer is in (and, given `machineId`, only
- * that computer).
+ * that computer). `started` only for a run already going there, whose asker the caller checks.
  */
-export async function reachedWorkspace(session, controlPlane, workspaceId, machineId = null) {
+export async function reachedWorkspace(session, controlPlane, workspaceId, machineId = null, { started = false } = {}) {
   if (typeof workspaceId !== "string" || !ID.test(workspaceId)) return null;
-  const lent = await lentToChat(controlPlane, session);
+  const lent = await lentToChat(controlPlane, session, { started });
   if (lent !== null) {
     const hit = lent.find((entry) => entry.workspaceId === workspaceId && (machineId === null || entry.machineId === machineId));
     return hit ? { workspaceId } : null;
