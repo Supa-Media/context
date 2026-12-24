@@ -422,13 +422,14 @@ test("a queued approval cannot wake after the chart changes during retry", { ski
 });
 
 test("a decision left behind by a new chart is refused on every sweep, and the warning says so (SB-098)", { skip: !DatabaseSync }, async (t) => {
-  const { act, sweep, calls, writes } = fixture("launch");
+  const { act, sweep, calls, writes, client } = fixture("launch");
   await act({ action: "configure", expectedVersion: 0, chart });
   const { id, version } = await act({ action: "open", ...gate });
   // Approved and written to the sheet, but its owner's wake was lost, so it stays queued for the sweep.
   await assert.rejects(act({ action: "vote", position: "lead", id, expectedVersion: version, outcome: "approve" }), /not confirmed/);
   await act({ action: "configure", expectedVersion: 1, chart: { ...chart, rules: [] } });
   const before = await act({ action: "chart" });
+  const kept = await client.readDecision({ decisionId: id });
   const warn = t.mock.method(console, "warn", () => {});
   const later = Date.now() + 120000;
   t.mock.method(Date, "now", () => later);
@@ -444,7 +445,8 @@ test("a decision left behind by a new chart is refused on every sweep, and the w
     });
   }
   assert.doesNotMatch(JSON.stringify(warned), /orbit|launch|Review|Ops/);
-  // Reporting changes nothing: no wake, no write, the same chart.
+  // Reporting settles nothing: the same record at the same version, no wake, no write, the same chart.
+  assert.deepEqual(await client.readDecision({ decisionId: id }), kept);
   assert.equal(calls.length, 1);
   assert.equal(writes(), 1);
   assert.equal((await act({ action: "chart" })).version, before.version);
