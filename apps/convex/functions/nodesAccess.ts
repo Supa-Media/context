@@ -15,7 +15,7 @@
 import { v } from "convex/values";
 import { internalQuery, query, type MutationCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { addGranteesHandler } from "./lib/nodes/addGrantees";
 import { granteeRequestValidator, setGranteesAnswerValidator, setGranteesHandler } from "./lib/nodes/setGrantees";
 import { shareListHandler, shareListValidator } from "./lib/nodes/shareList";
@@ -127,7 +127,32 @@ export const exportAccessState = internalQuery({
   },
 });
 
-/** One row's base and list, for the gateway (`/gateway/privacy`, op `setAccess`). Refused outside rows mode. */
+/**
+ * The base and list a tier leaves the row at `path`, for the console and the gateway alike. The list is kept as it is
+ * (`undefined`), or rebuilt with a built-in grant set or cleared (`listForTier`). Back to inheriting only for a note
+ * with no list of its own: `inherit` clears the list, and a person named on a note keeps it when the rest of the
+ * workspace is let in or shut out.
+ */
+async function tierWrite(
+  ctx: MutationCtx,
+  row: Doc<"nodes">,
+  position: { tier: "private" | "team"; builtIn: BuiltIn },
+  inherited: string,
+): Promise<{ base: "private" | "team" | "inherit"; grantees: GranteeInput[] | undefined }> {
+  const own = (await ctx.db
+    .query("nodeAccess")
+    .withIndex("by_node", (q) => q.eq("nodeId", row._id))
+    .collect()).filter((grant) => grant.source !== "share");
+  const grantees = listForTier(own, position.builtIn);
+  const listed = (grantees ?? own).length > 0;
+  return { base: row.kind !== "folder" && position.tier === inherited && !listed ? "inherit" : position.tier, grantees };
+}
+
+/**
+ * One row's base and list, for the gateway (`/gateway/privacy`, op `setAccess`). Refused outside rows mode. `tier` says
+ * the base is a whole tier the person asked for (`tierWrite`), as the workspace's object takes it
+ * (`apps/mcp/src/workspaceStore/accessWrite.js` `tierChange`). A path with no row yet takes `base` as it is.
+ */
 export const setAccess = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
@@ -137,10 +162,20 @@ export const setAccess = internalMutation({
     expectedVersion: v.optional(v.number()),
     expectedRow: v.optional(v.string()),
     kind: v.optional(v.union(v.literal("file"), v.literal("folder"))),
+    tier: v.optional(v.union(v.literal("private"), v.literal("team"))),
     actor: v.object({ userId: v.id("users"), role: v.union(v.literal("owner"), v.literal("editor"), v.literal("member")) }),
   },
   returns: answerValidator,
-  handler: async (ctx, args): Promise<SetAccessAnswer> => {
+  handler: async (ctx, { tier, ...args }): Promise<SetAccessAnswer> => {
+    const row = tier === undefined ? null : await nodeAt(ctx.db, args.workspaceId, args.path);
+    if (tier !== undefined && row !== null) {
+      // An editor's `team` is the base alone, since a list is the owner's: `inherit`, which would clear one, is refused.
+      if (tier === "team" && args.actor.role !== "owner") return await setAccessRow(ctx, { ...args, grantees: undefined });
+      const rules = renderAccess(await scanAccessRows(ctx, args.workspaceId), "member");
+      const position = await positionOf(ctx, { workspaceId: args.workspaceId, tier });
+      const written = await tierWrite(ctx, row, position, visibilityOf(row.path, rules.rules) as string);
+      return await setAccessRow(ctx, { ...args, ...written });
+    }
     const grantees = args.grantees === undefined || args.grantees === "inherit" ? args.grantees : granteesOf(ctx, args.grantees);
     if (grantees === null) return { ok: false, code: "INVALID" };
     return await setAccessRow(ctx, { ...args, grantees });
@@ -254,16 +289,7 @@ export const consoleAccess = internalMutation({
       const position = await positionOf(ctx, args);
       const tier = position.tier;
       visibility = tier;
-      // The list a tier writes: kept as it is (`undefined`), or rebuilt with a built-in grant set or cleared.
-      const own = (await ctx.db
-        .query("nodeAccess")
-        .withIndex("by_node", (q) => q.eq("nodeId", exists._id))
-        .collect()).filter((grant) => grant.source !== "share");
-      grantees = listForTier(own, position.builtIn);
-      // Back to inheriting only for a note with no list of its own: `inherit` clears the list, and a person
-      // named on a note keeps it when the rest of the workspace is let in or shut out.
-      const listed = (grantees ?? own).length > 0;
-      base = args.kind === "note" && tier === inherited && !listed ? "inherit" : tier;
+      ({ base, grantees } = await tierWrite(ctx, exists, position, inherited));
     }
 
     const answer = await setAccessRow(ctx, { workspaceId: args.workspaceId, path, base, grantees, actor });

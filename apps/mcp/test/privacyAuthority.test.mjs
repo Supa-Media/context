@@ -151,8 +151,8 @@ test("a row change is one setAccess from the held version, and the next one is c
   await persistExactVisibility(store, "1-projects/plan.md", "private");
   await persistExactVisibility(store, "1-projects/other.md", "private");
   assert.deepEqual(authority.calls, [
-    ["setAccess", { path: "1-projects/plan.md", base: "private", expectedVersion: 7 }],
-    ["setAccess", { path: "1-projects/other.md", base: "private", expectedVersion: 8 }],
+    ["setAccess", { path: "1-projects/plan.md", base: "private", tier: "private", expectedVersion: 7 }],
+    ["setAccess", { path: "1-projects/other.md", base: "private", tier: "private", expectedVersion: 8 }],
   ]);
   // The row is held for the rest of the request, and the bucket's file is untouched.
   const state = await loadPrivacyState(store);
@@ -191,8 +191,8 @@ test("another row's change since the request began is one retry without the vers
   assert.equal((await loadPrivacyState(store)).etag, "mirror-1.7");
   await persistExactVisibility(store, "1-projects/plan.md", "private");
   assert.deepEqual(authority.calls, [
-    ["setAccess", { path: "1-projects/plan.md", base: "private", expectedVersion: 7 }],
-    ["setAccess", { path: "1-projects/plan.md", base: "private" }],
+    ["setAccess", { path: "1-projects/plan.md", base: "private", tier: "private", expectedVersion: 7 }],
+    ["setAccess", { path: "1-projects/plan.md", base: "private", tier: "private" }],
   ]);
   const state = await loadPrivacyState(store);
   assert.equal(state.overrides.get("1-projects/plan.md"), "private");
@@ -226,7 +226,7 @@ test("recording what the rows already say sends the row's inherit, and a real ch
     await persistExactVisibility(store, "0-inbox/sessions/claude/new.md", "team");
     assert.deepEqual(authority.calls.at(-1), [
       "setAccess",
-      { path: "0-inbox/sessions/claude/new.md", base: "inherit", expectedVersion: 7 },
+      { path: "0-inbox/sessions/claude/new.md", base: "inherit", tier: "team", expectedVersion: 7 },
     ]);
     // A real change still asks, and still fails loudly when the control plane refuses it.
     authority.setAccess = async () => ({ ok: false, code: "FORBIDDEN" });

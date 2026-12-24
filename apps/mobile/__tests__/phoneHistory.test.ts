@@ -69,10 +69,12 @@ describe("pressing it", () => {
     select: (path: string) => {
       log.push(path);
       visitPage(path, "w1");
+      return true;
     },
     deselect: () => {
       log.push("");
       visitPage("", "w1");
+      return true;
     },
   });
 

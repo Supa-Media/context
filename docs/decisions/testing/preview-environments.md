@@ -240,6 +240,19 @@ warns below 100 free, and the Preview workflow checks before a new preview's
 first Worker deploys, failing at once with what to do rather than leaving a
 half-deployed preview. A preview whose Workers already exist always redeploys.
 
+**A preview's gateway binds none of Tex's objects (2026-12-24, SUPA-225).** It
+used to bind `TexChat` and `TexJob` in the preview's Tex Worker by class name,
+and no code in the gateway read either. A binding like that keeps its class, and
+so a namespace, alive in the other Worker. The bindings are gone from
+`[env.preview]`, and the trusted render drops them from a branch that still
+carries them (`packages/sandbox/src/config.mjs`, `stripTexObjects`), so Tex can
+run all its classes on a preview in one namespace instead of eight. A gateway
+that needs one of those objects asks Tex's Worker over `TEXTING`. Binding them
+again breaks the first deploy of every preview whose Tex shares its namespace
+(Cloudflare refuses a class that is not there);
+`packages/sandbox/src/config.test.mjs` fails. Staging's and production's
+bindings are unchanged.
+
 **One new preview at a time adds namespaces (2026-12-24).** A count holds
 nothing: that morning two new previews each read the same 41 free within a
 minute, both deployed, and the account reached 503 of 500, with the 20 kept for
@@ -307,9 +320,10 @@ preview's records, which runs on the host's daily alarm, was not tested.
 
 Seyi, 2026-12-24: a normal preview should use no Durable Object namespaces of its own; the account's 500 were full
 (471 in use, 391 of them by 34 previews). The shared host already took six gateway classes. Four stayed, one
-namespace each on every preview: WorkspaceStore, TexStore, DataSync and SearchBench.
+namespace each on every preview: WorkspaceStore, TexStore, DataSync and SearchBench. Those four went into one
+class first (`v1`), and all ten the same day (`v2`), so a new preview uses nothing of the shared host's.
 
-**Why the host cannot take them.** Each runs on its own preview's environment: the control plane address and the
+**Why the host cannot take the four.** Each runs on its own preview's environment: the control plane address and the
 keys derived for that pull request, Workers AI, the texting binding, sockets that hibernate, and alarms, which wake
 an object with no request and so no caller to say whose environment to use. A host's environment is fixed when the
 host deploys. Giving it each preview's keys would mean keeping them in an object, which non-negotiable 1 forbids,
@@ -317,9 +331,9 @@ and the host is deliberately built with no access to workspace storage. Their co
 merges this checkout could see, 15 touched WorkspaceStore's import graph, 14 DataSync's, 15 SearchBench's and 1
 TexStore's (18 touched at least one), and each such pull request would fall back to dedicated namespaces anyway.
 
-**What was built instead.** The preview's own Worker exports one class, `PreviewObjects`, that holds all four kinds
+**What was built instead.** The preview's own Worker exports one class, `PreviewAllObjects`, that holds all ten kinds
 (`packages/sandbox/src/pool/objects.mjs`, the mechanism Tex's preview Worker uses for its own classes). An object's
-name carries its kind, and the object runs that kind's class unchanged. Four namespaces become one per preview, and
+name carries its kind, and the object runs that kind's class unchanged. Ten namespaces become one per preview, and
 nothing crosses a preview: the namespace, its environment, its alarms and its code are that Worker's. The branch's
 own object code runs inside it, so no classifier is involved, and teardown is unchanged: deleting the Worker deletes
 the namespace.
@@ -327,15 +341,20 @@ the namespace.
 **Rules that hold it.**
 
 - Only the trusted deploy turns it on, by rewriting the rendered config (`sharedObjectsConfig`). A branch's config
-  that names `PreviewObjects` or `PREVIEW_OBJECTS` is refused at render.
-- A preview whose four classes exist is never rewritten: its notes would be stranded in the old namespaces. A
-  preview on the one class is never deployed without it.
+  that names `PreviewAllObjects`, `PreviewObjects` or `PREVIEW_OBJECTS` is refused at render.
+- A preview keeps the layout it was made with (a class each, `v1` or `v2`): moving would strand its notes in the old
+  namespaces. One on a shared class is never deployed without it. `v1` goes when no open preview is on it.
+- The credit rest's one object keeps its bare name, `ai-gateway-credit-rest:v1`, with no kind before it. Tex's
+  preview Worker binds the class too and asks by that name, so it needs no stand-in, only the class's name, which its
+  deploy reads off the gateway (Supa-Media/tex, `scripts/preview-credit-class.mjs`).
 - A stand-in over each binding gives ids by name only and prefixes its own kind, so a caller cannot name another
   kind's object. An object woken with no kind in its name runs nothing and is dropped from memory.
 - Production and staging never load the preview entry, and their bindings in the same file are not touched.
 
-**What it does not do.** A normal preview still makes one namespace, not zero. Zero needs the four classes to run
-without their preview's environment, which is the blocker above. It rests on the runtime handing an object its name
+**What it does not do.** A preview without Tex makes two namespaces: the gateway's and its emulators'. The emulators
+are packages that need Node's modules (`nodejs_compat`), which the real gateway runs without. Turning that on for
+previews would hide a Node import that fails in production, so they keep a Worker and a namespace of their own. Zero
+needs the classes to run without their preview's environment, which is the blocker above. It rests on the runtime handing an object its name
 when an alarm or a hibernated socket wakes it; workerd does (`scripts/preview-objects-workerd.mjs`), and the first
 hosted preview must be checked before this is relied on.
 

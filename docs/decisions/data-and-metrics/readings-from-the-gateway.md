@@ -49,7 +49,13 @@ seconds, then reads every sheet itself.
   narrow read went live, so each step is logged as well
   (`metric_readings_step`: a name, counts and milliseconds), and the Metric read
   timings workflow prints how far each ask got and how Cloudflare says the
-  request ended. Until that names the cause, memory is a guess.
+  request ended. It showed the two were cut off while still waiting more than 30
+  seconds after the app had gone, which is what a busy workspace object looks
+  like, not memory.
+- **Four groups of sheets are read at once** (`SHEETS_AT_ONCE`), and a sheet the
+  isolate keeps no copy of isn't asked its version first. Nearly all of an ask is
+  waiting for the workspace object: with 100 ms added to each call on the local
+  copy, 33 metrics went from 7.2 seconds and 63 calls to 1.6 seconds and 33.
 - **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
   not for every window of every metric.
 - The sources' about notes are read in one call, and a metric's own kept sheet

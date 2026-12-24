@@ -12,7 +12,8 @@
  * plane" (`NOT_READY`, `NO_ROW`), never as a refusal:
  *
  * - `NOT_READY`: no access set held, a chunked move part way, or the set's last parity check against Convex's rules
- *   was not equal at the version held (an object whose own rendering was never shown equal never judges by it).
+ *   was not equal at the version held (an object whose own rendering was never shown equal never judges by it); or an
+ *   owner's `team` tier in the pinned workspace.
  * - `NO_ROW`: a list change at a path with no live row, or a row of the other kind. A base on a path with no row is
  *   kept here as pending access (`writePending`) until `ws.write.adopt` or a push gives the path its row.
  *
@@ -29,6 +30,7 @@ import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
 import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
+import { visibilityOf } from "../privacy/engine.js";
 import { accessRowFingerprint, isAccessRowFingerprint } from "../../../../packages/shared/src/accessRowFingerprint.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
@@ -98,6 +100,22 @@ const sameList = (a, b) => {
   return a.length === b.length && b.every((grantee) => held.get(keyOf(grantee)) === grantee.role);
 };
 
+/** The built-in grants, which a tier sets or takes away; everybody else on a list is there by name. */
+export const isBuiltIn = (grantee) => grantee.kind === "members" || grantee.kind === "accounts";
+
+/**
+ * The base and list the tier `body.tier` leaves a row, as the app's own switch does (`noteVisibility.js`,
+ * `membersPosition.ts`): the built-in grants go, everybody named stays, and a note is back to inheriting only when that
+ * is its tier anyway and nobody is named on it. An editor's `team` keeps the list, since a list is the owner's.
+ */
+function tierChange(ctx, row, heldList, tier, actor) {
+  const list = tier === "team" && actor.role !== "owner" ? heldList : heldList.filter((grantee) => !isBuiltIn(grantee));
+  if (row.kind === "folder" || list.length > 0) return { base: tier, list };
+  const folders = ctx.access.render("member", undefined, ctx.now)?.folders ?? [];
+  const inherited = visibilityOf(row.path, folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })));
+  return { base: tier === inherited ? null : tier, list };
+}
+
 /** A grantee as the mirror and the share list take it: who it is and the role, never who wrote it. */
 export const bareGrantee = (grantee) => ({ kind: grantee.kind, id: grantee.id, role: grantee.role });
 
@@ -118,7 +136,10 @@ export function withGranters(list, heldList, actorUserId) {
 }
 
 /**
- * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, grantees?, mode?: "set" | "add",
+ * `tier` (`private` | `team`, with `base` and no list) says the base is a whole tier the person asked for
+ * (`tierChange`): the row's base and list are decided from it, and `base` stands only where there is no row yet.
+ *
+ * `ctx`: `{rows, access, now}` (`serveWrites.js`). `body`: `{path, base?, tier?, grantees?, mode?: "set" | "add",
  * expectedVersion?, expectedRow?, kind?, actor: {role, userId?, clientId?}}`.
  *
  * `expectedRow` (`accessRowFingerprint.cjs`) is the fingerprint of the row the caller read: when given, the write is
@@ -128,6 +149,7 @@ export function withGranters(list, heldList, actorUserId) {
 export function writeAccess(ctx, body) {
   if (!text(body.path)) throw new WriteOpRefused("an access write names its path");
   if (body.base !== undefined && !BASES.has(body.base)) throw new WriteOpRefused("a base is private, team or inherit");
+  if (body.tier !== undefined && ((body.tier !== "private" && body.tier !== "team") || body.base === undefined || body.grantees !== undefined || body.handles !== undefined)) throw new WriteOpRefused("a tier is private or team, with a base and no list");
   if (body.kind !== undefined && body.kind !== "file" && body.kind !== "folder") throw new WriteOpRefused("a row is a file or a folder");
   const mode = body.mode ?? "set";
   if (mode !== "set" && mode !== "add") throw new WriteOpRefused("an access write sets or adds");
@@ -154,7 +176,7 @@ export function writeAccess(ctx, body) {
   // narrower answer.
   if (body.workspaceKind !== "shared") {
     const texFolder = texFolderOf(ctx.rows) ?? null;
-    if (texEditRefused(body.path, texFolder, asked) || texTeamRefused(body.path, texFolder, body.base)) return refusal("FORBIDDEN");
+    if (texEditRefused(body.path, texFolder, asked) || texTeamRefused(body.path, texFolder, body.tier ?? body.base)) return refusal("FORBIDDEN");
   }
 
   // A path that differs from a live row's only by case is that row (Sayo's chat, 2026-11-16: `projects/…` for the row
@@ -167,6 +189,10 @@ export function writeAccess(ctx, body) {
   if (actor.role === "member" || (listChanges && actor.role !== "owner")) return refusal("FORBIDDEN");
   if ((asked ?? []).some((grantee) => grantee.kind === "accounts" && (!set.accounts || grantee.role !== "view"))) return refusal("NOT_FOUND");
 
+  // An owner's `team` in the pinned workspace depends on Convex-only state (`nodesAccess.ts` `positionOf`), as in
+  // `noteVisibility.js`: the control plane's to decide.
+  if (body.tier === "team" && set.accounts === true && actor.role === "owner") return refusal("NOT_READY");
+
   const token = row.noteId ?? row.id;
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
   const heldBase = held?.base ?? null;
@@ -176,9 +202,12 @@ export function writeAccess(ctx, body) {
   if (body.expectedRow !== undefined && body.expectedRow !== accessRowFingerprint(heldBase, heldList)) {
     return refusal("CONFLICT", { version: set.version, row: accessRowFingerprint(heldBase, heldList) });
   }
-  const nextBase = body.base === undefined ? heldBase : body.base === "inherit" ? null : body.base;
+  const tiered = body.tier === undefined ? null : tierChange(ctx, row, heldList, body.tier, actor);
+  if (tiered !== null && actor.role !== "owner" && !sameList(heldList, tiered.list)) return refusal("FORBIDDEN");
+  const nextBase = tiered !== null ? tiered.base : body.base === undefined ? heldBase : body.base === "inherit" ? null : body.base;
   let nextList;
-  if (mode === "add") nextList = checkGrantees([...heldList, ...asked]);
+  if (tiered !== null) nextList = tiered.list;
+  else if (mode === "add") nextList = checkGrantees([...heldList, ...asked]);
   else nextList = asked ?? (body.base === "inherit" ? [] : heldList);
   if (nextList.length > MAX_GRANTEES) return refusal("INVALID");
 
