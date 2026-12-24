@@ -6,7 +6,7 @@ import { hasScope, SCOPE_READ } from "../session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { readMarkdownForGateway } from "./markdownRead.js";
 import { factJobs } from "../tree/facts.js";
-import { servedListingStore } from "../tree/served.js";
+import { folderEntries } from "../tree/level.js";
 import { organizationPermissions } from "./organizationPermission.js";
 import { orgCoreOn } from "./orgCore.js";
 import { positionOfNote, positionsFromNotes } from "./positionsFromNotes.js";
@@ -31,14 +31,18 @@ export async function organizationFiles({ store, session, markdownReads = false 
   if (privacy.error) return { ...empty, issues: ["Organization files are unavailable."] };
   const scope = session.scope ?? "team";
   const { rules, overrides } = privacy;
-  const served = servedListingStore(store);
-  // The slash makes the logical tree request only this subtree.
-  const listing = { list: (options) => served.list({ ...options, prefix: options.prefix + "/" }) };
-  const paths = (root, match) => listVisibleNoteKeys(listing, scope, rules, overrides, root, match);
+  // Only the notes themselves are asked for (`tree/level.js` `folderEntries`): a position's note is in the first
+  // level of the positions folder or is a folder's `about.md` there, and an area's is an `about.md`. Listing each
+  // folder whole read every mail, lesson and task file beside them, on every orient and authority call (@supa,
+  // 2026-12-24: 1,000 keys under the areas folder and 260 under positions, about 380 listings in six minutes).
+  const paths = async (root, match, narrowing) => {
+    const objects = await folderEntries(store, root, narrowing);
+    return await listVisibleNoteKeys({ list: async () => ({ objects, truncated: false }) }, scope, rules, overrides, root, match);
+  };
   const permissions = await organizationPermissions({ store, session });
   const canCreate = permissions.canCreate(positionNotePath("new-position"));
   // A position is `<slug>/about.md`; a flat `<slug>.md` is still read until it moves, and loses to its folder.
-  const positionNotes = preferFolders(await paths(positionsRoot, isPositionNotePath), (each) => each.key);
+  const positionNotes = preferFolders(await paths(positionsRoot, isPositionNotePath, { depth: 1 }), (each) => each.key);
   // The areas folder does not depend on the positions: read beside the position notes, not after (the console's
   // Organization panel timed out at 30 s on a slow workspace reading the two one after the other). Started by the first
   // valid position note, so a workspace with none reads no areas tree.
@@ -46,7 +50,7 @@ export async function organizationFiles({ store, session, markdownReads = false 
   const startAreaReads = () => (areaReads ??= (async () => {
     const jobs = await factJobs(store).catch(() => null);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
-    const areaPaths = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"));
+    const areaPaths = await paths(areasRoot, (path) => path.startsWith(areasRoot + "/") && path.endsWith("/about.md"), { only: "abouts" });
     return (await mapInBatches(areaPaths, 8, async ({ key: path }) => {
       const props = (await open(store, scope, path, markdownReads))?.properties;
       return props ? { position: props.position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.metrics } : null;

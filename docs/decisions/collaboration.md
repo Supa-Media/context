@@ -444,6 +444,10 @@ same document; a replacement is not, and is left to the editor's own retry.
 Still to move: the mirror's batch read (`files.readNotes`) and whole-note saves of notes outside the live session
 (`files.writeNote`) still go to the control plane.
 
+Since 2026-12-24 the open also asks again, four times over about fifteen seconds, while the page shows it is loading
+(`fileBrowser/retryRead.ts`). An open that asked once left a note blank after a two-second busy spell. With no note open the
+editor takes no typing, since those words belonged to nothing and were dropped.
+
 **What a simplification would cost.** Sending the open back to the control plane puts the second engine back beside
 the first. Closing the editor on `STORAGE_UNSAFE` blanks a note under the person's fingers again:
 `apps/mobile/__tests__/offlineMirrorConsole.test.ts` "a read that could not finish keeps the copy the person is

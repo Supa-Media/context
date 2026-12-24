@@ -28,6 +28,8 @@ export const FILE_SHAPES = Object.freeze({
   PATHS: { columns: "path", out: (row) => row },
   ABOUTS: { columns: "path", out: (row) => row, index: "ws_rows_abouts", only: ` AND ${IS_ABOUT}` },
 });
+/** A listing's rows for the `about.md` notes alone (`manifest.js`, `only: "abouts"`), walked on their own index. */
+export const LISTED_ABOUTS = Object.freeze({ ...FILE_SHAPES.LISTED, index: "ws_rows_abouts", only: ` AND ${IS_ABOUT}` });
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_rows (

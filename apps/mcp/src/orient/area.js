@@ -32,6 +32,7 @@ import { botMailRulesText } from "./botMailRules.js";
 import { seatNames } from "../tools/notes/personSeat.js";
 import { botsNamed, orgGuideSection } from "./orgGuide.js";
 import { POLICIES_ROOTS } from "../projects/policyPaths.js";
+import { folderEntries, objectLists } from "../tree/level.js";
 
 const { botsHome } = areaRoutines;
 
@@ -108,6 +109,22 @@ export async function visibleEntries(store, scope, rules, overrides, folders = n
     const narrow = Array.isArray(folders) && typeof store.treeEntriesUnder === "function";
     const entries = narrow ? await store.treeEntriesUnder(folders) : await store.treeEntries();
     return entries.filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The entries the seats are read from: each area's `about.md` and the person cards (`<areas>/people/<handle>.md`).
+ * Where the workspace's object lists (`tree/level.js`), it is asked for those alone, in one call: the `about.md` notes and the
+ * folder's first two levels, where the cards are. The areas folder whole is every mail, routine and task file beside them
+ * (@supa, 2026-12-24: a thousand keys judged on every orient). Elsewhere, the folder's listing as before.
+ */
+async function seatEntries(store, scope, rules, overrides, areasRoot) {
+  // Only under the narrow listing's flag (`treeEntriesUnder` is there), so its rollback rolls this back too.
+  if (!objectLists(store) || typeof store.treeEntriesUnder !== "function") return await visibleEntries(store, scope, rules, overrides, [areasRoot]);
+  try {
+    return (await folderEntries(store, areasRoot, { only: "abouts", depth: 2 })).filter(({ key }) => isVisibleTextFile(key, scope, rules, overrides));
   } catch {
     return null;
   }
@@ -371,8 +388,9 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
   try {
     const jobs = await factJobs(store);
     const areasRoot = jobs?.jobs?.areas ?? "areas";
-    // Only the areas' own about.md notes are read here, so a narrow listing reads the areas folder alone.
-    const entries = await visibleEntries(store, scope, rules, overrides, [areasRoot]);
+    // Only the areas' own about.md notes and the person cards are read here, so a narrow listing reads the areas
+    // folder alone, and the workspace's object only those notes of it (`seatEntries`).
+    const entries = await seatEntries(store, scope, rules, overrides, areasRoot);
     if (entries === null) return "";
     const abouts = entries.map(({ key }) => key).filter((key) => key.startsWith(`${areasRoot}/`) && key.endsWith("/about.md")).sort();
     if (abouts.length === 0) return "";
