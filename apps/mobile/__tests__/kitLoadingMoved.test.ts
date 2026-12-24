@@ -50,4 +50,12 @@ describe("screens moved onto the kit Loading", () => {
       expect(lists).toContain(`waiting="${words}"`);
     }
   });
+
+  it("the History page and file wait mid-pane; the hub's box keeps the line wait", () => {
+    const lines = readFileSync(join(root, "features/tex/history/TexHistoryLines.tsx"), "utf8");
+    expect(lines).toContain('<Loading words="Loading the history" place={wait} />');
+    expect(lines).toMatch(/wait = "line"/);
+    const file = readFileSync(join(root, "features/tex/history/HistoryFileLines.tsx"), "utf8");
+    expect(file).toContain('<HistoryState history={history} wait="pane">');
+  });
 });

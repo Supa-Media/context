@@ -89,7 +89,7 @@ export function HistoryFileView({
     source === null || place.kind === "none" || (place.kind === "group" && group === null) ? (
       <View style={{ gap: 12, paddingTop: pad.top, paddingHorizontal: pad.side }}>
         {head}
-        <T size={14} tone="muted" testID="history-file-not-yours">
+        <T tone="muted" testID="history-file-not-yours">
           This chat's history opens for the people in it, from their own Tex.
         </T>
       </View>
@@ -128,7 +128,7 @@ export function HistoryHead({ whose, kind = "history" }: { whose: string | null;
         {kind === "conversations" ? "Conversations" : "History"}
       </T>
       {whose !== null ? (
-        <T size={14} tone="muted" numberOfLines={1} style={styles.whose}>
+        <T tone="muted" numberOfLines={1} style={styles.whose}>
           {whose}
         </T>
       ) : null}

@@ -11,7 +11,8 @@ import type { AiCostsReport } from "@context/convex/functions/lib/adminFns/aiCos
 import { Pill, Text, space, useThemedStyles, type Colors } from "../design";
 import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
-import { ListRow, RowValue, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { Swatch, SplitBar } from "./AiCostsParts";
 import {
   featureName,

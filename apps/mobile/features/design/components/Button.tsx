@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type
 import { leading as lineHeightOf, pointerType as t, radii, touchType } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
 import { FocusRing } from "./FocusRing";
+import { TouchSlop } from "./TouchSlop";
 import { Text, type TextVariant } from "./Text";
 
 export { PressRow } from "./PressRow";
@@ -240,6 +241,7 @@ function SizedButton({
           {trailing}
         </>
       )}
+      <TouchSlop y={TOUCH_SLOP[drawn].top} />
       <FocusRing visible={focused && !disabled} radius={radiusOf(drawn)} />
     </Pressable>
   );

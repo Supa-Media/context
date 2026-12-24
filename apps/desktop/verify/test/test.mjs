@@ -145,15 +145,15 @@ sabotage("a request with no grant", connected, judge.judgeConnect, (c) => (c.gat
 sabotage("a hotel page believed", connected, judge.judgeConnect, (c) => (c.connected.end.pending = 0), "never dropped");
 sabotage("a meeting parked", connected, judge.judgeConnect, (c) => (c.connected.end.parked = 1), "given up on");
 
-const offline = () => ({
-  seed: { loaded: true, snapshotIsHtmlDocument: true },
-  offline: { mirrorServed: true },
-  offlineCode: 0,
-  fresh: { mirrorServed: false },
-  freshCode: 1,
-});
-sabotage("offline reported as a crash", offline, judge.judgeOffline, (o) => (o.offlineCode = 1), "exits zero");
+const offline = () => ({ online: {}, offline: {}, running: true, fresh: { mirrorServed: false }, freshCode: 1 });
+sabotage("a copy that never runs", offline, judge.judgeOffline, (o) => (o.offline = null), "runs with no network");
+sabotage("an app that shows the copy and dies", offline, judge.judgeOffline, (o) => (o.running = false), "stays open");
 sabotage("a first run that pretends", offline, judge.judgeOffline, (o) => (o.freshCode = 0), "honest failure");
+
+const upgrade = () => ({ before: { outbox: ok({ pending: 1 }) }, after: { outbox: ok({ pending: 1 }), localStorage: "m1" }, mark: "m1" });
+sabotage("a lost meeting", upgrade, judge.judgeUpgrade, (u) => (u.after.outbox.value.pending = 0), "still waiting");
+sabotage("an old app that queued nothing", upgrade, judge.judgeUpgrade, (u) => (u.before.outbox.value.pending = u.after.outbox.value.pending = 0), "left a meeting");
+sabotage("a page that starts empty", upgrade, judge.judgeUpgrade, (u) => (u.after.localStorage = null), "localStorage");
 
 const capture = () => ({ started: refused("Connect this machine first."), segments: 0, states: [] });
 sabotage("recording with nowhere to send it", capture, judge.judgeCaptureRefused, (c) => (c.started = ok({})), "refused on a machine");

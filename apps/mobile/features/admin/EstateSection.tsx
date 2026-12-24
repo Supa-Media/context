@@ -24,13 +24,8 @@ import {
   useCompact,
   usePanelPad,
 } from "./AdminKit";
-import {
-  ListRow,
-  RowValue,
-  TableHead,
-  TableRow,
-  type Column,
-} from "./AdminTable";
+import { ListRow, RowValue } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import { CompositionBar } from "./Charts";
 import { EncryptionCard } from "./EncryptionCard";
 import {

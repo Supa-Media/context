@@ -3,17 +3,17 @@ import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
 import { ScreenScroll } from "../../app/Screen";
+import { EmptyState } from "../../design/components/EmptyState";
+import { ListGroup, ListRow, ROW_FACE } from "../../design/components/ListRow";
 import { space } from "../../design/tokens";
-import { FlowBody, FlowGroup, FlowTop } from "../../flow/Flow";
-import { ReportLink } from "../../report/ReportLink";
+import { FlowBody, FlowTop } from "../../flow/Flow";
 import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
-import { PaperContext, RowButton, SettingsRow } from "../settings/rows/SettingsRow";
 import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
 import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
 import { openKeyOf, type GrantTarget } from "./sharedGrant";
-import { groupByDay, itemTitle, placeLabel, reportPersonOf, reportTargetOf, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
+import { groupByDay, itemTitle, placeLabel, rowWhen, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
 
 /**
  * @shared's page: the list of everything people shared with you by name
@@ -125,53 +125,40 @@ export function SharedList({
     <ScreenScroll chrome={phone ? undefined : POINTER_GUTTER} testID="shared-pane">
       {/* A pointer has the sidebar to leave by. */}
       {phone ? <FlowTop back={{ label: "Notes", onPress: onBack, testID: "shared-back" }} /> : null}
-      <PaperContext.Provider value="noteSheet">
-        <FlowBody title="Shared with me">
-          {onRetry !== undefined ? (
-            <FlowGroup testID="shared-failed">
-              <SettingsRow icon="people" title="Shared notes didn’t load" value="Your own notes are fine" wrap control={<RowButton label="Try again" onPress={onRetry} testID="shared-retry" />} />
-            </FlowGroup>
-          ) : null}
-          {items?.length === 0 ? (
-            <FlowGroup testID="shared-empty">
-              <SettingsRow icon="people" title="Nothing shared with you yet" value={`Notes shared with ${me ?? "you"} show up here, from any workspace`} wrap />
-            </FlowGroup>
-          ) : null}
-          {groups.map((group) => (
-            <FlowGroup key={group.heading} title={group.heading}>
-              {group.items.map((item) => (
-                <SharedRow key={sharedItemKey(item)} item={item} now={now} fresh={isNew(item)} onOpen={onOpen} />
-              ))}
-            </FlowGroup>
-          ))}
-        </FlowBody>
-      </PaperContext.Provider>
+      <FlowBody title="Shared with me">
+        {onRetry !== undefined ? (
+          <EmptyState icon="people" headline="Shared notes didn’t load" detail="Your own notes are fine." action={{ label: "Try again", onPress: onRetry, testID: "shared-retry" }} testID="shared-failed" />
+        ) : null}
+        {items?.length === 0 ? <EmptyState icon="people" headline="Nothing shared with you yet" detail={`Notes shared with ${me ?? "you"} show up here, from any workspace.`} testID="shared-empty" /> : null}
+        {groups.map((group) => (
+          <ListGroup key={group.heading} title={group.heading}>
+            {group.items.map((item) => (
+              <SharedRow key={sharedItemKey(item)} item={item} now={now} fresh={isNew(item)} onOpen={onOpen} />
+            ))}
+          </ListGroup>
+        ))}
+      </FlowBody>
     </ScreenScroll>
   );
 }
 
+/** One thing shared with you: whose, what and when. Where it lives, and Report, are on the opened note. */
 function SharedRow({ item, now, fresh, onOpen }: { item: SharedItem; now: number; fresh: boolean; onOpen: (key: string) => void }) {
   const key = sharedItemKey(item);
   const title = itemTitle(item);
   const who = sharerLabel(item);
   const place = placeLabel(item);
-  const when = shortWhen(item.createdAt, now);
   return (
-    <SettingsRow
-      picture={<PersonFace name={sharerFace(item)} size={26} />}
+    <ListRow
+      face={<PersonFace name={sharerFace(item)} size={ROW_FACE} />}
       title={title}
-      // Every share reads for now: editing somebody else's note is not built yet.
-      value={[who, when, "can read", place === null ? null : `in ${place}`].filter(Boolean).join(" · ")}
-      wrap
-      strong={fresh}
-      testID={fresh ? `shared-new-${key}` : undefined}
-      opens={{
-        label: `${title}, shared by ${who}${place === null ? "" : ` in ${place}`}, ${when}${fresh ? ", new" : ""}. You can read it.`,
-        onPress: () => onOpen(key),
-        testID: `shared-row-${key}`,
-      }}
-      // A share is reported by its token, a grant by its note id.
-      control={<ReportLink target={reportTargetOf(item)} person={reportPersonOf(item)} label="Report" testID={`shared-report-${key}`} tone="quiet" />}
+      sub={`From ${who}`}
+      side={rowWhen(item.createdAt, now)}
+      fresh={fresh}
+      role="link"
+      label={`${title}, shared by ${who}${place === null ? "" : ` in ${place}`}, ${shortWhen(item.createdAt, now)}${fresh ? ", new" : ""}`}
+      onPress={() => onOpen(key)}
+      testID={`shared-row-${key}`}
     />
   );
 }
