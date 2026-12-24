@@ -319,6 +319,13 @@ const FLAGS = Object.freeze({
   "bots.work-list": { label: "One work list", description: "A bot's threads and Tex's long jobs are one list, kept by the orchestrator. Off: today's threads and jobs.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.no-group-lending": { label: "No computers lent to group chats", description: "A group chat's long work always runs in our cloud, and lending a computer to a group is gone. Off: lending works as today.", added: "2026-12-24", expires: "2026-12-31", staff: true },
   "tex.group-roster": { label: "Group chats follow the newest member list", description: "A group chat's folder follows the member list the messaging app gave.", added: "2026-12-24", expires: "2026-12-31", defaultOn: true },
+  "bots.run-order": {
+    label: "Bot run order",
+    description: "A bot's Setup has a Run order row, where its person picks which model providers back up its main one and in what order, and bot_run has order and order-save (SUPA-359). Off for everyone until its design and QA checks pass.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: false,
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
