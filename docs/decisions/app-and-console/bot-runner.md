@@ -503,8 +503,10 @@ own connection (`personSend`, `apps/mcp/src/tools/notes/urgentMail.js`) and the 
 activates it. A bound bot (a delegate included), a helper, a job and Tex keep the earlier rules; `urgent:false`, a
 priority or a sender in the request are ignored. A check-in bot is not woken, but the line ranks first in its work list.
 A person's wakes are bounded (`humanWake`, `apps/mcp/src/workspaceStore/mailUrgency.js`): one a minute per person and
-bot (later lines join the run going, or one due within a minute), and 30 a day per bot (past that the line ranks first
-and waits for the batch window). Decision 1: a run started for a person's waking line goes past the bot's daily cap, at
+bot (later lines join the run going, or one due within a minute). Until 2026-12-23 there were also at most 30 a day per
+bot, the rest waiting for the batch window; Seyi's 31st message to one bot that day waited 6 minutes. Now a wake past
+the 30 starts a run just as soon but never past the daily spend limit (called by Seyi's Driver's coordinator, under the
+coordinator brief's "answered in under 60 s", not by Seyi), so spend past the limit is bounded as before. Decision 1: a run started for a person's waking line goes past the bot's daily cap, at
 most 30 times a day per bot (`urgentExempt`, `apps/mcp/src/botRunner/gate.js`; counted in the runner's ledger).
 `CONTEXT_OWNER_MAIL_URGENT=off` restores the earlier behaviour. Reversing it: `apps/mcp/test/humanMailUrgent.test.mjs`
 and `infra/bot-runner/test/humanUrgent.test.mjs` fail.
@@ -525,7 +527,7 @@ run's last inbox read. Three changes, one pipeline (`infra/bot-runner/src/reliab
   ack (`state: "accepted"`; on role mail, `positionAccepted`), whatever the run recorded locally (`work.mjs` `owedOf`).
 - **Exit gate.** Owed asks queue one narrow continuation each, now, at most 3 runs per ask (a new line from the person
   starts the count again) and 6 narrow runs in a row (`settleOwed`). Past that the ask stays in the bot's work list.
-- **Missed by seconds.** A person's line with no wake of its own (past `humanWake`'s bounds) joins the run going. When
+- **Missed by seconds.** A person's line with no wake of its own (held by `humanWake`) joins the run going. When
   that run was already closing, the line starts the next run now, as a fast run (`missedRun`), not after the batch
   window: on Dec 23 one sent 4 seconds before a run ended waited 5 minutes. It gets nothing past the daily limit.
 
