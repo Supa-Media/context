@@ -386,6 +386,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       const at = now();
       // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
       try {
+        // Asks whose thread was archived or moved go or follow it first, so no state reads as dropped (`botInbox.js`).
+        inbox.tidy(null, at);
         const asks = states.run(at);
         if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) {
           // Each dead letter by bot, note id, thread and reason (never a path or words), so a log read can count them.

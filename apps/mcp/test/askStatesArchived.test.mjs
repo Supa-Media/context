@@ -1,8 +1,8 @@
 // An ask whose thread ended and was moved to the archive leaves the dead-letter list and its sender's list
 // (`src/workspaceStore/askStates.js` `settle`), over the real mail rows and the real archive plan. Made-up mail only.
 //
-// Sabotage: drop the `archivedThread` branch in `settle` → the first two tests fail; drop its `archived IS NOT NULL` →
-// "ended but not archived" fails; drop its `reason IS NOT 'archived'` → "still open in its archive copy" fails.
+// Sabotage: drop the `threadEnded` branch in `settle` → the first two tests fail; drop `own.archived === null` → "ended
+// but was not archived" fails; drop both `owed` and `open` in `askThread.js` → "still open in its archive copy" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/texShared/mail.cjs";
@@ -22,6 +22,7 @@ const ANSWER = line(at(5), "worker", "ada", "Yes.", { re: at(0) });
 async function dead(lines) {
   const space = workspace();
   await space.make("n1", LIVE, note(lines));
+  space.mail.run();
   const states = askStates(space.sql, { rows: space.rows, now: () => space.clock.now });
   // The queue holds the line until its bot reads it (`botInbox.js`).
   space.sql.exec("CREATE TABLE ws_bot_asks (bot TEXT, note_key TEXT, thread_key TEXT, legacy INTEGER, handed_from TEXT)");

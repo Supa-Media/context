@@ -27,6 +27,7 @@
 import { docSignals } from "./docSignals.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { askDueAt } from "./askDue.js";
+import { threadPlace } from "./askThread.js";
 import { TO_GROUP } from "./botInbox.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
 
@@ -111,14 +112,11 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
 
   /**
-   * Whether the ask's thread ended and was moved to the archive (`mail/archive.js`), by its mail row. A thread that
-   * ended by going quiet after an answer has no close line, and nobody writes in the archive, so nothing else would
-   * settle the ask (Steve's t_kq3q, 2026-12-24). A thread still open in its copy (`rowsOf`'s reason "archived") went on
-   * somewhere else and is not ended.
+   * Whether the ask's thread ended and left its note with nothing owed (`askThread.js`), archived as a rule. A thread
+   * that ended by going quiet after an answer has no close line, and nobody writes in the archive, so nothing else would
+   * settle the ask (Steve's t_kq3q, 2026-12-24).
    */
-  const archivedThread = (row) =>
-    typeof row.note_id === "string" && row.note_id !== "" && row.thread_key !== "" && tableExists(sql, "ws_mail_threads") &&
-    all(sql.exec("SELECT 1 AS hit FROM ws_mail_threads WHERE id = ? AND archived IS NOT NULL AND state = 'closed' AND reason IS NOT 'archived'", `${row.note_id}:${row.thread_key}`)).length > 0;
+  const threadEnded = (row, at) => threadPlace(sql, { noteId: row.note_id, thread: row.thread_key, sender: row.sender, at: Number(row.sent_at), names: [row.bot] }, at)?.ended === true;
 
   function deadLetter(row, at, reason) {
     const principal = principalOf(bots(), row.bot, { facts, areasRoot });
@@ -278,8 +276,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
           sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'gone' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
           continue;
         }
-        // Its thread ended and is in the archive: nobody can answer or close it there. Queued or not, it is done.
-        if (archivedThread(row)) {
+        // Its thread ended and left the note: nobody can answer or close it there. Queued or not, it is done.
+        if (threadEnded(row, at)) {
           sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'archived' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
           continue;
         }
@@ -550,7 +548,8 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
         const thread = typeof item.thread === "string" ? item.thread : "";
         states.seen(bot, where, { thread, at, by: "check" });
         const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
-        return state === undefined ? item : { ...item, state: state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
+        // A blocker its bot recorded holds until it lapses (`askBlockers.js`): the ask's own state would read as ready.
+        return state === undefined ? item : { ...item, state: item.state === "blocked" ? item.state : state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
       });
     },
     /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */
