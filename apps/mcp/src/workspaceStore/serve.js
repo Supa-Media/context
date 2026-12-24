@@ -49,6 +49,7 @@ import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
 import { serveBotCheck } from "./serveBotCheck.js";
+import { serveBotCheckIn, staleSheets } from "./serveBotCheckIn.js";
 import { isCommentOp, serveComments } from "./serveComments.js";
 
 import { positionHistory } from "./positionMail.js";
@@ -384,6 +385,12 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
       return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path }), { judge }));
     }
+    // The same, with the connection's binding found here in the same trip (`serveBotCheckIn.js`).
+    if (op === "ws.bots.checkin") {
+      if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const behind = await waitForMarks(store.marks ?? null);
+      return Response.json(behind ? { served: false } : await serveBotCheckIn(store, fields, judgeFor(rows, fields, store.members ?? null), (request) => answerFacts(store, { ...fields, ...request })));
+    }
     // Position mail (SUPA-234): who may act as a position, its open asks, and an ask answered by its reference.
     if (op === "ws.bots.position") {
       if (store.areaRoutines?.bots === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -443,7 +450,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.lifecycleAsks === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const sees = (path) => judge.sees({ path });
-      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: [...new Set([...store.lifecycleAsks.stale(sees), ...(store.facts?.projectSheetStale?.(sees) ?? [])])] });
+      if (op === "ws.lifecycle.stale") return Response.json({ served: true, paths: staleSheets(store, sees) });
       if (op === "ws.lifecycle.unknown") return Response.json({ served: true, unknown: store.lifecycleAsks.unknown(sees) });
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !sees(path)) return Response.json({ served: true, watched: false });

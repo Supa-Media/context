@@ -25,14 +25,9 @@ import { taskItem, workList, workTasks } from "./workList.js";
 import { settleComment } from "./settleComment.js";
 import { sweepLifecycles } from "./lifecycleSweep.js";
 import { phase } from "../mcp/phase.js";
-import areaBots from "../../../../packages/shared/src/areaBots.cjs";
-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
+import { boundAs } from "./boundAs.js";
 import { orgCheckIn } from "./orgGuide.js";
 import { forPeopleLines, unansweredLines } from "./forPeople.js";
-
-const { mailJoinName } = areaBots;
-const { answersTo, cardMailName, cardOwner } = botFolders;
 
 /** A gap this long between check-ins starts a new working session, answered in full. */
 export const FULL_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -299,6 +294,18 @@ function withLine(result, line) {
   return { ...result, content: [...result.content.slice(0, last), { ...result.content[last], text: `${result.content[last].text}\n\n${line}` }] };
 }
 
+/**
+ * A managed runner's decision reviews, asked beside its check-in rather than after it: `{bot, reviews}`, or null for any
+ * other connection. They read the binding again for themselves (`projects/authorityAction.js` `identify`) and change
+ * nothing, so nothing is trusted early: they are used only once the check-in says the connection is that same bot.
+ */
+function earlyReviews(store) {
+  const bot = /^context_bot_runner_(.+)$/.exec(store.actor?.clientId ?? "")?.[1];
+  if (bot === undefined || typeof store.projectDecisionReviews !== "function") return null;
+  const reviews = Promise.resolve().then(() => store.projectDecisionReviews(bot)).catch(() => []);
+  return { bot, reviews };
+}
+
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf, hold = {}) {
   const bot = String(rawBot ?? "").trim();
   if (!bot || bot.length > 80) return toolError('invalid: for must be the bot checking in, e.g. "Grok Bot"');
@@ -310,12 +317,20 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const checkable = typeof store?.objectBots?.check === "function";
   // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
   // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
-  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf ? boundBotsForCheck : boundOf;
-  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
+  // With flag `mcp.orient-one-trip-check` the workspace object finds the binding itself, afresh, and answers in the same
+  // trip (`workspaceStore/serveBotCheckIn.js`). It only ever says yes: anything else is judged below as without the flag,
+  // on a binding read afresh once the object has said no. A held check-in keeps its own trips.
+  const work = hold.work === true || hold.work === "true";
+  const inOneTrip = checkable && store.orientOneTripCheck === true && boundOf === boundBotsOf && options.waitMs === 0 && typeof store.objectBots.checkIn === "function";
+  const early = inOneTrip && work ? earlyReviews(store) : null;
+  const oneTrip = inOneTrip
+    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) }))
+    : null;
+  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && oneTrip === null ? boundBotsForCheck : boundOf;
+  const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   const boundMail = typeof bound === "string" ? bound : null;
-  const work = hold.work === true || hold.work === "true";
   if (work && boundMail === null) return toolError("Only the bound bot can request its work list.");
   if (checkable && boundMail === null) {
     if (typeof full === "function") return await full();
@@ -323,11 +338,12 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  await phase(store, "check_sweep", () => sweepLifecycles(store));
-  let answer = null;
+  // The one trip answers only when there were none, and names them when there are.
+  if (!oneTrip?.answer) await phase(store, "check_sweep", () => sweepLifecycles(store, oneTrip?.stale ? { stale: oneTrip.stale } : {}));
+  let answer = oneTrip?.answer ?? null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) })) : null;
+    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...(work ? { work } : {}) })) : null;
   } catch {
     answer = null;
   }
@@ -338,7 +354,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
       try {
-        reviews = await store.projectDecisionReviews?.(boundMail) ?? [];
+        reviews = await (early?.bot === boundMail ? early.reviews : store.projectDecisionReviews?.(boundMail)) ?? [];
       } catch {
         // Authority availability has no bearing on ordinary inbox work.
       }
@@ -432,80 +448,7 @@ export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
   }
 }
 
-/**
- * The mail name this connection is bound as when it is `rawBot`, by its bot name or its name (the one test both
- * check-in paths use), `{stale}` when it is bound under a name its own card no longer signs, or null. The mail name,
- * never the words: two owners' Muses are both called Muse, and Shyoh's checking in must not mark Seyi's (`muse` and
- * `muse-shyoh`; bots grouped by owner, 2026-11-28).
- */
-async function boundAs(store, rawBot, boundOf) {
-  const asked = String(rawBot ?? "").trim();
-  const bot = mailJoinName(asked);
-  if (bot === "") return null;
-  try {
-    // Read only the caller's own visible card while its binding is fetched. Defer failures until needed.
-    const ownPending = store.orientParallelBinding === true && !/^bots\//i.test(asked)
-      ? ownCardMail(store, asked).then(value => ({ value }), error => ({ error })) : null;
-    const bound = await boundOf(store);
-    const reader = (mail,props) => props?.direct_mail_since && props.runs_on==="cloudflare" &&
-      store.actor?.clientId!=="context_bot_runner_"+mail ? {exclusive:true}:mail;
-    const isBound = (mail) => bound.some((each) => mailJoinName(each.bot) === mail);
-    // A card's folder (`bots/seyi/poke`) names one bot outright, as the report from Seyi's Poke asked (2026-11-29).
-    if (/^bots\//i.test(asked)) {
-      const card = await cardFor(store, asked);
-      const mail = card === null ? null : cardMailName(card);
-      return mail !== null && isBound(mail) ? reader(mail,card.props) : null;
-    }
-    const matching = bound.filter((each) => mailJoinName(each.bot) === bot || mailJoinName(each.name ?? "") === bot);
-    if (matching.length === 0) return null;
-    // The speaker's own card of the name says which mail name is this bot's, and it settles it: a login bound as
-    // `poke` before its card signed `poke-seyi` is not Sayo's Poke, whose mail `poke` now is (Poke, 2026-11-29:
-    // Seyi's Poke kept listing Growth threads). Only the speaker's own card paths are read, never the whole tree, so a
-    // check-in stays cheap.
-    const ownResult = ownPending === null ? { value: await ownCardMail(store, asked) } : await ownPending;
-    if ("error" in ownResult) throw ownResult.error;
-    const own = ownResult.value;
-    if (own !== null) {
-      if (isBound(own.mail)) return reader(own.mail,own.props);
-      return { stale: { bound: matching.map((each) => mailJoinName(each.bot)), card: own.card, mail: own.mail } };
-    }
-    // Two of this login's bots answer to the name and no own card was found by its paths: every card is read.
-    if (matching.length > 1) {
-      const card = await cardFor(store, asked);
-      const mail = card === null ? null : cardMailName(card);
-      if (mail !== null && isBound(mail)) return mail;
-    }
-    const found = bound.find((each) => mailJoinName(each.bot) === bot) ?? bound.find((each) => mailJoinName(each.name ?? "") === bot);
-    return found === undefined ? null : mailJoinName(found.bot);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * `{mail, card}`: the mail name and path of the card of `asked` that is this connection's person's own, read at the
- * paths it would be at (`bots/<owner>/<bot>/about.md` and the older homes), or null when there is none or they differ.
- */
-async function ownCardMail(store, asked) {
-  const owners = speakersOf(store);
-  if (owners.length === 0) return null;
-  const cards = await botCards(store, { name: asked, owners, listed: false });
-  const mine = cards.filter((card) => owners.includes(cardOwner(card)) && answersTo(card, asked));
-  if (mine.length === 0) return null;
-  const mails = new Set(mine.map(cardMailName));
-  if (mails.size !== 1) return null;
-  return { mail: [...mails][0], card: mine[0].path, props:mine[0].props };
-}
-
 /** What a bot bound under a name its card no longer signs is told: the one call that fixes it. */
 function staleLine(bot, { bound, card, mail }) {
   return `not checked in: this connection is bound as ${bound.join(", ")}, but ${card} signs its mail ${quoted(mail)}, so ${bound.length === 1 ? "that name is" : "those names are"} not this bot's mail. Run manage area { setup_bot: ${quoted(bot)} } from this chat once to bind it as ${quoted(mail)}, then check in again; another person's bot checks in by its folder (for: "bots/<owner>/<bot>").`;
-}
-
-/** The card `asked` names here (`Poke`, `bots/seyi/poke`, `poke-seyi`), with every card beside it, or null. */
-async function cardFor(store, asked) {
-  const folder = /^bots\/(.+?)(?:\/about\.md)?\/?$/i.exec(asked);
-  const found = folder !== null ? await lookUpBot(store, folder[1].split("/").pop() ?? "", { owner: folder[1].includes("/") ? folder[1].split("/")[0] : "" }) : await lookUpBot(store, asked);
-  if (!found?.card) return null;
-  return { ...found.card, cards: found.cards };
 }
