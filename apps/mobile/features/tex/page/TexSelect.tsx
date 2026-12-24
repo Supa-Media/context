@@ -11,7 +11,7 @@ export interface SelectOption {
 }
 
 /**
- * The mock's `<select>`, two looks: `sel` (a setting's value, filled) and
+ * The mock's `<select>`, two looks: `sel` (a setting's value) and
  * `pick` (the chat picker in the header, outlined and quiet). A short list
  * opens under it and closes on a pick, a second press or a tap anywhere else.
  *
@@ -59,7 +59,7 @@ export function TexSelect({
         style={[styles.trigger, look === "pick" ? styles.pick : styles.sel]}
         testID={testID}
       >
-        <T size={13} weight="500" tone={look === "pick" ? "text2" : "text"} numberOfLines={1} line={1.35} style={{ flexShrink: 1 }}>
+        <T size={13} tone={look === "pick" ? "text2" : "text"} numberOfLines={1} line={1.35} style={{ flexShrink: 1 }}>
           {current}
         </T>
         <Icon name="chevronDown" size={11} />
@@ -108,9 +108,9 @@ const ROW_HEIGHT = 34;
 
 const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
-    wrap: { position: "relative", alignSelf: "flex-start" },
-    trigger: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radii.sm, borderWidth: 1, paddingVertical: 5, paddingHorizontal: 8 },
-    sel: { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
+    wrap: { position: "relative", alignSelf: "flex-start", flexShrink: 0 },
+    trigger: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radii.control, borderWidth: 1, paddingVertical: 5, paddingHorizontal: 10 },
+    sel: { borderColor: colors.lineStrong },
     pick: { backgroundColor: "transparent", borderColor: colors.lineStrong, maxWidth: 108 },
     menu: {
       position: "absolute",
@@ -118,7 +118,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       right: 8,
       minWidth: 170,
       paddingVertical: 4,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,

@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../design/components/ListRow";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -429,7 +430,7 @@ function ReadyBody({
           return (
             <SettingsRow
               key={context.id}
-              picture={<WorkspaceMark label={name} size={26} />}
+              picture={<WorkspaceMark label={name} size={ROW_FACE} />}
               title={name}
               value={roleWord(context.role)}
               chosen={view.contextIsAChoice && chosen}

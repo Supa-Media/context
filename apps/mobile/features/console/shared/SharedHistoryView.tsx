@@ -11,7 +11,7 @@ import { HistoryHead } from "../../tex/history/HistoryFileView";
 import { HistoryFileLines } from "../../tex/history/HistoryFileLines";
 import { DEFAULT_SHOWN } from "../../tex/history/historyLines";
 import { fileHistorySource } from "../../tex/history/fileHistorySource";
-import { ReportLink } from "../../report/ReportLink";
+import { ReportMenu } from "../../report/ReportMenu";
 import { reportPersonOf, reportTargetOf, sharerLabel, type SharedItem } from "./sharedInbox";
 
 /** The person's own Tex history file (`PERSONAL_HISTORY_FILE` in the control plane): the one non-Markdown file shared by name. */
@@ -51,7 +51,7 @@ export function SharedHistoryView({
         )}
         <View style={styles.grow} />
         <Pill>Can read</Pill>
-        {item === null ? null : <ReportLink target={reportTargetOf(item)} person={reportPersonOf(item)} testID="shared-history-report" />}
+        {item === null ? null : <ReportMenu target={reportTargetOf(item)} person={reportPersonOf(item)} touch={phone} testID="shared-history-more" />}
       </View>
       <HistoryFileLines
         source={source}

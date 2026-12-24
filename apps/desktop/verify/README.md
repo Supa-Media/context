@@ -12,7 +12,7 @@ pnpm --filter @context/desktop verify:test # the judges, against shells broken o
 ```
 
 Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
-`--from-electron` to open a folder the Electron app wrote, and `--shell-arg
+`--from-electron` (Linux, release build) to move from the Electron app, and `--shell-arg
 --no-sandbox` when running Electron as root. On Linux put `xvfb-run -a` in front.
 
 | Check | What it proves |
@@ -25,7 +25,11 @@ Add `--only bridge,restart` for some of the checks, `--runs 0` to skip timing,
 | `restart` | A queued meeting and the page's own storage survive a quit, and the queue and IndexedDB survive a kill |
 | `connect` | A machine connects to a stand-in gateway, sends the meeting it had queued, in order and signed, keeps its credential to itself, and does not mistake a hotel's Wi-Fi page for the gateway |
 | `offline` | The copied console opens with no network, and a first launch without one says so |
-| `upgrade` | Meetings the Electron app had queued are still queued in the new shell |
+| `upgrade` | On Linux, an installed copy takes over the Electron app's unsent meeting and the page's localStorage. On a Mac both apps must be signed, so the signing workflow's `move-from-old.sh` asks instead |
+
+`--only none --runs 5` times it and checks nothing. To check a signed build before
+anybody installs it, run the "Desktop verify" workflow by hand with the run id of the
+"Deploy Desktop" run that made it.
 
 On a Mac runner, `home` also says which folder the app keeps its files in.
 
