@@ -55,7 +55,7 @@ export function liveLines(enabled: boolean, view: MessagesLiveView): { title: st
     case "not_connected":
       return { title: "This Mac isn't connected", detail: "Your AIs can't read its texts until it is." };
     case "not_allowed":
-      return { title: "This Mac can't share its texts", detail: "In Settings › Meetings, disconnect it, then connect it to your own workspace with private notes included." };
+      return { title: "This Mac can't share its texts", detail: "Open your own workspace. In Settings › Meetings, disconnect this Mac, then connect it again with private notes included." };
     case "offline":
       return { title: "Not connected right now", detail: "It connects again by itself when this Mac is online." };
     case "online":
