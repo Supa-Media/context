@@ -1,113 +1,230 @@
 /**
- * A push read before the control plane had this object's own changes (`docs/decisions/storage-and-credentials/
- * object-row-writes.md`, "A push that is behind the object").
+ * Bringing a push up to what this object has already done (`docs/decisions/storage-and-credentials/
+ * object-row-writes.md`, "Keeping a push in step with the object").
  *
- * The object changes a note's place or access itself and tells the control plane behind it. A push rendered in
- * between carries a newer access version and older facts, so the version alone cannot refuse it, and refusing it whole
- * would lose the control plane's own change, which is why it was sent. What the push has not seen is laid over it
- * instead, as the control plane lays the same changes over its own rows when they reach it
- * (`apps/convex/functions/objectAccessMirror.ts`):
+ * The object's own access changes and moves are laid over the access set and rules just kept, and laying them over
+ * only ever takes access away: a change made here that would show a row to more people than the push does is left out,
+ * and a fresh push is asked for, which has the control plane's own answer.
  *
- * - access changes still queued, or taken only after the push was read (`mirrorOutbox.js` `unseen`), are made again on
- *   the set just kept. Each is a change to one row, so one the push did carry changes nothing;
- * - the rules are then rendered from that set here, each row at the path it has now, never the path it was sent at.
- *
- * Rendering them here needs this object's rendering shown equal to the control plane's for what was sent. Where it was
- * not, the rules sent are kept, each row this object has moved since has its rule added under its new path, and a row
- * whose rule cannot be told (none sent for it, or its access changed here since) is closed until the next push.
+ * - The changes laid over are those still queued for the control plane and those it took lately (`mirrorOutbox.js`
+ *   `unseen`), by the last word on each row. It is judged by what it does to who sees the row, not by its name: a return
+ *   to `inherit` may do either.
+ * - Where this object's rendering equals the control plane's, the rules are then rendered here, each row at its path now.
+ * - Where it does not, every path takes the narrower of the rules sent and this object's own rendering.
+ * - Where rules came without a set this object kept, only the rows it moved or closed are treated so.
  */
 
-import { narrowerVisibility } from "../privacy/engine.js";
-import { keepRules } from "./accessWrite.js";
+import { narrowerVisibility, SEALED } from "../privacy/engine.js";
+import { renderAccess } from "../privacy/rowAccess.js";
+import { keepRules, rulesEtag } from "./accessWrite.js";
 
+const RULE_AUDIENCES = ["member", "guest"];
 const keyOf = (grantee) => `${grantee.kind}:${grantee.id}`;
-const equalFor = (parity) => ["member", "guest"].every((audience) => parity.audiences?.[audience]?.equal === true);
+const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+const equalFor = (parity) => RULE_AUDIENCES.every((audience) => parity.audiences?.[audience]?.equal === true);
+const narrower = (a, b) => (a === SEALED || b === SEALED ? SEALED : narrowerVisibility(a, b));
 
-/** One of the object's own changes made again on `set` (`{rows: Map, pending}`). Returns whether it changed anything. */
-function remake(set, { op, record }, rowOf) {
-  const at = (token, kind, path) => set.rows.get(`${kind}:${token}`) ?? { token, kind, path, base: null, grantees: [] };
-  const keep = (row) => set.rows.set(`${row.kind}:${row.token}`, row);
-  switch (op) {
-    case "access": {
-      const row = at(record.noteId ?? record.rowId, record.kind, record.path);
-      const list = new Map(row.grantees.map((grantee) => [keyOf(grantee), grantee]));
-      for (const grantee of record.removed) list.delete(keyOf(grantee));
-      for (const grantee of record.added) if (list.get(keyOf(grantee))?.role !== grantee.role) list.set(keyOf(grantee), grantee);
-      keep({ ...row, base: record.baseChanged ? record.base : row.base, grantees: record.listChanged ? [...list.values()] : row.grantees });
-      return true;
-    }
-    case "accessPending":
-      set.pending = set.pending.filter((entry) => entry.path !== record.path);
-      if (record.base !== null) set.pending.push({ path: record.path, kind: record.kind, base: record.base, at: record.version });
-      return true;
-    case "adopt": {
-      // The access that waited for this note's path is the note's own from here on (`accessRows.js` `takePending`).
-      const waiting = set.pending.find((entry) => entry.path === record.path && entry.kind === "file");
-      if (waiting === undefined) return false;
-      set.pending = set.pending.filter((entry) => entry !== waiting);
-      keep({ ...at(record.noteId, "file", record.path), base: waiting.base });
-      return true;
-    }
-    case "narrowBases":
-      for (const pin of record.rows) {
-        const row = rowOf(pin.rowId);
-        if (row !== null) keep({ ...at(row.token, row.kind, row.path), base: pin.base });
-      }
-      return true;
-    case "dropGrantee":
-      for (const row of [...set.rows.values()]) keep({ ...row, grantees: row.grantees.filter((grantee) => grantee.kind !== record.kind || grantee.id !== record.id) });
-      return true;
-    default:
-      return false;
-  }
+/** The nearest folder's visibility over `path` in `folders` (path to visibility), `private` where there is none. */
+function folderOver(folders, path) {
+  for (let folder = parentOf(path); folder !== ""; folder = parentOf(folder)) if (folders.has(folder)) return folders.get(folder);
+  return "private";
 }
 
-/** Where the rows of `changes` stand now, for the changes that may close something: `[{kind, live}]`. */
-function closedBy(store, changes) {
-  const out = [];
-  const stands = (noteId, path) => store.rows.byNoteId(noteId)?.path ?? path;
-  for (const { op, record } of changes) {
-    if (op === "access" && record.narrowing !== false) out.push({ kind: record.kind, live: record.kind === "file" && record.noteId ? stands(record.noteId, record.path) : (store.access.rowOf(record.rowId)?.path ?? record.path) });
-    if (op === "accessPending" && record.base === "private") out.push({ kind: record.kind, live: record.path });
-    if (op === "adopt" && changes.some((change) => change.op === "accessPending" && change.record.base === "private" && change.record.path === record.path)) out.push({ kind: "file", live: stands(record.noteId, record.path) });
-    if (op === "narrowBases") out.push(...record.rows.map((pin) => store.access.rowOf(pin.rowId)).filter((row) => row !== null).map((row) => ({ kind: row.kind, live: row.path })));
-  }
-  return out;
-}
-
-/** The rules sent, with every moved row's own rule under its new path too, and `closed` rows private. Never wider for a path already named. */
-function withMovedRows(rules, moved, closed) {
-  const add = (list, field, kind) => {
-    const named = new Map(list.map((entry) => [entry[field], entry.visibility]));
-    const out = new Map(named);
-    for (const row of moved) {
-      if (row.kind === kind) out.set(row.live, narrowerVisibility(named.get(row.live), named.get(row.sent) ?? "private"));
-    }
-    for (const row of closed) if (row.kind === kind) out.set(row.live, "private");
-    return [...out].map(([path, visibility]) => ({ [field]: path, visibility }));
+/** An access set changed only in ways that show a row to nobody new. `skipped` is whether a change was left out. */
+function closingSet(held, access) {
+  const rows = new Map(held.rows.map((row) => [`${row.kind}:${row.token}`, row]));
+  const liveOf = access.liveOf();
+  const folderKeys = new Map();
+  const place = (row) => {
+    if (row.kind === "folder") folderKeys.set(liveOf(row), `folder:${row.token}`);
   };
-  return { ...rules, folders: add(rules.folders, "prefix", "folder"), notes: add(rules.notes, "path", "file") };
+  for (const row of rows.values()) place(row);
+  const ownRule = (row, audience) => {
+    const { rules, overrides } = renderAccess([{ ...row, noteId: row.token, base: row.base ?? undefined }], audience);
+    return rules[0]?.vis ?? [...overrides.values()][0];
+  };
+  /** What `row` reads as for each audience, by its own setting or the nearest folder with one. */
+  const reads = (row) =>
+    RULE_AUDIENCES.map((audience) => {
+      const own = ownRule(row, audience);
+      if (own !== undefined) return own;
+      for (let folder = parentOf(liveOf(row)); folder !== ""; folder = parentOf(folder)) {
+        const over = folderKeys.has(folder) ? ownRule(rows.get(folderKeys.get(folder)), audience) : undefined;
+        if (over !== undefined) return over;
+      }
+      return "private";
+    });
+  const out = { rows, pending: held.pending, skipped: false, changed: false };
+  const rowAt = (token, kind, path) => rows.get(`${kind}:${token}`) ?? { token, kind, path, base: null, grantees: [] };
+  /** `row` with `base` and `grantees`, or the nearest to it that shows it to nobody `row` does not. */
+  const close = (row, { base = row.base, grantees = row.grantees }) => {
+    const before = reads(row);
+    const fits = (asked) => reads({ ...row, base: asked, grantees }).every((seen, index) => narrower(seen, before[index]) === seen);
+    let next = base;
+    if (!fits(base)) {
+      out.skipped = true;
+      const closes = reads({ ...row, base, grantees }).some((seen, index) => seen !== before[index] && narrower(seen, before[index]) === seen);
+      next = !closes && fits(row.base) ? row.base : "private";
+    }
+    if (next === row.base && grantees.length === row.grantees.length && grantees.every((grantee, index) => grantee === row.grantees[index])) return;
+    const kept = { ...row, base: next, grantees };
+    rows.set(`${row.kind}:${row.token}`, kept);
+    place(kept);
+    out.changed = true;
+  };
+  return { state: out, rowAt, close };
 }
 
 /**
- * Bring a push's access set and rules, just kept, up to what this object has already done. `parity` is how this
- * object's rendering of the set as sent compares with the rules sent; `readAt` is when the control plane read them.
- * Inside the push's transaction.
+ * The object's last word on each row in `changes`, oldest first: `rows` (`kind:token` to `{token, kind, path, base?,
+ * list}`, `list` each person changed to the role given or null), `dropped` people, and `waiting` bases by path. An
+ * earlier word it has since taken back says nothing.
+ */
+function lastWords(changes, pending, rowOf) {
+  const rows = new Map();
+  const dropped = new Set();
+  const waiting = new Map();
+  const wordOn = (token, kind, path) => {
+    const key = `${kind}:${token}`;
+    if (!rows.has(key)) rows.set(key, { token, kind, path, list: new Map() });
+    return rows.get(key);
+  };
+  for (const { op, record } of changes) {
+    if (op === "access") {
+      const word = wordOn(record.noteId ?? record.rowId, record.kind, record.path);
+      if (record.baseChanged) word.base = record.base;
+      if (!record.listChanged) continue;
+      for (const grantee of record.removed) word.list.set(keyOf(grantee), null);
+      for (const grantee of record.added) word.list.set(keyOf(grantee), grantee.role);
+    } else if (op === "accessPending") {
+      waiting.set(record.path, { path: record.path, kind: record.kind, base: record.base, at: record.version });
+    } else if (op === "adopt") {
+      // The access that waited for this note's path is the note's own from here on (`accessRows.js` `takePending`).
+      const entry = waiting.get(record.path) ?? pending.find((held) => held.path === record.path);
+      waiting.delete(record.path);
+      if (entry?.kind === "file" && entry.base !== null) Object.assign(wordOn(record.noteId, "file", record.path), { base: entry.base, waited: record.path });
+    } else if (op === "narrowBases") {
+      for (const pin of record.rows) {
+        const row = rowOf(pin.rowId);
+        if (row !== null) wordOn(row.token, row.kind, row.path).base = pin.base;
+      }
+    } else if (op === "dropGrantee") {
+      dropped.add(keyOf(record));
+      for (const word of rows.values()) if (word.list.has(keyOf(record))) word.list.set(keyOf(record), null);
+    }
+  }
+  return { rows, dropped, waiting };
+}
+
+/** Lay `words` over the set, as far as they take access away. */
+function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
+  for (const word of rows.values()) {
+    const row = rowAt(word.token, word.kind, word.path);
+    const held = new Map(row.grantees.map((grantee) => [keyOf(grantee), grantee.role]));
+    for (const [person, role] of word.list) if (role !== null && held.get(person) !== role && held.get(person) !== "edit") state.skipped = true;
+    const grantees = row.grantees.flatMap((grantee) => {
+      const role = word.list.get(keyOf(grantee));
+      if (role === null) return [];
+      return [role === "view" && grantee.role === "edit" ? { ...grantee, role } : grantee];
+    });
+    // A wait the note took with it closes the path no longer; the note's own row does.
+    if (word.waited !== undefined && word.base === "private") {
+      const left = state.pending.filter((entry) => entry.path !== word.waited);
+      if (left.length !== state.pending.length) Object.assign(state, { pending: left, changed: true });
+    }
+    close(row, { base: "base" in word ? word.base : row.base, grantees });
+  }
+  for (const row of dropped.size === 0 ? [] : [...state.rows.values()]) {
+    const again = rows.get(`${row.kind}:${row.token}`)?.list;
+    const grantees = row.grantees.filter((grantee) => !dropped.has(keyOf(grantee)) || (again?.get(keyOf(grantee)) ?? null) !== null);
+    if (grantees.length !== row.grantees.length) close(row, { grantees });
+  }
+  for (const word of waiting.values()) {
+    const entry = state.pending.find((held) => held.path === word.path);
+    if ((entry?.base ?? null) === word.base) continue;
+    if (word.base === "private") Object.assign(state, { pending: [...state.pending.filter((held) => held !== entry), word], changed: true });
+    else state.skipped = true;
+  }
+}
+
+/**
+ * Every path `sent` or `own` names, at the narrower of what the two say of it. A row that `moved` has the rule sent
+ * for it at its path now too. With `only`, the other paths are left as sent.
+ */
+function narrowerOf(sent, own, moved, only = null) {
+  const byPath = (rules) => ({ folder: new Map(rules.folders.map((entry) => [entry.prefix, entry.visibility])), file: new Map(rules.notes.map((entry) => [entry.path, entry.visibility])) });
+  const theirs = byPath(sent);
+  const ours = byPath(own);
+  const named = moved.map((row) => [row, theirs[row.kind].get(row.sent)]);
+  for (const [row, visibility] of named) if (visibility !== undefined && !theirs[row.kind].has(row.live)) theirs[row.kind].set(row.live, visibility);
+  const saysOf = (rules, kind, path) => rules[kind].get(path) ?? folderOver(rules.folder, path);
+  const list = (kind, field) => {
+    const paths = new Set([...theirs[kind].keys(), ...ours[kind].keys()]);
+    return [...paths].sort().flatMap((path) => {
+      if (only !== null && !only.has(`${kind}:${path}`)) return theirs[kind].has(path) ? [{ [field]: path, visibility: theirs[kind].get(path) }] : [];
+      return [{ [field]: path, visibility: narrower(saysOf(theirs, kind, path), saysOf(ours, kind, path)) }];
+    });
+  };
+  return { ...sent, folders: list("folder", "prefix"), notes: list("file", "path") };
+}
+
+function keepNarrower(store, moved, only, now) {
+  let etag = null;
+  for (const audience of RULE_AUDIENCES) {
+    const sent = store.rows.rules(audience);
+    if (sent === null) continue;
+    const rules = narrowerOf(sent, store.access.render(audience, undefined, now), moved, only);
+    // One etag for both, the member rules' own (`accessWrite.js` `keepRules`).
+    etag ??= rulesEtag(rules, sent.accessVersion);
+    store.rows.putRules({ ...rules, etag }, audience);
+  }
+}
+
+/** The paths of the rows this object moved or closed, for rules whose own set was refused: `kind:path`. */
+function pathsHeld(store, moved, unseen) {
+  const sent = store.rows.rules("member");
+  const names = { folder: new Set((sent?.folders ?? []).map((entry) => entry.prefix)), file: new Set((sent?.notes ?? []).map((entry) => entry.path)) };
+  const only = new Set();
+  for (const row of moved) {
+    // Named where it stands now, and no longer where it stood: these rules already have the move.
+    if (names[row.kind].has(row.live) && !names[row.kind].has(row.sent)) continue;
+    only.add(`${row.kind}:${row.live}`).add(`${row.kind}:${row.sent}`);
+  }
+  const liveOf = store.access.liveOf();
+  const add = (row) => only.add(`${row.kind}:${liveOf(row)}`);
+  for (const { op, record } of unseen) {
+    if (op === "access") add({ token: record.noteId ?? record.rowId, kind: record.kind, path: record.path });
+    else if (op === "accessPending") only.add(`${record.kind}:${record.path}`);
+    else if (op === "adopt") add({ token: record.noteId, kind: "file", path: record.path });
+    else if (op === "narrowBases") for (const row of record.rows.map((pin) => store.access.rowOf(pin.rowId))) if (row !== null) only.add(`${row.kind}:${row.path}`);
+  }
+  return only;
+}
+
+/**
+ * Lay this object's own changes over a push just kept. `parity`: how this object's rendering of the set as sent
+ * compares with the rules sent, or null where only the rules were kept (no set came with them, or it was refused). `readAt`: when the
+ * control plane read them. Returns whether a fresh push is wanted. Inside the push's transaction.
  */
 export function catchUpPush(store, parity, readAt, now) {
+  const held = store.access.set();
+  if (held === null) return false;
   const moved = store.access.moved();
   const unseen = store.mirror?.unseen?.(readAt) ?? [];
-  if (moved.length === 0 && unseen.length === 0) return;
-  if (!equalFor(parity)) {
-    const closed = closedBy(store, unseen);
-    for (const audience of ["member", "guest"]) {
-      const held = store.rows.rules(audience);
-      if (held !== null) store.rows.putRules(withMovedRows(held, moved, closed), audience);
-    }
-    return;
+  if (moved.length === 0 && unseen.length === 0) return false;
+  if (parity === null) {
+    // The set held has these changes already. No push is asked for: the set is still to come, or would be refused again.
+    keepNarrower(store, moved, pathsHeld(store, moved, unseen), now);
+    return false;
   }
-  const held = store.access.set();
-  const set = { rows: new Map(held.rows.map((row) => [`${row.kind}:${row.token}`, row])), pending: held.pending };
-  if (unseen.filter((change) => remake(set, change, store.access.rowOf)).length > 0) store.access.amend({ rows: [...set.rows.values()], pending: set.pending });
-  keepRules({ access: store.access, rows: store.rows, now }, held.version);
+  const set = closingSet(held, store.access);
+  lay(set, lastWords(unseen, held.pending, store.access.rowOf));
+  const { rows, pending, changed, skipped } = set.state;
+  if (changed) store.access.amend({ rows: [...rows.values()], pending });
+  if (equalFor(parity)) {
+    keepRules({ access: store.access, rows: store.rows, now }, held.version);
+    return changed || skipped;
+  }
+  keepNarrower(store, moved, null, now);
+  return true;
 }

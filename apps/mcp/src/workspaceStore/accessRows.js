@@ -353,6 +353,11 @@ export function workspaceAccess(sql) {
       setMeta("access:minted", String(version));
       return { ok: true, version };
     },
+    /** Where each held record's row stands now, or where it was sent: `(row) => path`. */
+    liveOf() {
+      const live = livePaths();
+      return (row) => live(row) ?? row.path;
+    },
     /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
     moved() {
       const live = livePaths();

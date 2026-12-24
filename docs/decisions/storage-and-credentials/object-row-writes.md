@@ -142,23 +142,30 @@ move to the object. Tests: `apps/mcp/test/accessWrite.test.mjs`, `apps/mcp/test/
 `apps/convex/__tests__/objectAccessMirror.test.ts` ("a tier change from an object behind Convex keeps the list as
 Convex holds it").
 
-## A push that is behind the object (2026-12-24)
+## Keeping a push in step with the object (2026-12-24)
 
-A push is a copy of the control plane's rows from a moment before it lands. The object may have changed a note's place
-or access in between, so the push can be newer by its access version and older in what it says. The access version
-cannot tell the two apart, and refusing the push would lose the control plane's own change. So the object keeps the
-push's access set and lays its own unseen changes over it, in the same transaction
-(`apps/mcp/src/workspaceStore/pushBehind.js`): access changes still queued for the control plane, or taken by it only
-after the push was read (`at`), are made again on the set, and the rules are rendered from it with each row at the
-path it has now. Taken access changes are kept ten minutes for this (`ws_mirror_taken`).
+The object and the control plane each change access, and each hears of the other's changes a little later. The object
+keeps every push and then lays its own recent changes over it, in the same transaction
+(`apps/mcp/src/workspaceStore/pushBehind.js`). The rules it settled on:
 
-A push's rules are compared with the object's own rendering at the paths it was sent with, so a row the object has moved
-since is not a difference and the object goes on deciding access. Where the two renderings do differ, the rules sent are
-kept and each moved row's rule is added under its new path; a row whose rule cannot be told is closed until the next
-push.
+- **Laying over only takes access away.** A change made here is judged by its effect on who sees the row, for members
+  and for guests, not by its name: a return to `inherit` may narrow or widen. One that would show a row to anyone the
+  push does not is left out, and the control plane's setting stands.
+- **What is laid over** is every access change still queued for the control plane, and those it took since two seconds
+  before the push was read (its clock may run ahead, as a mark allows). Taken changes are kept ten minutes
+  (`ws_mirror_taken`). Only the last word on each row counts: one closed and opened again here is not closed by the first.
+- **A push is compared at the paths it was sent with**, so a row moved here is not a difference and the object goes on
+  deciding access. The rules are then rendered here, each row at its path now.
+- **Where the two renderings differ**, each path takes the narrower of the rules sent and the object's own rendering.
+  Where rules are kept without a set (a push in several calls sends its set last, and a set may be refused), only the
+  rows this object moved or closed are treated so.
+- **The object asks for a fresh push** when it left a change out, changed the set, or the renderings differed, so a row
+  held narrower than the control plane has it is put right. The ask is a `narrowBases` of no rows against a version the
+  control plane never holds. Five in a row at most, counted afresh once a push needed no other.
 
-What a simplification would cost: rules name notes by path, and a push kept as sent names the paths of the moment it
-was read. Test: `apps/mcp/test/pushBehindObject.test.mjs`.
+What a simplification would cost: rules name rows by path, so a push kept as sent speaks of the paths of the moment it
+was read; and a change laid over by its name alone can undo a later one the control plane made. Tests:
+`apps/mcp/test/pushBehindObject.test.mjs`, and `objectAccessMirror.test.ts` for the ask.
 
 ## Trash and restore are object writes; the tree mirror (2026-11-03)
 

@@ -28,7 +28,7 @@ import { orientSurvey } from "./orientSurvey.js";
 import { grepHere } from "./grepHere.js";
 import { markTokens, waitForMarks, WorkspaceMarkRefused } from "./marks.js";
 import { BINDING_OPS, BindingRowRefused, serveBindingCall } from "./bindingRows.js";
-import { accessCall, applyAccess } from "./serveAccess.js";
+import { accessCall, applyAccess, applyRulesAlone } from "./serveAccess.js";
 import { shareCall } from "./serveShares.js";
 import { isShareIndexCall, serveShareIndex, shareTokenCall } from "./shareTokens.js";
 import { grantCall } from "./grantView.js";
@@ -525,11 +525,18 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           }
           // The access set the rules were rendered from, kept and checked against the rules now held (this push's, or
           // its first call's), in the same transaction.
-          const access = fields.access === undefined ? null : applyAccess(store, fields.access, { member: rows.rules("member"), guest: rows.rules("guest") }, Date.now(), Number(fields.at) || 0);
+          const rulesKept = Object.values(rules).some((rule) => rule.kept);
+          if (fields.access === undefined && rulesKept) applyRulesAlone(store, Number(fields.at) || 0);
+          const access = fields.access === undefined ? null : applyAccess(store, fields.access, { member: rows.rules("member"), guest: rows.rules("guest") }, {
+            readAt: Number(fields.at) || 0,
+            rulesKept,
+            workspaceId: typeof fields.workspaceId === "string" ? fields.workspaceId : null,
+          });
           const closed = closing.length > 0 ? store.marks.close(closing).closed : 0;
           return { kept, removed, rules, ...(access !== null ? { access } : {}), ...(closing.length > 0 ? { closed } : {}) };
         });
         changed(store, { paths, rules: Object.values(answer.rules).some((rule) => rule.kept) });
+        if (answer.access?.asks) await store.mirrorSoon();
         return Response.json(answer);
       }
       case "ws.rows.lookup":

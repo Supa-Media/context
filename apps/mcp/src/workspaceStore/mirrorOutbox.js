@@ -15,7 +15,7 @@ const SCHEMA = [
     change TEXT NOT NULL,
     at INTEGER NOT NULL
   )`,
-  // Access changes the control plane has taken, kept a while for a push it read before it took them (`unseen`).
+  // Access changes the control plane has taken, kept a while for the pushes that follow (`unseen`).
   `CREATE TABLE IF NOT EXISTS ws_mirror_taken (seq INTEGER PRIMARY KEY, change TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ws_mirror_taken_at ON ws_mirror_taken (at)`,
   `CREATE TABLE IF NOT EXISTS ws_mirror_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
@@ -25,8 +25,10 @@ const SCHEMA = [
 const ACCESS_CHANGES = `('access', 'accessPending', 'adopt', 'narrowBases', 'dropGrantee')`;
 /** How long a taken access change is kept: far past the time a push is on its way. */
 const TAKEN_KEPT_MS = 10 * 60 * 1000;
-/** How far the control plane's clock may run ahead of this object's. */
-const CLOCK_MARGIN_MS = 1000;
+/** How far the control plane's clock may run ahead of this object's, as a mark allows (`marks.js`). */
+const CLOCK_MARGIN_MS = 2000;
+/** Fresh pushes asked for in a row before this object waits for the next one that comes on its own. */
+const MAX_ASKS = 5;
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -70,6 +72,23 @@ export function mirrorOutbox(sql) {
       // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued access change is wanted.
       const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES}`));
       return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change));
+    },
+
+    /**
+     * Ask the control plane for a push of its access as it is after everything queued: a change of nothing, judged
+     * against a version it never holds (`objectAccessMirror.ts` `settleVersion`). Returns whether it was queued.
+     */
+    askPush(workspaceId, version, now) {
+      const asked = counter("asks");
+      if (asked >= MAX_ASKS) return false;
+      bump("asks", 1);
+      outbox.enqueue(workspaceId, { op: "narrowBases", record: { rows: [], baseVersion: -1, version }, objectAt: now }, now);
+      return true;
+    },
+
+    /** A push came that needed no other after it. */
+    pushSettled() {
+      sql.exec("DELETE FROM ws_mirror_meta WHERE name = 'asks'");
     },
 
     /** Forget changes the mirror has refused for good. */
