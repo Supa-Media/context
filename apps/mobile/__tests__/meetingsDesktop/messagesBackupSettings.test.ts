@@ -331,3 +331,32 @@ describe("the first-run card", () => {
     }
   });
 });
+
+describe("Send texts", () => {
+  const sendingShell = (sending?: { enabled: boolean; automation: "granted" | "denied" | "unknown" }) =>
+    fakeDesktopBridge({ imessage: { enabled: false, permission: "granted", lastSyncedAt: null, lastError: null, backup: VIEW, ...(sending ? { sending } : {}) } });
+  const open = async (fake: FakeDesktopBridge) => {
+    installShell(fake);
+    const root = mount(createElement(MessagesPanel, { owned: true, workspaceId: "ws" })).container;
+    await settle();
+    return root;
+  };
+
+  test("a Mac app that can't text offers no switch", async () => {
+    expect(has(await open(sendingShell()), "messages-sending-switch")).toBe(false);
+  });
+
+  test("it is off until pressed, and says each text needs a yes", async () => {
+    const fake = sendingShell({ enabled: false, automation: "unknown" });
+    const root = await open(fake);
+    expect(root.querySelector('[data-testid="messages-sending-detail"]')?.textContent).toBe("Only ones you say yes to, while this Mac is on");
+    press(root, "messages-sending-switch");
+    await settle();
+    expect(fake.calls).toContain("imessage.setSending:true");
+  });
+
+  test("when macOS refused, the row says where to allow it", async () => {
+    const root = await open(sendingShell({ enabled: false, automation: "denied" }));
+    expect(root.querySelector('[data-testid="messages-sending-detail"]')?.textContent).toMatch(/Automation/);
+  });
+});

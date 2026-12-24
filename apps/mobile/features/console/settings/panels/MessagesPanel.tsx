@@ -6,6 +6,7 @@ import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow
 import { ThisMachineCard } from "../../../meetings/components/ThisMachineCard";
 import { DeleteBackup } from "../../../messagesBackup/DeleteBackup";
 import { ReadHistory } from "../../../messagesBackup/ReadHistory";
+import { SendTexts } from "../../../messagesBackup/SendTexts";
 import { useBackupStatus } from "../../../messagesBackup/useBackupStatus";
 import { backupOnThisMac, downloadLine, progressLines, whatsCopiedLines, whoseTexts } from "../../../messagesBackup/view";
 import { settingsSectionLabel } from "../sections";
@@ -31,6 +32,7 @@ export function MessagesPanel({ owned, workspaceId = null }: { owned: boolean; w
         ) : (
           <SettingsRow icon="phone" title="Back up Messages" value="Needs a workspace of your own" valueTestID="messages-no-workspace" />
         )}
+        {owned ? <SendTexts backup={backup} /> : null}
       </SettingsGroup>
       {owned ? (
         <SettingsGroup title="Your copy">
