@@ -233,3 +233,14 @@ else, and empties the index), `apps/mobile/__tests__/messagesDownload.test.ts`
 and
 `apps/desktop/test/messagesDownload.test.mjs` (nothing written before the
 log is read, objects as kept, no unsent files, a new folder, no path outside it).
+
+**A text's words are read by its exact layout, or not at all (2026-12-24).**
+macOS 13 and later keep most texts only in `attributedBody`. The first reader
+looked for anything shaped like a length after the class name, took the type
+tag `+` for a one-letter text, and backed those texts up as "+". Its tests
+passed because their made-up blobs had no tag. The reader now follows the
+layout the archiver writes and answers nothing when a blob does not match
+(`apps/desktop/test/imessageAttributedBody.test.mjs`). `TEXT_READING` in the
+backup's cursor makes each Mac send its texts once more, without the files, and
+the later record replaces the wrong one. Raise it again only for a mistake that
+is already in people's copies.

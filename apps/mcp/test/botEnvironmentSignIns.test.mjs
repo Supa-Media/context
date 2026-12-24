@@ -349,7 +349,7 @@ test("fallbacksOf: a card with only fallback keeps its one backup; a ranked list
     assert.deepEqual(fallbacksOf(props), one === null ? [] : [one]);
   }
   const agy = { runs_on: "cloudflare", harness: "antigravity", model: "m", billing: "subscription" };
-  assert.deepEqual(fallbacksOf({ ...agy, fallbacks: ["claude", "codex"] }).map((each) => [each.harness, each.model]), [["claude-code", "claude-haiku-5-5"], ["codex", "gpt-6.1-terra"]]);
+  assert.deepEqual(fallbacksOf({ ...agy, fallbacks: ["claude", "codex"] }).map((each) => [each.harness, each.model]), [["claude-code", "claude-sonnet-5-5"], ["codex", "gpt-6.1-terra"]]);
   assert.deepEqual(fallbacksOf({ ...agy, fallbacks: "[codex, claude-code]" }).map((each) => each.harness), ["codex", "claude-code"]);
   // Its own harness, repeats and unknown words are left out; `none` or an empty list is no fallback.
   assert.deepEqual(fallbacksOf({ runs_on: "cloudflare", harness: "codex", fallbacks: ["codex", "claude", "claude-haiku", "grok"] }).map((each) => each.harness), ["claude-code"]);

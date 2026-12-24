@@ -57,6 +57,8 @@ import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
 import { csvCellMarks } from "../csvEmbed/cellMarks";
 import { csvCellSheet } from "../csvEmbed/cellSheet";
+import { drawnIcon } from "../drawnIcon";
+import { openThreadElsewhere, threadsTaken } from "../editorReach";
 
 export type SheetPlacement = "viewport" | "inline";
 
@@ -153,11 +155,24 @@ class Sheet implements PluginValue {
     if (effects.length > 0) this.view.dispatch({ effects });
   }
 
+  /** Out of the update that asked: an editor cannot be told anything in the middle of one. */
+  private handOver(thread: string) {
+    queueMicrotask(() => {
+      if (this.destroyed || this.view.state.field(commentUi).active !== thread) return;
+      this.close();
+      openThreadElsewhere(thread);
+    });
+  }
+
   private sync() {
     if (this.destroyed) return;
     // The iOS app's web view has no card to fall back on, so there the sheet is the only way in at any width.
     const narrow = this.placement === "inline" || !hasMargin(this.view.scrollDOM.clientWidth);
-    const content = narrow ? sheetContent(this.view) : null;
+    const asked = narrow ? sheetContent(this.view) : null;
+    // The phone shell opens a pressed thread in its own drawer; this sheet is still where a new comment is written.
+    const elsewhere = asked?.kind === "thread" && threadsTaken();
+    if (elsewhere) this.handOver(asked.thread.id);
+    const content = elsewhere ? null : asked;
     const editable = canComment(this.view.state);
     const signIn = this.view.state.facet(commentHost).signIn?.() !== undefined;
     const moderator = this.view.state.facet(commentHost).moderator?.() ?? false;
@@ -212,7 +227,8 @@ class Sheet implements PluginValue {
     if (content.kind === "thread" && content.thread.status === "resolved") {
       head.append(el("span", "cm-cmt-badge", "Resolved"));
     }
-    const close = button("×", "cm-cmt-close", () => this.close());
+    const close = button("", "cm-cmt-close", () => this.close());
+    close.append(drawnIcon("close", "cm-cmt-close-icon"));
     close.setAttribute("aria-label", "Close");
     head.append(close);
     body.append(head);

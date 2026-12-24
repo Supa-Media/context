@@ -1,5 +1,7 @@
 import { STAGING_DATA_WARNING } from "../../app/StagingNotice";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Icon } from "../../design/components/Icon";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { Button } from "../../design/components/Button";
 import { TextLink } from "../../design/components/TextLink";
 import { Card, Row } from "../../design/components/Card";
@@ -236,7 +238,7 @@ export function ManagedConfirm({
           }
           variant="decision"
           disabled={!chosen || state === "opening"}
-          trailing={state === "ready" ? <Text variant="rowSub">↗</Text> : undefined}
+          trailing={state === "ready" ? <Icon name="openTab" size={16} /> : undefined}
           onPress={onContinue}
           testID="managed-confirm-continue"
         />
@@ -246,7 +248,7 @@ export function ManagedConfirm({
           onPress={onBack}
           testID="managed-confirm-back"
         />
-        {state === "opening" ? <ActivityIndicator size="small" /> : null}
+        {state === "opening" ? <Busy /> : null}
       </Row>
       {founding ? null : (
         <Text variant="foot" style={styles.foot}>

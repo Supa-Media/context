@@ -11,6 +11,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { StatusWords } from "../design/components/StatusWords";
 import { Switch } from "../design/components/Switch";
 import { Box, Cell, Columns, Head, OneWay, PageHead, Primary, Quiet, Quietly, TableLine, shortDay, type Column } from "./AiKit";
 import { matches, provedBy, type AiNoteRow } from "./aiCatalog";
@@ -138,6 +139,7 @@ export function AiSkills(props: AiScreenProps & { skill: string | null }) {
         placeholder="Search skills…"
         value={query}
         onChangeText={setQuery}
+        size="md"
         containerStyle={styles.find}
         testID="admin-ai-skill-find"
       />
@@ -153,6 +155,7 @@ export function AiSkills(props: AiScreenProps & { skill: string | null }) {
         placeholder="What it's for, in a few words"
         value={newName}
         onChangeText={setNewName}
+        size="md"
         containerStyle={styles.newField}
         testID="admin-ai-skill-new-name"
       />
@@ -295,7 +298,7 @@ function SkillLine({
       testID={`admin-ai-skill-${row.name}-helpers`}
     />,
   ];
-  const skill = <Cell key="skill" title={row.title} sub={row.lede} strong />;
+  const skill = <Cell key="skill" title={row.title} sub={row.lede} strong picked={selected} />;
   return (
     <TableLine
       columns={narrow ? NARROW_COLUMNS : COLUMNS}
@@ -307,9 +310,9 @@ function SkillLine({
               <Cell key="size" title={sizeOf(row)} align="right" />,
               ...switches,
               proved.length > 0 ? (
-                <Cell key="proved" title={proved.map((test) => test.name).join(", ")} tone="ok" />
+                <StatusWords key="proved" tone="ok" numberOfLines={1}>{proved.map((test) => test.name).join(", ")}</StatusWords>
               ) : (
-                <Cell key="proved" title="no case" tone="crit" />
+                <StatusWords key="proved" tone="quiet">No test yet</StatusWords>
               ),
             ]
       }

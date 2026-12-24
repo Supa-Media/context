@@ -24,6 +24,7 @@ import { decisionReviews, scheduleDecisionSweep } from "../projects/decisionSwee
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
 import { MARKDOWN_READS_FLAG } from "../projects/markdownRead.js";
 import { flagOn } from "../flags.js";
+import { ownWorkspaceSession } from "../tools/ownWorkspaceSession.js";
 import { texRecentTurns } from "../texStore/texViews.js";
 import { DESK_LEDGER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 
@@ -49,7 +50,7 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
   attachImageUploads(store, session, controlPlane, origin, env);
   // The person's newest texts with Tex, rendered by Tex's Worker from their own chat's ledger (`texStore/texViews.js`), for a
   // report they file by text (`tools/reportGate.js`): again a function of the binding, never the binding itself.
-  store.texRecentTurns = async (turns) => await texRecentTurns(env, typeof store.texLedger === "function" ? store.texLedger(null) : null, DESK_LEDGER.chat, turns);
+  store.texRecentTurns = async (turns) => await texRecentTurns(env, ownWorkspaceSession(session) && typeof store.texLedger === "function" ? store.texLedger(null) : null, DESK_LEDGER.chat, turns);
   // The person's texts (`tools/texts.js`), for their own personal workspace's owner only.
   if (textsCleared(session)) Object.defineProperty(store, "texts", { value: Object.freeze({ cleared: true, reader: session.actorClientName ?? null, mac: macLinkFor(env, session.workspaceId) }) });
   // The one way anything in this worker gets to keep working after the

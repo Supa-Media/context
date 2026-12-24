@@ -55,9 +55,10 @@ function rail(props: { open: boolean; showing?: AsideTab; waiting?: string; sear
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
   };
+  // The panel tabs are in a tab list of their own, which draws no box.
   // The calendar button sits in its own anchor box (for the next-up card), so its test id is one level down there.
   const order = () =>
-    Array.from(find("aside-strip")!.children).map(
+    Array.from(find("aside-strip")!.children).flatMap((c) => (c.getAttribute("data-testid") === "aside-tablist" ? Array.from(c.children) : [c])).map(
       (c) => c.getAttribute("data-testid") ?? c.querySelector(":scope > [data-testid]")?.getAttribute("data-testid") ?? null,
     );
   return { find, press, order, onUnfold, onFold, onSearch };

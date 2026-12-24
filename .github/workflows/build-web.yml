@@ -108,15 +108,25 @@ jobs:
             npx expo export --platform web --dump-sourcemap
           fi
 
+      # Which addresses the page may frame, the sandbox named above included (scripts/web-frame-policy.mjs).
+      - name: Name what the page may frame
+        run: node scripts/web-frame-policy.mjs apps/mobile/dist
+
       - name: Upload private PostHog source maps
-        if: ${{ vars.POSTHOG_WEB_SOURCEMAPS != '0' }}
         # PostHog being down makes stacks unreadable for a build; it never holds a release.
+        # The switch is read in the shell, not in an `if:`: an unset variable is null, and GitHub compares null
+        # equal to '0', so `vars.X != '0'` skipped this whenever it was unset (run 51536313265; deploy-router.yml).
         continue-on-error: true
         env:
+          POSTHOG_WEB_SOURCEMAPS: ${{ vars.POSTHOG_WEB_SOURCEMAPS }}
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
         run: |
           set -euo pipefail
+          if [ "${POSTHOG_WEB_SOURCEMAPS:-}" = "0" ]; then
+            echo "Source map upload is off (POSTHOG_WEB_SOURCEMAPS=0)."
+            exit 0
+          fi
           npm install --prefix "$RUNNER_TEMP/posthog-tools" --no-save --no-audit --no-fund @posthog/cli@0.20.3
           POSTHOG_CLI="$RUNNER_TEMP/posthog-tools/node_modules/.bin/posthog-cli" node scripts/posthog-web-sourcemaps.mjs
 

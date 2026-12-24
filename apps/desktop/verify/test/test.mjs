@@ -99,6 +99,12 @@ const permissions = () => ({ microphone: refused("NotAllowedError"), camera: ref
 sabotage("an open microphone", permissions, judge.judgePermissions, (p) => (p.microphone = ok("granted")), "microphone");
 sabotage("a permission prompt left on screen", permissions, judge.judgePermissions, (p) => (p.camera = refused("no answer")), "camera");
 
+const press = () => ({ landed: true, running: true, answer: refused("Permission denied") });
+sabotage("a screen picker left open", press, judge.judgePress, (p) => (p.answer = refused("no answer")), "after a real press");
+sabotage("a page that never answered the press", press, judge.judgePress, (p) => (p.answer = null), "after a real press");
+sabotage("an app that a press ended", press, judge.judgePress, (p) => (p.running = false), "stays open");
+sabotage("a press that landed nowhere", press, judge.judgePress, (p) => (p.landed = false), "reached the page");
+
 const navigation = () => ({ escapes: [], stillHere: { href: "x" } });
 sabotage("a followed redirect", navigation, judge.judgeNavigation, (n) => n.escapes.push({ via: "redirect", attack: { hasDesktop: true } }), "a redirect cannot");
 sabotage("a bridge that follows", navigation, judge.judgeNavigation, (n) => n.escapes.push({ via: "link", attack: { hasDesktop: true } }), "after escaping");
@@ -145,15 +151,15 @@ sabotage("a request with no grant", connected, judge.judgeConnect, (c) => (c.gat
 sabotage("a hotel page believed", connected, judge.judgeConnect, (c) => (c.connected.end.pending = 0), "never dropped");
 sabotage("a meeting parked", connected, judge.judgeConnect, (c) => (c.connected.end.parked = 1), "given up on");
 
-const offline = () => ({
-  seed: { loaded: true, snapshotIsHtmlDocument: true },
-  offline: { mirrorServed: true },
-  offlineCode: 0,
-  fresh: { mirrorServed: false },
-  freshCode: 1,
-});
-sabotage("offline reported as a crash", offline, judge.judgeOffline, (o) => (o.offlineCode = 1), "exits zero");
+const offline = () => ({ online: {}, offline: {}, running: true, fresh: { mirrorServed: false }, freshCode: 1 });
+sabotage("a copy that never runs", offline, judge.judgeOffline, (o) => (o.offline = null), "runs with no network");
+sabotage("an app that shows the copy and dies", offline, judge.judgeOffline, (o) => (o.running = false), "stays open");
 sabotage("a first run that pretends", offline, judge.judgeOffline, (o) => (o.freshCode = 0), "honest failure");
+
+const upgrade = () => ({ before: { outbox: ok({ pending: 1 }) }, after: { outbox: ok({ pending: 1 }), localStorage: "m1" }, mark: "m1" });
+sabotage("a lost meeting", upgrade, judge.judgeUpgrade, (u) => (u.after.outbox.value.pending = 0), "still waiting");
+sabotage("an old app that queued nothing", upgrade, judge.judgeUpgrade, (u) => (u.before.outbox.value.pending = u.after.outbox.value.pending = 0), "left a meeting");
+sabotage("a page that starts empty", upgrade, judge.judgeUpgrade, (u) => (u.after.localStorage = null), "localStorage");
 
 const capture = () => ({ started: refused("Connect this machine first."), segments: 0, states: [] });
 sabotage("recording with nowhere to send it", capture, judge.judgeCaptureRefused, (c) => (c.started = ok({})), "refused on a machine");

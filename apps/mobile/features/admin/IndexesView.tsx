@@ -24,7 +24,8 @@ import { StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { Button, Card, Dot, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { Button, Card, Text, TextField, space, useThemedStyles, type Colors } from "../design";
+import { StatusIcon } from "../design/components/StatusWords";
 import { EmptyNote, NoticeLine, Panel, Skeleton } from "./AdminKit";
 import { IndexRows, type IndexActions } from "./IndexRows";
 import { messageFor } from "./SecretDialogs";
@@ -178,12 +179,12 @@ export function IndexesView() {
       </View>
 
       {said ? (
-        <NoticeLine mark={said.tone === "ok" ? "✓" : "!"} tone={said.tone}>
+        <NoticeLine tone={said.tone}>
           {said.text}
         </NoticeLine>
       ) : null}
       {report?.truncated || migration?.truncated ? (
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           There are more workspaces than this view reads at once; the ones that need attention come first.
         </NoticeLine>
       ) : null}
@@ -274,7 +275,7 @@ function SummaryCard({
         ) : (
           parts.map((part) => (
             <View key={part.health} style={styles.count}>
-              <Dot tone={healthTone(part.health)} />
+              <StatusIcon tone={healthTone(part.health)} />
               <Text variant="rowSub" style={styles.num}>
                 {part.text}
               </Text>

@@ -91,8 +91,8 @@ test("a run starts with placeholders in its environment and the credential and p
   assert.equal(answer.run.limitUsd, 10);
   assert.equal(answer.run.helperLimit, 6);
   assert.equal(answer.run.warmMinutes, 0, "no box is kept warm unless the card asks");
-  // Helpers start on the harness's small, medium and large models, by the class the orchestrator gives each group.
-  assert.deepEqual(answer.run.modelClasses, { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
+  // Helpers start by the class the orchestrator gives each group, never on a smaller model than the card's unless it names one.
+  assert.deepEqual(answer.run.modelClasses, { small: "claude-sonnet-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" });
   assert.equal(answer.run.mcpUrl, "https://mcp.example.invalid/mcp");
   assert.deepEqual(answer.run.env, { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER, CONTEXT_TOKEN: INJECTED_PLACEHOLDER });
   assert.deepEqual(answer.run.secrets, [
@@ -414,4 +414,35 @@ test("helpers keep notes the bot's panel shows, unless the card says helper_note
     return (await (await serveRunnerGate(start({}), env, deps)).json()).run.helperNotes;
   };
   assert.deepEqual([await notes(), await notes("on"), await notes("off")], [true, true, false]);
+});
+
+test("a busy workspace at bind is tried again, so a refresh does not end the token it just replaced (Forge, 2026-12-24)", async () => {
+  const { calls, deps } = harness();
+  let tries = 0;
+  const waits = [];
+  deps.wait = async (ms) => { waits.push(ms); };
+  deps.bind = async (_store, what) => {
+    calls.bound.push(what);
+    tries += 1;
+    if (tries === 1) return { error: "the workspace could not be reached. Wait a moment" };
+    if (tries === 2) throw Error("busy");
+    return { ok: true };
+  };
+  const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+  assert.equal(answer.skip, undefined);
+  assert.ok(answer.run);
+  assert.equal(calls.bound.length, 3);
+  assert.deepEqual(waits, [500, 1500]);
+  assert.equal(calls.ended, 0);
+});
+
+test("a workspace still unreachable after three binds starts nothing and ends the grant; a real refusal is not retried", async () => {
+  for (const [bound, tries] of [[{ error: "the workspace could not be reached. Wait a moment" }, 3], [{ error: "that bot belongs to someone else" }, 1]]) {
+    const { calls, deps } = harness({ bound });
+    deps.wait = async () => {};
+    const answer = await (await serveRunnerGate(start({}), env, deps)).json();
+    assert.equal(answer.skip, "not bound");
+    assert.equal(calls.bound.length, tries);
+    assert.equal(calls.ended, 1);
+  }
 });

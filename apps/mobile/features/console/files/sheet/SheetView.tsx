@@ -31,6 +31,7 @@
 
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
@@ -49,7 +50,7 @@ import { RowMenu } from "./RowMenu";
 import { useSheetHistory } from "./useSheetHistory";
 import { CellComments } from "./CellComments";
 import { isNotesColumn, threadOn } from "./cellNotes";
-import { cellNodeIn, useCellComments } from "./useCellComments";
+import { cellNodeIn, openAtCell, useCellComments, useWantedCell } from "./useCellComments";
 import type { TexInNoteHost } from "../comments/tex/contract";
 import { isApplePlatform } from "../../../design/applePlatform";
 import type { EditorKeys } from "./CellEditor";
@@ -156,6 +157,8 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
   const [slotHeight, setSlotHeight] = useState<number | null>(null);
   // Each column's drawn width, written by the grid as it draws: the phone's width stepper starts from it.
   const drawnWidths = useRef<Record<string, number>>({});
+  // Moves the grid to a row, written by the grid as it draws (`SheetGrid`).
+  const towardRow = useRef<((row: number | null) => boolean) | null>(null);
   const { commit, undo } = useSheetHistory(path, text, onChangeText);
   useEffect(() => {
     setSelection(null);
@@ -164,6 +167,13 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
     setMenu(null);
     setRowMark(null);
   }, [path]);
+  useWantedCell(path, notes.threads, (at) => {
+    setSelection({ row: at.row, col: at.column });
+    // Another ask's comment, open here, goes first: a reply must never land on it.
+    notes.setOpen(null);
+    const { row, column, thread } = at;
+    return openAtCell(() => cellNodeIn(gridRef.current, row, column), (there) => towardRow.current?.(there ? null : row) ?? false, () => notes.setOpen({ row, column, thread: thread.id, prefill: "" }));
+  });
 
   // The editor's state, read synchronously: a blur that follows an Enter must find it already closed.
   const editRef = useRef<GridEditing | null>(null);
@@ -595,6 +605,7 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
           onResize={readOnly ? undefined : (name, width) => setWidth(name, width)}
           onEdgeHover={setOverEdge}
           widthsOut={drawnWidths}
+          towardOut={towardRow}
           {...(fill && slotHeight !== null
             ? { maxBodyHeight: slotHeight - GRID_CHROME_HEIGHT - (readOnly ? 0 : NEW_ROW_SPACE) - SCROLLBAR_SLACK }
             : {})}
@@ -613,8 +624,9 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
       </View>
       {readOnly ? null : (
         <Pressable accessibilityRole="button" onPress={addRow} style={styles.newRow} testID="sheet-new-row">
+          <Icon name="plus" size={16} />
           <Text variant="meta" style={styles.muted}>
-            + New row
+            New row
           </Text>
         </Pressable>
       )}
@@ -721,5 +733,5 @@ const makeStyles = (colors: Colors) =>
     hiddenBar: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: space.x2 },
     // Focused after an edit so the keys keep working; the selected cell's ring already says where focus is.
     gridBox: { outlineStyle: "none" } as object,
-    newRow: { height: 32, justifyContent: "center", paddingHorizontal: space.x2, marginTop: space.x1, borderRadius: radii.sm },
+    newRow: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: space.x2, marginTop: space.x1, borderRadius: radii.sm },
   });

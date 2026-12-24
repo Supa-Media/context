@@ -111,7 +111,7 @@ describe("its numbers are the app's", () => {
     expect(css).toContain(`#note-reader.nr-phone .nr-h1{font-size:${touchType.noteTitle}px}#note-reader.nr-phone .nr-h2{font-size:${touchType.h2}px}`);
     expect(css).toContain(`-4px;font-size:${touchType.noteTitle}px;line-height:34px}`);
     expect(css).toContain(`-4px;font-size:${pointerType.noteTitle}px;line-height:40px}`);
-    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.25em", "1.27"]]) {
+    for (const [size, height] of [["2em", "1.25"], ["1.4375em", "1.22"], ["1.1875em", "1.27"]]) {
       expect(editor).toContain(`font-size: ${size}; line-height: ${height};`);
       expect(css).toContain(`font-size:${size};line-height:${height}`);
     }

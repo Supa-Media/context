@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { layout, radii, space } from "../../design/tokens";
@@ -24,9 +23,8 @@ import { botFolderOf, knownHolder, type KnownHolder } from "./orgPanelFacts";
  * The office's side panel (Dev2's side panel mock, Dec 16, 2026): press a bot or a person in the office, or a seat on
  * the chart, and this opens beside the page without leaving it.
  *
- * - **A bot** is the Bots page's own panel (`OrgBotPanel`): its card, status, spend, Activity, Mail, Seats and
- *   Setup, where its harness, model, backup and run settings are ("use the same panel as the bots page"). Its Seats tab
- *   is the seats and assistant powers editor (`SeatSettingsView`), handed in through `botPanelOrg`, with mail to its seat before mail to the bot.
+ * - **A bot** is the one bot panel (`OrgBotPanel`), with mail to its position and, opened in place, the seats and
+ *   assistant powers editor (`SeatSettingsView`), both handed in through `botPanelOrg`.
  * - **A person** gets a card: their figure, `@handle`, seats, what their seats owe, and who assists them, then their
  *   seats and powers.
  *
@@ -119,7 +117,7 @@ export function OrgSidePanelView({
         ) : null}
         {kind === "bot" && member !== null ? <BotState status={member.status} /> : null}
       </View>
-      <Button kind="icon" label="Close" onPress={onClose} icon={({ size, color }) => <Icon name="close" size={size} color={color} />} testID="org-panel-close" />
+      <CloseButton onPress={onClose} testID="org-panel-close" />
     </View>
   );
 

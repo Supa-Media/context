@@ -27,6 +27,59 @@ large workspace, one synced GitHub sheet alone 2.3 MB.
   browser from what it already holds; so is every metric once the metric
   picker opens, since the builder needs the sheets.
 
+## One ask, each sheet once (2026-12-24)
+
+Dev, 2026-12-24: every metric on the Areas chart showed "…". On a local copy
+with 33 metrics over 9 MB of sheets, one ask made 179 calls to the workspace
+object, one after another, used about 2.8 seconds of computing, and held about
+117 MB of parsed sheets (in Node), where an isolate has 128 MB. The app waits 8
+seconds, then reads every sheet itself.
+
+- **Metrics that read the same sheet are worked out together**, and the sheet is
+  let go after the last of them. The large synced sheets don't fit
+  `data/sheetCache.js`, whose cap protects the isolate, so each ask reads them;
+  it now holds them one after another instead of all at once.
+- **Only the columns the metrics name are kept** (`data/narrowSheet.js`), with the
+  sheet's first date column. The first fix (#1566) let sheets go one after
+  another but still read each whole, and the first two asks after it went live
+  started and never finished. The narrow read is held to `parseSheet` cell for
+  cell by `narrowSheet.test.mjs`.
+- **An ask is finished even after the app gives up on it**, so its log line says
+  how long it took; one that logs only its start died. Two more did, after the
+  narrow read went live, so each step is logged as well
+  (`metric_readings_step`: a name, counts and milliseconds), and the Metric read
+  timings workflow prints how far each ask got and how Cloudflare says the
+  request ended. It showed the two were cut off while still waiting more than 30
+  seconds after the app had gone, which is what a busy workspace object looks
+  like, not memory.
+- **Every sheet is found in one lookup, and read side by side.** Nearly all of an
+  ask is waiting for the workspace object. Four groups of sheets at once
+  (#1755) took 2 to 6 seconds for 40 metrics on a quiet afternoon, then 13 and
+  20 when the object was busy and each call took 0.5 to 5. Now the lookup says
+  each sheet's stored version and size and carries the text of those up to
+  128 KB (1 MB in all; `workspaceStore/lookupBody.js` `withSheets`), so only the
+  large ones are read on their own, all at once, and none is asked its version.
+  On a local copy with 300 ms added to each call, 40 metrics over 20 sheets went
+  from 43 calls and 4.5 seconds to 9 calls and 1.9, with the same answers.
+- **All asks in an isolate share one limit on sheets, 24 MB**
+  (`data/sheetRoom.js`; Torvalds, 2026-12-24: count every request's together). An
+  ask takes room for all its sheets once, before it reads any, so two can't wait
+  on each other. With no room it waits, and is never refused. Room comes back
+  when the ask ends or fails, and after 30 seconds without a sign of life where
+  the request was killed. An ask larger than the limit has the room alone and
+  works one group of sheets at a time.
+- **Access is judged as before.** Only paths the reader's `canSee` passed are
+  looked for, the object judges the lookup again and adds a size or text only to
+  a row it found for that reader, and `sheetAt` judges each path once more.
+- **A date column is read once per ask** (`dates` in `data/formula/evaluate.js`),
+  not for every window of every metric.
+- The sources' about notes are read in one call, and a metric's own kept sheet
+  is looked for only when it is a "right now" metric.
+
+The same ask is 39 calls and about half a second, with the same answers byte
+for byte. The checks: "metrics that share a sheet read it, and its source's about
+note, once between them" and "a sheet's dates are read once for every window".
+
 ## The rollback
 
 The flag `areas.metrics-in-browser` turned the gateway off and had the page work

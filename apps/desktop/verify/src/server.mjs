@@ -21,8 +21,11 @@ export async function probeBundle() {
   return result.outputFiles[0].text;
 }
 
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Context</title></head>
-<body><p>Verifying this shell.</p><script src="/probe.js"></script></body></html>`;
+/** Shaped like the console's own build, because a shell keeps the build files a page names. */
+const SCRIPT = "/_expo/static/js/web/probe.js";
+/** The page carries its own query, because a copy may be opened at another address. */
+const page = (query) => `<!doctype html><html lang="en" data-query="${query.replace(/[&"<]/g, (each) => `&#${each.charCodeAt(0)};`)}"><head><meta charset="utf-8"><title>Context</title></head>
+<body><div id="root"><p>Verifying this shell.</p></div><script src="${SCRIPT}"></script></body></html>`;
 
 export class Origin {
   #server = null;
@@ -95,7 +98,7 @@ export class Origin {
       response.writeHead(302, { location: url.searchParams.get("to") ?? "/" }).end();
       return;
     }
-    const script = url.pathname === "/probe.js";
+    const script = url.pathname === SCRIPT;
     if (!script && url.pathname !== "/") {
       response.writeHead(404).end();
       return;
@@ -105,6 +108,6 @@ export class Origin {
       // The console's own header, which a mirror once refused by mistake.
       "cache-control": "must-revalidate, private, max-age=0",
     });
-    response.end(script ? this.#script : PAGE);
+    response.end(script ? this.#script : page(url.search));
   }
 }

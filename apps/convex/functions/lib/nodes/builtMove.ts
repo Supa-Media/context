@@ -42,6 +42,7 @@ import {
   type RowMoveRefusal,
 } from "./rowMove";
 import { followFolderSettings } from "./settingsFollow";
+import { pinRestored } from "./trashPin";
 import { nameOf } from "./table";
 
 export interface BuiltMoveArgs {
@@ -168,6 +169,7 @@ export async function applyBuiltMove(ctx: MutationCtx, args: BuiltMoveArgs): Pro
   else if (held !== null) await dropSettings(ctx, held);
   const parentId = await standFolders(ctx, ws, ancestors, now);
   const oldParent = root.parentId;
+  if (trash) await pinRestored(ctx, root, to);
   await ctx.db.patch(root._id, { observedAt: now, parentId, name: nameOf(to) });
 
   const files = listed.whole

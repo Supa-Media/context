@@ -1,4 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
+import { motion } from "../../../../design/tokens/motion";
 import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Folder lists of projects: group headings, sub-projects under a twisty, the
@@ -54,7 +55,7 @@ export const listProjectStyles = `/*
 }
 .cm-lp-list-twisty svg {
   display: block;
-  transition: transform 0.12s ease;
+  transition: transform ${motion.quickMs}ms ${motion.ease};
 }
 .cm-lp-list-twisty[aria-expanded="true"] svg {
   transform: rotate(90deg);
@@ -152,7 +153,7 @@ export const listProjectStyles = `/*
 @media (hover: hover) {
   .cm-lp-list-row:not(.cm-lp-list-sub) > .cm-lp-list-title > .cm-lp-list-own {
     opacity: 0;
-    transition: opacity 0.12s ease;
+    transition: opacity ${motion.quickMs}ms ${motion.ease};
   }
   .cm-lp-list-row:not(.cm-lp-list-sub):hover > .cm-lp-list-title > .cm-lp-list-own,
   .cm-lp-list-row:not(.cm-lp-list-sub):focus-within > .cm-lp-list-title > .cm-lp-list-own,
@@ -365,7 +366,7 @@ export const listProjectStyles = `/*
   margin: 0 -6px;
   padding: 0 6px 6px;
   border-radius: ${radii.card}px;
-  transition: background 0.12s ease;
+  transition: background ${motion.quickMs}ms ${motion.ease};
 }
 .cm-lp-board-over {
   background: var(--lp-focus-ring);
@@ -394,7 +395,7 @@ export const listProjectStyles = `/*
   background: var(--lp-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   line-height: 1.35;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  transition: border-color ${motion.quickMs}ms ${motion.ease}, box-shadow ${motion.quickMs}ms ${motion.ease};
 }
 .cm-lp-list-row.cm-lp-board-card[draggable="true"] {
   cursor: grab;

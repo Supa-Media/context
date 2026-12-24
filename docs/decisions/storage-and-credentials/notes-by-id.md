@@ -229,8 +229,8 @@ staff should not switch a workspace with live collaborative notes to `keys`.
   built on 2026-10-15). A note or folder's rows move to
   `.context/trash/<stamp>/<path>`, the destination the queued trash names, so
   the bytes stay at their keys. A second trash in the same millisecond takes
-  `<stamp>-2`, `-3`, and so on. The rows carry no privacy rule: the note keeps
-  its rules at its own name for Restore. Its links and pins stay where they
+  `<stamp>-2`, `-3`, and so on. A trashed row keeps its own setting; one with
+  none comes back private ("Who may open the trash", below). Its links and pins stay where they
   were, as a trash made in one go leaves them. Restore moves the rows back: a
   note, one note out of a trashed folder, or the whole folder, with each row's
   id, key and bytes. A folder over the row cap goes in pages, and comes back in
@@ -396,13 +396,17 @@ never automatic before; the 7 days elsewhere in this file are for old copies.
   `trash-page/`) lists what is in the trash, soonest erased first, with "Erased
   this week" in bold red, and Restore on every row. An open trashed note says
   "Erased for good on <day> unless you restore it." There is no Delete forever
-  (the owner, 2026-10-14). `trash.listTrash` shows each item only to someone who
-  could see it at its own name before it was trashed: with privacy on rows, a
-  row trash takes the note's own setting with its row, so the rules under the
-  stamp folder are put back at their names before judging
-  (`rulesAsTrashed`, `lib/trash/bin.ts`). `trashedNotes.trashedNote` judges the
-  same way; it used the live rules alone, which read a note private by its own
-  row as its folder's.
+  (the owner, 2026-10-14).
+- **Who may open the trash (2026-12-24).** The list, an open trashed note, its
+  text and Restore are judged by one answer (`rulesAsTrashed`,
+  `lib/trash/bin.ts`): the setting a row took to the trash, its own or that of a
+  folder trashed with it. A row with neither is its owner's only. Restore puts a private
+  setting on what it brings back with none of its own, in the same transaction
+  (`lib/nodes/trashPin.ts`). The cost: where Convex answers, a teammate no longer
+  finds such a note in the trash, nor undoes their own delete of it, and its
+  owner opens a restored one by hand. Where the workspace's object answers it
+  goes by more ([object-row-writes](./object-row-writes.md)).
+  `apps/convex/__tests__/trash/trashedAccess.test.ts`.
 - **One stamp folder is one trash.** Each trash takes its own
   `.context/trash/<stamp>` folder, so its age is the stamp, and what was trashed
   comes from the audit trail (`file.archive`, `trash: true`), or from its rows

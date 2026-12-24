@@ -4,7 +4,7 @@
  */
 
 import { useRef, useState, type ReactNode } from "react";
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { pageOnComputer } from "../../../app/density";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
@@ -12,6 +12,7 @@ import { Menu } from "../../../design/components/Menu";
 import { anchorFromEvent, measureAnchor } from "../../../design/components/menuAnchor";
 import type { Anchor } from "../../../design/components/popoverPlacement";
 import { useColors } from "../../../design/theme";
+import { space } from "../../../design/tokens";
 import { LONG_PRESS_MS } from "../../files/rowInteractionContract";
 import { useMailLook } from "./look";
 
@@ -27,15 +28,14 @@ export interface Holds {
 /** A chat nothing is done to where it is drawn. */
 export const NOT_HELD: Holds = { over: false, dots: false };
 
-export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
+export function ChatActs({ chat, name, pinned, onPin, dots, children }: {
   chat: string;
   name: string;
   pinned: boolean;
   /** `byKey`: with P, or from a menu the keyboard opened, so the keyboard goes with the chat to its new place. */
   onPin: (byKey: boolean) => void;
-  /** Where the three dots sit over what is drawn, and how big they are; null where there is no room for them. */
-  dots: { top: number; right: number; size: number } | null;
-  style?: StyleProp<ViewStyle>;
+  /** How far from the end the three dots sit, on the row's middle, and how big they are; null where there is no room for them. */
+  dots: { right: number; size: number } | null;
   children: (holds: Holds) => ReactNode;
 }) {
   const colors = useColors();
@@ -74,13 +74,13 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
       ref={holder}
       onPointerEnter={(event) => event.nativeEvent.pointerType !== "touch" && setOver(true)}
       onPointerLeave={() => setOver(false)}
-      style={[NO_SELECT, style]}
+      style={NO_SELECT}
       {...(Platform.OS === "web" ? ({ ...keys, ...(pointer ? {} : touches) } as object) : {})}
     >
       {children({ over: lit, dots: shown, ...(pointer ? {} : { onLongPress: hold, delayLongPress: LONG_PRESS_MS }) })}
       {!pointer || dots === null ? null : (
         // Always there for the keyboard, which shows them by reaching them.
-        <View style={[styles.dots, { top: dots.top, right: dots.right }, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        <View style={[styles.dots, { right: dots.right }, shown ? null : styles.away]} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
           <Button kind="icon" size="sm" label={`More for ${name}`} hasPopup="menu" expanded={menu !== null} onPress={(event) => setMenu({ anchor: anchorFromEvent(event), byKey: (event.nativeEvent as { detail?: number }).detail === 0 })} style={{ width: dots.size, height: dots.size }} icon={({ color }) => <Icon name="more" size={16} color={color} />} testID={`agent-mail-more-${chat}`} />
         </View>
       )}
@@ -98,4 +98,4 @@ export function ChatActs({ chat, name, pinned, onPin, dots, style, children }: {
 
 /** Holding a chat is for its menu, so a phone's browser must not start picking its words. */
 const NO_SELECT = (Platform.OS === "web" ? { userSelect: "none", WebkitTouchCallout: "none" } : {}) as ViewStyle;
-const styles = StyleSheet.create({ dots: { position: "absolute" }, away: { opacity: 0, pointerEvents: "none" } });
+const styles = StyleSheet.create({ dots: { position: "absolute", top: space.x1, bottom: 0, justifyContent: "center" }, away: { opacity: 0, pointerEvents: "none" } });

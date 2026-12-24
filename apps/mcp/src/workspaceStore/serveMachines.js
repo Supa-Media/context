@@ -13,7 +13,8 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
-import { MachineRefused } from "./machines.js";
+import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
+import { serveMacCall } from "./macSockets.js";
 import { heldRun, runVersion } from "./runWait.js";
 
 const { invalid } = protocol;
@@ -34,6 +35,8 @@ export const MACHINE_OPS = Object.freeze({
   MAIL: "ws.machine.mail",
   SIGN_IN: "ws.machine.signIn",
   INSTALL: "ws.machine.install",
+  FOR_BOT: "ws.machine.forBot",
+  NOTES: "ws.machine.notes",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -48,7 +51,8 @@ function mintRunId() {
 /** What the app and the page see of a machine: everything but its key. */
 function shown(store, machine) {
   const { publicKey: _key, ...rest } = machine;
-  return { ...rest, asks: store.machines.pendingAsks(machine.id), online: store.machineSockets.online(machine.id), used: store.machines.used(machine.id), running: store.machines.liveRuns(machine.id).map((run) => ({ runId: run.runId, jobId: run.jobId, chat: run.chat, fromOwner: run.fromOwner, title: run.title ?? null, state: run.state, startedAt: run.startedAt })) };
+  // What its runner can do, for the panel: "When I'm away" and bot runs need a runner that says so.
+  return { ...rest, canAway: machine.facts?.whenRule === true, canBots: machine.facts?.botRuns === true, asks: store.machines.pendingAsks(machine.id), online: store.machineSockets.online(machine.id), used: store.machines.used(machine.id), running: store.machines.liveRuns(machine.id).map((run) => ({ runId: run.runId, jobId: run.jobId, chat: run.chat, fromOwner: run.fromOwner, title: run.title ?? null, state: run.state, startedAt: run.startedAt })) };
 }
 
 /** The settings an assignment carries, or null when there are none (`machines/jobSettings.js` `computerJobSettingsOf`). */
@@ -65,9 +69,17 @@ function assign(store, fields) {
   const machineId = fields.machineId;
   const machine = machines.get(machineId);
   if (!machine) return refused("unknown_machine");
-  const asked = { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
+  if (fields.kind !== undefined && fields.kind !== "job" && fields.kind !== "bot") return refused("bad_assign", { why: "kind" });
+  // A bot's run (`kind: "bot"`, `bot: { ownerId, name }`): whose it is comes from the bot's owner, never from `fromOwner`.
+  const bot = fields.kind === "bot" ? botOf(fields.bot) : null;
+  if (fields.kind === "bot" && bot === null) return refused("bad_assign", { why: "bot" });
+  const asked = bot !== null
+    ? { chat: "bot", askerId: bot.ownerId, jobId: String(fields.jobId ?? "") }
+    : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
-  const ask = { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
+  const ask = bot !== null
+    ? { ...asked, bot, fromOwner: bot.ownerId === machine.ownerId, tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, computerUse: false }
+    : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
   const held = machines.admit(machineId, ask, machineSockets.online(machineId));
   if (held?.code === "ask_first") {
     const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });
@@ -106,7 +118,11 @@ function assign(store, fields) {
     computerUse: powers.computerUse,
     // Only to a runner that says it takes them: an older one refuses a field it does not know.
     ...(machine.facts?.runSettings === true && runSettings(fields.settings) ? { settings: runSettings(fields.settings) } : {}),
+    // Only to a runner that says it takes bot runs (`admit` refused the others): an older one refuses the field.
+    ...(bot !== null && machine.facts?.botRuns === true ? { kind: "bot" } : {}),
   };
+  // Never a bot's run sent as a plain job: a runner would give it a job's rules.
+  if (bot !== null && frame.kind !== "bot") return refused("runnerTooOld");
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null });
@@ -201,9 +217,9 @@ function install(store, fields) {
   return Response.json({ ok: true, machine: shown(store, machines.install(machine.id, { id: frame.installId, tool: frame.tool, state: "starting" })) });
 }
 
-/** A `ws.machine.*` call, or null when `op` is not one. */
+/** A `ws.machine.*` call, or one for the person's own Mac (`ws.mac.*`, `macSockets.js`), or null when `op` is neither. */
 export async function serveMachineCall(store, op, fields) {
-  if (!OPS.has(op)) return null;
+  if (!OPS.has(op)) return await serveMacCall(store, op, fields);
   if (!store.machines || !store.machineSockets) return refused("not_served");
   try {
     switch (op) {
@@ -220,6 +236,11 @@ export async function serveMachineCall(store, op, fields) {
         return machine ? Response.json({ ok: true, machine: shown(store, machine) }) : refused("unknown_machine");
       }
       case MACHINE_OPS.SET: {
+        // Whose bots may run on a computer is its own owner's choice, the workspace's owner's never: the caller
+        // names who is acting (`by`), and a change to `bots` by anyone else, or by nobody named, is refused.
+        if (fields.patch && Object.hasOwn(fields.patch, "bots") && (typeof fields.by !== "string" || store.machines.get(fields.id)?.ownerId !== fields.by)) {
+          return refused(store.machines.get(fields.id) ? "not_allowed" : "unknown_machine");
+        }
         const machine = store.machines.set(fields.id, fields.patch);
         store.machineSockets.rulesChanged(machine.id);
         return Response.json({ ok: true, machine: shown(store, machine) });
@@ -263,6 +284,15 @@ export async function serveMachineCall(store, op, fields) {
         }
         return Response.json({ ok: true, ask: answered });
       }
+      case MACHINE_OPS.FOR_BOT:
+        // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
+        store.machineSockets.prune?.();
+        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder }) });
+      case MACHINE_OPS.NOTES:
+        // Where each computer's generated note now is, as the gateway just wrote it (`machines/machineNotes.js`), and
+        // the disconnected ones whose note is still to be put away.
+        for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
+        return Response.json({ ok: true, gone: store.machines.goneNotes() });
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

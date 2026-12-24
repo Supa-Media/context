@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
+import { Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import Svg, { Path } from "react-native-svg";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
@@ -234,7 +235,7 @@ export function SendingLine({ testID }: { testID: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.sending}>
-      <ActivityIndicator size="small" />
+      <Busy />
       <Text style={styles.sendingText} testID={testID}>
         Sending…
       </Text>

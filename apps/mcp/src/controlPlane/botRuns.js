@@ -16,15 +16,19 @@ export function createBotRunMethods({ post }) {
     /**
      * `{ grant: { accessToken, grantId, expiresAt } | null }`, or null for an empty answer. `owner` is
      * the bot's person as a handle (`@seyi` or `seyi`), `bot` its mail name, `botName` its display name. A null grant
-     * is every reason the person may not be acted for there; a malformed body throws (status 400).
+     * is every reason the person may not be acted for there; a malformed body throws (status 400). `onTex` asks for a run
+     * on Tex's system: `{ grant: null, off: true }`, with nothing minted, while that is off for the bot's person.
      */
-    async botRunGrant(workspaceId, { owner, bot, botName }) {
-      return objectOrNull(await post("/gateway/bots/run-grant", { workspaceId, owner, bot, botName }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
+    async botRunGrant(workspaceId, { owner, bot, botName, onTex }) {
+      return objectOrNull(await post("/gateway/bots/run-grant", { workspaceId, owner, bot, botName, ...(onTex === true ? { onTex } : {}) }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
     },
 
-    /** `{ status: "ended" | "none" | "unknown" }`, or null for an empty answer. */
-    async botRunEnd(workspaceId, { owner, bot }) {
-      return objectOrNull(await post("/gateway/bots/run-end", { workspaceId, owner, bot }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
+    /**
+     * `{ status: "ended" | "none" | "unknown" }`, or null for an empty answer. `grants` are the hashes of the run's own
+     * tokens, so another run of the same bot goes on; without them every live grant of the bot's ends.
+     */
+    async botRunEnd(workspaceId, { owner, bot, grants }) {
+      return objectOrNull(await post("/gateway/bots/run-end", { workspaceId, owner, bot, ...(grants === undefined ? {} : { hashedAccessTokens: grants }) }, { timeoutMs: BOT_RUN_TIMEOUT_MS }));
     },
   };
 }

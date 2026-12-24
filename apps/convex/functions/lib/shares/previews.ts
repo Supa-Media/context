@@ -10,6 +10,7 @@
 import { v } from "convex/values";
 import type { ObjectType } from "convex/values";
 import type { QueryCtx } from "../../../_generated/server";
+import { normalizeNotePath } from "@context/shared/src/cleanUrls.cjs";
 import { normalizePath } from "../fileOps";
 import { findName } from "../nameClaims";
 import { isProductMandatedPath } from "../scaffold";
@@ -18,7 +19,7 @@ import { boundPreviewChildren } from "../shareTitle";
 import { isLive } from "./standing";
 import { shareCardName } from "../cardArt";
 import { coverVersion, pageCoverLeaf } from "./pageCover";
-import type { Doc } from "../../../_generated/dataModel";
+import type { Doc, Id } from "../../../_generated/dataModel";
 
 export const previewForNoteArgs = { slug: v.string(), path: v.string() };
 
@@ -159,16 +160,17 @@ export async function previewForNoteHandler(
   // as it is of `1-projects/chapter-transition/overview.md`.
   if (isProductMandatedPath(path)) return nothing;
 
-  const share = await ctx.db
-    .query("noteShares")
-    .withIndex("by_workspace_entry_recipient", (q) =>
-      q
-        .eq("workspaceId", name.workspaceId!)
-        .eq("entryPath", path)
-        .eq("recipientKind", "members")
-        .eq("recipient", ""),
-    )
-    .unique();
+  const share =
+    (await ctx.db
+      .query("noteShares")
+      .withIndex("by_workspace_entry_recipient", (q) =>
+        q
+          .eq("workspaceId", name.workspaceId!)
+          .eq("entryPath", path)
+          .eq("recipientKind", "members")
+          .eq("recipient", ""),
+      )
+      .unique()) ?? (await teamShareAtCleanPath(ctx, name.workspaceId, path));
 
   // Not linked, revoked, expired, or its title switched off — one answer, so
   // a crawler cannot tell "the owner took this back" from "never linked".
@@ -189,6 +191,42 @@ export async function previewForNoteHandler(
     card: shareCardName(share, share.previewTitle),
     ...(await coverOf(ctx, share)),
   };
+}
+
+/** How many of a workspace's shares a clean address is matched against. */
+const CLEAN_PATH_SCAN = 500;
+
+/**
+ * The team link a clean address names when no note is stored under it.
+ *
+ * Copy link hands out `my-plan.md` for a note stored as `My Plan.md`
+ * (`cleanUrls.cjs`), and the stored name cannot be worked back from it, so the
+ * workspace's own live team links are asked instead. Only those: this widens
+ * how a linked note may be spelled, never which notes answer. Two that clean to
+ * one address are told apart by a tree this query does not read, so neither
+ * is named.
+ */
+async function teamShareAtCleanPath(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  path: string,
+): Promise<Doc<"noteShares"> | null> {
+  if (normalizeNotePath(path) !== path) return null;
+  const now = Date.now();
+  const shares = await ctx.db
+    .query("noteShares")
+    .withIndex("by_workspace_entry_recipient", (q) => q.eq("workspaceId", workspaceId))
+    .take(CLEAN_PATH_SCAN);
+  const named = shares.filter(
+    (share) =>
+      share.recipientKind === "members" &&
+      isLive(share, now) &&
+      normalizeNotePath(share.entryPath) === path,
+  );
+  if (named.length !== 1) return null;
+  const stored = named[0].entryPath;
+  // The stored name is held to the rule the address was: `readme.md` is a guess at `README.md`.
+  return isPlumbing(stored) || isProductMandatedPath(stored) ? null : named[0];
 }
 
 /** `{ cover }`, the version of a live, titled share's page cover, or nothing. */

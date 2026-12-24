@@ -68,6 +68,18 @@ to before tex#1071 can set nobody up. `cleanName`'s filler list stays, only for 
 `TEX_NAME_FIRST_SETUP` stays for the ready answer above; setup no longer reads it. `textSetup.test.ts` fails if either
 old flow is answered.
 
+## Where they found Tex is the account's `ref` (SUPA-326, 2026-12-24)
+
+An account made by text was only ever `tex`: the link the person came from was lost between tex.lc and their first
+text. So tex.lc types it for them ("Hey Tex, found you on X. My name is ", wording approved by Sayo), Tex's Worker reads
+the exact phrase, and the setup call names it as `source`, one of `TEXTED_SOURCES` (`packages/shared/src/signupChannel.ts`).
+It waits on the unfinished setup and becomes the account's `ref` in `signupChannels`. The channel stays `tex`, so past
+counts compare; a `ref` the waitlist row kept wins; the first source named stands.
+
+It is for counting only (Torvalds as CTO, 2026-12-24). It never names a person, a device or a click, and never lets
+anybody in or gives them anything. A source not on the list is dropped, never refused: refusing one would let an edited
+text stop a sign-up. Nothing is backfilled. `apps/convex/__tests__/textSetupModel.test.ts` fails if any of this is reversed.
+
 ## A developer's test account on staging can be wiped by its phone (Dev, 2026-12-21)
 
 `tex:fresh` puts a developer's own chat on staging's Context to try onboarding, and a number set up there once was never

@@ -114,8 +114,6 @@ export const areasType = {
 export const texPageType = {
   /** The address bar over the small live look at Tex's browser. */
   miniAddress: 9,
-  /** A field on the page, before `useFieldFont` raises it on a phone. */
-  field: 14,
 } as const;
 
 /**
@@ -184,8 +182,8 @@ export const castKeyboardType = {
 export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
 
 export const touchType: TypeScale = {
-  label: 13,
-  meta: 13,
+  label: 11,
+  meta: 12,
   ui: 16,
   lede: 16,
   body: 17,

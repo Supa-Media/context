@@ -5,9 +5,12 @@
  * 6:52 AM ET Dec 11, 2026). Read the same way by the gateway, which starts a run, and by the app's bot panel, which
  * edits these lines in place.
  *
- * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run) or `self-hosted`
- *   (the default: the box, a desktop or any machine running the runner). Every existing card stays self-hosted until
- *   its person switches it.
+ * - `runs_on:` `cloudflare` (the bot runner Worker: one Durable Object per bot, a container per run), `computer` (a
+ *   computer a person lent, through the `context-machine` runner: docs/decisions/app-and-console/computers.md) or
+ *   `self-hosted` (the default: the box, a desktop or any machine running the bot itself). Every existing card stays
+ *   self-hosted until its person switches it.
+ * - `computer:` for `runs_on: computer`, which one: `any` (the default: the first of its owner's own that admits
+ *   the bot, never a colleague's) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
  * - `harness:` the agent program a run starts. runs `claude-code` and `codex` on Cloudflare; the others stay self-hosted.
  * - `model:` the model id the harness is started with.
  * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
@@ -18,8 +21,8 @@
  * - `fallback:` what a Cloudflare run starts when its own harness can't: `codex` (the default for `antigravity`),
  *   `claude` (`claude-code`, `claude-haiku`) for a `codex` card, or `none`. `fallback_model:` the model it starts
  *   with: a Codex model, `gpt-6.1-terra` when the card names none, or for a Claude fallback a Claude model,
- *   `claude-haiku-5-5` when the card names none. A fallback needs the bot's sign-in for it (ChatGPT for Codex,
- *   Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
+ *   its `claude_model:` when it names none, then Sonnet, or Opus for a card on a large model (`claude-haiku` is
+ *   Haiku). A fallback needs the bot's sign-in for it (ChatGPT for Codex, Claude for Claude); without one nothing changes (Dev2, Dec 16, 2026).
  * - `fallbacks:` the ranked list of harnesses tried after the card's own, in order (`[codex, claude]`), each with the
  *   same model rules as `fallback:`, plus `google` (`antigravity`, `gemini-4-neon-medium` unless the card names another
  *   Antigravity model). When the card has it, it replaces `fallback:`; `none` or `[]` is no fallback
@@ -29,14 +32,22 @@
  *   (`fallbacks: [claude]` on a Claude bot) means those accounts and no other harness.
  * - `batch_minutes:` how long a Cloudflare bot's mail waits so a burst becomes one run, a whole number of minutes from
  *   1 to 30; 15 when the card has none (Seyi, 7:07 PM ET Dec 11). A person's line or an interrupt skips the wait.
+ * - `system:` `tex` (Tex's graph runs this bot) or `runner` (the default, and any other word), and `only_my_computers:`.
+ *   Both are only read here; nothing acts on them yet (SUPA-367, docs/decisions/app-and-console/one-kind-of-bot.md).
+ *   The engine and computer those lines choose together are `engineLinesOf` (`texContract/engineChoice.cjs`).
  *
  * Pure and dependency-free.
  */
 
-const RUNS_ON = Object.freeze(["self-hosted", "cloudflare"]);
+const { CLASS_DEFAULTS, tierOf } = require("./modelClasses.cjs");
+const { ANY_COMPUTER, computerOf, engineLinesOf } = require("./texContract/engineChoice.cjs");
+
+const RUNS_ON = Object.freeze(["self-hosted", "cloudflare", "computer"]);
 const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencode", "deepseek-cli", "hermes", "grok"]);
 /** What a Cloudflare run can start. */
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
+/** What a lent computer can start, on its own sign-in. */
+const COMPUTER_HARNESSES = Object.freeze(["claude-code", "codex"]);
 const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
@@ -188,7 +199,20 @@ function runSettings(props) {
   const batchMinutes = batchMinutesOf(p.batch_minutes) ?? DEFAULT_BATCH_MINUTES;
   const helperLimit = helperLimitOf(p.helper_limit) ?? DEFAULT_HELPER_LIMIT;
   const warmMinutes = warmMinutesOf(p.warm_minutes) ?? 0;
-  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes };
+  const computer = computerOf(p.computer);
+  const { system, onlyMine: onlyMyComputers } = engineLinesOf(p, "bot");
+  return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes, system, onlyMyComputers, computer };
+}
+
+/**
+ * Whether a card asks to run on a lent computer (`runs_on: computer`). Never true of a Cloudflare card, and a
+ * Cloudflare card is never this: the two are told apart by the one `runs_on` word. A harness a computer can't start
+ * is still a computer's bot: it is refused there with a reason, never sent to Cloudflare or a webhook instead.
+ */
+function runsOnComputer(props) {
+  if (!props || typeof props !== "object") return false;
+  if (props.harness != null && !HARNESSES.includes(word(props.harness))) return false;
+  return runSettings(props).runsOn === "computer";
 }
 
 /** Whether a card asks to run on Cloudflare with a harness v1 can start there. */
@@ -209,8 +233,6 @@ function runsOnCloudflare(props) {
 
 /** The model a fallback to Codex starts with when the card names none. */
 const DEFAULT_FALLBACK_MODEL = "gpt-6.1-terra";
-/** The model a fallback to Claude starts with when the card names none. */
-const DEFAULT_CLAUDE_FALLBACK_MODEL = "claude-haiku-5-5";
 /** The model a fallback to Antigravity starts with when the card names none it could be. */
 const DEFAULT_GOOGLE_FALLBACK_MODEL = "gemini-4-neon-medium";
 /** The `fallbacks:` words that name Antigravity. */
@@ -220,6 +242,17 @@ const CLAUDE_FALLBACKS = Object.freeze(["claude", "claude-code", "claude-haiku"]
 
 const listWords = (value) =>
   (Array.isArray(value) ? value : typeof value === "string" ? value.replace(/^\s*\[|\]\s*$/g, "").split(",") : []).map(word).filter(Boolean);
+
+/**
+ * The model a fallback to Claude starts with when `fallback_model:` names none: Haiku when the card's word is
+ * `claude-haiku`, else its `claude_model:`, else Opus for a card on a large model and Sonnet for the rest: a smaller one
+ * only ever by name (Seyi, 2026-12-24).
+ */
+function claudeFallbackModel(p, said, model) {
+  if (said === "claude-haiku") return CLASS_DEFAULTS.anthropic.small;
+  if (modelOf(p.claude_model)?.provider === "anthropic") return word(p.claude_model);
+  return ["large", "ultra"].includes(tierOf(model, modelOf)) ? CLASS_DEFAULTS.anthropic.large : CLASS_DEFAULTS.anthropic.medium;
+}
 
 /** The first model `fallback_model:` names that `provider` runs, or `otherwise`. */
 function fallbackModel(p, provider, otherwise) {
@@ -240,8 +273,7 @@ function fallbackOf(props) {
   const settings = runSettings(p);
   if (settings.runsOn !== "cloudflare") return null;
   if (settings.harness === "codex") {
-    if (!CLAUDE_FALLBACKS.includes(word(p.fallback))) return null;
-    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", DEFAULT_CLAUDE_FALLBACK_MODEL), billing: CLAUDE_SIGN_IN, plan: null };
+    return CLAUDE_FALLBACKS.includes(word(p.fallback)) ? fallbackSettings(settings, word(p.fallback), p) : null;
   }
   const said = word(p.fallback);
   const wanted = said === "codex" || (said === "" && settings.harness === "antigravity");
@@ -252,7 +284,7 @@ function fallbackOf(props) {
 /** One fallback harness's settings, from a `fallback:` word, or null for a word that names none. */
 function fallbackSettings(settings, said, p) {
   if (CLAUDE_FALLBACKS.includes(said)) {
-    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", DEFAULT_CLAUDE_FALLBACK_MODEL), billing: CLAUDE_SIGN_IN, plan: null };
+    return { ...settings, harness: "claude-code", model: fallbackModel(p, "anthropic", claudeFallbackModel(p, said, settings.model)), billing: CLAUDE_SIGN_IN, plan: null };
   }
   if (GOOGLE_FALLBACKS.includes(said)) {
     return { ...settings, harness: "antigravity", model: fallbackModel(p, "google", DEFAULT_GOOGLE_FALLBACK_MODEL), billing: ANTIGRAVITY_SIGN_IN, plan: null };
@@ -325,7 +357,6 @@ module.exports = {
   fallbacksOf,
   sharesAccounts,
   DEFAULT_FALLBACK_MODEL,
-  DEFAULT_CLAUDE_FALLBACK_MODEL,
   DEFAULT_GOOGLE_FALLBACK_MODEL,
   CLAUDE_SIGN_IN,
   CHATGPT_SIGN_IN,
@@ -333,6 +364,10 @@ module.exports = {
   RUNS_ON,
   HARNESSES,
   CLOUD_HARNESSES,
+  COMPUTER_HARNESSES,
+  ANY_COMPUTER,
+  computerOf,
+  runsOnComputer,
   BILLINGS,
   PLANS,
   MODELS,

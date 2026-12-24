@@ -103,25 +103,21 @@ describe("The bots folder", () => {
     expect(all("folder-view-chart")).toHaveLength(1);
   });
 
-  test("bots/ lists every bot, theirs first, wherever its card is; a press shows it, with mail that says it is mail", async () => {
+  test("bots/ lists every bot, theirs first, wherever its card is; a press shows it", async () => {
     windowOf(1440);
     await mount(host([], { notes: NOTES, bodies: BODIES, files: [] }), BOTS);
     await settle();
     const view = strip(one("areas-bots-view").textContent);
     expect(view.indexOf("Grok Bot")).toBeLessThan(view.indexOf("Socials"));
-    expect(view).toContain("20% of its week here");
+    // Its caps are in its Works in tab, not on the row (Dev, 2026-12-24: one fact under a name).
+    expect(view).not.toContain("of its week");
     expect(view).toContain("@wren's · only @wren can change them");
     await press(one("areas-bot-Grok Bot"));
     await settle();
-    // Its activity is what it wrote in Context mail.
-    expect(strip(one("bot-panel").textContent)).toContain("Thanks, scored it.");
     // No file path in the panel (Dev2, 2026-11-26: "no need to show the full path").
-    await press(one("bot-panel-tab-mail"));
-    expect(strip(one("bot-panel-mail-note").textContent)).toContain("Mail, not a chat.");
-    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("mail/nora.md");
+    expect(strip(one("bot-panel").textContent)).not.toContain("bots/grok-bot");
     // Its own bot says nothing about whose it is; where it works, with its cap, which its person sets.
-    await press(one("bot-panel-tab-setup"));
-    expect(strip(one("bot-panel-whose").textContent)).toBe("");
+    await press(one("bot-panel-more"));
     await press(one("bot-panel-tab-works"));
     expect(all("bot-panel-area-areas/scorecard")).toHaveLength(1);
     expect(all("bot-panel-cap-Weekly cap for Scorecard")).toHaveLength(1);
@@ -170,16 +166,14 @@ describe("The bots folder", () => {
     }
   });
 
-  test("someone else's bot shows its caps but has no field to change them, and its mail stays beside its old card", async () => {
+  test("someone else's bot shows its caps but has no field to change them", async () => {
     windowOf(1440);
     await mount(host([], { notes: NOTES, bodies: BODIES, files: [] }), BOTS);
     await settle();
     await press(one("areas-bot-Socials"));
     await settle();
-    await press(one("bot-panel-tab-mail"));
-    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("socials/mail/nora.md");
-    await press(one("bot-panel-tab-setup"));
-    expect(strip(one("bot-panel-whose").textContent)).toBe("Only @wren changes its setup.");
+    await press(one("bot-panel-more"));
+    expect(strip(one("bot-panel-hint").textContent)).toBe("Only @wren changes its setup.");
     await press(one("bot-panel-tab-works"));
     expect(all("bot-panel-cap-Weekly cap for Growth")).toHaveLength(0);
   });
@@ -190,7 +184,7 @@ describe("The bots folder", () => {
     await mount(host([], { notes: NOTES, bodies: BODIES, files }), GROK);
     await settle();
     expect(all("areas-bots-view")).toHaveLength(0);
-    await press(one("bot-panel-tab-setup"));
+    await press(one("bot-panel-more"));
     await press(one("bot-panel-refresh"));
     await settle();
     expect(files.some((line) => line.startsWith("create bots/grok-bot/mail/nora.md\n# Mail with Grok Bot"))).toBe(true);
@@ -215,19 +209,19 @@ describe("The bots folder", () => {
     await settle();
     await press(one("areas-bot-Grok Bot"));
     await settle();
-    await press(one("bot-panel-tab-setup"));
+    await press(one("bot-panel-more"));
     await press(one("bot-panel-refresh"));
     await settle();
     expect(all("bot-panel-refreshed")).toHaveLength(1);
     await press(one("areas-bot-Socials"));
     await settle();
     expect(strip(one("bot-panel").textContent)).toContain("Socials");
-    await press(one("bot-panel-tab-setup"));
+    await press(one("bot-panel-more"));
     expect(all("bot-panel-refreshed")).toHaveLength(0);
     // Back on Grok Bot, it still says when its own Refresh went.
     await press(one("areas-bot-Grok Bot"));
     await settle();
-    await press(one("bot-panel-tab-setup"));
+    await press(one("bot-panel-more"));
     expect(all("bot-panel-refreshed")).toHaveLength(1);
   });
 
@@ -244,7 +238,7 @@ describe("The bots folder", () => {
     expect(strip(one("bots-refresh-all-said").textContent)).toBe("Refreshed 2 bots");
     await press(one("areas-bot-Socials"));
     await settle();
-    await press(one("bot-panel-tab-setup"));
+    await press(one("bot-panel-more"));
     expect(all("bot-panel-refreshed")).toHaveLength(1);
   });
 
@@ -279,18 +273,18 @@ describe("The bots folder", () => {
     expect(strip(one("areas-bot-health-Ledger").textContent)).toBe("Paused");
     await press(one("areas-bot-Ledger"));
     await settle();
-    expect(strip(one("bot-panel-health").textContent)).toBe("Paused it isn't expected to check in");
-    await press(one("bot-panel-tab-setup"));
-    expect(strip(one("bot-panel-card").textContent)).toBe("BackupSocials");
+    expect(strip(one("agent-mail-bot-status").textContent)).toBe("StatusPaused");
+    await press(one("bot-panel-more"));
+    expect(strip(one("bot-panel-card").textContent)).toBe("Backup botSocials");
     // Another person's bot is never a backup: said so, and not used.
     await press(one("areas-bot-Tally"));
     await settle();
-    await press(one("bot-panel-tab-setup"));
-    expect(strip(one("bot-panel-card").textContent)).toBe("BackupGrok Bot, ignored: not @wren's bot");
+    await press(one("bot-panel-more"));
+    expect(strip(one("bot-panel-card").textContent)).toBe("Backup botGrok Bot, ignored: not @wren's bot");
     await press(one("areas-bot-Grok Bot"));
     await settle();
-    await press(one("bot-panel-tab-setup"));
-    expect(strip(one("bot-panel-card").textContent)).toBe("BackupNone");
+    await press(one("bot-panel-more"));
+    expect(strip(one("bot-panel-card").textContent)).toBe("Backup botNone");
   });
 
   test("its person picks how it reaches Context: a webhook, or checking in every 15 minutes", async () => {
@@ -323,7 +317,7 @@ describe("The bots folder", () => {
     windowOf(1440);
     await mount(host([], { notes: NOTES, bodies: BODIES, files: [] }), GROK);
     await settle();
-    await press(one("bot-panel-tab-setup"));
+    await press(one("bot-panel-more"));
     // A saved webhook is how it is reached: no Reached by row, no way to pick.
     expect(all("bot-setup-reach")).toHaveLength(0);
     expect(all("bot-setup-way-check")).toHaveLength(0);

@@ -3,6 +3,7 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { PageTitle } from "../../design/components/PageTitle";
@@ -24,7 +25,6 @@ import {
   trashName,
   type TrashItem,
 } from "./trashCopy";
-import { radii } from "../../design/tokens/radii";
 import { Loading } from "../../design/components/Loading";
 
 /**
@@ -107,9 +107,7 @@ export function TrashPage({
             {trashCopy.ledeEnd}
           </Text>
         </View>
-        <Pressable role="button" accessibilityLabel={trashCopy.close} onPress={onClose} style={styles.close} testID="trash-close">
-          <Icon name="close" size={16} />
-        </Pressable>
+        <CloseButton onPress={onClose} label={trashCopy.close} touch={compact} testID="trash-close" />
       </View>
 
       {failure !== null || refused ? (
@@ -235,7 +233,6 @@ const makeStyles = (colors: Colors) =>
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
     lede: { color: colors.chromeMuted },
     bold: { color: colors.critText, fontWeight: "700" },
-    close: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     failure: { color: colors.critText },
     group: { gap: space.x1 },
     eyebrow: { color: colors.chromeMuted, marginTop: space.x2 },

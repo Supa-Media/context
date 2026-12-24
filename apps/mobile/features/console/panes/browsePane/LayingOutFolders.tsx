@@ -1,7 +1,9 @@
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Icon } from "../../../design/components/Icon";
+import { Busy } from "../../../design/components/Busy";
 import { Text } from "../../../design/components/Text";
 import { fonts, pointerType as t, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { paraFolderLines } from "../../../onboarding/structure";
 import { makeStyles as makePaneStyles } from "./styles";
 
@@ -70,7 +72,6 @@ export function LayingOutFolders({
   standard?: boolean;
   shared?: boolean;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const rows = standard ? [...paraFolderLines().map(({ folder }) => folder), "index.md"] : [];
   return (
@@ -87,11 +88,11 @@ export function LayingOutFolders({
         {rows.map((folder) => (
           <View key={folder} style={styles.chip} testID={`browse-laying-out-${folder}`}>
             {done ? (
-              <Text style={styles.tick} aria-label="written">
-                ✓
-              </Text>
+              <View accessible accessibilityRole="image" accessibilityLabel="written">
+                <Icon name="check" size={16} />
+              </View>
             ) : (
-              <ActivityIndicator size={12} color={colors.text2} />
+              <Busy size={12} />
             )}
             <Text style={styles.folder}>{folder}</Text>
           </View>
@@ -118,6 +119,5 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.line,
       backgroundColor: colors.surface2,
     },
-    tick: { fontSize: t.meta, fontWeight: "700", color: colors.okText, width: 12, textAlign: "center" },
     folder: { fontFamily: fonts.mono, fontSize: t.meta, color: colors.text },
   });

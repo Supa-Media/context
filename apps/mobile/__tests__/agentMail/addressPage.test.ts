@@ -130,13 +130,17 @@ describe("what is opened is in the address", () => {
     expect(bar.steps).toHaveLength(3);
   });
 
-  test("what the page does by itself is not a step: a chat's only thread opens on the chat's own", async () => {
+  test("with room for an inbox a chat's only topic is not opened for the reader: the chat is one step, the topic another", async () => {
     const { bar } = await show("/mail/harbor");
     await press(chatRow("Bram"));
-    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+    expect(find("agent-mail-log")).toBeNull();
     expect(bar.steps).toHaveLength(2);
+    expect(bar.url).not.toContain("?thread=");
+    await press(host.querySelector<HTMLElement>('[data-testid^="agent-mail-topic-"]'));
+    expect(find("agent-mail-log")!.textContent).toContain("No cracks");
+    expect(bar.steps).toHaveLength(3);
     expect(bar.url).toContain("?thread=");
-    await bar.step(-1);
+    await bar.step(-2);
     expect(find("agent-mail-topics")!.textContent).toContain("Waiting on you");
   });
 
@@ -308,7 +312,7 @@ describe("a refresh, or a link", () => {
     mail.api.chat = async () => Promise.reject(new Error("no answer"));
     const url = `/mail/harbor/${noteWith(mail, "Winch parts")}`;
     const { bar } = await show(url, { mail });
-    expect(host.textContent).toContain("This chat didn’t load.");
+    expect(host.textContent).toContain("This chat didn’t load");
     expect(bar.steps).toEqual([url]);
     mail.api.chat = real;
     await press([...host.querySelectorAll<HTMLElement>("[role=link],[role=button],a,button")].find((each) => each.textContent === "Try again"));
@@ -325,7 +329,8 @@ describe("a refresh, or a link", () => {
     await press(chatRow("Odette"));
     await act(async () => answer());
     await settle();
-    expect(find("agent-mail-log")!.textContent).toContain("Red sails");
+    expect(find("agent-mail-finding")).toBeNull();
+    expect(find("agent-mail-topics")!.textContent).toContain("Red sails");
     expect(late.bar.steps).toHaveLength(2);
   });
 });

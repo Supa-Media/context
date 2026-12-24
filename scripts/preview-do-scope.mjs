@@ -21,6 +21,44 @@ const globalInput = (path) =>
 
 const loadTrustedModule = createRequire(import.meta.url);
 
+/** Whether an expression is one of `names`, inside any parentheses or TypeScript casts, which a bundler removes. */
+function isNamed(ts, node, ...names) {
+  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) ||
+      ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node)) node = node.expression;
+  return ts.isIdentifier(node) && names.includes(node.text);
+}
+
+/**
+ * Whether this `require` is only a name: a property (`{ require: [...] }`, `args.require`), or a value a parameter
+ * or a destructuring declares (`const { require } = args`). Neither is Node's loader. A plain
+ * `const require = createRequire(...)` is a loader, so it is not covered here and stays unproven. So is
+ * `module.require`, which a bundler follows like `require`, and `globalThis.require`.
+ */
+function onlyAName(ts, node) {
+  const { parent } = node;
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return !isNamed(ts, parent.expression, "module", "globalThis");
+  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent)) && parent.name === node) return true;
+  if (ts.isBindingElement(parent) && (parent.name === node || parent.propertyName === node)) return true;
+  if (ts.isParameter(parent) && parent.name === node) return true;
+  const binds = (name, destructured) => ts.isIdentifier(name)
+    ? destructured && name.text === "require"
+    : name.elements.some((element) => ts.isBindingElement(element) && binds(element.name, true));
+  // A plain `const require = ...` in a nearer scope may be a loader: stop there, unproven.
+  for (let scope = parent, from = node; scope; from = scope, scope = scope.parent) {
+    if (ts.isBlock(scope) || ts.isSourceFile(scope)) {
+      // A `declare` is erased, so it shadows nothing.
+      const names = scope.statements.filter((statement) => ts.isVariableStatement(statement) &&
+        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))
+        .flatMap((statement) => statement.declarationList.declarations.map((declaration) => declaration.name));
+      if (names.some((name) => ts.isIdentifier(name) && name.text === "require")) return false;
+      if (names.some((name) => binds(name, false))) return true;
+    }
+    // Only the body sees the parameters: a computed method name runs outside them.
+    if (ts.isFunctionLike(scope) && scope.body === from && scope.parameters.some((parameter) => binds(parameter.name, true))) return true;
+  }
+  return false;
+}
+
 function imports(ts, path, source) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   if (file.parseDiagnostics.length) throw new Error();
@@ -45,7 +83,11 @@ function imports(ts, path, source) {
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
       const [target, base] = node.arguments ?? [];
       if (base && ts.isPropertyAccessExpression(base) && ts.isMetaProperty(base.expression) && base.name.text === "url") add(target);
-    } else if (ts.isIdentifier(node) && node.text === "require") {
+    } else if (ts.isElementAccessExpression(node) && isNamed(ts, node.expression, "module")) {
+      // `module["require"]`, or a computed key that could be it.
+      const key = unwrap(node.argumentExpression);
+      if (!ts.isStringLiteralLike(key) || key.text === "require") throw new Error();
+    } else if (ts.isIdentifier(node) && node.text === "require" && !onlyAName(ts, node)) {
       let callee = node;
       while (ts.isParenthesizedExpression(callee.parent)) callee = callee.parent;
       const access = callee.parent;

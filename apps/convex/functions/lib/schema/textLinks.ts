@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { TEXTED_SOURCES } from "@context/shared";
 
 /**
  * Which phone numbers may text the Context assistant, and as whom.
@@ -94,6 +95,8 @@ export const textLinkTables = {
     name: v.optional(v.string()),
     /** The free handle offered from `name`. */
     suggested: v.optional(v.string()),
+    /** Where their first text said they found Tex (SUPA-326), from the fixed list: the new account's `ref`. */
+    source: v.optional(v.union(...TEXTED_SOURCES.map((source) => v.literal(source)))),
     /** Over SMS: the handle picked, waiting on the code Tex texted the number. */
     pending: v.optional(v.string()),
     /** That code's keyed hash (`lib/oneTimeCodes.ts`, purpose `text-setup`), never the code. */

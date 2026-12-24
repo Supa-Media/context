@@ -11,6 +11,7 @@
  * the rows below and the grid's scrolling list neither cover nor cut it.
  */
 
+import { Icon } from "../../../design/components/Icon";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -155,9 +156,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
           {chosen.map((word) => (
             <OptionChip key={word} word={word} options={options}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} style={styles.remove} testID="sheet-chip-remove">
-                <Text variant="meta" style={styles.removeText}>
-                  ✕
-                </Text>
+                <Icon name="close" size={12} color={colors.muted} />
               </Pressable>
             </OptionChip>
           ))}
@@ -191,6 +190,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
                 key={word}
                 accessibilityRole="button"
                 accessibilityState={{ selected: i === highlight }}
+                {...({ "aria-current": i === highlight } as object)}
                 onPress={() => add(word)}
                 style={(state) => [styles.row, (i === highlight || (state as { hovered?: boolean }).hovered) && styles.rowOn]}
               >
@@ -201,6 +201,7 @@ export function MultiSelectPanel({ label, draft, options, anchor, initialTyped =
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: highlight === list.rows.length }}
+                {...({ "aria-current": highlight === list.rows.length } as object)}
                 onPress={() => add(list.create as string)}
                 style={(state) => [styles.row, (highlight === list.rows.length || (state as { hovered?: boolean }).hovered) && styles.rowOn]}
                 testID="sheet-option-create"
@@ -247,7 +248,6 @@ const makeStyles = (colors: Colors) =>
       borderTopRightRadius: radii.xl,
     },
     remove: { width: 16, height: 16, alignItems: "center", justifyContent: "center", marginRight: -4 },
-    removeText: { color: colors.muted, fontSize: pointerType.label, lineHeight: 12 },
     field: {
       flexGrow: 1,
       minWidth: 80,

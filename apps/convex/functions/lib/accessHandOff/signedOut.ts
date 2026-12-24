@@ -15,11 +15,11 @@
  */
 
 import type { Doc, Id } from "../../../_generated/dataModel";
-import { internal } from "../../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { forgetGrantResolveCache } from "../controlPlane/grantCacheRows";
 import { personHome } from "./heldGrants";
 import type { TakeAwayStep } from "./takeAway";
+import { bookTry } from "./tries";
 
 /** The app's own client (`functions/agentGrant.ts` `CONSOLE_CLIENT_ID`, which imports what calls this). */
 const CONSOLE_CLIENT_ID = "context_console";
@@ -66,7 +66,7 @@ export async function endSessionGrants(ctx: MutationCtx, userId: Id<"users">, se
   const home = await personHome(ctx, userId);
   if (home === null || home.access !== "object") return await revokeRows(ctx, grants);
   const id = await ctx.db.insert("accessTakeAways", { kind: "signout", userId, authSessionId: sessionId, at: Date.now(), attempt: 0 });
-  await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
+  await bookTry(ctx, id, "signout");
 }
 
 /** The person object's step: the grants still live, read again on each try. */

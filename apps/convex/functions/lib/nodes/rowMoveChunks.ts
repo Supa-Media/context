@@ -57,6 +57,7 @@ import { freshenMeaningAfterActivity } from "../meaningFns/rows";
 import { refreshSnapshot } from "./accessBackfill";
 import { claimJobBeforeMove, jobOfRow } from "./folderJobs";
 import { followFolderSettings } from "./settingsFollow";
+import { pinRestored } from "./trashPin";
 import { privacyEtagOf, readerMirror, rulesForReaders } from "./readerRules";
 import { type PrivacyMirror, nameOf } from "./table";
 import { mirrorRules } from "./log";
@@ -209,6 +210,7 @@ export async function beginChunkedMove(
   if (!trash) await claimJobBeforeMove(ctx, ws, root);
   if (held !== null) await removeReplaced(ctx, held);
   const parentId = await standFolders(ctx, ws, ancestors, now);
+  if (trash) await pinRestored(ctx, root, to);
   await ctx.db.patch(root._id, { path: to, observedAt: now, parentId, name: nameOf(to) });
   const id = await ctx.db.insert("rowMoves", {
     workspaceId: ws,

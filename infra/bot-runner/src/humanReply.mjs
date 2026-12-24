@@ -330,7 +330,7 @@ export async function processHumanItem(filePath, {
   bot = env.INBOX_BOT ?? "",
   botName = env.INBOX_BOT_NAME ?? "",
   cardPath = env.INBOX_CARD_PATH ?? "",
-  model = humanReplyModel(env.HELPER_MODELS, env.MODEL),
+  model = humanReplyModel(env),
   timeoutMs = REPLY_TIMEOUT_MS,
   forkTimeoutMs = FORK_TIMEOUT_MS,
   minFreshMs = MIN_FRESH_MS,
@@ -482,7 +482,7 @@ export async function runHumanReplyDaemon({
   mkdirSync(dirs.done, { recursive: true });
   mkdirSync(dirs.mainInbox, { recursive: true });
 
-  const model = humanReplyModel(env.HELPER_MODELS, env.MODEL);
+  const model = humanReplyModel(env);
   const stats = { started: 0, replied: 0, failed: 0, fellBack: 0, running: 0, lastDurationMs: 0, model };
   const saveStats = () => {
     try { writeJsonAtomic(statsPath, stats); } catch { /* telemetry never breaks replies */ }

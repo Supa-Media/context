@@ -82,7 +82,8 @@ describe("the Google callback page", () => {
   test("a remount with the same state joins the first completion and shows success", async () => {
     rememberGoogleCompletionSecret("state-1", "secret-1");
     const first = mount();
-    expect(first.text()).toContain("The connection is finishing on our side.");
+    // The wait is quiet for its first second, and says nothing it doesn't know yet.
+    expect(first.text()).not.toContain("Google is connected");
     first.unmount();
 
     const second = mount();

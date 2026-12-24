@@ -30,6 +30,10 @@ import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import { NOTE_PATHS_WAIT_MS, settleNotePaths } from "../../../urls/cleanUrls";
 import { createSearchOpenReporter } from "../searchOpenReport";
+import { raceTimeout } from "../../storage/timeout";
+
+/** How long a pressed link waits before each new try of a note list the server could not finish. */
+const NOTE_PATHS_RETRY_MS: readonly number[] = [500, 1_500];
 
 type ListingsDeps =
   & Pick<FileActionsValues, "listFiles" | "notePathsAction" | "searchContext" | "reportSearchScreen" | "reportSearchOpen" | "reportSearchAgain" | "workspaceId" | "workspaceGenerationRef">
@@ -566,6 +570,24 @@ export function useListings(deps: ListingsDeps) {
     };
   }, [isCurrent, notePathsAction, workspaceId]);
 
+  /** The same list read for one question (`useLinkedNote.ts`): `null` for offline, refused or too slow, never a guess. */
+  const readNotePaths = useCallback(async (): Promise<readonly string[] | null> => {
+    if (workspaceId === null || offlineRef.current.reachability === "offline") return null;
+    for (const delay of [...NOTE_PATHS_RETRY_MS, null]) {
+      const read = await raceTimeout(notePathsAction({ workspaceId }), {
+        ms: NOTE_PATHS_WAIT_MS,
+        schedule: (fn, ms) => setTimeout(fn, ms),
+        cancel: (handle) => clearTimeout(handle),
+      });
+      if (!isCurrent()) return null;
+      if (read.kind === "value") return read.value.pathChunks?.flat() ?? read.value.paths;
+      // The server can't list the notes while a rename settles, and says to try again (SUPA-341). Anything else is its answer.
+      if (delay === null || read.kind === "timeout" || toFileError(read.error).code !== "STORAGE_FAILED") return null;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    return null;
+  }, [isCurrent, notePathsAction, offlineRef, workspaceId]);
+
   const toggleFolder = useCallback(
     (path: string) => {
       setExpanded((current) => {
@@ -644,7 +666,7 @@ export function useListings(deps: ListingsDeps) {
   );
 
   return {
-    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished,
+    refresh, reportRefreshFailure, ensureListing, contextId, toggleFolder, collapseAll, search, openSearchResult, subscribeVanished, readNotePaths,
   };
 }
 
