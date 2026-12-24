@@ -65,6 +65,21 @@ describe("the privacy policy describes meeting transcripts and summaries", () =>
   });
 });
 
+/**
+ * OpenAI's review of the ChatGPT app (4.1, 2026-12-16) asked how long diagnostic data and session recordings are kept.
+ * Only periods with a source: PostHog's own project settings, and Sentry's published table.
+ */
+describe("the privacy policy says how long diagnostics are kept", () => {
+  const text = privacyContent.sections.find((section) => section.title === "Retention and deletion")?.body.join(" ") ?? "";
+
+  test("names each period, and claims no more than the sources do", () => {
+    expect(text).toContain("PostHog keeps recordings of visits on the web for 30 days");
+    expect(text).toContain("is 12 months, and deletion runs on PostHog's schedule");
+    expect(text).toContain("Sentry keeps crash reports, and the copy of a feedback report sent to it, for up to 90 days");
+    expect(text).toContain("can last longer than the reports themselves");
+  });
+});
+
 describe("the privacy policy describes early-beta diagnostics", () => {
   test("names both vendors, what is never sent, the switches and feedback reports", () => {
     const diagnostics = privacyContent.sections.find(

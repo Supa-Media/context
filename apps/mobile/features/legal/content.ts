@@ -102,6 +102,7 @@ export const privacyContent: LegalPageContent = {
       title: "Retention and deletion",
       body: [
         "We retain your notes, including saved Tex conversations and historical Google copies, and your account records while your account or workspace remains active, unless you delete them sooner.",
+        "How long diagnostic data is kept depends on what it is. PostHog keeps recordings of visits on the web for 30 days. Its retention period for error reports and for counts of screens and button presses is 12 months, and deletion runs on PostHog's schedule, so some may remain for a time after that. Sentry keeps crash reports, and the copy of a feedback report sent to it, for up to 90 days. Sentry's summary of a problem, which groups the reports about it, can last longer than the reports themselves.",
         "You can disconnect an integration, delete saved notes from your workspace, or revoke provider access at any time. You can delete your account yourself in Settings, under Profile; that removes your account, your sign-in details and every workspace you are the only owner of. Notes in storage you own stay in your storage. Notes and attachments in Context-managed storage for those workspaces are permanently erased, and the storage credentials are revoked; the app offers a download of every note first. Erasure starts when you delete your account and is retried automatically until it completes.",
       ],
     },
