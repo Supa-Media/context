@@ -108,6 +108,12 @@ open, and one added there is missing.
    workspaces, Convex's guest view (names after the block rule, guest rules) with the object's, counts only, to zero
    differences; then a flag that defaults off (`shares.grants-from-object`) turns it on for staff, then everyone
    after a clean week.
+   *Dry run added (2026-12-24):* `workspaceObjectAccessParity.dryRun` with `grants: true` (workflow input `grants`,
+   `lib/grants/grantsParity.ts`) asks, for every `user` and `email` grantee in each object-home workspace's access set
+   and every row naming them, Convex's `authorizeGrant` and the object's `ws.grants.view` for the same person, and
+   counts each pair `equal`, `skipped` (the object declines) or a difference by kind (`convex-only`, `object-only`,
+   `path`, `kind`, `names`, `edit`). The person's facts come from `grantReader.readerOf` named by grantee, which no
+   gateway route can do. Counts only. Tests: `apps/convex/__tests__/grantsParity.test.ts`.
 
 **Rollback.** Turn the flag off: `guestViewOf` reads Convex's rows again, which stay written until
 `files.tree-copy-stopped` is on.
