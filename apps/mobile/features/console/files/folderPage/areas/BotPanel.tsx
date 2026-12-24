@@ -133,6 +133,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // What its card says, before and whatever the runner answers: a Context managed bot is never drawn as a webhook bot
   // while the runner is asked or can't be reached (Dev, 2026-12-13, of Urkel's panel showing its old Cursor webhook).
   const managedCard = settings.runsOn === "cloudflare";
+  // A bot on a lent computer (`runs_on: computer`): Context starts its runs too, so its status is the gateway's, but it
+  // has no spend, wake or kept workspace there (docs/decisions/app-and-console/computers.md).
+  const computerCard = settings.runsOn === "computer";
+  const onComputer = live !== null && computerCard;
   // The numbered steps show on Setup only once the status line's fix asks for them (Set it up again, Show it).
   const [stepsShown, setStepsShown] = useState(false);
   // Once it is working again, the next problem asks for them again.
@@ -272,20 +276,20 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // How it runs, split across Setup's three groups as the approved mock has them; someone else's bot reads them.
   const runRows = (only: readonly RowId[]) =>
     live === null || run === undefined ? null : (
-      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} />
+      <BotRunRows onSwitched={value => setSaved({slug:bot.slug,run:value})} slug={bot.slug} run={settings} environment={bot.environment ?? null} sealedKey={live.key} io={run} write={writeRun} onSealed={runner.sealed} environments={environmentsIn(environmentFolderOf(bot.card.path), notes)} {...(editEnvironment === undefined ? {} : { onEditEnvironment: editEnvironment })} workspace={live.run.workspace} fresh={runner} ask={ask} only={only} readOnly={!editsCaps} mine={bot.mine} />
     );
   const howRows =
     live === null || run === undefined ? null : (
       <>
-        {runRows(["harness", "model", "billing", "runs_on"])}
+        {runRows(["harness", "model", "billing", "runs_on", "computer"])}
         {managed ? <BotLimit run={settings} now={live.run} editable={editsCaps} onLimit={(dollars) => writeRun([["daily_limit", String(dollars)]])} /> : null}
       </>
     );
   // Pause stops the runner starting it (`botRunner/gate.js` reads the card's `paused`); Resume clears it.
   const cardPaused = notes.find((note) => note.path === bot.card.path)?.properties?.paused === "true";
   const pauseToggle = async () => setProblem(await chooseMany(bot.card.path, [["paused", cardPaused ? null : "true"]], false));
-  const setupFirst = !managedCard && mayChange && (health?.state === "not set up" || health?.state === "not checking");
-  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard ? HARNESS_LABEL[settings.harness] : null, hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
+  const setupFirst = !managedCard && !computerCard && mayChange && (health?.state === "not set up" || health?.state === "not checking");
+  const kind = botKindLine({ bot: bot.card.bot, reach: bot.card.reach, checksEvery: bot.card.checksEvery ?? null, managed: managedCard || computerCard ? HARNESS_LABEL[settings.harness] : null, ...(computerCard ? { computer: true } : {}), hooked: hookRow !== null && hookRow !== undefined, whose: bot.mine ? null : bot.whose || null });
   const prompt = setupPromptOf(bot, hookRow !== null && hookRow !== undefined ? "webhook" : bot.card.reach === "mail" || (bot.card.reach !== "webhook" && health?.via === "check") ? "check" : "webhook", workspace, bot.card.path);
   const week = scorecard === undefined ? null : headline(scorecard, "week");
   const unreplied = waiting?.unreplied ?? 0;
@@ -331,13 +335,13 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27): one word, why, and its one fix. */}
       <View style={styles.top}>
-        <BotPanelStatus bot={bot} health={health} live={managed ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={managedCard && run !== undefined} />
+        <BotPanelStatus bot={bot} health={health} live={managed || onComputer ? live : null} asking={run !== undefined && runner.status === undefined} fresh={runner} onFix={fix} mayChange={mayChange} prompt={prompt} showSetup={() => setTab("setup")} showSteps={showSteps} lastCallAt={hookRow?.lastCallAt ?? null} managedCard={(managedCard || computerCard) && run !== undefined} />
         {managed && live !== null ? <BotSpend run={settings} now={live.run} editable={editsCaps} onRaise={runner.raise} /> : null}
         <View style={styles.acts}>
           {/* One solid button a view: while its status shows its first setup step, that step is the solid one. */}
           <Button kind={setupFirst || tab === "mail" ? "quiet" : "primary"} label={`Mail ${bot.name}`} onPress={() => setTab("mail")} testID="bot-panel-mail" />
           {manual ? <Button kind="quiet" label={waking ? "Waking…" : wakeSent ? "Wake requested" : "Wake now"} disabled={waking || wakeSent} onPress={() => void wake()} testID="bot-panel-wake" /> : null}
-          {managed && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
+          {(managed || onComputer) && editsCaps ? <Button kind="quiet" label={cardPaused ? "Resume" : "Pause"} onPress={() => void pauseToggle()} testID="bot-panel-pause" /> : null}
         </View>
       </View>
 
@@ -428,13 +432,13 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             canEdit={canEdit}
             cardPath={bot.card.path}
             chooseMany={chooseMany}
-            cloud={managedCard}
+            cloud={managedCard || computerCard}
             compact
             steps={stepsShown}
             {...(howRows === null ? {} : { runRows: howRows })} {...(workspace === undefined ? {} : { workspace })} {...(workspaceId === undefined ? {} : { workspaceId })} />
           <BotWorksRows bot={bot} routines={routines} editsCaps={editsCaps} setCap={(folder, raw) => void setCap(folder, raw)} open={open} lead={runRows(["environment", "workspace"])} />
           <Text variant="treeMeta" style={styles.group}>Mail</Text>
-          {runRows(bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
+          {runRows(computerCard ? ["helpers"] : bot.mine ? ["batch", "box", "helpers", "keys"] : ["batch", "box", "helpers"])}
           <View style={styles.fact} testID="bot-panel-card">
             <Text variant="tree" style={styles.factLabel}>Backup</Text>
             <Text variant="tree" style={facts.backupRefused === null ? styles.strong : styles.warn} numberOfLines={2}>

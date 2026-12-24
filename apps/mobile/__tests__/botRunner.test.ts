@@ -152,6 +152,8 @@ describe("spend, in dollars only", () => {
     const run = runSettings({ ...CARD, runs_on: "self-hosted" });
     expect(runEdit(run, { harness: "hermes", runsOn: "cloudflare" })).toHaveProperty("error");
     expect(runEdit(run, { runsOn: "cloudflare" })).toEqual({ changes: [["runs_on", "cloudflare"]] });
+    // A lent computer is the third place: the card then says which, "any" until one is named (botRunsOnComputer.test.ts).
+    expect(runEdit(run, { runsOn: "computer" })).toEqual({ changes: [["runs_on", "computer"], ["computer", "any"]] });
     // A key billing drops the plan and moves to a model it pays for.
     expect(runEdit(run, { billing: "deepseek-key" })).toEqual({ changes: [["model", "deepseek-flash"], ["billing", "deepseek-key"], ["plan", null]] });
   });

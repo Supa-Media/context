@@ -1,0 +1,255 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * A BOT CAN RUN ON A COMPUTER ITS PEOPLE LEND (docs/decisions/app-and-console/computers.md).
+ *
+ * Its card's "Runs on" gains "A computer": choosing it writes `runs_on: computer` and `computer: any`, a Computer row
+ * then names "Any with room" or one computer, the rows that only mean something in Context's cloud are gone, and its
+ * status says "Waiting for a computer" or "Running on <name>" where the gateway says so. A computer that takes no bots
+ * is listed, disabled, with why. The seat settings read such a bot as one Context runs.
+ */
+
+import { describe, expect, jest, test } from "@jest/globals";
+import { act, createElement } from "react";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock("../features/design/clipboard", () => ({ writeClipboard: async () => true }));
+jest.mock("convex/react", () => ({
+  useQuery: () => [],
+  useAction: () => async () => ({ ok: true, status: 200 }),
+  useMutation: () => async () => null,
+  useConvex: () => ({}),
+  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+}));
+jest.mock("../features/agent/useConsoleGrant", () => ({
+  useConsoleGrant: () => async () => {
+    throw new Error("No gateway in a test");
+  },
+}));
+
+import { runSettings } from "@context/shared/src/botRunner.cjs";
+import { statusOf } from "../features/console/agentMail/live/botFiles";
+import { anyComputerAllows, computerChoices, computerRefusal, computerWords, placeStatus, runPlaceOf, waitingReason, COMPUTER_NOTE, type RunComputer } from "../features/console/files/folderPage/areas/botComputers";
+import { draftChanges, runEdit, runsOnWords, START_DRAFT, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { runStatusOf } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { runModeChange, runModeOf } from "../features/console/settings/organization/seatSettings";
+import { CARD, fakeIO, page, panel, render, status } from "./botRunner/fixtures";
+import { all, one, press, strip } from "./projectPage/fixtures";
+
+const COMPUTERS: RunComputer[] = [
+  { id: "m-studio", name: "Studio Mac", state: "online", bots: "mine", canBots: true },
+  { id: "m-server", name: "Build server", state: "offline", bots: "workspace", canBots: true, mine: false },
+  { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
+  { id: "m-new", name: "Not yet paired", state: "pending", bots: "workspace", canBots: true },
+];
+const ON_COMPUTER = { ...CARD, runs_on: "computer" };
+const withComputers = (answer: RunStatus, computers: readonly RunComputer[] | null = COMPUTERS) => ({ ...fakeIO(answer), computers: async () => computers });
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+describe("the card's lines", () => {
+  test("choosing A computer writes runs_on: computer and computer: any", () => {
+    const run = runSettings(CARD);
+    expect(runEdit(run, { runsOn: "computer" })).toEqual({ changes: [["runs_on", "computer"], ["computer", "any"]] });
+    expect(runsOnWords("computer")).toBe("A computer");
+    // A computer starts its own signed-in Claude Code or Codex, nothing else.
+    expect(runEdit(runSettings({ ...CARD, runs_on: "self-hosted", harness: "hermes" }), { runsOn: "computer" })).toHaveProperty("error");
+  });
+
+  test("picking a named computer writes its id, and leaving a computer takes the line with it", () => {
+    const run = runSettings(ON_COMPUTER);
+    expect(runEdit(run, { computer: "m-studio" })).toEqual({ changes: [["computer", "m-studio"]] });
+    const named = runSettings({ ...ON_COMPUTER, computer: "m-studio" });
+    expect(runEdit(named, { computer: "any" })).toEqual({ changes: [["computer", "any"]] });
+    expect(runEdit(named, { runsOn: "cloudflare" })).toEqual({ changes: [["runs_on", "cloudflare"], ["computer", null]] });
+    // An edit to another line leaves the computer alone.
+    expect(runEdit(named, { model: "claude-opus-5-5" })).toEqual({ changes: [["model", "claude-opus-5-5"]] });
+  });
+
+  test("a new bot on a computer is written with computer: any", () => {
+    const lines = draftChanges({ ...START_DRAFT, name: "Ledger", runsOn: "computer" });
+    expect(lines.slice(0, 2)).toEqual([["runs_on", "computer"], ["computer", "any"]]);
+    expect(draftChanges({ ...START_DRAFT, name: "Ledger" }).some(([key]) => key === "computer")).toBe(false);
+  });
+});
+
+describe("which computers are offered", () => {
+  test("one lent to its owner's bots or to every bot is offered with its state; one lent to none is listed disabled", () => {
+    expect(computerChoices(COMPUTERS, true)).toEqual([
+      { id: "any", label: "Any with room" },
+      { id: "m-studio", label: "Studio Mac", meta: "Online" },
+      { id: "m-server", label: "Build server", meta: "Offline" },
+      { id: "m-laptop", label: "Lin's laptop", meta: "Not lent to bots", disabled: true },
+    ]);
+  });
+
+  test("'only mine' means the computer owner's own bots: not someone else's bot, and not someone else's computer", () => {
+    expect(computerRefusal(COMPUTERS[0]!, true)).toBeNull();
+    expect(computerRefusal(COMPUTERS[0]!, false)).toBe("Not lent to bots");
+    expect(computerRefusal({ ...COMPUTERS[0]!, mine: false }, true)).toBe("Not lent to bots");
+    expect(computerRefusal({ ...COMPUTERS[1]!, canBots: false }, true)).toBe("Needs an update");
+  });
+
+  test("Add a bot offers a computer only to someone with one that takes their bots", () => {
+    expect(anyComputerAllows(COMPUTERS)).toBe(true);
+    expect(anyComputerAllows([COMPUTERS[2]!, COMPUTERS[3]!])).toBe(false);
+    expect(anyComputerAllows(null)).toBe(false);
+  });
+
+  test("the row names the computer, and claims nothing before the list is read", () => {
+    expect(computerWords("any", undefined)).toBe("Any with room");
+    expect(computerWords("m-studio", COMPUTERS)).toBe("Studio Mac");
+    expect(computerWords("m-studio", undefined)).toBe("One computer");
+    expect(computerWords("m-gone", COMPUTERS)).toBe("No longer connected");
+  });
+});
+
+describe("the status the gateway gives", () => {
+  test("computer and waiting are read where they are, and their absence draws what was drawn", () => {
+    const base = { on: true, run: { state: "idle" }, key: {} };
+    expect(runStatusOf(base)).not.toHaveProperty("place");
+    expect(runStatusOf({ ...base, computer: null, waiting: null })).not.toHaveProperty("place");
+    expect(runStatusOf({ ...base, waiting: { since: 5, reason: "offline" } })).toMatchObject({ place: { computer: null, waiting: { since: 5, reason: "offline" } } });
+    expect(runStatusOf({ ...base, computer: { id: "m-studio", name: "Studio Mac" } })).toMatchObject({ place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } });
+    // Inside `run` is read too, and a malformed one is nothing.
+    expect(runPlaceOf({ run: { waiting: { since: "soon" } } })).toEqual({ computer: null, waiting: { since: 0 } });
+    expect(runPlaceOf({ computer: { name: "No id" }, waiting: "yes" })).toBeNull();
+  });
+
+  test("waiting is amber with why; running names the computer", () => {
+    expect(placeStatus({ computer: null, waiting: { since: 1, reason: "needsSecrets" } }, false)).toEqual({ tone: "waiting", words: "Waiting for a computer", more: "It needs secrets, which stay in Context's cloud" });
+    expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, true)).toEqual({ tone: "ok", words: "Running on Studio Mac" });
+    // Not running: the computer it last ran on is not a status.
+    expect(placeStatus({ computer: { id: "m", name: "Studio Mac" }, waiting: null }, false)).toBeNull();
+    expect(placeStatus(undefined, true)).toBeNull();
+    expect(waitingReason("botsNotAllowed")).toBe("That computer isn't lent to bots");
+    expect(waitingReason("offline")).toBe("That computer is offline");
+    expect(waitingReason("off")).toBe("That computer is in use");
+    expect(waitingReason("inUse")).toBe("That computer is in use");
+    expect(waitingReason(undefined)).toBe("No computer has room right now");
+    expect(waitingReason("somethingNew")).toBe("No computer has room right now");
+  });
+
+  test("the mail panel's status says the same", () => {
+    const live = status("idle", 0);
+    const now = live.on === true ? live.run : null;
+    expect(statusOf(now, null, false, { computer: null, waiting: { since: 1, reason: "offline" } })).toEqual({ tone: "waiting", words: "Waiting for a computer", more: "That computer is offline" });
+    expect(statusOf(now && { ...now, state: "running" }, null, false, { computer: { id: "m", name: "Studio Mac" }, waiting: null })).toEqual({ tone: "ok", words: "Running on Studio Mac" });
+    expect(statusOf(now, null, false)).toMatchObject({ words: "Answering" });
+  });
+});
+
+describe("the bot's panel", () => {
+  test("Runs on offers A computer, and saving it writes both lines", async () => {
+    const { container, writes } = await panel({ run: withComputers(status("idle", 0)) });
+    await press(one("bot-run-row-runs_on", container));
+    await press(one("bot-run-runs-on-computer", container).firstElementChild as HTMLElement);
+    await press(one("bot-run-runs_on-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["runs_on", "computer"], ["computer", "any"]]]]);
+  });
+
+  test("on a computer the cloud's rows are gone, the Computer row and the one quiet line are there", async () => {
+    const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
+    await settle();
+    expect(one("bot-run-value-runs_on", container).textContent).toBe("A computer");
+    expect(strip(one("bot-panel-kind", container).textContent)).toBe("On a computer · Claude Code");
+    expect(one("bot-run-value-computer", container).textContent).toBe("Any with room");
+    for (const row of ["environment", "workspace", "batch", "box"]) expect(all(`bot-run-row-${row}`, container)).toHaveLength(0);
+    expect(all("bot-run-row-helpers", container)).toHaveLength(1);
+    const notes = all("bot-run-computer-note", container);
+    expect(notes).toHaveLength(1);
+    expect(strip(notes[0]!.textContent)).toBe(COMPUTER_NOTE);
+    // No spend block: the model use is the computer owner's own plan.
+    expect(all("bot-spend-meter", container)).toHaveLength(0);
+    // Its helpers there are its own subagents, said on the row's editor.
+    await press(one("bot-run-row-helpers", container));
+    expect(strip(one("bot-run-helpers-computer", container).textContent)).toBe("On a computer, helpers are the bot's own subagents.");
+  });
+
+  test("a Context managed bot's rows are as they were, with no Computer row or line", async () => {
+    const { container } = await panel({ run: withComputers(status("idle", 0)) });
+    expect(all("bot-run-row-computer", container)).toHaveLength(0);
+    expect(all("bot-run-computer-note", container)).toHaveLength(0);
+    expect(all("bot-run-row-environment", container)).toHaveLength(1);
+  });
+
+  test("the Computer row lists the computers, one lent to no bot disabled with why, and a pick writes its id", async () => {
+    const { container, writes } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
+    await settle();
+    await press(one("bot-run-row-computer", container));
+    const editor = one("bot-run-editor-computer", container);
+    expect(strip(one("bot-run-computer-any", editor).textContent)).toBe("Any with room");
+    expect(strip(one("bot-run-computer-m-studio", editor).textContent)).toBe("Studio MacOnline");
+    expect(strip(one("bot-run-computer-m-server", editor).textContent)).toBe("Build serverOffline");
+    const lent = one("bot-run-computer-m-laptop", editor);
+    expect(lent.getAttribute("aria-disabled")).toBe("true");
+    expect(strip(lent.textContent)).toBe("Lin's laptopNot lent to bots");
+    expect(all("bot-run-computer-m-new", editor)).toHaveLength(0);
+    // A phone has no side panel to open the computers in, so the link is left out there (the test window is one).
+    expect(all("bot-run-open-computers", editor)).toHaveLength(0);
+    // A disabled one can't be picked.
+    await press(lent);
+    expect(one("bot-run-computer-any", editor).getAttribute("aria-checked")).toBe("true");
+    await press(one("bot-run-computer-m-studio", editor));
+    await press(one("bot-run-computer-save", container));
+    expect(writes).toEqual([["bots/steve-jobs/about.md", [["computer", "m-studio"]]]]);
+  });
+
+  test("its status says it waits for a computer and why, or which one it runs on", async () => {
+    const idle = status("idle", 0);
+    const waiting = { ...idle, place: { computer: null, waiting: { since: Date.now() - 11 * 60_000, reason: "offline" } } } as RunStatus;
+    const first = await panel({ run: withComputers(waiting), props: ON_COMPUTER });
+    expect(strip(one("bot-panel-place", first.container).textContent)).toBe("Waiting for a computer");
+    expect(strip(one("bot-panel-place-why", first.container).textContent)).toBe("That computer is offline.");
+    const running = { ...idle, run: { ...(idle.on === true ? idle.run : {}), state: "running" }, place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus;
+    const second = await panel({ run: withComputers(running), props: ON_COMPUTER });
+    expect(strip(one("bot-panel-status", second.container).textContent)).toBe("Running on Studio Mac");
+    // A gateway that says neither draws what a bot Context runs draws today.
+    const third = await panel({ run: withComputers(idle), props: ON_COMPUTER });
+    expect(strip(one("bot-panel-status", third.container).textContent)).toContain("Answering");
+  });
+});
+
+test("the Bots page's row says a computer bot waits for a computer", async () => {
+  const idle = status("idle", 0);
+  const container = await page(withComputers({ ...idle, place: { computer: null, waiting: { since: 1 } } } as RunStatus), { props: ON_COMPUTER, compact: false });
+  await settle();
+  expect(strip(one("areas-bot-place-Steve Jobs", container).textContent)).toBe("Waiting for a computer");
+  expect(all("areas-bot-health-Steve Jobs", container)).toHaveLength(0);
+});
+
+test("on a wide window the Computer row's list ends with Open Computers, which opens the Computers side panel", async () => {
+  const { chooseAsideTab, useAsideChoice } = jest.requireActual("../features/console/aside/asideChoice") as typeof import("../features/console/aside/asideChoice");
+  // react-native-web reads the window width from the document element on resize.
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1440 });
+  act(() => void window.dispatchEvent(new Event("resize")));
+  try {
+    chooseAsideTab("tex");
+    const { container } = await panel({ run: withComputers(status("idle", 0)), props: ON_COMPUTER });
+    await settle();
+    await press(one("bot-run-row-computer", container));
+    const link = one("bot-run-open-computers", container);
+    expect(strip(link.textContent)).toBe("Open Computers");
+    let chosen: string | null = null;
+    const Probe = () => ((chosen = useAsideChoice()[0]), null);
+    await press(link);
+    await render(createElement(Probe));
+    expect(chosen).toBe("computers");
+  } finally {
+    delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth;
+    act(() => void window.dispatchEvent(new Event("resize")));
+  }
+});
+
+describe("the seat settings", () => {
+  test("a bot on a computer is one Context runs", () => {
+    const props = { harness: "claude-code", runs_on: "computer", computer: "m-studio" };
+    expect(runModeOf(props)).toBe("managed");
+    // Choosing "Context runs it" again never moves it off its computer into the cloud.
+    expect(runModeChange(props, "managed")).toEqual({ fields: {} });
+    // Leaving for a timer takes its computer line with it.
+    expect(runModeChange(props, "loop")).toEqual({ fields: { runs_on: "self-hosted", computer: null, runtime: "loop" } });
+  });
+});

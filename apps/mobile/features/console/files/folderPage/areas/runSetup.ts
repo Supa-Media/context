@@ -9,6 +9,7 @@ import { cardEnvironment } from "@context/shared/src/botEnvironment.cjs";
 import {
   BILLING_LABEL,
   CLOUD_HARNESSES,
+  COMPUTER_HARNESSES,
   DEFAULT_DAILY_LIMIT,
   MAX_BATCH_MINUTES,
   MIN_BATCH_MINUTES,
@@ -34,6 +35,7 @@ import {
   type RunsOn,
 } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
+import { ANY_COMPUTER, type RunPlace } from "./botComputers";
 
 export type RunState = "idle" | "waiting" | "running" | "paused" | "off";
 export interface RunNow {
@@ -57,7 +59,7 @@ export interface RunKey {
   readonly ends: string | null;
 }
 /** The gateway's `status` answer: `on: false` while the runner is off for this reader, and nothing new is drawn. */
-export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly active?: {harness:string;model:string}; readonly run: RunNow; readonly key: RunKey };
+export type RunStatus = { readonly on: false } | { readonly on: true; readonly manual?: true; readonly active?: {harness:string;model:string}; readonly run: RunNow; readonly key: RunKey; /** A computer bot's run: the computer it is on, or that it waits for one (`botComputers.ts`). Absent where the gateway says neither. */ readonly place?: RunPlace };
 
 /** The harness a card's app runs, where the card names none: a Grok bot is Grok, not Claude Code. */
 const APP_HARNESS: Readonly<Record<string, Harness>> = { grok: "grok", hermes: "hermes" };
@@ -85,6 +87,9 @@ export function environmentOfCard(props: Record<string, unknown> | null | undefi
 
 /** Whether v1 can start `harness` on Cloudflare. */
 export const cloudAllowed = (harness: Harness) => CLOUD_HARNESSES.includes(harness);
+/** Whether a lent computer can start `harness`: it runs on the computer's own signed-in Claude Code or Codex. */
+export const computerAllowed = (harness: Harness) => COMPUTER_HARNESSES.includes(harness);
+export const COMPUTER_ONLY_WORDS = "A computer runs Claude Code and Codex";
 export const CLOUD_ONLY_WORDS = "Context runs Claude Code, Codex and Google Antigravity";
 
 /** The billings that can pay for a model's provider. */
@@ -107,7 +112,11 @@ export const priceWords = (id: string) => {
  */
 export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { changes: PropertyChanges } | { error: string } {
   const next: RunSettings = { ...run, ...patch };
+  // A card that runs on a computer always says which: "any" until its person names one, and nothing once it leaves.
+  const onComputer = next.runsOn === "computer";
+  const computer = onComputer ? computerOf(next) : null;
   if (next.runsOn === "cloudflare" && !cloudAllowed(next.harness)) return { error: `${CLOUD_ONLY_WORDS}. Switch Runs on to Self-hosted first.` };
+  if (next.runsOn === "computer" && !computerAllowed(next.harness)) return { error: `${COMPUTER_ONLY_WORDS}. Switch Runs on first.` };
   // Unrelated edits can leave a server-selected model untouched.
   const keepCodex = run.harness === "codex" && run.runsOn === "cloudflare" && next.runsOn === run.runsOn &&
     next.model === run.model && unlistedCodex(run.model);
@@ -126,7 +135,8 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
     ["dailyLimit", "daily_limit"],
     ["batchMinutes", "batch_minutes"],
   ];
-  const changes = lines.filter(([field]) => next[field] !== run[field]).map(([field, key]) => [key, next[field] === null ? null : String(next[field])] as const);
+  const changes: (readonly [string, string | null])[] = lines.filter(([field]) => next[field] !== run[field]).map(([field, key]) => [key, next[field] === null ? null : String(next[field])] as const);
+  if (onComputer !== (run.runsOn === "computer") || (onComputer && computer !== computerOf(run))) changes.push(["computer", computer]);
   return { changes };
 }
 
@@ -149,7 +159,12 @@ export const batchWords = (run: RunSettings) => `${run.batchMinutes} min`;
 export const harnessWords = (run: RunSettings) => HARNESS_LABEL[run.harness];
 export const modelWords = (run: RunSettings) => modelOf(run.model)?.label ?? run.model;
 /** Where it runs, in words: Context runs it (on Cloudflare, which is hosting, not a type of bot; Dev, 2026-12-12), or its person does. */
-export const runsOnWords = (runsOn: RunsOn) => (runsOn === "cloudflare" ? "Context managed" : "Self-hosted");
+export const runsOnWords = (runsOn: RunsOn) => (runsOn === "cloudflare" ? "Context managed" : runsOn === "computer" ? "A computer" : "Self-hosted");
+/** The computer a card names (`computer:`), "any" where it names none. */
+export const computerOf = (run: RunSettings): string => (typeof run.computer === "string" && run.computer.trim() !== "" ? run.computer.trim() : ANY_COMPUTER);
+/** What Runs on says under its choices. */
+export const runsOnNote = (runsOn: RunsOn, adding = false) =>
+  runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : runsOn === "computer" ? "Runs on a computer its owner lends to bots, when one has room." : `Runs on your own machine with the runner. ${adding ? "You copy its setup prompt next." : "Setup below."}${adding ? "" : " No backup."}`;
 export const billingWords = (run: RunSettings) => run.harness === "antigravity" ? "Google subscription" : run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
 export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
@@ -202,7 +217,7 @@ export function fixDraft(d: AddDraft): AddDraft {
   if(d.harness==="antigravity")return {...d,secret:"",billing:"subscription",runsOn:"cloudflare"};
   const billings = billingsFor(d.model);
   const billing = billings.includes(d.billing) ? d.billing : billings[0]!;
-  const runsOn = d.runsOn === "cloudflare" && !cloudAllowed(d.harness) ? "self-hosted" : d.runsOn;
+  const runsOn = (d.runsOn === "cloudflare" && !cloudAllowed(d.harness)) || (d.runsOn === "computer" && !computerAllowed(d.harness)) ? "self-hosted" : d.runsOn;
   return billing === d.billing && runsOn === d.runsOn ? d : { ...d, billing, runsOn };
 }
 
@@ -222,6 +237,7 @@ export function draftChanges(d: AddDraft): PropertyChanges {
   if(d.harness==="antigravity")return [["runs_on","cloudflare"],["harness","antigravity"],["billing","subscription"],["paused","true"],["reach","mail"],["daily_limit",String(dollars(d.limit)??DEFAULT_DAILY_LIMIT)],["role",d.role.trim()||null]];
   return [
     ["runs_on", d.runsOn],
+    ...(d.runsOn === "computer" ? ([["computer", ANY_COMPUTER]] as const) : []),
     ["harness", d.harness],
     ["model", d.model],
     ["billing", d.billing],

@@ -9,6 +9,7 @@ import type { FileEntry, FolderListing } from "../console/files/types";
 import { useColors } from "../design/theme";
 import type { SeatIO, SeatState } from "../console/files/folderPage/areas/DelegateBar";
 import type { BotRunIO, NetworkSecret } from "../console/files/folderPage/areas/useBotRunIO";
+import type { RunComputer } from "../console/files/folderPage/areas/botComputers";
 import type { RunHealth, RunStatus } from "../console/files/folderPage/areas/runSetup";
 import { refreshBot } from "../console/files/folderPage/areas/refreshBot";
 import type { Bot } from "../console/files/folderPage/areas/bots";
@@ -49,6 +50,19 @@ const RUN: Record<string, Record<string, string>> = {
   finance: { runs_on: "self-hosted", harness: "claude-code", model: "deepseek-flash", billing: "deepseek-key", daily_limit: "5" },
   socials: { runs_on: "cloudflare", harness: "claude-code", model: "claude-haiku-5-5", billing: "anthropic-key", daily_limit: "5" },
 };
+
+/**
+ * `?computer=waiting|running|idle`: Capabilities runs on a computer its people lend (`runs_on: computer`;
+ * docs/decisions/app-and-console/computers.md), waiting for one, running on the Studio Mac, or idle. Its Computer row
+ * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
+ */
+const COMPUTERS: RunComputer[] = [
+  { id: "m-studio", name: "Studio Mac", state: "online", bots: "mine", canBots: true },
+  { id: "m-server", name: "Build server", state: "offline", bots: "workspace", canBots: true, mine: false },
+  { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
+];
+const computerRun = (): Record<string, Record<string, string>> =>
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10" } };
 
 /** Each bot's own app, where it isn't Grok: Capabilities checks in from Muse, Finance is a Poke bot. */
 const KIND: Record<string, string> = { capabilities: "muse", finance: "poke" };
@@ -106,6 +120,8 @@ const STATUS = (): Record<string, RunStatus> => ({
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
   socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+  ...(param("computer") === "waiting" ? { capabilities: { ...run("idle", 0, 0, 0, null), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000 } } } as RunStatus } : {}),
+  ...(param("computer") === "running" ? { capabilities: { ...run("running", 0, 0, 0, null), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
 });
 
 /** The reader's environments, beside the bot cards (`?envs=none` for none): Web app with one sealed secret. */
@@ -160,6 +176,7 @@ function fakeRunIO(mail: Map<string, string>): BotRunIO {
       read: async (path) => ({ text: mail.get(path) ?? "# Mail\n", etag: "fixture" }),
       write: async (path, text) => { mail.set(path, text); },
     },
+    ...(param("computers") === "none" ? {} : { computers: async () => COMPUTERS }),
     wake: async () => param("unavailable") ? { error: "The runner is unavailable. Try again." } : { ok: true },
     urgent: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
     chat: async (bot) => ({ sender: "@ada", at: new Date().toISOString(), path: `bots/${bot}/mail/ada.md` }),
@@ -190,7 +207,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
   { path: "areas/about.md", properties: { agents: cards.map(([, name]) => name) } },
   ...cards.map(([slug, name, whose, reach, logo]) => ({
     path: `bots/${slug}/about.md`,
-    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
+    properties: { holder: name, kind: "agent", bot: KIND[slug] ?? "grok", belongs_to: whose, reach, ...(!logo ? {} : { avatar: `upload-${slug}.png` }), ...(RUN[slug] ?? {}), ...(computerRun()[slug] ?? {}), ...(param("envs") !== "none" && (slug === "pipeline" || (slug === "architect" && param("health") !== "stuck")) ? { environment: "web-app" } : {}) },
   })),
   ...ENV_NOTES(),
   ...Object.keys(chatSeed()).map((path) => ({ path, properties: {} })),

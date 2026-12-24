@@ -43,6 +43,7 @@ import { addMemoryOf, rememberAdd } from "./addBotMemory";
 import { botSetupPrompt } from "./PanelBotFields";
 import { appForHarness, draftChanges } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
+import { placeStatus } from "./botComputers";
 import { useBotRun } from "./useBotRun";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { healthLine } from "./runHealth";
@@ -363,7 +364,7 @@ export function BotsPage(props: BotsPageProps) {
             {key === "mine" ? `Yours${me ? ` · ${me}` : ""}` : key === "nobody" ? "Nobody's yet" : `${key}'s · only ${key} can change them`}
           </Text>
           {list.map((each) => (
-            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && each.run?.runsOn === "cloudflare" ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
+            <BotRow key={each.slug} compact={compact} bot={each} last={chatOn ? chatItemOf(each, lasts) : null} io={run !== undefined && each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer") ? run : undefined} helpers={liveLine(helpersOf(each, notes))} face={faceOf(each.ownerLine)} selected={!addPanel && (each.slug === selected || each.slug === chatting || each.slug === helperOpen?.bot)} onPress={() => { setAddPanel(false); setFromChat(null); if (chatOn) return openChat(each.slug === chatting && !addPanel ? null : each.slug); setSelected(each.slug === selected && !addPanel ? null : each.slug); }} />
           ))}
         </View>
       ))}
@@ -424,13 +425,17 @@ function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { 
   const runner = useBotRun(io, bot.slug);
   const needs = runner.status?.on === true ? healthLine(runner.status.run.health) : null;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
+  // A bot on a lent computer says where its run is, from the gateway: waiting for a computer, or running on one. Idle,
+  // it is answering: it keeps no check-in cadence for its health word to read.
+  const hosted = bot.run?.runsOn === "computer" && runner.status?.on === true && health?.state !== "paused" ? runner.status : null;
+  const place = hosted === null ? null : (placeStatus(hosted.place, hosted.run.state === "running") ?? (hosted.run.state === "running" ? null : ({ tone: "ok", words: "Answering" } as const)));
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${place !== null ? `, ${place.words}` : health === undefined ? "" : `, ${health.word}`}${needs === null ? "" : `, Needs you, ${needs.reason}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
@@ -465,10 +470,13 @@ function BotRow({ bot, io, face, selected, compact, helpers, last, onPress }: { 
             {listTime(last.last.at, new Date())}
           </Text>
         ) : null}
-        {runner.status?.on === true && runner.status.run.state === "running" ? (
+        {place === null ? null : (
+          <StatusWords tone={place.tone} variant="treeMeta" testID={`areas-bot-place-${bot.name}`}>{place.words}</StatusWords>
+        )}
+        {place === null && runner.status?.on === true && runner.status.run.state === "running" ? (
           <StatusWords tone="track" variant="treeMeta" testID={`areas-bot-working-${bot.name}`}>Working</StatusWords>
         ) : null}
-        {health === undefined ? null : (
+        {health === undefined || hosted !== null ? null : (
           <StatusWords tone={healthTone(health.tone)} variant="treeMeta" accessibilityLabel={health.word} testID={`areas-bot-health-${bot.name}`}>
             {health.word}
           </StatusWords>

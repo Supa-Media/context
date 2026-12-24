@@ -155,15 +155,18 @@ function Bot({ party, bot, file, onFile }: { party: MailParty; bot: BotView; fil
           <Section head="Settings">
             <View style={styles.pad}><BotRunRows {...run.rows} only={["harness", "model"]} names={{ model: "Model set" }} /></View>
           </Section>
-          <Section head="Limits">
-            <View style={styles.pad}>
-              <BotLimit run={run.rows.run} now={run.now} editable={run.editable} onLimit={run.onLimit} />
-              <BotRunRows {...run.rows} only={["batch"]} />
-            </View>
-          </Section>
+          {/* A bot on a computer has no spend to limit and no mail batch: its model use is the computer owner's own plan. */}
+          {run.rows.run.runsOn === "computer" ? null : (
+            <Section head="Limits">
+              <View style={styles.pad}>
+                <BotLimit run={run.rows.run} now={run.now} editable={run.editable} onLimit={run.onLimit} />
+                <BotRunRows {...run.rows} only={["batch"]} />
+              </View>
+            </Section>
+          )}
           {more ? (
             <Section head="More">
-              <View style={styles.pad}><BotRunRows {...run.rows} only={["helpers", "box", "billing", "keys", "runs_on", "environment", "workspace"]} /></View>
+              <View style={styles.pad}><BotRunRows {...run.rows} only={["helpers", "box", "billing", "keys", "runs_on", "computer", "environment", "workspace"]} /></View>
             </Section>
           ) : null}
           <View style={styles.section}>

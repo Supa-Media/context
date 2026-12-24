@@ -4,6 +4,7 @@ import { botKey } from "../../faces/botIdentity";
 import type { Bot } from "../../files/folderPage/areas/bots";
 import type { BotHealth } from "../../files/folderPage/areas/botHealth";
 import { agoWords, healthLine } from "../../files/folderPage/areas/runHealth";
+import { placeStatus, type RunPlace } from "../../files/folderPage/areas/botComputers";
 import type { RunNow } from "../../files/folderPage/areas/runSetup";
 import type { ListNote } from "../../files/listBlock/model";
 import type { MailParty } from "../data/types";
@@ -43,13 +44,16 @@ export function botFiles(party: MailParty, bot: Bot, notes: readonly ListNote[])
 }
 
 /** Whether it is there, in one line. A bot Context runs says so from its runner; any other from its webhook and check-ins. */
-export function statusOf(run: RunNow | null, health: BotHealth | null, paused: boolean): BotView["status"] {
+export function statusOf(run: RunNow | null, health: BotHealth | null, paused: boolean, place: RunPlace | null = null): BotView["status"] {
   if (paused) return { tone: "waiting", words: "Paused" };
   if (run !== null) {
     if (run.state === "paused") return { tone: "waiting", words: "Paused", more: "at its daily limit" };
     if (run.state === "off") return { tone: "waiting", words: "Turned off" };
     const wrong = healthLine(run.health);
     if (wrong !== null) return { tone: "blocked", words: wrong.reason };
+    // On a computer: that it waits for one and why, or the one its run is on (`botComputers.ts`).
+    const where = placeStatus(place, run.state === "running");
+    if (where !== null) return where;
     const last = run.lastRunAt === null ? undefined : `last ran ${agoWords(run.lastRunAt)}`;
     return { tone: "ok", words: run.state === "running" ? "Running now" : "Answering", ...(last === undefined ? {} : { more: last }) };
   }

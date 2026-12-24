@@ -51,13 +51,17 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
     <View style={styles.options} role="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
         const on = value === option.id;
+        // One that can't be picked stays listed, dimmed, with why in its meta (UI guide section 7, Disabled).
+        const off = option.disabled === true;
         return (
           <Pressable
             key={option.id}
             role="radio"
             aria-checked={on}
+            aria-disabled={off}
+            disabled={off}
             onPress={() => onPick(option.id)}
-            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.option, on && styles.optionOn, hovered === true && !on && styles.optionHover]}
+            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.option, on && styles.optionOn, hovered === true && !on && !off && styles.optionHover, off && styles.off]}
             testID={`${testID}-${option.id}`}
           >
             <View style={styles.check}>{on ? <Icon name="check" size={12} /> : null}</View>

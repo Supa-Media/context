@@ -59,7 +59,9 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
   if (bot === null) return null;
   const notes = [...cards, ...(own ?? NONE)];
   const run = bot.run ?? runOfCard({}, bot.card.bot);
-  const managed = run.runsOn === "cloudflare";
+  // Context starts its runs: in its own cloud, or on a computer lent to bots (`runs_on: computer`).
+  const onComputer = run.runsOn === "computer";
+  const managed = run.runsOn === "cloudflare" || onComputer;
   // The runner is asked first: until it answers, a bot Context runs has no status to say.
   if (managed && io !== undefined && runner.status === undefined) return undefined;
   const mine = canEdit && bot.mine && source.setProperties !== undefined;
@@ -71,7 +73,7 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
   const row = hooks?.find((each) => each.bot === bot.slug) ?? null;
   const health = hooks === undefined ? null : botHealth(row, [], Date.now(), { ...cardPresence(bot.card), reach: bot.card.reach });
   const view: BotView = {
-    status: statusOf(managed ? (live?.run ?? null) : null, managed ? null : health, paused),
+    status: statusOf(managed ? (live?.run ?? null) : null, managed ? null : health, paused, onComputer ? live?.place : null),
     paused,
     files: botFiles(party, bot, notes),
     facts: [],
@@ -94,7 +96,7 @@ export function useLiveBot({ party, workspaceId, me, source, canEdit }: { party:
   }
   const environments = environmentsIn(environmentFolderOf(bot.card.path), notes);
   view.run = {
-    rows: { slug: bot.slug, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, workspace: live.run.workspace, fresh: runner, readOnly: !mine },
+    rows: { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, workspace: live.run.workspace, fresh: runner, readOnly: !mine },
     now: live.run,
     editable: mine,
     onLimit: (dollars) => write([["daily_limit", String(dollars)]]),

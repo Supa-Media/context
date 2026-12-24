@@ -18,6 +18,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appKey, appOf, reachOf, relays } from "@context/shared/src/botApps.cjs";
 import { agoLabel, timeLabel } from "../../mail/model";
+import { placeStatus } from "./botComputers";
 import { HealthWord, type BotHealth } from "./botHealth";
 import type { Bot } from "./bots";
 import { RunHealthLine } from "./RunHealthLine";
@@ -64,6 +65,8 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
   }
   if (live !== null) {
     const paused = live.run.state === "paused";
+    // On a computer: that it waits for one and why (amber, it may need its person), or the one its run is on.
+    const where = paused || !live.run.health.ok ? null : placeStatus(live.place, live.run.state === "running");
     return (
       <View style={styles.box} testID="bot-panel-health">
         {paused ? (
@@ -75,7 +78,17 @@ export function BotPanelStatus({ bot, health, live, asking, fresh, onFix, mayCha
           </Text>
         ) : null}
         <RunHealthLine health={live.run.health} fresh={fresh} onFix={onFix} />
-        {paused || !live.run.health.ok ? null : (
+        {where === null ? null : (
+          <View testID="bot-panel-status">
+            <StatusWords tone={where.tone} variant="tree" testID="bot-panel-place">
+              {where.words}
+            </StatusWords>
+            {where.more === undefined ? null : (
+              <Text variant="treeMeta" style={styles.muted} testID="bot-panel-place-why">{`${where.more}.`}</Text>
+            )}
+          </View>
+        )}
+        {paused || !live.run.health.ok || where !== null ? null : (
           <Text variant="tree" style={styles.reason} testID="bot-panel-status">
             <StatusWords tone="ok" variant="tree">
               {live.run.state === "running" ? "Running" : "Answering"}
