@@ -167,10 +167,10 @@ describe("the shared link engine and the gateway's agree", () => {
         const written = shared.expressLink({ kind: "inline", target }, NOTE, destination);
         expect(gateway.expressLink({ kind: "inline", target }, NOTE, destination), destination).toBe(written);
         for (const engine of [shared, gateway]) {
-          const [link] = engine.parseLinks(`[x](${written})`);
-          expect(engine.resolveLink(link!, NOTE, engine.indexByName([destination])), written).toBe(destination);
+          const link = engine.parseLinks(`[x](${written})`)[0] as shared.Link;
+          expect(engine.resolveLink(link, NOTE, engine.indexByName([destination])), written).toBe(destination);
           // Written again from what was written, it is not encoded twice.
-          expect(engine.expressLink(link!, NOTE, destination)).toBe(written);
+          expect(engine.expressLink(link, NOTE, destination)).toBe(written);
         }
       }
     }
