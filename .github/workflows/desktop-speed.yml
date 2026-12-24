@@ -172,3 +172,64 @@ jobs:
           path: |
             ${{ runner.temp }}/timer/out/*.png
             ${{ runner.temp }}/timer/kept/*.png
+  # This branch's page and app together, before either is published, to see what
+  # they hold in memory. The page is built from public values only: the address
+  # of the control plane is read from the live site, as any browser reads it.
+  memory-page:
+    name: This branch's page
+    if: contains(github.event.pull_request.labels.*.name, 'desktop-memory')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-drawing-editor.mjs
+      - name: Build it
+        run: |
+          node apps/desktop-tauri/bench/fetch-console.mjs "$RUNNER_TEMP/live"
+          address=$(grep -rhoE 'https://[a-z0-9-]+\.convex\.cloud' "$RUNNER_TEMP/live" | sort | uniq -c | sort -rn | awk 'NR==1{print $2}')
+          cd apps/mobile
+          EXPO_PUBLIC_CODE_SPLIT=1 EXPO_WEB_VENDOR_CHUNK=1 EXPO_PUBLIC_CONVEX_URL="$address" npx expo export --platform web --output-dir "$RUNNER_TEMP/page"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memory-page
+          path: ${{ runner.temp }}/page
+  memory-app:
+    name: This branch's app, and its window closed
+    needs: memory-page
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: memory-page
+          path: ${{ runner.temp }}/memory/page
+      - name: Build it inside the signed app's bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # What lets it take a page from a folder and close by itself.
+          CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "true"
+        run: |
+          (cd apps/desktop-tauri && cargo build --release -p context-desktop)
+          cd "$RUNNER_TEMP/memory"
+          gh run download 51583153002 --repo "$GITHUB_REPOSITORY" --name context-rust-preview-arm64 --dir signed
+          ditto -x -k signed/*.zip . && rm -r signed && mv "Context Preview.app" Branch.app
+          cp "$GITHUB_WORKSPACE/apps/desktop-tauri/target/release/context-desktop" "Branch.app/Contents/MacOS/$(defaults read "$PWD/Branch.app/Contents/Info" CFBundleExecutable)"
+          codesign --force --sign - Branch.app
+          ditto -c -k --keepParent Branch.app ../branch-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memory-app
+          path: ${{ runner.temp }}/branch-app.zip
+      - name: Hold the window open, close it, and look at what is left
+        run: node apps/desktop-tauri/bench/window-closed.mjs "$RUNNER_TEMP/memory" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -19,6 +19,7 @@ use crate::connect::ConnectFlow;
 use crate::flags::Flags;
 use crate::page::Page;
 use crate::platform::Platform;
+use crate::rest::Rest;
 use crate::services::{self, Plumbing};
 use crate::updates::{NoUpdates, UpdateService};
 use crate::{menu, notices, picture, smoke, tray, window};
@@ -43,6 +44,7 @@ pub struct Shell {
     pub connect: ConnectFlow,
     pub updates: Arc<dyn UpdateService>,
     pub tray: Mutex<Option<tray::Drawn>>,
+    pub rest: Rest,
     host: OnceLock<Host>,
     stopping: AtomicBool,
 }
@@ -90,6 +92,7 @@ impl Shell {
             connect: ConnectFlow::default(),
             updates: Arc::new(NoUpdates),
             tray: Mutex::default(),
+            rest: Rest::default(),
             host: OnceLock::new(),
             stopping: AtomicBool::new(false),
             flags,

@@ -573,10 +573,11 @@ async function fetchContext(
     }
 
     // An ancestor nobody's work is based on any more has done its job.
-    for (const entry of index.entries.values()) {
+    for (const entry of [...index.entries.values()]) {
       if (entry.base !== undefined && !needed(entry.path).has(entry.base)) {
         await store.removeBody(scope, workspaceId, "base", entry.path);
-        delete entry.base;
+        const { base: _base, ...rest } = entry;
+        index.entries.set(entry.path, rest);
       }
     }
 

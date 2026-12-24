@@ -67,7 +67,8 @@ export {
   type MirrorEntry,
   type MirrorIndex,
 } from "./mirrorIndex";
-import { emptyIndex, parseIndex, serialiseIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
+import { commitDraft, DraftEntries, heldIndex } from "./mirrorHeld";
+import { emptyIndex, type MirrorEntry, type MirrorIndex } from "./mirrorIndex";
 import { quickRead } from "./mirrorQuickRead";
 
 /**
@@ -95,7 +96,7 @@ export async function readIndex(
   scope: CacheScope,
   workspaceId: string,
 ): Promise<MirrorIndex | null> {
-  return parseIndex(await store.readIndex(scope, workspaceId));
+  return heldIndex(store, scope, workspaceId);
 }
 
 interface BodyRecord {
@@ -185,9 +186,11 @@ export function updateIndex(
   return withLock(store, `${scope}\u001f${workspaceId}`, async () => {
     const existing = await readIndex(store, scope, workspaceId);
     if (existing === null && !options.create) return false;
-    const index = existing ?? emptyIndex();
-    if (!(await change(index))) return false;
-    return store.writeIndex(epoch, scope, workspaceId, serialiseIndex(index));
+    const from = existing ?? emptyIndex();
+    // Changed on the side: an abandoned change must leave the held list alone.
+    const draft = { ...from, folders: new Map(from.folders), entries: new DraftEntries(from.entries) };
+    if (!(await change(draft))) return false;
+    return commitDraft(store, epoch, scope, workspaceId, existing, draft);
   });
 }
 

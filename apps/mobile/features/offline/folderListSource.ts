@@ -4,7 +4,7 @@ import type { FolderListSource, ListNote } from "../console/files/listBlock/mode
 import type { OpenNote } from "../console/files/types";
 import { currentEpoch } from "./epoch";
 import type { CacheScope } from "./keys";
-import { forgetMirroredNote, mirroredBodyAt, parseIndex, putMirroredNotes, type Needed } from "./mirror";
+import { forgetMirroredNote, mirroredBodyAt, putMirroredNotes, readIndex, type Needed } from "./mirror";
 import { onMirrorListed, onMirrorNotesChanged, publishMirrorNotesChanged, requestMirrorFolder } from "./mirrorEvents";
 import { mirroredListNotes } from "./mirrorLists";
 import type { MirrorStore } from "./mirrorStoreCore";
@@ -271,7 +271,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       }
       const store = await openMirror().catch(() => null);
       if (store !== null) {
-        const entry = parseIndex(await store.readIndex(scope, workspaceId))?.entries.get(path);
+        const entry = (await readIndex(store, scope, workspaceId))?.entries.get(path);
         if (entry?.encrypted === true) return { text: "", encrypted: true };
         const text = entry === undefined ? null : await mirroredBodyAt(store, scope, workspaceId, entry);
         if (text !== null) return { text, encrypted: false };

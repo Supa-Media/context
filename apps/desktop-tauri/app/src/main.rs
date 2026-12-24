@@ -8,6 +8,8 @@ mod calendar;
 mod connect;
 mod dialogs;
 mod flags;
+#[cfg(debug_assertions)]
+mod folder;
 mod head_start;
 mod instance;
 mod ipc;
@@ -19,6 +21,7 @@ mod offline;
 mod page;
 mod picture;
 mod platform;
+mod rest;
 mod services;
 mod shell;
 mod smoke;
