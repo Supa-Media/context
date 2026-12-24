@@ -13,8 +13,9 @@ gateway forwards it with the connection's own access token to
 `POST /gateway/feedback`, which spends the same two proofs as every gateway
 route: the gateway secret, and the token, resolved to its person by the
 control plane. From there it is the app's intake: the same ten-a-day budget per
-person, shared with the bug button, the same Sentry envelope, the report never
-stored. The source is always `agent` and the envelope names the AI app from
+person, shared with the bug button, the same destination (a private team note
+and, during the move to PostHog, Sentry; `lib/feedback/route.ts`), the report
+never stored in the control plane. The source is always `agent` and the envelope names the AI app from
 the grant; the app's own intake refuses `agent`, so neither kind of report can
 pass itself off as the other.
 

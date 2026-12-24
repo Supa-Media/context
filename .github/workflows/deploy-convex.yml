@@ -289,6 +289,8 @@ jobs:
           # working state: the tab says PostHog isn't connected.
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          # The public, write-only project token, for errors and feedback counts (SUPA-256).
+          POSTHOG_PROJECT_TOKEN: ${{ vars.EXPO_PUBLIC_POSTHOG_KEY || secrets.EXPO_PUBLIC_POSTHOG_KEY }}
           # Tex's saved browser profiles (`functions/browserProfiles.ts`): the
           # same Browserbase key the screenshot Worker drives browsers with,
           # here to make each profile and delete it with its account,
@@ -358,7 +360,7 @@ jobs:
             CUSTOM_DOMAINS_ZONE_ID CUSTOM_DOMAINS_TARGET \
             FEEDBACK_SENTRY_DSN X_PIXEL_TOKEN \
             META_CAPI_TOKEN CLOUDFLARE_ANALYTICS_TOKEN CLOUDFLARE_ANALYTICS_ACCOUNT_ID \
-            POSTHOG_PERSONAL_API_KEY POSTHOG_PROJECT_ID \
+            POSTHOG_PERSONAL_API_KEY POSTHOG_PROJECT_ID POSTHOG_PROJECT_TOKEN \
             BROWSERBASE_API_KEY BROWSERBASE_PROJECT_ID BROWSER_USE_API_KEY \
             STORAGE_MOVER_ORIGIN REPORTS_EMAIL SIGNUP_ALERTS_EMAIL SIGNUP_CHANNEL_SPLIT SIGN_IN_DEVICES \
             TEST_ACCOUNT_EMAIL
