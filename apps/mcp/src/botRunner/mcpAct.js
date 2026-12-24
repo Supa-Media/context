@@ -42,7 +42,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect", bot: "<bot mail name>" }, Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -61,7 +61,7 @@ export async function toolBotRun(store, raw, session) {
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
   if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
   if (ask.op.startsWith("environment-")) return toolText(JSON.stringify(environmentAnswerOf(ask, body)));
-  return toolText(JSON.stringify(ask.harness === "codex" || ask.harness === "antigravity" || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
+  return toolText(JSON.stringify(["codex", "antigravity", "claude-code"].includes(ask.harness) || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
 
 /** What the agent is told beside each answer, so it does the next step with the person. */
