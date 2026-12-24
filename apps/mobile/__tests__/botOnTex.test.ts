@@ -100,6 +100,16 @@ describe("who gets the new page", () => {
   });
 });
 
+describe("its status", () => {
+  test("a bot that waits has the amber icon its chat has; one that answers is words alone", async () => {
+    const icons = (container: HTMLElement) => one("agent-mail-bot-status", container).querySelectorAll("svg").length;
+    expect(icons((await panel({ run: texIO().io, props: TEX_CARD })).container)).toBe(0);
+    const { container } = await panel({ run: texIO().io, props: { ...TEX_CARD, paused: "true" } });
+    expect(strip(one("agent-mail-bot-status", container).textContent)).toBe("StatusPaused");
+    expect(icons(container)).toBe(1);
+  });
+});
+
 describe("one solid button at a time", () => {
   test("Chat goes quiet while a row is being changed, and is solid again after", async () => {
     const chat = (container: HTMLElement) => one("bot-panel-chat", container).getAttribute("style") + one("bot-panel-chat", container).className;

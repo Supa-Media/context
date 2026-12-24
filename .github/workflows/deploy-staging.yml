@@ -464,6 +464,8 @@ jobs:
       - name: Export staging web
         working-directory: apps/mobile
         run: pnpm exec expo export --platform web --clear
+      - name: Name what the page may frame
+        run: node scripts/web-frame-policy.mjs apps/mobile/dist
       - uses: actions/upload-artifact@v4
         with:
           name: staging-web

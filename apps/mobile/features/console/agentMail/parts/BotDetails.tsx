@@ -140,7 +140,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
   return (
     <>
       {/* What the runner last knew of a bot on Tex's system is not how it is doing now. */}
-      <BotNow sign={bot.settings === undefined ? sign : undefined} known={bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(", ")} trouble={bot.trouble}>
+      <BotNow sign={bot.settings === undefined ? sign : undefined} known={bot.status === null ? null : [bot.status.words, bot.status.more].filter(Boolean).join(", ")} tone={bot.settings !== undefined && bot.status?.tone === "waiting" ? "waiting" : undefined} trouble={bot.trouble}>
         {bot.onChat === undefined && bot.onPause === undefined && (bot.onWake === undefined || bot.paused) ? null : (
           <View style={styles.acts}>
             {bot.onChat === undefined ? null : <Button kind={bot.quietChat === true ? "quiet" : "primary"} size={size} label="Chat" accessibilityLabel={name === null ? "Chat" : `Chat with ${name}`} onPress={bot.onChat} testID="bot-panel-chat" />}
