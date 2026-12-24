@@ -143,6 +143,13 @@ test("the upload runs unless the variable is 0, so also when nobody set it", () 
   assert.equal(after.match(/^ {6}- /gm).length, after.match(/^ {8}if: steps\.switch\.outputs\.on == 'true'$/gm).length, "every later step waits for the switch");
 });
 
+// The gateway's first upload in production could not build: pnpm reads `./apps/mcp...` as that folder alone, and
+// `{apps/mcp}...` as the folder and the workspace packages it bundles. (This job has no pnpm to ask.)
+test("the upload installs the workspace packages the bundle holds", () => {
+  const { script } = stepOf(read("upload-server-source-map.yml"), "Build the bundle");
+  assert.match(script, /^pnpm install --filter "\{\$FOLDER\}\.\.\." --frozen-lockfile$/m);
+});
+
 test("the upload job holds PostHog's key and no other secret, and its failure is not the run's", () => {
   const workflow = read("upload-server-source-map.yml");
   const secrets = new Set([...workflow.matchAll(/secrets\.(\w+)/g)].map(([, name]) => name));
