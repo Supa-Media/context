@@ -90,8 +90,9 @@ picture of what it last showed (`picture.rs`), and does not take clicks. The
 picture goes when the page says it has drawn, and after four seconds whatever it
 says.
 
-It is off in the builds people get, behind the `last-look` feature, until the
-rules below have been tried by somebody who did not write them.
+It is off in the builds people get, behind the `last-look` feature, until Dev
+says yes to it and the rules below have been tried by somebody who did not write
+them.
 
 A picture is a copy of somebody's notes outside the store they live in, so:
 
@@ -119,6 +120,33 @@ fact: the page has not said that nobody is signed in.
 
 The time to the picture is not the time to the console. They are reported apart,
 and only the second is compared with the Electron app.
+
+### One letter doubled the main script
+
+WebKit keeps a script at one byte a letter, unless it holds a single letter past
+Latin-1, and then at two. The main script is 4.5 MB of plain ASCII, and had one
+curly apostrophe, in a `String.raw` template the build cannot rewrite. It is
+written as an escape now, which a regular expression reads the same way.
+`asciiRawStrings.test.ts` fails if another arrives.
+
+### What the numbers say
+
+Ten launches each on one test Mac, signed out, the apps taking turns, medians of
+the nine after the first (2026-12-24):
+
+| | Electron | Rust before the head start | Rust with it |
+|---|---|---|---|
+| Window | 1.8 s | 0.8 s | 0.9 s |
+| Finished page | 2.7 s | 3.8 s | 3.7 s |
+
+The window is about twice as fast and the finished page is slower. Launch by
+launch, the head start and the local fonts took 0.2 s off the finished page, and
+were quicker in seven of nine. They did nothing for the window.
+
+What is left is not in this app. WebKit starts its page process from nothing at
+each launch, and reads all 11 MB of the console's scripts again, because it
+keeps no compiled copy for a page as Chromium does. Loading less script at
+launch is the next real gain, and it would help the website as well.
 
 ### Measuring it
 
