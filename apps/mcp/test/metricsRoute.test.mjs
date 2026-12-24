@@ -379,6 +379,41 @@ test("a sheet whose read fails gives its room back, and the next ask is served",
   assert.ok(byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged").periods.some(({ value }) => value === 50));
 });
 
+// SABOTAGE: drop `throws: true` in `serveMetrics` → the first is 409; in `metricInputs` → the second is 200, with the
+// linked sheet's metric hidden.
+test("an object too busy to answer is 503, never 409 or a hidden metric", { skip }, async () => {
+  const w = await world({
+    ...NOTES,
+    "data/github/about.md": "---\nsource: github\nsheets:\n  - \"[[data/github/2026/pulls.csv]]\"\n---\n# GitHub\n",
+  });
+  let facts = 0;
+  let failAt = 1;
+  onObject(w, async (op, call) => {
+    if (op === "ws.facts" && (facts += 1) === failAt) throw new Error("Durable Object is overloaded. Requests queued for too long.");
+    return await call();
+  });
+  for (failAt of [1, 2]) {
+    facts = 0;
+    const answer = await ask(w, w.alice.token, metrics("merged"));
+    assert.equal(facts, failAt);
+    assert.deepEqual([answer.status, answer.body], [503, { error: "workspace_busy" }]);
+  }
+  facts = 9;
+  assert.equal((await ask(w, w.alice.token, metrics("merged"))).status, 200);
+});
+
+// SABOTAGE: return null for every error in `sheetAt` → the metric is hidden, and this fails.
+test("a sheet that could not be read is an error that says so, and the other metrics keep their values", { skip }, async () => {
+  const w = await world({ ...NOTES, "data/github/pull-requests.csv": bigSheet(200_000) });
+  onObject(w, async (op, call) => {
+    if (op === "get") throw new Error("Durable Object is overloaded. Requests queued for too long.");
+    return await call();
+  });
+  const readings = byPath((await ask(w, w.alice.token, metrics("merged", "per-pr", "revenue"))).body);
+  for (const name of ["merged", "per-pr"]) assert.deepEqual(readings.get(name).latest, { value: null, status: "error", note: "its data couldn't be read just now" });
+  assert.equal(readings.get("revenue").periods.some(({ value }) => value === 612), true);
+});
+
 // SABOTAGE: two gates stand here, the `canSee` filter in `serveMetrics` and the object's own judgment of the lookup, and
 // either alone holds. Drop the filter and send the lookup as scope "private" → its words leave the object, and this fails.
 test("a sheet the reader may not see never leaves the object, small or large, though others are read beside it", { skip }, async () => {
