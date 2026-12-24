@@ -79,7 +79,7 @@ import { redrawDiagrams } from "../livePreview/diagram";
 
 export function LiveEditor({
   value,
-  editable,
+  editable, typingSoon,
   onChange,
   presence,
   onSave,
@@ -341,7 +341,7 @@ export function LiveEditor({
       host,
       view,
       value,
-      editable,
+      editable, typingSoon,
       editableCompartment,
       latestValue,
       bound,
@@ -573,9 +573,9 @@ export function LiveEditor({
     const current = view.current;
     if (current === null) return;
     current.dispatch({
-      effects: editableCompartment.current.reconfigure(editability(editable)),
+      effects: editableCompartment.current.reconfigure(editability(editable, typingSoon)),
     });
-  }, [editable]);
+  }, [editable, typingSoon]);
 
   /*
     The find bar belongs to the document it was searching.
