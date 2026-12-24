@@ -1,4 +1,8 @@
-//! Install the runner as a per-user background service (launchd or systemd --user).
+//! Install the runner as a background service: per user by default (launchd or
+//! systemd --user, starts at login), or with `--system` as a systemd system
+//! unit that starts at boot with nobody logged in, for a server with no screen.
+//! The system unit still runs the runner as the person who installed it
+//! (`User=`), never as root on their behalf.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -91,6 +95,245 @@ fn systemd_arg(s: &str) -> String {
         .replace('%', "%%")
         .replace('$', "$$");
     format!("\"{escaped}\"")
+}
+
+pub const SYSTEM_UNIT_DIR: &str = "/etc/systemd/system";
+
+pub fn system_unit_path() -> PathBuf {
+    Path::new(SYSTEM_UNIT_DIR).join(UNIT)
+}
+
+/// A login name as it may appear after `User=`: nothing that could end the
+/// line or start another directive.
+pub fn is_user_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.starts_with('-')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+fn has_control(s: &str) -> bool {
+    s.chars().any(char::is_control)
+}
+
+/// The PATH a system unit carries, so `claude`, `codex` and what they start
+/// (node, git) are found with no login shell: where the coding tools are now
+/// (`found`), the runner's own tools folder, the person's `~/.local/bin`, the
+/// runner's folder, then the system's. Only absolute folders with no `:` or
+/// control character; each once.
+pub fn service_path(home: &Path, exe: &Path, tools: Option<&Path>, found: &[PathBuf]) -> String {
+    let mut dirs: Vec<PathBuf> = found.to_vec();
+    dirs.extend(tools.map(|t| t.join("bin")));
+    dirs.push(home.join(".local/bin"));
+    dirs.extend(exe.parent().map(Path::to_path_buf));
+    for d in [
+        "/usr/local/sbin",
+        "/usr/local/bin",
+        "/usr/sbin",
+        "/usr/bin",
+        "/sbin",
+        "/bin",
+    ] {
+        dirs.push(PathBuf::from(d));
+    }
+    let mut out: Vec<String> = vec![];
+    for d in dirs {
+        let text = d.to_string_lossy().into_owned();
+        if d.is_absolute() && !text.contains(':') && !has_control(&text) && !out.contains(&text) {
+            out.push(text);
+        }
+    }
+    out.join(":")
+}
+
+/// The system unit for a server with no screen: starts at boot, as `user`,
+/// with the runner's own folder named and a PATH that finds the coding tools.
+/// Every value is refused if it could end its line: a path or a name with a
+/// line break in it would otherwise write directives of its own (`User=root`).
+pub fn system_unit(exe: &Path, user: &str, state_dir: &Path, path: &str) -> Result<String> {
+    let exe_text = exe.to_string_lossy();
+    let dir_text = state_dir.to_string_lossy();
+    if !is_user_name(user) {
+        bail!("not a login name a unit can carry: {user:?}");
+    }
+    if !exe.is_absolute() || has_control(&exe_text) {
+        bail!("the runner path must be absolute and have no control characters");
+    }
+    if !state_dir.is_absolute() || has_control(&dir_text) {
+        bail!("the runner's folder must be an absolute path with no control characters");
+    }
+    if path.is_empty() || has_control(path) {
+        bail!("the PATH for the service must have no control characters");
+    }
+    Ok(format!(
+        r#"[Unit]
+Description=Context machine runner
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User={user}
+WorkingDirectory=~
+Environment={path_env}
+ExecStart={exe} --dir {dir} run
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+"#,
+        path_env = systemd_env("PATH", path),
+        exe = systemd_arg(&exe_text),
+        dir = systemd_arg(&dir_text),
+    ))
+}
+
+/// `Environment="KEY=value"`: quoted, with `%` doubled (a specifier there).
+fn systemd_env(key: &str, value: &str) -> String {
+    let escaped = value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%");
+    format!("\"{key}={escaped}\"")
+}
+
+/// One word for a POSIX shell, for the command a person is asked to paste.
+fn sh_quote(s: &str) -> String {
+    let plain = !s.is_empty()
+        && s.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '+' | ':' | '@')
+        });
+    if plain {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
+
+/// What a person who is not root pastes to put the staged unit in place.
+pub fn sudo_install_command(staged: &Path) -> String {
+    format!(
+        "sudo install -m 0644 -o root -g root {} {} && sudo systemctl daemon-reload && sudo systemctl enable --now {UNIT}",
+        sh_quote(&staged.to_string_lossy()),
+        system_unit_path().display()
+    )
+}
+
+pub fn sudo_uninstall_command() -> String {
+    format!(
+        "sudo systemctl disable --now {UNIT} && sudo rm -f {} && sudo systemctl daemon-reload",
+        system_unit_path().display()
+    )
+}
+
+/// Who a root shell is acting for, and what to do about it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Installer {
+    /// Not root: stage the unit and print the one command that needs root.
+    Stage,
+    /// Root in its own right: write the unit, running as root.
+    Root,
+    /// Root through sudo: the runner's folder would be root's, not theirs.
+    ViaSudo,
+}
+
+pub fn installer(uid: u32, sudo_user: Option<&str>) -> Installer {
+    match (uid, sudo_user) {
+        (0, Some(u)) if !u.is_empty() && u != "root" => Installer::ViaSudo,
+        (0, _) => Installer::Root,
+        _ => Installer::Stage,
+    }
+}
+
+const MAC_SYSTEM: &str = "A system-wide service (a LaunchDaemon) is not supported on a Mac yet. \
+`context-machine service install` without --system installs the per-user agent, which starts when you log in; \
+for a Mac nobody sits at, turn on automatic login for that user.";
+
+/// `service install --system`: a systemd system unit on Linux.
+pub fn install_system(exe: &Path, home: &Path, state_dir: &Path) -> Result<String> {
+    match platform() {
+        Some(Platform::Linux) => {}
+        Some(Platform::Mac) => bail!(MAC_SYSTEM),
+        None => bail!("the background service is not supported on this platform"),
+    }
+    if unit_path(Platform::Linux, home).exists() {
+        bail!("the per-user service is installed and would run a second runner: run `context-machine service uninstall` first");
+    }
+    let sudo_user = std::env::var("SUDO_USER").ok();
+    let who = installer(uid(), sudo_user.as_deref());
+    if who == Installer::ViaSudo {
+        bail!("run this without sudo, as the user the runner should run as: it prints the one command that needs root");
+    }
+    let user = user_name().context("could not tell which user this is")?;
+    let mut found: Vec<PathBuf> = vec![];
+    for tool in ["claude", "codex"] {
+        if let Some(dir) = crate::facts::which(tool).and_then(|p| p.parent().map(Path::to_path_buf))
+        {
+            found.push(dir);
+        }
+    }
+    let tools = crate::install::tools_dir();
+    let path = service_path(home, exe, tools.as_deref(), &found);
+    let body = system_unit(exe, &user, state_dir, &path)?;
+    let target = system_unit_path();
+    if who == Installer::Root {
+        write_file(&target, &body)?;
+        run("systemctl", &["daemon-reload"])?;
+        run("systemctl", &["enable", "--now", UNIT])?;
+        return Ok(format!(
+            "Installed {} and started the runner. It starts at boot, as root: some coding tools refuse full permission as root, so a user of its own is better.",
+            target.display()
+        ));
+    }
+    let staged = state_dir.join(UNIT);
+    write_file(&staged, &body)?;
+    Ok(format!(
+        "Wrote the unit to {}. It runs the runner as {user} at boot, with nobody logged in.\nPutting it in place needs root. Run:\n\n  {}\n",
+        staged.display(),
+        sudo_install_command(&staged)
+    ))
+}
+
+/// `service uninstall --system`.
+pub fn uninstall_system() -> Result<String> {
+    if platform() != Some(Platform::Linux) {
+        bail!(MAC_SYSTEM);
+    }
+    let target = system_unit_path();
+    if !target.exists() {
+        return Ok("No system service was installed.".to_string());
+    }
+    if uid() != 0 {
+        return Ok(format!(
+            "Removing the system service needs root. Run:\n\n  {}\n",
+            sudo_uninstall_command()
+        ));
+    }
+    let _ = run("systemctl", &["disable", "--now", UNIT]);
+    fs::remove_file(&target).with_context(|| format!("remove {}", target.display()))?;
+    let _ = run("systemctl", &["daemon-reload"]);
+    Ok(format!(
+        "Stopped the runner and removed {}.",
+        target.display()
+    ))
+}
+
+pub fn system_installed() -> bool {
+    platform() == Some(Platform::Linux) && system_unit_path().exists()
+}
+
+/// This user's login name, from `id -un`, else the environment.
+fn user_name() -> Option<String> {
+    Command::new("id")
+        .arg("-un")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|n| !n.is_empty())
+        .or_else(|| std::env::var("USER").ok().filter(|n| !n.is_empty()))
 }
 
 fn xml_escape(s: &str) -> String {
@@ -192,6 +435,13 @@ pub fn uninstall(home: &Path) -> Result<String> {
 
 pub fn stop() -> Result<String> {
     let p = platform().context("the background service is not supported on this platform")?;
+    if system_installed() {
+        if uid() != 0 {
+            bail!("the system service needs root to stop: sudo systemctl stop {UNIT}");
+        }
+        run("systemctl", &["stop", UNIT])?;
+        return Ok("Stopped the runner.".to_string());
+    }
     match p {
         Platform::Mac => run("launchctl", &["bootout", mac_target().as_str()])?,
         Platform::Linux => run("systemctl", &["--user", "stop", UNIT])?,
@@ -201,6 +451,14 @@ pub fn stop() -> Result<String> {
 
 /// After `context-machine update`: the background service, if it is running, moves onto the new binary.
 pub fn restart_if_running() {
+    if system_installed() {
+        if uid() != 0 || run("systemctl", &["try-restart", UNIT]).is_err() {
+            println!(
+                "The system service moves onto it when it restarts: sudo systemctl restart {UNIT}"
+            );
+        }
+        return;
+    }
     let done = match platform() {
         Some(Platform::Linux) => run("systemctl", &["--user", "try-restart", UNIT]).is_ok(),
         Some(Platform::Mac) => {
@@ -304,6 +562,134 @@ mod tests {
     fn systemd_unit_escapes_specifiers_and_quotes() {
         let unit = systemd_unit(Path::new("/x/a%b\"c$d"));
         assert!(unit.contains("ExecStart=\"/x/a%%b\\\"c$$d\" run\n"));
+    }
+
+    const PATH: &str = "/home/sam/.local/bin:/usr/local/bin:/usr/bin:/bin";
+
+    #[test]
+    fn the_system_unit_runs_as_the_person_at_boot() {
+        let unit = system_unit(
+            Path::new("/home/sam/.context-machine/bin/context-machine"),
+            "sam",
+            Path::new("/home/sam/.context-machine"),
+            PATH,
+        )
+        .unwrap();
+        assert!(unit.contains("\nUser=sam\n"), "{unit}");
+        assert!(unit.contains(
+            "\nExecStart=/home/sam/.context-machine/bin/context-machine --dir /home/sam/.context-machine run\n"
+        ), "{unit}");
+        assert!(
+            unit.contains(
+                "\nEnvironment=\"PATH=/home/sam/.local/bin:/usr/local/bin:/usr/bin:/bin\"\n"
+            ),
+            "{unit}"
+        );
+        assert!(unit.contains("Restart=always\nRestartSec=5\n"));
+        assert!(unit.contains("WantedBy=multi-user.target"));
+        assert!(!unit.contains("default.target"));
+        assert!(unit.contains("After=network-online.target"));
+        assert!(unit.contains("NoNewPrivileges=true"));
+        assert_eq!(unit.matches("User=").count(), 1);
+    }
+
+    #[test]
+    fn the_system_unit_quotes_what_it_carries() {
+        let unit = system_unit(
+            Path::new("/srv/My Apps/context-machine"),
+            "svc-bot.1",
+            Path::new("/srv/state 100%"),
+            "/opt/a\"b/bin:/opt/50%/bin",
+        )
+        .unwrap();
+        assert!(
+            unit.contains(
+                "ExecStart=\"/srv/My Apps/context-machine\" --dir \"/srv/state 100%%\" run\n"
+            ),
+            "{unit}"
+        );
+        assert!(
+            unit.contains("Environment=\"PATH=/opt/a\\\"b/bin:/opt/50%%/bin\"\n"),
+            "{unit}"
+        );
+    }
+
+    // Threat: "a name or a path with a line break writes its own directives
+    // into a unit root installs", such as a second `User=root`.
+    #[test]
+    fn nothing_that_ends_a_line_gets_into_the_system_unit() {
+        let exe = Path::new("/opt/context-machine");
+        let dir = Path::new("/home/sam/.context-machine");
+        for user in [
+            "sam\nUser=root",
+            "sam User=root",
+            "",
+            "-sam",
+            "sam;reboot",
+            "%i",
+            "sam\r",
+        ] {
+            assert!(system_unit(exe, user, dir, PATH).is_err(), "{user:?}");
+        }
+        assert!(system_unit(Path::new("/opt/x\nUser=root"), "sam", dir, PATH).is_err());
+        assert!(system_unit(Path::new("relative/context-machine"), "sam", dir, PATH).is_err());
+        assert!(system_unit(
+            exe,
+            "sam",
+            Path::new("/home/sam/x\nExecStartPre=/bin/sh"),
+            PATH
+        )
+        .is_err());
+        assert!(system_unit(exe, "sam", Path::new("state"), PATH).is_err());
+        assert!(system_unit(exe, "sam", dir, "/bin\nUser=root").is_err());
+        assert!(system_unit(exe, "sam", dir, "").is_err());
+    }
+
+    #[test]
+    fn the_service_path_finds_the_tools_first_and_drops_what_it_cannot_carry() {
+        let path = service_path(
+            Path::new("/home/sam"),
+            Path::new("/home/sam/.context-machine/bin/context-machine"),
+            Some(Path::new("/home/sam/.local/share/context-machine/tools")),
+            &[
+                PathBuf::from("/home/sam/.nvm/versions/node/v22/bin"),
+                PathBuf::from("/usr/bin"),
+                PathBuf::from("relative/bin"),
+                PathBuf::from("/odd:dir/bin"),
+                PathBuf::from("/odd\ndir/bin"),
+            ],
+        );
+        assert_eq!(
+            path,
+            "/home/sam/.nvm/versions/node/v22/bin:/usr/bin:/home/sam/.local/share/context-machine/tools/bin:/home/sam/.local/bin:/home/sam/.context-machine/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin:/bin"
+        );
+    }
+
+    #[test]
+    fn someone_who_is_not_root_is_handed_the_exact_command() {
+        assert_eq!(
+            sudo_install_command(Path::new("/home/sam/.context-machine/context-machine.service")),
+            "sudo install -m 0644 -o root -g root /home/sam/.context-machine/context-machine.service /etc/systemd/system/context-machine.service && sudo systemctl daemon-reload && sudo systemctl enable --now context-machine.service"
+        );
+        // A path with a space or a quote stays one word.
+        assert!(
+            sudo_install_command(Path::new("/home/a b/it's/context-machine.service"))
+                .contains(" '/home/a b/it'\\''s/context-machine.service' /etc/systemd/system/")
+        );
+        assert_eq!(
+            sudo_uninstall_command(),
+            "sudo systemctl disable --now context-machine.service && sudo rm -f /etc/systemd/system/context-machine.service && sudo systemctl daemon-reload"
+        );
+    }
+
+    #[test]
+    fn root_through_sudo_is_sent_back_to_run_it_as_themselves() {
+        assert_eq!(installer(1000, None), Installer::Stage);
+        assert_eq!(installer(1000, Some("sam")), Installer::Stage);
+        assert_eq!(installer(0, Some("sam")), Installer::ViaSudo);
+        assert_eq!(installer(0, None), Installer::Root);
+        assert_eq!(installer(0, Some("root")), Installer::Root);
+        assert_eq!(installer(0, Some("")), Installer::Root);
     }
 
     #[test]

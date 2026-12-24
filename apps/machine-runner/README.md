@@ -3,8 +3,11 @@
 The runner that lets Tex, a separate service that reaches Context through its
 door, run jobs on a person's own computer, with the
 `claude` and `codex` CLIs they are already signed in to, inside the folders
-and limits they set. One Rust binary for headless Linux and macOS; the Mac app
-ships the same binary inside it.
+and limits they set. Since 0.3.0 the same runner lends a computer, or a server
+a workspace rents, to the workspace's bots
+([computers](../../docs/decisions/app-and-console/computers.md)). One Rust
+binary for headless Linux and macOS; the Mac app ships the same binary inside
+it.
 
 It only dials out: one WebSocket to the workspace object, nothing listening on
 the machine. The protocol is `packages/shared/src/machineProtocol.schema.json`,
@@ -27,6 +30,46 @@ context-machine service install      # systemd --user or launchd, starts at logi
 context-machine status
 ```
 
+Or all three steps in one line (`--service` installs, pairs and installs the
+per-user service):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sh -s -- --service
+```
+
+### A server with no screen
+
+A per-user service stops at logout unless lingering is on
+(`loginctl enable-linger $USER`). On a server, install the system unit
+instead: it starts at boot with nobody logged in, and still runs the runner as
+you, never as root on your behalf.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sh -s -- --service=system
+# or, with the runner already installed and paired:
+context-machine service install --system
+```
+
+Run it as the user the runner should run as, without `sudo`. It writes the
+unit into the runner's own folder and prints the one command that needs root:
+
+```sh
+sudo install -m 0644 -o root -g root ~/.context-machine/context-machine.service /etc/systemd/system/context-machine.service \
+  && sudo systemctl daemon-reload && sudo systemctl enable --now context-machine.service
+```
+
+The unit carries `User=<you>`, the runner's folder (`--dir`), and a `PATH`
+that holds where `claude` and `codex` are at install time, `~/.local/bin` and
+the system folders, so the tools are found with no login shell;
+`WantedBy=multi-user.target`, `Restart=always`. Sign the coding tool in as
+that user first (or from the computer's page in Context). A shell that is
+root in its own right installs the unit directly and the runner runs as root:
+a user of its own is better. Pairing still ends with a person's yes on the
+short code: a server is never trusted because it asked.
+`context-machine service uninstall --system` removes it. A Mac has no
+system-wide service yet (no LaunchDaemon): `--system` says so, and the
+per-user agent with automatic login is the way for a Mac nobody sits at.
+
 ### Updates
 
 A runner put in place by `install.sh` keeps itself up to date: five minutes
@@ -43,8 +86,8 @@ does it at once.
 | --- | --- |
 | `pair [--endpoint URL] [--name NAME]` | Pairs with a short code. Every poll is signed with the machine key. |
 | `run` | Connects and takes jobs in the foreground. |
-| `status [--json]` | Pairing, tools, slots, today's and this week's use. |
-| `service install\|uninstall`, `stop` | The background service. |
+| `status [--json]` | Pairing, tools, slots, today's and this week's use, and the `when` rule in effect; under `away`, whether the computer counts as away now and why (idle seconds, no screen, on battery). |
+| `service install\|uninstall [--system]`, `stop` | The background service: per user by default, or a systemd system unit that starts at boot (Linux). |
 | `update` | Updates to the newest release now and restarts the background service onto it. |
 | `forget` | Removes the service, the key, the grant and every run's files. |
 | `key [--json]` | Prints the public key (made on first use); with `--json`, `{publicKey, facts}`. |
@@ -78,7 +121,9 @@ The grant file must be mode 0600. With `--status-json`, stdout carries one
 JSON line per change: `state` is `starting`, `online`, `offline`, `paused`,
 `notReady` or `failed`, with `busy`, `slots`, `recommended`, `most`,
 `notReady`, `pausedUntil` and `freeMemoryMb` (`failed` carries `error`).
-SIGTERM exits 0. A `goodbye` exits non-zero; `revoked` also deletes the grant.
+SIGTERM exits 0. A `goodbye` exits non-zero: `revoked` exits 3 and deletes the
+grant (the app forgets its stored grant on 3 and registers again), any other
+exits 1.
 
 Release assets: `context-machine-<target>.tar.gz` with a `.sha256`, for
 `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
@@ -105,6 +150,25 @@ The gateway checks the rules too, but the runner never trusts it to: every
   the longest run, an optional weekly token ceiling, slots (one kept for the
   owner if asked), free memory of at least 1 GB, and a pause while a plan is
   at 95% or rejected, until it resets. Days are the owner's time zone.
+- **When.** `rules.when` is `never`, `away` or `always` (absent: `always`).
+  `never` refuses everything (`rule`). `away` refuses a bot's run and anyone
+  else's job with `inUse` unless the computer is away: no keyboard or pointer
+  input for five minutes, or no screen session at all, so a server is always
+  away. On battery nothing new starts under `away`. The owner's own ask to
+  Tex (`fromOwner`, and not a bot's run) is stopped only by `never`. Only new
+  work is checked: nothing stops a run because its owner sat back down. Idle
+  time is one number, read when an assignment arrives: `HIDIdleTime` from
+  `ioreg` on a Mac; on Linux `xprintidle` where there is a display and the
+  program, else the login manager's idle hint for this user's graphical and
+  console sessions. A screen session that cannot be read counts as in use.
+  The runner says it enforces this with the fact `whenRule: true`.
+- **Bots.** An assignment with `kind: "bot"` (the fact `botRuns: true`) is a
+  workspace bot's run. It runs only in the work folder (`@work`), never in
+  one of the owner's folders, never with computer use, and is told it is a
+  bot of a Context workspace, not one of Tex's jobs (the gateway's
+  `settings.systemPrompt` wins when sent). Its grant is a 0600 file deleted
+  when the run ends, as a job's is. `when` governs it even when the bot is the
+  owner's own.
 - **Owner only.** Computer use. Full permission and the folder's own
   `.claude` settings, hooks and MCP servers are every run's, the owner's and
   anyone's they let in: who may send work is the control.
@@ -117,8 +181,12 @@ The gateway checks the rules too, but the runner never trusts it to: every
 
 ```json
 { "folders": ["/home/me/code"], "tools": ["claude"], "maxSlots": 1,
-  "dayMs": 3600000, "ownerOnly": true, "allowedCommands": ["git", "cargo"] }
+  "dayMs": 3600000, "ownerOnly": true, "allowedCommands": ["git", "cargo"],
+  "when": "away" }
 ```
+
+`when` there is the stricter of the two: a local `away` holds when Context
+says `always`, and a local `always` never loosens Context's `away` or `never`.
 
 ## How it runs the CLIs
 
@@ -147,7 +215,9 @@ Each run's process group is killed on cancel, deadline or exit.
   wanted.
 - Sabotage-tested: weakening the folder check, the secret guard, owner-only
   computer use, the day limit, the command-name check, the hello signature or
-  a schema field name each fails its test.
+  a schema field name each fails its test. So does dropping the `away` check,
+  the login-name check on the system unit's `User=`, or exit code 3 for a
+  revoked grant.
 
 ```sh
 cargo test                                               # unit + end-to-end with a fake CLI

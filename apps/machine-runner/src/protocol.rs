@@ -72,6 +72,38 @@ pub enum RefusalCode {
     Rule,
     UnknownRun,
     BadMessage,
+    /// The owner said "when I'm away" and the computer is being used, or is on battery.
+    #[serde(rename = "inUse")]
+    InUse,
+}
+
+/// When work the owner did not ask for themselves may start on this computer
+/// (`Rules.when`). Absent means `always`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    Never,
+    Away,
+    Always,
+}
+
+impl When {
+    pub fn name(self) -> &'static str {
+        match self {
+            When::Never => "never",
+            When::Away => "away",
+            When::Always => "always",
+        }
+    }
+}
+
+/// What an assignment is (`Assign.kind`): a part of one of Tex's jobs, or a
+/// run of one of the workspace's bots. Absent means `job`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssignKind {
+    Job,
+    Bot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +161,12 @@ pub struct MachineFacts {
     /// This runner takes an assignment's `settings`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_settings: Option<bool>,
+    /// This runner enforces `Rules.when`, so the gateway may send `away`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when_rule: Option<bool>,
+    /// This runner takes an assignment's `kind`, so it can run a bot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_runs: Option<bool>,
 }
 
 /// How a run's tool runs, from the gateway's production note, so it changes
@@ -200,6 +238,15 @@ pub struct Rules {
     pub computer_use: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trusted_repos: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<When>,
+}
+
+impl Rules {
+    /// The `when` rule in effect: absent reads as `always`.
+    pub fn when(&self) -> When {
+        self.when.unwrap_or(When::Always)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +288,14 @@ pub struct Assign {
     pub network: bool,
     pub helpers: bool,
     pub computer_use: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<AssignKind>,
+}
+
+impl Assign {
+    pub fn is_bot(&self) -> bool {
+        self.kind == Some(AssignKind::Bot)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -702,6 +757,40 @@ mod tests {
             pair_signing_text("pair_1"),
             "context-machine-pair:v1:pair_1"
         );
+    }
+
+    /// The names `docs/decisions/app-and-console/computers.md` fixes, exactly.
+    #[test]
+    fn the_computers_contract_names() {
+        let r: Rules = serde_json::from_value(serde_json::json!({
+            "folders": [], "tools": [], "limits": Limits::default(), "computerUse": false, "when": "away"
+        }))
+        .unwrap();
+        assert_eq!(r.when, Some(When::Away));
+        assert_eq!(serde_json::to_value(&r).unwrap()["when"], "away");
+        for (word, when) in [("never", When::Never), ("always", When::Always)] {
+            assert_eq!(serde_json::from_value::<When>(word.into()).unwrap(), when);
+        }
+        assert!(serde_json::from_value::<When>("sometimes".into()).is_err());
+        // Absent stays absent on the wire and reads as always.
+        let plain = Rules::default();
+        assert_eq!(plain.when(), When::Always);
+        assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+
+        assert_eq!(
+            serde_json::to_value(RefusalCode::InUse).unwrap(),
+            "inUse",
+            "the refusal code is camelCase, unlike the older ones"
+        );
+        assert_eq!(
+            serde_json::to_value(AssignKind::Bot).unwrap(),
+            serde_json::json!("bot")
+        );
+        assert_eq!(
+            serde_json::from_value::<AssignKind>("job".into()).unwrap(),
+            AssignKind::Job
+        );
+        assert!(serde_json::from_value::<AssignKind>("shell".into()).is_err());
     }
 
     #[test]

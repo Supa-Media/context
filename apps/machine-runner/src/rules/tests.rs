@@ -3,6 +3,7 @@
 //! sabotage runs that proved each one fails when its check is removed.
 
 use super::*;
+use crate::idle::{Idle, Presence};
 use crate::protocol::PermissionMode;
 use crate::protocol::{Limits, RunGrant};
 use std::fs;
@@ -43,6 +44,7 @@ fn rules(f: &Fixture) -> Rules {
         },
         computer_use: true,
         trusted_repos: None,
+        when: None,
     }
 }
 
@@ -73,6 +75,7 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         network: false,
         helpers: false,
         computer_use: false,
+        kind: None,
     }
 }
 
@@ -87,6 +90,7 @@ fn snap(ledger: &Ledger, running: u32) -> Snapshot<'_> {
         ledger,
         utc_offset_minutes: 0,
         work: None,
+        presence: Presence::UNREAD,
     }
 }
 
@@ -379,6 +383,7 @@ fn local_limits_only_narrow() {
         },
         computer_use: false,
         trusted_repos: None,
+        when: None,
     };
     let local = LocalLimits {
         folders: Some(vec![s(&f.allowed)]),
@@ -387,6 +392,7 @@ fn local_limits_only_narrow() {
         tools: Some(vec![Tool::Claude]),
         owner_only: true,
         allowed_commands: Some(vec!["git".into(), "rm -rf /".into(), "$(curl x)".into()]),
+        when: None,
     };
     let e = effective(&wide, &local, 4);
     assert_eq!(e.folders, vec![s(&f.allowed)]);
@@ -462,3 +468,5 @@ fn local_folders_narrow_the_work_folder_out() {
     };
     assert_eq!(ready_work_dir(&local), None);
 }
+
+mod when;

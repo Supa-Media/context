@@ -3,6 +3,13 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sh
 #   sh install.sh --version 0.1.0
+#   curl -fsSL .../install.sh | sh -s -- --service
+#
+# --service also pairs this computer (it prints a link and a short code; a person
+# says yes in Context) and installs the background service for your user, so one
+# line takes a computer from nothing to connected. --service=system installs the
+# system unit instead, for a server with no screen: it starts at boot with nobody
+# logged in, and the runner prints the one sudo command that puts it in place.
 #
 # It asks GitHub for the newest release whose tag starts with machine-runner-v,
 # because "latest" belongs to whichever release was made last in this repository.
@@ -21,6 +28,7 @@ TAG_PREFIX="machine-runner-v"
 INSTALL_DIR="${CONTEXT_MACHINE_DIR:-$HOME/.context-machine}"
 BIN_DIR="$INSTALL_DIR/bin"
 VERSION="${CONTEXT_MACHINE_VERSION:-}"
+SERVICE=""
 
 die() {
   echo "install.sh: $*" >&2
@@ -38,8 +46,19 @@ while [ $# -gt 0 ]; do
       VERSION="${1#--version=}"
       shift
       ;;
+    --service)
+      SERVICE="user"
+      shift
+      ;;
+    --service=user|--service=system)
+      SERVICE="${1#--service=}"
+      shift
+      ;;
+    --service=*)
+      die "--service takes user or system, not ${1#--service=}"
+      ;;
     -h|--help)
-      echo "usage: install.sh [--version X]   (X is 0.1.0 or machine-runner-v0.1.0)"
+      echo "usage: install.sh [--version X] [--service[=user|system]]   (X is 0.1.0 or machine-runner-v0.1.0)"
       exit 0
       ;;
     *)
@@ -117,16 +136,48 @@ chmod 0755 "$BIN_DIR/context-machine.new"
 mv -f "$BIN_DIR/context-machine.new" "$BIN_DIR/context-machine"
 
 echo "Installed $BIN_DIR/context-machine"
+
+path_hint() {
+  case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *)
+      echo
+      echo "$BIN_DIR is not on your PATH. Add this line to your shell profile:"
+      echo "  export PATH=\"$BIN_DIR:\$PATH\""
+      ;;
+  esac
+}
+
+if [ -n "$SERVICE" ]; then
+  # The runner keeps its key and grant in the folder it was installed into.
+  CONTEXT_MACHINE_DIR="$INSTALL_DIR"
+  export CONTEXT_MACHINE_DIR
+  cd "$HOME" 2>/dev/null || cd /
+  echo
+  # Pairing ends with a person's yes on the code it prints: a computer is never
+  # trusted because it asked.
+  "$BIN_DIR/context-machine" pair || die "pairing did not finish; run: $BIN_DIR/context-machine pair"
+  echo
+  if [ "$SERVICE" = "system" ]; then
+    "$BIN_DIR/context-machine" service install --system \
+      || die "could not write the system service; run: $BIN_DIR/context-machine service install --system"
+  else
+    "$BIN_DIR/context-machine" service install \
+      || die "could not install the service; run: $BIN_DIR/context-machine service install"
+    if [ "$os" = "Linux" ]; then
+      echo
+      echo "To keep it running after you log out, and start it at boot:"
+      echo "  loginctl enable-linger \"\$USER\""
+      echo "For a server with no screen, the system unit does that without lingering:"
+      echo "  $BIN_DIR/context-machine service uninstall && $BIN_DIR/context-machine service install --system"
+    fi
+  fi
+  path_hint
+  exit 0
+fi
+
 echo
 echo "Next:"
 echo "  context-machine pair"
 echo "  context-machine service install"
-
-case ":$PATH:" in
-  *":$BIN_DIR:"*) ;;
-  *)
-    echo
-    echo "$BIN_DIR is not on your PATH. Add this line to your shell profile:"
-    echo "  export PATH=\"$BIN_DIR:\$PATH\""
-    ;;
-esac
+path_hint

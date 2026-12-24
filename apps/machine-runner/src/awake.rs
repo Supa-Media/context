@@ -55,7 +55,7 @@ fn start_inhibitor() -> Option<Child> {
     cmd.spawn().ok()
 }
 
-async fn on_mains_power() -> bool {
+pub async fn on_mains_power() -> bool {
     if cfg!(target_os = "macos") {
         let out = Command::new("pmset").args(["-g", "batt"]).output().await;
         return out
