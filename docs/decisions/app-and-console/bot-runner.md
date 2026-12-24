@@ -697,4 +697,4 @@ once used a fresh session that knew nothing of the run: it said "0 helpers runni
   refuses it, so it never asks for a reply. `work` shows each steer once in its next answer (`steers.mjs`),
   `next-asks` prints it marked, and an unseen one is carried to the next run once.
 
-`HUMAN_REPLY_SLOT=0` turns the slot off; each reply logs `human_reply_end`. Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.
+`HUMAN_REPLY_SLOT=0` turns the slot off; each reply logs `human_reply_end`, a coordinator's too (`mode: coordinator`, with its wait and turn). Reversing it: `humanReplyFork` or `humanReplySlot.test.mjs` fails.

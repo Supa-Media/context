@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
+import { coordinatorEnds } from "./replyEnds.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
 import { startRelay } from "./coordinatorRelay.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
@@ -114,6 +115,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const ends = new Set(); // threads whose end a turn has seen
   const told = new Set(); // messages between threads a turn has seen
   const asked = new Map(); // how many turns were shown each unanswered message
+  const waitingSince = new Map(); // when the loop first saw each unanswered message, for the runner's log
   let left = new Set(); // work and ended threads it has looked at twice and left as they are
   let steers = [], turns = 0, calls = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
@@ -216,6 +218,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // New mail means the list is old. `work start` read it a moment ago for the first turn.
     if (again !== "start" && events.some((e) => e.item.type !== "signal")) await refresh(person ? times.refreshForPerson : times.refresh);
     const before = await look();
+    for (const p of before.people) if (!waitingSince.has(p.key)) waitingSince.set(p.key, Date.now());
     // A thread stopped and restarted in one turn ends after that turn's snapshot and is settled before the next: there is
     // nothing to tell, and its result file must not wake the model again and again (2026-12-23, one bot every 15 seconds).
     if (fresh) for (const name of finished) if (!before.threads.some((t) => name === `helper-${t.id.slice(2)}.json`)) ends.add(name);
@@ -224,6 +227,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
     const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
+    const turnAt = Date.now();
     const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
     last = outcome;
@@ -250,6 +254,11 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     fails = 0;
     if (outcome.changed) await refresh(times.refresh, new Set(events.map((e) => e.name)));
     const after = await look();
+    // For the runner's log (`replyEndLog.js`): who this turn answered, how long they had waited and in which turn.
+    if (fresh) try {
+      const stats = coordinatorEnds({ stats: readJson(join(dir, "human-stats.json")), before, after, first: waitingSince, asked, at: Date.now(), durationMs: Date.now() - turnAt });
+      if (stats) writeJson(join(dir, "human-stats.json"), stats);
+    } catch { /* a log only */ }
     again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });
     if (!focus) left = leftOf({ left, snapshot: after, before, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;

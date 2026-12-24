@@ -152,6 +152,10 @@ test("a person still waiting when a turn was cut off gets a longer turn that onl
   assert.match(first, /w:1/);
   assert.ok(second.includes("a:1") && !second.includes("w:1"));
   assert.match(third, /w:1/);
+  // The runner's log reads who was answered from here: once, in the second turn that showed them, with no key.
+  const { ends } = JSON.parse(readFileSync(join(l.dir, "human-stats.json"), "utf8"));
+  assert.deepEqual(ends.map((end) => [end.n, end.outcome, end.mode, end.turns]), [[1, "answered", "coordinator", 2]]);
+  assert.ok(ends[0].waitMs >= ends[0].durationMs && ends[0].durationMs > 0);
 });
 
 test("signals wake it once each, a thread's end is not told twice, and a burst is one wake", linux, async (t) => {
