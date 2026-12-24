@@ -14,7 +14,7 @@ import { StyleSheet } from "react-native";
 import type { PropertyChanges } from "../useFolderPage";
 import { summaryWords, titleOf, type EnvironmentSummary } from "./environments";
 import { EditFoot, Note, OptionRows } from "./RunParts";
-import { lostWords, type ProviderId } from "./runOrder";
+import { lostWords } from "./runOrder";
 import { useSecretCounts } from "./EnvironmentsList";
 import type { BotRunIO } from "./useBotRunIO";
 
@@ -33,20 +33,20 @@ export interface EnvironmentEditorProps {
   /** The runner's IO and this bot, to count each environment's sealed secrets; absent, none are counted. */
   io?: BotRunIO;
   bot?: string;
-  /** The backups its runs use now (`RunOrderRow.tsx`): a pick that would lose one says so before it is saved. */
-  inUse?: readonly ProviderId[];
+  /** Whether the bot has a run order (`RunOrderRow.tsx`): a pick that would lose a backup says so before it is saved. */
+  ranked?: boolean;
 }
 
 /** The row's value: the environment's name as words, or No environment. */
 export const environmentWords = (environment: string | null) => (environment === null ? NO_ENVIRONMENT : titleOf(environment));
 
-export function EnvironmentEditor({ environment, environments, write, close, onEdit, io, bot, inUse }: EnvironmentEditorProps) {
+export function EnvironmentEditor({ environment, environments, write, close, onEdit, io, bot, ranked = false }: EnvironmentEditorProps) {
   const styles = useThemedStyles(makeStyles);
   const [picked, setPicked] = useState(environment ?? NONE);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const secrets = useSecretCounts(io, bot ?? null, environments);
-  const lost = useLostBackups(picked === (environment ?? NONE) ? undefined : picked === NONE ? null : picked, io, bot, inUse);
+  const lost = useLostBackups(picked === (environment ?? NONE) ? undefined : picked === NONE ? null : picked, ranked ? io : undefined, bot);
   // A card can name an environment whose note is gone: it stays a choice, so saving keeps what the card says.
   const names = environments.map((each) => each.name);
   const options = [
@@ -79,16 +79,22 @@ export function EnvironmentEditor({ environment, environments, write, close, onE
   );
 }
 
-/** The backups that have no login in the picked environment (undefined: the card's own, nothing to say), asked of the gateway. */
-function useLostBackups(picked: string | null | undefined, io: BotRunIO | undefined, bot: string | undefined, inUse: readonly ProviderId[] | undefined) {
+/**
+ * The backups in use now that have no login in the picked environment (undefined: the card's own, nothing to say). Both
+ * orders are asked of the gateway at the pick, so a backup added a moment ago in the Run order row is counted.
+ */
+function useLostBackups(picked: string | null | undefined, io: BotRunIO | undefined, bot: string | undefined) {
   const [found, setFound] = useState<{ for: string | null; words: string | null } | null>(null);
-  const asks = picked !== undefined && io?.order !== undefined && bot !== undefined && inUse !== undefined && inUse.length > 0;
+  const asks = picked !== undefined && io?.order !== undefined && bot !== undefined;
   useEffect(() => {
     if (!asks) return;
     let live = true;
-    void io!.order!(bot!, picked).then((answer) => {
+    void Promise.all([io!.order!(bot!), io!.order!(bot!, picked)]).then(([now, then]) => {
       if (!live) return;
-      setFound({ for: picked!, words: "error" in answer ? "Couldn’t check which backups have a login there." : lostWords(answer.drops.filter((each) => inUse!.includes(each.id)), picked === null ? null : titleOf(picked!)) });
+      const words = "error" in now || "error" in then
+        ? "Couldn’t check which backups have a login there."
+        : lostWords(then.drops.filter((each) => now.backups.some((used) => used.id === each.id)), picked === null ? null : titleOf(picked!));
+      setFound({ for: picked!, words });
     });
     return () => {
       live = false;
