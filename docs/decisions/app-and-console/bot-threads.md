@@ -16,10 +16,16 @@ and the app's panel all need to know what each helper is doing, so the pool says
 - **A helper is all of its processes.** Claude Code starts each command in a process group of its own, so counting or
   killing only the helper's first group missed every build it ran. The pool follows the process tree and the groups it
   has seen, both to measure and to stop.
-- **Its own memory limit.** 4 GiB, or on a small box what is left beside 1 GiB for the box and 0.5 GiB for the
-  coordinator. Past it the helper and its builds are stopped as `killed-memory`, read every 5 seconds. For anything
+- **Its own memory limit.** 6 GiB, or on a small box what is left beside 1 GiB for the box and 0.5 GiB for the
+  coordinator. It was 4 GiB until 2026-12-24, when Anvil and Forge lost 8 of 25 threads to it in 80 minutes: the app's
+  typecheck alone peaks at 4.4 GiB without its build info (4,349, 4,323, 4,379 and 4,371 MiB in four runs), and a heap
+  of 3 GiB is too small for it. What a day-old build info saves is nothing, so the need is real and the limit fits it. Past it the helper and its builds are stopped as `killed-memory`, read every 5 seconds. For anything
   faster, each helper starts with `oom_score_adj` 500, so the kernel ends a helper's process before the coordinator.
   An Antigravity helper runs as another user the pool can't stop, so it has only the second.
+- **A memory stop says what was running.** The pool names the largest process and the command that started it before it
+  stops them ("pnpm precheck", mostly "tsc --noEmit"), scrubbed, in the thread's result file only, never in the run's
+  log. The coordinator reads it on its next wake, and `restart_thread` and `resume_thread` put it in the new brief with
+  the advice to run the parts one at a time, so a restart does not run the same command into the same wall.
 - **The coordinator's hand on it.** `thread-stop/<group>` stops a helper (`killed-stopped`); `thread-nudges/<group>/`
   reaches a Claude Code helper at its next tool call, said to be its coordinator's words and never a person's.
 - **Threads of one bot message each other** (step 4 of the brief). `thread-message 3 t-5 "text"` (`threadMessages.mjs`)

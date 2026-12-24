@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
 import { messageEnv } from "./helperMessages.mjs";
-import { killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
+import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
@@ -90,6 +90,8 @@ export function sampleHelpers(stats, children, limitMiB = 0) {
     if (limitMiB > 0 && own > limitMiB * 1024 && !child.killedBy) {
       child.killedBy = "memory";
       child.memoryMiB = Math.round(own / 1024);
+      // Named before the stop, while the processes are still there to name.
+      try { child.running = heaviestOf(table, child.pid, child.watch.groups); } catch { /* the stop matters more */ }
       stop(child);
     }
   }
@@ -226,7 +228,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
       report = lastText;
     const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError });
     if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
-    if (child.killedBy === "memory" && outcome.status === "failed") outcome.memoryMiB = child.memoryMiB;
+    if (child.killedBy === "memory" && outcome.status === "failed") Object.assign(outcome, { memoryMiB: child.memoryMiB,
+      ...(child.running ? { running: { command: stderrTail(child.running.command, 120), process: stderrTail(child.running.process, 120), mib: child.running.mib } } : {}) });
     return outcome;
   } finally {
     detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
@@ -364,9 +367,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             closing.push(noted.then((note) => note?.finish(result)).catch(() => {}));
             if (result.status === "failed") {
               stats.failed++;
-              // Why each helper failed, without its report: the run log and the session note say what went wrong.
+              // Why each helper failed, without its report or its commands: the run log and the session note say what went wrong.
               // eslint-disable-next-line no-unused-vars
-              const { report: _report, status: _status, ...why } = result;
+              const { report: _report, status: _status, running: _running, ...why } = result;
               if (stats.failures.length < MAX_FAILURES) stats.failures.push({ group, model, ...why });
             }
             publish(file, result);

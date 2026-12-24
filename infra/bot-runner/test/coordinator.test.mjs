@@ -12,6 +12,7 @@ import { SESSION_LIMIT_TOKENS, againOf, eventText, leftOf, stepsText, turnOutcom
 import { coordinatorPromptOf } from "../src/coordinatorPrompt.js";
 import { TOOLS, callTool, respond } from "../src/coordinatorTools.mjs";
 import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
+import { openThreads, stoppedFor } from "../src/coordinatorLedger.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
 import { harnesses } from "../src/harnesses.js";
 import { leftoverCommand, itemsOf, mcpConfigOf, orchestrationEnv, resultCommand, runCommand } from "../src/scripts.js";
@@ -320,13 +321,25 @@ test("the wake says who waits first, how far each thread is, and what ended", ()
   const text = wakeText({
     events: [{ type: "mail", from: "@ada", note: "n.md", thread: "t_1" }],
     snapshot: { people: [{ key: "a:1", from: "@ada" }], work: [], moreWork: 0, free: 3, late: false,
-      threads: [{ id: "t-1", name: "Build", state: "working", minutes: 4, steps: [{ text: "Test", state: "done" }, { text: "Fix\nit", state: "doing" }, { text: "Ship", state: "todo" }] }, { id: "t-2", name: "Look", state: "failed", ended: true, reason: "killed-idle", report: "x".repeat(2000) }] },
+      threads: [{ id: "t-1", name: "Build", state: "working", minutes: 4, steps: [{ text: "Test", state: "done" }, { text: "Fix\nit", state: "doing" }, { text: "Ship", state: "todo" }] }, { id: "t-2", name: "Look", state: "failed", ended: true, reason: "killed-idle", report: "x".repeat(2000) }, { id: "t-3", name: "Check", state: "failed", ended: true, reason: "killed-memory", stopped: stoppedFor({ memoryMiB: 6200 }) }] },
   });
   assert.match(text, /New mail from @ada \(note n\.md, thread t_1\)\.[\s\S]*People waiting[\s\S]*Your threads:/);
   assert.match(text, /- t-1 "Build": working, 1 of 3 done, now: Fix it, 4 min/);
   assert.match(text, /- t-2 "Look": failed \(killed-idle\)\. Ended: settle it now\.\n {2}Its report: "x{1500}" \(cut/);
+  assert.match(text, /- t-3 "Check": failed \(killed-memory\)\. Ended: settle it now\.\n {2}Why it was stopped: It held 6\.1 GiB of memory, over one thread's limit\. A restart is told this\./);
   assert.equal(stepsText([]), "");
   assert.equal(eventText({ type: "signal", signal: "budget", thread: "" }), "You are close to today's spending limit.");
+});
+
+test("a thread stopped for its memory is listed with what it was running, and no other ended thread is", (t) => {
+  const dir = scratch(t, "coordinator-ledger-");
+  const ended = (group, result) => writeFileSync(join(dir, `helper-${group}.json`), JSON.stringify({ status: "failed", ...result }));
+  ended(1, { reason: "killed-memory", memoryMiB: 6200, running: { command: "pnpm precheck", process: "tsc --noEmit", mib: 4351 } });
+  ended(2, { reason: "killed-idle", running: { command: "x" } });
+  const job = (group) => ({ dispatch: true, status: "claimed", group, name: "N" + group, at: 1 });
+  const [memory, idle] = openThreads(dir, { jobs: { "a:1": job(1), "b:1": job(2) } });
+  assert.equal(memory.stopped, 'It held 6.1 GiB of memory, over one thread\'s limit, while running "pnpm precheck", mostly in "tsc --noEmit" (4.2 GiB).');
+  assert.equal(idle.stopped, undefined);
 });
 
 test("a person waiting in a mail thread comes with the call that reads that thread alone", () => {
@@ -413,6 +426,10 @@ test("the thread tools pass each argument whole, never through a shell, and answ
   assert.equal((await callTool("finish_thread", { thread: "t-2", evidence: "it is done" }, { dir, work })).ok, false, "a failed thread did not do its work");
   await callTool("restart_thread", { thread: "t-2", change: "Use the other file" }, { dir, work });
   assert.deepEqual(calls.at(-1), ["thread", "large", "N", "B\n\nThe last attempt fell short. Use the other file", "b:1"]);
+  // One stopped for its memory says what it was running, so the next one does not start with the same command.
+  answers.snapshot.threads[1].stopped = stoppedFor({ memoryMiB: 4349, running: { command: "pnpm precheck", process: "tsc --noEmit", mib: 4251 } });
+  await callTool("restart_thread", { thread: "t-2", change: "Go on" }, { dir, work });
+  assert.match(calls.at(-1)[3], /fell short\. Go on\n\nThe last attempt was stopped by the box\. It held 4\.2 GiB of memory, over one thread's limit, while running "pnpm precheck", mostly in "tsc --noEmit" \(4\.2 GiB\)\. Don't start with that same command/);
   assert.equal((await callTool("check_pull_request", { repo: "x/y --web", number: 1 }, { dir, gh: async () => assert.fail("never called") })).ok, false);
   assert.equal((await callTool("read_report", { thread: "t-1/../../x" }, { dir, work })).ok, false);
   assert.equal(await respond({ method: "notifications/initialized" }, { dir }), null);
