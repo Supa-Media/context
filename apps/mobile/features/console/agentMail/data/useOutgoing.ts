@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { MailPorts } from "../ports";
 import { waitingId, waitingThread, withOutgoing } from "./outgoing";
 import { NOT_SENT, type MailState, type MailStore } from "./store";
-import { OFFLINE_AND_FULL, subjectOf } from "./words";
+import { OFFLINE_AND_FULL } from "./words";
 import type { Outgoing, Sent } from "./types";
 
 const NONE: readonly Outgoing[] = [];
@@ -77,7 +77,7 @@ export function useOutgoing(ports: Pick<MailPorts, "outbox" | "offline" | "me" |
   };
   return {
     state,
-    start: (chat, topic, text) => send({ chat, thread: null, topic: subjectOf(topic, text), text: text.trim() }),
+    start: (chat, topic, text) => send({ chat, thread: null, topic: topic.trim(), text: text.trim() }),
     reply: (chat, thread, text) => send({ chat, thread, topic: "", text: text.trim() }),
     going: (chat) => outgoing.some((each) => each.chat === chat && each.problem === null && each.landed === undefined),
     readdress: async (from, to) => {

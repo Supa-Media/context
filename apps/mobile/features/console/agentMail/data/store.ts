@@ -12,7 +12,7 @@ import { nothing, type ChatThreads, type HeldThread, type Listed, type MailState
 import { learnBot } from "./botState";
 import { sameSides } from "./names";
 import { NOT_PINNED, NOT_UNPINNED, pinsWith } from "./pins";
-import { join, keepOrder, MAY_HAVE_SENT, NOT_SENT, orderChats, subjectOf } from "./words";
+import { join, keepOrder, MAY_HAVE_SENT, NOT_SENT, orderChats } from "./words";
 
 export type { ChatThreads, HeldAsks, HeldThread, Listed, MailState } from "./held";
 
@@ -579,7 +579,7 @@ export class MailStore {
     void Promise.all([this.readThreads(this.state.mail[thread]?.thread?.chat ?? chat), this.readChats("inbox", { live: true }), this.readAsks()]);
   }
   async start(chat: string, topic: string, text: string): Promise<Sent> {
-    return this.after(await this.api.start({ chat, topic: subjectOf(topic, text), text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
+    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
   async reply(thread: string, text: string): Promise<Sent> {
     return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));

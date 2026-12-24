@@ -18,7 +18,7 @@ import { layout, pointerType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { useComposerDictation } from "../../../tex/chat/useComposerDictation";
 import { PICK, takeFiles } from "../data/attachments";
-import { composed, NO_DRAFT, tooLong, type Draft } from "../data/compose";
+import { composed, NO_DRAFT, tooLong, topicOf, type Draft } from "../data/compose";
 import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
 import { useMailLook } from "./look";
@@ -106,7 +106,7 @@ export function Composer({
   const go = async (): Promise<string | null> => {
     await Promise.all(files.map((file) => file.settled));
     if (files.some((file) => file.state.is === "failed")) return "A file didn’t upload. Try it again, or remove it to send.";
-    const whole = { ...draft, words: composed(draft) };
+    const whole = { ...draft, subject: subject ? topicOf(draft) : draft.subject, words: composed(draft) };
     const problem = tooLong(whole.words) ?? (await onSend(whole));
     if (problem === null) files.forEach((file) => file.release());
     return problem;

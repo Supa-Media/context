@@ -249,15 +249,3 @@ export function missing(mail: { subject: string | null; words: string }): { fiel
   if (mail.words.trim() !== "") return null;
   return { field: "words", say: mail.subject !== null && mail.subject.trim() !== "" ? "Write a message to send this." : "" };
 }
-
-/** The most of a first line that names a topic. */
-const SUBJECT_LONG = 72;
-
-/** What a topic is called: the subject given, else how its message starts, cut at a word. */
-export function subjectOf(subject: string, words: string): string {
-  const given = subject.trim();
-  if (given !== "") return given;
-  const first = (words.trim().split("\n")[0] ?? "").replace(/\s+/g, " ").trim();
-  if (first === "") return "No subject";
-  return first.length <= SUBJECT_LONG ? first : `${first.slice(0, SUBJECT_LONG).replace(/\s+\S*$/, "")}…`;
-}
