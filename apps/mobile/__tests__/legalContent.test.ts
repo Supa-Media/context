@@ -88,6 +88,14 @@ describe("the privacy policy says how long diagnostics are kept", () => {
     expect(text).toContain("We do not save the click ids of X and Meta ads in our database");
     expect(privacyContent.sections.flatMap((section) => section.body).join(" ")).not.toContain("Nothing else in the address you arrived at is kept");
   });
+
+  // The account's row goes with it (`personalRows.ts`); `data/usage/sign-ups.csv` keeps its copy 400 days (`runUsage.js` in `apps/mcp`).
+  test("says the sign-up word and ref label go with the account, and the coded copy lasts 400 days", () => {
+    expect(text).toContain(
+      "The word and any ref label your account keeps about how you found us are deleted from your account when you delete it. A copy in our sign-up statistics, under a coded ID rather than your account ID, is kept for up to 400 days after you signed up, even if you delete your account.",
+    );
+    expect(text).not.toContain("The one word your account keeps");
+  });
 });
 
 describe("the privacy policy describes early-beta diagnostics", () => {
@@ -254,6 +262,8 @@ describe("the policy describes Google data as the code uses it", () => {
     const diagnostics = privacyContent.sections.find((section) => section.title === "Diagnostics and feedback")!.body.join(" ");
     expect(diagnostics).toContain("its address only, never the page");
     expect(diagnostics).toContain("utm_source, utm_medium and ref");
+    expect(diagnostics).toContain("and your account keeps one word from it, such as search, social or invite, and the link's ref label if it had one.");
+    expect(diagnostics).not.toContain("just one word");
     expect(diagnostics).toContain("your waitlist entry keeps the whole record, with the ad campaign labels on the link and the landing page you saw");
   });
 
