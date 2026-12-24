@@ -373,6 +373,7 @@ function button(label: string): HTMLButtonElement {
 
 function textButton(text: string, label: string): HTMLButtonElement {
   const element = button(label);
+  element.classList.add("cm-ctx-find-option");
   element.textContent = text;
   return element;
 }
@@ -522,5 +523,26 @@ const findTheme = EditorView.theme({
   ".cm-searchMatch-selected": {
     background: "var(--lp-link)",
     color: "var(--lp-bg)",
+  },
+  /*
+    Under a finger the bar is the field, the count and three keys of 44, across
+    the screen below the page's own keys, and it stays there as the note scrolls
+    beneath it. Match case, whole word and pattern are a keyboard's, and are not
+    drawn. The field is 16: smaller, and a phone's browser zooms the page when
+    it takes the caret.
+  */
+  "@media (pointer: coarse)": {
+    ".cm-panels.cm-panels-top": {
+      position: "fixed",
+      top: "calc(env(safe-area-inset-top, 0px) + 56px)",
+      left: "12px",
+      right: "12px",
+    },
+    ".cm-ctx-find": { margin: "0", padding: "0 0 0 12px", gap: "0", font: "16px/1.3 var(--lp-ui)" },
+    ".cm-ctx-find-field": { flex: "1", width: "auto", height: "44px", padding: "0", fontFamily: "var(--lp-ui)", fontSize: "16px" },
+    ".cm-ctx-find-count": { fontFamily: "var(--lp-ui)", fontSize: "13px", padding: "0 8px" },
+    ".cm-ctx-find-sep, .cm-ctx-find-option": { display: "none" },
+    ".cm-ctx-find-button": { minWidth: "44px", height: "44px" },
+    ".cm-ctx-find-button svg": { width: "18px", height: "18px" },
   },
 });

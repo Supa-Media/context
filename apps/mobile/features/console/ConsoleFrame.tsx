@@ -100,6 +100,7 @@ import { commenterFor } from "./files/comments/model";
 import { PhoneNoteMenu } from "./phoneShell/PhoneNoteMenu";
 import { PhoneShell } from "./phoneShell/PhoneShell";
 import { PhoneNoteKeys, PhoneTopLead, PhoneTopSearch } from "./phoneShell/phoneTop";
+import { TapShield } from "./phoneShell/TapShield";
 import { usePhoneShellState } from "./phoneShell/usePhoneShellState";
 import { usePhoneHistoryEnd, usePreviousPage } from "./home/phoneHistory";
 import { useSyncSheetRequests } from "./files/syncSheetRequest";
@@ -710,6 +711,7 @@ export function ConsoleFrame({
 
         {consoleCloseTabConfirm({ closingTab, tabs, setClosingTab })}
 
+        {shellBar ? <TapShield up={actionsOpen} /> : null}
         {actionsOpen && actionsEntry !== null ? shellBar && paperNote !== null ? (
           <PhoneNoteMenu
             data={data}

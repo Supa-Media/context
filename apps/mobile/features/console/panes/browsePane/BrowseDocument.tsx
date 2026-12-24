@@ -304,7 +304,6 @@ export function BrowseDocument({
       ready={inboxReady}
       opening={holding ? files.selectedPath : null}
       onOpen={files.select}
-      onHold={rowHold}
       onShownNotes={files.prefetchShown}
     />
   ) : (

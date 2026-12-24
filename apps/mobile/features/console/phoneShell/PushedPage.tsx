@@ -96,5 +96,5 @@ const makeStyles = (colors: Colors) =>
     root: { flex: 1, overflow: "hidden" },
     fill: { flex: 1 },
     shade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
-    page: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.noteSheet },
+    page: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.ground },
   });

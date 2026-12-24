@@ -28,6 +28,8 @@ export function PhoneComments({
   const styles = useThemedStyles(makeStyles);
   const list = useRef<ScrollView>(null);
   const tops = useRef(new Map<string, number>());
+  // One reply at a time, so one Send on the page; what was typed in another is kept for when it is opened again.
+  const [replying, setReplying] = useState<string | null>(null);
   useEffect(() => {
     const top = wanted === null ? undefined : tops.current.get(wanted);
     if (top !== undefined) list.current?.scrollTo({ y: Math.max(0, top - space.x2), animated: false });
@@ -37,24 +39,38 @@ export function PhoneComments({
       {threads.length === 0 ? <Text style={styles.none}>No comments yet. Select words in the note to leave one.</Text> : null}
       {threads.map((thread) => (
         <View key={thread.id} onLayout={(event) => tops.current.set(thread.id, event.nativeEvent.layout.y)}>
-          <Thread thread={thread} onReply={onReply} onResolve={onResolve} />
+          <Thread thread={thread} onReply={onReply} onResolve={onResolve} replying={replying === thread.id} onReplying={(on) => setReplying(on ? thread.id : null)} />
         </View>
       ))}
     </ScrollView>
   );
 }
 
-function Thread({ thread, onReply, onResolve }: { thread: CommentThread; onReply?: (thread: string, body: string) => string | null; onResolve?: (thread: string) => string | null }) {
+function Thread({
+  thread,
+  onReply,
+  onResolve,
+  replying,
+  onReplying,
+}: {
+  thread: CommentThread;
+  onReply?: (thread: string, body: string) => string | null;
+  onResolve?: (thread: string) => string | null;
+  replying: boolean;
+  onReplying: (on: boolean) => void;
+}) {
   const styles = useThemedStyles(makeStyles);
-  const [reply, setReply] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const said = useMemo(() => messages(thread), [thread]);
   const send = () => {
-    const body = reply?.trim() ?? "";
+    const body = reply.trim();
     if (body === "") return;
     const why = onReply?.(thread.id, body) ?? null;
     setProblem(why);
-    if (why === null) setReply(null);
+    if (why !== null) return;
+    setReply("");
+    onReplying(false);
   };
   return (
     <View style={styles.card} testID={`phone-comment-${thread.id}`}>
@@ -75,17 +91,17 @@ function Thread({ thread, onReply, onResolve }: { thread: CommentThread; onReply
           <Text style={styles.words}>{event.text}</Text>
         </View>
       ))}
-      {reply === null ? (
+      {!replying ? (
         <View style={styles.acts}>
-          {onReply === undefined ? null : <TextLink label="Reply" onPress={() => setReply("")} style={styles.act} testID={`phone-reply-${thread.id}`} />}
+          {onReply === undefined ? null : <TextLink label="Reply" onPress={() => onReplying(true)} style={styles.act} testID={`phone-reply-${thread.id}`} />}
           {onResolve === undefined ? null : <TextLink label="Resolve" onPress={() => setProblem(onResolve(thread.id))} style={styles.act} testID={`phone-resolve-${thread.id}`} />}
         </View>
       ) : (
         <View style={styles.reply}>
           <TextField label="Reply" labelHidden value={reply} onChangeText={setReply} placeholder="Reply" multiline autoFocus testID={`phone-reply-box-${thread.id}`} />
           <View style={styles.acts}>
-            <Button kind="primary" label="Send" disabled={reply.trim() === ""} onPress={send} testID={`phone-reply-send-${thread.id}`} />
-            <Button kind="quiet" label="Cancel" onPress={() => setReply(null)} />
+            <Button kind="primary" size="lg" label="Send" disabled={reply.trim() === ""} onPress={send} testID={`phone-reply-send-${thread.id}`} />
+            <Button kind="quiet" size="lg" label="Cancel" onPress={() => onReplying(false)} />
           </View>
         </View>
       )}
@@ -107,8 +123,8 @@ const makeStyles = (colors: Colors) =>
     name: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.meta, fontWeight: "600", color: colors.text },
     when: { fontFamily: fonts.body, fontSize: touchType.meta, color: colors.muted },
     words: { fontFamily: fonts.body, fontSize: touchType.ui, lineHeight: 23, color: colors.text },
-    acts: { flexDirection: "row", gap: space.x6 },
-    act: { fontSize: touchType.ui, lineHeight: layout.minTouchTarget, fontWeight: "600" },
+    acts: { flexDirection: "row", gap: space.x5 },
+    act: { minWidth: layout.minTouchTarget, fontSize: touchType.ui, lineHeight: layout.minTouchTarget, fontWeight: "600" },
     reply: { gap: space.x2 },
     problem: { color: colors.crit },
   });

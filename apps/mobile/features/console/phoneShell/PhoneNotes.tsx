@@ -1,23 +1,27 @@
 import { useMemo, useState } from "react";
-import { StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { layout, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { buildHome, type HomeOpened, type HomePin, type HomeRecent } from "../home/homeModel";
-import type { HoldPoint } from "../home/homeRows";
 import { buildInbox, type InboxActivity, type InboxNote } from "../home/inboxModel";
 import { HOME_LABEL } from "../home/phoneBack";
 import { useReadShownAhead } from "../home/readShownAhead";
 import type { HomeSource } from "../home/useHomeSource";
-import { PhoneRow, PhoneSection } from "./PhoneRow";
+import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
 import { howLongAgo, underDay } from "./when";
+
+/** The days behind this week and this month, in the mock's words; a month keeps its own name. */
+const EARLIER: Record<string, string> = { "Previous 7 Days": "Earlier this week", "Previous 30 Days": "Earlier this month" };
 
 /**
  * The phone shell's Notes: pinned notes, then the ones you wrote, by day. Names and times only (the mock approved on
- * 2026-12-24). The folders are one swipe right, so no row of them is drawn here, and what is on the page is what
- * `PhoneInbox` lists, from the same model.
+ * 2026-12-24). A row opens its note and does nothing else: what can be done to a note is in the note's own menu. The
+ * folders are one swipe right, so no row of them is drawn here, and what is on the page is what `PhoneInbox` lists,
+ * from the same model.
  */
 export function PhoneNotes({
   source,
@@ -29,7 +33,6 @@ export function PhoneNotes({
   ready,
   opening,
   onOpen,
-  onHold,
   onShownNotes,
 }: {
   source: HomeSource;
@@ -42,11 +45,12 @@ export function PhoneNotes({
   ready: boolean;
   opening: string | null;
   onOpen: (path: string) => void;
-  onHold?: (path: string, at: HoldPoint) => void;
   /** The notes listed, in order, so the first few are read ahead of a tap. */
   onShownNotes?: (paths: readonly string[]) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  // The scroller holds its content clear of the keys; the list's own ground runs up under them, so the page is one colour.
+  const under = useSafeAreaInsets().top + layout.phoneTopBar;
   const [now] = useState(() => Date.now());
   const list = useMemo(() => {
     const home = buildHome({ ...source, pins: [], opened, recents: null, tag: null, now });
@@ -62,21 +66,18 @@ export function PhoneNotes({
       end={note.at === undefined ? undefined : when(note.at, now)}
       busy={opening === note.path}
       onPress={() => onOpen(note.path)}
-      onLongPress={onHold === undefined ? undefined : (event: GestureResponderEvent) => onHold(note.path, { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY })}
       testID="phone-note-row"
     />
   );
   const empty = list.pinned.length === 0 && list.groups.length === 0;
   return (
-    <View style={{ paddingBottom: layout.phoneTabBar + space.x6 }} testID="phone-notes">
-      <Text variant="pageTitleTouch" style={styles.title} accessibilityRole="header">
-        {HOME_LABEL}
-      </Text>
+    <View style={[styles.root, { marginTop: -under, paddingTop: under }]} testID="phone-notes">
+      <PhoneTitle>{HOME_LABEL}</PhoneTitle>
       {list.pinned.length === 0 ? null : <PhoneSection>Pinned</PhoneSection>}
       {list.pinned.map(row(howLongAgo))}
       {list.groups.map((group) => (
         <View key={group.label}>
-          <PhoneSection>{group.label.replace(" Days", " days")}</PhoneSection>
+          <PhoneSection>{EARLIER[group.label] ?? group.label}</PhoneSection>
           {group.notes.map(row(underDay))}
         </View>
       ))}
@@ -97,7 +98,7 @@ export function PhoneNotes({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    title: { paddingHorizontal: space.x6, paddingTop: space.x3, paddingBottom: space.x2 },
+    root: { flexGrow: 1, paddingBottom: layout.phoneTabBar + space.x6, backgroundColor: colors.ground },
     none: { paddingHorizontal: space.x6, paddingTop: space.x4, color: colors.muted },
     waiting: { paddingHorizontal: space.x6, paddingTop: space.x5, gap: space.x5 },
     grey: { height: space.x5, borderRadius: radii.md, backgroundColor: colors.chipFill },

@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
-import { fonts, layout, space, touchType } from "../../design/tokens";
+import { fonts, layout, leading, space, touchType, tracking } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+
+/** The name over one of the phone's three lists: Notes, Mail, You. One size and one place for all three. */
+export function PhoneTitle({ children }: { children: string }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Text style={styles.pageTitle} accessibilityRole="header">
+      {children}
+    </Text>
+  );
+}
 
 /** A list's heading on the phone: "Pinned", "Today", "Workspaces". */
 export function PhoneSection({ children }: { children: string }) {
@@ -29,7 +39,6 @@ export function PhoneRow({
   label,
   onPress,
   onIntent,
-  onLongPress,
   testID,
 }: {
   mark: ReactNode;
@@ -50,7 +59,6 @@ export function PhoneRow({
   onPress: () => void;
   /** A finger is on it: it is probably next. */
   onIntent?: () => void;
-  onLongPress?: (event: GestureResponderEvent) => void;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -58,7 +66,6 @@ export function PhoneRow({
     <Pressable
       onPress={onPress}
       onPressIn={onIntent}
-      onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={label ?? [title, aside, waits ? `Waiting on you: ${sub}` : sub, typeof end === "string" ? end : ""].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.row, inset && styles.inset, (pressed || busy) && styles.pressed]}
@@ -87,6 +94,17 @@ export function PhoneRow({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
+    pageTitle: {
+      fontFamily: fonts.reading,
+      fontSize: layout.phonePageTitle,
+      lineHeight: leading(layout.phonePageTitle, 1.15),
+      fontWeight: "600",
+      letterSpacing: tracking(layout.phonePageTitle, -0.01),
+      color: colors.text,
+      paddingHorizontal: space.x6,
+      paddingTop: space.x1,
+      paddingBottom: space.x3,
+    },
     section: { fontFamily: fonts.body, fontSize: touchType.meta, lineHeight: 18, fontWeight: "600", color: colors.muted, paddingHorizontal: space.x6, paddingTop: space.x5, paddingBottom: space.x2 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: layout.phoneRow, paddingHorizontal: space.x6, paddingVertical: space.x1 },
     inset: { paddingHorizontal: space.x4 },

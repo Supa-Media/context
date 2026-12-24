@@ -36,7 +36,9 @@ export function PhoneSettingsFrame({ onBack, onClose, children }: { /** Out of a
           <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID="phone-settings-page">
             <View style={styles.head}>
               <PhoneKey icon="chevronLeft" label={onBack === undefined ? "Back to You" : "Back to Settings"} onPress={back} testID="settings-overlay-back" />
-              {onBack === undefined ? null : <Text style={styles.name}>Settings</Text>}
+              <Text style={styles.name} accessibilityRole="header">
+                Settings
+              </Text>
               <View style={styles.end} />
             </View>
             {children}
@@ -52,7 +54,7 @@ export function PhoneSettingsFrame({ onBack, onClose, children }: { /** Out of a
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: colors.ground },
-    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: layout.phoneNoteBarHeight, paddingHorizontal: space.x4 },
+    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: layout.phoneTopBar, paddingHorizontal: space.x3 },
     name: { fontSize: touchType.ui, fontWeight: "600", color: colors.text },
     end: { width: layout.minTouchTarget },
   });

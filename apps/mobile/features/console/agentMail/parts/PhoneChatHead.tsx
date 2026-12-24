@@ -44,7 +44,7 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, don
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.phoneNoteBarHeight, paddingHorizontal: space.x4, paddingVertical: space.x1 },
+    head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: layout.phoneTopBar, paddingHorizontal: space.x3 },
     // Both ends the same, so the name is in the middle of the screen.
     side: { width: layout.minTouchTarget * 2 + space.x2, flexShrink: 0, alignItems: "flex-start" },
     end: { alignItems: "flex-end" },

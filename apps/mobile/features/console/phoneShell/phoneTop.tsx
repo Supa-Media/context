@@ -1,7 +1,7 @@
-import type { RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../design/components/Text";
-import { layout, space, touchType } from "../../design/tokens";
+import { layout, motion, space, touchType } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { baseName, displayName } from "../files/paths";
 import { useNameGone } from "./noteLine";
@@ -20,8 +20,8 @@ export function PhoneTopLead({ data, list, previous }: { data: ConsoleData; list
   const back = () => goToLevel(previous === null ? { folder: null, label: "Notes", view: "inbox" satisfies HomeView } : pageTarget(previous), data.files);
   return (
     <View>
-      <PhoneKey icon="chevronLeft" label="Back" onPress={back} testID="phone-back" />
       <NameInBar name={data.files.selectedPath === null ? "" : displayName(baseName(data.files.selectedPath))} />
+      <PhoneKey icon="chevronLeft" label="Back" onPress={back} testID="phone-back" />
     </View>
   );
 }
@@ -31,14 +31,29 @@ function NameInBar({ name }: { name: string }) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
   const gone = useNameGone();
-  if (!gone || name === "") return null;
-  // Both ends clear of the wider one, the capsule, so the name is in the middle of the screen.
+  // Where the Back key is on the screen, so the band can start at the screen's own corner from inside it.
+  const corner = useRef<View | null>(null);
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  const measure = () => corner.current?.measureInWindow((x, y) => setAt((was) => (was.x === x && was.y === y ? was : { x, y })));
+  // The page's own colour behind the keys, fading out under them, so the note's lines do not run through the name.
   return (
-    <Text numberOfLines={1} aria-hidden style={[styles.name, { width: width - 2 * ENDS }]} testID="phone-name-in-bar">
-      {name}
-    </Text>
+    <View ref={corner} onLayout={measure} style={styles.corner} pointerEvents="none">
+      <View aria-hidden style={[styles.band, { left: -at.x, top: -at.y, width, paddingTop: at.y }, gone && name !== "" && styles.shown]} testID="phone-name-in-bar">
+        <Text numberOfLines={1} style={styles.name}>
+          {name}
+        </Text>
+      </View>
+    </View>
   );
 }
+
+/** In a browser the band's foot fades into the note and it comes and goes softly; elsewhere it is a plain band. */
+const FADES = {
+  maskImage: "linear-gradient(black 70%, transparent)",
+  WebkitMaskImage: "linear-gradient(black 70%, transparent)",
+  transitionProperty: "opacity",
+  transitionDuration: `${motion.layoutMs}ms`,
+} as object;
 
 /** The capsule of two keys, the page's edge and a little air (pt). */
 const ENDS = layout.minTouchTarget * 2 + space.x2 + space.x4 + space.x2;
@@ -66,5 +81,9 @@ export function PhoneNoteKeys({ data, onActions, actionsRef }: { data: ConsoleDa
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    name: { position: "absolute", left: ENDS - space.x3, height: layout.minTouchTarget, lineHeight: layout.minTouchTarget, textAlign: "center", fontSize: touchType.ui, fontWeight: "600", color: colors.text, pointerEvents: "none" },
+    corner: { position: "absolute", left: 0, top: 0, width: 0, height: 0 },
+    // Both ends clear of the wider one, the capsule, so the name is in the middle of the screen.
+    band: { position: "absolute", paddingHorizontal: ENDS, paddingBottom: space.x5, backgroundColor: colors.noteSheet, opacity: 0, ...FADES },
+    shown: { opacity: 1 },
+    name: { height: layout.minTouchTarget, lineHeight: layout.minTouchTarget, textAlign: "center", fontSize: touchType.ui, fontWeight: "600", color: colors.text },
   });

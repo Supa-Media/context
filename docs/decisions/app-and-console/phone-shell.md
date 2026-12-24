@@ -20,6 +20,18 @@ is actually needed"). This is that mock, built.
 
 With the flag off, the phone is exactly what it was: `PhoneShell` returns its children.
 
+**Where it keeps the app's own, and the mock draws otherwise.** Settings is the app's Settings with its own groups and
+rows, named in the bar as a pushed page; the mock's shorter list in cards is not built. Tex and Comments switch with the
+guide's `ViewSwitch`, where the mock draws a grey segmented control the guide rules out. A chat's message box and its
+Mark done key are the app's. A row on Notes opens its note and has no hold menu: what can be done to a note is in the
+note's own •••.
+
+**What the first design review found (2026-12-24), now rules.** Nothing sits only behind a swipe: a tap on the dimmed
+page closes a drawer. A page pushed over a list slides in as well as out. One reply is open at a time in Comments, so
+one Send. A tap beside a phone menu closes it and presses nothing under it (`TapShield`). The three lists share one
+title (34), one ground and one place for their top keys. Find in note has a bar for a finger: the field, the count and
+three keys of 44.
+
 **How it is built.** `features/console/phoneShell/` goes around the console's own frame and swaps three of its slots (the
 top left, the top right and the bottom bar). Every page is still drawn by what drew it before, so a note, a chat and
 Settings are not forked. The swipe's rules are numbers in `drag.ts`, shared by the browser (touch events writing
@@ -39,8 +51,8 @@ guide's rule stands for everybody the flag is off for.
   keep the same.
 
 **Not yet:** the shell is drawn in a phone's browser only. The iPhone and Android apps keep today's screens until their
-half of the swipes has been tried on a device (`HERE` in `usePhoneShellState.ts`). The app's editor is in a web view, so Find in note, Outline and opening a comment from its
-highlighted words are in the browser only. Project pages and the org chart are drawn in the mock and not built.
+half of the swipes has been tried on a device (`HERE` in `usePhoneShellState.ts`). The app's editor is in a web view, so Find in note, Outline and opening a comment
+from its highlighted words are in the browser only. Project pages and the org chart are drawn in the mock and not built.
 
-**Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menu, and that the shell draws nothing with the
-flag off).
+**Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menu, that the shell draws nothing with the
+flag off, and in `browserHalves.test.ts` the three things the browser's halves got wrong once).

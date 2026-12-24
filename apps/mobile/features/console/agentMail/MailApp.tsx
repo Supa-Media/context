@@ -171,6 +171,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     if (open !== null && waitingId(open.thread) === null) store.watch(open.thread);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only another store asks this again; a press reads for itself.
   }, [store]);
+  // The thread on screen was opened from the phone's list of what is waiting: Back returns there, not to its chat's topics.
+  const fromList = useRef(false);
   const go = (next: Place) => {
     // One answered in the Tex chat, or on another device, is gone from the list it comes back to.
     if (next?.kind === "asks") ports.prompts?.relist();
@@ -179,6 +181,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     setInfo(false);
     setFile(null);
     lone.current = null;
+    fromList.current = false;
   };
   const openChat = (key: string, with_: MailParty[]) => {
     go({ kind: "chat", chat: key, parties: with_ });
@@ -389,10 +392,12 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         tex={ports.Tex === null ? null : ports.tex}
         status={status}
         onAsk={(ask) => {
-          // Its chat is what Back returns to; one asked on a page has none, and returns to the asks.
+          // Back returns to this list, wherever the thread is kept; one asked on a page returns to the asks.
           if (ask.thread !== null && ask.chat !== null) {
             openChat(ask.chat, ask.with ?? []);
-            return showThread({ thread: ask.thread, chat: ask.chat, parties: ask.with ?? [] });
+            showThread({ thread: ask.thread, chat: ask.chat, parties: ask.with ?? [] });
+            fromList.current = true;
+            return;
           }
           go({ kind: "asks" });
           pressAsk(ask, ask.with ?? []);
@@ -535,7 +540,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const leaveThread = () => {
     const held = open === null ? undefined : state.threads[open.chat];
     const only = stacked && place?.kind === "chat" && held?.open.rows != null && held.open.rows.length === 1 && held.closedCount === 0;
-    if (only) go(null);
+    if (only || fromList.current) go(null);
     else hide();
   };
   /** What a swipe right does on a phone: what the Back on screen does. */

@@ -8,7 +8,7 @@ import { Text } from "../../../design/components/Text";
 import { layout, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { PhoneKey } from "../../phoneShell/PhoneKeys";
-import { PhoneRow, PhoneSection } from "../../phoneShell/PhoneRow";
+import { PhoneRow, PhoneSection, PhoneTitle } from "../../phoneShell/PhoneRow";
 import { useBotStates } from "../data/botState";
 import { namesOf, seatLine, shownSides, useBotCards } from "../data/names";
 import { unpinned } from "../data/pins";
@@ -122,11 +122,9 @@ export function PhoneMailList({
         renderItem={({ item }) => draw(item)}
         initialNumToRender={14}
         onEndReached={onMore}
-        contentContainerStyle={{ paddingTop: layout.phoneNoteBarHeight, paddingBottom: layout.phoneTabBar + layout.floatingGap + space.x6 }}
+        contentContainerStyle={{ paddingTop: layout.phoneTopBar, paddingBottom: layout.phoneTabBar + layout.floatingGap + space.x6 }}
         ListHeaderComponent={
-          <Text variant="pageTitleTouch" style={styles.title} accessibilityRole="header">
-            Mail
-          </Text>
+          <PhoneTitle>Mail</PhoneTitle>
         }
         ListFooterComponent={
           list.failed ? <DidNotLoad what={list.rows === null ? "Your mail" : "The rest"} retry={onRetry} place="line" /> : list.loading && list.rows === null ? <Loading words="Loading your mail" place="pane" /> : null
@@ -144,9 +142,8 @@ export function PhoneMailList({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    root: { flex: 1, minHeight: 0, backgroundColor: colors.noteSheet },
-    title: { paddingHorizontal: space.x6, paddingTop: space.x3, paddingBottom: space.x2 },
+    root: { flex: 1, minHeight: 0, backgroundColor: colors.ground },
     mark: { width: FACE, alignItems: "center" },
-    top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneNoteBarHeight, flexDirection: "row", alignItems: "center", paddingHorizontal: space.x3 },
+    top: { position: "absolute", top: 0, left: 0, right: 0, height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", paddingHorizontal: space.x3 },
     grow: { flex: 1 },
   });

@@ -49,7 +49,8 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
       // Laid out off the screen first, so there is somewhere to come from. One still leaving turns round where it is.
       if (x.current === 0) {
         place(width, false);
-        void element(page)?.offsetWidth;
+        // A call, where a read would do: the minifier drops a property nobody uses, and then the page is simply there.
+        element(page)?.getBoundingClientRect();
       }
       place(0, true);
     } else place(width, true);
@@ -110,5 +111,5 @@ const makeStyles = (colors: Colors) =>
     root: { flex: 1, minHeight: 0, ...CLIP },
     fill: { flex: 1, minHeight: 0 },
     shade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, pointerEvents: "none" },
-    page: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.noteSheet },
+    page: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.ground },
   });

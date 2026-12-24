@@ -46,6 +46,7 @@ export function SettingsPage({
   children,
   titleTestID,
 }: {
+  /** `null` where what holds the page already says its name: the phone shell's bar. */
   title: ReactNode;
   /** The page this one was opened from: "‹ All plugins", in the settings bar, or over the title where there is no bar. */
   back?: { to: string; label?: string; onPress: () => void; testID?: string };
@@ -57,9 +58,11 @@ export function SettingsPage({
   return (
     <View style={styles.page}>
       {back === undefined ? null : <PageBack {...back} touch={compact} />}
-      <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
-        {title}
-      </PageTitle>
+      {title === null ? null : (
+        <PageTitle level={2} compact={compact} style={compact ? styles.titleTouch : undefined} testID={titleTestID}>
+          {title}
+        </PageTitle>
+      )}
       {children}
     </View>
   );

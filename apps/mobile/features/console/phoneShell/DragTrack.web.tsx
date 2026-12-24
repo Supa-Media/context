@@ -112,6 +112,7 @@ const makeStyles = (colors: Colors) =>
     track: { flex: 1, minHeight: 0 },
     page: { flex: 1, minHeight: 0 },
     fill: { flex: 1 },
-    scrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: 0, pointerEvents: "none" },
+    // Whether it takes a press is written by `place`, on the element: a rule here would be `!important` and win.
+    scrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: 0 },
     drawer: { position: "absolute", top: 0, bottom: 0, backgroundColor: colors.surface2 },
   });

@@ -458,6 +458,10 @@ export const layout = {
   phoneTabBar: 60,
   phoneTabKeyWidth: 76,
   phoneTabKeyHeight: 48,
+  /** The band the phone shell's top keys sit in on every screen: a 44 key with 6 above and below, as the frame's own bar has it. */
+  phoneTopBar: 56,
+  /** The name over one of the phone shell's three lists (the guide: page titles are 34 on touch). */
+  phonePageTitle: 34,
   /** A row in the phone shell's lists. */
   phoneRow: 52,
   /** A face on You. */

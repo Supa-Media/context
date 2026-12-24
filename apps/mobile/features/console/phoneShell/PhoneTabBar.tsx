@@ -10,6 +10,7 @@ import { Text } from "../../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import type { MenuItem } from "../files/menuItem";
+import { TapShield } from "./TapShield";
 
 export type PhoneTab = "notes" | "mail" | "you";
 
@@ -97,6 +98,7 @@ export function PhoneTabBar({ tab, onTab, tabs = TABS.map((each) => each.id), wa
           </Pressable>
         </View>
       )}
+      <TapShield up={at !== null} />
       {at === null || newKey?.more === undefined ? null : (
         <Menu
           items={newKey.more.items}
@@ -120,9 +122,11 @@ const LIFT_MS = 350;
 
 const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
-    bar: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: space.x3 },
+    // A little air at each end, and keys that give way, so the narrowest phone still holds all four.
+    bar: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: space.x3, paddingHorizontal: space.x3 },
     tabs: {
       flexDirection: "row",
+      flexShrink: 1,
       alignItems: "center",
       gap: space.x1,
       height: layout.phoneTabBar,
@@ -131,7 +135,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       backgroundColor: colors.menuSurface,
       boxShadow: shadows.floating,
     },
-    tab: { width: layout.phoneTabKeyWidth, height: layout.phoneTabKeyHeight, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
+    tab: { flexBasis: layout.phoneTabKeyWidth, flexShrink: 1, minWidth: layout.minTouchTarget, height: layout.phoneTabKeyHeight, borderRadius: radii.pill, alignItems: "center", justifyContent: "center" },
     tabOn: { backgroundColor: colors.chipFill },
     pressed: { opacity: 0.6 },
     word: { fontFamily: fonts.body, fontSize: touchType.meta, lineHeight: 16, fontWeight: "600", color: colors.muted },

@@ -12,7 +12,7 @@ import { atName } from "../format";
 import { selectedContext, type ConsoleData } from "../types";
 import { useWorkspaceIcons } from "../useWorkspaceIcons";
 import { WorkspaceMark } from "../WorkspaceMark";
-import { PhoneRow, PhoneSection } from "./PhoneRow";
+import { PhoneRow, PhoneSection, PhoneTitle } from "./PhoneRow";
 
 /** You: whose phone this is, the workspaces to move between, Settings, and a way to say something is wrong. */
 export function PhoneYou({
@@ -37,12 +37,10 @@ export function PhoneYou({
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={{ paddingTop: insets.top + layout.phoneNoteBarHeight, paddingBottom: floatingGapFor(insets.bottom) + layout.phoneTabBar + space.x6 }}
+      contentContainerStyle={{ paddingTop: insets.top + layout.phoneTopBar, paddingBottom: floatingGapFor(insets.bottom) + layout.phoneTabBar + space.x6 }}
       testID="phone-you"
     >
-      <Text variant="pageTitleTouch" style={styles.title} accessibilityRole="header">
-        You
-      </Text>
+      <PhoneTitle>You</PhoneTitle>
       <View style={styles.me}>
         <PersonFace name={data.viewer.name} size={layout.phoneFace} />
         <Text style={styles.name} numberOfLines={1}>
@@ -84,8 +82,7 @@ export function PhoneYou({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.noteSheet },
-    title: { paddingHorizontal: space.x6, paddingTop: space.x3, paddingBottom: space.x2 },
+    root: { flex: 1, backgroundColor: colors.ground },
     me: { flexDirection: "row", alignItems: "center", gap: space.x4, paddingHorizontal: space.x6, paddingVertical: space.x3 },
     name: { flex: 1, fontFamily: fonts.reading, fontSize: touchType.h3, fontWeight: "600", color: colors.text },
     card: { marginHorizontal: space.x4, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2, overflow: "hidden" },

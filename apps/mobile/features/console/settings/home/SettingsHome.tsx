@@ -48,6 +48,8 @@ export function SettingsHome({
   const current = selectedContext(data);
   const personal = data.contexts.find((context) => context.kind === "personal" && context.role === "owner");
   const client = useConvex();
+  // The phone shell's bar says "Settings" between its keys, as every page pushed there does.
+  const named = usePhoneShell() !== null;
   const live = !data.demo && client !== undefined;
   const [values, setValues] = useState<LiveRowValues>({});
   const onValues = useCallback((next: LiveRowValues) => setValues(next), []);
@@ -72,7 +74,7 @@ export function SettingsHome({
       {live ? <TexLineSource onLine={setTexLine} /> : null}
       {live && personal !== undefined ? <QuietHoursSource workspaceId={personal.id} handle={personal.slug} onQuietHours={setQuietHours} /> : null}
       <View style={styles.page}>
-        <SettingsPage title="Settings" titleTestID="settings-home-title">
+        <SettingsPage title={named ? null : "Settings"} titleTestID="settings-home-title">
           {home.map((section) => (
             <Section
               key={section.id}
