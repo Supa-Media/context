@@ -331,7 +331,6 @@ async function openSessionStore(session, env, controlPlane) {
     userId: session.actorUserId ?? null,
     // Tex's setup door: its lookups are judged by the setup's narrowed rules in the object (`serve.js` `judgeFor`).
     setupRead: session.setupRead === true,
-    // A seat run (SUPA-254): judged by the object as a plain team member (`members.js` `judgedReader`).
     seatRun: session.seatRun !== undefined,
     // Personal or shared, from the control plane's session: where a new note with no row is placed (`lookupMiss.js`).
     workspaceKind: session.workspaceKind ?? null,
