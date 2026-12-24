@@ -1,6 +1,6 @@
 /** The rows the middle column holds: a chat's threads, and Asks. */
 
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { Fragment, useDeferredValue, useState, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
@@ -11,7 +11,7 @@ import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { waitingId } from "../data/outgoing";
-import { orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
+import { doneGroup, orderAsks, orderMine, orderThreads, rowTime, threadLine } from "../data/words";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
@@ -138,7 +138,16 @@ export function TopicRows({
       />
       {closedShown ? (
         <>
-          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : [...(chat?.closed.rows ?? [])].map(line)}
+          {count === 0 ? <Text style={[styles.muted, styles.nothing, narrow && styles.nothingNarrow, { fontSize: look.sub }]} testID="agent-mail-none-done">Nothing done yet</Text> : (chat?.closed.rows ?? []).map((row, at, rows) => {
+            const group = doneGroup(row.last_at, now);
+            const led = at === 0 || doneGroup(rows[at - 1]!.last_at, now) !== group;
+            return (
+              <Fragment key={row.thread}>
+                {led ? <Text role="heading" aria-level={2} style={[styles.muted, styles.group, narrow && styles.nothingNarrow, { fontSize: look.meta }]}>{group}</Text> : null}
+                {line(row)}
+              </Fragment>
+            );
+          })}
           {chat?.closed.failed ? <DidNotLoad what="Done topics" retry={onRetry} /> : chat?.closed.loading ? <Loading style={listInset} words={chat.closed.rows === null ? "Loading" : "Loading more"} /> : null}
         </>
       ) : (
@@ -228,6 +237,7 @@ const makeStyles = (colors: Colors) =>
     muted: { color: colors.muted },
     none: { textAlign: "center" },
     nothing: { paddingVertical: space.x2 },
+    group: { fontWeight: "600", paddingTop: space.x4, paddingBottom: space.x1, paddingHorizontal: space.x3 },
     nothingNarrow: { paddingHorizontal: space.x2 },
     inset: { paddingHorizontal: space.x3 },
   });

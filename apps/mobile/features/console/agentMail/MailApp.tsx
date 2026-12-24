@@ -40,6 +40,7 @@ import { Details, type OpenFile } from "./parts/Details";
 import { ColumnEdge } from "./parts/ColumnEdge";
 import { fitColumns, useColumns, type Column } from "./parts/columns";
 import { ClosedBar, ClosedFoot, ClosedForYou, ToClosed } from "./parts/ClosedForYou";
+import { ChatHead } from "./parts/ChatHead";
 import { AsksBar, ChatBar } from "./parts/MiddleBar";
 import { FilesContext } from "./parts/filesPort";
 import { FilePane } from "./parts/FilePane";
@@ -146,6 +147,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const parties = group !== undefined ? groupRow!.with : place?.kind === "chat" ? place.parties : (open?.parties ?? []);
   const threads = chat === null ? undefined : state.threads[chat];
   const [closedShown, setClosedShown] = useClosedShown(store, chat, threads);
+  /** The chat whose box for a new topic was asked for with New topic. */
+  const [writing, setWriting] = useState<string | null>(null);
   const topicPicks = useTopicPicks(chat, threads?.open.rows);
 
   const see = useCallback(
@@ -323,6 +326,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     else if (opened) hide();
     else if (place?.kind === "asks" && acts.picked.size > 0) acts.clear();
     else if (place?.kind === "chat" && topicPicks.picked.size > 0) topicPicks.clear();
+    else if (writing !== null) setWriting(null);
     else if (picks.picking) picks.clear();
     else return false;
     return true;
@@ -430,18 +434,23 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onRetry={() => void store.readThreads(place.chat)}
       />
     ) : null;
+  const startKey = chat === null ? "" : `chat:${chat}`;
+  /** On a computer a chat leads with its own head in the column, and the box for a new topic waits for New topic. */
+  const wideChat = !stacked && place?.kind === "chat";
+  const nothingYet = (threads?.open.rows?.length ?? 0) === 0 && (threads?.closedCount ?? 0) === 0;
+  const started = draftOf(startKey);
+  const writes = !wideChat || writing === chat || nothingYet || started.words !== "" || (started.subject ?? "") !== "";
   const toClosed = <ToClosed fresh={state.asks.counts?.closed_new ?? 0} onPress={() => go({ kind: "closed" })} />;
   const inIt = newGroupOf(chat ?? "") !== null || group?.in === true ? parties.length + 1 : group !== undefined ? parties.length : null;
   const middleBar =
     place?.kind === "chat" ? (
-      <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} status={compact ? status : null} />
+      wideChat ? null : <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} status={compact ? status : null} />
     ) : place?.kind === "asks" ? (
       <AsksBar back={stacked ? back : null} status={compact ? status : null}>{toClosed}</AsksBar>
     ) : place?.kind === "closed" ? (
       <ClosedBar onBack={() => go({ kind: "asks" })} picks={picks} status={compact ? status : null} />
     ) : null;
 
-  const startKey = chat === null ? "" : `chat:${chat}`;
   const topicColumn = (
     <View {...DROP_AREA} style={split ? [styles.topics, { width: fit.topics }] : styles.middle} testID="agent-mail-topics">
       {middleBar}
@@ -452,15 +461,17 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         else if (chat !== null && threads?.open.next != null) void store.readThreads(chat, { more: true });
         else if (chat !== null && threads?.closed.rows != null) void store.readClosed(chat, { more: true });
       }}>
+        {wideChat && place?.kind === "chat" ? <ChatHead parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} onNew={writes ? null : () => setWriting(place.chat)} /> : null}
         {topics}
       </ScrollView>
       {place?.kind === "asks" ? <AskFoot acts={acts} /> : place?.kind === "closed" ? <ClosedFoot picks={picks} /> : null}
-      {split || place?.kind !== "chat" ? null : (
+      {split || place?.kind !== "chat" || !writes ? null : (
         <WriteBox>
           <WriteBox.Composer
             key={startKey}
             subject
             attach
+            focus={writing === place.chat}
             draft={draftOf(startKey)}
             onDraft={(draft) => setDraft(startKey, draft)}
             placeholder={`Message ${titleOf(place.chat) === null ? namesOf(parties) : boxName(titleOf(place.chat)!, compact)}`}

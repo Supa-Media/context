@@ -139,6 +139,8 @@ describe("on a desktop", () => {
   test("a new thread needs a subject: Send says so, and what was written stays", async () => {
     const { mail } = await show(1400);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     expect(find("agent-mail-send")!.getAttribute("aria-disabled")).toBe("true");
     await type("agent-mail-words", "Are we ready?");
     await press("agent-mail-send");
@@ -172,6 +174,23 @@ describe("on a desktop", () => {
     expect(find("agent-mail-log")!.textContent).toMatch(/You answered at 1:40 PM.*Larch\./);
     expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
     expect(value("agent-mail-words")).toBe("");
+  });
+  test("a chat leads with who it is with, and the box for a new topic waits for New topic", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    expect(find("agent-mail-chat-head")!.textContent).toContain("Marlow");
+    expect(find("agent-mail-words")).toBeNull();
+    await press("agent-mail-new-topic");
+    expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Marlow");
+    // The box is open, so the key that opens it has nothing left to do.
+    expect(find("agent-mail-new-topic")).toBeNull();
+    // Done topics sit under the stretch of days they were last written in.
+    await press("agent-mail-topics-tab-done");
+    expect(find("agent-mail-topics")!.textContent).toContain("This week");
+    // The more key opens the same details as the name does.
+    expect(find("agent-mail-details")).toBeNull();
+    await press("agent-mail-chat-more");
+    expect(find("agent-mail-details")).not.toBeNull();
   });
   test("done topics sit under their own tab, and marking one done says who did", async () => {
     await show(1400);
@@ -223,6 +242,8 @@ describe("on a desktop", () => {
     expect(find("agent-mail-details")).not.toBeNull();
     await press("agent-mail-pause");
     expect(find("agent-mail-details")!.textContent).toContain("Paused");
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     expect(find("agent-mail-topics")!.textContent).toContain("Marlow is paused. It reads this when you resume it.");
   });
   test("Team leads with what is late, opens a chat, and says both will get what is sent", async () => {
@@ -230,6 +251,8 @@ describe("on a desktop", () => {
     await press("agent-mail-view-team");
     const first = starting("agent-mail-chat-")[0]!;
     expect(first.getAttribute("aria-label")).toBe("Bram and Marlow. Waiting on Bram");
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     expect(find("agent-mail")!.textContent).toMatch(/You’re reading along\. .* both get what you send\./);
     await press(first);
     expect(find("agent-mail-close")).toBeNull();
@@ -350,6 +373,8 @@ describe("sent while online", () => {
     const { mail } = await show(1400);
     mail.api.start = never;
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     await type("agent-mail-subject", "Oars");
     await type("agent-mail-words", "Two spare?");
     await press("agent-mail-send");
@@ -404,6 +429,8 @@ describe("offline", () => {
     const outbox = fakeOutbox(mail.api, mail.now);
     await show(1400, { offline: true, outbox }, mail);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     await type("agent-mail-subject", "Oars");
     await type("agent-mail-words", "Two spare?");
     await press("agent-mail-send");
@@ -424,6 +451,8 @@ describe("offline", () => {
     await show(1400, { offline: true, outbox }, mail);
     await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
     const topics = starting("agent-mail-topic-").length;
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     await type("agent-mail-subject", "Oars");
     await type("agent-mail-words", "Two spare?");
     await press("agent-mail-send");

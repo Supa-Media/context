@@ -170,6 +170,8 @@ describe("the page", () => {
   });
   test("the box names the chat as the list does", async () => {
     await press(`agent-mail-chat-${CROWD}`);
+    // On a computer the box for a new topic waits for New topic.
+    await press("agent-mail-new-topic");
     expect(find("agent-mail-words")!.getAttribute("placeholder")).toBe("Message Buoy, Deckhand +7");
     expect(text("agent-mail-topics")).toContain("All 9 get what you send.");
     expect(text("agent-mail-topics")).not.toContain("reading along");
