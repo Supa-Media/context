@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MAX_ASKS } from "../../../apps/mcp/src/projects/orgSim/engine.js";
 import { START, WARM_DAYS, joined, limitsOf, measure, monthOf, sampled, summaryOf, workloadOf } from "../sim/join.mjs";
-import { ASSUMED, BOTS, MEASURED, ORGANIZATION, POLICY_CHANGES, QUALITY } from "../sim/org.mjs";
+import { ASSUMED, BOTS, CLOSENESS, MEASURED, ORGANIZATION, POLICY_CHANGES, PRACTICE, QUALITY, TIMED } from "../sim/org.mjs";
+import { asPractised } from "../sim/closing.mjs";
+import { Closeness } from "../sim/contact.mjs";
 import { qualityOf, reviewsOf } from "../sim/quality.mjs";
 import { playWorkday } from "../sim/workday.mjs";
 import { loadCode } from "../sim/world.mjs";
@@ -71,7 +73,8 @@ test("the two take turns until they agree", async () => {
   const { day, week, month } = result.spans;
   assert.ok(day.finished.mean < week.finished.mean && week.finished.mean < month.finished.mean);
   assert.equal(Math.round(month.usd), 30 * 110);
-  // The share of projects that finish is the measured one: those not set aside, less the few still idle.
+  assert.ok(result.passes.at(-1).finished === month.finished.mean, "a project that closes after the month was counted");
+  // The share of projects that finish is the measured one: those not set aside, less the few still open.
   assert.ok(Math.abs(result.finishedShare - (1 - MEASURED.setAsideShare)) < 0.05, `${result.finishedShare}`);
 });
 
@@ -79,25 +82,116 @@ test("a day that broke is an error, never a number", async () => {
   await assert.rejects(joined({ days: 1, play: async ([workload]) => [{ ...quickDay(workload), errors: ["it broke"] }] }), /it broke/);
 });
 
-test("quality counts specialists whose comment changed the project over those who only commented, and a person most", () => {
-  const review = (people, ...comments) => qualityOf({ people: new Set(people), specialists: new Map(comments.map((what, i) => [`seat-${i}`, what])) });
+test("quality counts a person most, then specialists whose comment changed the project by how close they are to one", () => {
+  const review = (people, ...comments) => qualityOf({ people: new Set(people), specialists: new Map(comments.map(([changed, factor], i) => [`seat-${i}`, { changed, factor }])) });
+  const [near, far, only] = [[true, 1], [true, CLOSENESS.floor], [false, 1]];
   assert.equal(review([]), 0);
-  assert.ok(review([], "changed") > review([], "commented"));
-  assert.ok(review([], "changed", "changed") > review([], "changed"));
-  assert.ok(review(["founder"]) > review([], "changed", "changed", "commented"));
-  assert.equal(review(["founder"], ...Array(9).fill("changed")), 100);
-  assert.equal(review(["founder", "partner"]), QUALITY.person);
+  assert.equal(review([], near), QUALITY.changed);
+  assert.equal(review([], far), QUALITY.changed * CLOSENESS.floor);
+  assert.equal(review([], only), QUALITY.commented);
+  assert.ok(review(["founder"]) > review([], near, far, only));
+  // Three count, the closest first; one more is only another comment.
+  assert.equal(review([], far, near, near, near), 3 * QUALITY.changed + QUALITY.commented);
+  assert.equal(review(["founder", "partner"], near, near, near, near, only), 100);
 });
 
-test("who commented comes from the run: a vote against always changed the project, a late vote never counts", () => {
-  const result = { seed: 1, projects: [{ id: "p1" }, { id: "p12" }], events: [
-    { type: "mail", to: "cto", text: "Vote on p1" }, { type: "vote", from: "product-lead", project: "p1", outcome: "decline" },
-    { type: "mail", to: "founder", text: "Release p1?" }, { type: "mail", to: "executive-assistant", text: "Brief for p12 (assistant for founder)" },
+test("a seat comes close with each message from a person and drifts without them", () => {
+  const day = 24 * HOUR;
+  const seat = new Closeness([{ at: 0, seat: "cto" }, { at: 60_000, seat: "cto" }, { at: 0, seat: "growth-lead" }]);
+  const near = (name, at) => seat.at(name, at).factor;
+  assert.ok(near("cto", 120_000) > near("growth-lead", 120_000), "two messages are no better than one");
+  assert.ok(Math.abs(near("growth-lead", CLOSENESS.halfLifeDays * day) - CLOSENESS.gain / 2) < 1e-9);
+  assert.equal(near("cto", 14 * day), CLOSENESS.floor);
+  assert.deepEqual(seat.at("quality-lead", day), { factor: CLOSENESS.floor, heardAt: null });
+  // A message still to come counts for nothing.
+  assert.equal(new Closeness([{ at: day, seat: "cto" }]).at("cto", 0).heardAt, null);
+  seat.add({ at: 14 * day, seat: "cto" });
+  assert.ok(near("cto", 14 * day) >= CLOSENESS.gain);
+});
+
+test("who commented comes from the run, as close as they were then: a vote against always changed the project", () => {
+  const day = 24 * HOUR;
+  const month = { seed: 1, projects: [{ id: "p1" }, { id: "p12" }], contacts: [{ at: 0, seat: "product-lead" }, { at: 20 * day, seat: "product-lead" }], events: [
+    { at: 1, type: "mail", to: "cto", text: "Vote on p1" }, { at: 1, type: "vote", from: "product-lead", project: "p1", outcome: "decline" },
+    { at: 1, type: "mail", to: "founder", text: "Check-in from cto for p12" }, { at: 1, type: "mail", to: "founder", text: "Release p1?" },
+    { at: 15 * day, type: "vote", from: "product-lead", project: "p12", outcome: "decline" }, { at: 15 * day, type: "mail", to: "executive-assistant", text: "Brief for p12 (assistant for founder)" },
   ] };
-  const reviews = reviewsOf(result, positions);
+  const reviews = reviewsOf(month, positions);
   assert.deepEqual([...reviews.get("p1").people], ["founder"]);
-  assert.deepEqual([...reviews.get("p1").specialists], [["product-lead", "changed"]]);
-  assert.deepEqual([...reviews.get("p12").specialists.keys()], ["executive-assistant"]);
+  assert.deepEqual([...reviews.get("p1").specialists.keys()], ["product-lead"]);
+  const [then, later] = ["p1", "p12"].map((id) => reviews.get(id).specialists.get("product-lead"));
+  assert.ok(then.changed && later.changed);
+  assert.ok(then.factor > 0.45 && later.factor === CLOSENESS.floor);
+  assert.deepEqual([...reviews.get("p12").specialists.keys()].sort(), ["executive-assistant", "product-lead"]);
+  assert.equal(reviews.get("p12").people.size, 0, "a check-in is not a review");
+});
+
+test("a late brief is approved after the last merge, and its votes change nothing", () => {
+  const at = (hours) => hours * HOUR;
+  const run = { seed: 1, start: 0, hours: 100, projects: [{ id: "p1", scope: "S", arriveAt: 0, shippedAt: at(8) }, { id: "p2", scope: "S", arriveAt: 0, shippedAt: null, stuck: { why: "dropped" } }], events: [
+    { at: 0, type: "mail", to: "cto", text: "Brief for p1" }, { at: at(1), type: "vote", from: "cto", project: "p1", outcome: "approve" },
+    { at: at(2), type: "build", project: "p1" }, { at: at(5), type: "mail", to: "founder", text: "Deploy p1" }, { at: at(8), type: "ship", project: "p1" },
+  ] };
+  const none = { medianHours: 1e-6, p90Hours: 1e-5 };
+  const steady = { asksLate: none, betweenPulls: none, closing: { medianHours: 10, p90Hours: 10.6 }, closeWithinHours: null };
+  const laid = (practice) => {
+    const { projects, events } = asPractised(run, { ...steady, ...practice });
+    return { ...projects[0], times: Object.fromEntries(events.map((event) => [event.text ?? event.type, Math.round(event.at / HOUR)])), late: events.filter((event) => event.late).length };
+  };
+  const [written, late, ruled] = [{ briefsLate: 0 }, { briefsLate: 1 }, { briefsLate: 1, closeWithinHours: 2 }].map(laid);
+  assert.deepEqual([written.times["Brief for p1"], written.times.vote, written.times.build, written.times["Deploy p1"], written.late], [0, 1, 2, 5, 0]);
+  // Built from the start, merged after 3 hours, asked then, approved 2 hours on.
+  assert.deepEqual([late.times.build, late.mergedAt / HOUR, late.times["Brief for p1"], late.times.vote, late.times["Deploy p1"], late.late], [0, 3, 3, 4, 5, 2]);
+  assert.ok(late.shippedAt > at(5 + 1.15 + 7) && late.times.ship === Math.round(late.shippedAt / HOUR));
+  // The deploy waits for nobody, and the rule closes the project 2 hours after its merge, approved or not.
+  assert.equal(ruled.shippedAt, at(5));
+  // One that closes after the month is still open when it ends.
+  run.hours = 10;
+  assert.equal(laid({ briefsLate: 1 }).shippedAt, null);
+  // A person's release holds even under the rule.
+  run.projects[0].customerFacing = true;
+  assert.equal(laid({ briefsLate: 1, closeWithinHours: 2 }).shippedAt, at(6));
+});
+
+test("the simulated projects wait where the timed ones did, and the 2-hour rule lands near its real estimate", () => {
+  const measured = measuredBy();
+  const under = (name) => summaryOf([1, 2, 3, 4, 5, 6].map((seed) => monthOf({ seed, measured, change: name && POLICY_CHANGES[name].change })), positions, measured);
+  const [now, ruled, written] = [null, "close-in-2-hours", "briefs-first"].map(under);
+  const near = (found, target, share, what) => assert.ok(Math.abs(found - target) <= share * target, `${what}: ${found} beside ${target}`);
+  near(now.timed.building, TIMED.building, 0.15, "until the last merge");
+  near(now.timed.approving, TIMED.approving, 0.2, "a late yes");
+  near(now.timed.after.average, TIMED.after.average, 0.15, "after the last merge");
+  near(now.timed.after.median, TIMED.after.median, 0.15, "after the last merge, middle case");
+  near(now.timed.after.overDay, TIMED.after.overDay, 0.2, "over a day after it");
+  // Not fitted: the real projects, each closed 2 hours after its last merge, average 11.1 hours.
+  near(ruled.timed.average, 11.1, 0.2, "with the rule");
+  assert.equal(written.timed.approving, 0);
+  assert.ok(PRACTICE.briefsLate > 0.5 && written.quality.mean > now.quality.mean + 2, "a yes after the merge is worth as much as one before it");
+});
+
+test("a check-in before a project makes specialists close, at the price of a person's time and a wait", () => {
+  const measured = measuredBy();
+  const under = (name) => summaryOf([1, 2, 3].map((seed) => monthOf({ seed, measured, change: name && POLICY_CHANGES[name].change })), positions, measured);
+  const [now, first, regular] = [null, "check-in-first", "regular-check-ins"].map(under);
+  for (const seat of ["devops-lead", "quality-lead"]) {
+    assert.ok(now.seats[seat].daysSince === null && Math.abs(now.seats[seat].factor - CLOSENESS.floor) < 1e-9);
+    assert.ok(first.seats[seat].factor > CLOSENESS.drifted && regular.seats[seat].factor > CLOSENESS.drifted, seat);
+  }
+  for (const changed of [first, regular]) {
+    assert.ok(changed.quality.mean > now.quality.mean + 1);
+    assert.ok(changed.spans.month.personAsks.mean > now.spans.month.personAsks.mean + 10);
+  }
+  assert.ok(first.medianHours > now.medianHours + 0.5, "the project does not wait for the person");
+  assert.equal(first.spans.month.started.mean, now.spans.month.started.mean, "a held project started when it was asked for");
+});
+
+test("the messages people write to a seat reach its bot in the runner's day", () => {
+  const month = monthOf({ seed: 1 });
+  const day = workloadOf(month, positions, WARM_DAYS + 1);
+  assert.ok(day.messages.filter((each) => each.to === "quill").length >= 20);
+  assert.ok(day.messages.every((each) => ["@nora", "@lin"].includes(each.from) && each.at >= 0 && each.at < 24 * HOUR));
+  const checked = monthOf({ seed: 1, change: POLICY_CHANGES["regular-check-ins"].change });
+  assert.ok(checked.contacts.length > month.contacts.length + 50);
 });
 
 test("a policy change shows in the asks and the quality", () => {
@@ -108,7 +202,7 @@ test("a policy change shows in the asks and the quality", () => {
   assert.ok(under("one-approval").quality.mean < now.quality.mean);
   const people = under("people-release");
   assert.ok(people.spans.month.personAsks.mean > 1.8 * now.spans.month.personAsks.mean);
-  assert.ok(people.quality.mean > now.quality.mean + 20);
+  assert.ok(people.quality.mean > now.quality.mean + 0.8 * 0.9 * QUALITY.person);
   assert.ok(under("people-sign-briefs").quality.personShare > now.quality.personShare);
 });
 
@@ -125,7 +219,8 @@ test("more projects than one policy run takes are split into streams with no pro
 
 test("what holds projects back is measured by taking each wait away", () => {
   const limits = limitsOf({ measured: measuredBy() });
-  assert.ok(limits.idle.hours < limits.now.hours / 3, "idle time is most of a project's life");
+  assert.ok(limits.closing.hours < 0.6 * limits.now.hours, "most of a project's life comes after its last merge");
+  assert.ok(limits.pulls.hours < limits.now.hours);
   assert.ok(limits.setAside.finished > limits.now.finished);
   assert.ok(limits.started.finished > 1.15 * limits.now.finished);
   assert.ok(limits.bots.hours <= limits.now.hours);

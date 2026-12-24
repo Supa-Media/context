@@ -67,7 +67,7 @@ pnpm sim:org                             as things stand
 pnpm sim:org --policy three-approvals    one policy changed, side by side (--list names them)
 pnpm sim:org --card coordinator=on       one line changed on every bot's card; --var and --against work too
 pnpm sim:org --started 30                30 projects started a day
-pnpm sim:org --fit                       fit the idle time to the measured rates again
+pnpm sim:org --fit                       fit the waits of real projects again
 ```
 
 1. The policy simulator runs 12 random months through the real approval code: who is asked what, and when.
@@ -75,14 +75,26 @@ pnpm sim:org --fit                       fit the idle time to the measured rates
 3. The answer times, build times and costs those days showed replace the policy simulator's guesses, and it runs again,
    until the number of finished projects settles (`join.mjs`).
 
-**Quality** follows Dev's definition: specialists' comments that changed the project, a person's review counting most.
-The weights are `QUALITY` in `org.mjs`. A comment is a vote, a brief sign-off or an escalation; asking an area's owner
-to deploy is not a review. Which comments change a project is a made-up rate until somebody measures it.
+**Quality** follows Dev's definition (`QUALITY` in `org.mjs`): a person's review counts most, then each specialist whose
+comment changed the project, times how close that specialist is to a person at that moment, then every other comment. A
+comment is a vote, a brief sign-off or an escalation; asking an area's owner to deploy is not a review. Which comments
+change a project is a made-up rate until somebody measures it. A yes given after the code was merged changed nothing.
+
+**Closeness** (`contact.mjs`) runs from 0 to 1. Each message from a person closes half the distance left, and half of it
+fades in 3 days, so a seat nobody writes to falls to the floor and its comments add little. How often people write to
+each seat (`PEOPLE_WRITE`) is counted from real mail. The report lists every specialist with its closeness and when it
+last heard from a person. Two policies trade a person's time for it: `check-in-first` holds a project until its drifted
+voters have heard from their person, and `regular-check-ins` asks every 2 days and holds nothing.
 
 `org.mjs` also holds the made-up organization, the policy changes, the rates measured on a real organization
-(`MEASURED`) and everything assumed (`ASSUMED`). Measure the rates again when they get old. The idle
-time (`parkRate`, `parkHours`) is fitted, and stands for every wait in real projects that neither simulator explains. Not modeled: CI and deploy waits,
-merge conflicts, and work whose size depends on its quality.
+(`MEASURED`, `TIMED`) and everything assumed (`ASSUMED`). Measure the rates again when they get old.
+
+**Waits** (`closing.mjs`). Real projects wait after the work is done, not before it: most briefs are approved after the
+first merge, and two thirds of a project's life comes after its last one, waiting for the last check and closing. The
+policy simulator has no such steps, so each of its projects is laid out again with those waits (`PRACTICE`), fitted to 44
+timed projects with a few that take days. The 2-hour closing rule was left out of the fit, to check it: for the real projects
+it works out at 11.1 hours on average, for the simulated ones about 12. `--policy close-in-2-hours` tries that rule, and
+`--policy briefs-first` runs the policies as written, with no brief approved late. Not modeled: CI waits, merge conflicts, and work whose size depends on its quality.
 
 ## Adding to it
 

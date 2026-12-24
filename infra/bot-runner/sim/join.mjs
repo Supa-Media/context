@@ -10,9 +10,11 @@
  * Nothing in orgSim is changed: this calls it with its own options.
  */
 import { demand } from "../../../apps/mcp/src/projects/orgSim/calibrate.js";
-import { HOUR, MAX_ASKS, SCOPE_FACTOR, simulate } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { HOUR, MAX_ASKS, SCOPE_FACTOR, rng, sampleLatency, simulate } from "../../../apps/mcp/src/projects/orgSim/engine.js";
 import { seeded } from "./clock.mjs";
-import { AREAS, ASSUMED, BOTS, BUILDER_SEAT, MEASURED, ORGANIZATION } from "./org.mjs";
+import { asPractised } from "./closing.mjs";
+import { Closeness, messagesOf, personOf } from "./contact.mjs";
+import { AREAS, ASSUMED, BOTS, BUILDER_SEAT, CLOSENESS, MEASURED, ORGANIZATION, PRACTICE, SPECIALISTS, TIMED, votersOf } from "./org.mjs";
 import { qualityOf, reviewsOf } from "./quality.mjs";
 
 const DAY = 24 * HOUR;
@@ -38,37 +40,93 @@ const mean = (list) => (list.length === 0 ? 0 : list.reduce((sum, each) => sum +
 /** What the policy simulator is given for one seed. `measured` is what the runner's days answered, if any have run. */
 function inputFor({ seed, change, measured = null, rates = {}, patience = 1 }) {
   const days = WARM_DAYS + SPAN_DAYS;
-  const { personReleases, openedPerDay, parkRate, parkHours, ...organization } = { ...ORGANIZATION, ...ASSUMED, ...MEASURED, ...rates };
+  const { personReleases, openedPerDay, ...organization } = { ...ORGANIZATION, ...ASSUMED, ...MEASURED, ...rates };
   const input = change ? change({ ...organization, personReleases }) : { ...organization, personReleases };
-  const { positions, links, policies } = input;
+  const { positions, links, policies, checkIn, practice } = input;
   const asks = demand({ seed, start: START, hours: days * 24, perDay: openedPerDay, areas: Object.fromEntries(AREAS.map((area) => [area, 1])), customerFacing: input.personReleases });
   return {
-    positions, links, policies, asks,
+    positions, links, policies, asks, checkIn, patience, practice: { ...PRACTICE, ...practice, ...rates.practice },
     calibration: { ...Object.fromEntries(PEOPLE.map((actor) => [actor, { ...PERSON, perDay: PERSON.perDay / patience }])), ...measured?.seats },
     options: {
-      seed, start: START, hours: days * 24, builder: BUILDER_SEAT, dropRate: MEASURED.setAsideShare, parkRate, parkHours,
+      seed, start: START, hours: days * 24, builder: BUILDER_SEAT, dropRate: MEASURED.setAsideShare,
       // The runner's days already hold every wait for a free helper and every second try, so neither is added again here.
       ...(measured ? { build: measured.build, builderSlots: asks.length, killRate: 0 } : {}),
     },
   };
 }
 
+/** When a person who is asked at `at` has answered: their own time, counted only while they are awake (8 AM to 11 PM). */
+function personAnswers(random, at) {
+  let need = sampleLatency(random, PERSON);
+  let now = at;
+  while (need > 0) {
+    const hour = ((now - START) / HOUR) % 24;
+    if (hour >= 8 && hour < 23) need -= 5 * 60_000;
+    now += 5 * 60_000;
+  }
+  return now;
+}
+
 /**
- * One seed's months. The policy simulator takes `MAX_ASKS` projects a run, so more than that are split into streams
- * run beside each other and put together again. Bots' and builders' queues are already in the measured times, so the
- * one queue the streams would share is a person's: each stream gets its share of what a person answers a day.
+ * The check-ins a policy asks for, made before the policy simulator runs, since it has no such step. One before a
+ * project holds that project until the person has answered; a regular one holds nothing. Either way it is one more ask
+ * to a person, and the answer brings the seat close again.
+ */
+function checkedIn(input, contacts) {
+  const { positions, asks, checkIn, options } = input;
+  if (!checkIn) return { input, contacts, events: [], openedAt: new Map() };
+  const random = rng(options.seed ^ 0x51f15e);
+  const [found, events, waiting, openedAt] = [new Closeness(contacts), [], new Map(), new Map()];
+  const added = [];
+  const ask = (seat, at, why) => {
+    const person = personOf(positions, seat);
+    events.push({ at, type: "mail", to: person.id, text: `Check-in from ${seat}${why}` });
+    const answered = personAnswers(random, at);
+    const contact = { at: answered, seat, person: person.id };
+    found.add(contact);
+    added.push(contact);
+    return answered;
+  };
+  if (checkIn.everyDays) for (let day = 0; day < options.hours / 24; day += checkIn.everyDays) for (const seat of SPECIALISTS) ask(seat, START + day * DAY + 9 * HOUR, "");
+  const held = !checkIn.before ? asks : asks.map((each) => {
+    let at = each.at;
+    for (const seat of votersOf(each.area)) {
+      // A seat already waiting for its person's answer asks once, and every project it votes on waits for that one.
+      if ((waiting.get(seat) ?? 0) <= each.at && found.at(seat, each.at).factor < CLOSENESS.drifted) waiting.set(seat, ask(seat, each.at, ` for ${each.id}`));
+      at = Math.max(at, waiting.get(seat) ?? 0);
+    }
+    openedAt.set(each.id, each.at);
+    return { ...each, at };
+  });
+  // What a person answers here they do not answer elsewhere.
+  const perDay = Math.max(1, (PERSON.perDay - (events.length * 24) / options.hours / PEOPLE.length) / input.patience);
+  const calibration = { ...input.calibration, ...Object.fromEntries(PEOPLE.map((actor) => [actor, { ...input.calibration[actor], perDay }])) };
+  return { input: { ...input, asks: held, calibration }, contacts: [...contacts, ...added], events, openedAt };
+}
+
+/**
+ * One seed's months: the policy simulator's projects and events, and every message from a person to a seat
+ * (`contacts`). The simulator takes `MAX_ASKS` projects a run, so more than that are split into streams run beside
+ * each other and put together again. Bots' and builders' queues are already in the measured times, so the one queue
+ * the streams would share is a person's: each stream gets its share of what a person answers a day.
  */
 export function monthOf({ alter = (input) => input, seed, ...options }) {
   const perDay = options.rates?.openedPerDay ?? MEASURED.openedPerDay;
   const streams = Math.ceil((perDay * (WARM_DAYS + SPAN_DAYS)) / MAX_ASKS);
   const rates = { ...options.rates, openedPerDay: perDay / streams };
-  const runs = Array.from({ length: streams }, (_, i) => simulate(alter(inputFor({ ...options, rates, patience: streams, seed: seed + i * 1000 }))));
-  if (streams === 1) return runs[0];
-  const renamed = (text, i) => text.replace(/\bp(\d+)\b/g, (_name, number) => `p${Number(number) + i * 1000}`);
-  return {
-    seed, projects: runs.flatMap((run, i) => run.projects.map((project) => ({ ...project, id: renamed(project.id, i) }))),
-    events: runs.flatMap((run, i) => run.events.map((event) => ({ ...event, ...(event.project && { project: renamed(event.project, i) }), ...(event.text && { text: renamed(event.text, i) }) }))).sort((a, b) => a.at - b.at),
-  };
+  const messages = messagesOf({ seed, start: START, days: WARM_DAYS + SPAN_DAYS, positions: ORGANIZATION.positions });
+  const runs = Array.from({ length: streams }, (_, i) => {
+    const made = checkedIn(alter(inputFor({ ...options, rates, patience: streams, seed: seed + i * 1000 })), messages);
+    const run = asPractised(simulate(made.input), made.input.practice);
+    const name = (text) => (streams === 1 ? text : text.replace(/\bp(\d+)\b/g, (_name, number) => `p${Number(number) + i * 1000}`));
+    return {
+      projects: run.projects.map((project) => ({ ...project, id: name(project.id), arriveAt: made.openedAt.get(project.id) ?? project.arriveAt })),
+      events: [...run.events, ...made.events].map((event) => ({ ...event, ...(event.project && { project: name(event.project) }), ...(event.text && { text: name(event.text) }) })),
+      added: made.contacts.slice(messages.length),
+    };
+  });
+  const inOrder = (list) => list.sort((a, b) => a.at - b.at);
+  return { seed, messages, projects: runs.flatMap((run) => run.projects), events: inOrder(runs.flatMap((run) => run.events)), contacts: inOrder([...messages, ...runs.flatMap((run) => run.added)]) };
 }
 
 /** Day `index` (counted from the start) of a policy run, as the work one runner day is given. */
@@ -79,7 +137,9 @@ export function workloadOf(result, positions, index) {
   const today = result.events.filter((event) => event.at >= from && event.at < from + DAY);
   const random = seeded(result.seed * 31 + index);
   const others = Array.from({ length: MEASURED.otherPullsPerDay }, () => ({ at: random.whole(0, DAY - 1) }));
-  const messages = Array.from({ length: ASSUMED.messagesPerHour * 15 }, () => ({ at: random.whole(8 * HOUR, 23 * HOUR), from: random.pick(["@nora", "@lin"]), to: random.pick(BOTS).mail }));
+  const actors = new Map(positions.map((each) => [each.id, each.actor]));
+  // People write to a bot by its seat; a check-in's answer is one more message to it.
+  const messages = result.contacts.filter(({ at }) => at >= from && at < from + DAY).map(({ at, seat, person }) => ({ at: at - from, from: `@${actors.get(person)}`, to: actors.get(seat) }));
   return {
     seed: result.seed * 100 + index, start: from,
     mail: today.filter((event) => event.type === "mail" && mails.has(event.to)).map((event) => ({ at: event.at - from, from: mails.get(BUILDER_SEAT), to: mails.get(event.to) })),
@@ -118,6 +178,17 @@ function windowsOf(runs, length, count) {
   return { mean: mean(values), low: quantile(sorted, 0.1), high: quantile(sorted, 0.9) };
 }
 
+/** Each specialist seat's closeness and how long ago it heard from a person, looked at every noon counted. */
+export function seatsOf(runs) {
+  const found = runs.map((run) => new Closeness(run.contacts));
+  const noons = Array.from({ length: SPAN_DAYS }, (_, i) => START + (WARM_DAYS + i) * DAY + 12 * HOUR);
+  return Object.fromEntries(SPECIALISTS.map((seat) => {
+    const looks = found.flatMap((closeness) => noons.map((noon) => ({ noon, ...closeness.at(seat, noon) })));
+    const heard = looks.filter((each) => each.heardAt !== null);
+    return [seat, { factor: mean(looks.map((each) => each.factor)), daysSince: heard.length ? mean(heard.map((each) => (each.noon - each.heardAt) / DAY)) : null }];
+  }).sort((a, b) => b[1].factor - a[1].factor));
+}
+
 /** The answer for a day, a week and a month: `runs` are the policy side's seeds, `measured` the runner's days. */
 export function summaryOf(runs, positions, measured) {
   const people = new Set(positions.filter((each) => each.kind === "human").map((each) => each.id));
@@ -141,6 +212,7 @@ export function summaryOf(runs, positions, measured) {
     return finished(run, from, to).map((project) => found.get(project.id));
   });
   const scores = ascending(reviews.map(qualityOf));
+  const changes = reviews.flatMap((each) => [...each.specialists.values()].filter((comment) => comment.changed));
   const stages = runs.map((run) => {
     const late = run.projects.filter((project) => within(project.arriveAt, from, to - 5 * DAY));
     return { opened: late.length, finished: late.filter((project) => project.shippedAt !== null).length, dropped: late.filter((project) => project.stuck?.why === "dropped").length };
@@ -148,22 +220,31 @@ export function summaryOf(runs, positions, measured) {
   const sum = (key) => stages.reduce((total, each) => total + each[key], 0);
   return {
     spans,
-    medianHours: hoursOf(runs.flatMap(counted)),
+    ...hoursOf(runs.flatMap(counted)),
     finishedShare: sum("finished") / Math.max(1, sum("opened")),
     quality: {
       mean: mean(scores), low: quantile(scores, 0.1), high: quantile(scores, 0.9), personShare: mean(reviews.map((each) => (each.people.size > 0 ? 1 : 0))),
-      specialists: mean(reviews.map((each) => each.specialists.size)), changed: mean(reviews.map((each) => [...each.specialists.values()].filter((what) => what === "changed").length)),
+      specialists: mean(reviews.map((each) => each.specialists.size)), changed: changes.length / Math.max(1, reviews.length), closeness: mean(changes.map((each) => each.factor)),
     },
+    seats: seatsOf(runs),
+    timed: timedOf(runs),
   };
 }
 
 const seedsOf = (options) => Array.from({ length: SEEDS }, (_, i) => monthOf({ ...options, seed: (options.seed ?? 1) + i }));
 const counted = (run) => run.projects.filter((project) => project.shippedAt !== null && project.shippedAt >= START + WARM_DAYS * DAY);
-const hoursOf = (projects) => quantile(ascending(projects.map((project) => (project.shippedAt - project.arriveAt) / HOUR)), 0.5);
+const took = (project) => (project.shippedAt - project.arriveAt) / HOUR;
+/** How long projects took from start to finish, and where that time went, on average. */
+const hoursOf = (projects) => ({
+  medianHours: quantile(ascending(projects.map(took)), 0.5), meanHours: mean(projects.map(took)),
+  stages: Object.fromEntries(["building", "approving", "deploying", "closing"].map((stage) => [stage, mean(projects.map((project) => project.hours[stage]))])),
+});
+
+const NO_WAIT = Object.freeze({ medianHours: 0.001, p90Hours: 0.002 });
 
 /**
  * What each kind of waiting costs: the same months with one of them taken away, as projects finished in a month and
- * the middle hours from start to finish. It needs only the policy side, so it is quick; a faster runner can win at
+ * the average hours from start to finish, timed as the real ones were (`timedOf`). It needs only the policy side, so it is quick; a faster runner can win at
  * most what `bots` says.
  */
 export function limitsOf({ seed = 1, change = null, rates, measured }) {
@@ -171,36 +252,47 @@ export function limitsOf({ seed = 1, change = null, rates, measured }) {
   const measuredFast = { ...measured, seats: Object.fromEntries(BOTS.map(({ mail }) => [mail, instant])), build: { medianHours: 0.05, p90Hours: 0.06 } };
   const without = (options) => {
     const runs = seedsOf({ seed, change, measured, rates, ...options });
-    return { finished: mean(runs.map((run) => counted(run).length)), hours: hoursOf(runs.flatMap(counted)) };
+    return { finished: mean(runs.map((run) => counted(run).length)), hours: timedOf(runs).average };
   };
   return {
     now: without({}),
     bots: without({ measured: measuredFast }),
     people: without({ alter: (input) => ({ ...input, calibration: { ...input.calibration, ...Object.fromEntries(PEOPLE.map((actor) => [actor, instant])) }, options: { ...input.options, awake: [0, 24] } }) }),
-    idle: without({ rates: { ...rates, parkRate: 0 } }),
+    pulls: without({ rates: { ...rates, practice: { betweenPulls: NO_WAIT } } }),
+    closing: without({ rates: { ...rates, practice: { closeWithinHours: 2 } } }),
     setAside: without({ alter: (input) => ({ ...input, options: { ...input.options, dropRate: 0 } }) }),
     started: without({ rates: { ...rates, openedPerDay: 1.25 * (rates?.openedPerDay ?? MEASURED.openedPerDay) } }),
   };
 }
 
-/**
- * The parking rate and time whose nine days look most like the measured nine: the share of the projects opened in them
- * that were finished by the end, and, counted a quarter because few carry dates, the median hours it took.
- */
-export function fitParking({ measured, rateGrid = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8], hourGrid = [24, 36, 48, 60, 72, 96] }) {
-  const [days, target] = [9, MEASURED.finishedPerDay / MEASURED.openedPerDay];
-  const tried = rateGrid.flatMap((parkRate) => hourGrid.map((parkHours) => {
-    const runs = seedsOf({ measured, rates: { parkRate, parkHours } });
-    const from = START + WARM_DAYS * DAY;
-    const spans = runs.flatMap((run) => [0, 1, 2].flatMap((i) => {
-      const [open, close] = [from + i * days * DAY, from + (i + 1) * days * DAY];
-      return run.projects.filter((project) => project.arriveAt >= open && project.arriveAt < close).map((project) => (project.shippedAt !== null && project.shippedAt < close ? (project.shippedAt - project.arriveAt) / HOUR : null));
-    }));
-    const done = ascending(spans.filter((hours) => hours !== null));
-    const [share, hours] = [done.length / spans.length, quantile(done, 0.5)];
-    return { parkRate, parkHours, share, hours, error: ((share - target) / target) ** 2 + 0.25 * ((hours - MEASURED.medianHours) / MEASURED.medianHours) ** 2 };
-  }));
-  return tried.sort((a, b) => a.error - b.error);
+/** What the timing of the real projects would show here: only those both started and finished in its few days. */
+export function timedOf(runs) {
+  const spans = runs.flatMap((run) => Array.from({ length: Math.floor(SPAN_DAYS / TIMED.days) }, (_, i) => {
+    const open = START + (WARM_DAYS + i * TIMED.days) * DAY;
+    const close = open + TIMED.days * DAY;
+    return run.projects.filter((project) => project.arriveAt >= open && project.shippedAt !== null && project.shippedAt < close);
+  })).flat();
+  const { medianHours, meanHours, stages } = hoursOf(spans);
+  const after = ascending(spans.map((project) => (project.shippedAt - project.mergedAt) / HOUR));
+  return { average: meanHours, median: medianHours, ...stages, after: { average: mean(after), median: quantile(after, 0.5), overDay: after.filter((hours) => hours > 24).length / after.length } };
+}
+
+/** The waits of `PRACTICE` that make `timedOf` look most like `TIMED`, best first. They barely touch each other. */
+export function fitPractice({ measured }) {
+  const waits = (medians, spreads) => medians.flatMap((medianHours) => spreads.map((spread) => ({ medianHours, p90Hours: medianHours * spread })));
+  const off = (found, target) => ((found - target) / target) ** 2;
+  const best = (name, grid, error) => {
+    const tried = grid.map((each) => {
+      const found = timedOf(seedsOf({ measured, rates: { practice: { ...fitted, [name]: each } } }));
+      return { each, error: error(found) };
+    });
+    fitted[name] = tried.sort((a, b) => a.error - b.error)[0].each;
+  };
+  const fitted = {};
+  best("betweenPulls", waits([1.5, 2, 2.5, 3, 3.5, 4, 5], [5]), (found) => off(found.building, TIMED.building));
+  best("asksLate", waits([0.6, 0.8, 1, 1.2, 1.5, 1.8, 2.2], [5]), (found) => off(found.approving, TIMED.approving));
+  best("closing", waits([3, 4, 5, 6, 7], [4, 6, 8, 11]), ({ after }) => off(after.average, TIMED.after.average) + off(after.median, TIMED.after.median) + off(after.overDay, TIMED.after.overDay));
+  return { fitted, timed: timedOf(seedsOf({ measured, rates: { practice: fitted } })) };
 }
 
 /** The days of the month played in full: spread over it, weekdays and weekends alike. */

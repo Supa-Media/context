@@ -17,8 +17,8 @@ import { resolve as resolvePath } from "node:path";
 import { text as textOf } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { SEEDS, SPAN_DAYS, fitParking, joined, limitsOf } from "./join.mjs";
-import { ASSUMED, BOTS, MEASURED, POLICY_CHANGES, QUALITY } from "./org.mjs";
+import { SEEDS, SPAN_DAYS, fitPractice, joined, limitsOf } from "./join.mjs";
+import { ASSUMED, BOTS, CLOSENESS, MEASURED, POLICY_CHANGES, PRACTICE, QUALITY, TIMED } from "./org.mjs";
 import { playWorkday } from "./workday.mjs";
 import { loadCode } from "./world.mjs";
 
@@ -67,11 +67,18 @@ function table(result) {
   return lines.map((line) => line.trimEnd());
 }
 
-const words = ({ quality, medianHours, finishedShare, measured }) => [
-  ["Quality of a project", `${quality.mean.toFixed(0)} / 100 (${quality.low} to ${quality.high})`],
+const hours = (value) => value.toFixed(1);
+const words = ({ quality, medianHours, meanHours, timed, finishedShare, measured }) => [
+  ["Quality of a project", `${quality.mean.toFixed(0)} / 100 (${quality.low.toFixed(0)} to ${quality.high.toFixed(0)})`],
   ["  specialists commenting", `${quality.specialists.toFixed(1)}, of whom ${quality.changed.toFixed(1)} changed it`],
+  ["  how close those were", `${quality.closeness.toFixed(2)} of 1 to a person`],
   ["  reviewed by a person", percent(quality.personShare)],
-  ["Start to finish", `${medianHours.toFixed(0)} hours in the middle case`],
+  ["Start to finish", `${hours(timed.average)} hours on average, ${hours(timed.median)} in the middle case`],
+  ["  start to last merge", `${hours(timed.building)} hours on average`],
+  ["  a late yes on the brief", `${hours(timed.approving)} hours`],
+  ["  going live", `${hours(timed.deploying)} hours`],
+  ["  last check and closing", `${hours(timed.closing)} hours`],
+  ["  with the slowest ones", `${hours(meanHours)} hours on average, ${hours(medianHours)} in the middle case`],
   ["Started and finished", `${percent(finishedShare)} of projects, 5 days or more after they started`],
   ["A bot's answer", `${measured.answerMinutes.median.toFixed(1)} minutes in the middle case, 1 in 10 over ${measured.answerMinutes.p90.toFixed(0)}`],
   ["A medium project's build", `${measured.build.medianHours.toFixed(1)} hours in the middle case`],
@@ -79,7 +86,7 @@ const words = ({ quality, medianHours, finishedShare, measured }) => [
   ["Cost a day", `${dollars(measured.tokenUsdPerDay)} tokens, ${dollars(measured.boxUsdPerDay)} boxes`],
 ];
 
-const LIMITS = { bots: "bots answered and built at once", people: "people answered at once, day and night", idle: "no project sat idle", setAside: "no project were set aside for good", started: "a quarter more projects started" };
+const LIMITS = { bots: "bots answered and built at once", people: "people answered at once, day and night", pulls: "a project's pull requests followed at once", closing: "projects closed 2 hours after the last merge", setAside: "no project were set aside for good", started: "a quarter more projects started" };
 
 function report({ now, before, changed, limits }) {
   const lines = [];
@@ -87,19 +94,31 @@ function report({ now, before, changed, limits }) {
   else lines.push(...table(now), "");
   const [mine, theirs] = [words(now), before && words(before)];
   mine.forEach(([name, value], i) => lines.push(`${name.padEnd(28)}${before ? theirs[i][1].padEnd(56) : ""}${value}`));
-  lines.push("", `What holds projects back${before ? ", with the change" : ""}. A month finishes ${whole(limits.now.finished)}, each in ${whole(limits.now.hours)} hours in the middle case. If`);
-  for (const [key, name] of Object.entries(LIMITS)) lines.push(`  ${`${name}:`.padEnd(44)}${whole(limits[key].finished)} finished, in ${whole(limits[key].hours)} hours`);
+  const seat = (result, name) => {
+    const { factor, daysSince } = result.seats[name];
+    return `${factor.toFixed(2)}, ${daysSince === null ? "never heard from a person" : `last heard from one ${daysSince.toFixed(1)} days ago`}${factor < CLOSENESS.drifted ? " (drifted)" : ""}`;
+  };
+  lines.push("", "How close each specialist is to a person, 0 to 1, on an average day:");
+  for (const name of Object.keys((before ?? now).seats)) lines.push(`  ${name.padEnd(26)}${before ? seat(before, name).padEnd(56) : ""}${seat(now, name)}`);
+  lines.push("", `What holds projects back${before ? ", with the change" : ""}. A month finishes ${whole(limits.now.finished)}, each in ${whole(limits.now.hours)} hours on average. If`);
+  for (const [key, name] of Object.entries(LIMITS)) lines.push(`  ${`${name}:`.padEnd(50)}${whole(limits[key].finished)} finished, in ${whole(limits[key].hours)} hours`);
   const { measured, passes, settled } = now;
+  const { timed } = before ?? now;
   lines.push("", "How far to trust it:",
     `  Played in full with the real runner code: ${measured.days} days of the month. Bots' answer times, build times and costs come from those days and are carried over the rest.`,
     `  Projects, asks and approvals: ${SEEDS} random months of ${SPAN_DAYS} days through the real approval code. Brackets hold 8 in 10 days, weeks or months.`,
     `  The two took ${passes.length} turns (${passes.map((pass) => whole(pass.finished)).join(", ")} projects a month) and ${settled ? "agreed" : "had not fully agreed"}.`,
     "Measured on a real organization, Dec 15 to 23, 2026:",
     `  ${MEASURED.openedPerDay} projects started and ${MEASURED.finishedPerDay} finished a day, ${percent(MEASURED.setAsideShare)} set aside, ${MEASURED.pullsPerProject} pull requests a finished project, ${MEASURED.otherPullsPerDay} other pull requests a day (long-running projects, or none).`,
+    `  ${TIMED.projects} finished projects timed: ${TIMED.average} to ${TIMED.averageAtMost} hours on average, ${TIMED.median} to ${TIMED.medianAtMost} in the middle case, as only the day each began is known. "Start to finish" is timed the same way, over projects started and finished in one week. That misses the slowest, so "with the slowest ones" counts them all, and is a guess.`,
+    `  After the last merge the real ones took ${TIMED.after.average} hours on average and ${TIMED.after.median} in the middle case; the simulated ones take ${hours(timed.after.average)} and ${hours(timed.after.median)}.`,
+    `  ${percent(PRACTICE.briefsLate)} of briefs are approved after the first merge. ${percent(TIMED.unchecked)} of projects were closed without their last check.`,
+    "  How often people write to each seat, Dec 20 to 23. Most seats only moved to that mail on the last day, so a seat may be closer than shown.",
+    `Fitted to those times: ${PRACTICE.betweenPulls.medianHours} hours before each next pull request of a project and ${PRACTICE.closing.medianHours} hours before the last check and closing, both in the middle case, 1 in 10 of the last over ${PRACTICE.closing.p90Hours}.`,
     "Assumed, not measured:",
-    `  A comment changes a project ${percent(QUALITY.changeShare)} of the time. Quality points: ${QUALITY.person} for a person's review, ${QUALITY.changed} for each specialist whose comment changed it, ${QUALITY.commented} for each other comment. A vote that comes after the decision is not counted.`,
-    `  ${percent(ASSUMED.parkRate)} of projects sit idle at some point, half of them longer than ${ASSUMED.parkHours} hours. That is fitted: it is the wait in real projects that approvals, building and bots' answers do not explain.`,
-    `  A person releases ${percent(ASSUMED.personReleases)} of projects and answers in 3 waking hours in the middle case. People write bots ${ASSUMED.messagesPerHour} messages an hour while awake.`,
+    `  Quality points: ${QUALITY.person} for a person's review, ${QUALITY.changed} times their closeness for each specialist whose comment changed the project (${QUALITY.counted} at most), ${QUALITY.commented} for each other comment. A comment changes a project ${percent(QUALITY.changeShare)} of the time. A vote that comes after the decision is not counted.`,
+    `  A message from a person closes ${percent(CLOSENESS.gain)} of a specialist's distance; half the closeness fades in ${CLOSENESS.halfLifeDays} days; it never falls under ${CLOSENESS.floor}.`,
+    `  A person releases ${percent(ASSUMED.personReleases)} of projects and answers in 3 waking hours in the middle case.`,
     `  A small project is ${ASSUMED.pulls.S} pull request, a medium ${ASSUMED.pulls.M}, a large ${ASSUMED.pulls.L}, ${ASSUMED.together} built at a time; each takes a helper 4 to 60 minutes. ${BOTS.length} bots; tokens a turn as in \`pnpm sim\`.`);
   return lines.join("\n");
 }
@@ -119,7 +138,7 @@ async function main() {
   const run = (change, on, more) => joined({ seed, days, change, rates: more, play: playOn(on) });
   const before = changes.length ? await run(null, { repo: options.against ? resolvePath(options.against) : repo, ...plain }) : null;
   const now = await run(policy?.change ?? null, { repo, ...settings }, rates);
-  if (options.fit) return console.log(fitParking({ measured: now.measured }).slice(0, 8).map((each) => `parked ${each.parkRate}, ${each.parkHours} hours: ${percent(each.share)} finished in 9 days, ${each.hours.toFixed(0)} hours in the middle case, error ${each.error.toFixed(4)}`).join("\n"));
+  if (options.fit) return console.log(JSON.stringify({ ...fitPractice({ measured: now.measured }), real: TIMED }, null, 2));
   const limits = limitsOf({ seed, change: policy?.change ?? null, rates, measured: now.measured });
   console.log(options.json ? JSON.stringify({ now, before, limits }) : report({ now, before, changed: changes.join(", "), limits }));
 }

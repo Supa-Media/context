@@ -42,7 +42,11 @@ export const AREAS = Object.freeze(Object.keys(VOTERS));
 const policiesWith = ({ approvals = 2, escalate = "30m" } = {}) => Object.fromEntries(Object.entries(VOTERS).map(([area, voters]) => [area,
   `---\narea: ${area}\ndecision: routine_change\nbot_approvals: ${approvals}\neligible_positions: [${voters.join(", ")}]\nallow_proposer_vote: false\nescalate_after: ${escalate}\n---\n\n# Routine\n`]));
 
-export const ORGANIZATION = Object.freeze({ positions: POSITIONS, links: LINKS, policies: policiesWith() });
+export const ORGANIZATION = Object.freeze({ positions: POSITIONS, links: LINKS, policies: policiesWith(), checkIn: null, practice: {} });
+/** Who votes on an area's projects. */
+export const votersOf = (area) => VOTERS[area];
+/** Every seat that judges projects: all bots but the builder. */
+export const SPECIALISTS = Object.freeze(POSITIONS.filter((each) => each.kind === "bot" && each.id !== BUILDER_SEAT).map((each) => each.id));
 
 /**
  * What a real organization of this shape did from Dec 15 to 23, 2026 (nine days, counted from its project notes and
@@ -53,7 +57,6 @@ export const MEASURED = Object.freeze({
   openedPerDay: 10.6, // 95 projects opened
   finishedPerDay: 7, // 63 of those already finished
   setAsideShare: 0.1, // 9 of the 95 sit in the backlog
-  medianHours: 36, // only 14 finished projects carry both dates, in whole days: 1 to 2
   pullsPerProject: 3.2, // 203 pull requests over the 63 finished projects
   otherPullsPerDay: 62, // 558 more on long-running projects or on none
 });
@@ -66,21 +69,63 @@ export const ASSUMED = Object.freeze({
   together: 2,
   /** Projects a person must release themselves. */
   personReleases: 0.1,
-  /** Messages people write to bots in an hour they are awake. */
-  messagesPerHour: 4,
-  /**
-   * Fitted to `MEASURED` (`pnpm sim:org --fit`): projects that sit idle for a while, and the median hours they do. It
-   * stands for every wait the two simulators do not explain, so it is a finding as much as a setting.
-   */
-  parkRate: 0.8,
-  parkHours: 36,
 });
 
-/** How a project's quality is scored, out of 100 (Dev, 2026-12-23): specialists' comments that changed it, a person's review most. */
+/**
+ * How long 44 of the 55 projects started and finished Dec 17 to 23, 2026 really took, in hours. Only the day a project
+ * began is written down, so its start is the latest it could be: counted from the start of that day instead, the
+ * average is 41.5 and the middle one 31.8.
+ */
+export const TIMED = Object.freeze({
+  days: 7, projects: 44, average: 25.6, median: 13.4, averageAtMost: 41.5, medianAtMost: 31.8,
+  building: 9.3, // 1.7 before the first pull request and 7.6 from there to the last merge
+  approving: 2.1, // after the last merge, waiting for a late yes on the brief
+  closing: 13.2, // the last check and closing; 1.1 more went to the deploy and the hour it is watched
+  after: Object.freeze({ average: 16.4, median: 8.7, overDay: 8 / 44 }), // everything after the last merge
+  unchecked: 13 / 44, // closed without the last check
+});
+
+/** How projects are really run (`closing.mjs`). The waits are fitted to `TIMED` (`pnpm sim:org --fit`). */
+export const PRACTICE = Object.freeze({
+  briefsLate: 21 / 36, // briefs approved after the first merge; measured
+  asksLate: Object.freeze({ medianHours: 1.8, p90Hours: 9 }), // before anybody asks for such an approval
+  betweenPulls: Object.freeze({ medianHours: 3, p90Hours: 15 }), // for each pull request after a project's first
+  closing: Object.freeze({ medianHours: 6, p90Hours: 48 }), // the last check and closing: a few take days
+  closeWithinHours: null, // a rule that closes a project this long after its last merge
+});
+
+/**
+ * How often a person writes to each seat: the share of days one does, and the messages on such a day. Counted from a
+ * real organization's mail, Dec 20 to 23, 2026 (Eastern days). Most seats' talk with people only moved into that mail
+ * on Dec 23, so the shares are a floor, and that day was a busy one.
+ */
+export const PEOPLE_WRITE = Object.freeze({
+  cto: { days: 1, messages: 24 },
+  "executive-assistant": { days: 0.5, messages: 25 },
+  "growth-lead": { days: 0.25, messages: 26 },
+  "product-lead": { days: 0.25, messages: 7 },
+  [BUILDER_SEAT]: { days: 0.25, messages: 1 },
+  "devops-lead": { days: 0, messages: 0 },
+  "quality-lead": { days: 0, messages: 0 },
+});
+
+/** How a seat's closeness to a person rises and fades (`contact.mjs`). All assumed. */
+export const CLOSENESS = Object.freeze({
+  halfLifeDays: 3, // without a message, half of it is gone after this long
+  gain: 0.5, // the share of the distance left that one message closes
+  floor: 0.1, // a seat nobody writes to still knows something from its notes
+  drifted: 0.3, // below this a seat is called drifted, and a check-in policy sends it to its person
+});
+
+/**
+ * How a project's quality is scored, out of 100 (Dev, 2026-12-23): a person's review most, then specialists whose
+ * comment changed it, each worth as much as the specialist is close to a person.
+ */
 export const QUALITY = Object.freeze({
-  person: 50, // a person reviewed it
-  changed: 15, // each specialist whose comment changed it
-  commented: 5, // each specialist who commented and changed nothing
+  person: 40, // a person reviewed it
+  changed: 20, // a specialist's comment changed it, times that specialist's closeness then
+  counted: 3, // the most such specialists counted, the closest first
+  commented: 2, // every other specialist who commented
   changeShare: 0.4, // assumed: comments that change a project; a vote against always does
 });
 
@@ -91,5 +136,9 @@ export const POLICY_CHANGES = Object.freeze({
   "three-approvals": { about: "3 bot approvals instead of 2", change: policy({ approvals: 3 }) },
   "slow-escalation": { about: "a stuck vote goes to a person after 4 hours instead of 30 minutes", change: policy({ escalate: "4h" }) },
   "people-sign-briefs": { about: "people sign their own areas' briefs, with no assistant doing it for them", change: (input) => ({ ...input, links: [] }) },
+  "close-in-2-hours": { about: "whoever merges a project's last change closes it within 2 hours", change: (input) => ({ ...input, practice: { closeWithinHours: 2 } }) },
+  "briefs-first": { about: "as written: nothing is built before its brief is approved", change: (input) => ({ ...input, practice: { briefsLate: 0 } }) },
+  "check-in-first": { about: "a specialist who has drifted checks in with their person before a project they vote on starts", change: (input) => ({ ...input, checkIn: { before: true } }) },
+  "regular-check-ins": { about: "every specialist checks in with their person every 2 days", change: (input) => ({ ...input, checkIn: { everyDays: 2 } }) },
   "people-release": { about: "a person releases every project", change: (input) => ({ ...input, personReleases: 1 }) },
 });
