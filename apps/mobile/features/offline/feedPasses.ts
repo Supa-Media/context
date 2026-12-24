@@ -27,7 +27,9 @@
  * are fetched as it opens (`folderFreshener.ts`), mount, reconnecting and the
  * foreground pass at once, and a person's own change lists at once
  * (`RefreshRequest.own`). What a floor can delay is other people's changes in
- * the device's copy: Home's list, the switcher and the saved bodies.
+ * the device's copy: Home's list, the switcher and the saved bodies. Losing a
+ * note is not one of them: those passes have a floor of their own
+ * (`PROMPT_FLOOR_MS`).
  */
 
 /** The least time between two passes of one context that start only because something changed there. */
