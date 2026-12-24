@@ -71,13 +71,13 @@ afterEach(() => {
 describe("on a desktop", () => {
   test("it opens on Asks, late first, with the count beside Tex", async () => {
     await show(1400, { Tex: () => null });
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
     expect(find("agent-mail-tex")).not.toBeNull();
     const text = find("agent-mail-topics")!.textContent!;
     expect(text.indexOf("Which timber")).toBeLessThan(text.indexOf("Who opens the regatta?"));
     expect(text).toContain("Was due at noon");
     expect(text).toContain("Waiting on your directs");
-    expect(find("agent-mail-rows")!.textContent).toMatch(/Your people.*Marlow.*Other chats.*Bram/);
+    expect(find("agent-mail-rows")!.textContent).toMatch(/Your people.*Marlow.*Others.*Bram/);
   });
   test("a chat opens on its topics as an inbox; a topic takes their place, and Back or Escape returns to them", async () => {
     await show(1400);
@@ -167,12 +167,12 @@ describe("on a desktop", () => {
     await key(find("agent-mail-words")!, "Enter");
     await settle();
     expect(find("agent-mail-log")!.textContent).toMatch(/Larch\..*Didn’t send. This note is locked\./);
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
     mail.api.reply = real;
     await press("agent-mail-unsent-retry");
     await settle();
     expect(find("agent-mail-log")!.textContent).toMatch(/You answered at 1:40 PM.*Larch\./);
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     expect(value("agent-mail-words")).toBe("");
   });
   test("a chat leads with who it is with, and the box for a new topic waits for New topic", async () => {
@@ -191,6 +191,13 @@ describe("on a desktop", () => {
     expect(find("agent-mail-details")).toBeNull();
     await press("agent-mail-chat-more");
     expect(find("agent-mail-details")).not.toBeNull();
+  });
+  test("a message from someone else says who wrote it, in a chat with one other too", async () => {
+    await show(1400);
+    await press(starting("agent-mail-chat-").find((each) => each.textContent!.includes("Marlow")));
+    await press(topic("Which timber"));
+    // Others write in a chat named for one bot (an assistant answering for its person), so every message is named.
+    expect(find("agent-mail-theirs")!.textContent).toContain("Marlow");
   });
   test("done topics sit under their own tab, and marking one done says who did", async () => {
     await show(1400);
@@ -274,7 +281,7 @@ describe("on a desktop", () => {
   });
   test("with nothing waiting anywhere it says so", async () => {
     await show(1400, {}, fakeMail({ threads: FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })), closed: [] }));
-    expect(find("agent-mail-clear")!.textContent).toBe("All caught upClosed for you");
+    expect(find("agent-mail-clear")!.textContent).toBe("All caught upHandled for you");
   });
 });
 
@@ -367,7 +374,7 @@ describe("sent while online", () => {
     await press("agent-mail-send");
     expect(value("agent-mail-words")).toBe("");
     expect(find("agent-mail-log")!.textContent).toMatch(/Sending your answer.*Larch\.Sending/);
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
   });
   test("a new thread is open before the server has answered", async () => {
     const { mail } = await show(1400);
@@ -417,7 +424,7 @@ describe("offline", () => {
     expect(value("agent-mail-words")).toBe("");
     expect(find("agent-mail-unsent")!.textContent).toBe("Waiting to send. It goes when you’re back online.");
     expect(find("agent-mail-log")!.textContent).toContain("Your answer is waiting to send");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
     await act(async () => outbox.online());
     await settle();
     expect(find("agent-mail-unsent")).toBeNull();
@@ -473,7 +480,7 @@ describe("offline", () => {
     await act(async () => outbox.online());
     await settle();
     expect(find("agent-mail-log")!.textContent).toContain("Didn’t send. That conversation isn’t here any more.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Asks, 3 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
     await press("agent-mail-unsent-retry");
     expect(find("agent-mail-unsent")).not.toBeNull();
     jest.spyOn(mail.api, "reply").mockResolvedValueOnce({ ok: false, problem: "No." });

@@ -56,7 +56,7 @@ export function AsksBar({ back, status, children }: BarProps & { children: React
   return (
     <Bar style={styles.middleBar}>
       {back}
-      <Text role="heading" aria-level={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>Asks</Text>
+      <Text role="heading" aria-level={1} style={[styles.name, styles.asks, { fontSize: look.row }]}>Needs you</Text>
       <View style={styles.grow} />
       {children}
       {status}

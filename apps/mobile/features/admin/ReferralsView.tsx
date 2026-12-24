@@ -142,7 +142,7 @@ export function ReferralsView({ list }: { list: ReferralList | undefined }) {
 
       {outcome ? (
         <Notice tone={outcome.tone} testID="admin-referrals-outcome">
-          <NoticeLine mark={outcome.tone === "ok" ? "✓" : "!"} tone={outcome.tone}>
+          <NoticeLine tone={outcome.tone}>
             {outcome.sentence}
           </NoticeLine>
         </Notice>

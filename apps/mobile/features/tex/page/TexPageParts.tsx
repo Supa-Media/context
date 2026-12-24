@@ -67,7 +67,7 @@ export function T({
   testID,
 }: {
   children: ReactNode;
-  /** Left out, it is the body size: 15 on a pointer, 16 on a phone. */
+  /** Left out, it is the body size: 13 on a pointer, 16 on a phone. */
   size?: number;
   weight?: "400" | "500" | "600";
   tone?: Tone;

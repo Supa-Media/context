@@ -252,6 +252,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         accessibilityLabel={title}
         style={styles.sectionHead}
       >

@@ -457,6 +457,35 @@ await disabledBroker.fetch(new Request("https://internal/token"));
 await Promise.all(disabled);
 check("broker telemetry stops when switched off", captured.length === 2);
 
+// Where a failure was thrown, once the deploy has said which lines are ours: never its message, even one that spans
+// lines and imitates a frame.
+const MAP_ID = "01234567-89ab-cdef-0123-456789abcdef";
+const LURE = "Fictional private note title\n    at secretNoteTitle (worker.js:7:7)\nFictional private note title";
+const mapped = { ...posthogEnv, POSTHOG_PROJECT_TOKEN: "phc_fixture", ERROR_SOURCE_MAP: `worker.js/${MAP_ID}/1-9999` };
+const located = [];
+const framesAfter = async (run) => {
+  const waits = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://us.i.posthog.com/")) throw new Error(LURE);
+    located.push(JSON.parse(init.body));
+    return new Response("ok");
+  };
+  await run((promise) => waits.push(promise));
+  await Promise.all(waits);
+  return located.at(-1).properties.$exception_list[0].stacktrace?.frames;
+};
+const refusing = { ...mapped, CONTEXT_TOKEN_BROKER: { idFromName: () => "id", get: () => ({ fetch: async () => new Response("no", { status: 503 }) }) } };
+const inboxFrames = await framesAfter(async (waitUntil) => worker.fetch(await posthogRequest(alert), refusing, { waitUntil }));
+check("an inbox failure names our function and line", inboxFrames?.at(-1).function === "contextAccessToken" && inboxFrames.at(-1).lineno > 0);
+check("a frame holds only our file, function, line, column and the map's id", inboxFrames.every((frame) =>
+  Object.keys(frame).sort().join() === "chunk_id,colno,filename,function,in_app,lineno,platform" && frame.filename === "worker.js" && frame.chunk_id === MAP_ID));
+const broken = (settings) => new ContextTokenBroker({ storage: { get: async () => undefined }, waitUntil: settings.waitUntil }, { ...mapped, ...settings.env });
+const brokerFrames = await framesAfter((waitUntil) => broken({ waitUntil, env: { CONTEXT_MCP_ENDPOINT: LURE } }).fetch(new Request("https://internal/token")));
+check("a broker failure names our function and line", brokerFrames?.at(-1).function === "refresh");
+check("no message or imitated frame leaves", !/Fictional|secretNoteTitle/.test(JSON.stringify(located)) && !JSON.stringify(located).includes(process.cwd()));
+check("without the deploy's line list there are no frames",
+  (await framesAfter((waitUntil) => broken({ waitUntil, env: { CONTEXT_MCP_ENDPOINT: LURE, ERROR_SOURCE_MAP: "" } }).fetch(new Request("https://internal/token")))) === undefined);
+
 if (failures) {
   console.error(`\n${failures} FAILURES`);
   process.exit(1);

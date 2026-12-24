@@ -1,6 +1,6 @@
 /**
  * The Features tab's tester groups (the owner, 2026-11-08: "a dog food or friends and family group"). Each group is a
- * plain row of people; with none, one line and "+ New group", never an empty box (the owner, 2026-11-11).
+ * plain row of people; with none, one line and "New group", never an empty box (the owner, 2026-11-11).
  */
 
 import { useState } from "react";
@@ -31,7 +31,7 @@ export function TesterGroupsPanel({ groups }: { groups: Group[] }) {
   return (
     <Section
       title="Tester groups"
-      aside={naming ? undefined : <LinkButton label="+ New group" onPress={() => setNaming(true)} testID="admin-group-create-open" />}
+      aside={naming ? undefined : <LinkButton label="New group" onPress={() => setNaming(true)} testID="admin-group-create-open" />}
       testID="admin-groups"
     >
       {naming ? (

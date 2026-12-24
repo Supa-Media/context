@@ -8,6 +8,8 @@
  * stored here.
  */
 
+import frames from "../../../packages/shared/src/stackFrames.cjs";
+
 export const MAX_BODY_BYTES = 256_000;
 const ISSUE_ID_PATTERN = /^\d{1,32}$/;
 const EVENT_ID_PATTERN = /^[a-f0-9]{32}$/i;
@@ -24,10 +26,10 @@ export default {
       return response;
     } catch (error) {
       console.error("sentry_inbox_failed", error instanceof InboxFailure ? error.message : error instanceof Error ? error.name : "unknown");
-      // Report a fixed description only: exception messages, stacks and request
-      // details may contain private Context data. Leave the existing response
+      // Report where in our own source it was thrown, and nothing it said:
+      // messages and request details may contain private Context data. Leave the existing response
       // and Sentry webhook in place during the migration's dual run.
-      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env, "incident-inbox"));
+      if (ctx?.waitUntil) ctx.waitUntil(captureFailure(env, "incident-inbox", error));
       return json({ error: "unavailable" }, 503);
     }
   },
@@ -49,7 +51,7 @@ function answered(outcome, response) {
   return response;
 }
 
-async function captureFailure(env, source) {
+async function captureFailure(env, source, error) {
   if (env.POSTHOG_ERRORS_ENABLED === "false" || !/^phc_[A-Za-z0-9]+$/.test(env.POSTHOG_PROJECT_TOKEN || "")) return;
   try {
     await fetch("https://us.i.posthog.com/capture/", {
@@ -59,7 +61,7 @@ async function captureFailure(env, source) {
         api_key: env.POSTHOG_PROJECT_TOKEN,
         event: "$exception",
         distinct_id: "context-incident-inbox",
-        properties: { $exception_list: [{ type: "Error", value: "[redacted]" }], $exception_source: source },
+        properties: { $exception_list: [frames.safeException("Error", error, env.ERROR_SOURCE_MAP)], $exception_source: source },
       }),
       signal: AbortSignal.timeout(3_000),
     });
@@ -89,7 +91,7 @@ export class ContextTokenBroker {
       return json({ accessToken: token });
     } catch (error) {
       console.error("context_token_refresh_failed", error instanceof Error ? error.name : "unknown");
-      if (this.state.waitUntil) this.state.waitUntil(captureFailure(this.env, "incident-token-broker"));
+      if (this.state.waitUntil) this.state.waitUntil(captureFailure(this.env, "incident-token-broker", error));
       return json({ error: "unavailable" }, 503);
     }
   }

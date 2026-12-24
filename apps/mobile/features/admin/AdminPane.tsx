@@ -226,7 +226,7 @@ function Console(props: AdminPaneProps) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scroll: { flex: 1, backgroundColor: colors.ground },
+    scroll: { flex: 1, backgroundColor: colors.noteSheet },
     column: {
       width: "100%",
       maxWidth: 1040,
@@ -244,6 +244,6 @@ const makeStyles = (colors: Colors) =>
       flex: 1,
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: colors.ground,
+      backgroundColor: colors.noteSheet,
     },
   });
