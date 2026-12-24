@@ -2,7 +2,8 @@
 
 use crate::error::Result;
 use crate::files;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -11,28 +12,19 @@ pub struct QueueStore {
     damaged: Option<PathBuf>,
 }
 
-/// What became of a write the page kept in its own journal because it never heard this store answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Replayed {
-    /// It was newer than what is held, or nothing was held: it is the value now.
-    Applied,
-    /// It is what is held already.
-    Same,
-    /// Something newer is held. The journalled value is kept beside it, see [`QueueStore::displaced`].
-    Displaced,
-}
-
-/// An older value that lost to a newer one without the page having merged them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Displaced {
+/// One key as this store last heard of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Row {
     pub key: String,
-    pub value: String,
+    /// `None` when the page removed it. Kept until the page says it is sure, so a removal its own storage lost can be
+    /// told from a value it never had.
+    pub value: Option<String>,
+    /// The page's clock in milliseconds.
     pub at: i64,
 }
 
 const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS item (key TEXT PRIMARY KEY, value TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS displaced (key TEXT NOT NULL, value TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (key, value)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS item (key TEXT PRIMARY KEY, value TEXT, at INTEGER NOT NULL) WITHOUT ROWID;
 ";
 
 impl QueueStore {
@@ -89,16 +81,8 @@ impl QueueStore {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn get(&self, key: &str) -> Result<Option<String>> {
-        Ok(self
-            .db()
-            .prepare_cached("SELECT value FROM item WHERE key = ?1")?
-            .query_row([key], |r| r.get(0))
-            .optional()?)
-    }
-
-    /// Answers only once the value is on the disk. `at` is the page's clock in milliseconds.
-    pub fn set(&self, key: &str, value: &str, at: i64) -> Result<()> {
+    /// Answers only once it is on the disk. The last call wins, whatever its clock says.
+    pub fn set(&self, key: &str, value: Option<&str>, at: i64) -> Result<()> {
         self.db()
             .prepare_cached(
                 "INSERT INTO item (key, value, at) VALUES (?1, ?2, ?3)
@@ -108,89 +92,33 @@ impl QueueStore {
         Ok(())
     }
 
-    /// A write the page journalled and never saw answered, sent again at the next load.
-    ///
-    /// Unlike [`set`](Self::set) it may be old: the page can have run from the
-    /// other origin since. So the newer of the two is the value, and the other
-    /// is kept rather than dropped.
-    pub fn replay(&self, key: &str, value: &str, at: i64) -> Result<Replayed> {
-        let mut db = self.db();
-        let tx = db.transaction()?;
-        let held: Option<(String, i64)> = tx
-            .query_row("SELECT value, at FROM item WHERE key = ?1", [key], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .optional()?;
-        let outcome = match held {
-            Some((held, _)) if held == value => Replayed::Same,
-            Some((_, held_at)) if held_at >= at => {
-                keep_aside(&tx, key, value, at)?;
-                Replayed::Displaced
-            }
-            _ => {
-                tx.execute(
-                    "INSERT INTO item (key, value, at) VALUES (?1, ?2, ?3)
-                     ON CONFLICT (key) DO UPDATE SET value = excluded.value, at = excluded.at",
-                    params![key, value, at],
-                )?;
-                Replayed::Applied
-            }
-        };
-        tx.commit()?;
-        Ok(outcome)
-    }
-
-    /// Takes the key and anything displaced under it.
-    pub fn remove(&self, key: &str) -> Result<()> {
-        let mut db = self.db();
-        let tx = db.transaction()?;
-        tx.execute("DELETE FROM item WHERE key = ?1", [key])?;
-        tx.execute("DELETE FROM displaced WHERE key = ?1", [key])?;
-        tx.commit()?;
+    /// Takes the key itself, which can name a note. The file's old pages are cleared too when nothing is left.
+    pub fn forget(&self, key: &str) -> Result<()> {
+        let db = self.db();
+        db.execute("DELETE FROM item WHERE key = ?1", [key])?;
+        let left: bool = db.query_row("SELECT EXISTS (SELECT 1 FROM item)", [], |r| r.get(0))?;
+        if !left {
+            db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        }
         Ok(())
     }
 
-    /// Folds the log in and cuts it, so nothing removed is still readable in the files. For the end of a sign-out.
-    pub fn settle(&self) -> Result<()> {
-        self.db()
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        Ok(())
-    }
-
-    /// Every key holding anything, displaced values included, so a sign-out that lists and removes misses none.
-    pub fn keys(&self) -> Result<Vec<String>> {
+    pub fn rows(&self) -> Result<Vec<Row>> {
         let db = self.db();
-        let mut statement =
-            db.prepare_cached("SELECT key FROM item UNION SELECT key FROM displaced ORDER BY key")?;
-        let keys = statement
-            .query_map([], |r| r.get(0))?
+        let mut statement = db.prepare_cached("SELECT key, value, at FROM item ORDER BY key")?;
+        let rows = statement
+            .query_map([], read_row)?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(keys)
-    }
-
-    pub fn displaced(&self) -> Result<Vec<Displaced>> {
-        let db = self.db();
-        let mut statement =
-            db.prepare_cached("SELECT key, value, at FROM displaced ORDER BY key, at")?;
-        let found = statement
-            .query_map([], |r| {
-                Ok(Displaced {
-                    key: r.get(0)?,
-                    value: r.get(1)?,
-                    at: r.get(2)?,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(found)
+        Ok(rows)
     }
 }
 
-fn keep_aside(db: &Connection, key: &str, value: &str, at: i64) -> Result<()> {
-    db.execute(
-        "INSERT OR IGNORE INTO displaced (key, value, at) VALUES (?1, ?2, ?3)",
-        params![key, value, at],
-    )?;
-    Ok(())
+fn read_row(row: &rusqlite::Row) -> rusqlite::Result<Row> {
+    Ok(Row {
+        key: row.get(0)?,
+        value: row.get(1)?,
+        at: row.get(2)?,
+    })
 }
 
 fn is_damage(e: &crate::Error) -> bool {
@@ -204,25 +132,17 @@ fn salvage(aside: &Path, db: &mut Connection) {
     else {
         return;
     };
-    for table in ["item", "displaced"] {
-        let Ok(mut rows) = old.prepare(&format!("SELECT key, value, at FROM {table}")) else {
-            continue;
-        };
-        let Ok(rows) = rows.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-            ))
-        }) else {
-            continue;
-        };
-        // Stops at the first row that does not read: past damage, the rest cannot be trusted.
-        for (key, value, at) in rows.map_while(|r| r.ok()) {
-            let _ = db.execute(
-                &format!("INSERT OR IGNORE INTO {table} (key, value, at) VALUES (?1, ?2, ?3)"),
-                params![key, value, at],
-            );
-        }
+    let Ok(mut statement) = old.prepare("SELECT key, value, at FROM item") else {
+        return;
+    };
+    let Ok(rows) = statement.query_map([], read_row) else {
+        return;
+    };
+    // Stops at the first row that does not read: past damage, the rest cannot be trusted.
+    for row in rows.map_while(|r| r.ok()) {
+        let _ = db.execute(
+            "INSERT OR IGNORE INTO item (key, value, at) VALUES (?1, ?2, ?3)",
+            params![row.key, row.value, row.at],
+        );
     }
 }

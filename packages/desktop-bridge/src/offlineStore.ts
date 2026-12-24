@@ -1,0 +1,68 @@
+/**
+ * What a shell keeps on this computer for the page: a second copy of unsent
+ * typing, and the offline copy of the notes.
+ *
+ * Optional at every version, and never a reason to refuse a shell: the Electron
+ * shell has none and the page then keeps both in the browser's own storage, as
+ * it always has. A shell whose store will not open leaves the member off. That
+ * is why this is read by its own function here and has no row in `bridge.ts`.
+ *
+ * The page owns what every string means (`apps/mobile/features/offline`). The
+ * shell stores them (`apps/desktop-tauri/crates/offline-store`).
+ */
+
+type Scope = "private" | "team";
+type Slot = "current" | "base" | "pictures" | "lists";
+
+export interface UnsentRow {
+  key: string;
+  /** `null` when the page removed the key and has not yet said it can be forgotten. */
+  value: string | null;
+  at: number;
+}
+
+export interface UnsentStore {
+  unsentRows(): Promise<UnsentRow[]>;
+  /** Answers once it is on the disk. `null` records a removal. */
+  setUnsent(key: string, value: string | null, at: number): Promise<void>;
+  forgetUnsent(key: string): Promise<void>;
+}
+
+export interface NotesCopy {
+  readIndex(scope: Scope, workspaceId: string): Promise<string | null>;
+  writeIndex(scope: Scope, workspaceId: string, json: string): Promise<void>;
+  readBody(scope: Scope, workspaceId: string, slot: Slot, path: string): Promise<string | null>;
+  writeBody(scope: Scope, workspaceId: string, slot: Slot, path: string, text: string): Promise<void>;
+  removeBody(scope: Scope, workspaceId: string, slot: Slot, path: string): Promise<void>;
+  roots(): Promise<{ scope: Scope; workspaceId: string }[]>;
+  forgetWorkspace(workspaceId: string): Promise<void>;
+  clearAll(): Promise<void>;
+}
+
+export type OfflineStoreBridge = UnsentStore & NotesCopy;
+
+const METHODS = [
+  "unsentRows",
+  "setUnsent",
+  "forgetUnsent",
+  "readIndex",
+  "writeIndex",
+  "readBody",
+  "writeBody",
+  "removeBody",
+  "roots",
+  "forgetWorkspace",
+  "clearAll",
+] as const satisfies readonly (keyof OfflineStoreBridge)[];
+
+/** The shell's store, or `null` where there is none or it is missing a method. */
+export function offlineStoreOf(bridge: { offlineStore?: unknown } | null): OfflineStoreBridge | null {
+  try {
+    const store = bridge?.offlineStore;
+    if (store === null || typeof store !== "object") return null;
+    const whole = METHODS.every((name) => typeof (store as Record<string, unknown>)[name] === "function");
+    return whole ? (store as OfflineStoreBridge) : null;
+  } catch {
+    return null;
+  }
+}
