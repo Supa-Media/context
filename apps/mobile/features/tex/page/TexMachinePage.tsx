@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { Switch } from "../../design/components/Switch";
-import { useFieldFont } from "../../design/fieldFont";
-import { useColors, useThemedStyles } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
+import { TextField } from "../../design/components/Input";
+import { useThemedStyles } from "../../design/theme";
 import type { ViewProps } from "./TexPageBody";
-import { Ghost, InList, ListBox, ListRow, pageStyles, SectionHead, SubPage, T, useNow, useWide } from "./TexPageParts";
+import { Ghost, InList, ListBox, ListRow, SectionHead, SubPage, T, useNow, useWide } from "./TexPageParts";
 import { TexSelect, type SelectOption } from "./TexSelect";
 import { Button, ButtonRow, DotLine, Meter, Notice, Pips, RowLink, Stepper } from "./TexMachineParts";
 import {
@@ -62,10 +61,8 @@ export function MachinePage(props: ViewProps) {
     const timer = setTimeout(() => setAgain((n) => n + 1), 2000);
     return () => clearTimeout(timer);
   }, [busy, again]);
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const wide = useWide();
-  const field = useFieldFont(texPageType.field);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -191,21 +188,18 @@ export function MachinePage(props: ViewProps) {
         />
         {editing ? (
           <InList>
-            <TextInput
+            <TextField
+              label="Folders Tex may work in"
+              labelHidden
+              size={wide ? "md" : "lg"}
               value={draft}
               onChangeText={setDraft}
               multiline
               placeholder={`One folder per line, like ${folderExample(m.kind)}`}
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Folders Tex may work in"
-              style={[pageStyles(colors, wide).input, field, styles.editorInput]}
+              style={styles.editorInput}
+              {...(folderError === null ? {} : { error: folderError })}
               testID="tex-machine-folders-input"
             />
-            {folderError !== null ? (
-              <T size={13} tone="warn" testID="tex-machine-folders-error">
-                {folderError}
-              </T>
-            ) : null}
             <ButtonRow>
               <Button label="Save" look="outline" onPress={saveFolders} testID="tex-machine-folders-save" />
               <Button label="Cancel" look="outline" onPress={() => setEditing(false)} testID="tex-machine-folders-cancel" />
@@ -323,15 +317,16 @@ export function MachinePage(props: ViewProps) {
   };
   const nameRow = renaming ? (
     <View style={styles.editor} testID="tex-machine-name-editor">
-      <TextInput
+      <TextField
+        label="This computer's name"
+        labelHidden
+        size={wide ? "md" : "lg"}
         value={nameDraft}
         onChangeText={setNameDraft}
         maxLength={100}
         autoFocus
         onSubmitEditing={saveName}
         returnKeyType="done"
-        accessibilityLabel="This computer's name"
-        style={[pageStyles(colors, wide).input, field]}
         testID="tex-machine-name-input"
       />
       <ButtonRow>
