@@ -106,6 +106,13 @@ export function serveComments(store, op, fields, judge) {
   }
   if (op === COMMENT_OPS.ANSWER) {
     const thread = typeof fields.thread === "string" && fields.thread !== "" ? fields.thread : null;
+    // A bot that read a comment and has nothing to say to it: its own item alone, never a person's comment or a newer one.
+    if (fields.settledAt !== undefined) {
+      const { bot } = chartSelf(fields.reader);
+      const own = bot === null || thread === null || !Number.isFinite(fields.settledAt) ? undefined : pings.itemsOf([bot]).find((item) => item.noteId === noteId && item.thread === thread);
+      const mine = own !== undefined && own.via === null && !(typeof own.from === "string" && own.from.startsWith("@"));
+      return { served: true, found: true, answered: mine ? pings.answer(bot, noteId, thread, fields.settledAt) : 0 };
+    }
     let answered = 0;
     for (const who of whos) answered += pings.answer(who, noteId, thread);
     // A position's ask is answered in its own thread, so one closed for the whole note leaves it.

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-nat
 import { fonts, pointerType, space } from "../../tokens";
 import { useColors, useThemedStyles, type Colors } from "../../theme";
 import { Text } from "../Text";
+import { TouchSlop } from "../TouchSlop";
 import { SketchBox } from "./SketchBox";
 
 /**
@@ -48,6 +49,7 @@ export function SwipeChoice({
       style={({ pressed }) => (pressed ? styles.pressed : null)}
       {...(testID === undefined ? {} : { testID })}
     >
+      <TouchSlop y={7} x={3} />
       <SketchBox look={on ? "pick" : null} color={colors.pickWash} seed={`choice:${label}`} style={[styles.choice, style]}>
         <Text style={[styles.label, on ? styles.labelOn : null]} numberOfLines={1}>
           {label}

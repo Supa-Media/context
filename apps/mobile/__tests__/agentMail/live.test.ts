@@ -44,7 +44,7 @@ describe("reading the gateway's answers", () => {
     expect(read.chats[0]).toMatchObject({ waiting_on: "@ada", waiting_on_you: true, last_at: new Date(AT).toISOString() });
     const one = wire.one({ ...mine, thread: { ...row, chat: "pos-1--pos-3", note: "inbox/mail/a.md", may_close: true }, messages: [{ message: "m1", at: AT, from: "pos-1", to: "pos-3", kind: "ack", text: "Yes" }, { message: "m0", at: AT - 1 }] });
     expect(one.thread).toMatchObject({ waiting_on: "@ada", last_from: "pos-3", may_close: true });
-    expect(one.messages).toEqual([expect.objectContaining({ message: "m1", from: "@ada", kind: "note" })]);
+    expect(one.messages).toEqual([expect.objectContaining({ message: "m1", from: "@ada", kind: "ack" })]);
   });
 
   test("an empty seat goes by its title, and a row missing what it needs is left out", () => {
@@ -251,6 +251,20 @@ describe("asking the gateway", () => {
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
     answer = null;
     expect((await api().reply({ thread: "t", text: "x" })).ok).toBe(false);
+  });
+
+  test("a send that got no answer may have gone, so it is not called unsent; one turned away is", async () => {
+    const unsure = "We can’t tell if that sent. Check the thread before you try again.";
+    for (const none of [null, { status: 503, body: { problem: "Busy." } }]) {
+      answer = none;
+      expect(await api().reply({ thread: "t", text: "x" })).toMatchObject({ ok: false, problem: unsure, lost: true });
+      expect(await api().start({ chat: "c", topic: "Oars", text: "x" })).toMatchObject({ ok: false, problem: unsure });
+      expect(await api().answerAsk("ob-1", "Yes")).toEqual({ ok: false, problem: unsure });
+    }
+    // A close can simply be done again, so it keeps the server's own words.
+    expect(await api().close("t")).toBe("Busy.");
+    answer = { status: 403, body: null };
+    expect(await api().reply({ thread: "t", text: "x" })).toEqual({ ok: false, problem: "Couldn’t send. Try again in a moment." });
   });
 });
 

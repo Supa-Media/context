@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "expo-router";
 import { layout, pointerType as t, radii, space } from "../../design/tokens";
 import { floatingStackBottom, useBottomChromeHeight } from "../../app/bottomChrome";
 import { useThemedStyles, type Colors, type Shadows } from "../../design/theme";
-import { Icon } from "../../design/components/Icon";
+import { CloseButton } from "../../design/components/CloseButton";
 import { Text } from "../../design/components/Text";
 import { meetings } from "../controller";
 import { meetingLanding, unacknowledgedStranded } from "../landing";
@@ -128,15 +128,7 @@ export function StrandedBar({ bottomInset = 0 }: { bottomInset?: number }) {
           </Pressable>
         ) : null}
 
-        <Pressable
-          onPress={dismiss}
-          accessibilityRole="button"
-          accessibilityLabel="Close this notice. The meeting stays in Meetings."
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-          testID="stranded-bar-dismiss"
-        >
-          <Icon name="close" size={14} />
-        </Pressable>
+        <CloseButton onPress={dismiss} label="Close this notice. The meeting stays in Meetings." size="sm" testID="stranded-bar-dismiss" />
       </View>
     </View>
   );
@@ -180,12 +172,5 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       borderRadius: radii.pill,
     },
     actionLabel: { color: colors.text, fontWeight: "600", fontSize: t.meta },
-    close: {
-      width: layout.chromeButton,
-      height: layout.chromeButton,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-    },
     pressed: { opacity: 0.6 },
   });

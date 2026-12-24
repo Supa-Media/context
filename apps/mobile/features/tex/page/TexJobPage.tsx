@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Image, Linking, Pressable, StyleSheet, Text as RNText, TextInput, View } from "react-native";
+import { Image, Linking, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { router } from "expo-router";
 import { fonts, texPageType } from "../../design/tokens";
-import { useFieldFont } from "../../design/fieldFont";
+import { INPUT_HEIGHT, TextField, useFieldSize } from "../../design/components/Input";
 import { onSite } from "./texPageFormat";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import type { Frame } from "../texComputer";
 import { MAX_TYPED } from "../texComputer";
 import type { TexComputerState } from "../useTexComputer";
-import { Ghost, LinkWord, T, pageStyles, useNow } from "./TexPageParts";
+import { Ghost, LinkWord, T, useNow, useWide } from "./TexPageParts";
 import { MinionFigure } from "./TexMinionFigure";
 import { jobFigureOf } from "./minionProps";
 import type { ViewProps } from "./TexPageBody";
@@ -17,6 +17,8 @@ import type { JobDetail, JobStep } from "./texPageTypes";
 import { useTexJob } from "./useTexPage";
 import { TexHistoryLines } from "../history/TexHistoryLines";
 import { radii } from "../../design/tokens/radii";
+import { StatusIcon } from "../../design/components/StatusWords";
+import { PageTitle } from "../../design/components/PageTitle";
 import { Button } from "../../design/components/Button";
 import { Loading } from "../../design/components/Loading";
 
@@ -33,6 +35,9 @@ const ENDED_WORD: Record<"done" | "failed" | "stopped", string> = {
   failed: "Didn't finish",
   stopped: "Stopped",
 };
+
+/** What it is doing, closed with a full stop before the next sentence. */
+const sentence = (words: string) => (words === "" ? "" : /[.!?…]$/.test(words) ? `${words} ` : `${words}. `);
 
 /** Where a frame's page is, as the mock's address bar writes it: `maritime.sh/docs/agents`. */
 function addressOf(url: string): string {
@@ -62,11 +67,11 @@ function openHref(href: string): void {
  */
 export function TexJobPage(props: TexJobPageProps) {
   const { id, computer, openComputer, source, chat, page } = props;
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const now = useNow();
+  const wide = useWide();
+  const steerSize = useFieldSize(wide ? "md" : "lg");
   const read = useTexJob(source, chat, id, page);
-  const field = useFieldFont(texPageType.field);
   const [openWhy, setOpenWhy] = useState<Record<number, boolean>>({});
   const [sent, setSent] = useState<Record<number, boolean>>({});
   const [draft, setDraft] = useState("");
@@ -121,9 +126,9 @@ export function TexJobPage(props: TexJobPageProps) {
     <View style={styles.head} testID="tex-job">
       <MinionFigure {...jobFigureOf(job)} size={64} testID="tex-job-figure" />
       <View style={styles.detail}>
-        <T size={26} serif line={1.25} testID="tex-job-title">
+        <PageTitle compact={!wide} testID="tex-job-title">
           {job.title}
-        </T>
+        </PageTitle>
         {job.ranOn ? (
           // Where a machine's job runs (owner, 2026-11-04: a job on their computer looked like a cloud job). A cloud job says nothing.
           <T size={13} tone="muted" testID="tex-job-where">
@@ -142,12 +147,12 @@ export function TexJobPage(props: TexJobPageProps) {
             <View style={styles.miniText}>
               <T size={13} weight="600">
                 On Tex's computer
-                <T size={12} weight="600" tone="crit">
+                <T size={13} weight="600" tone="crit">
                   {" · live"}
                 </T>
               </T>
               <T size={13} tone="muted">
-                {`${job.now ?? lastStep?.text ?? ""} Tap to watch or take over.`}
+                {`${sentence(job.now ?? lastStep?.text ?? "")}${wide ? "Click" : "Tap"} to watch or take over.`}
               </T>
             </View>
           </Pressable>
@@ -156,13 +161,14 @@ export function TexJobPage(props: TexJobPageProps) {
         <View style={styles.steps}>
           {job.steps.map((step, i) => {
             const isNow = live && i === lastIndex;
-            const dotTone = step.failed ? colors.crit : isNow ? colors.accent : colors.lineStrong;
             const why = openWhy[i] === true;
             return (
               <View key={i} style={styles.stepRow} testID={`tex-step-${i}`}>
-                <View style={[styles.dot, { backgroundColor: dotTone }]} />
+                <View style={styles.stepIcon}>
+                  <StatusIcon tone={step.failed ? "blocked" : isNow ? (job.state === "waiting" ? "waiting" : "track") : "done"} />
+                </View>
                 <View style={styles.stepBody}>
-                  <T size={14} tone={step.failed ? "crit" : isNow ? "text" : "text2"}>
+                  <T tone={step.failed || isNow ? "text" : "text2"}>
                     {step.text}
                   </T>
                   {step.failed ? (
@@ -173,15 +179,15 @@ export function TexJobPage(props: TexJobPageProps) {
                         style={styles.whyToggle}
                         testID={`tex-why-${i}`}
                       >
-                        <T size={12} tone="muted">
-                          Why ›
+                        <T size={13} tone="link">
+                          Why
                         </T>
                       </Pressable>
                       {why ? (
                         <View style={styles.box}>
                           <T size={13}>{step.why ?? ""}</T>
                           {sent[i] === true ? (
-                            <T size={12} tone="muted">
+                            <T size={13} tone="muted">
                               Sent to the devs
                             </T>
                           ) : (
@@ -192,7 +198,7 @@ export function TexJobPage(props: TexJobPageProps) {
                     </>
                   ) : null}
                 </View>
-                <T size={12} tone="muted" mono>
+                <T size={13} tone="muted">
                   {clock(step.at, new Date(now))}
                 </T>
               </View>
@@ -202,17 +208,19 @@ export function TexJobPage(props: TexJobPageProps) {
 
         {live ? (
           <View style={styles.steer}>
-            <TextInput
+            <TextField
+              label="Tell it something"
+              labelHidden
+              size={steerSize}
               value={draft}
               onChangeText={setDraft}
               placeholder="Tell it something"
-              placeholderTextColor={colors.muted}
               maxLength={MAX_TYPED}
-              style={[pageStyles(colors).input, styles.input, field]}
+              containerStyle={styles.input}
               testID="tex-steer-input"
             />
-            <Button label="Send" kind="quiet" size="md" style={{ alignSelf: "center" }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
-            <Button label="Stop" kind="quiet" size="md" style={{ alignSelf: "center" }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
+            <Button label="Send" kind="quiet" size={steerSize} style={{ alignSelf: "center", height: INPUT_HEIGHT[steerSize] }} onPress={send} disabled={!canSend} testID="tex-steer-send" />
+            <Button label="Stop" kind="quiet" size={steerSize} style={{ alignSelf: "center", height: INPUT_HEIGHT[steerSize] }} onPress={() => void page.act({ type: "stop", job: id })} testID="tex-stop" />
           </View>
         ) : null}
 
@@ -232,7 +240,7 @@ export function TexJobPage(props: TexJobPageProps) {
 
         {/* What the job did, from the chat's one history: its own lines only (decided by the owner, 2026-11-02: "In the chat's history, tagged"). */}
         <View style={styles.work} testID="tex-job-work">
-          <T size={15} weight="600">
+          <T weight="600">
             What it did
           </T>
           <TexHistoryLines source={source} chat={chat} group={props.group !== null} job={id} />
@@ -252,9 +260,9 @@ const makeStyles = (colors: Colors) =>
       gap: 12,
       alignItems: "center",
       borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.card,
-      padding: 8,
+      borderColor: colors.lineStrong,
+      borderRadius: radii.popup,
+      padding: 12,
     },
     scr: { width: 132, flexShrink: 0, borderRadius: radii.sm, overflow: "hidden", backgroundColor: colors.appSurface },
     url: {
@@ -268,7 +276,7 @@ const makeStyles = (colors: Colors) =>
     miniText: { flex: 1, minWidth: 0, gap: 2 },
     steps: { flexDirection: "column" },
     stepRow: { flexDirection: "row", gap: 10, paddingVertical: 5 },
-    dot: { width: 6, height: 6, borderRadius: 3, marginTop: 8, flexShrink: 0 },
+    stepIcon: { height: 22, justifyContent: "center", flexShrink: 0 },
     stepBody: { flex: 1, minWidth: 0 },
     whyToggle: { alignSelf: "flex-start", paddingVertical: 2 },
     box: {

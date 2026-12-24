@@ -4,6 +4,12 @@ import { scopeLabel } from "../layout/SearchScope";
 import { FOLDERS_PAGE, inboxFolderNow, setHomeView, type HomeView } from "./homeView";
 import { leavePage, previousPage } from "./phoneHistory";
 
+/** A folder in the words of its page: a one-word name starts with a capital ("‹ Projects"), any other is as it was written. */
+function folderWords(folder: string): string {
+  const label = scopeLabel(folder);
+  return /^[a-z]+$/.test(label) ? label.charAt(0).toUpperCase() + label.slice(1) : label;
+}
+
 /**
  * WHERE THE PHONE'S BACK BUTTON GOES, AND WHAT IT SAYS.
  *
@@ -50,7 +56,7 @@ export const VISITOR_HOME_LABEL = "Home";
 export function pageTarget(key: string, visitor = false): PhoneBackTarget {
   if (key === "") return { folder: null, label: visitor ? VISITOR_HOME_LABEL : HOME_LABEL, view: "inbox" };
   if (key === FOLDERS_PAGE) return { folder: null, label: FOLDERS_LABEL, view: "folders" };
-  return { folder: key, label: isMarkdown(key) ? displayName(baseName(key)) : scopeLabel(key) };
+  return { folder: key, label: isMarkdown(key) ? displayName(baseName(key)) : folderWords(key) };
 }
 
 /**
@@ -93,7 +99,7 @@ function upLevels(selectedPath: string | null, mapOpen: boolean, view: HomeView,
   const segments = parent.split("/").filter(Boolean);
   segments.forEach((_, index) => {
     const folder = segments.slice(0, index + 1).join("/");
-    levels.push({ folder, label: scopeLabel(folder) });
+    levels.push({ folder, label: folderWords(folder) });
   });
   return levels;
 }
@@ -122,17 +128,18 @@ export function slideDirection(from: string, to: string): SlideDirection {
  * Go to one of the levels: a folder by selecting it, or one of the two top
  * pages by saying which and closing whatever is open. The one place both
  * callers of `PhoneBack` go through, so a ‹ and a swipe cannot disagree.
+ *
+ * `false` when the page would not be left: a draft that cannot be saved.
  */
 export function goToLevel(
   target: PhoneBackTarget,
-  files: { select: (path: string) => unknown; deselect: () => unknown },
-): void {
+  files: { select: (path: string) => boolean; deselect: () => boolean },
+): boolean {
   const key = target.folder ?? (target.view === "folders" ? FOLDERS_PAGE : "");
   if (key !== previousPage()) leavePage(key === "");
   if (target.folder !== null) {
-    void files.select(target.folder);
-    return;
+    return files.select(target.folder);
   }
   setHomeView(target.view ?? "inbox");
-  void files.deselect();
+  return files.deselect();
 }

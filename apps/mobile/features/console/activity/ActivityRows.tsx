@@ -1,3 +1,4 @@
+import { ROW_FACE } from "../../design/components/ListRow";
 import { PersonFace } from "../faces/PersonFace";
 import { SettingsIcon } from "../settings/rows/SettingsIcon";
 import { SettingsGroup, SettingsRow } from "../settings/rows/SettingsRow";
@@ -57,7 +58,7 @@ export function ActivityRows({
             return (
               <SettingsRow
                 key={`${entry.at}-${position}`}
-                picture={who ? <PersonFace name={who} size={26} /> : <SettingsIcon name={markFor(entry) === "meeting" ? "mic" : "note"} />}
+                picture={who ? <PersonFace name={who} size={ROW_FACE} /> : <SettingsIcon name={markFor(entry) === "meeting" ? "mic" : "note"} />}
                 title={title}
                 value={value}
                 {...(target === null ? {} : { opens: { label: `${title}. Open ${target}`, onPress: () => onOpen(target) } })}

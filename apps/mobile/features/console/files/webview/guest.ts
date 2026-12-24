@@ -322,7 +322,7 @@ export function mountGuest(
       onOpen: (path, mode, anchor) => bridge.post({ v: PROTOCOL_VERSION, type: "open-link", path, mode, anchor }),
       onOpenUrl: (url) => bridge.post({ v: PROTOCOL_VERSION, type: "open-url", url }),
       onOpenTag: (tag) => bridge.post({ v: PROTOCOL_VERSION, type: "open-tag", tag }),
-      onHold: (link) => bridge.post({ v: PROTOCOL_VERSION, type: "link-hold", link }),
+      onHold: (link, at) => bridge.post({ v: PROTOCOL_VERSION, type: "link-hold", link, at }),
     },
   };
 
@@ -838,6 +838,8 @@ export function mountGuest(
           ...links.current,
           path: message.path,
           paths: message.paths,
+          whole: message.whole === true,
+          onMissing: message.makes === true ? (target, at) => bridge.post({ v: PROTOCOL_VERSION, type: "missing-note", target, at }) : undefined,
         };
         // The decorations are built by a view plugin keyed on document and
         // viewport changes, and this is neither: without being told the note

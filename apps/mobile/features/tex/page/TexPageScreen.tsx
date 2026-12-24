@@ -13,6 +13,7 @@ import { firstParam } from "../../invite/invite";
 import { normalizeGroupWords, resolveTexGroupPage, resolveTexPage, texHref } from "../texComputer";
 import { useTexComputer } from "../useTexComputer";
 import { TexComputerBody } from "../TexComputerScreen";
+import { LoadingGroup } from "../../design/components/LoadingGroup";
 import { TexPageBody, type Place } from "./TexPageBody";
 import { gatewaySource, type TexPageSource } from "./texPageSource";
 import { withGatewayMachines } from "./texMachineSource";
@@ -137,16 +138,18 @@ export function TexPageScreen() {
   }
   return (
     <Screen testID="tex-page-screen">
-      <TexPageBody
-        source={source}
-        page={page}
-        place={place}
-        go={go}
-        computer={showsComputer ? computer : null}
-        openComputer={() => go({ chat: place.chat, view: "computer", full: true })}
-        exit={exit}
-        openNote={(context, path) => router.push(noteHref(context, path) as never)}
-      />
+      <LoadingGroup>
+        <TexPageBody
+          source={source}
+          page={page}
+          place={place}
+          go={go}
+          computer={showsComputer ? computer : null}
+          openComputer={() => go({ chat: place.chat, view: "computer", full: true })}
+          exit={exit}
+          openNote={(context, path) => router.push(noteHref(context, path) as never)}
+        />
+      </LoadingGroup>
     </Screen>
   );
 }
@@ -200,10 +203,10 @@ function NotYours({ own }: { own: string | null }) {
   return (
     <Screen testID="tex-not-yours">
       <View style={{ flex: 1, backgroundColor: colors.pageSurface, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 }}>
-        <T size={22} serif line={1.25}>
+        <T size={20} serif weight="600" line={1.25}>
           This page isn’t yours
         </T>
-        <T size={14} tone="muted" style={{ textAlign: "center", maxWidth: 420 }}>
+        <T tone="muted" style={{ textAlign: "center", maxWidth: 420 }}>
           {own !== null
             ? `Each person's Tex page is at their own address. Yours is context.lc${texHref(own)}.`
             : "Each person's Tex page is at their own address, and only they can open it."}
@@ -218,10 +221,10 @@ function Message({ title, line, testID }: { title: string; line: string; testID:
   return (
     <Screen testID={testID}>
       <View style={{ flex: 1, backgroundColor: colors.pageSurface, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 }}>
-        <T size={22} serif line={1.25}>
+        <T size={20} serif weight="600" line={1.25}>
           {title}
         </T>
-        <T size={14} tone="muted" style={{ textAlign: "center", maxWidth: 420 }}>
+        <T tone="muted" style={{ textAlign: "center", maxWidth: 420 }}>
           {line}
         </T>
       </View>

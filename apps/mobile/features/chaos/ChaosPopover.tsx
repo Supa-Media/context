@@ -20,14 +20,16 @@ export function ChaosSheet() {
   if (view === undefined || view.panel !== "sheet" || !scoreShown(view.result)) return null;
   const wide = densityFor(width) !== "compact";
   return (
-    <Modal transparent animationType={wide ? "fade" : "slide"} visible onRequestClose={view.closePanel}>
+    <Modal aria-label="Chaos score" transparent animationType={wide ? "fade" : "slide"} visible onRequestClose={view.closePanel}>
       <Pressable
+        tabIndex={-1}
         style={[styles.scrim, wide && styles.scrimWide]}
         accessibilityLabel="Close chaos score"
         onPress={view.closePanel}
       >
         {/* Swallow presses inside the sheet so only the scrim dismisses it. */}
         <Pressable
+          tabIndex={-1}
           style={wide ? styles.sheetWide : [styles.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
           accessibilityLabel="Chaos score"

@@ -1,7 +1,7 @@
 /**
  * A coordinator run's main process (SUPA-325, the box only). The bot's card says `coordinator: on`, so its main session
  * does no task work: this loop sleeps until someone writes, a thread ends or the runner sends a signal, then gives the
- * bot's small model one turn of at most 90 seconds and sleeps again. It ends when nothing is left to do and no thread
+ * bot's own model one turn of at most 3 minutes and sleeps again. It ends when nothing is left to do and no thread
  * runs, so a person who writes while threads work is always answered here; no reply slot stands in for it.
  *
  * - **What a turn may use** is set by its command (`coordinatorModels.mjs`, Claude Code or Codex): the harness's own
@@ -21,8 +21,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fromPerson } from "./personFirst.mjs";
 import { humanReplyModel } from "./humanReplyPlan.mjs";
+import { coordinatorEnds } from "./replyEnds.mjs";
 import { COORDINATOR_MODELS } from "./coordinatorModels.mjs";
 import { startRelay } from "./coordinatorRelay.mjs";
+import { readPeople, savePeople } from "./peopleNote.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
@@ -38,6 +40,8 @@ export const TIMES = Object.freeze({
 });
 /** Turns one run may take before only a person's message wakes it again. */
 export const MAX_TURNS = 150;
+/** In the run's folder: `{model, doing}`, kept as each turn goes. */
+export const NOW_FILE = "coordinator-now.json";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
@@ -45,9 +49,9 @@ const writeJson = (file, value) => { writeFileSync(file + ".tmp", JSON.stringify
 const names = (dir, pattern) => (existsSync(dir) ? readdirSync(dir).filter((name) => pattern.test(name)).sort() : []);
 
 /** Runs a program in a process group of its own, stopped at `timeoutMs` or when `until()` says so. */
-function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, until = null, poll = 250, onChild = () => {} }) {
+function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, until = null, poll = 250, onChild = () => {}, onLine = null }) {
   return new Promise((resolve) => {
-    let stdout = "", cut = false, done = false, killer = null;
+    let stdout = "", rest = "", cut = false, done = false, killer = null;
     const child = spawn(program, args, { env, cwd, detached: true, stdio: ["pipe", "pipe", "inherit"] });
     onChild(child);
     const kill = (signal) => { try { process.kill(-child.pid, signal); } catch { /* gone */ } };
@@ -67,7 +71,13 @@ function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, un
       resolve({ code, cut, stdout });
     };
     child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      if (onLine === null) return;
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop();
+      lines.forEach(onLine);
+    });
     child.on("error", () => end(127));
     child.on("close", (code) => { kill("SIGKILL"); end(code); });
     child.stdin.on("error", () => {});
@@ -76,12 +86,14 @@ function runProgram(program, args, { env, cwd, input = "", timeoutMs, killMs, un
 }
 
 /** The kept session: its id (null for a new one), how full it is, and one line about each of the last turns. */
-export function loadSession(home, harness = "claude-code") {
+export function loadSession(home, harness = "claude-code", model = null) {
   const saved = readJson(join(home, "session.json"));
   // A bot moved to another harness can't open the old one's session; its records still carry over.
-  const same = UUID.test(saved?.id ?? "") && (saved.harness ?? "claude-code") === harness;
+  // Nor does another model go on in it: it would take the old one's words, "I run on ..." among them, for its own.
+  const same = UUID.test(saved?.id ?? "") && (saved.harness ?? "claude-code") === harness && (model === null || saved.model === model);
   return {
     harness,
+    model: model ?? saved?.model ?? null,
     id: same ? saved.id : null,
     context: same && Number.isFinite(saved.context) ? saved.context : 0,
     total: same && saved.total && typeof saved.total === "object" ? saved.total : null,
@@ -89,11 +101,10 @@ export function loadSession(home, harness = "claude-code") {
   };
 }
 
-export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {}, relay = null } = {}) {
+export async function coordinate({ dir = "/tmp/botrun", env = process.env, times = TIMES, claude = null, emit = (text) => process.stdout.write(text), lib = dirname(fileURLToPath(import.meta.url)), onChild = () => {}, relay = null, readNote = readPeople } = {}) {
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
-  const prompt = readFileSync(join(dir, "prompt.txt"), "utf8");
-  const model = humanReplyModel(env.HELPER_MODELS, env.MODEL);
+  const model = humanReplyModel(env);
   const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
@@ -102,20 +113,37 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   // Without it each turn connects to Context itself, as before.
   const near = relay && own?.context?.url ? await relay(own.context.url).catch(() => null) : null;
   const servers = { ...own, ...(near ? { context: { ...own.context, url: near.url } } : {}), threads: { command: "node", args: [join(lib, "coordinatorTools.mjs")], env: { ...kept, COORDINATOR_DIR: dir } } };
+  const people = await readNote(near?.url ?? own?.context?.url, env.INBOX_CARD_PATH);
+  savePeople(dir, people);
+  const prompt = [readFileSync(join(dir, "prompt.txt"), "utf8"), people].filter(Boolean).join("\n\n");
   const prepared = models.prepare({ dir, home, env, servers, prompt });
 
   const startedAt = Date.now();
   const deadline = Number(env.POOL_DEADLINE_MS) > 0 ? Number(env.POOL_DEADLINE_MS) : Infinity;
-  const session = loadSession(home, harness);
+  const session = loadSession(home, harness, model);
   const saveSession = () => { try { writeJson(join(home, "session.json"), session); } catch { /* the next run starts a new one */ } };
+  // What it is on now, for the runner's poll (`workSignal.js`): the turn's model, and the tool it last called. A turn's
+  // output is written only once the turn is over, so it can't say.
+  const on = { model, doing: null };
+  const say = (doing) => {
+    if (on.doing === doing && doing !== null) return;
+    on.doing = doing;
+    try { writeJson(join(dir, NOW_FILE), on); } catch { /* it only says less */ }
+  };
+  const heard = (line) => {
+    let tool;
+    try { tool = models.tool(JSON.parse(line)); } catch { return; }
+    if (typeof tool === "string") say(tool);
+  };
   const usage = noUsage();
   const shown = new Set(); // inbox and signal files a turn has seen
   const seen = new Set(); // signals by thread, kind and time: the runner may send one twice
   const ends = new Set(); // threads whose end a turn has seen
   const told = new Set(); // messages between threads a turn has seen
   const asked = new Map(); // how many turns were shown each unanswered message
+  const waitingSince = new Map(); // when the loop first saw each unanswered message, for the runner's log
   let left = new Set(); // work and ended threads it has looked at twice and left as they are
-  let steers = [], turns = 0, calls = 0, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
+  let steers = [], turns = 0, calls = 0, offered = false, fails = 0, idle = 0, cut = false, last = { text: "", limited: false };
   let groups = [], again = "start", lastTurnAt = 0, burstAt = 0;
 
   const program = (command, args, options) => runProgram(command, args, { env, killMs: times.kill, onChild, ...options });
@@ -164,11 +192,14 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
       const resume = session.id !== null;
       const id = session.id ?? randomUUID();
       const input = text(resume ? [] : session.recaps);
-      const result = await program(claude ?? models.program, models.args(prepared, { model, session: { id, resume } }), { cwd: home, input, timeoutMs, env: { ...env, MODEL: model, ...models.env(prepared) } });
+      say(null);
+      const result = await program(claude ?? models.program, models.args(prepared, { model, session: { id, resume } }), { cwd: home, input, timeoutMs, onLine: heard, env: { ...env, MODEL: model, ...models.env(prepared) } });
+      say("waiting");
       emit(result.stdout.endsWith("\n") || !result.stdout ? result.stdout : result.stdout + "\n");
       const outcome = models.outcome(result, prepared, session);
       addUsage(usage, outcome.usage);
       calls += outcome.calls;
+      offered ||= outcome.offered === true;
       if (outcome.acted) Object.assign(session, { id: outcome.sessionId ?? id, context: outcome.context, total: outcome.total ?? null });
       return { ...outcome, resume };
     };
@@ -216,6 +247,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // New mail means the list is old. `work start` read it a moment ago for the first turn.
     if (again !== "start" && events.some((e) => e.item.type !== "signal")) await refresh(person ? times.refreshForPerson : times.refresh);
     const before = await look();
+    for (const p of before.people) if (!waitingSince.has(p.key)) waitingSince.set(p.key, Date.now());
     // A thread stopped and restarted in one turn ends after that turn's snapshot and is settled before the next: there is
     // nothing to tell, and its result file must not wake the model again and again (2026-12-23, one bot every 15 seconds).
     if (fresh) for (const name of finished) if (!before.threads.some((t) => name === `helper-${t.id.slice(2)}.json`)) ends.add(name);
@@ -224,6 +256,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     // everything else is in the turn after. Bounded, so a message it cannot answer never holds the rest back for good.
     const focus = cut && before.people.some((p) => (asked.get(p.key) ?? 0) < 4);
     const messages = focus ? [] : (before.messages ?? []).filter((m) => !told.has(m.id)).slice(0, 20);
+    const turnAt = Date.now();
     const outcome = await turn((recaps) => wakeText({ snapshot: before, messages, events: events.map((e) => e.item), recaps, steers, cut, focus, retry: again === "people" }), focus ? Math.max(times.turn, Math.min(times.turnForPerson, deadline + times.last - Date.now())) : times.turn);
     lastTurnAt = Date.now();
     last = outcome;
@@ -250,12 +283,17 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     fails = 0;
     if (outcome.changed) await refresh(times.refresh, new Set(events.map((e) => e.name)));
     const after = await look();
+    // For the runner's log (`replyEndLog.js`): who this turn answered, how long they had waited and in which turn.
+    if (fresh) try {
+      const stats = coordinatorEnds({ stats: readJson(join(dir, "human-stats.json")), before, after, first: waitingSince, asked, at: Date.now(), durationMs: Date.now() - turnAt });
+      if (stats) writeJson(join(dir, "human-stats.json"), stats);
+    } catch { /* a log only */ }
     again = focus ? "rest" : againOf({ snapshot: after, before, asked, idle, left });
     if (!focus) left = leftOf({ left, snapshot: after, before, idle });
     idle = after.moved !== before.moved ? 0 : idle + 1;
   }
   near?.close();
-  const blind = unreached({ turns, calls, failed: fails > 0, limited: last.limited, snapshot: now });
+  const blind = unreached({ turns, calls, offered, failed: fails > 0, limited: last.limited, snapshot: now });
   // A session that says it has no tools would go on believing it.
   if (blind) { if (session.id) models.drop(session.id, prepared, env); Object.assign(session, { id: null, context: 0, total: null, recaps: [] }); saveSession(); }
   const failed = fails > 0 || blind;

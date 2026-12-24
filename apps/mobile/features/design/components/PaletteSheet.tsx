@@ -1,10 +1,14 @@
+import { CloseButton } from "./CloseButton";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { fonts, layout, leading, radii, space, touchType, tracking } from "../tokens";
-import { useThemedStyles, type Colors, type Shadows } from "../theme";
+import { layout, radii, space, touchType } from "../tokens";
+import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Icon } from "./Icon";
+import { PageTitle } from "./PageTitle";
+import { PressRow } from "./PressRow";
 import { Text } from "./Text";
+import { TextLink } from "./TextLink";
 
 /**
  * What a phone's search adds above the notes it finds: the "Look in" chips and
@@ -33,17 +37,21 @@ export interface PaletteLookIn {
 export function PaletteSheet({
   field,
   onDismiss,
+  top = false,
   children,
 }: {
   field: ReactNode;
   onDismiss: () => void;
+  /** The field over the results with Cancel beside it, and no title: the phone's three tabs, whose bar has no field. */
+  top?: boolean;
   /** Scope chips, headings, notices and the list, top to bottom. */
   children: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onDismiss}>
+    <Modal aria-label="Search" transparent animationType="slide" visible onRequestClose={onDismiss}>
       <KeyboardAvoidingView
         /*
           The field is at the bottom now, so the keyboard would cover it: `padding`
@@ -54,47 +62,61 @@ export function PaletteSheet({
         style={[styles.sheet, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
         testID="palette-sheet"
       >
-        <Text role="heading" aria-level={1} style={styles.title}>
-          Search
-        </Text>
-        <View style={styles.body}>{children}</View>
-        <View style={styles.bar}>
-          <View style={styles.field}>
-            <Icon name="search" size={18} />
-            {field}
+        {top ? (
+          <View style={styles.topBar}>
+            <View style={styles.topField}>
+              <Icon name="search" size={16} color={colors.muted} />
+              {field}
+            </View>
+            <TextLink label="Cancel" onPress={onDismiss} style={styles.cancel} testID="palette-cancel" />
           </View>
-          <Pressable
-            onPress={onDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="Close search"
-            style={({ pressed }) => [styles.close, pressed ? styles.pressed : null]}
-            testID="palette-cancel"
-          >
-            <Icon name="close" size={20} />
-          </Pressable>
-        </View>
+        ) : (
+          <PageTitle compact style={styles.title}>
+            Search
+          </PageTitle>
+        )}
+        <View style={styles.body}>{children}</View>
+        {top ? null : (
+          <View style={styles.bar}>
+            <View style={styles.field}>
+              <Icon name="search" size={18} />
+              {field}
+            </View>
+            <CloseButton onPress={onDismiss} label="Close search" touch testID="palette-cancel" />
+          </View>
+        )}
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** The last row of a phone's search: a new note called what was typed. */
+export function CreateRow({ name, onPress }: { name: string; onPress: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <PressRow accessibilityLabel={`Create ${name}`} onPress={onPress} style={styles.create} testID="palette-create">
+      <Icon name="plus" size={20} />
+      <Text numberOfLines={1} style={styles.createWords}>{`Create “${name}”`}</Text>
+    </PressRow>
   );
 }
 
 /** The bottom bar's own field height (`ConsoleBottomBar`), so the two line up. */
 const FIELD_HEIGHT = 50;
 
-const makeStyles = (colors: Colors, shadows: Shadows) =>
+const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     sheet: { flex: 1, backgroundColor: colors.ground },
     title: {
-      paddingHorizontal: layout.readingMargin,
+      paddingHorizontal: space.x4,
       paddingTop: space.x4,
       paddingBottom: space.x2,
-      fontFamily: fonts.display,
-      fontSize: touchType.title,
-      lineHeight: leading(touchType.title, 1.15),
-      fontWeight: "700",
-      letterSpacing: tracking(touchType.title, -0.02),
-      color: colors.text,
     },
+    topBar: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingHorizontal: space.x4, paddingVertical: space.x2 },
+    topField: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.x1, height: layout.minTouchTarget, paddingLeft: space.x3, borderRadius: radii.control, backgroundColor: colors.chipFill },
+    cancel: { fontSize: touchType.ui, lineHeight: layout.minTouchTarget },
+    create: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: layout.phoneRow, paddingHorizontal: space.x4 },
+    createWords: { flex: 1, fontSize: touchType.ui, color: colors.text },
     body: { flex: 1 },
     bar: {
       flexDirection: "row",
@@ -103,7 +125,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       paddingHorizontal: space.x3,
       paddingVertical: space.x2,
     },
-    /* A petrol ring rather than the browser's own focus outline: board 03's "soft petrol glow". */
+    /* The one field, with no fill; typing goes to it the whole time, so its outline is the focused one. */
     field: {
       flex: 1,
       flexDirection: "row",
@@ -111,20 +133,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       gap: space.x1,
       height: FIELD_HEIGHT,
       paddingLeft: space.x4,
-      borderRadius: radii.pill,
-      borderWidth: 1.5,
+      borderRadius: radii.control,
+      borderWidth: 1,
       borderColor: colors.accent,
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
     },
-    close: {
-      width: FIELD_HEIGHT,
-      height: FIELD_HEIGHT,
-      borderRadius: radii.pill,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.cardSurface,
-      boxShadow: shadows.floating,
-    },
-    pressed: { opacity: 0.6 },
   });

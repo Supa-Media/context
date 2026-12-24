@@ -1,3 +1,6 @@
+import { LinkPagesFixture } from "./LinkPagesFixture";
+import { AgentGuideFixture } from "./AgentGuideFixture";
+import { StaffConsoleFixture } from "./StaffConsoleFixture";
 import { ManagedSetupFixture } from "./ManagedSetupFixture";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
@@ -6,6 +9,7 @@ import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
 import { AppFrameFixture } from "./AppFrameFixture";
 import { ConsoleSidebarNavFixture } from "./ConsoleSidebarNavFixture";
 import { NotePageFixture } from "./NotePageFixture";
+import { PhoneShellFixture } from "./PhoneShellFixture";
 import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
@@ -47,14 +51,17 @@ import { DialogsFixture } from "./DialogsFixture";
 import { PillsInputsFixture } from "./PillsInputsFixture";
 import { FacesFixture } from "./FacesFixture";
 import { SettingsFixture } from "./SettingsFixture";
+import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
+import { SheetFixture } from "./SheetFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { AgentMailFixture } from "./AgentMailFixture";
+import { AgentMailPageFixture, type FixtureSheet } from "./AgentMailPageFixture";
 import { BotChatFixture } from "./BotChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
 import { WhatsNewFixture } from "./WhatsNewFixture";
@@ -93,8 +100,10 @@ export interface FixtureParams {
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
-  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
+  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
+  /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
+  computers?: string | string[];
   /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
   lifecycle?: string | string[];
   /** `screen=projects` with `lifecycle=1`: `1` has Grace reach no inbox, as the gateway would list her (SUPA-201). */
@@ -174,7 +183,12 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) as FixtureSheet | undefined} />;
   if (first(params.screen) === "agent-mail") return <AgentMailFixture at={first(params.at)} />;
+  // Every page opened from a link, a sign-in or a way back from another app, one state at a time: `LINK_PAGES` lists them.
+  if (first(params.screen) === "agent-guide") return <AgentGuideFixture at={first(params.at)} />;
+  if (first(params.screen) === "staff-console") return <StaffConsoleFixture at={first(params.at)} />;
+  if (first(params.screen) === "link-page") return <LinkPagesFixture at={first(params.at)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
   // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
@@ -231,7 +245,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "pills-inputs") return <PillsInputsFixture at={first(params.at)} />;
   // Every Settings page as an owner sees it, signed in, on invented data. See its own header.
   if (first(params.screen) === "settings") return <SettingsFixture at={first(params.at)} state={first(params.state)} />;
+  if (first(params.screen) === "actions") return <ActionsFixture />;
   if (first(params.screen) === "switches") return <SwitchesFixture />;
+  // A sheet with its column menu, filters and choice cells. See its own header.
+  if (first(params.screen) === "sheet") return <SheetFixture />;
   // The shared Banner and its callers. See its own header.
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
@@ -246,7 +263,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The real share dialog open over a plain page, with dense invented sharing. See its own header.
   if (first(params.screen) === "share-dialog") return <ShareDialogFixture />;
   if (first(params.screen) === "vault-panel") return <VaultPanelFixture />;
-  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
+  if (first(params.screen) === "rail-frame") return <RailFrameFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} {...(first(params.computers) === undefined ? {} : { computers: first(params.computers)! })} {...(first(params.open) === undefined ? {} : { open: first(params.open)! })} />;
   if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
   if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
   // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
@@ -277,6 +294,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "app-frame") return <AppFrameFixture />;
   if (first(params.screen) === "console-sidebar-nav") return <ConsoleSidebarNavFixture />;
   if (first(params.screen) === "note-page") return <NotePageFixture />;
+  if (first(params.screen) === "phone-shell") return <PhoneShellFixture />;
   // The same frame with real contents, for looking at. See its own header for
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {

@@ -164,7 +164,7 @@ describe("for somebody who cannot edit", () => {
 describe("the picker opens where the icon is", () => {
   test("an anchored dialog is a popover at the anchor, not the centred card", () => {
     mount(createElement(Shell, { title: "Folder icon", children: null, onClose: () => {}, anchor: { x: 40, y: 120 } }));
-    const card = document.querySelector("[aria-label='Folder icon']") as HTMLElement | null;
+    const card = document.querySelector("[aria-label='Folder icon'][data-testid]") as HTMLElement | null;
     // Placed where `placeAnchored` says (jsdom's window has no size, so that is
     // the edge); the arithmetic itself is proven below.
     expect(card?.style.left).toMatch(/px$/);
@@ -173,7 +173,7 @@ describe("the picker opens where the icon is", () => {
 
   test("a phone's sheet ignores the anchor: it belongs on the bottom edge", () => {
     mount(createElement(Shell, { title: "Folder icon", children: null, onClose: () => {}, sheet: true, anchor: { x: 40, y: 120 } }));
-    const card = document.querySelector("[aria-label='Folder icon']") as HTMLElement | null;
+    const card = document.querySelector("[aria-label='Folder icon'][data-testid]") as HTMLElement | null;
     expect(card?.style.left).toBe("");
     expect(card?.getAttribute("data-testid")).toBe("dialog-sheet");
   });

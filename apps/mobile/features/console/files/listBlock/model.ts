@@ -163,6 +163,11 @@ export interface FolderListSource {
    */
   loadFront?(folders: readonly string[]): Promise<readonly ListNote[]>;
   /**
+   * Every `about.md` beneath `folder`, however deep, and no other note: the org chart's areas
+   * (`orgPage/useAreaNotes.ts`). Absent where `load` is cheap, and the whole folder is listed instead.
+   */
+  loadAbouts?(folder: string): Promise<ListSource | null>;
+  /**
    * Every note the reader may see whose front matter holds a project id, wherever it sits, with its properties: the
    * Projects List's rows from outside its folder (`folderPage/projects/projectIds.ts`). `null` where the server will
    * not say; absent where there is no server, and the List draws its own folder alone.

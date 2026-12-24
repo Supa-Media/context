@@ -8,7 +8,8 @@ import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Pill, Text, TextField, space, useThemedStyles, type Colors } from "../design";
 import { Panel, useCompact } from "./AdminKit";
-import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
+import { ListRow } from "./AdminTable";
+import { TableHead, TableRow, type Column } from "../design/components/Table";
 import {
   COST_FEATURE,
   JOB_GROUPS,
@@ -433,10 +434,9 @@ const makeStyles = (colors: Colors) =>
       gap: 2,
       paddingVertical: space.x3,
       paddingHorizontal: space.x4,
-      borderRadius: radii.card,
+      borderRadius: radii.popup,
       borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
     },
     // A red edge, not a red fill: the console draws no tinted boxes.
     tileCrit: { borderColor: colors.critBorder },

@@ -5,9 +5,9 @@
  *
  * THE TRASH KEY IS PLUMBING, AND THIS DOES NOT CHANGE THAT. `canSee` refuses
  * every `.context/` key at every scope, and nothing here asks it about one.
- * The question is asked about the note's own name, judged by the live rules,
- * exactly as Restore asks it (`restoreTrashedPath`): a note held back from
- * this caller is not found, in the trash or out of it. The key is accepted
+ * The question is asked about the note's own name, judged by the setting it
+ * took to the trash (`trash/bin.ts`, `rulesAsTrashed`), exactly as Restore asks
+ * it (`restoreTrashedPath`): a note held back from this caller is not found. The key is accepted
  * only when it is the trash's copy of that very note (`.context/trash/<stamp>/
  * <path>`), and the one caller (`trashedNotes.readTrashedNote`) sends the key
  * the audit trail named, never one a client chose.
@@ -20,6 +20,7 @@
 
 import { isEncryptedNote } from "../noteEncryption";
 import { canSee } from "../privacy";
+import { rulesAsTrashed, stampFolderOf } from "../trash/bin";
 import type { Clearance } from "../clearance";
 import { notFound } from "./errors";
 import { requirePath } from "./paths";
@@ -37,8 +38,10 @@ export async function readTrashedText(
   assertWritablePath(path);
   const match = options.trash.startsWith(`${TRASH_ROOT}/`) ? TRASH_KEY.exec(options.trash) : null;
   if (match === null || match[1] !== path) throw notFound();
-  const state = await loadPrivacyState(store);
-  if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+  const folder = stampFolderOf(options.trash);
+  if (folder === null) throw notFound();
+  const { rules, overrides } = rulesAsTrashed(await loadPrivacyState(store), folder);
+  if (!canSee(path, options.clearance.scope, rules, overrides, options.clearance.names)) throw notFound();
   const object = await store.get(options.key ?? options.trash);
   if (object === null) throw notFound();
   const text = await object.text();

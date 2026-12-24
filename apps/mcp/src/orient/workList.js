@@ -42,8 +42,11 @@ function blockerOf(item, due) {
 
 function disposition(kind, item, blocker) {
   if (kind === "board" || kind === "handover") return "info";
-  if (kind === "sent") return "waiting";
-  if (kind === "project" && /^(parked|deferred)$/i.test(String(item.status).trim())) return "info";
+  // An ask another bot is late on is the asker's to move, until it writes in that thread after the due time
+  // (`workspaceStore/asks/answerBy.js`). Every other ask it sent only waits.
+  if (kind === "sent") return item.chase === true ? "actionable" : "waiting";
+  // Put off: by its status, or until the `look_again` day on a backlog project's page (`later`, `ownedProjects.js`).
+  if (kind === "project" && (item.later === true || /^(parked|deferred)$/i.test(String(item.status).trim()))) return "info";
   // The project's one holder acts on it: the ball is with this bot, whatever else the row says.
   if (item.holds === true && !blockedState(item.state)) return "actionable";
   if (item.holds === false) return "waiting";
@@ -100,6 +103,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "step",
     "dead",
     "overdue",
+    "chased",
     "reason",
     "assignee",
     "holds",
@@ -150,6 +154,19 @@ export async function taskItem(bot, items, id, version) {
 }
 
 /**
+ * The comment behind the task `id` at `version`, or null: one written to the bot itself, which it may settle with no reply
+ * (`workspaceStore/serveComments.js`). One asked of a position it works, or of somebody it stands in for, is not its own.
+ */
+export async function ownComment(bot, items, id, version) {
+  for (const item of items) {
+    if (item?.kind !== "comment" || item.position || item.via || typeof item.thread !== "string") continue;
+    const task = await taskOf(bot, item);
+    if (task.id === id) return task.version === version ? item : null;
+  }
+  return null;
+}
+
+/**
  * Every task of a check-in, unsorted and before any task blocker applies: what `workList` lists, and what a blocker on
  * a project, step or decision is matched against (`botCheck.js`).
  */
@@ -192,7 +209,7 @@ export function withTaskBlock(task, blocks) {
   return { ...task, disposition: "waiting", state: "blocked", blocker };
 }
 
-export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined }) {
+export async function workList(bot, answer, { workPage, workSnapshot, reviews = [], managed = false, blocked = undefined, settled = undefined }) {
   if (!Array.isArray(answer?.items) || !Number.isSafeInteger(answer.cursor)) {
     return toolError("Work list unavailable. Retry before deciding the queue is empty.");
   }
@@ -204,7 +221,7 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
   );
   const cursor = String(answer.cursor);
   const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version)));
-  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}) };
+  const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}), ...(typeof settled === "boolean" ? { settled } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;
   if (workPage != null) {
@@ -212,6 +229,11 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
     if (!token || token[1] !== snapshot || Number(token[2]) >= tasks.length)
       return toolError("Work list changed or invalid workPage. Restart from the first page.");
     start = Number(token[2]);
+  }
+  // How much of the list its run can start on, in counts only: a run that starts and finds nothing says why here.
+  if (managed && workPage == null) {
+    const count = (disposition) => tasks.filter((task) => task.disposition === disposition).length;
+    console.log(JSON.stringify({ event: "work_list", bot, total: tasks.length, actionable: count("actionable"), review: count("review"), waiting: count("waiting"), blocks: blocks.length }));
   }
   const size = managed ? MANAGED_PAGE_SIZE : DEFAULT_PAGE_SIZE;
   const page = tasks.slice(start, start + size);

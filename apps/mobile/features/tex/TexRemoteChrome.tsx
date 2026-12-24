@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, TextInput, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, TextInput, View, type GestureResponderEvent } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { PressRow } from "../design/components/Button";
-import { Dot, type DotTone } from "../design/components/Dot";
+import { StatusIcon, type StatusTone } from "../design/components/StatusWords";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
 import { anchorFromEvent } from "../design/components/menuAnchor";
@@ -40,7 +41,7 @@ function ToolButton(props: { icon: IconName; label: string; onPress: (event: Ges
  * while nothing is running, and then only the status shows.
  */
 export function TexToolbar(props: {
-  status: { tone: DotTone; label: string; where: string | null };
+  status: { tone: StatusTone; label: string; where: string | null };
   busy: boolean;
   controls: boolean;
   keyboard: boolean;
@@ -49,18 +50,17 @@ export function TexToolbar(props: {
   onMode: () => void;
   onMenu: (id: TexMenuId) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   return (
     <View style={styles.toolbar} testID="tex-toolbar">
       <View style={styles.status} testID="tex-status">
-        <Dot tone={props.status.tone} />
+        <StatusIcon tone={props.status.tone} />
         <Text variant="rowSub" style={styles.statusLabel} numberOfLines={1}>
           {props.status.label}
           {props.status.where ? <Text variant="rowSub" style={styles.where}>{` · ${props.status.where}`}</Text> : null}
         </Text>
-        {props.busy ? <ActivityIndicator size="small" color={colors.muted} /> : null}
+        {props.busy ? <Busy /> : null}
       </View>
       {props.controls ? (
         <View style={styles.tools}>

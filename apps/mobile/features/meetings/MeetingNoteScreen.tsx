@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { backOrConsole, ScreenScroll } from "../app/Screen";
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
+import { BackButton } from "../design/components/BackButton";
 import { Banner } from "../design/components/Banner";
 import { Icon } from "../design/components/Icon";
 import { Text } from "../design/components/Text";
@@ -189,14 +190,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
     <View style={styles.fill}>
       <ScreenScroll contentContainerStyle={styles.content} testID="meeting-note">
         <View style={styles.topBar}>
-          <Pressable
-            onPress={() => backOrConsole(router)}
-            accessibilityRole="button"
-            accessibilityLabel="Back to meetings"
-            style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}
-          >
-            <Icon name="chevronDown" size={20} />
-          </Pressable>
+          <BackButton to="Meetings" onPress={() => backOrConsole(router)} label="Back to meetings" touch />
         </View>
 
         {/*
@@ -345,7 +339,7 @@ export function MeetingNoteScreen({ meetingId }: { meetingId: string }) {
           <Pressable
             onPress={() => setShowTranscript((open) => !open)}
             accessibilityRole="button"
-            accessibilityState={{ expanded: showTranscript }}
+            accessibilityState={{ expanded: showTranscript }} aria-expanded={showTranscript}
             accessibilityLabel={
               showTranscript ? "Hide the transcript section" : "Show the transcript section"
             }
@@ -831,16 +825,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     `__tests__/safeArea.test.ts` caught on the first run of this screen.
   */
   content: { paddingHorizontal: layout.readingMargin, gap: 18 },
-  topBar: { flexDirection: "row", marginLeft: -12, marginBottom: -6 },
-  round: {
-    width: layout.chromeButton,
-    height: layout.chromeButton,
-    borderRadius: radii.pill,
-    backgroundColor: colors.chrome,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  roundPressed: { backgroundColor: colors.chromePressed },
+  topBar: { flexDirection: "row", marginBottom: -6 },
   title: {
     fontSize: t.h2,
     lineHeight: leading(t.h2, 1.2),

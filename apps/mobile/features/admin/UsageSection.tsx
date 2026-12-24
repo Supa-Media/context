@@ -48,7 +48,7 @@ export function UsageView({ usage, days, onRefresh }: { usage: UsageAnalytics | 
   if (usage.error !== null) {
     return (
       <Card style={styles.notice} testID="admin-usage-error">
-        <NoticeLine mark="!" tone="warn">
+        <NoticeLine tone="warn">
           PostHog didn't answer: {usage.error}
         </NoticeLine>
         {onRefresh ? <Button label="Try again" variant="mini" onPress={onRefresh} testID="admin-usage-retry" /> : null}

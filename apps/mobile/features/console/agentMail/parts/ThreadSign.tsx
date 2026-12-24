@@ -1,17 +1,17 @@
 /**
  * What a thread's bot is doing about the last message, at the thread's foot (SUPA-290; Dev, 2026-12-23: "I also want to
- * see that it is working"). One word or the bot's own step beside its face, whose eyes move while it works; a word with a
- * pencil line under it where somebody has to do something. What it says is `data/signs.ts`'s to decide.
+ * see that it is working"). One word or the bot's own step beside its face, whose eyes move while it works, and how long it has worked; a word with
+ * its drawn icon where somebody has to do something. What it says is `data/signs.ts`'s to decide.
  */
 
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
+import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { shownName } from "../data/names";
-import { threadSign, type BotNow } from "../data/signs";
+import { threadSign, workedFor, type BotNow } from "../data/signs";
 import type { MailParty, MessageRow } from "../data/types";
 import { MailFace } from "./Faces";
 import { useMailLook } from "./look";
@@ -21,7 +21,6 @@ const MAX_WAIT_MS = 2 ** 31 - 1;
 
 export function ThreadSign({ thread, closed, talk, me, bots, clock = Date.now }: { thread: string; closed: boolean; /** Oldest first. */ talk: readonly MessageRow[]; me: string; bots: readonly { party: MailParty; now: BotNow }[]; clock?: () => number }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const look = useMailLook();
   const [, again] = useState(0);
   const { sign, until } = threadSign({ thread, closed, talk, me, bots, now: clock() });
@@ -37,20 +36,34 @@ export function ThreadSign({ thread, closed, talk, me, bots, clock = Date.now }:
       {sign === null ? null : sign.kind === "working" ? (
         <>
           <MailFace party={sign.party} size={24} working />
-          <Text numberOfLines={2} style={[styles.words, words]}>{sign.words}</Text>
+          <Text numberOfLines={3} style={[styles.words, words]}>
+            {sign.words}
+            {sign.since === undefined ? null : <Worked since={sign.since} clock={clock} style={[styles.time, words]} />}
+          </Text>
         </>
       ) : (
-        <SketchBox look={sign.marked ? "statusLine" : null} color={sign.kind === "stopped" ? colors.crit : colors.warn} seed={`mail:${sign.words}`} style={styles.marked}>
-          <Text style={[styles.words, words]}>{sign.words}</Text>
-        </SketchBox>
+        <StatusWords tone={sign.kind === "stopped" ? "blocked" : sign.marked ? "waiting" : "quiet"} textStyle={words}>
+          {sign.words}
+        </StatusWords>
       )}
     </View>
   );
 }
 
+/** The time it has worked, counting, after the last word wherever that wraps to, and never split itself. Kept out of what a screen reader is told, which would hear every second. */
+function Worked({ since, clock, style }: { since: number; clock: () => number; style: StyleProp<TextStyle> }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const words = workedFor(since, clock());
+  return words === null ? null : <Text aria-hidden style={style} testID="agent-mail-worked">{`  \u00a0${words.replace(" ", "\u00a0")}`}</Text>;
+}
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 24 },
-    marked: { alignSelf: "flex-start" },
     words: { color: colors.muted, flexShrink: 1 },
+    time: { color: colors.muted, fontVariant: ["tabular-nums"] },
   });

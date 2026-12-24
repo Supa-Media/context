@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
+import { useFieldEdge } from "../../../design/fieldEdge";
 import { useFieldFont } from "../../../design/fieldFont";
 import { areasType, radii, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
@@ -13,9 +14,10 @@ import { canBeWritten, namesOf, peopleKnown } from "../data/names";
 import { everyone } from "../data/ahead";
 import { join, marked, rowTime } from "../data/words";
 import { Loading } from "../../../design/components/Loading";
-import { Bar, DidNotLoad, Head, Key, listInset } from "./Bits";
+import { BackKey, Bar, DidNotLoad, Head, listInset } from "./Bits";
 import { ChatFace, TexFace } from "./Faces";
 import { useMailLook } from "./look";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import { ChatLine, nearEnd } from "./MailList";
 import { PartyRow } from "./PartyRow";
 
@@ -67,8 +69,10 @@ export function FindList({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
+  const shell = usePhoneShell() !== null;
   const fieldFont = useFieldFont(areasType.value);
   const [answer, setAnswer] = useState<{ q: string; page: SearchPage } | null>(() => (mode === "new" ? everyone.held(api) : null));
+  const { edge, marks } = useFieldEdge();
   const [failed, setFailed] = useState(false);
   const [again, setAgain] = useState(0);
   const loadingMore = useRef(false);
@@ -117,16 +121,17 @@ export function FindList({
   const hits = mode === "find" ? (shown?.hits ?? []) : [];
   const tex = onTex !== null && "tex".includes(words.toLowerCase());
   return (
-    <View style={[styles.column, look.compact && styles.columnTouch]} testID={`agent-mail-${mode}`}>
+    <View style={[styles.column, look.compact && styles.columnTouch, shell && styles.columnShell]} testID={`agent-mail-${mode}`}>
       <Bar>
-        <Key icon="chevronLeft" label="Close" onPress={onClose} testID="agent-mail-find-close" />
+        <BackKey to="the chats" onPress={onClose} testID="agent-mail-find-close" />
         <Text role="heading" aria-level={2} style={[styles.title, { fontSize: look.row }]}>
           {mode === "new" ? "New message" : "Search"}
         </Text>
       </Bar>
-      <View style={[styles.field, look.compact && styles.fieldTouch]}>
+      <View style={[styles.field, look.compact && styles.fieldTouch, edge]}>
         {mode === "find" ? <Icon name="search" size={16} /> : <Text style={[styles.muted, { fontSize: look.row }]}>To</Text>}
         <TextInput
+          {...marks}
           value={q}
           onChangeText={onQ}
           // The field keeps its keys from the page, so the page's own Escape never hears this one.
@@ -218,6 +223,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     column: { flex: 1, minHeight: 0, backgroundColor: colors.chromeSurface },
     columnTouch: { backgroundColor: colors.noteSheet },
+    // In the phone's three tabs every page that is not a note is on the ground.
+    columnShell: { backgroundColor: colors.ground },
     grow: { flex: 1 },
     shrink: { flexShrink: 1 },
     whole: { flexShrink: 0 },

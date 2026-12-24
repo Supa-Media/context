@@ -10,7 +10,7 @@
  * here, for any surface to pick.
  */
 
-export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape" | "statusLine" | "swipe" | "pick";
+export type SketchLook = "marker" | "underline" | "loop" | "dashedLoop" | "tape" | "swipe" | "pick";
 
 /** One stroke: its path, its width in points, and whether it is a broad marker or a pencil line. */
 export type SketchStroke = { d: string; width: number; pen: "marker" | "pencil" | "tape" | "swipe"; opacity: number; dashed?: boolean };
@@ -117,9 +117,6 @@ export function sketchStrokes(look: SketchLook, width: number, height: number, s
         return { d: pathOf(handLine(from, to, random, mess)), width: height * (pass === 0 ? 0.55 : 0.42), pen: "marker", opacity: 1 };
       });
     }
-    case "statusLine":
-      // A status's underline (the approved pages mock): the words' full width, just under them, 1.8 in the tone.
-      return [{ d: pathOf(handLine([1, height - 1], [width - 1, height - 1.5], random, 1)), width: 1.8, pen: "pencil", opacity: 1 }];
     case "swipe": {
       // A blocked or failed status (the approved pages mock): one solid highlighter swipe behind the words, its ends
       // a little past them and ragged, from just under the cap height to the descenders.

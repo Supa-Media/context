@@ -1,16 +1,10 @@
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { Button } from "../design/components/Button";
-import { Card } from "../design/components/Card";
-import { FieldList } from "../design/components/Field";
+import { RowButton, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { FormError } from "../design/components/Input";
-import { Text } from "../design/components/Text";
-import { TextLink } from "../design/components/TextLink";
-import { leading, pointerType as t } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
-import { useCopy } from "../design/useCopy";
-import { Title } from "../invite/Title";
 import { ViewSwitch } from "../design/components/ViewSwitch";
+import { useCopy } from "../design/useCopy";
+import { CopiedTick } from "../design/components/CopiedTick";
+import { FlowButton, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
 import {
   ENVS,
   ENV_LABEL,
@@ -26,8 +20,6 @@ import { CARD_FIELD_LABELS } from "./vaultCard";
 
 type ViewState = Extract<VaultLinkView, { kind: "view" }>;
 
-const DOTS = "••••••••••••";
-
 /**
  * A `view` link: one entry's fields, values hidden until the person presses
  * Reveal. Reveal asks once; the answer is kept in the page's memory and "Hide
@@ -39,18 +31,14 @@ const DOTS = "••••••••••••";
  */
 export function VaultViewPage({
   view,
-  titleSize,
   onReveal,
   initialHidden = false,
 }: {
   view: ViewState;
-  titleSize: number;
   onReveal: () => void;
   /** Previews only: revealed, then covered again. */
   initialHidden?: boolean;
 }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
   const [env, setEnv] = useState<Env>(view.env);
   const [covered, setCovered] = useState(initialHidden);
   const { entry, revealed } = view;
@@ -59,23 +47,37 @@ export function VaultViewPage({
   const sites = entry.sites.join(", ");
   const login = entry.type === "login";
   const perEnv = entry.fields.some((field) => field.perEnv);
-  const where = view.workspace.kind === "personal" ? "your personal vault" : `the ${view.workspace.name} vault`;
 
   return (
-    <View testID="vault-link-view">
-      <Title size={titleSize}>{entry.name}</Title>
-      <Text variant="heroSub" style={styles.sub}>
-        {`${login ? "A login" : entry.type === "card" ? "A card" : "A secret"} in ${where}. Values stay hidden until you reveal them, and each reveal is recorded.`}
-      </Text>
-      <Card style={styles.facts}>
-        <FieldList
-          testIDPrefix="vault-view"
-          fields={[
-            { label: "Workspace", value: view.workspace.name },
-            ...(sites ? [{ label: entry.type === "card" ? "Pays on" : "Fills on", value: sites }] : []),
-          ]}
+    <FlowPage
+      title={entry.name}
+      testID="vault-link-view"
+      foot={
+        shown ? (
+          <>
+            <FlowButton label="Hide values" onPress={() => setCovered(true)} testID="vault-view-hide" />
+            {entry.fields.length > 0 ? <DotenvCopy name={entry.name} fields={shown.fields} env={env} perEnv={perEnv} /> : null}
+          </>
+        ) : (
+          <FlowButton
+            kind="primary"
+            label={view.busy ? "Revealing…" : "Reveal values"}
+            disabled={view.busy}
+            onPress={revealed !== null ? () => setCovered(false) : onReveal}
+            accessibilityLabel={`Reveal the values in ${entry.name}`}
+            testID="vault-view-reveal"
+          />
+        )
+      }
+    >
+      <FlowGroup>
+        <SettingsRow
+          icon={entry.type === "card" ? "card" : "key"}
+          title={view.workspace.kind === "personal" ? "In your personal vault" : `In the ${view.workspace.name} vault`}
+          value={login ? "Login" : entry.type === "card" ? "Card" : null}
         />
-      </Card>
+        {sites ? <SettingsRow icon="link" title={`${entry.type === "card" ? "Pays" : "Fills"} on ${sites}`} wrap /> : null}
+      </FlowGroup>
 
       {perEnv ? (
         <ViewSwitch
@@ -84,70 +86,33 @@ export function VaultViewPage({
           options={ENVS.map((value) => ({ value, label: ENV_LABEL[value] }))}
           value={env}
           onChange={setEnv}
-          style={styles.envs}
           testID="vault-view-env"
         />
       ) : null}
 
-      <Card style={styles.values} testID="vault-view-values">
+      <FlowGroup title="Values" testID="vault-view-values">
         {login ? (
           <>
-            <ValueRow
-              label="Username"
-              value={shown?.username || null}
-              set={shown === null || shown.username !== ""}
-              first
-              testID="vault-view-username"
-            />
-            <ValueRow
-              label="Password"
-              value={shown?.password || null}
-              set={shown === null || shown.password !== ""}
-              testID="vault-view-password"
-            />
+            <ValueRow label="Username" value={shown?.username || null} set={shown === null || shown.username !== ""} testID="vault-view-username" />
+            <ValueRow label="Password" value={shown?.password || null} set={shown === null || shown.password !== ""} testID="vault-view-password" />
           </>
         ) : null}
         {entry.fields.map((field, index) => (
           <ValueRow
             key={field.name}
             label={entry.type === "card" ? (CARD_FIELD_LABELS[field.name] ?? field.name) : field.name}
-            tag={field.perEnv ? env : undefined}
+            env={field.perEnv ? env : undefined}
             value={shown ? revealedValue(shown.fields, field.name, env) : null}
             set={isSet(field, env)}
-            first={!login && index === 0}
             testID={`vault-view-field-${index}`}
           />
         ))}
-        {!login && entry.fields.length === 0 ? (
-          <Text variant="rowSub">This entry has no fields.</Text>
-        ) : null}
-      </Card>
+        {!login && entry.fields.length === 0 ? <SettingsRow title="Nothing in this entry yet" /> : null}
+      </FlowGroup>
 
-      {view.problem ? <FormError headline={view.problem.headline} next={view.problem.next} style={styles.error} /> : null}
-
-      {shown ? (
-        <View style={styles.actions}>
-          {entry.fields.length > 0 ? (
-            <DotenvCopy name={entry.name} fields={shown.fields} env={env} perEnv={perEnv} />
-          ) : null}
-          <TextLink label="Hide values" onPress={() => setCovered(true)} testID="vault-view-hide" />
-        </View>
-      ) : (
-        <Button
-          label={view.busy ? "Revealing…" : "Reveal values"}
-          variant="accent"
-          style={styles.reveal}
-          disabled={view.busy}
-          onPress={revealed !== null ? () => setCovered(false) : onReveal}
-          accessibilityLabel={`Reveal the values in ${entry.name}`}
-          trailing={view.busy ? <ActivityIndicator color={colors.ink} size="small" /> : null}
-          testID="vault-view-reveal"
-        />
-      )}
-      <Text variant="foot" style={styles.foot}>
-        Nothing you reveal is saved on this device. This link works for 30 minutes.
-      </Text>
-    </View>
+      {view.problem ? <FormError headline={view.problem.headline} next={view.problem.next} /> : null}
+      <FlowNote>Each reveal is recorded, and nothing you reveal is saved on this device. This link works for 30 minutes.</FlowNote>
+    </FlowPage>
   );
 }
 
@@ -161,57 +126,26 @@ function revealedValue(fields: readonly RevealedField[], name: string, env: Env)
 }
 
 /**
- * One name and its value. `value` null with `set` true is a value still
- * hidden; `set` false is one this environment does not have, said in words.
+ * One field: its name, then "Hidden", "Not set" or the value with Copy beside
+ * it. The value is text only: never an accessible name, a test id or a title.
  */
-function ValueRow({
-  label,
-  tag,
-  value,
-  set,
-  first = false,
-  testID,
-}: {
-  label: string;
-  tag?: Env;
-  value: string | null;
-  set: boolean;
-  first?: boolean;
-  testID: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
+function ValueRow({ label, env, value, set, testID }: { label: string; env?: Env; value: string | null; set: boolean; testID: string }) {
   const missing = !set && value === null;
   return (
-    <View style={[styles.row, first ? null : styles.ruled]} testID={testID}>
-      <View style={styles.rowText}>
-        <View style={styles.rowHead}>
-          <Text variant="rowTitle" numberOfLines={1} style={styles.rowName}>
-            {label}
-          </Text>
-          {tag ? <Text variant="meta" style={styles.tag}>{tag}</Text> : null}
-        </View>
-        {missing ? (
-          <Text variant="rowSub" testID={`${testID}-missing`}>
-            {tag ? `Not set for ${tag}` : "Not set"}
-          </Text>
-        ) : value === null ? (
-          <Text variant="mono" aria-label="Hidden" testID={`${testID}-hidden`} style={styles.dots}>
-            {DOTS}
-          </Text>
-        ) : (
-          <Text variant="mono" numberOfLines={2} selectable style={styles.value} testID={`${testID}-value`}>
-            {value}
-          </Text>
-        )}
-      </View>
-      {value !== null ? <CopyValue value={value} name={tag ? `${label} for ${tag}` : label} testID={`${testID}-copy`} /> : null}
-    </View>
+    <SettingsRow
+      title={label}
+      value={value ?? (missing ? (env ? `Not set for ${env}` : "Not set") : "Hidden")}
+      valueTestID={`${testID}-${missing ? "missing" : value === null ? "hidden" : "value"}`}
+      wrap
+      control={value === null ? undefined : <CopyValue value={value} name={env ? `${label} for ${env}` : label} testID={`${testID}-copy`} />}
+      testID={testID}
+    />
   );
 }
 
 function CopyValue({ value, name, testID }: { value: string; name: string; testID: string }) {
-  const { label, copy } = useCopy(value);
-  return <Button label={label} variant="mini" accessibilityLabel={`Copy ${name}`} onPress={copy} testID={testID} />;
+  const { label, copied, copy } = useCopy(value);
+  return <RowButton label={label} leading={<CopiedTick on={copied} />} accessibilityLabel={`Copy ${name}`} onPress={copy} testID={testID} />;
 }
 
 function DotenvCopy({
@@ -227,11 +161,12 @@ function DotenvCopy({
 }) {
   const count = dotenvCount(fields, env);
   const idle = perEnv ? `Copy ${env} as .env` : "Copy as .env";
-  const { label, copy } = useCopy(buildDotenv(name, fields, env), idle);
+  const { label, copied, copy } = useCopy(buildDotenv(name, fields, env), idle);
   return (
-    <Button
+    <FlowButton
+      kind="primary"
       label={label}
-      variant="accent"
+      leading={<CopiedTick on={copied} primary />}
       disabled={count === 0}
       onPress={copy}
       accessibilityLabel={
@@ -243,23 +178,3 @@ function DotenvCopy({
     />
   );
 }
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    sub: { marginTop: 14, fontSize: t.body, lineHeight: leading(t.body, 1.55) },
-    facts: { marginTop: 24 },
-    envs: { marginTop: 20 },
-    values: { marginTop: 12, paddingVertical: 6 },
-    row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11 },
-    ruled: { borderTopWidth: 1, borderTopColor: colors.line },
-    rowText: { flex: 1, minWidth: 0, gap: 2 },
-    rowHead: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-    rowName: { flexShrink: 1 },
-    tag: { color: colors.muted },
-    dots: { color: colors.muted, letterSpacing: 1 },
-    value: { color: colors.text },
-    error: { marginTop: 16 },
-    actions: { marginTop: 20, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 16 },
-    reveal: { alignSelf: "stretch", justifyContent: "center", marginTop: 20 },
-    foot: { marginTop: 16, color: colors.muted, lineHeight: leading(12.5, 1.5), textAlign: "center" },
-  });

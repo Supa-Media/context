@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 import { writeClipboard } from "../../design/clipboard";
 import { useColors } from "../../design/theme";
-import { texPageType } from "../../design/tokens";
-import { useFieldFont } from "../../design/fieldFont";
+import { TextField } from "../../design/components/Input";
 import type { TexComputerState } from "../useTexComputer";
 import type { ViewProps } from "./TexPageBody";
-import { ListBox, ListRow, SubPage, T, pageStyles } from "./TexPageParts";
+import { InList, ListBox, ListRow, SubPage, T, useWide } from "./TexPageParts";
 import { useTexList, useTexMachines } from "./useTexPage";
 import { GroupMachines } from "./TexGroupMachines";
 import { Button } from "../../design/components/Button";
 import { Switch } from "../../design/components/Switch";
 import { thisMacLine, useThisMac } from "./useThisMac";
-import { Chevron } from "./TexMachineParts";
 import type { MachinesPage } from "./texMachineTypes";
 import { useContactNames } from "../contacts/useContactNames";
 import { radii } from "../../design/tokens/radii";
@@ -26,31 +24,30 @@ const MAX_INSTRUCTIONS = 1_500;
  * the quick picks that added lines to it are retired (Dev2, 2026-11-11; retire-settings.md).
  */
 function Instructions({ text, save, testID }: { text: string; save: (values: Record<string, string>) => void; testID: string }) {
-  const colors = useColors();
-  const field = useFieldFont(texPageType.field);
+  const wide = useWide();
   const [draft, setDraft] = useState(text);
   useEffect(() => setDraft(text), [text]);
   return (
-    <ListBox>
-      <TextInput
+    <View>
+      <TextField
+        label="How Tex talks"
+        labelHidden
+        size={wide ? "md" : "lg"}
         value={draft}
         onChangeText={setDraft}
         onBlur={() => (draft.trim() !== text.trim() ? save({ instructions: draft }) : undefined)}
         multiline
         maxLength={MAX_INSTRUCTIONS}
         placeholder="How should Tex talk?"
-        placeholderTextColor={colors.muted}
-        accessibilityLabel="How Tex talks"
-        style={[pageStyles(colors).input, field, { minHeight: 88, paddingVertical: 10 }]}
+        style={{ height: 108 }}
         testID={`${testID}-instructions`}
       />
-    </ListBox>
+    </View>
   );
 }
 
 /** Settings › Tex: how Tex talks to this person, its number, and the websites it is signed in to. */
 export function SettingsPage({ source, page, chat, go }: ViewProps) {
-  const colors = useColors();
   const { read } = useTexList(source, chat, "settings", page.changes);
   // Only a gateway that knows machines answers; any other draws no row.
   const machines = useTexMachines(source, chat, page.changes);
@@ -83,7 +80,7 @@ export function SettingsPage({ source, page, chat, go }: ViewProps) {
                 }}
                 testID="tex-settings-copy"
               >
-                <T size={13} tone="text2" numberOfLines={1}>
+                <T size={13} tone={copied ? "muted" : "link"} numberOfLines={1}>
                   {copied ? "Copied" : "Copy"}
                 </T>
               </Pressable>
@@ -130,7 +127,6 @@ export function SettingsPage({ source, page, chat, go }: ViewProps) {
             sub={machinesSub(machines.value)}
             onPress={() => go({ view: "machines" })}
             testID="tex-settings-machines"
-            right={<Chevron />}
           />
         ) : null}
         <ListRow
@@ -146,11 +142,11 @@ export function SettingsPage({ source, page, chat, go }: ViewProps) {
           }
         />
         {confirming ? (
-          <View style={{ paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-            <T size={13} tone="text2" testID="tex-settings-signout-confirm">
+          <InList>
+            <T size={13} tone="muted" testID="tex-settings-signout-confirm">
               {"Text Tex “sign out of websites” and it clears them."}
             </T>
-          </View>
+          </InList>
         ) : null}
       </ListBox>
     </SubPage>
@@ -174,7 +170,7 @@ export function GroupSettingsPage({ source, page, chat, group, go }: ViewProps) 
           testID="tex-group-row-approver"
           right={
             approver ? (
-              <T size={13} tone="text2" numberOfLines={1}>
+              <T size={13} tone="muted" numberOfLines={1}>
                 {approver}
               </T>
             ) : null
@@ -189,7 +185,7 @@ export function GroupSettingsPage({ source, page, chat, group, go }: ViewProps) 
           sub={people.length > 0 ? people.join(", ") : undefined}
           testID="tex-group-people"
           right={
-            <T size={13} tone="text2" numberOfLines={1}>
+            <T size={13} tone="muted" numberOfLines={1}>
               {String(people.length)}
             </T>
           }

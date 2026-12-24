@@ -1,5 +1,6 @@
 import type { ChatLine } from "./appChatGateway";
-import { isPending, type AnswerChoice, type AskChoice, type LiveRun, type ReactionEmoji } from "./appChatGateway";
+import { isPending, type AnswerChoice, type AskChoice, type LiveRun, type ReactionEmoji, type RowState } from "./appChatGateway";
+import { serverRowOf } from "./appChatLines";
 import type { PickedFile } from "./appChatFiles";
 import type { SeenBody } from "./appChatSeen";
 
@@ -17,6 +18,8 @@ export interface AppChatView {
   sending: boolean;
   /** One short sentence for the line above the composer, or `null`. */
   error: string | null;
+  /** True while the last read of the chat failed, so nothing here can say whether Tex is still at work. */
+  unread: boolean;
   /** The answer the person gave to each approval this session: `approve` or `deny`. */
   answers: Record<string, AskChoice>;
   /**
@@ -46,14 +49,23 @@ export interface AppChatView {
   pictureUrl: (id: string) => string | null;
   /** The person is typing: asks the gateway to warm the model's cache, at most once every `WARM_AGAIN_MS`. */
   typing: () => void;
-  /** The turn running now, for the live run card; null when none runs. */
+  /** The turn running now; null when none runs. */
   run: LiveRun | null;
+  /** When the person opened the turn still waiting for Tex, in epoch milliseconds; null when none is. A tap opens one too. */
+  openedAt: number | null;
   /** Stop the turn running now (the stop key, Esc). What Tex already did stays. */
   stop: () => void;
   /** Try again on one of the person's texts that shows failed or stopped. */
   retryRow: (rowId: string) => void;
   /** One short line shown above the composer for a moment, or null. */
   toast: string | null;
+}
+
+/** A turn the person opened: Tex's texts before it, when, and the text of theirs it is for (null for a card tap or an edit). */
+export interface Waiting {
+  texCount: number;
+  at: number;
+  rowId: string | null;
 }
 
 export interface State {
@@ -67,8 +79,8 @@ export interface State {
   sendsInFlight: number;
   answers: Record<string, AskChoice>;
   /** A turn the person opened (a text or an answer), until Tex's next text or the give-up. */
-  waiting: { texCount: number } | null;
-  /** The turn running now, its steps as they come (`liveSteps.js`). */
+  waiting: Waiting | null;
+  /** The turn running now. */
   run: LiveRun | null;
   /** One short line shown above the composer for a moment (the stop's). */
   toast: string | null;
@@ -97,6 +109,26 @@ export const EMPTY: State = {
 /** Tex's own texts on the page. A turn is over when this grows. */
 export function texCountOf(lines: readonly ChatLine[]): number {
   return lines.filter((line) => !isPending(line) && line.who === "tex").length;
+}
+
+/** What a read says about a text of the person's once Tex is done with it, answered or not. */
+const DONE: readonly RowState[] = ["answered", "read", "failed", "stopped"];
+
+/**
+ * The turn still being waited for after a read, or null once it is over: Tex sent a text, or the text it is for is
+ * done (failed, stopped, read, or answered with only a tapback) and nothing runs. Without the second a failed turn went
+ * on saying "Tex is working on it" under "Tex didn't answer this" for two minutes. A read that began before the turn
+ * (`readFrom`) can still say how the text ended last time, before Try again, so only a new text counts there.
+ */
+export function waitingAfter(
+  waiting: Waiting | null,
+  lines: readonly ChatLine[],
+  read: { typing: boolean; run: LiveRun | null; readFrom: number },
+): Waiting | null {
+  if (waiting === null || texCountOf(lines) > waiting.texCount) return null;
+  if (waiting.rowId === null || read.typing || read.run !== null || read.readFrom < waiting.at) return waiting;
+  const state = serverRowOf(lines, waiting.rowId)?.state;
+  return state !== undefined && DONE.includes(state) ? null : waiting;
 }
 
 /**

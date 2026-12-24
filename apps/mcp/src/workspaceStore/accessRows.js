@@ -353,6 +353,37 @@ export function workspaceAccess(sql) {
       setMeta("access:minted", String(version));
       return { ok: true, version };
     },
+    /** Where each held record's row stands now, or where it was sent: `(row) => path`. */
+    liveOf() {
+      const live = livePaths();
+      return (row) => live(row) ?? row.path;
+    },
+    /** The held records whose row stands somewhere else than the path they were sent with: `[{kind, sent, live}]`. */
+    moved() {
+      const live = livePaths();
+      // full-scan-ok: runs once per push, which has just written every one of these rows.
+      return all(sql.exec("SELECT token, kind, path FROM ws_access"))
+        .map((row) => ({ kind: row.kind, sent: row.path, live: live(row) ?? row.path }))
+        .filter((row) => row.live !== row.sent);
+    },
+    /** How an access record names the live row `id`: `{token, kind, path}`, or null. */
+    rowOf(id) {
+      const row = all(sql.exec("SELECT id, note_id, kind, path FROM ws_rows WHERE id = ? AND gone = 0", id))[0];
+      return row === undefined ? null : { token: row.note_id ?? row.id, kind: row.kind, path: row.path };
+    },
+    /** The held set's rows and waiting entries replaced at the version held (`pushBehind.js`). Inside the caller's transaction. */
+    amend({ rows, pending }) {
+      const header = meta("access:set");
+      if (header === null) throw new WorkspaceRowRefused("no access set is held yet");
+      const before = new Map(held().rows.map((row) => [`${row.kind}:${row.token}`, JSON.stringify(row)]));
+      for (const row of rows.map(checkAccessRow)) {
+        if (before.get(`${row.kind}:${row.token}`) === JSON.stringify(row)) continue;
+        sql.exec("DELETE FROM ws_access WHERE token = ? AND kind = ?", row.token, row.kind);
+        if (row.base === null && row.grantees.length === 0) continue;
+        sql.exec("INSERT INTO ws_access (token, kind, path, base, grantees) VALUES (?, ?, ?, ?, ?)", row.token, row.kind, row.path, row.base, JSON.stringify(row.grantees));
+      }
+      setMeta("access:set", JSON.stringify({ ...JSON.parse(header), pending: pending.map(checkPending) }));
+    },
     /** The live pending entry at `path` for a row of `kind`, or null. */
     pendingAt(path, kind, now) {
       const set = held();
@@ -413,11 +444,12 @@ export function workspaceAccess(sql) {
     /**
      * Render from `set` and compare with the control plane's rules for each audience it sent (`{member?, guest?}`).
      * `skipped`: why no comparison means anything (a chunked move part way, or rules at another version).
+     * `asSent` places each row at the path it was sent with, not where this object has it now.
      */
-    check(set, rulesByAudience, now = Date.now()) {
+    check(set, rulesByAudience, now = Date.now(), { asSent = false } = {}) {
       const checked = checkAccessSet(set);
       if (checked.moving > 0) return { version: checked.version, skipped: "moving" };
-      const judged = judgedAccessRows(checked, livePaths(), now);
+      const judged = judgedAccessRows(checked, asSent ? () => null : livePaths(), now);
       const audiences = {};
       for (const [audience, rules] of Object.entries(rulesByAudience ?? {})) {
         if (!rules || rules.accessVersion !== checked.version) {

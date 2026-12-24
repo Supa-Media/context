@@ -26,7 +26,7 @@ export { BOT_USER, AGY_USER, HOME, PATH, AGY_HOME, SYSTEM_BUNDLE } from "./conta
 import { helperAgentsOf } from "./prompts.js";
 import { coordinatorPromptOf } from "./coordinatorPrompt.js";
 import { reliableAsksOf } from "./reliableAsks.js";
-import { wakePromptOf } from "./wakePrompt.js";
+import { wakePromptOf, wokenIn } from "./wakePrompt.js";
 import { personFirstOn } from "./personFirst.mjs";
 import { workLine } from "./workSignal.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanReplyPlan.mjs";
@@ -60,6 +60,8 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     // A run started past the daily limit for a person's urgent message (`runner.js` `urgentExtra`): the reply slot's
     // live-state snapshot says so (`humanReply.mjs` `readLiveState`).
     RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
+    // The rows a timed wake named: `work.mjs` lists the waiting ones too, for this run to unblock.
+    RUN_WOKEN: woken ? wokenIn(run.wakePlan) : "",
     AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
@@ -233,6 +235,8 @@ export function runEnvOf(run, extra, worker) {
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
+    // Whether a coordinator's turns run on the card's own model (`coordinator.mjs`) and not its small one, on unless "0".
+    CARD_MODEL_REPLIES: restartRetryOf(worker?.CARD_MODEL_REPLIES),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     REPOS: repos.join("\n"),
@@ -418,7 +422,7 @@ export function resultCommand(cgroup = "/sys/fs/cgroup") {
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
     `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=(${streamUsage.toString()})(o,events);const usageByModel={...(stats.usageByModel??{"":stats.usage})};const own=typeof o.model==="string"?o.model:"";const others=usageByModel[own]??{};usageByModel[own]=Object.fromEntries(["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"].map(k=>[k,(Number(usage[k])||0)+(Number(others[k])||0)]));for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const killedNames=()=>{try{const names=[];for(const l of require("child_process").execFileSync("dmesg",{encoding:"utf8",timeout:3000,stdio:["ignore","pipe","ignore"]}).split("\\n")){const m=/Killed process [0-9]+ \\(([A-Za-z0-9_.:-]{1,16})\\)/.exec(l);if(m)names.push(m[1])}return names.length?names.slice(-8):undefined}catch{return undefined}};const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
-    `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),helperPeak:kib!==undefined?kib*1024:undefined};` +
+    `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),oomVictims:Array.isArray(stats.oomVictims)?stats.oomVictims:undefined,helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
     `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];

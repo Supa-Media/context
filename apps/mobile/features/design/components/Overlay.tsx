@@ -1,19 +1,19 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShellTitleBand } from "../../app/ShellTitleBandView";
 import { useReducedMotion } from "../useReducedMotion";
-import { FocusRing } from "./FocusRing";
-import { Icon } from "./Icon";
+import { ArrivingPage, modalMotion } from "./ArrivingPage";
+import { BackButton } from "./BackButton";
+import { CloseButton } from "./CloseButton";
+import { PageSlide, type SlideDirection } from "./PageSlide";
 import { Text } from "./Text";
 import { fonts, layout, radii, space, touchType } from "../tokens";
 
@@ -61,6 +61,7 @@ import { densityFor } from "../../app/frame";
  */
 export function Overlay({
   title,
+  name,
   badge,
   closeLabel = "Close",
   trailing,
@@ -69,6 +70,8 @@ export function Overlay({
   children,
   onBack,
   backLabel,
+  page,
+  frame,
   onDismiss,
   testID,
 }: {
@@ -82,6 +85,8 @@ export function Overlay({
    * nothing else, which is what a phone's nav bar is for.
    */
   title?: string;
+  /** What a screen reader calls the page, for a caller whose content carries the title itself. */
+  name?: string;
   /** A short mark beside the title — which context this is, or a role. */
   badge?: ReactNode;
   /**
@@ -124,6 +129,19 @@ export function Overlay({
    * "Settings" and the content can carry the heading.
    */
   backLabel?: string;
+  /**
+   * Which of its pages this is, for a caller that steps between several: `""`
+   * is the first, and a page under another is `"storage/keys"`. A change is a
+   * navigation, so what is under the bar arrives as any page does
+   * (`PageSlide`): deeper from the right and back from the left on a phone, a
+   * small nudge on a computer.
+   */
+  page?: string;
+  /**
+   * How a phone draws this in place of its own bar, for a surface with a head and a way back of its own (the phone's
+   * three tabs: a round Back and a swipe). It is handed what is under the bar, already padded for the system's.
+   */
+  frame?: (body: ReactNode) => ReactNode;
   onDismiss: () => void;
   testID?: string;
 }) {
@@ -154,6 +172,14 @@ export function Overlay({
     console header's `surface2`, because the bar below it is `ground` here.
   */
   const band = <ShellTitleBand color={colors.ground} />;
+  const arriving = (inside: ReactNode) =>
+    page === undefined ? (
+      inside
+    ) : (
+      <PageSlide pageKey={page} directionOf={stepDirection} testID={testID ? `${testID}-page` : undefined}>
+        {inside}
+      </PageSlide>
+    );
 
   /**
    * The phone's bar: a back chevron to the list, the screen's name, the close.
@@ -174,18 +200,9 @@ export function Overlay({
   const head = (
     <View style={compact ? styles.phoneHead : styles.head}>
       {onBack === undefined ? null : backLabel === undefined ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          style={styles.close}
-          testID={testID ? `${testID}-back` : undefined}
-        >
-          <Icon name="chevronLeft" size={16} />
-        </Pressable>
+        <BackButton to="Back" label="Back" bare touch onPress={onBack} testID={testID ? `${testID}-back` : undefined} />
       ) : (
-        /* The way back is the pointer bar's: a chevron and the parent's name, no box (the board, 2026-12-22). */
-        <WayBack label={backLabel} accessibilityLabel="Back" onPress={onBack} phone testID={testID ? `${testID}-back` : undefined} />
+        <BackButton to={backLabel} touch onPress={onBack} testID={testID ? `${testID}-back` : undefined} />
       )}
       {title === undefined || large ? null : (
         <Text
@@ -201,9 +218,20 @@ export function Overlay({
       {badge}
       <View style={styles.grow} />
       {trailing}
-      <CloseMark label={closeLabel} onPress={onDismiss} muted={compact} testID={testID ? `${testID}-close` : undefined} />
+      {/* One or the other: a page opened from another has its Back, the first one its Close. */}
+      {onBack === undefined ? <CloseButton label={closeLabel} onPress={onDismiss} touch testID={testID ? `${testID}-close` : undefined} /> : null}
     </View>
   );
+
+  if (compact && frame !== undefined) {
+    return (
+      <Modal aria-label={title ?? name} visible transparent animationType="none" onRequestClose={onBack ?? onDismiss} testID={testID}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.framed}>
+          {frame(<View style={styles.phoneBody}>{arriving(sidebar ?? children)}</View>)}
+        </KeyboardAvoidingView>
+      </Modal>
+    );
+  }
 
   if (compact) {
     /*
@@ -216,11 +244,13 @@ export function Overlay({
     */
     return (
       <Modal
+        aria-label={title ?? name}
         visible
-        animationType={reduced ? "none" : "slide"}
+        {...modalMotion("slide", reduced)}
         onRequestClose={onBack ?? onDismiss}
         testID={testID}
       >
+        <ArrivingPage>
         {/*
           `padding` on iOS shortens the sheet by the keyboard's height so the
           bottom of a form stays reachable; Android resizes the window and
@@ -242,8 +272,9 @@ export function Overlay({
               {title}
             </Text>
           ) : null}
-          <View style={styles.phoneBody}>{sidebar ?? children}</View>
+          <View style={styles.phoneBody}>{arriving(sidebar ?? children)}</View>
         </KeyboardAvoidingView>
+        </ArrivingPage>
       </Modal>
     );
   }
@@ -264,9 +295,9 @@ export function Overlay({
         back control, not a back and a second "Notes" exit at the right edge).
         Escape still closes the whole page (`onRequestClose`).
       */}
-      <WayBack
-        label={onBack === undefined ? "Notes" : (backLabel ?? "Back")}
-        accessibilityLabel={onBack === undefined ? closeLabel : (backLabel ?? "Back")}
+      <BackButton
+        to={onBack === undefined ? "Notes" : (backLabel ?? "Back")}
+        label={onBack === undefined ? closeLabel : backLabel === undefined ? "Back" : undefined}
         onPress={onBack ?? onDismiss}
         testID={testID ? (onBack === undefined ? `${testID}-close` : `${testID}-back`) : undefined}
       />
@@ -278,11 +309,13 @@ export function Overlay({
 
   return (
     <Modal
-      animationType={reduced ? "none" : "fade"}
+      aria-label={title ?? name}
+      {...modalMotion("fade", reduced)}
       onRequestClose={onDismiss}
       visible
       testID={testID}
     >
+      <ArrivingPage>
       {/*
         A plain View, where this used to be a scrim wrapping a panel that
         swallowed its own presses. With nothing dismissable behind it there is
@@ -307,76 +340,20 @@ export function Overlay({
             style={[styles.main, sidebar === undefined ? null : styles.mainBesideList]}
             testID={testID ? `${testID}-pane` : undefined}
           >
-            {children}
+            {arriving(children)}
           </View>
         </View>
       </View>
+      </ArrivingPage>
     </Modal>
   );
 }
 
-/**
- * "‹ Settings": a chevron and where it goes, no box. It rings only for the
- * keyboard (`FocusRing`): the browser's own outline also shows for the focus a
- * sheet moves to its first control at load (UI guide, 3-components).
- */
-function WayBack({
-  label,
-  accessibilityLabel,
-  onPress,
-  phone = false,
-  testID,
-}: {
-  label: string;
-  accessibilityLabel: string;
-  onPress: () => void;
-  phone?: boolean;
-  testID?: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const [focused, setFocused] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={[styles.out, phone ? styles.phoneOut : null, NO_OUTLINE]}
-      testID={testID}
-    >
-      <Icon name="chevronLeft" size={phone ? 16 : 15} />
-      <Text variant="rail" style={[styles.outLabel, phone ? styles.phoneOutLabel : null]} numberOfLines={1}>
-        {label}
-      </Text>
-      <FocusRing visible={focused} radius={radii.md} />
-    </Pressable>
-  );
+/** Which way a step between an overlay's pages goes: the first page is `""`, and a page is under the one its key starts with. */
+export function stepDirection(from: string, to: string): SlideDirection {
+  if (from === to) return "none";
+  return to === "" || from.startsWith(`${to}/`) ? "back" : "forward";
 }
-
-/** The phone bar's plain ×. Like `WayBack`, it rings only for the keyboard: a sheet moves focus to it at load. */
-function CloseMark({ label, onPress, muted, testID }: { label: string; onPress: () => void; muted: boolean; testID?: string }) {
-  const colors = useColors();
-  const styles = useThemedStyles(makeStyles);
-  const [focused, setFocused] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={[styles.close, NO_OUTLINE]}
-      testID={testID}
-    >
-      <Icon name="close" size={16} {...(muted ? { color: colors.muted } : {})} />
-      <FocusRing visible={focused} radius={radii.md} />
-    </Pressable>
-  );
-}
-
-/** The browser's outline off, where `FocusRing` draws the mark. */
-const NO_OUTLINE = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as ViewStyle;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
@@ -403,19 +380,6 @@ const makeStyles = (colors: Colors) =>
       edges; on a page that fills the window nothing is, so the control has to
       say what comes back.
     */
-    out: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x1,
-      height: 32,
-      paddingLeft: space.x2,
-      paddingRight: space.x3,
-      borderRadius: radii.md,
-    },
-    outLabel: { color: colors.text2 },
-    /** A thumb's height, its chevron on the page's own left edge. */
-    phoneOut: { height: layout.minTouchTarget, paddingLeft: 0, marginLeft: -1 },
-    phoneOutLabel: { fontSize: touchType.ui, color: colors.muted },
     head: {
       minHeight: layout.topBarHeight,
       flexDirection: "row",
@@ -434,7 +398,7 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: space.x2,
-      paddingLeft: space.x4,
+      paddingLeft: space.x5,
       paddingRight: 6,
     },
     largeTitle: {
@@ -447,13 +411,6 @@ const makeStyles = (colors: Colors) =>
       paddingBottom: space.x2,
     },
     grow: { flexGrow: 1 },
-    close: {
-      width: layout.minTouchTarget,
-      height: layout.minTouchTarget,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.md,
-    },
     body: { flex: 1, flexDirection: "row", minHeight: 0 },
     /*
       No rule down the side of the list. It sits on `ground` and the pane sits
@@ -474,6 +431,7 @@ const makeStyles = (colors: Colors) =>
       minWidth: 0,
     },
     mainBesideList: { backgroundColor: colors.surface, borderTopLeftRadius: radii.card },
+    framed: { flex: 1 },
     phone: { flex: 1, backgroundColor: colors.ground },
     phoneBody: { flex: 1, minHeight: 0 },
   });

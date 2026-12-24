@@ -28,7 +28,7 @@ async function openPlugins(page: import("@playwright/test").Page) {
   await tap(page, ACCOUNT_MENU);
   await page.getByTestId(ACCOUNT_SETTINGS).tap();
   // The list is one press back from whatever section opened first.
-  const back = page.getByLabel("Back", { exact: true });
+  const back = page.getByTestId("settings-overlay-back");
   if (await back.count()) await back.tap();
   await page.getByTestId("settings-section-plugins").tap();
   await page.getByTestId("plugins-panel").waitFor();

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Busy } from "../design/components/Busy";
 import { Redirect } from "expo-router";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth } from "convex/react";
@@ -57,7 +58,7 @@ export function RenderPassScreen() {
   if (target !== null) return <Redirect href={target as never} />;
   return (
     <View style={[styles.ground, { backgroundColor: colors.ground }]} testID="render-pass-page">
-      <ActivityIndicator color={colors.text2} size="small" />
+      <Busy />
     </View>
   );
 }

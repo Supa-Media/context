@@ -132,10 +132,15 @@ test("flag, model choice, commands, and prompt stay minimal and safe", () => {
   assert.equal(runEnvOf({ harness: "claude-code" }, {}, { HUMAN_REPLY_SLOT: "0" }).HUMAN_REPLY_SLOT, "0");
   assert.equal(runEnvOf({ harness: "claude-code" }, {}, { HUMAN_REPLY_SLOT: "off" }).HUMAN_REPLY_SLOT, "0");
 
-  assert.equal(humanReplyModel(JSON.stringify({ small: "claude-haiku-5-5", large: "claude-opus-5-5" }), "claude-opus-5-5"), "claude-haiku-5-5");
-  assert.equal(humanReplyModel(JSON.stringify({ small: "gpt-6-luna" }), "gpt-6-sol"), "gpt-6-luna");
-  assert.equal(humanReplyModel(JSON.stringify({ small: "bad model;rm" }), "claude-sonnet-5-5"), "claude-sonnet-5-5");
-  assert.equal(humanReplyModel("not-json", "claude-sonnet-5-5"), "claude-sonnet-5-5");
+  // The card's own model answers a person, whatever its small one is.
+  const small = JSON.stringify({ small: "claude-haiku-5-5", large: "claude-opus-5-5" });
+  assert.equal(humanReplyModel({ HELPER_MODELS: small, MODEL: "claude-opus-5-6" }), "claude-opus-5-6");
+  assert.equal(humanReplyModel({ MODEL: "bad model;rm" }), "");
+  // Switched off, it goes back to the small one, or the run's own with none it can use.
+  assert.equal(humanReplyModel({ CARD_MODEL_REPLIES: "0", HELPER_MODELS: small, MODEL: "claude-opus-5-6" }), "claude-haiku-5-5");
+  for (const HELPER_MODELS of [JSON.stringify({ small: "bad model;rm" }), "not-json", "null", undefined]) {
+    assert.equal(humanReplyModel({ CARD_MODEL_REPLIES: "0", HELPER_MODELS, MODEL: "claude-sonnet-5-5" }), "claude-sonnet-5-5");
+  }
 
   const claudeCmd = humanReplyCommandOf("claude-code");
   assert.match(claudeCmd, /--max-turns 8/);
@@ -301,7 +306,7 @@ test("daemon: serializes bursts in one slot, moves success to human-done, and ne
   assert.equal(stats.failed, 0);
   assert.equal(stats.fellBack, 0);
   assert.equal(Number(readFileSync(maxFile, "utf8")), 1, "burst must be serialized in one reserved slot");
-  assert.deepEqual(readFileSync(modelsFile, "utf8").trim().split("\n"), ["claude-haiku-5-5", "claude-haiku-5-5"]);
+  assert.deepEqual(readFileSync(modelsFile, "utf8").trim().split("\n"), ["claude-opus-5-5", "claude-opus-5-5"]);
   assert.equal(readJsonDir(dirs.done).length, 2);
   assert.equal(readJsonDir(dirs.mainInbox).length, 0);
   assert.equal(readJsonDir(dirs.active).length, 0);
@@ -472,13 +477,13 @@ test("a Codex reply counts as answered only when its mail was sent", () => {
   assert.equal(sentReply(done({ status: "completed", tool: "fetch" })), false);
 });
 
-test("ends the box wrote wrongly are dropped, and nothing is read for a run no person wrote to or a coordinator's", async () => {
+test("ends the box wrote wrongly are dropped, and nothing is read for a run no person wrote to", async () => {
   const good = { n: 1, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "forked", durationMs: 9, waitMs: 1 };
   const bad = [{ ...good, n: 2, outcome: "what Nora said" }, { ...good, n: 3, reason: "what Nora said" }, { ...good, n: "4" }, null];
   assert.deepEqual(newEnds(JSON.stringify({ ends: [{ ...good, note: "inbox/mail/x.md" }, ...bad] })), [good]);
   assert.deepEqual(newEnds("not json"), []);
   const stage = logStage(JSON.stringify({ ends: [good] }));
-  for (const run of [{ startedAt: 5, asks: [BOT_MAIL] }, { startedAt: 5, asks: [PERSON_MAIL], coordinator: true }]) await logReplyEnds({ ...stage, run });
+  await logReplyEnds({ ...stage, run: { startedAt: 5, asks: [BOT_MAIL] } });
   assert.equal(stage.reads(), 0);
   const failing = { ...stage, container: { exec: async () => { throw new Error("gone"); } } };
   await logReplyEnds({ ...failing, run: { startedAt: 5, asks: [PERSON_MAIL] } });
@@ -498,3 +503,26 @@ function logStage(text) {
     container: { exec: async () => { reads += 1; return { output: async () => ({ stdout: new TextEncoder().encode(text) }) }; } },
   };
 }
+
+test("a coordinator's answers are logged with the wait and the turn, from a run nobody had written to when it started", async () => {
+  const { coordinatorEnds } = await import("../src/replyEnds.mjs");
+  const first = new Map([["a:1", 1_000], ["b:1", 40_000]]);
+  const before = { people: [{ key: "a:1", from: "@ada", note: "inbox/mail/x.md" }, { key: "b:1" }, { key: "c:1" }] };
+  const stats = coordinatorEnds({ stats: null, before, after: { people: [{ key: "c:1" }] }, first, asked: new Map([["a:1", 2], ["b:1", 1]]), at: 61_000, durationMs: 12_345.6 });
+  assert.deepEqual(stats.ends, [
+    { n: 1, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "coordinator", durationMs: 12_346, waitMs: 60_000, turns: 2 },
+    { n: 2, outcome: "answered", reason: "ok", sent: true, toInbox: false, mode: "coordinator", durationMs: 12_346, waitMs: 21_000, turns: 1 },
+  ]);
+  assert.deepEqual([...first.keys()], [], "answered people are forgotten, so a new message from them is timed afresh");
+  assert.doesNotMatch(JSON.stringify(stats), /ada|inbox|a:1/);
+  assert.equal(coordinatorEnds({ stats, before: { people: [{ key: "c:1" }] }, after: { people: [{ key: "c:1" }] }, first, asked: new Map(), at: 70_000, durationMs: 5 }), null, "still waiting: no end");
+  const more = coordinatorEnds({ stats, before: { people: [{ key: "c:1" }] }, after: { people: [] }, first: new Map(), asked: new Map(), at: 70_000, durationMs: 5 });
+  assert.deepEqual(more.ends.map((end) => end.n), [1, 2, 3]);
+  // The runner logs them from a coordinator's run, whoever woke it, each once.
+  const stage = logStage(JSON.stringify(more));
+  const run = { startedAt: 5, asks: [BOT_MAIL], coordinator: true };
+  await logReplyEnds({ ...stage, run });
+  await logReplyEnds({ ...stage, run });
+  assert.deepEqual(stage.lines.map((line) => [line.event, line.mode, line.waitMs, line.turns]), [["human_reply_end", "coordinator", 60_000, 2], ["human_reply_end", "coordinator", 21_000, 1], ["human_reply_end", "coordinator", 0, 0]]);
+  assert.equal(newEnds(JSON.stringify({ ends: [{ ...more.ends[0], turns: "what Nora said" }] }))[0].turns, 0);
+});

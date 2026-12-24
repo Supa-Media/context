@@ -1,18 +1,23 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { StyleSheet, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Tex } from "../../chaos/Tex";
-import { fonts, texPageType } from "../../design/tokens";
+import { fonts, pointerType, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
 import { radii } from "../../design/tokens/radii";
-import { Text } from "../../design/components/Text";
+import { Button } from "../../design/components/Button";
+import { Icon } from "../../design/components/Icon";
+import type { IconName } from "../../design/components/icons/names";
+import { GroupHeading, ListGroup, ListRow as KitRow, RowFact } from "../../design/components/ListRow";
+import { PageTitle } from "../../design/components/PageTitle";
 import { TextLink } from "../../design/components/TextLink";
+import { BackButton } from "../../design/components/BackButton";
 
 /**
  * The pieces every part of the Tex page is built from, each one the mock's
  * CSS class of the same name (`/tex-page/mockup.html`, Dev2's approved v18):
- * `.eh` is `SectionHead`, `.more` is `More`, `.lk` is `LinkWord`, `.row` is
- * `JobRow`, `.sub` is `SubPage`. Context's paper and ink, the app's tokens:
+ * `.eh` is `SectionHead`, `.more` is `More`, `.lk` is `LinkWord`, `.li` is
+ * `ListRow`, `.sub` is `SubPage`; the rows, headings, titles and buttons are the kit's. Context's paper and ink, the app's tokens:
  * a component never names a colour.
  *
  * `wide` is the mock's `@container (min-width:640px)`: the page's own width,
@@ -50,7 +55,7 @@ type Tone = "text" | "text2" | "muted" | "accent" | "link" | "warn" | "crit" | "
 /** One run of type. `serif` is the reading face, as the mock's thoughts and headings are set. */
 export function T({
   children,
-  size = 15,
+  size: asked,
   weight = "400",
   tone = "text",
   serif = false,
@@ -62,6 +67,7 @@ export function T({
   testID,
 }: {
   children: ReactNode;
+  /** Left out, it is the body size: 13 on a pointer, 16 on a phone. */
   size?: number;
   weight?: "400" | "500" | "600";
   tone?: Tone;
@@ -76,6 +82,8 @@ export function T({
   testID?: string;
 }) {
   const colors = useColors();
+  const wide = useWide();
+  const size = asked ?? (wide ? pointerType.ui : touchType.ui);
   const color = { text: colors.text, text2: colors.text2, muted: colors.muted, accent: colors.accent, link: colors.noteLink, warn: colors.warn, crit: colors.crit, ok: colors.ok }[tone];
   return (
     <RNText
@@ -98,13 +106,9 @@ export function T({
   );
 }
 
-/** A section's label: the app's one shared label (`Text` eyebrow), sentence case, as the approved mock's `.grp`. */
+/** A section's heading: the kit's `GroupHeading`, 15 bold in ink. */
 export function SectionHead({ children }: { children: ReactNode }) {
-  return (
-    <Text variant="eyebrow" style={{ marginBottom: 4 }}>
-      {children}
-    </Text>
-  );
+  return <GroupHeading>{children}</GroupHeading>;
 }
 
 /** `.lk`: a link word inside a line of type. */
@@ -122,56 +126,32 @@ export function LinkWord({ children, onPress, testID }: { children: ReactNode; o
   );
 }
 
-/** `.more`: "Show all 6 from today". */
-export function More({ children, onPress, testID, style }: { children: ReactNode; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={[{ paddingTop: 10, alignSelf: "flex-start" }, style]}>
-      {(state) => {
-        // Pressable on the web also reports hover and focus.
-        const { hovered, focused } = state as typeof state & { hovered?: boolean; focused?: boolean };
-        return (
-          <T size={13} tone="link" style={hovered || focused ? { textDecorationLine: "underline" } : undefined}>
-            {children}
-          </T>
-        );
-      }}
-    </Pressable>
-  );
-}
+/** On a phone a link word is as tall as a thumb, and takes no more room on the page for it. */
+export const THUMB: TextStyle = { paddingVertical: 11, marginVertical: -11 };
 
-/** `.row`: a finished job, one line, its state on the right. */
-export function JobRow({ title, right, onPress, testID }: { title: string; right: string; onPress: () => void; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
+/** `.more`: "Show all 6 from today", the kit's `TextLink` on a line of its own. */
+export function More({ children, onPress, testID, style }: { children: string; onPress: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
+  const wide = useWide();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={styles.row}>
-      <T size={14} weight="500" style={{ flex: 1, minWidth: 0 }}>
-        {title}
-      </T>
-      <T size={13} tone="muted" numberOfLines={1}>
-        {right}
-      </T>
-    </Pressable>
-  );
-}
-
-/** `.crumb` + `.back`: "‹ Tex", above every page that is not the first. */
-export function Back({ onPress, label = "‹ Tex", testID = "tex-back" }: { onPress: () => void; label?: string; testID?: string }) {
-  return (
-    <View style={{ flexDirection: "row" }}>
-      <TextLink label={label} onPress={onPress} testID={testID} />
+    <View style={[{ paddingTop: 4, alignSelf: "flex-start" }, style]}>
+      <TextLink label={children} onPress={onPress} {...(wide ? {} : { style: THUMB })} testID={testID} />
     </View>
   );
 }
 
-/** `.sub`: a page's serif title, its lead line, and what follows, 18 apart. */
+/** The way back above every page that is not the first: "‹ Tex". */
+export function Back({ onPress, to = "Tex", testID = "tex-back" }: { onPress: () => void; to?: string; testID?: string }) {
+  return <BackButton alone touch={!useWide()} to={to} onPress={onPress} testID={testID} />;
+}
+
+/** `.sub`: a page's title, its lead line, and what follows, 18 apart. */
 export function SubPage({ title, lead, children, testID }: { title: string; lead?: string; children?: ReactNode; testID?: string }) {
+  const wide = useWide();
   return (
     <View style={{ gap: 18 }} testID={testID}>
-      <T size={26} serif line={1.25}>
-        {title}
-      </T>
+      <PageTitle compact={!wide}>{title}</PageTitle>
       {lead ? (
-        <T size={14} tone="muted" style={{ marginTop: -10 }}>
+        <T tone="muted" style={{ marginTop: -10 }}>
           {lead}
         </T>
       ) : null}
@@ -180,66 +160,56 @@ export function SubPage({ title, lead, children, testID }: { title: string; lead
   );
 }
 
-/** `.list`: rows between hairlines. */
+/** `.list`: the kit's rows, a hairline between each. `open` is a list of blocks that draw their own. */
 export function ListBox({ children, open = false }: { children: ReactNode; open?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  return <View style={open ? null : styles.list}>{children}</View>;
-}
-
-/** `.li`: one row of a list, a title and its line, then whatever sits on the right. */
-export function ListRow({
-  title,
-  sub,
-  right,
-  onPress,
-  testID,
-}: {
-  title: string;
-  sub?: string;
-  right?: ReactNode;
-  onPress?: () => void;
-  testID?: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const body = (
-    <>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <T size={14} weight="500">
-          {title}
-        </T>
-        {sub ? (
-          <T size={13} tone="muted">
-            {sub}
-          </T>
-        ) : null}
-      </View>
-      {right}
-    </>
-  );
-  return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.li} testID={testID}>
-      {body}
-    </Pressable>
-  ) : (
-    <View style={styles.li} testID={testID}>
-      {body}
+  if (!open) return <ListGroup>{children}</ListGroup>;
+  // Each block draws the line above it; the list is moved up by it and cut, so the first one's never shows.
+  return (
+    <View style={styles.blocks}>
+      <View style={styles.blocksUp}>{children}</View>
     </View>
   );
 }
 
-/** `.ghost`: a small outlined button. */
-export function Ghost({ label, onPress, danger = false, testID, disabled }: { label: string; onPress: () => void; danger?: boolean; testID?: string; disabled?: boolean }) {
-  const styles = useThemedStyles(makeStyles);
+/** `.li`: the kit's `ListRow`, its line free to wrap: on these pages it explains a setting. */
+export function ListRow({ title, sub, right, icon, onPress, testID }: { title: string; sub?: string; right?: ReactNode; icon?: IconName; onPress?: () => void; testID?: string }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={[styles.ghost, disabled ? { opacity: 0.5 } : null]} testID={testID}>
-      <T size={12} weight="500" tone={danger ? "crit" : "text"} line={1.4}>
-        {label}
-      </T>
-    </Pressable>
+    <KitRow
+      title={title}
+      {...(sub ? { sub: <RowFact wrap>{sub}</RowFact> } : {})}
+      {...(right ? { side: right } : {})}
+      {...(icon ? { icon } : {})}
+      {...(onPress ? { onPress } : {})}
+      testID={testID}
+    />
   );
 }
 
-/** `.think`: a block between hairlines, 6 apart. */
+/** What a list holds that is not a row (an editor, a note under a row): lined up with the rows' words. */
+export function InList({ children, indent = 0, testID }: { children: ReactNode; indent?: number; testID?: string }) {
+  return (
+    <View style={{ gap: 10, paddingHorizontal: 12, paddingLeft: 12 + indent, paddingVertical: 11 }} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+/** `.ghost`: a small outlined button, the kit's; the next size up on a phone. `primary` is the one that saves a form. */
+export function Ghost({ label, onPress, danger = false, primary = false, testID, disabled }: { label: string; onPress: () => void; danger?: boolean; primary?: boolean; testID?: string; disabled?: boolean }) {
+  return <Button label={label} size={useWide() ? "sm" : "md"} kind={primary ? "primary" : "quiet"} style={{ alignSelf: "center" }} {...(danger ? { tone: "danger" as const } : {})} onPress={onPress} disabled={disabled} testID={testID} />;
+}
+
+/** The arrow before something that opens in place: right when shut, down when open. */
+export function Twist({ open, size = 14 }: { open: boolean; size?: number }) {
+  return (
+    <View style={{ width: size, height: 22, alignItems: "center", justifyContent: "center", flexShrink: 0 }} aria-hidden>
+      <Icon name={open ? "chevronDown" : "chevronRight"} size={size} />
+    </View>
+  );
+}
+
+/** `.think`: a block of a list, 6 apart, a hairline between two. */
 export function ThinkBlock({ children, testID }: { children: ReactNode; testID?: string }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -249,64 +219,20 @@ export function ThinkBlock({ children, testID }: { children: ReactNode; testID?:
   );
 }
 
-/** `.hint`: a tinted line that says how to do what the page does not. */
+/** `.hint`: a quiet line that says how to do what the page does not. */
 export function Hint({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.hint}>
-      <T size={14} tone="text2">
-        {children}
-      </T>
-    </View>
-  );
+  return <T tone="muted">{children}</T>;
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    row: {
-      flexDirection: "row",
-      gap: 10,
-      alignItems: "baseline",
-      paddingVertical: 9,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-      width: "100%",
-    },
-    list: { borderTopWidth: 1, borderTopColor: colors.line },
-    li: {
-      flexDirection: "row",
-      gap: 12,
-      alignItems: "center",
-      paddingVertical: 11,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
-    ghost: {
-      alignSelf: "flex-start",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface,
-      borderRadius: radii.sm,
-      paddingVertical: 4,
-      paddingHorizontal: 10,
-    },
-    think: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-    hint: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
+    blocks: { overflow: "hidden" },
+    blocksUp: { marginTop: -1 },
+    think: { gap: 6, paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.line },
   });
 
-/** The styles the page's own sections share, for the screens. */
+/** The card the page's own sections share, for the screens. */
 export const pageStyles = (colors: Colors) =>
   StyleSheet.create({
-    card: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.surface },
-    input: {
-      height: 36,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      backgroundColor: colors.surface2,
-      color: colors.text,
-      paddingHorizontal: 12,
-      fontSize: texPageType.field,
-      fontFamily: fonts.body,
-    },
+    card: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.popup, padding: 18 },
   });

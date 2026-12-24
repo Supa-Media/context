@@ -20,7 +20,7 @@ import { Switch } from "../design/components/Switch";
 import { TextLink } from "../design/components/TextLink";
 import { pointerType } from "../design/tokens";
 import { EmptyNote, NoticeLine, Panel, Skeleton, useCompact, usePanelPad } from "./AdminKit";
-import { TableRow, type Column } from "./AdminTable";
+import { TableRow, type Column } from "../design/components/Table";
 import { ReferralTrace } from "./ReferralTrace";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { messageFor } from "./SecretDialogs";
@@ -142,7 +142,7 @@ export function ReferralsView({ list }: { list: ReferralList | undefined }) {
 
       {outcome ? (
         <Notice tone={outcome.tone} testID="admin-referrals-outcome">
-          <NoticeLine mark={outcome.tone === "ok" ? "✓" : "!"} tone={outcome.tone}>
+          <NoticeLine tone={outcome.tone}>
             {outcome.sentence}
           </NoticeLine>
         </Notice>

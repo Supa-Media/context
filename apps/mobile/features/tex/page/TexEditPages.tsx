@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
+import { RowFact } from "../../design/components/ListRow";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useThemedStyles } from "../../design/theme";
+import { TextField } from "../../design/components/Input";
+import { MoreMenu } from "../../design/components/MoreMenu";
 import { Switch } from "../../design/components/Switch";
-import { texPageType } from "../../design/tokens";
-import { Ghost, Hint, ListBox, ListRow, More, pageStyles, SubPage, T, useNow } from "./TexPageParts";
+import { Ghost, Hint, ListBox, ListRow, More, SubPage, T, useNow, useWide } from "./TexPageParts";
 import { day, isWhenField, whenField } from "./texPageFormat";
 import type { ViewProps } from "./TexPageBody";
 import { useTexList } from "./useTexPage";
@@ -48,6 +49,7 @@ function SaveFailed() {
 
 export function RoutinesPage({ source, page, chat, group }: ViewProps) {
   const styles = useThemedStyles(makeStyles);
+  const wide = useWide();
   const { read } = useTexList(source, chat, "routines", page.changes);
   const [flips, setFlips] = useState<Record<string, boolean>>({});
   const [gone, setGone] = useState<Record<string, true>>({});
@@ -103,11 +105,14 @@ export function RoutinesPage({ source, page, chat, group }: ViewProps) {
                       label={r.title}
                       testID={`tex-routine-toggle-${r.id}`}
                     />
-                    <Pressable accessibilityRole="button" onPress={() => void remove(r.id)} style={styles.rm} testID={`tex-routine-remove-${r.id}`}>
-                      <T size={13} tone="crit">
-                        Remove
-                      </T>
-                    </Pressable>
+                    <MoreMenu
+                      label={`More for ${r.title}`}
+                      items={[{ id: "remove", label: "Remove", danger: true, testID: `tex-routine-remove-${r.id}` }]}
+                      onSelect={() => void remove(r.id)}
+                      touch={!wide}
+                      style={styles.more}
+                      testID={`tex-routine-more-${r.id}`}
+                    />
                   </View>
                 }
               />
@@ -219,23 +224,18 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
         <ListBox>
           {rows.map((c) =>
             c.done ? (
-              <ListRow key={c.id} title={c.when} sub={c.result ? `${c.what} · ${c.result}` : c.what} right={<T size={13} tone="text2">Done</T>} />
+              <ListRow key={c.id} title={c.when} sub={c.result ? `${c.what} · ${c.result}` : c.what} right={<RowFact>Done</RowFact>} />
             ) : (
               <Fragment key={c.id}>
                 <ListRow
                   title={c.when}
                   sub={c.what}
-                  onPress={() => toggle(c.id)}
-                  testID={`tex-checkin-${c.id}`}
-                  right={
-                    <T size={13} tone="link" style={{ opacity: current === c.id ? 0 : 1 }}>
-                      Edit
-                    </T>
-                  }
+                  right={<Ghost label={current === c.id ? "Close" : "Edit"} onPress={() => toggle(c.id)} testID={`tex-checkin-${c.id}`} />}
                 />
                 {current === c.id ? (
                   <CheckinForm
                     key={`edit-${c.id}`}
+                    inList
                     testID={`tex-checkin-form-${c.id}`}
                     initial={{ when: c.at !== undefined ? whenField(c.at) : "", what: c.what }}
                     onSave={(when, what) => void saveEdit(c, when, what)}
@@ -249,7 +249,7 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
       ) : null}
       {failed ? <SaveFailed /> : null}
       <More testID="tex-checkin-add" style={{ paddingTop: 0 }} onPress={() => setOpenId(current === "new" ? null : "new")}>
-        + Add a check-in
+        Add a check-in
       </More>
       {current === "new" ? (
         <CheckinForm key="new" testID="tex-checkin-form-new" onSave={(when, what) => void addNew(when, what)} />
@@ -261,18 +261,16 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
               <ListRow
                 title="Looks at"
                 sub={looks}
-                onPress={() => setShowHow((v) => !v)}
                 testID="tex-checkins-looks"
-                right={<T size={13} tone="link">Change</T>}
+                right={<Ghost label="Change" onPress={() => setShowHow((v) => !v)} testID="tex-checkins-looks-change" />}
               />
             ) : null}
             {quiet ? (
               <ListRow
                 title="Quiet hours"
                 sub={quiet}
-                onPress={() => setShowHow((v) => !v)}
                 testID="tex-checkins-quiet"
-                right={<T size={13} tone="link">Change</T>}
+                right={<Ghost label="Change" onPress={() => setShowHow((v) => !v)} testID="tex-checkins-quiet-change" />}
               />
             ) : null}
           </ListBox>
@@ -309,11 +307,14 @@ export function CheckinsPage({ source, page, chat, group }: ViewProps) {
 /** The inline form under a check-in: when, what, and Save (plus cancel, for one that exists). */
 function CheckinForm({
   initial,
+  inList = false,
   onSave,
   onCancel,
   testID,
 }: {
   initial?: { when: string; what: string };
+  /** Under its row in the list, rather than on the page. */
+  inList?: boolean;
   onSave: (when: string, what: string) => void;
   onCancel?: () => void;
   testID: string;
@@ -322,45 +323,15 @@ function CheckinForm({
   const [when, setWhen] = useState(initial?.when ?? "");
   const [what, setWhat] = useState(initial?.what ?? "");
   const ready = isWhenField(when) && what.trim() !== "";
+  const size = useWide() ? "md" : "lg";
   return (
-    <View style={styles.form} testID={testID}>
-      <Field label="When" value={when} onChangeText={setWhen} placeholder="2026-11-03 18:30" testID={`${testID}-when`} />
-      <Field label="What Tex does" value={what} onChangeText={setWhat} testID={`${testID}-what`} />
+    <View style={[styles.form, inList ? styles.inList : null]} testID={testID}>
+      <TextField size={size} label="When" value={when} onChangeText={setWhen} placeholder="2026-11-03 18:30" testID={`${testID}-when`} />
+      <TextField size={size} label="What Tex does" value={what} onChangeText={setWhat} testID={`${testID}-what`} />
       <View style={styles.fb}>
-        <Ghost label="Save" disabled={!ready} onPress={() => onSave(when.trim(), what.trim())} testID={`${testID}-save`} />
+        <Ghost primary label="Save" disabled={!ready} onPress={() => onSave(when.trim(), what.trim())} testID={`${testID}-save`} />
         {onCancel ? <Ghost label="Cancel this check-in" danger onPress={onCancel} testID={`${testID}-cancel`} /> : null}
       </View>
-    </View>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  testID,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder?: string;
-  testID: string;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const page = useThemedStyles(pageStyles);
-  const field = useFieldFont(texPageType.field);
-  return (
-    <View style={styles.field}>
-      <T size={12} tone="muted">
-        {label}
-      </T>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        style={[page.input, styles.input, field]} testID={testID} />
     </View>
   );
 }
@@ -420,10 +391,10 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
             onPress={() => setOpen(open === a.line ? null : a.line)}
             testID={`tex-about-${a.line}`}
           >
-            <T size={16} serif line={1.55}>
+            <T>
               {texts[a.line] ?? a.text}
             </T>
-            <T size={12} tone="muted">
+            <T size={13} tone="muted">
               {`${a.source} · ${day(a.at, new Date(now))}${a.isNew ? " · new" : ""}`}
             </T>
           </Pressable>
@@ -451,26 +422,26 @@ export function AboutPage({ source, page, chat, group }: ViewProps) {
 /** The inline editor under an About line: the text, then Save and Remove. */
 function FactEditor({ text, onSave, onRemove, testID }: { text: string; onSave: (text: string) => void; onRemove: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
-  const page = useThemedStyles(pageStyles);
+  const wide = useWide();
   const [draft, setDraft] = useState(text);
-  const field = useFieldFont(texPageType.field);
   return (
     <View style={styles.form} testID={testID}>
-      <TextInput accessibilityLabel="Fix this line" value={draft} onChangeText={setDraft} style={[page.input, field]} testID={`${testID}-text`} />
+      <TextField label="Fix this line" labelHidden size={wide ? "md" : "lg"} value={draft} onChangeText={setDraft} testID={`${testID}-text`} />
       <View style={styles.fb}>
-        <Ghost label="Save" disabled={draft.trim() === ""} onPress={() => onSave(draft.trim())} testID={`${testID}-save`} />
+        <Ghost primary label="Save" disabled={draft.trim() === ""} onPress={() => onSave(draft.trim())} testID={`${testID}-save`} />
         <Ghost label="Remove" danger onPress={onRemove} testID={`${testID}-remove`} />
       </View>
     </View>
   );
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
-    actions: { flexDirection: "row", alignItems: "center", gap: 12 },
-    rm: { paddingLeft: 4 },
-    form: { gap: 10, paddingTop: 4, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
-    field: { gap: 4 },
-    input: { paddingHorizontal: 10 },
+    actions: { flexDirection: "row", alignItems: "center", gap: 8 },
+    // Its dots end where the rows' words do.
+    more: { marginRight: -8 },
+    form: { gap: 10, paddingTop: 4, paddingBottom: 14 },
+    // In a list the form lines up with the rows' words, not their hover fill.
+    inList: { paddingHorizontal: 12 },
     fb: { flexDirection: "row", gap: 8 },
   });

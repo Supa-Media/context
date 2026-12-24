@@ -239,7 +239,7 @@ its *plumbing* freely; changing its *semantics* is a decision for
 **The right rail: full pages above the rule, side panels below** (Dev,
 2026-11-26, a standing rule). An app above the rail's divider opens a full page
 where the note is (search, the map, Agent Mail); one below it opens in the side
-panel (Calendar, Tex, the vault, an area's bot). Which is which is one list,
+panel (Calendar, Tex, the vault, Computers, an area's bot). Which is which is one list,
 `apps/mobile/features/console/aside/railApps.ts`, held by
 `__tests__/railApps.test.ts`
 ([rail-pages-and-panels](./docs/decisions/app-and-console/rail-pages-and-panels.md)).
@@ -416,6 +416,9 @@ checked is not a guard.**
      sandbox. Mark it ready only when the work is finished: `pnpm precheck`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
+     Where approvals are needed, whoever gives the last one marks it ready
+     for that exact commit, within 15 minutes, unless something still holds it
+     ([last approval](./docs/decisions/repository-and-review.md#the-last-approval-marks-it-ready)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull

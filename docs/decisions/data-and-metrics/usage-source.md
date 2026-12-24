@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (eleven now) must
+- **Owners only, checked every run.** Every sheet it writes (thirteen now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -30,7 +30,8 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   channel, `day1_active` = active that day or the next, and `ref`, the
   first touch's `ref` parameter cleaned to a short token such as
   `x-contextdotlc` (never a URL or another query key; empty for an account
-  made before it shipped, nothing backfilled; Billy, 2026-12-01); 400 days),
+  made before it shipped, nothing backfilled; Billy, 2026-12-01), `ai_day1`,
+  `ai_minutes` and `staff` (below); 400 days),
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name
@@ -78,6 +79,14 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   run sets `staff` to 1 on every `activity.csv` row of theirs, older rows included, and 0 on the rest, every run, so
   Active humans keeps counting everyone and Active humans (non-staff) reads `active = 1 and staff = 0`. Test users
   are still dropped as above; the mark covers who is left.
+- **A sign-up's first AI connection** (SUPA-349, approved 2026-12-24 by Steve Jobs and Urkel). The export's `firstDay`
+  lists each account made in the last 31 days and when it first connected an AI app, if within 24 hours: a grant of a
+  client registered through OAuth, never `context_*` (the app, Tex, the bot runner), and one revoked since still counts
+  (`apps/convex/functions/lib/firstDayConnections.ts`). Which app is never exported. `sign-ups.csv` gets `ai_day1` (1,
+  0, or empty while the 24 hours run, even for somebody who has connected already), `ai_minutes` for those who did,
+  and `staff`. The share is
+  `count(person where ai_day1 = 1 and staff = 0) / count(person where ai_day1 >= 0 and staff = 0)`; asking for
+  `ai_day1 >= 0` leaves out the accounts still in their first day and the rows older than the export reaches.
 - **The console's Active people page names who the count counts** (SUPA-188), without turning a sheet's id back
   into an account: it reads the same two facts by account id instead, a person's own 1:1 texts (`agentTurnMarks`)
   and the gateway's `person-note` points made by the app (the same `create_note`/`update_note` saves `usagePeopleDaily`
@@ -97,6 +106,65 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   calls go back as far as those records do (30 days of turns). Wrote and
   called start the day this shipped: rebuilding them would mean reading every
   customer's editing history, which the usage source never does.
+
+- **`staff` on the older rows of `sign-ups.csv`** (Growth lead, 2026-12-24, SUPA-347; blank rather than 0, the DevOps
+  lead). An account the export lists (the last 31 days') is marked 1 or 0 every run. An older row becomes 1 when its
+  person is on today's staff list, and otherwise keeps what it holds: blank means nobody could judge it, and a staff
+  account deleted since keeps its 1. So `staff = 0` counts only the judged rows.
+
+## Weekly sign-up cohorts in the same source
+
+*Approved by the CTO and the DevOps lead, 2026-12-24 (@supa SUPA-350): who comes back, by the week they signed up.*
+
+- **One row per sign-up week, product and channel, in `cohorts.csv`**, worked out by the run from `sign-ups.csv` and
+  `activity.csv` (`apps/mcp/src/data/sync/usageCohorts.js`), so the control plane is asked for nothing new. Columns:
+  `id`, `week` (its Monday, UTC), `product` (`tex` for the `tex` channel, else `context`), `channel` (`unknown` when
+  blank), `signed_up`, `day1_active`, `week2_active`, `week2_percent`, `week4_active`, `week4_percent`.
+- **Came back** is texting Tex or writing in the app on any of days 8 to 14 (week 2) or 22 to 28 (week 4) after the
+  sign-up day. Staff and synthetic accounts (`staff` 1) are left out, test users as everywhere; a
+  blank `staff` is counted.
+- **Never a small count.** Under 5 people, zero included, a count reads `<5`, and a percentage is written only when both
+  its counts are at least 5. There is no total row: a total less its other rows would give a hidden one back.
+- **Empty until it is fair.** A cell stays empty until everyone who signed up that week has had those days in full.
+  It stays empty for good when those days began before the app's saves were recorded (the first `wrote` or `called` day in
+  `activity.csv`), so a week nobody was watching never reads as a week nobody came back.
+- **Worked out whole every run**, not merged, so a group nobody is in any more (a channel put right, an account now
+  staff) leaves. A week is counted only while every day of it is inside the 400 days both sheets keep.
+- **Owners only and optional**, like the rest: removing `cohorts.csv` is its off switch.
+
+**What a simplification would cost.** Merging the rows instead of rewriting them leaves a stale group beside its
+correction, counted twice. Adding a total row, or a percentage beside `<5`, names a hidden count. Test:
+`apps/mcp/test/dataSyncUsageCohorts.test.mjs`.
+
+## Group-chat guests who start their own chat, in the same source
+
+*Approved by the DevOps lead and the CTO, 2026-12-24 (@supa SUPA-348): whether meeting Tex in somebody else's group
+chat brings people to Tex.*
+
+- **One row per week, in `guest-chats.csv`**: `week` (its Monday, UTC), `guests` (different guests who tagged Tex in a
+  group that week), `own_chat` (of them, who texted Tex 1:1 from the day of their first tag that week to 7 days after
+  it) and `final` (1 once every guest has had those days in full).
+- **Counted in the control plane, where the numbers stay** (`apps/convex/functions/lib/guestOwnChats.ts`). A guest is
+  known only by the phone number in `textGroupUsage`; the count joins it to the account that number is linked to and
+  that account's 1:1 turn marks. The answer is a week and two counts: no number, hash, account id, chat or name, not even
+  the MAC other sheets carry. Nothing is stored for it, not even an index, since Convex keeps sign-in only
+  ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)): the export reads the usage of the chats seen in
+  those weeks. When `textGroupUsage` leaves Convex, this count leaves with it.
+- **Never a small count** (the CTO, 2026-12-24): under 5, zero included, the control plane answers null and the sheet
+  reads `<5`, so the small number itself never leaves.
+- **This week and the three before, each run**: a 1:1 turn's mark is kept 30 days. Older weeks keep their last row.
+- **Left out:** staff, test and synthetic accounts, and fictional 555-01XX numbers. A guest who unlinks their number
+  before the week is final reads as not having started a chat.
+- **It never costs the other sheets.** Convex allows one query 4,096 `db.get` and `db.query` calls and refuses all of it
+  past that. The count runs last and stops at 3,800, the export's own calls included. The week it stops in and those
+  after it are not answered, so they keep the row they had, and the run fails saying the count is incomplete. It does
+  not say the next run reads the rest: each run starts again from the newest chats.
+- **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
+  `guest-chats.csv` turns it off on both sides.
+
+**What a simplification would cost.** Exporting the guests for the gateway to count sends phone numbers, or ids that
+stand for them, out of the control plane. Hiding small counts only in the gateway sends them out first. Tests:
+`apps/convex/__tests__/guestOwnChats.test.ts`, `apps/mcp/test/dataSyncUsageGuestChats.test.mjs`.
 
 ## The app's own vitals in the same source
 

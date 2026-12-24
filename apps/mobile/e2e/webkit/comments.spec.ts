@@ -34,7 +34,7 @@ test("a comment is written, answered and resolved under its words", async ({ pag
   await page.goto("/e2e-fixture");
   const line = await selectLine(page, "Tenancy is bucket-level");
 
-  // The selection toolbar: a comment icon and (with Tex in the note) a Tex icon, nothing else.
+  // The selection toolbar: Comment and (with Tex in the note) Ask Tex, nothing else.
   const toolbar = page.locator(".cm-seltool");
   await expect(toolbar).toBeVisible();
   await toolbar.getByRole("button", { name: /Comment/ }).click();

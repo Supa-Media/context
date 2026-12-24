@@ -34,6 +34,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Loading } from "../../../design/components/Loading";
 import { Reveal } from "../../../design/components/Reveal";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
@@ -71,6 +72,7 @@ import { areaTree } from "./areas/seat";
 import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
+import { TEX_AND_BOTS } from "./areas/TexFirst";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
@@ -675,6 +677,7 @@ export function FolderPage({
       {...(botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
       compact={compact}
       canEdit={loaded.canEdit}
+      complete={loaded.complete}
       faceOf={(owner) => faceFor({ faceOf, owners }, owner ?? undefined)}
       label={label}
       isAgent={agents.isAgent}
@@ -693,7 +696,7 @@ export function FolderPage({
     />
   );
   // The office's side panel draws a bot's own panel and nothing else (Dev2, Dec 16: "use the same panel as the bots page").
-  if (bare) return seats ? areasNode : <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />;
+  if (bare) return seats ? areasNode : <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />;
 
   return (
     <>
@@ -703,7 +706,7 @@ export function FolderPage({
         large={compact}
         plain={plainHead}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
-        title={summary?.title ?? fallbackTitle}
+        title={botsShelf?.bot === null && host?.botsOnTex?.tex === true ? TEX_AND_BOTS : (summary?.title ?? fallbackTitle)}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
@@ -794,7 +797,7 @@ export function FolderPage({
       ) : null}
       <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={seats || rankedWide !== null || (boardLike && drawsRedesign)} style={styles.contents}>
         {seatsWaiting ? (
-          <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
+          <Loading place="pane" words="Loading areas" style={styles.waiting} testID="areas-waiting" />
         ) : seats ? (
           <>
           {phonePanel === null ? null : <View testID="areas-phone-panel">{phonePanel}</View>}
@@ -808,7 +811,7 @@ export function FolderPage({
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
                 couldNotLoad ?? (waiting ? (
-                  <View style={styles.waiting} accessibilityLabel="Loading" testID="projects-waiting" />
+                  <Loading place="pane" words="Loading projects" style={styles.waiting} testID="projects-waiting" />
                 ) : (
                 <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}

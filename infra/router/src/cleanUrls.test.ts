@@ -286,6 +286,20 @@ describe("Clean URLs (SUPA-233 Option A) — flag ON", () => {
       },
     );
 
+    // Production sent `/spelling/en-US.aff` to a lowercase address that is no file, so the editor had no dictionary.
+    it.each(["en-US.aff", "en-US.dic", "en-GB.aff", "en-GB.dic", "en-US.license.txt"])(
+      "serves the spelling dictionary /spelling/%s from the app, its case kept",
+      (file) => {
+        const path = `/spelling/${file}`;
+        expect(route(makeUrl(path), null, null, { cleanUrls: true })).toEqual({ kind: "proxy", upstream: "expo", path });
+      },
+    );
+
+    it("still reads a workspace named spelling, and its pages, as a site", () => {
+      expect(route(makeUrl("/spelling"), null, null, { cleanUrls: true }).kind).toBe("clean-site");
+      expect(cleanUrlRedirect(makeUrl("/spelling/Rules"))).toBe(`${ORIGIN}/spelling/rules`);
+    });
+
     it("keeps Worker-owned agent docs and public pages serving their real handlers", () => {
       expect(route(makeUrl("/agents"), null, null, { cleanUrls: true })).toEqual({
         kind: "agent-doc",

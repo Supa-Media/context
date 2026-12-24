@@ -5,7 +5,8 @@
  */
 
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Busy } from "../../design/components/Busy";
 import { Text } from "../../design/components/Text";
 import { Switch } from "../../design/components/Switch";
 import { useFieldFont } from "../../design/fieldFont";
@@ -82,7 +83,7 @@ export function MailComposer({
           testID={`${testID}-send`}
         >
           {sending ? (
-            <ActivityIndicator size="small" color={colors.ground} testID={`${testID}-sending`} />
+            <Busy color={colors.ground} testID={`${testID}-sending`} />
           ) : (
             <AccessoryGlyph name="mail" size={18} color={cantSend ? colors.muted : colors.ground} />
           )}

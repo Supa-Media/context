@@ -4,6 +4,10 @@
 
 See [test-users](./app-and-console/test-users.md).
 
+### The Growth page leaves staff out too
+
+See [test-users](./app-and-console/test-users.md#the-growth-page-leaves-staff-out-too-2026-12-24-supa-347).
+
 ### Staff see each account's last 30 days by name, as counts
 
 See [people-activity](./app-and-console/people-activity.md).

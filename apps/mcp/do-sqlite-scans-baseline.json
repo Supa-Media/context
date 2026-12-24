@@ -3,7 +3,6 @@
   "scans": {
     "apps/mcp/src/history/table.js": 1,
     "apps/mcp/src/search/d1/backfill.js": 3,
-    "apps/mcp/src/search/d1/follow.js": 1,
     "apps/mcp/src/searchBench/env.js": 1,
     "apps/mcp/src/searchBench/plans.js": 1,
     "apps/mcp/src/searchBench/store.js": 2,

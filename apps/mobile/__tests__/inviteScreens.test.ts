@@ -260,7 +260,7 @@ describe("the invitation itself", () => {
       resolveInviteView({ token: "tok_live", auth: AUTHED, invitations: [invitation({ invitedByHandle: "mara" })], decision: IDLE, now: NOW }),
     );
     expect(screen.q("invite-context")?.textContent).toContain("From @maraOwner of @ignite");
-    expect(screen.q("invite-report")?.textContent).toBe("Report or block");
+    expect(screen.q("invite-report")?.getAttribute("aria-label")).toBe("More");
     screen.unmount();
   });
 

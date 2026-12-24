@@ -227,7 +227,7 @@ describe("the owner picker in the side panel", () => {
     await settle();
     expect(all("owner-picker")).toHaveLength(1);
     expect(all("menu-root")).toHaveLength(0);
-    expect(options()).toEqual(["Nora Okafor", "Tess (you)", "John Adé", "Ledger›", "Scout›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["Nora Okafor", "Tess (you)", "John Adé", "Ledger", "Scout", "Any agentWhichever picks it up"]);
     expect(strip(one("owner-picker").textContent)).not.toContain("New value");
 
     await press(all("owner-picker-option")[0]);
@@ -256,7 +256,7 @@ describe("the owner picker in the side panel", () => {
     await settle();
     // The current word leads what is preferred, so "Nora" finds Nora Okafor.
     expect(asked[0][1][0]).toBe("Nora");
-    expect(options().slice(0, 2)).toEqual(["✓NoraNot a member", "Nora Okafor"]);
+    expect(options().slice(0, 2)).toEqual(["NoraNot a member", "Nora Okafor"]);
     expect(options()).toContain("No owner");
     await press(all("owner-picker-option")[1]);
     expect(writes).toEqual([["projects/web/overview.md", "owner", "Nora Okafor"]]);
@@ -277,7 +277,7 @@ describe("the owner picker in the side panel", () => {
     await mount(entry("folder", "projects"), PROJECTS, host([], null));
     await addOwner("loose");
     await settle();
-    expect(options()).toEqual(["Demo Person", "Ledger›", "Scout›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["Demo Person", "Ledger", "Scout", "Any agentWhichever picks it up"]);
   });
 });
 
@@ -287,7 +287,7 @@ describe("an agent owner", () => {
     await mount(entry("folder", "projects"), PROJECTS, host(writes, []));
     await addOwner("loose");
     await settle();
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Ledger›")!);
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Ledger")!);
     expect(writes).toEqual([]);
     expect(strip(one("owner-picker-step").textContent)).toBe("Whose Ledger?");
     await settle();
@@ -302,11 +302,11 @@ describe("an agent owner", () => {
     await mount(entry("folder", "projects"), PROJECTS, host(writes, []));
     await addOwner("loose");
     await settle();
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Scout›")!);
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Scout")!);
     await press(one("owner-picker-back"));
     expect(all("owner-picker-step")).toHaveLength(0);
-    expect(options()).toContain("Scout›");
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Scout›")!);
+    expect(options()).toContain("Scout");
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Scout")!);
     await settle();
     await press(all("owner-picker-option")[0]);
     expect(writes).toEqual([["projects/loose.md", "owner", "Scout"]]);
@@ -388,8 +388,10 @@ describe("an owner written before handles", () => {
     expect(strip(one("folder-property-owner").textContent)).toContain("Nora Okafor");
     await press(one("folder-property-owner"));
     await settle();
-    expect(options()).not.toContain("✓NoraNot a member");
-    expect(options()[0]).toBe("✓Nora Okafor");
+    expect(options()).not.toContain("NoraNot a member");
+    expect(options()[0]).toBe("Nora Okafor");
+    expect(all("owner-picker-option")[0].getAttribute("aria-selected")).toBe("true");
+    expect(all("owner-picker-option")[0].querySelector('[data-icon="check"]')).not.toBeNull();
     expect(writes).toEqual([]);
   });
 });
@@ -404,7 +406,7 @@ describe("the suggested owner", () => {
     await settle();
     await act(async () => {});
     expect(askedAbout).toEqual(["projects/loose.md"]);
-    expect(options()).toEqual(["John AdéNamed in the note", "Nora Okafor", "Tess (you)", "Ledger›", "Scout›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["John AdéNamed in the note", "Nora Okafor", "Tess (you)", "Ledger", "Scout", "Any agentWhichever picks it up"]);
     expect(strip(one("owner-picker").textContent)).toContain("Suggested");
     await press(all("owner-picker-option")[0]);
     expect(writes).toEqual([["projects/loose.md", "owner", "John Adé"]]);

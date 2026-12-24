@@ -251,11 +251,9 @@ export async function runLinkChecks(check) {
       expressLink({ kind: "wiki", target: "../sibling" }, at, "1-projects/persistence/sibling.md") ===
         "./sibling"
     );
-    check(
-      "a space in an inline target is encoded rather than ending the link",
-      expressLink({ kind: "inline", target: "./a.md" }, at, "1-projects/persistence/a b.md") ===
-        "./a%20b.md"
-    );
+    const inline = (target, to) => expressLink({ kind: "inline", target }, at, `1-projects/persistence/${to}`);
+    check("a note in a folder beside it gets `./` so it does not read as a path from the root", inline("../b.md", "sub/b.md") === "./sub/b.md");
+    check("a space in an inline target is encoded rather than ending the link", inline("./a.md", "a b.md") === "./a%20b.md");
     check("relativePath climbs out of a folder", relativePath("1-projects/a", "2-areas/b.md") === "../../2-areas/b.md");
     check("relativePath from the root is the path", relativePath("", "a/b.md") === "a/b.md");
     check("dirOf a root note is the root", dirOf("a.md") === "");

@@ -41,7 +41,7 @@ import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within } from "./within.js";
-import { refreshDue, refreshedInjects, swapInjects } from "./refresh.js";
+import { gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
@@ -142,7 +142,7 @@ export class BotRunner extends DurableObject {
 
   /** Tells the workspace how the bot is and what it is on, when that changed (`botState.js`): one at a time, so an older word never lands last. */
   report() {
-    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow() })).catch(() => log({ event: "state_failed" }));
+    this.#reports = this.#reports.then(async () => sendState(this, { work: await this.workNow(), model: this.#box?.model })).catch(() => log({ event: "state_failed" }));
     return this.#reports;
   }
 
@@ -215,7 +215,7 @@ export class BotRunner extends DurableObject {
     }
     await this.storage.put({ run: { ...run, asks }, queue: pending, ...(pending.length === 0 ? { queuedAt: null } : {}) });
     if (slotted.length > 0) {
-      this.#box = { claims: this.#box?.claims ?? [], quick: [...slotted, ...(this.#box?.quick ?? [])] };
+      this.#box = { ...this.#box, claims: this.#box?.claims ?? [], quick: [...slotted, ...(this.#box?.quick ?? [])] };
     }
     // Said at once, not at the next poll: the slot has the message, or the coordinator does.
     if (slotted.length > 0 || (run.coordinator && asks !== run.asks)) this.ctx.waitUntil(this.report());
@@ -432,7 +432,7 @@ export class BotRunner extends DurableObject {
     run.wakePlan = planIn(queue);
     const adapter = harnessOf(run.harness);
     if (!adapter) {
-      await this.endRun(who);
+      await this.endRun(who, null, run);
       return this.failedStart("Unsupported harness. Work is waiting.");
     }
     const report = lifecycle(log, run.harness);
@@ -452,7 +452,7 @@ export class BotRunner extends DurableObject {
     if (leaksSecret(env, secrets)) {
       // Never started: a secret in the container's environment is one the bot could print.
       log({ event: "secret_in_env" });
-      await this.endRun(who);
+      await this.endRun(who, null, run);
       await this.storage.put({ state: "idle", lastError: "The run was stopped before it started: a secret would have been visible to the bot." });
       return;
     }
@@ -501,7 +501,7 @@ export class BotRunner extends DurableObject {
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
       if (adapter.authenticate && this.ctx.container.running) await this.ctx.container.destroy().catch(() => null);
-      await this.endRun(who, quotaUnavailable && run.environmentAccount ? { run, result: { limited: true } } : null);
+      await this.endRun(who, quotaUnavailable && run.environmentAccount ? { run, result: { limited: true } } : null, run);
       if (stage !== "openWorkspace" && !(quotaUnavailable && !stepIn(run) && run.environmentHealthyPeers === true)) await rest(this.storage, run);
       return this.failedStart("The run's container couldn't start. It will try again shortly.");
     }
@@ -511,7 +511,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { generation, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
@@ -745,11 +745,13 @@ export class BotRunner extends DurableObject {
 
   /** Fresh credentials for a run past REFRESH_MS (`refresh.js`): asked for as a start is, swapped only on hosts it has. */
   async refreshCredentials(run) {
-    // Marked first, so a refused or failed refresh is tried again REFRESH_MS from now, never every poll.
-    await this.#handoff(async () => {
+    // Marked first, as a failed try, so one that is refused, fails or never ends waits its turn and never runs every poll.
+    const tries = (Number(run.refreshTries) || 0) + 1;
+    const mark = (fields) => this.#handoff(async () => {
       const live = await this.read("run");
-      if (live?.startedAt === run.startedAt) await this.storage.put("run", { ...live, secretsAt: Date.now() });
+      if (live?.startedAt === run.startedAt) await this.storage.put("run", { ...live, ...fields });
     });
+    await mark({ secretsAt: Date.now(), refreshTries: tries });
     const who = await this.read("who");
     if (!who) return;
     const ledger = ledgerFor(await this.read("ledger"));
@@ -758,14 +760,32 @@ export class BotRunner extends DurableObject {
       pausedMailed: true, inject: true, ...capabilities, ...refreshAsk(run),
       // A run let past the cap for a person's urgent line keeps its keys; it was counted once, when it started.
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
-    log({ event: "credentials_refresh", ...swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer)),
-      skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null });
+    // Kept before the swap, used or not: the run's end names it, so it never outlives the run.
+    if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
+    const swap = swapInjects(this.ctx.container, this.ctx.exports, refreshedInjects(run, answer));
+    const failed = refreshFailed(answer, swap);
+    log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
+    if (!failed) await mark({ refreshTries: 0 });
+    else if (gaveUp(tries)) await this.tellCutOff(who);
   }
 
-  /** The run's grant ends and its container goes. Best effort: the grant expires on its own within the hour. */
-  async endRun(who, ended = null) {
+  /** The bot's person hears, at most once a day, that a run lost its sign-in and the tries to renew it are used up. */
+  async tellCutOff(who) {
+    const why = "cut off";
+    const day = botRunner.spendDay(Date.now());
+    const alerts = await this.read("alerts");
+    const today = alerts?.day === day ? alerts : { day, sent: [] };
+    if (today.sent?.includes(why)) return;
+    const answer = await this.gateway("/runner/alert", { ...who, why });
+    if (answer?.ok === true) await this.storage.put("alerts", { ...today, sent: [...(today.sent ?? []), why] });
+    log({ event: "alert", why, mailed: answer?.ok === true });
+  }
+
+  /** The run's own grants end and its container goes. Best effort: a grant expires on its own within the hour. */
+  async endRun(who, ended = null, run = ended?.run) {
+    const grants = grantsOf(run);
     const rateLimited = Boolean(ended?.run?.environmentAccount && hitLimit(ended?.result));
-    if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
+    if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(grants.length > 0 ? { grants } : {}), ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
     const warm = ended ? await park(this.ctx.container, this.storage, this.ctx.exports, ended.run, ended.kept) : null;
     if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });

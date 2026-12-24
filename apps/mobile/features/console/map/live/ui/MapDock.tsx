@@ -67,6 +67,7 @@ export function WorkspaceMenu({
           accessibilityRole="button"
           accessibilityLabel={`Showing ${scopeLabel(page)}. Choose a workspace`}
           accessibilityState={{ expanded: anchor !== null }}
+          aria-expanded={anchor !== null}
           style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.scope, styles.float, hovered ? styles.hover : null]}
           testID="map-scope"
         >
@@ -86,12 +87,13 @@ export function WorkspaceMenu({
         const last = i === trail.length - 1;
         return (
           <View key={`${i}-${name}`} style={styles.crumbItem}>
-            <Text style={styles.crumbSep}>›</Text>
+            <Icon name="chevronRight" size={12} style={styles.crumbSep} />
             <Pressable
               onPress={() => (to === "scope" ? page.setScope("all") : page.engineRef.current?.zoomTo(to))}
               disabled={last}
               accessibilityRole="button"
               accessibilityState={{ selected: last }}
+              aria-current={last ? "page" : undefined}
               accessibilityLabel={last ? `${name}, here` : `Zoom out to ${name}`}
               style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.crumb, !last && hovered ? styles.hover : null]}
               testID="map-crumb"
@@ -165,6 +167,7 @@ export function SettingsButton({ open, onPress }: { open: boolean; onPress: () =
       accessibilityRole="button"
       accessibilityLabel="Map settings"
       accessibilityState={{ expanded: open }}
+      aria-expanded={open}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.gear, styles.float, open ? styles.buttonOn : hovered ? styles.hover : null]}
       testID="map-settings-open"
     >
@@ -201,7 +204,7 @@ function DockButton({
       onPress={onPress}
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={role === "radio" ? { checked: on } : undefined}
+      accessibilityState={role === "radio" ? { checked: on } : undefined} aria-checked={role === "radio" ? on : undefined}
       style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
         styles.button,
         icon !== undefined && styles.iconButton,
@@ -253,8 +256,8 @@ const makeStyles = (colors: Colors) =>
       flexShrink: 0,
     },
     scopeText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text, flexShrink: 1 },
+    crumbSep: { marginHorizontal: 6 },
     crumbItem: { flexDirection: "row", alignItems: "center", minWidth: 0, flexShrink: 1 },
-    crumbSep: { color: colors.chromeMuted, marginHorizontal: 6, fontSize: pointerType.ui },
     crumb: { height: 28, borderRadius: radii.sm, paddingHorizontal: 6, justifyContent: "center", minWidth: 0 },
     crumbText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },
     crumbHere: { color: colors.text },

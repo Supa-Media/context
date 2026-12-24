@@ -3,12 +3,53 @@ import { objectReader } from "../store/objectLookup.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
 import { MARKDOWN_READS_FLAG } from "./markdownRead.js";
 import { flagOn } from "../flags.js";
+import { phase } from "../mcp/phase.js";
 
 const LIMIT = 4;
 const scheduled = new WeakSet();
 
-function reportFailure(operation) {
-  console.warn(JSON.stringify({ event: "authority_runner_failed", operation }));
+function reportFailure(operation, facts = {}) {
+  console.warn(JSON.stringify({ event: "authority_runner_failed", operation, ...facts }));
+}
+
+/** The refusals a retry throws, each as a fixed code. Any other error is `other`: its message is never logged. */
+const REFUSALS = new Map([
+  ["Decision unavailable or stale", "unavailable_or_stale"],
+  ["Lifecycle decision access refused", "access_refused"],
+  ["Lifecycle decision sheet unavailable", "sheet_unavailable"],
+  ["Lifecycle sheet etag mismatch", "sheet_changed"],
+  ["Lifecycle decision write conflict", "write_conflict"],
+  ["Lifecycle decision write refused", "write_refused"],
+  ["Missing explicit active lifecycle gate", "gate_missing"],
+  ["Failed verification requires repair", "verification_failed"],
+  ["Policy unavailable", "policy_unavailable"],
+  ["Policy revision is stale", "policy_changed"],
+]);
+
+const codeOf = (value) => (typeof value === "string" && /^[a-z_]{1,30}$/.test(value) ? value : "unknown");
+
+/**
+ * Why a retry failed and what it left waiting (SB-098), in codes only: the refusal, the decision's status and
+ * delivery, whether the published chart moved on since it was opened (a retry is then refused every time), when it was
+ * opened, and the start of its id, which is a hash. Never a project, a person or an error's own words.
+ */
+async function retryFacts(client, decisionId, error) {
+  const facts = { reason: REFUSALS.get(error?.message) ?? "other", decision: decisionId.slice(0, 14) };
+  try {
+    const [saved, chart] = await Promise.all([client.readDecision({ decisionId }), client.readDecision({ decisionId: "chart" })]);
+    const record = saved?.decision?.record;
+    const opened = record?.proposal?.chartRevision;
+    const live = chart?.decision?.version;
+    return {
+      ...facts,
+      state: codeOf(record?.route?.status),
+      delivery: codeOf(record?.delivery),
+      chart: opened === undefined || live === undefined ? "unknown" : opened === String(live) ? "current" : "changed",
+      ...(Number.isFinite(record?.proposal?.openedAt) ? { openedAt: record.proposal.openedAt } : {}),
+    };
+  } catch {
+    return facts;
+  }
 }
 
 // Bound mail comes from the authoritative binding check in botCheck.
@@ -59,9 +100,9 @@ export function scheduleDecisionSweep({ store, session, bot, retry = runProjectA
         try {
           // Retry reauthorizes against the decision's live scope and owns the
           // write and delivery checks. Its result never joins the inbox answer.
-          await retry(session, store, { action: "retry", id: entry.decisionId });
-        } catch {
-          reportFailure("retry_decision");
+          await phase(store, "decision_retry", () => retry(session, store, { action: "retry", id: entry.decisionId }));
+        } catch (error) {
+          reportFailure("retry_decision", await retryFacts(reader.client, entry.decisionId, error));
         }
       }
     } catch {

@@ -23,7 +23,9 @@ export async function tap(page: Page, label: string): Promise<void> {
 export async function settledBox(target: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   await target.waitFor();
   let box = await target.boundingBox();
-  for (let tries = 0; tries < 20; tries++) {
+  // Up to about six seconds: on a slow runner one slide ran past 1.2 s, and a
+  // helper that stops waiting mid-slide hands back the box it exists to refuse.
+  for (let tries = 0; tries < 100; tries++) {
     await target.page().waitForTimeout(50);
     const next = await target.boundingBox();
     const still = box !== null && next !== null && box.x === next.x && box.y === next.y;

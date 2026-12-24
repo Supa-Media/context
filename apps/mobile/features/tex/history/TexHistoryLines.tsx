@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Loading } from "../../design/components/Loading";
+import { Loading, type LoadingPlace } from "../../design/components/Loading";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { More, T, useWide } from "../page/TexPageParts";
 import type { TexPageSource } from "../page/texPageSource";
@@ -52,11 +52,12 @@ export function TexHistoryLines({
   mini?: { openFull: (choice: HistoryChoice) => void };
 }) {
   const history = useHistoryRead({ source, chat, group, job, live: mini !== undefined, initial, timing: useSeesTurnTiming() });
+  const wide = useWide();
   if (mini) return <MiniLines history={history} openFull={mini.openFull} />;
   return (
     <View style={{ gap: 12 }} testID="tex-history-lines">
       <HistoryFilters history={history} />
-      <HistoryState history={history}>{history.days.map((d) => <HistoryDayLines key={d.key} day={d} job={job} />)}</HistoryState>
+      <HistoryState history={history}>{history.days.map((d) => <HistoryDayLines key={d.key} day={d} job={job} look={wide ? "page" : "phone"} />)}</HistoryState>
       {history.hasOlder ? (
         <More onPress={() => void history.more()} testID="tex-history-more">
           {history.loadingMore ? "Reading…" : "Show older"}
@@ -98,22 +99,32 @@ function MiniLines({ history, openFull }: { history: HistoryRead; openFull: (cho
         ) : null}
         <HistoryState history={history}>
           {[...history.days].reverse().map((d) => (
-            <HistoryDayLines key={d.key} day={d} />
+            // On a phone the name and time sit above the words, as in the full history.
+            <HistoryDayLines key={d.key} day={d} look={wide ? "page" : "phone"} />
           ))}
         </HistoryState>
       </ScrollView>
       <More onPress={() => openFull({ day, picked, shown })} style={styles.open} testID="tex-history-open-full">
-        Open full history ›
+        Open full history
       </More>
     </View>
   );
 }
 
 /** The lines, or what stands where they would: nothing asked, reading, a failed read, an empty day. */
-export function HistoryState({ history, children }: { history: HistoryRead; children: ReactNode }) {
+export function HistoryState({
+  history,
+  wait = "line",
+  children,
+}: {
+  history: HistoryRead;
+  /** Where the first wait sits: `pane` when the lines are all the scroller holds (the History page and file), so it is mid-pane. */
+  wait?: LoadingPlace;
+  children: ReactNode;
+}) {
   const { waiting, read, days } = history;
   if (waiting) return null;
-  if (read === null) return <Loading words="Loading the history" />;
+  if (read === null) return <Loading words="Loading the history" place={wait} />;
   if (read.kind !== "ok")
     return (
       <T size={13} tone="muted" testID="tex-history-failed">
@@ -131,9 +142,9 @@ export function HistoryState({ history, children }: { history: HistoryRead; chil
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    box: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card },
+    box: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.popup },
     boxContent: { paddingHorizontal: 12, paddingBottom: 8 },
     // A button the width of the box, as the artboard draws it; 44 tall to tap.
     // A plain link under the lines (the mock), not a link inside a box.
-    open: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingTop: 0 },
+    open: { minHeight: 44, justifyContent: "center", paddingTop: 0 },
   });

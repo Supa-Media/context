@@ -69,6 +69,11 @@ export interface RewriteOptions {
   renames: ReadonlyMap<string, string>;
   /** Basename to every path carrying it, for bare links. See `indexByName`. */
   byName?: ReadonlyMap<string, string[]>;
+  /**
+   * Set for a move an AI client made. `relative` is what becomes of a relative link: left as written, or rewritten as a
+   * path from the root. `names` is every note's name after the move: a link is only written if it opens its note there.
+   */
+  inbound?: { relative: "keep" | "rooted"; names: ReadonlyMap<string, string[]> };
 }
 
 /* ------------------------------- scanning -------------------------------- */
@@ -493,17 +498,17 @@ export function expressLink(
   if (style === "bare") {
     file = targetPath.slice(targetPath.lastIndexOf("/") + 1);
   } else if (style === "rooted") {
-    file = targetPath;
+    // `/index.md` keeps its slash: without it a top-level note's path is a bare name, which another note can carry.
+    file = written.startsWith("/") ? `/${targetPath}` : targetPath;
   } else {
     const relative = relativePath(dirOf(referrerPath), targetPath);
     /*
       Two notes in the same folder produce a bare relative path, which would
       read as a *bare* link on the way back in and resolve by name instead of by
-      position. `./` is what keeps that round trip honest, and is also kept when
-      the person wrote one.
+      position, and one in a folder beside it (`sub/a.md`) would read as a path
+      from the root. `./` is what keeps that round trip honest.
     */
-    const needsDot = !relative.startsWith("..") && (!relative.includes("/") || written.startsWith("./"));
-    file = needsDot ? `./${relative}` : relative;
+    file = relative.startsWith("../") ? relative : `./${relative}`;
   }
 
   if (link.kind === "wiki") return `${file.replace(/\.md$/, "")}${anchor}`;
@@ -511,14 +516,16 @@ export function expressLink(
 }
 
 /**
- * Percent-encode the characters that would end an inline link early.
+ * Percent-encode the characters that would end an inline link early or be read back as something else.
  *
  * Not `encodeURIComponent`, which would eat the slashes that make it a path.
- * Spaces, parentheses and angle brackets are the ones that actually break the
- * grammar; everything else in a bucket path is already safe.
+ * Spaces of any kind, parentheses and angle brackets break the grammar; a `#`
+ * in a name would start an anchor, and a `%` would be decoded. `file` is a path, never
+ * text already encoded, so nothing is encoded twice.
  */
 function encodeTarget(file: string): string {
-  return file.replace(/[ ()<>]/g, (character: string) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // `encodeURIComponent` leaves parentheses as they are.
+  return file.replace(/[%#\s()<>]/g, (character: string) => (character === "(" ? "%28" : character === ")" ? "%29" : encodeURIComponent(character)));
 }
 
 /* -------------------------------- rewrite -------------------------------- */
@@ -544,7 +551,7 @@ function encodeTarget(file: string): string {
  */
 export function rewriteLinks(
   text: string,
-  { fromPath, toPath, renames, byName }: RewriteOptions,
+  { fromPath, toPath, renames, byName, inbound }: RewriteOptions,
 ): { text: string; changed: number } | null {
   const links = parseLinks(text);
   if (links.length === 0) return null;
@@ -556,6 +563,8 @@ export function rewriteLinks(
   for (const link of links) {
     const resolved = resolveLink(link, fromPath, byName, { strict: true });
     if (resolved === null) continue;
+    const isRelative = inbound !== undefined && styleOf(splitAnchor(link.target.trim()).file) === "relative";
+    if (isRelative && inbound.relative === "keep") continue;
     const destination = renames.get(resolved) ?? resolved;
     // The referrer stayed put and the target stayed put: nothing to say.
     if (destination === resolved && fromPath === toPath) continue;
@@ -567,8 +576,18 @@ export function rewriteLinks(
     */
     if (destination === resolved && link.kind === "wiki" && styleOf(splitAnchor(link.target.trim()).file) === "bare") continue;
 
-    const replacement = expressLink(link, toPath, destination);
+    // A note at the root has no path to write but its bare name, which says less than the link did.
+    if (isRelative && !destination.includes("/")) continue;
+    const rooted = { ...link, target: `root/path${splitAnchor(link.target.trim()).anchor}` };
+    let replacement = expressLink(isRelative ? rooted : link, toPath, destination);
     if (replacement === link.target) continue;
+    if (inbound !== undefined && !readsBackAs(link.kind, replacement, toPath, destination, inbound.names)) {
+      // A bare name another note has too could open that one, so the link says the path from the root instead. Some
+      // names cannot be written there either: `Q1: plans/a.md` reads as a web address, and a wikilink has no way to
+      // say `#`, `|` or `]`. Then the link keeps its text.
+      replacement = expressLink(rooted, toPath, destination);
+      if (!readsBackAs(link.kind, replacement, toPath, destination, inbound.names)) continue;
+    }
 
     out += text.slice(cursor, link.start) + replacement;
     cursor = link.end;
@@ -576,6 +595,18 @@ export function rewriteLinks(
   }
 
   return changed === 0 ? null : { text: out + text.slice(cursor), changed };
+}
+
+/** Whether `target`, written into the note at `fromPath`, is read back as a link to `path` and could mean no other note. */
+function readsBackAs(
+  kind: Link["kind"],
+  target: string,
+  fromPath: string,
+  path: string,
+  names: ReadonlyMap<string, string[]>,
+): boolean {
+  const again = parseLinks(kind === "wiki" ? `[[${target}]]` : `[x](${target})`)[0];
+  return again !== undefined && again.target === target && resolveLink(again, fromPath, names, { strict: true }) === path;
 }
 
 /**
@@ -635,7 +666,8 @@ function nearestNamed(candidates: readonly string[], fromPath: string): string |
   return tied ? null : best;
 }
 
-function looseName(name: string): string {
+/** A name with case, spaces, underscores and hyphens set aside: two names equal here are one name to a link. */
+export function looseName(name: string): string {
   return name.trim().toLowerCase().replace(/[\s_-]+/g, "-");
 }
 

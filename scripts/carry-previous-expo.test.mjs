@@ -86,6 +86,18 @@ test("with a manifest live, earlier generations are carried too, up to keep", as
   assert.deepEqual(written.generations.map((g) => g.files[0]), [`${WEB}/entry-4.js`, `${WEB}/entry-3.js`, `${WEB}/entry-2.js`]);
 });
 
+test("by default a build from eight deploys back is still carried, the ninth is dropped (a busy day has 16 to 20 deploys)", async () => {
+  // Forge's qa-d retest (t_0it1): with only two kept, a page opened under an hour earlier lost its entry three deploys later.
+  const root = dist({ "index.html": `<script src="${WEB}/entry-new.js"></script>`, [`${WEB}/entry-new.js`]: "new" });
+  const generations = Array.from({ length: 9 }, (_, i) => ({ at: `t${9 - i}`, files: [`${WEB}/entry-${9 - i}.js`] }));
+  const files = { [`/${MANIFEST}`]: { type: "application/json", body: JSON.stringify({ generations }) } };
+  for (let n = 1; n <= 9; n++) files[`${WEB}/entry-${n}.js`] = js(String(n));
+  const live = origin(files);
+  await carryPreviousExpo({ dist: root, origin: "https://context.lc", fetchImpl: live.fetchImpl, log: quiet });
+  for (let n = 2; n <= 9; n++) assert.ok(existsSync(join(root, WEB, `entry-${n}.js`)), `entry-${n}.js carried`);
+  assert.ok(!existsSync(join(root, WEB, "entry-1.js")), "the ninth build back is dropped");
+});
+
 test("a file this build already has is never fetched or overwritten", async () => {
   const root = dist({ "index.html": `<script src="${WEB}/__vendor-same.js"></script>`, [`${WEB}/__vendor-same.js`]: "built" });
   const live = origin({

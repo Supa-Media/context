@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { useUsageData } from "../../useUsageData";
-import { esc, kpi, panel, pill, spark } from "../kit";
+import { esc, kpi, panel, pill, spark, waitBox } from "../kit";
 import { S, setF, WIN } from "../state";
 import type { ConsolePage } from "../types";
 import { useTexStats } from "./Home.web";
@@ -44,7 +44,7 @@ export type UsageData = {
 };
 
 const DAY_MS = 86_400_000;
-const LOADING = '<div class="empty">Loading…</div>';
+const LOADING = waitBox();
 
 function useData(): UsageData {
   const d = (["1", "7", "30", "90"].includes(S.d) ? S.d : "30") as ConsoleWindow;

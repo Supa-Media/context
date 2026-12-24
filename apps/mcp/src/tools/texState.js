@@ -15,7 +15,9 @@
  * per-chat log a turn still reads (`log.js` `readEvents`), and a chat with no
  * ledger still writes (`appendEvents`), the old log and history record the
  * ledger's backfill copies in (`ledgerBackfill.js`, read only), and the old turn
- * records and marks it prunes (`loggedTurn.js` `pruneTurns`). Each is now one
+ * records and marks it prunes (`loggedTurn.js` `pruneTurns`). Since 2026-12-24 also a
+ * finished helper's saved conversation, kept here and not in Tex so that it goes
+ * with the account (`nodeRun/conversations.js`, SUPA-367). Each is now one
  * call of this action, which does the very same store call, here.
  *
  *   - It is an action of the Tex service's door (`session.js` `callTexAction`),
@@ -26,6 +28,7 @@
  *   - Every key is checked against the allow-list below, per operation, before
  *     the store is touched; anything else is refused. The lists are exactly
  *     what those call sites use, no wider.
+ *   - In a personal workspace every op takes the session check below (`sessionKey`) before the store is touched.
  *   - A list answers only keys of the shapes its folder may hold, so a key it
  *     answers can always be read or deleted by the same rules.
  *   - The store's answer is passed through as it is: a store error is thrown as
@@ -52,6 +55,8 @@ const TURN_MARK = new RegExp(`^\\.context/agent/(?:running|cancel|go)/${TURN}\\.
 const TURN_RECORD = new RegExp(`^\\.context/agent/turns/${TURN}\\.json$`);
 /** A file Tex kept (`texContract/downloads.cjs` `keyOf`): when it was kept, for how long, and 16 random bytes. */
 const DOWNLOAD_KEY = /^\.context\/agent\/downloads\/\d{13}-[sl]-[a-f0-9]{32}\.json$/;
+/** A finished helper's saved conversation, under its run's id (Tex's `nodeRun/conversations.js` `keyOf`): kept for a week. */
+const HELPER_CONVERSATION = /^\.context\/agent\/helpers\/[a-f0-9]{64}\.json$/;
 /** What the downloads sweep may list and delete: one leaf of that folder. */
 const DOWNLOAD_LEAF = /^\.context\/agent\/downloads\/[^/]{1,300}$/;
 /** A review's mark (`selfReview.js` `markKey`): the person's own texts, or one group chat's, by its hash. */
@@ -95,7 +100,7 @@ const LISTS = [
 const MAX_LIST = 100;
 /** The largest value one put writes: far over any of these records, so only a runaway is refused. */
 const MAX_VALUE = 1024 * 1024;
-/** The largest picture or kept-file record: a kept file is at most 10 MB as base64, a picture record 16M characters. */
+/** The largest picture, kept-file or conversation record: a kept file is at most 10 MB as base64, a picture record 16M characters, a conversation 8M. */
 const MAX_BIG_VALUE = 24 * 1024 * 1024;
 const MAX_CURSOR = 4096;
 const ARGUMENTS = new Set(["op", "key", "value", "prefix", "limit", "cursor"]);
@@ -108,12 +113,32 @@ const dotted = (path) => path.split("/").some((part) => part === "." || part ===
 /** Whether `op` may touch `key`. */
 export function stateKeyAllowed(op, key) {
   if (typeof key !== "string" || dotted(key)) return false;
-  const marks = TURN_MARK.test(key) || STEER_KEY.test(key);
+  const marks = TURN_MARK.test(key) || STEER_KEY.test(key) || HELPER_CONVERSATION.test(key);
   if (op === "get") return RECORDS.has(key) || marks || DOWNLOAD_KEY.test(key) || ROUTINE_RUNS.test(key) || REVIEW_MARK.test(key) || LOG_EVENT.test(key) || key === HISTORY_RECORD;
   // A chat with no ledger still keeps its events in the old log (`log.js` `appendEvents`, `textingRoutes.js` `handleEvents`).
   if (op === "put") return RECORDS.has(key) || marks || DOWNLOAD_KEY.test(key) || ROUTINE_RUNS.test(key) || REVIEW_MARK.test(key) || LOG_EVENT.test(key);
   if (op === "delete") return marks || TURN_RECORD.test(key) || DOWNLOAD_LEAF.test(key);
   return false;
+}
+
+/** The client a routine's run signs in as (`apps/convex/functions/lib/routines/model.ts` `ROUTINES_CLIENT_ID`). */
+const ROUTINES_CLIENT = "context_routines";
+
+/** Where a routine's runs are kept for a writer who is not the workspace's owner: a folder per account, which no call can name. */
+const RUNS_BY = ".context/agent/runs-by/";
+const ACCOUNT = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * The key this call reads or writes, or null when the session may not make it, by the workspace's kind and the role and
+ * account there, all the control plane's: `key` as named for the workspace's owner and for a shared workspace's session,
+ * as the lists above allow; for a routine's own login, its runs' record alone (all a run reads or writes here), under
+ * that login's account. A session that names neither kind is no one's.
+ */
+function sessionKey(session, op, key) {
+  if (session?.workspaceKind === "shared" || (session?.workspaceKind === "personal" && session.role === "owner")) return key;
+  if (session?.actorClientId !== ROUTINES_CLIENT || (op !== "get" && op !== "put") || !stateKeyAllowed(op, key) || !ROUTINE_RUNS.test(key)) return null;
+  if (typeof session.actorUserId !== "string" || !ACCOUNT.test(session.actorUserId)) return null;
+  return `${RUNS_BY}${session.actorUserId}/${key.slice(".context/agent/".length)}`;
 }
 
 /** Whether a list may name `prefix`. */
@@ -122,7 +147,7 @@ export function stateFolderAllowed(prefix) {
 }
 
 /** The most a put to `key` may write. */
-const maxValueOf = (key) => (PICTURES.has(key) || DOWNLOAD_KEY.test(key) ? MAX_BIG_VALUE : MAX_VALUE);
+const maxValueOf = (key) => (PICTURES.has(key) || DOWNLOAD_KEY.test(key) || HELPER_CONVERSATION.test(key) ? MAX_BIG_VALUE : MAX_VALUE);
 
 /** When a listed object was stored, as JSON carries it: an ISO string or the store's own value, or nothing. */
 function uploadedOf(object) {
@@ -159,24 +184,26 @@ async function list(store, { prefix, limit, cursor }) {
  * One `tex_state` call on the session's own store: `{ op: "get" | "put" | "delete" | "list", key, value, prefix, limit, cursor }`.
  * get → `{ found, text }`; put and delete → `{ done: true }`; list → `{ keys, objects: [{ key, uploaded }], truncated, cursor }`.
  */
-export async function toolTexState(store, args) {
+export async function toolTexState(store, args, session) {
   const given = args !== null && typeof args === "object" && !Array.isArray(args) ? args : {};
   const extra = Object.keys(given).find((name) => !ARGUMENTS.has(name));
   if (extra !== undefined) return toolError(`${TEX_STATE_TOOL} takes no ${extra}: leave it out, then try again.`);
   const { op, key, value, prefix, limit, cursor } = given;
+  const kept = sessionKey(session, op, key);
+  if (kept === null) return toolError(`${TEX_STATE_TOOL} keeps nothing for this connection: connect to your own personal workspace, then try again.`);
   if (op === "list") return list(store, { prefix, limit, cursor });
   if (!["get", "put", "delete"].includes(op)) return toolError(`${TEX_STATE_TOOL} has no such op: pass get, put, delete or list.`);
   if (!stateKeyAllowed(op, key)) return toolError(`${TEX_STATE_TOOL} cannot ${op} that key: use one of Tex's own plumbing keys.`);
   if (op === "get") {
-    const object = await store.get(key);
+    const object = await store.get(kept);
     return ok(object ? { found: true, text: await object.text() } : { found: false, text: null });
   }
   if (op === "delete") {
-    await store.delete(key);
+    await store.delete(kept);
     return ok({ done: true });
   }
   const most = maxValueOf(key);
   if (typeof value !== "string" || value.length > most) return toolError(`${TEX_STATE_TOOL} puts only a string of at most ${most} characters: pass a shorter string.`);
-  await store.put(key, value);
+  await store.put(kept, value);
   return ok({ done: true });
 }

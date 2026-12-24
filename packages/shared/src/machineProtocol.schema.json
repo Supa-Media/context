@@ -36,7 +36,8 @@
                                       "plan_limit",
                                       "rule",
                                       "unknown_run",
-                                      "bad_message"
+                                      "bad_message",
+                                      "inUse"
                                     ]
                           },
             "Outcome": {
@@ -90,7 +91,15 @@
                                               "runSettings": {
                                                               "description": "This runner takes an assignment's `settings` (model, wait after the answer, system prompt). An older runner refuses a field it does not know, so the gateway sends them only when this is true.",
                                                               "type": "boolean"
-                                                            }
+                                                            },
+                                              "whenRule": {
+                                                            "description": "This runner enforces `rules.when` (it can tell whether the computer is being used). An older runner refuses a field it does not know, so the gateway sends `when` only when this is true, and treats `away` as `never` for a runner without it.",
+                                                            "type": "boolean"
+                                                          },
+                                              "botRuns": {
+                                                           "description": "This runner takes an assignment whose `kind` is `bot`. The gateway sends `kind` only when this is true, and refuses a bot run for a runner without it.",
+                                                           "type": "boolean"
+                                                         }
                                             }
                             },
             "RunSettings": {
@@ -172,7 +181,11 @@
                                                         "type": "array",
                                                         "maxItems": 100,
                                                         "items": {"type": "string", "maxLength": 200}
-                                                      }
+                                                      },
+                                      "when": {
+                                                "description": "When work the owner did not ask for themselves (a bot run, somebody else's job) may start. never: nothing starts, the owner's own ask included. away: only while the computer is not being used (no keyboard or pointer input for five minutes, or no screen session at all), and never on battery; the runner refuses with `inUse` otherwise. always, or absent: any time. A limit only stops new work.",
+                                                "enum": ["never", "away", "always"]
+                                              }
                                     }
                     },
             "RunGrant": {
@@ -268,6 +281,10 @@
                                                   "maxLength": 100
                                                 },
                                         "settings": {"$ref": "#/$defs/RunSettings"},
+                                        "kind": {
+                                                  "description": "What this assignment is: a part of a job somebody asked Tex for, or a run of a workspace's bot. Absent means job. A bot run is governed by the rules' `when` whoever owns the bot, never by a chat's rule.",
+                                                  "enum": ["job", "bot"]
+                                                },
                                         "network": {
                                                     "description": "Whether the run may reach the network. Off for others' runs unless the owner turned it on for that chat.",
                                                     "type": "boolean"

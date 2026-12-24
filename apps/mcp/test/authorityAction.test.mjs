@@ -111,3 +111,33 @@ test("a bot's helper reads its bot's seat but never writes", async () => {
   await assert.rejects(run({ action: "claim", id: "x" }, helper));
   await assert.rejects(run({ action: "chart" }, { helper: { ...helper.helper, workspaceId: "other" } }));
 });
+
+test("a retry of a decision from an earlier chart is refused before any organization note is read (SUPA-203)", async () => {
+  const id = "d-" + "a".repeat(64);
+  const attempt = async (chartRevision) => {
+    const decision = { version: 1, record: { proposal: { workspace: "w", project: "orbit", chartRevision }, route: { status: "approved" }, delivery: "queued", ballots: [] } };
+    const published = { version: 2, record: { links: [], authorizedHumans: {}, rules: [] } };
+    const client = {
+      mail: { bound: async () => ({ served: true, bots: [] }) },
+      readDecision: async ({ decisionId }) => ({ ok: true, decision: decisionId === "chart" ? published : decision }),
+    };
+    const notes = authorityPositionNotes(chart.positions);
+    const touched = [];
+    const seen = (name, run) => async (...args) => (touched.push(name), await run(...args));
+    const store = withPrivacyAuthority({
+      actor: { workspaceId: "w", userId: "alice", grantId: "g", clientId: "context_console" },
+      env: { CONTEXT_AUTHORITY_PREVIEW: "on" },
+      objectReading: { home: "object", scope: "team", workspaceId: "w", userId: "alice", client },
+      list: seen("list", notes.list),
+      treeManifest: seen("manifest", notes.treeManifest),
+      head: seen("head", async (key) => notes.get(key)),
+      get: seen("get", async (key) => notes.get(key)),
+    }, { rules: { etag: "acl", accessVersion: 1, folders: authorityNoteFolders, notes: [] } });
+    // Both are refused, the second for its project's missing sheet, which only the full path looks for.
+    await assert.rejects(authorityAction({ session, store, args: { action: "retry", id } }));
+    return touched;
+  };
+  assert.deepEqual(await attempt("1"), []);
+  const current = await attempt("2");
+  assert.ok(current.includes("manifest") && current.includes("get"), "a current decision still reads the organization");
+});

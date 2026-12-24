@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { LoadingGroup } from "../../design/components/LoadingGroup";
 import { useFlagOnceKnown } from "../../flags/useFlag";
 import { AGENT_MAIL_APP_FLAG, AgentMailPage, type AgentMailPageProps } from "../agentMail/AgentMailPage";
 import { MailPage } from "./MailPage";
@@ -26,7 +27,13 @@ export function useMailSlot(
     route.closeMail();
     select(path);
   };
-  if (agentMail && route.fixture === undefined) return <AgentMailPage route={route} compact={compact} onOpen={leave} onClose={route.closeMail} {...page} />;
+  if (agentMail && route.fixture === undefined) {
+    return (
+      <LoadingGroup>
+        <AgentMailPage route={route} compact={compact} onOpen={leave} onClose={route.closeMail} {...page} />
+      </LoadingGroup>
+    );
+  }
   return (
     <MailPage
       route={route}

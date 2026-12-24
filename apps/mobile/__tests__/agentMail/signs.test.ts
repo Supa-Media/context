@@ -8,11 +8,13 @@
  *  2. The thread check dropped from it → "a bot at work on another thread says nothing here".
  *  3. `work.how !== "main"` dropped → "an answer ends Writing, and work that goes on is still said".
  *  4. The `newest` check dropped from `readWords` → "only the newest message to each bot says it was read".
+ *  5. `Math.max` taken out of `since` → "the time counts from the message, or from when work on it began".
+ *  6. The `ack` check dropped → "'On it' is not an answer".
  */
 
 import { describe, expect, test } from "@jest/globals";
 import type { BotWork } from "@context/shared/src/botSign.cjs";
-import { LATE_ELSEWHERE_MS, LATE_HERE_MS, readWords, threadSign, type BotNow } from "../../features/console/agentMail/data/signs";
+import { LATE_ELSEWHERE_MS, LATE_HERE_MS, readWords, threadSign, workedFor, type BotNow } from "../../features/console/agentMail/data/signs";
 import type { MessageRow } from "../../features/console/agentMail/data/types";
 import { ME, PEOPLE } from "../../features/console/agentMail/fake/people";
 
@@ -55,6 +57,17 @@ describe("at work", () => {
     expect(sign([mine, theirs], { work: [work({ how: "quick" })] }).words).toBeNull();
     expect(sign([mine, theirs], { work: [work({ how: "run" })] }).words).toBeNull();
     expect(sign([mine, theirs], { work: [work()] }).words).toBe("Working");
+  });
+  test("'On it' is not an answer", () => {
+    expect(sign([mine, { ...theirs, kind: "ack" }], { work: [work({ how: "run" })] }).words).toBe("Working");
+  });
+  test("the time counts from the message, or from when work on it began, whichever is later", () => {
+    const since = (talk: MessageRow[], more: Partial<BotWork>) => threadSign({ thread: "n:t_1", closed: false, talk, me: ME, bots: [{ party: PEOPLE.marlow!, now: { work: [work(more)] } }], now: ms(20) }).sign?.since;
+    expect(since([mine], { since: ms(1) })).toBe(ms(14));
+    expect(since([mine], { since: ms(15) })).toBe(ms(15));
+    expect(since([mine, theirs], { since: ms(1) })).toBe(ms(14));
+    expect([0, 42, 60, 185, 4320].map((seconds) => workedFor(0, seconds * 1000))).toEqual([null, "42s", "1m 0s", "3m 5s", "1h 12m"]);
+    expect(workedFor(5_000, 0)).toBeNull();
   });
   test("a run that dies says nothing once its time is up", () => {
     expect(sign([mine], { work: [work()] }, ms(27) - 1).words).toBe("Working");

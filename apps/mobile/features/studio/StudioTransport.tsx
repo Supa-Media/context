@@ -36,7 +36,7 @@ export function StudioTransport({ player, rows, total }: { player: StudioPlayer;
       <Text variant="treeMetaMono" style={styles.time}>
         {`${castTimeLabel(player.time)} / ${castTimeLabel(total)}`}
       </Text>
-      <View style={styles.track} accessibilityLabel={`Scene position ${castTimeLabel(player.time)}`}>
+      <View style={styles.track} role="group" accessibilityLabel={`Scene position ${castTimeLabel(player.time)}`}>
         <View style={styles.rule}>
           <View style={[styles.fill, { width: `${progress * 100}%` }]} testID="studio-progress" />
         </View>
