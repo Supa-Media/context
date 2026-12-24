@@ -158,7 +158,6 @@ function OrgChart({ tree, rootTitle, ctx }: { tree: AreaNode; rootTitle: string;
 
 /** A box's sub-areas while it is unfolded, each on the spine under it, and theirs under them in turn. */
 function SubBranches({ node, ctx }: { node: AreaNode; ctx: Ctx }) {
-  const styles = useThemedStyles(makeStyles);
   if (!ctx.isOpen(node.seat.folder)) return null;
   return (
     <>

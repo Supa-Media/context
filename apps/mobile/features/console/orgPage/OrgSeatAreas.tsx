@@ -6,6 +6,7 @@ import { pointerType, radii, space } from "../../design/tokens";
 import { ChartMetric, metricWords } from "../files/folderPage/areas/ChartMetric";
 import { ObjectiveBar } from "../files/folderPage/areas/ObjectiveBar";
 import { areaTitle, type Seat } from "../files/folderPage/areas/seat";
+import { progressOf } from "../files/folderPage/areas/verdict";
 import type { OrgAreas } from "./useOrgAreas";
 
 /** What the areas in a box need to be drawn and pressed. */
@@ -53,6 +54,8 @@ export function SeatArea({ seat, tools, compact, first: top = false, last = fals
           <ChartMetric wholeName headline={headline} />
         )}
         {whole && headline !== null ? <ObjectiveBar headline={headline} target={first?.target ?? null} /> : null}
+        {/* The bar's room while its number loads, so the chart under it does not move when the bar lands. */}
+        {whole && headline?.status === "loading" && progressOf("0", first?.target ?? null, Date.now()) !== null ? <View style={styles.barRoom} /> : null}
       </Pressable>
       {rest.length === 0 ? null : (
         <Pressable
@@ -96,6 +99,7 @@ const makeStyles = (colors: Colors) =>
     areaPhone: { paddingVertical: space.x3, paddingHorizontal: space.x4 },
     hover: { backgroundColor: colors.surface3 },
     name: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
+    barRoom: { height: 4, marginTop: 2 },
     quiet: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     more: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x2, paddingVertical: space.x2, paddingHorizontal: space.x3 },
     morePhone: { minHeight: 44, paddingHorizontal: space.x4 },
